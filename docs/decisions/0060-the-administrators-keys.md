@@ -65,14 +65,25 @@ re-signs, with the remover's key, every admission the removed one made;
 removing the first makes the remover the first. M18.27 extends this to the
 recovery key and to devices.
 
-**A vault sealed under a passphrase is moved on first opening**: by the
-first administrator's `atomos admin init`, or by the first command that
-opens it once administrators are listed. Its passphrase is asked once;
-every entry goes into a vault encrypted to every administrator listed;
+**A vault sealed under a passphrase is moved by an explicit step**: by the
+first administrator's `atomos admin init`, to their own key alone, or by
+`atomos vault move`, to every administrator the project admits -- each
+named with their fingerprint and vouched for first, on the terminal or by
+`--fingerprint` for each, as the project's file is unauthenticated and its
+first entry the unvouched root of the admissions; no other command opens it
+before. Its passphrase is asked once;
+every entry goes into a vault encrypted to them;
 that vault is opened again with the administrator's key and every entry
 held to the old one's; only then is it written in the old one's place, in
 one rename. A vault of before 2026-10-28 (Q-236) is read with its cipher on
 the way. `atomos vault passphrase` is gone.
+
+**The vault, not the file, says whom it is encrypted to** once it is.
+Adding and removing an administrator compare the file's list with the
+vault's recipients and refuse a difference; removal re-encrypts to the
+vault's recipients less the one leaving. Admitting a person who asked shows
+the fingerprint of the key the file lists for them, vouched for as above
+before it is signed.
 
 ## Alternatives
 
@@ -82,9 +93,10 @@ the way. `atomos vault passphrase` is gone.
   person would have two secrets, and nothing would sign.
 - **An X25519 key beside the Ed25519 one.** Two keys to keep, renew and
   revoke per person, against 0057's one key for everything.
-- **Asking for the old passphrase in a separate migration command.** A
-  person who never runs it keeps a shared passphrase; moving on first
-  opening needs no step to remember.
+- **Moving on first opening, to the list the file says.** No step to
+  remember, but the recipients would be taken unseen from a file anyone
+  with write access can change: whoever holds the old passphrase would
+  encrypt every secret to a list an attacker wrote.
 
 ## Consequences
 

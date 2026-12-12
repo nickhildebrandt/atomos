@@ -101,7 +101,7 @@ crates/atomos-modules/src/storage.rs	7
 crates/atomos-modules/src/trust.rs	1
 crates/atomos-oci/src/archive.rs	3
 crates/atomos-output/src/board.rs	7
-crates/atomos-output/src/lib.rs	14
+crates/atomos-output/src/lib.rs	11
 crates/atomos-output/src/log.rs	4	varies: tracing asks a callsite its interest once per process, from whichever test thread logs there first
 crates/atomos-output/src/route.rs	12
 crates/atomos-output/src/summary.rs	2
@@ -144,7 +144,7 @@ crates/atomos-testkit/src/qemu.rs	417
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-testkit/src/variants.rs	2
-crates/atomos-tui/src/lib.rs	45
+crates/atomos-tui/src/lib.rs	38
 crates/atomos-vault/src/authority.rs	23
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

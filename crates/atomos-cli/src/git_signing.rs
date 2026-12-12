@@ -164,22 +164,30 @@ mod tests {
         let common = at.path().join("main/.git");
         let own = common.join("worktrees/feature");
         std::fs::create_dir_all(&own).expect("the worktree's git directory");
-        std::fs::write(own.join("commondir"), "../..\n").expect("commondir");
+        // Two directories up, as Git writes it: the repository's own.
+        let two_up = Path::new("..").join("..");
+        std::fs::write(own.join("commondir"), format!("{}\n", two_up.display()))
+            .expect("commondir");
         let tree = at.path().join("feature");
         std::fs::create_dir_all(&tree).expect("the worktree");
         std::fs::write(tree.join(".git"), format!("gitdir: {}\n", own.display())).expect(".git");
         assert_eq!(
             config_of(&tree).expect("found"),
-            own.join("../..").join("config")
+            own.join(&two_up).join("config")
         );
         let plain = at.path().join("plain");
         let plain_own = at.path().join("plain.git");
         std::fs::create_dir_all(&plain).expect("a directory");
         std::fs::create_dir_all(&plain_own).expect("its git directory");
-        std::fs::write(plain.join(".git"), "gitdir: ../plain.git\n").expect(".git");
+        let beside = Path::new("..").join("plain.git");
+        std::fs::write(
+            plain.join(".git"),
+            format!("gitdir: {}\n", beside.display()),
+        )
+        .expect(".git");
         assert_eq!(
             config_of(&plain).expect("found"),
-            plain.join("../plain.git/config")
+            plain.join(&beside).join("config")
         );
         std::fs::write(plain.join(".git"), "nothing\n").expect(".git");
         assert!(config_of(&plain).is_err());

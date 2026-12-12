@@ -265,10 +265,10 @@ fn founded_vault(
 ) -> Result<()> {
     let path = vault::beside(project);
     if path.exists() {
-        // Moved as opening it moves it: the list just written is what it is
-        // encrypted to.
+        // Moved to the founder's own key, the one just opened -- never to a
+        // list read from the project's file.
         let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-        vault::opened(project, asking)?;
+        vault::moved_to(project, std::slice::from_ref(public), key, asking)?;
         return Ok(());
     }
     let made = project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
@@ -289,7 +289,7 @@ fn founded_vault(
 pub(crate) fn add(
     project: &Path,
     name: &str,
-    key: Option<&str>,
+    (key, fingerprints): (Option<&str>, &[String]),
     asking: &Asking,
     output: &Output,
 ) -> Result<()> {
@@ -309,10 +309,18 @@ pub(crate) fn add(
                 listed.admitted.is_none(),
                 "{display} admits {name:?} already"
             );
-            (
-                atomos_config::schema::administrators::read(&display, listed)?,
-                original.clone(),
-            )
+            // The key the file says is anyone's who can write to it: said,
+            // and vouched for, before it is signed and the vault encrypted
+            // to it.
+            let entry = atomos_config::schema::administrators::read(&display, listed)?;
+            vouched(
+                &format!("{name} will be admitted with"),
+                std::slice::from_ref(&entry),
+                fingerprints,
+                asking,
+                output,
+            )?;
+            (entry, original.clone())
         }
         (None, Some(line)) => {
             let created = today();
@@ -336,14 +344,13 @@ pub(crate) fn add(
     let admitter = acting(project, &own)?;
     let signature = entry.admitted_by(&own)?.to_string();
     let changed = admitted_in(&source, name, &admitter.name, &signature)?;
-    checked_write(project, &original, &changed)?;
     let path = vault::beside(project);
-    {
-        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-        let (mut opened, _) = vault::opened(project, asking)?;
-        opened.admit(&entry.key)?;
-        vault::write_project(&path, &opened)?;
-    }
+    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let mut opened = vault::opened(project, asking)?;
+    same_recipients(project, &opened, &admitted(project)?)?;
+    checked_write(project, &original, &changed)?;
+    opened.admit(&entry.key)?;
+    vault::write_project(&path, &opened)?;
 
     let mut summary = Summary::new("Administrator admitted");
     summary.row(["Name", name]);
@@ -354,6 +361,114 @@ pub(crate) fn add(
         &format!("{}, encrypted to their key as well", path.display()),
     ]);
     output.summary(&summary);
+    Ok(())
+}
+
+/// The administrators `listed` vouched for by the person at the keyboard
+/// before `act`: each said by name and fingerprint, and every fingerprint
+/// given with `--fingerprint` -- which a run nobody watches, or one under
+/// `--yes`, has to give, each of them and no other -- or, where none is
+/// given, `yes` typed on the terminal. A list the project's file says is
+/// anyone's who can write to the repository: this is where a key swapped in
+/// is found.
+///
+/// # Errors
+///
+/// A fingerprint missing, one given that is nobody's of the list, none
+/// given where nobody is asked, or no confirmation.
+pub(crate) fn vouched(
+    act: &str,
+    listed: &[Administrator],
+    fingerprints: &[String],
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let said: Vec<String> = listed
+        .iter()
+        .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
+        .collect();
+    let said = said.join(", ");
+    if fingerprints.is_empty() {
+        let unattended = format!(
+            "{act} {said}: give each fingerprint with --fingerprint, as its holder read it to \
+             you from `atomos admin init`, where nobody is asked on a terminal"
+        );
+        anyhow::ensure!(!asking.yes(), unattended.clone());
+        let question = format!("{act} {said}. Is each fingerprint the one its holder has?");
+        let asked = output.suspended(|| atomos_tui::confirm(&question, "yes"));
+        return confirmation(asked, unattended);
+    }
+    for each in listed {
+        let fingerprint = each.key.fingerprint();
+        let missing = format!(
+            "{act} {}, whose fingerprint {fingerprint} is none of those given: nothing was \
+             changed -- a key that is not the one its holder has may have been put in the file",
+            each.name
+        );
+        anyhow::ensure!(fingerprints.contains(&fingerprint), missing);
+    }
+    for given in fingerprints {
+        let stray = format!(
+            "{given} was given, and is nobody's of {said}: nothing was changed -- a key that is \
+             not the one its holder has may have been put in the file"
+        );
+        anyhow::ensure!(
+            listed.iter().any(|each| each.key.fingerprint() == *given),
+            stray
+        );
+    }
+    Ok(())
+}
+
+/// What a person `asked` answered, as a vouching: `yes` typed goes on;
+/// anything else, or nobody there to ask -- said as `unattended` says it --
+/// changes nothing.
+fn confirmation(asked: Result<bool, atomos_tui::Error>, unattended: String) -> Result<()> {
+    let confirmed = asked.context(unattended)?;
+    anyhow::ensure!(confirmed, "not confirmed, and nothing was changed");
+    Ok(())
+}
+
+/// Refused where whom `vault`, the project's at `project`, is encrypted to
+/// differs from the administrators the project's file admits, `listed`: the
+/// vault's recipients are changed by a holder of its key alone, the file by
+/// anyone who can write to the repository -- a difference is a file changed
+/// behind the vault's back, or a vault behind the file's, and each is said.
+fn same_recipients(project: &Path, vault: &project::Vault, listed: &[Administrator]) -> Result<()> {
+    let recipients: Vec<&str> = vault.recipients().collect();
+    let unencrypted: Vec<String> = listed
+        .iter()
+        .filter(|each| !recipients.contains(&each.key.fingerprint().as_str()))
+        .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
+        .collect();
+    let unlisted: Vec<&str> = recipients
+        .iter()
+        .copied()
+        .filter(|fingerprint| {
+            !listed
+                .iter()
+                .any(|each| each.key.fingerprint() == *fingerprint)
+        })
+        .collect();
+    let differ = format!(
+        "{} and the administrators {} admits differ -- the file lists, and the vault is not \
+         encrypted to: {}; the vault is encrypted to, and the file does not list: {}. Whom the \
+         vault is encrypted to changes with `atomos admin add` and `remove` alone: put back the \
+         list as the repository's history has it, and look at who changed it",
+        vault::beside(project).display(),
+        project.display(),
+        if unencrypted.is_empty() {
+            "nobody".to_owned()
+        } else {
+            unencrypted.join(", ")
+        },
+        if unlisted.is_empty() {
+            "nobody".to_owned()
+        } else {
+            unlisted.join(", ")
+        },
+    );
+    anyhow::ensure!(unencrypted.is_empty() && unlisted.is_empty(), differ);
     Ok(())
 }
 
@@ -436,14 +551,20 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
             source = admitted_in(&source, each, &remover.name, &signature)?;
         }
     }
-    let staying: Vec<PublicKey> = entries
-        .iter()
-        .filter(|(each, _, by)| each != name && by.is_some())
-        .map(|(_, entry, _)| entry.key.clone())
-        .collect();
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let (opened, _) = vault::opened(project, asking)?;
+    let opened = vault::opened(project, asking)?;
+    same_recipients(project, &opened, &admitted(project)?)?;
+    // Those who stay are whom the vault is encrypted to, the one leaving
+    // aside: the vault says it, which only a holder of its key changes.
+    let recipients: Vec<&str> = opened.recipients().collect();
+    let staying: Vec<PublicKey> = entries
+        .iter()
+        .filter(|(each, entry, _)| {
+            each != name && recipients.contains(&entry.key.fingerprint().as_str())
+        })
+        .map(|(_, entry, _)| entry.key.clone())
+        .collect();
     let rekeyed = opened.rekeyed(&staying)?;
     let held: Vec<(String, bool)> = rekeyed
         .names()
@@ -677,7 +798,9 @@ fn removed_from(source: &str, name: &str) -> Result<String> {
 mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
-    use super::{admitted_in, block, keep_key, listed, public_file, removed_from, rotation};
+    use super::{
+        admitted_in, block, confirmation, keep_key, listed, public_file, removed_from, rotation,
+    };
 
     fn entry(name: &str) -> Administrator {
         Administrator {
@@ -787,6 +910,19 @@ mod tests {
         );
         let refused = keep_key(&at.path().join("ssh/id_atomos.pub/x"), "x", &public);
         assert!(refused.is_err());
+    }
+
+    #[test]
+    fn a_vouching_goes_on_only_with_yes_typed_by_a_person() {
+        confirmation(Ok(true), "unattended".to_owned()).expect("vouched for");
+        let said = confirmation(Ok(false), "unattended".to_owned()).expect_err("no");
+        assert_eq!(said.to_string(), "not confirmed, and nothing was changed");
+        let nobody = atomos_tui::Error::Unattended("the question".to_owned());
+        let said = format!(
+            "{:#}",
+            confirmation(Err(nobody), "unattended".to_owned()).expect_err("nobody")
+        );
+        assert!(said.starts_with("unattended"), "{said}");
     }
 
     #[test]

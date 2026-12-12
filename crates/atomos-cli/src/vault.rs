@@ -79,6 +79,11 @@ impl Asking {
         asking
     }
 
+    /// Whether `--yes` says nobody is there to ask.
+    pub(crate) fn yes(&self) -> bool {
+        self.yes
+    }
+
     /// Before the first step: whether every answer the command needs can be
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
@@ -159,14 +164,9 @@ const BEFORE_PASSPHRASE: &str =
     "the vault's passphrase, from before it was encrypted to its administrators";
 
 /// What opening the project's vault beside `project` asks: the passphrase of
-/// the administrator's key, and -- for a vault still sealed under a
-/// passphrase -- that passphrase too, once, to move it.
-pub(crate) fn opening_asks(project: &Path) -> Vec<&'static str> {
-    let mut asks = vec![KEY_PASSPHRASE];
-    if is_before(&beside(project)) {
-        asks.push(BEFORE_PASSPHRASE);
-    }
-    asks
+/// the administrator's key.
+pub(crate) fn opening_asks(_project: &Path) -> Vec<&'static str> {
+    vec![KEY_PASSPHRASE]
 }
 
 /// Everything opening the project's vault beside `project` asks, asked --
@@ -174,16 +174,29 @@ pub(crate) fn opening_asks(project: &Path) -> Vec<&'static str> {
 ///
 /// # Errors
 ///
-/// Nobody there to ask and nothing on standard input, or nothing typed.
+/// A vault still sealed under a passphrase, which `atomos vault move` moves
+/// first; nobody there to ask and nothing on standard input, or nothing
+/// typed.
 pub(crate) fn asked_for_opening(project: &Path, asking: &Asking) -> Result<()> {
-    if is_before(&beside(project)) {
-        nobody_to_move_to(project, &crate::admin::admitted(project)?)?;
-    }
+    not_before(project)?;
     asking.ready(&opening_asks(project))?;
     Asking::kept(&asking.key, KEY_PASSPHRASE)?;
-    if is_before(&beside(project)) {
-        Asking::kept(&asking.before, BEFORE_PASSPHRASE)?;
-    }
+    Ok(())
+}
+
+/// Refused where the vault beside `project` is still sealed under a
+/// passphrase: whom it is encrypted to from now on is said, and vouched for,
+/// by `atomos vault move`, never taken from the project's file unseen.
+fn not_before(project: &Path) -> Result<()> {
+    let path = beside(project);
+    let said = format!(
+        "{} is sealed under a passphrase, as a project's vault was before it was encrypted to \
+         its administrators: `atomos vault move {}` encrypts it to them, each said by name and \
+         fingerprint for you to vouch for first",
+        path.display(),
+        project.display()
+    );
+    anyhow::ensure!(!is_before(&path), said);
     Ok(())
 }
 
@@ -230,17 +243,6 @@ pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<()> {
     write_text(path, &vault.written().context("sealing the vault")?)
 }
 
-/// What a summary says of a vault opening moved to its administrators' keys.
-fn said_moved(summary: &mut Summary, moved: bool) {
-    if moved {
-        summary.row([
-            "Moved",
-            "encrypted to every administrator's key, as it was sealed under a passphrase before \
-             (decision 0057)",
-        ]);
-    }
-}
-
 /// Whether the vault at `path` is one sealed under a passphrase, as a
 /// project's vault was before decision 0057: what opening it moves to the
 /// administrators' keys.
@@ -249,48 +251,99 @@ pub(crate) fn is_before(path: &Path) -> bool {
 }
 
 /// The project's vault beside `project`, opened with the administrator's
-/// key -- and, where it is still sealed under a passphrase, moved to every
-/// administrator's key first, which the second half of the answer says:
-/// every entry put into a vault for the administrators the project lists,
-/// that vault opened again and every entry held to the old one's, and only
-/// then written in the old one's place, in one step, so that a run cut short
+/// key.
+///
+/// # Errors
+///
+/// No vault, one still sealed under a passphrase, or a key that does not
+/// open it.
+pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault> {
+    not_before(project)?;
+    let path = beside(project);
+    let written = read_vault(&path)?;
+    let key = administrator_key(asking)?;
+    project::Vault::open(&written, &key).with_context(|| format!("opening {}", path.display()))
+}
+
+/// The vault beside `project`, sealed under a passphrase -- asked, or kept
+/// from before in the command -- moved to `administrators`' keys, opened
+/// again with `key`: every entry put into a vault for them, that vault
+/// opened again and every entry held to the old one's, and only then
+/// written in the old one's place, in one step, so that a run cut short
 /// leaves the old one as it was.
 ///
 /// # Errors
 ///
-/// No vault, a key or a passphrase that does not open it, a project that
-/// lists no administrator to move it to, or a file that cannot be written.
-pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<(project::Vault, bool)> {
+/// A passphrase that does not open it, a key that does not open the moved
+/// one, an entry that differs, or a file that cannot be written.
+pub(crate) fn moved_to(
+    project: &Path,
+    administrators: &[atomos_vault::administrator::PublicKey],
+    key: &PrivateKey,
+    asking: &Asking,
+) -> Result<project::Vault> {
     let path = beside(project);
     let written = read_vault(&path)?;
-    let key = administrator_key(asking)?;
-    if !is_before(&path) {
-        let vault = project::Vault::open(&written, &key)
-            .with_context(|| format!("opening {}", path.display()))?;
-        return Ok((vault, false));
-    }
-    let administrators = crate::admin::admitted(project)?;
-    nobody_to_move_to(project, &administrators)?;
-    let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
     let passphrase = Asking::kept(&asking.before, BEFORE_PASSPHRASE)?;
-    let vault = moved(&path, &written, &passphrase, &keys, &key)?;
-    Ok((vault, true))
+    moved(&path, &written, &passphrase, administrators, key)
 }
 
-/// Refused where the project whose file is `project`, whose vault is sealed
-/// under a passphrase, admits no `administrators` to move it to.
-fn nobody_to_move_to(
-    project: &Path,
-    administrators: &[atomos_vault::administrator::Administrator],
+/// `atomos vault move`: the vault beside `config`, sealed under a passphrase
+/// as a project's vault was before decision 0057, encrypted to every
+/// administrator the project admits -- each said by name and fingerprint and
+/// vouched for first, by `fingerprints` or on the terminal: the project's
+/// file is anyone's who can write to the repository, and the vault's
+/// secrets are not.
+///
+/// # Errors
+///
+/// No such vault, a project that admits nobody, a list not vouched for, a
+/// passphrase or key that does not open, or a file that cannot be written.
+pub(crate) fn move_to_administrators(
+    config: &Path,
+    fingerprints: &[String],
+    asking: &Asking,
+    output: &Output,
 ) -> Result<()> {
-    anyhow::ensure!(
-        !administrators.is_empty(),
-        "{} is sealed under a passphrase, as a project's vault was before it was encrypted to \
-         its administrators, and {} lists no administrator to encrypt it to: `atomos admin init \
-         <your name>` makes the first, and moves the vault to their key",
-        beside(project).display(),
-        project.display()
+    let path = existing(config)?;
+    let not_sealed = format!(
+        "{} is encrypted to its administrators already: nothing to move",
+        path.display()
     );
+    anyhow::ensure!(is_before(&path), not_sealed);
+    let administrators = crate::admin::admitted(config)?;
+    let nobody = format!(
+        "{} admits no administrator to encrypt {} to: `atomos admin init <your name>` makes \
+         the first, and moves the vault to their key",
+        config.display(),
+        path.display()
+    );
+    anyhow::ensure!(!administrators.is_empty(), nobody);
+    crate::admin::vouched(
+        &format!("{} will be encrypted to", path.display()),
+        &administrators,
+        fingerprints,
+        asking,
+        output,
+    )?;
+    asking.ready(&[KEY_PASSPHRASE, BEFORE_PASSPHRASE])?;
+    let key = administrator_key(asking)?;
+    let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
+    let _lock = locked(&path, LOCK_WAIT)?;
+    let vault = moved_to(config, &keys, &key, asking)?;
+
+    let mut summary = Summary::new("Vault moved");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row([
+        "Encrypted to",
+        &administrators
+            .iter()
+            .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
+            .collect::<Vec<_>>()
+            .join(", "),
+    ]);
+    summary.row(["Entries", &vault.names().count().to_string()]);
+    output.summary(&summary);
     Ok(())
 }
 
@@ -470,7 +523,7 @@ pub(crate) fn of_the_machine(
     keys: &Path,
 ) -> Result<MachineVault> {
     let vault_path = beside(project);
-    let (mut theirs, _) = opened(project, asking)?;
+    let mut theirs = opened(project, asking)?;
     let entry = passphrase_of(name);
     let made = !theirs.holds(&entry);
     let path = keys.join(MACHINE_VAULT);
@@ -494,7 +547,7 @@ pub(crate) fn of_the_machine(
         // writing the project's vault meanwhile -- another machine's
         // passphrase, a root -- keeps what it wrote.
         let _lock = locked(&vault_path, LOCK_WAIT)?;
-        theirs = opened(project, asking)?.0;
+        theirs = opened(project, asking)?;
         if !theirs.holds(&entry) {
             let new = atomos_vault::random_passphrase().context("the machine's passphrase")?;
             theirs
@@ -571,7 +624,12 @@ pub(crate) fn of_the_machine(
 /// If the project is not there, a vault is already -- a new vault where one
 /// exists is every secret in the old one gone -- the project lists no
 /// administrator, or the file cannot be written.
-pub(crate) fn create(config: &Path, output: &Output) -> Result<()> {
+pub(crate) fn create(
+    config: &Path,
+    fingerprints: &[String],
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
     if !config.is_file() {
         anyhow::bail!(
             "there is no configuration at {}. A vault goes beside the configuration whose \
@@ -594,6 +652,13 @@ pub(crate) fn create(config: &Path, output: &Output) -> Result<()> {
          admin init <your name>` makes the first, and the vault with it",
         config.display()
     );
+    crate::admin::vouched(
+        &format!("{} will be encrypted to", path.display()),
+        &administrators,
+        fingerprints,
+        asking,
+        output,
+    )?;
     let route = output.route(format!("Create vault {}", path.display()));
     let writing = route.add(format!(
         "Encrypt it to {} administrator(s) and write it",
@@ -678,7 +743,7 @@ pub(crate) fn set(
     let storing = route.add(format!("Store entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let (mut vault, moved) = route.run(opening, || opened(config, asking))?;
+    let mut vault = route.run(opening, || opened(config, asking))?;
     route.run(storing, || {
         vault.put(entry, &secret).context("putting it in")
     })?;
@@ -688,7 +753,6 @@ pub(crate) fn set(
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", entry]);
     summary.row(["Entries", &names(path)?.len().to_string()]);
-    said_moved(&mut summary, moved);
     output.summary(&summary);
     Ok(())
 }
@@ -743,7 +807,7 @@ pub(crate) fn generate(
     let making = route.add(format!("Make {length} letters and digits for {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let (mut vault, moved) = route.run(opening, || opened(config, asking))?;
+    let mut vault = route.run(opening, || opened(config, asking))?;
     route.run(making, || {
         let made = atomos_vault::random_secret(length).context("making the secret")?;
         let bytes = SecretBox::new(Box::new(
@@ -760,7 +824,6 @@ pub(crate) fn generate(
     summary.row(["Entry", entry]);
     summary.row(["Length", &format!("{length} letters and digits")]);
     summary.row(["Entries", &names(path)?.len().to_string()]);
-    said_moved(&mut summary, moved);
     output.summary(&summary);
     Ok(())
 }
@@ -801,7 +864,7 @@ pub(crate) fn rename(
     let renaming = route.add(format!("Rename entry {from} to {to}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let (mut vault, moved) = route.run(opening, || opened(config, asking))?;
+    let mut vault = route.run(opening, || opened(config, asking))?;
     route.run(renaming, || {
         let secret = vault.get(from).context("taking it out")?;
         vault.put(to, &secret).context("putting it in")?;
@@ -847,7 +910,6 @@ pub(crate) fn rename(
             ]);
         }
     }
-    said_moved(&mut summary, moved);
     output.summary(&summary);
     Ok(())
 }
@@ -867,7 +929,7 @@ pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(
     let opening = route.add(OPENING);
     let opening_each = route.add(format!("Open each of its {} entries", held.len()));
     route.plan();
-    let (vault, moved) = route.run(opening, || opened(config, asking))?;
+    let vault = route.run(opening, || opened(config, asking))?;
     route.run(opening_each, || {
         for name in &held {
             vault
@@ -884,7 +946,6 @@ pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(
         "Encrypted to",
         &format!("{} administrator key(s)", vault.recipients().count()),
     ]);
-    said_moved(&mut summary, moved);
     output.summary(&summary);
     Ok(())
 }
@@ -903,7 +964,7 @@ pub(crate) fn show(
     asking: &Asking,
     output: &Output,
 ) -> Result<()> {
-    let path = &existing(config)?;
+    existing(config)?;
     if !reveal {
         anyhow::bail!(
             "show prints {entry:?} on this terminal, where its scrollback, a shell's history of \
@@ -911,14 +972,7 @@ pub(crate) fn show(
         );
     }
     asked_for_opening(config, asking)?;
-    let (vault, moved) = opened(config, asking)?;
-    if moved {
-        output.note(&format!(
-            "{} is encrypted to every administrator's key now, as it was sealed under a \
-             passphrase before (decision 0057)",
-            path.display()
-        ));
-    }
+    let vault = opened(config, asking)?;
     let secret = vault.get(entry).with_context(|| {
         format!(
             "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it holds",
@@ -1105,7 +1159,7 @@ pub(crate) fn postgres(
     let issuing = route.add(format!("Issue it for {days} days"));
     let writing = route.add(format!("Write it to {}", into.display()));
     route.plan();
-    let (vault, _) = route.run(opening, || opened(home, asking))?;
+    let vault = route.run(opening, || opened(home, asking))?;
     let now = std::time::SystemTime::now();
     let (root, issued) = route.run(issuing, || {
         let entry = vault.get(ENTRY).map_err(|_| {
@@ -1246,7 +1300,7 @@ pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Outpu
     let removing = route.add(format!("Remove entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let (mut vault, moved) = route.run(opening, || opened(config, asking))?;
+    let mut vault = route.run(opening, || opened(config, asking))?;
     route.run(removing, || {
         if vault.remove(entry) {
             Ok(())
@@ -1264,7 +1318,6 @@ pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Outpu
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", entry]);
     summary.row(["Entries", &names(path)?.len().to_string()]);
-    said_moved(&mut summary, moved);
     output.summary(&summary);
     Ok(())
 }
@@ -1448,8 +1501,8 @@ mod tests {
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{
-        Asking, MACHINE_VAULT, beside, held_alike, is_before, key_file_from, locked, moved, names,
-        of_the_machine, opened, passphrase_of, shadow, write, write_project,
+        Asking, MACHINE_VAULT, beside, held_alike, is_before, key_file_from, locked, moved,
+        moved_to, names, of_the_machine, opened, passphrase_of, shadow, write, write_project,
     };
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
@@ -1630,29 +1683,13 @@ mod tests {
     }
 
     #[test]
-    fn a_vault_sealed_under_a_passphrase_is_moved_to_the_administrators_keys() {
+    fn a_vault_sealed_under_a_passphrase_opens_only_once_moved_to_the_keys_given() {
         let at = tempfile::Builder::new()
             .prefix("atomos-vault-moved-")
             .tempdir()
             .expect("a directory of the test's own");
         let project = at.path().join("atomos.project.yaml");
         let key = PrivateKey::generate().expect("a key");
-        let public = key.public().expect("public");
-        let entry = atomos_vault::administrator::Administrator {
-            name: "ada".to_owned(),
-            key: public.clone(),
-            created: "2026-12-12".parse().expect("a day"),
-            expires: "2027-12-12".parse().expect("a day"),
-        };
-        let signature = entry.admitted_by(&key).expect("signed").to_string();
-        let mut source = format!(
-            "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
-             - name: gw\n    instances: one\nadministrators:\n  - name: ada\n    key: {public}\n    \
-             created: 2026-12-12\n    expires: 2027-12-12\n"
-        );
-        let unlisted = source.clone();
-        source.push_str("    admitted:\n      by: ada\n      signature: |\n");
-        source.extend(signature.lines().flat_map(|line| ["        ", line, "\n"]));
         let passphrase = SecretBox::new(Box::from("the passphrase of before"));
         let mut old = Vault::create(&passphrase, Cost::DEFAULT).expect("a vault");
         old.put("isp", &secret("the line")).expect("put");
@@ -1660,35 +1697,35 @@ mod tests {
         write(&path, &old).expect("written");
         assert!(is_before(&path));
 
-        // Nobody listed to move it to: said, and the vault left as it was.
-        std::fs::write(&project, &unlisted).expect("the project");
+        // No verb opens it as it is: `vault move` says whom it goes to.
         let asking = Asking::holding(key.clone(), Some("the passphrase of before"));
-        let said = opened(&project, &asking).map(|_| ()).expect_err("nobody");
+        let said = opened(&project, &asking)
+            .map(|_| ())
+            .expect_err("not moved");
         assert!(
-            format!("{said:#}").contains("lists no administrator"),
+            format!("{said:#}").contains("`atomos vault move"),
             "{said:#}"
         );
-        assert!(is_before(&path));
 
         // A passphrase that does not open it: the vault left as it was.
-        std::fs::write(&project, &source).expect("the project");
+        let public = [key.public().expect("public")];
         let wrong = Asking::holding(key.clone(), Some("not the passphrase"));
-        assert!(opened(&project, &wrong).is_err());
+        assert!(moved_to(&project, &public, &key, &wrong).is_err());
         assert!(is_before(&path));
 
-        let (moved, was) = opened(&project, &asking).expect("moved");
-        assert!(was, "said moved");
+        let moved = moved_to(&project, &public, &key, &asking).expect("moved");
         assert!(!is_before(&path));
         assert_eq!(
             moved.get("isp").expect("held").expose_secret().as_slice(),
             b"the line"
         );
         assert_eq!(
-            the_project_s(&project, &key).names().collect::<Vec<_>>(),
+            opened(&project, &asking)
+                .expect("opens")
+                .names()
+                .collect::<Vec<_>>(),
             ["isp"]
         );
-        let (_, again) = opened(&project, &asking).expect("opens");
-        assert!(!again, "moved once");
     }
 
     #[test]

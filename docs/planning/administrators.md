@@ -84,13 +84,27 @@ person's secret with `atomos vault set` once it is changed where it is
 used, a machine's own passphrase when the machine is installed anew.
 
 **A vault sealed under a passphrase** -- every project's before this -- is
-moved by the first administrator's `atomos admin init`, or, where the
-project lists administrators already, by the first command that opens it:
-its passphrase is asked once, its entries are put into a vault for every
-administrator listed, that vault is opened again with the administrator's
-key and each entry compared with the old one's, and only then is it
-written in the old one's place, in one rename. Anything that fails leaves
-the old one as it was.
+opened by no command until it is moved: by the first administrator's
+`atomos admin init`, to their own key alone, or by `atomos vault move`, to
+every administrator the project admits. The file is unauthenticated -- its
+first administrator is the root of the admissions, and anyone who can write
+to the repository can write a list of their own -- so `move` names each
+recipient with their fingerprint and moves nothing until the person moving
+it vouches for them: `yes` on the terminal, or `--fingerprint` for each and
+no other where nobody is asked or under `--yes`. Then its passphrase is
+asked once, its entries are put into a vault for them, that vault is opened
+again with the administrator's key and each entry compared with the old
+one's, and only then is it written in the old one's place, in one rename.
+Anything that fails leaves the old one as it was. `atomos vault init` has
+its list vouched for the same way.
+
+**After that, the vault says whom it is encrypted to**, and only a holder
+of its key changes it. `admin add` and `admin remove` compare the file's
+administrators with the vault's recipients first and refuse any
+difference, naming it; `remove` encrypts anew to the vault's own
+recipients, the one leaving aside. `admin add` of a person who asked shows
+their key's fingerprint, as the file has it, and signs nothing until it is
+vouched for -- a key swapped into a pending entry is found there.
 
 ## A commit's signature
 
