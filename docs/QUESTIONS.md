@@ -363,10 +363,6 @@ the number meaningful, because code comments and documents refer to them.
 | Q-346 | **Kanidm is forked in full as atomos Identity**, atomos's own product in the monorepo: only the parts atomos needs are taken in, each brought to atomos's standard on entry (§5d, 100 % coverage, OpenSSL), and the code is expected to move far from Kanidm; no patch series, no upstream tracking. Its scope: people, groups and devices as directory objects (the device and asset register), OIDC and OAuth2, the Unix client, and seamless single sign-on from the desktop login into web applications, device identity and user identity kept distinct. **Not in scope at all: Kerberos, Windows integration, SAML and LDAP.** No web interface beyond the unavoidable login and passkey pages; every view of its data and state is in Grafana, and `atomos docs` draws from the same sources. The server runs from a minimal container image atomos builds (Q-377), the clients natively. Supersedes [decision 0048](decisions/0048-kanidm.md). Owner, voice 2026-12-12 -- [roadmap M6](planning/roadmap.md) |
 | Q-347 | **atomos Identity stores its data in PostgreSQL**, in the project's one CloudNativePG cluster in k3s (Q-362), with a database and a least-privilege role of its own; Kanidm's SQLite backend and its multi-writer replication leave the fork, so that one database technology has one backup and one point-in-time recovery. One writer at a time is kept by an advisory lock. The stated cost: a site cut off from the primary logs in from its read replica, and writes wait until it is reconnected. Owner, voice 2026-12-12 |
 | Q-348 | **RADIUS works without atomos Identity**: it needs only atomos CA, authenticates by EAP-TLS alone (RFC 5216, RFC 9190) and has one fixed placement as a host service; where Identity exists, VLANs follow its device groups. **atomos routers never host Wi-Fi** -- no hostapd; access points come later as images of their own (a submodule), WPA3-Enterprise through device certificates. The wireless client on laptops stays. Owner, voice 2026-12-12 |
-| Q-349 | **An administrator is a person who signs with their own FIDO2 security key, holds an administrative role in the administrator register, and acts from an enrolled workstation.** The register is a hash chain of signed statements owned by atomos CA, founded by the project root at `atomos init`, extended only by administrators' own signatures (two of them from the second administrator on), and verifiable by every relying party without trusting a server; Identity may write restricting statements into it, never extending ones. Administrative roles are derived from what a role's rules grant, never chosen. **Every administrator holds two attested security keys** of a model on an allow list (FIDO MDS3), with a PIN; synchronised passkeys do not qualify (AAL3 of NIST SP 800-63B-4). `atomos login` exchanges the key's assertion at atomos CA for two certificates of at most eight hours -- a session certificate whose key stays in the workstation's TPM, and an SSH user certificate for the key itself -- and every extending action carries a fresh signature over exactly that action. Answered as recommended (final questions 1 and 5), owner, voice 2026-12-12 -- [decision 0057](decisions/0057-the-administrators-trust-model.md) |
-| Q-350 | **The project vault is write-only for administrators.** Each entry is encrypted (HPKE, RFC 9180) to the vault service of the Management Server, whose key lies in each management host's TPM, and to the offline recovery key -- never to a person. Writing needs no unlocking; reading a value is an authorised action of the management API, confirmed by a fresh signature, recorded in the ledger, and given a second person where the configuration asks. A version counter per entry replaces the seal over the whole file, and there is no passphrase. Devices receive their own entries alone, through `atomos-node` after attestation, never the whole vault in the image. When an administrator leaves, atomos knows which secrets they could have read and rotates exactly those. Supersedes in part [0001](decisions/0001-argon2-parameters.md), [0012](decisions/0012-the-vault-format.md), [0019](decisions/0019-the-vault-sealed-whole.md), [0031](decisions/0031-the-vault-opened-at-boot.md), [0033](decisions/0033-the-runtime-vault.md) and Q-014. Answered as recommended (final question 2), owner, voice 2026-12-12 -- [decision 0057](decisions/0057-the-administrators-trust-model.md) |
-| Q-351 | **Every project with at least one server has an atomos Management Server**, in the cluster only: the one door for runtime data (Q-354), the place images are built and published, the vault service, and the maintenance of backups, which it alone decrypts online -- the backup hubs never hold a key. A project without a server has none. Supersedes Q-319's "optional, recommended from a certain size" and "bare metal possible"; its name is the atomos Management Server throughout. Answered as recommended (final question 3), owner, voice 2026-12-12 |
-| Q-352 | **Devices verify an image's approvals themselves**: `atomos-node` accepts an image only when its entry in the transparency log carries as many valid approvals of holders of the publishing role as the configuration requires, checked against the administrator register with the project root as anchor. Security updates of an unchanged project run under a standing approval, signed by that threshold and bounded in time. A compromised Management Server can halt a rollout, never make one alone. Answered as recommended (final question 4), owner, voice 2026-12-12 -- [decision 0057](decisions/0057-the-administrators-trust-model.md) |
 | Q-353 | **No local emergency accounts**, on servers or anywhere. With Identity down nothing changes for administrators. With the Management Server down, `atomos login` goes to a CA host directly, and every CA host accepts restricting statements (lock, revoke); nothing new is granted without the door. With every CA host down, k of n custodians open the root vault in a ceremony, and an offline emergency SSH CA, whose key every image trusts, signs a certificate of one hour for a named person's security key. Every emergency access raises an alarm and stays open until a second person acknowledges it. Owner, voice 2026-12-12 -- [decision 0057](decisions/0057-the-administrators-trust-model.md) |
 | Q-354 | **Exactly one management interface**: a REST API with a versioned OpenAPI 3.1 description on the Management Server, for every change of runtime data, used by the atomos CLI and by third parties alike; **SCIM is a dialect on it**, and a stream of **Server-Sent Events**, the ledger's position as `Last-Event-ID`, serves whoever follows changes. OIDC, ACME and RADIUS are protocol endpoints, not management. Standard interfaces are offered where they exist, but declared, off by default, scoped and audited. The CLI goes online (`atomos login`) and keeps no local store of runtime data, and **a device's local CLI never creates persistent state** outside configuration and runtime data: a group made on a device is refused, the same group through the API is allowed. Every tool of atomos's own is fully manageable from its CLI. Owner, voice 2026-12-12 |
 | Q-355 | **The atomos API Standard**: one written standard for every API atomos ever builds, merging the Microsoft (Azure), Google AIP and Zalando guidelines, IETF RFCs normative and the precedence fixed once -- the RFCs, then the configuration's rulebook for names and values, then AIP for the resource model, Azure for behaviour under load, Zalando for compatibility. Among its rules: RFC 9457 errors, ETag and `If-Match`, `Idempotency-Key`, cursor pagination, `Deprecation` and `Sunset`, `snake_case` as in the YAML. **Checked statically in CI** by a lint, a diff for breaking changes against the last release, and fuzzing from the specification. Protocol endpoints follow their RFCs literally. A conflict the guidelines leave open is the builder's to decide by what is best and most usual. Owner, voice 2026-12-12 -- [roadmap M0.35](planning/roadmap.md) |
@@ -374,28 +370,174 @@ the number meaningful, because code comments and documents refer to them.
 | Q-357 | **The boundary between runtime data and configuration is service impact.** An ordinary client PC, which provides no service, is runtime data: enrolled centrally through the management interface with an existing image, never given a new one; an administrator's workstation is such a client PC (refining Q-342, whose programs outside the project stay declared in the project file). Servers, switches, network equipment and IoT devices that provide services are infrastructure, and so configuration (YAML and publish). Owner, voice 2026-12-12 |
 | Q-358 | **`atomos publish` of a configuration change shows its plan first** -- per machine and per service, with overviews and a risk analysis of the change -- applies exactly what it showed, and never publishes what was not built and tested; upgrades are planned, tested and evaluated beforehand. A second administrator approves, where the configuration asks, by signing the plan's hash. Publish works out by itself what changes where. A change of runtime data acts directly. As in TIA Portal, the administrator's project is the engineering station; there is no management web interface on a server. Owner, voice 2026-12-12 -- [roadmap M9.16](planning/roadmap.md) |
 | Q-359 | **Grafana is display and analysis only**: no panel actions, no Grafana app, no emergency actions through Grafana or a phone. It stays the one place for every log, metric and analysis. Control, of configuration and runtime data alike, is the CLI's on the devices and `atomos publish`'s from the project. Supersedes Q-319's panel actions. Owner, voice 2026-12-12 |
-| Q-360 | **Backup is a role, not a server.** Every site with servers has a backup hub, on servers and pools atomos chooses -- a pool may be named -- and the plan says why; every device backs up to its site's hub, and a hub server's own data never to itself. A site with three servers has a hub of three members, and a backup is acknowledged once two of them hold it. Across sites each backup lies at two sites by default, the second hub chosen stably by free space; copies are pulled, and each decides what it accepts. Hubs hold ciphertext alone; deletion is by markers the Management Server's maintenance signs, held in quarantine and braked on every copy. **Hubs replace an external copy against the loss of a site, not against an attacker with administrative rights**: without an Object Lock copy at another provider the risk analysis warns for business data and asks an acknowledgement where retention is required; an S3 target can be added at any time. **One history for every copy**, the copies differing only in how long they keep what was deleted. **Laptops back up through their VPN profile**, and no hub is reachable from the internet. Answered as recommended (final questions 9 to 11), owner, voice 2026-12-12 -- [decision 0058](decisions/0058-the-backup-role.md) |
-| Q-361 | **What atomos runs, atomos distributes as far as the hardware allows**, with no switches: atomos CA, Identity, the project's database, the Management Server, the backup hubs, monitoring and the cluster's entry. **For the user's own workloads the configuration names the goal, never the mechanism**: what the service must survive (`survives:` a crash, an update, a server, a site), the data loss allowed, the time to recover, and where the data must stay; atomos derives count, placement and technique, and refuses with the reason what the hardware cannot give. Several replicas on one node survive an update and are reported as no high availability. **A k3s cluster never spans sites**: with two sites the primary site moves by command alone, from three automatically by majority. Answered as recommended (final question 12), owner, voice 2026-12-12 -- [decision 0058](decisions/0058-the-backup-role.md) |
 | Q-362 | **PostgreSQL is one CloudNativePG cluster per project, in k3s**, on local disks and never on Ceph, shared-nothing: three instances with quorum synchronous replication and anti-affinity from three servers on; data checksums always on; the WAL archived to the backup hub. A database and a least-privilege role per service, client certificates from atomos CA, no passwords. atomos's services reach it through **tokio-postgres with postgres-openssl, and Diesel with diesel-async** -- queries checked at compile time without a database, migrations embedded and reversible -- each through a pool sized from the derived `max_connections`. Its tuning (memory, connections, WAL, autovacuum) is derived from the project and the hardware (Q-340). atomos CA stays off PostgreSQL (Q-345). Owner, voice 2026-12-12 |
 | Q-363 | **OpenSSL is the one cryptography library everywhere**, atomos Identity included: never RustCrypto, never rustls; Kanidm's own cryptography is replaced as it enters the fork. Extends [decision 0040](decisions/0040-openssl-everywhere.md). Owner, voice 2026-12-12 |
 | Q-364 | **Elevation is run0** (Debian's systemd, nothing set-user-ID): no sudo and no sudo-rs, and root login closed. Administrative groups, for all machines or named ones, are declared in the project's YAML or in Identity; polkit rules are generated from them, with an optional expiry and an optional absence of the prompt; every call is logged and shown in Grafana. A right to elevate can be granted to users. Owner, voice 2026-12-12 |
 | Q-365 | **Every project has exactly one project domain** as soon as it manages networks or issues certificates, independent of Identity: networks are its subdomains, a machine is `<name>.<network>.<domain>`, and atomos CA's name constraints and the SPIFFE trust domain are the project domain, enforced across the project by the build. A real registered domain is recommended; `home.arpa` is allowed, with a warning of the risk analysis. Widens Q-278. Owner, voice 2026-12-12 |
 | Q-366 | **CUPS is replaced by a print service of atomos's own** (IPP), configured in the project's YAML, authenticated, its jobs logged to Grafana; print rights are runtime data. **A provider of the freedesktop Secret Service API of atomos's own** replaces GNOME Keyring on the desktop, assessed first. **Telemetry is folded into `atomos-node`** -- the journal, pod logs and metrics over OTLP, with a buffer on disk -- so that each device runs one agent, not the OpenTelemetry Collector beside it. Laptops work fully outside networks atomos controls, and atomos alone suffices for one laptop image with no other infrastructure. Owner, voice 2026-12-12 |
 | Q-367 | **ZFS is atomos's one filesystem; Btrfs goes**, since a database or a VM's disk without checksums under `nodatacow` is not acceptable. FAT stays for the ESP and squashfs for the image, neither a data filesystem: the system itself stays the squashfs in the signed UKI, and ZFS holds the pools. The module is built from Debian's `zfs-linux` source against Debian's kernel inside atomos's build sandbox (Q-376) and shipped prebuilt in the image, signed under the operator's own Secure Boot keys; the image carries no compiler and no DKMS. **A kernel the module does not build for blocks the release**, the images staying on the kernel before it. An image that needs no local pool is derived without ZFS. Licensing is the owner's call, settled; integrity and redundancy of data are checked by the risk analysis in every respect; the performance measurement may follow. Supersedes [decision 0029](decisions/0029-a-btrfs-writer-of-our-own.md) and the rejection of ZFS of 2026-12-06. Owner, voice 2026-12-12 -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md) |
-| Q-368 | **When the module does not build against Debian's newest kernel, an operator's build holds the kernel of its last successful build record** (from snapshot.debian.org) **and warns loudly**, naming the kernel security updates it lacks; without such a record the build stops. Never an image without the module. Answered as recommended (final question 13), owner, voice 2026-12-12 -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md) |
 | Q-369 | **ZFS's native encryption, not LUKS**: AES-256-GCM, each pool's key derived from the vault (Q-131) and loaded as a credential once the TPM has opened it; encrypted datasets are sent raw, so a backup target never holds the key. Pool structure and dataset names stay visible without the key, and no dataset name carries personal data. Answered as recommended (final question 14), owner, voice 2026-12-12 -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md) |
-| Q-370 | **A pool is created on the device, never in the build**: the build and the installer write its partitions with an explicit GPT type marking each a member of a pool yet to be created, and the machine creates the pool at its first start, with its own key, never with `-f` and never degraded. Images stay byte-identical. Supersedes Q-118 and Q-290, and gives Q-119's "no boot-time service" a named exception. Answered as recommended (final question 15), owner, voice 2026-12-12 -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md) |
-| Q-371 | **ZFS comes from Debian stable** (`zfs-linux` of trixie) as the rule, and from trixie-backports only per target, where one needs it or for an advisory, each a declared deviation. Debian gives contrib no security support, so OpenZFS's own advisories are watched as well. Answered as recommended (final question 16), owner, voice 2026-12-12 -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md) |
-| Q-372 | **A lock list replaces resolution at build time**: dependencies are resolved only when the list is raised, a nightly run raises it as soon as trixie-security has something new, and a build from a list behind the security archive says so loudly. The rule for the image's date is reworded to it: the build takes the list, the distance to the archive is reported, and `SOURCE_DATE_EPOCH` stays the date of trixie's `InRelease` at the list's archive state. Refines Q-277, Q-328 and §13. Answered as recommended (final question 17), owner, voice 2026-12-12 -- [decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md) |
-| Q-373 | **A laptop's kernel may come from trixie-backports, per device**, where its hardware requires it and nowhere else, with a note in the security report, since Debian's security team makes no commitment for backports. Answered as recommended (final question 18), owner, voice 2026-12-12 |
 | Q-374 | **Debian stays the source, and Debian's kernel stays.** Ubuntu, the Proxmox VE kernel and other distributions are not pursued; a kernel atomos builds from Debian's sources is a later topic of its own, for embedded targets alone. Owner, voice 2026-12-12 |
 | Q-375 | **atomos's own extractor fetches, verifies, caches and lays out the packages** -- in parallel, content-addressed, installing only what is needed, no apt in the image -- **and dpkg installs them for real, maintainer scripts included, in a user namespace of subordinate ids** (`/etc/subuid`, `newuidmap`, `newgidmap`). The owners emulation goes, with every other root hack; §15's exception 4 returns, improved by what the emulation taught. Building inside a container is not required; a build runs on the build machine. Maintainer scripts are not translated, and no build service on a side channel is built. Supersedes Q-302 and [decision 0050](decisions/0050-owners-as-data.md), and the sandbox's answers of Q-304, Q-306 and Q-311. Owner, voice 2026-12-12 -- [decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md) |
 | Q-376 | **The build sandbox becomes a central build facility**: any module may hand it preparation or compilation at build time -- the ZFS module first, the container images next -- each run as a recipe in a sandbox of its own, its environment from the verified archive state alone, without network and without private keys, its declared outputs alone leaving it. Its results are kept in a **project cache and a global cache** shared by every project on the build machine, keyed by content, so that a hit is never a wrong result. Placement and optimisation are the builder's. Owner, voice 2026-12-12 -- [decision 0056](decisions/0056-the-build-sandbox-a-central-facility.md) |
 | Q-377 | **atomos builds container images in the same build as the OS images**, in parallel where they are independent and cached as far as can be, for its own services -- atomos Identity first -- as for modules and end users. Owner, voice 2026-12-12 -- [decision 0056](decisions/0056-the-build-sandbox-a-central-facility.md) |
-| Q-378 | F27: **a router pair is one machine entry, `instances: pair`**, its members `-a` and `-b`, so that "one provider per network" stays literally true and the gateway's address becomes the pair's virtual address; **one link key per logical end of a link, in both members' vaults**, the tunnel running on the active member alone and the far end knowing nothing of the pair; split brain detected and contained by the sync group. Answered as recommended (final questions 6 and 7), owner, voice 2026-12-12 -- [roadmap M5.5](planning/roadmap.md) |
-| Q-379 | F28: **a router with several ways out probes each of them itself**, by default: it asks the DNS servers it uses anyway, and its links' far ends, over each way separately, and judges a way dead only when it gets no answer another way does get. Targets of the project's own are optional; no foreign server is added, and a probe target that fails never causes a switch. Answered as recommended (final question 8), owner, voice 2026-12-12 -- [roadmap M5.31](planning/roadmap.md) |
 | Q-380 | **A device's display name is runtime data**, an attribute of its device record and never in the image; supersedes Q-273's place for it in the project file. Answered as recommended (final question 19), owner, voice 2026-12-12 -- [roadmap M3.10](planning/roadmap.md) |
 
 ---
 
-No open questions. New ones are added here as they arise.
+## Q-349 — Who is an administrator, and how they prove it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet. The owner rejects mandatory FIDO2 security keys ("we have no FIDO2 keys"); the administrator model as a whole is to be talked through. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**An administrator is a person who signs with their own FIDO2 security key, holds an administrative role in the administrator register, and acts from an enrolled workstation.** The register is a hash chain of signed statements owned by atomos CA, founded by the project root at `atomos init`, extended only by administrators' own signatures (two of them from the second administrator on), and verifiable by every relying party without trusting a server; Identity may write restricting statements into it, never extending ones. Administrative roles are derived from what a role's rules grant, never chosen. **Every administrator holds two attested security keys** of a model on an allow list (FIDO MDS3), with a PIN; synchronised passkeys do not qualify (AAL3 of NIST SP 800-63B-4). `atomos login` exchanges the key's assertion at atomos CA for two certificates of at most eight hours -- a session certificate whose key stays in the workstation's TPM, and an SSH user certificate for the key itself -- and every extending action carries a fresh signature over exactly that action. -- [decision 0057](decisions/0057-the-administrators-trust-model.md)
+
+## Q-350 — Whether the vault is write-only for administrators
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet; part of the administrator model still to be talked through. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**The project vault is write-only for administrators.** Each entry is encrypted (HPKE, RFC 9180) to the vault service of the Management Server, whose key lies in each management host's TPM, and to the offline recovery key -- never to a person. Writing needs no unlocking; reading a value is an authorised action of the management API, confirmed by a fresh signature, recorded in the ledger, and given a second person where the configuration asks. A version counter per entry replaces the seal over the whole file, and there is no passphrase. Devices receive their own entries alone, through `atomos-node` after attestation, never the whole vault in the image. When an administrator leaves, atomos knows which secrets they could have read and rotates exactly those. Supersedes in part [0001](decisions/0001-argon2-parameters.md), [0012](decisions/0012-the-vault-format.md), [0019](decisions/0019-the-vault-sealed-whole.md), [0031](decisions/0031-the-vault-opened-at-boot.md), [0033](decisions/0033-the-runtime-vault.md) and Q-014. -- [decision 0057](decisions/0057-the-administrators-trust-model.md)
+
+## Q-351 — Whether every project with a server has a Management Server
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet; part of the administrator model still to be talked through. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**Every project with at least one server has an atomos Management Server**, in the cluster only: the one door for runtime data (Q-354), the place images are built and published, the vault service, and the maintenance of backups, which it alone decrypts online -- the backup hubs never hold a key. A project without a server has none. Supersedes Q-319's "optional, recommended from a certain size" and "bare metal possible"; its name is the atomos Management Server throughout.
+
+## Q-352 — Whether devices verify an image's approvals themselves
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet; part of the administrator model still to be talked through. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**Devices verify an image's approvals themselves**: `atomos-node` accepts an image only when its entry in the transparency log carries as many valid approvals of holders of the publishing role as the configuration requires, checked against the administrator register with the project root as anchor. Security updates of an unchanged project run under a standing approval, signed by that threshold and bounded in time. A compromised Management Server can halt a rollout, never make one alone. -- [decision 0057](decisions/0057-the-administrators-trust-model.md)
+
+## Q-360 — The backup role's copies and retention
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Partly answered. Answered: a device reaches its hub from outside through a WireGuard profile of its own, added at runtime like any device and registered in atomos Identity even when it is a phone used only for the VPN; static WireGuard connections are infrastructure (sites, networks), runtime profiles are the user-space way in, and the standard way to reach internal services from outside. Open: whether hubs at several sites replace the external copy, and one history for all copies. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**Backup is a role, not a server.** Every site with servers has a backup hub, on servers and pools atomos chooses -- a pool may be named -- and the plan says why; every device backs up to its site's hub, and a hub server's own data never to itself. A site with three servers has a hub of three members, and a backup is acknowledged once two of them hold it. Across sites each backup lies at two sites by default, the second hub chosen stably by free space; copies are pulled, and each decides what it accepts. Hubs hold ciphertext alone; deletion is by markers the Management Server's maintenance signs, held in quarantine and braked on every copy. **Hubs replace an external copy against the loss of a site, not against an attacker with administrative rights**: without an Object Lock copy at another provider the risk analysis warns for business data and asks an acknowledgement where retention is required; an S3 target can be added at any time. **One history for every copy**, the copies differing only in how long they keep what was deleted. **Laptops back up through their VPN profile**, and no hub is reachable from the internet. -- [decision 0058](decisions/0058-the-backup-role.md)
+
+## Q-361 — Switching between sites
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Partly answered: no cluster spans sites. Open: the owner sees no use for switching between sites and asks for the cases that would need it. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**What atomos runs, atomos distributes as far as the hardware allows**, with no switches: atomos CA, Identity, the project's database, the Management Server, the backup hubs, monitoring and the cluster's entry. **For the user's own workloads the configuration names the goal, never the mechanism**: what the service must survive (`survives:` a crash, an update, a server, a site), the data loss allowed, the time to recover, and where the data must stay; atomos derives count, placement and technique, and refuses with the reason what the hardware cannot give. Several replicas on one node survive an update and are reported as no high availability. **A k3s cluster never spans sites**: with two sites the primary site moves by command alone, from three automatically by majority. -- [decision 0058](decisions/0058-the-backup-role.md)
+
+## Q-368 — A kernel the ZFS module does not build for
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Open. The owner: weeks without kernel security updates because ZFS lags would be a deal-breaker; how long OpenZFS has lagged Debian's kernels is to be measured first. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**When the module does not build against Debian's newest kernel, an operator's build holds the kernel of its last successful build record** (from snapshot.debian.org) **and warns loudly**, naming the kernel security updates it lacks; without such a record the build stops. Never an image without the module. -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md)
+
+## Q-370 — Where a ZFS pool is created
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**A pool is created on the device, never in the build**: the build and the installer write its partitions with an explicit GPT type marking each a member of a pool yet to be created, and the machine creates the pool at its first start, with its own key, never with `-f` and never degraded. Images stay byte-identical. Supersedes Q-118 and Q-290, and gives Q-119's "no boot-time service" a named exception. -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md)
+
+## Q-371 — Which ZFS version an image takes
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**ZFS comes from Debian stable** (`zfs-linux` of trixie) as the rule, and from trixie-backports only per target, where one needs it or for an advisory, each a declared deviation. Debian gives contrib no security support, so OpenZFS's own advisories are watched as well. -- [decision 0054](decisions/0054-zfs-the-one-filesystem.md)
+
+## Q-372 — What the nightly lock list means
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Open. The owner: a build always takes Debian's newest stable state, pinned to one Debian release; what the lock list adds is to be explained. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**A lock list replaces resolution at build time**: dependencies are resolved only when the list is raised, a nightly run raises it as soon as trixie-security has something new, and a build from a list behind the security archive says so loudly. The rule for the image's date is reworded to it: the build takes the list, the distance to the archive is reported, and `SOURCE_DATE_EPOCH` stays the date of trixie's `InRelease` at the list's archive state. Refines Q-277, Q-328 and §13. -- [decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md)
+
+## Q-373 — A newer kernel for laptops
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Rejected as proposed: the kernel must always work with ZFS. Open whether anything of it remains. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+**A laptop's kernel may come from trixie-backports, per device**, where its hardware requires it and nowhere else, with a note in the security report, since Debian's security team makes no commitment for backports.
+
+## Q-378 — F27: how a router pair is written
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet; to be explained first. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+F27: **a router pair is one machine entry, `instances: pair`**, its members `-a` and `-b`, so that "one provider per network" stays literally true and the gateway's address becomes the pair's virtual address; **one link key per logical end of a link, in both members' vaults**, the tunnel running on the active member alone and the far end knowing nothing of the pair; split brain detected and contained by the sync group. -- [roadmap M5.5](planning/roadmap.md)
+
+## Q-379 — F28: how a router detects a dead way out
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-12 |
+| **Area** | the architecture of 2026-12-12 |
+| **Status** | open — Not discussed yet; to be explained first. |
+
+Recorded on 2026-12-12 as answered, which it was not: the owner had not given an answer to it. The proposal stands as the recommendation:
+
+F28: **a router with several ways out probes each of them itself**, by default: it asks the DNS servers it uses anyway, and its links' far ends, over each way separately, and judges a way dead only when it gets no answer another way does get. Targets of the project's own are optional; no foreign server is added, and a probe target that fails never causes a switch. -- [roadmap M5.31](planning/roadmap.md)
+

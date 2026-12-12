@@ -1,6 +1,6 @@
 # 0057 -- The administrators' trust model
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-349 to
+**Date:** 2026-12-12 · **Status:** proposed, not accepted -- the owner has not decided it yet (Q-349 to
 Q-353); not built (M18.17-M18.23) · **Supersedes in part:**
 [0001](0001-argon2-parameters.md), [0012](0012-the-vault-format.md),
 [0019](0019-the-vault-sealed-whole.md),
