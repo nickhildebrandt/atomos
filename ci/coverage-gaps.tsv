@@ -96,7 +96,7 @@ crates/atomos-modules/src/kernel.rs	3
 crates/atomos-modules/src/kiosk.rs	3
 crates/atomos-modules/src/networkmanager.rs	4
 crates/atomos-modules/src/postgres.rs	11
-crates/atomos-modules/src/ssh.rs	6
+crates/atomos-modules/src/ssh.rs	2
 crates/atomos-modules/src/storage.rs	7
 crates/atomos-modules/src/trust.rs	1
 crates/atomos-oci/src/archive.rs	3

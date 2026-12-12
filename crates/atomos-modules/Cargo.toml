@@ -27,6 +27,14 @@ name = "flood"
 # Debian's base image comes from a mirror, as the apt test's does.
 required-features = ["network"]
 
+[[test]]
+# A whole build with a plain package whose dependency's script makes a key:
+# both halves in one binary, as the apt test.
+harness = false
+name = "machine_unique"
+# The base image and the packages come from a registry and a mirror.
+required-features = ["network"]
+
 [dependencies]
 atomos-config = { workspace = true }
 atomos-modulekit = { workspace = true }

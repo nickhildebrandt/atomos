@@ -35,6 +35,7 @@ pub mod keyring;
 pub mod kiosk;
 pub mod limits;
 pub mod locale;
+pub mod machine_unique;
 pub mod manuals;
 pub mod memory;
 pub mod networkmanager;

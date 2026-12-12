@@ -63,6 +63,15 @@ fn the_refusal_says_what_to_do_about_it() {
     assert!(said.contains("/etc/ssl/private/site.key"), "{said}");
     assert!(said.contains("vault"), "{said}");
     assert!(said.contains("keys: [generate]"), "{said}");
+    // What a package's script made is the catalogue's to take out, and a
+    // package it is missing from is reported, so that it is added: the
+    // advice names what there is, and no step a configuration cannot write.
+    assert!(
+        said.contains("report the package to atomos, so that it is added"),
+        "{said}"
+    );
+    assert!(said.contains("docs/modules/apt.md"), "{said}");
+    assert!(!said.contains("in a step"), "{said}");
 }
 
 #[test]

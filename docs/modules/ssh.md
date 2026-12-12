@@ -5,8 +5,10 @@
 Remote access, off unless the configuration has an `ssh` block. When it does,
 this module installs `openssh-server`, writes one fragment of settings —
 `/etc/ssh/sshd_config.d/10-atomos.conf` — that lets in exactly the accounts the
-block names, by key and by nothing else, and takes out the host keys the package
-made while the image was being built, so that every machine makes its own: one,
+block names, by key and by nothing else, and has every machine make its own
+host key -- the ones the package made while the image was being built are
+taken out by the package facility, whoever asked for the package
+([apt](apt.md#what-a-package-makes-for-one-machine)): one,
 Ed25519. A machine with a pool keeps it in the vault's runtime half, and `sshd`
 is given it from there at every start
 ([decision 0033](../decisions/0033-the-runtime-vault.md)).
@@ -112,8 +114,12 @@ leave behind:
 - **No host key made at build time.** The package's maintainer script makes host
   keys inside the build sandbox, so every image built from one configuration
   would carry the same ones; one stolen disk and every other machine's traffic
-  is readable. Every `/etc/ssh/ssh_host_*` file is removed from the image.
-  These are files a script *generated*, not files the package ships, so
+  is readable. Every `/etc/ssh/ssh_host_*` file is removed from the image --
+  not by this module, but by the package facility after every install, by its
+  catalogue of what a package makes for one machine
+  ([apt](apt.md#what-a-package-makes-for-one-machine)), so that the keys go
+  however `openssh-server` came in. These are files a script *generated*, not
+  files the package ships, so
   [§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians) is not touched.
 - **The machine makes its own.** Debian's `sshd-keygen.service` is enabled in
   `ssh.service.wants`, so the key exists before anything answers with it. Its

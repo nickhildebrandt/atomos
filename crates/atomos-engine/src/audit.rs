@@ -12,8 +12,10 @@
 //! ## Seven rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
-//! every machine built from that configuration, which is the fault the `ssh`
-//! module takes the packaged host keys out again to avoid, which
+//! every machine built from that configuration, which is the fault the package
+//! facility's catalogue of what a package's script makes for one machine
+//! takes out again after every install to avoid -- the SSH host keys, the
+//! snakeoil key -- which
 //! `keys: [generate]` hands to the operator instead of writing down
 //! ([decision 0013](../../../docs/decisions/0013-generated-key-material.md)),
 //! and which the vault exists so that nobody has to commit.
@@ -134,10 +136,14 @@ pub enum Carries {
     /// A private key.
     #[error(
         "{path:?} in the finished image looks like private key material, and an image that \
-         carries one carries it to every machine built from this configuration. If a package \
-         shipped it, remove it in a step; if it is a secret this machine needs, it belongs in \
-         the vault; if it is somebody's own key, `keys: [generate]` hands the private half to the \
-         operator instead"
+         carries one carries it to every machine built from this configuration. If a package's \
+         script made it as the package was installed, the package is missing from the catalogue \
+         of what a package makes for one machine, which takes such material out after every \
+         install: report the package to atomos, so that it is added (docs/modules/apt.md, \
+         \"What a package makes for one machine\"); if a package ships it as a file, that \
+         package does not belong in `packages`; if `files` copies it, take it out of `files`; if \
+         it is a secret this machine needs, it belongs in the vault; if it is somebody's own key, \
+         `keys: [generate]` hands the private half to the operator instead"
     )]
     Secret {
         /// The path, as the image keys it.

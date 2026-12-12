@@ -48,7 +48,9 @@ package that replaces it in a later apt run is refused, naming both.
 
 Emptying the machine ID is not only this module's job. A maintainer script that
 runs `systemd-machine-id-setup` makes an identity for the sandbox, which is not
-a machine, so the package module calls the same function after every install.
+a machine, so the package module calls the same function after every install,
+as its catalogue of what a package makes for one machine says
+([apt](apt.md#what-a-package-makes-for-one-machine)).
 And when every step has run, the build looks through the finished tree and
 **refuses** an image whose machine ID is not empty
 ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).

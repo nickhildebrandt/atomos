@@ -67,8 +67,10 @@ What one install does, in order:
    apt reads them, with no network at all
    ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)).
    Nothing refreshes the indexes: they are the build's.
-7. Takes the tree as the sandbox handed it back, empties the machine identity a
-   maintainer script may have made, and removes what does not ship.
+7. Takes the tree as the sandbox handed it back, takes out what a maintainer
+   script made for one machine ([below](#what-a-package-makes-for-one-machine))
+   and puts in its place what the machine needs, and removes what does not
+   ship.
 8. Disables the periodic jobs Debian's packages enable.
 9. Refuses the result if a package replaced a file a module wrote.
 
@@ -156,8 +158,7 @@ What every install carries, and no caller can leave out
 | Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer` are disabled after every install, because installing anything may upgrade `apt` and enable them again. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
 | No log file of their own | Everything logs to the journal ([`journal`](journal.md)). apt's three logs are off — `Dir::Log::Terminal`, `History` and `Planner` empty, which is apt's word for none; `/dev/null` is not, as the planner's log would replace it with a file. dpkg reports each package's state to the journal through its status logger, under the name `dpkg` — in the sandbox, where there is no journal, to nowhere. Its own log file is named by Debian's `dpkg.cfg`, which dpkg reads after every file of ours, `update-alternatives` takes its from the command line maintainer scripts write, and fontconfig's script redirects what `fc-cache` prints: so `/var/log/dpkg.log`, `/var/log/alternatives.log` and `/var/log/fontconfig.log` are links to `/dev/null`, made before the first install and again after every one |
-| No identity from the sandbox | `/etc/machine-id` is emptied, so the first boot makes one; D-Bus's copy becomes a link to it |
-| No host keys from the sandbox | Every SSH host key a package's script made, `/etc/ssh/ssh_host_*`, is taken out after every install: made in the sandbox, it would be the same in every image built. What runs an SSH server makes or is given its own -- the [ssh](ssh.md) module's, the test world's target |
+| Nothing made for one machine | What a maintainer script makes for the machine it believes it is on -- a key, a certificate, an identity -- is taken out after every install, whoever asked for the package, by [the catalogue below](#what-a-package-makes-for-one-machine): `/etc/machine-id` is emptied, so the machine has its own at boot, and D-Bus's copy becomes a link to it; the SSH host keys and ssl-cert's snakeoil pair go, and the machine makes its own |
 | A package may not take our files | The anti-clobber check below |
 
 What is taken back out after every install, because a system with no package
@@ -183,6 +184,67 @@ what the base image had — the same whether a cache was used or not (Q-103):
 What it **deliberately keeps**, against the base image's own answer: the manual
 pages and the documentation. An atomos machine is one where `man nft` works for
 somebody at the console with no network.
+
+### What a package makes for one machine
+
+Some packages make, as they are installed, material that belongs to one
+machine: a key, a certificate, the machine's identity. In the build that is
+the sandbox, which is not a machine, and every image built from the
+configuration would carry the same secret to every machine started from it.
+**None of it belongs in an image.** One catalogue,
+[`atomos_modules::machine_unique`](../../crates/atomos-modules/src/machine_unique.rs),
+lists what Debian trixie's scripts make of the kind, with the package that
+makes it, and this module applies it after every install -- whichever module,
+or plain [`packages`](packages.md) list, asked for the package. No module
+takes such material out on its own.
+
+| Package | What | Where | What the image has instead |
+| --- | --- | --- | --- |
+| `ssl-cert` | The snakeoil key | `/etc/ssl/private/ssl-cert-snakeoil.key` | Nothing; `atomos-snakeoil.service` makes the machine's own pair at its start (below) |
+| `ssl-cert` | The snakeoil certificate | `/etc/ssl/certs/ssl-cert-snakeoil.pem` | The same unit's |
+| `ssl-cert` | The link that names the certificate by its hash | `/etc/ssl/certs/<hash>.<n>`, every link there to `ssl-cert-snakeoil.pem` | The same unit's |
+| `openssh-server` | The SSH host keys | `/etc/ssh/ssh_host_*` | Nothing; the [ssh](ssh.md) module's `sshd-keygen.service` makes the machine's own at every start that finds none -- once, where the vault keeps it |
+| `systemd` | The machine id | `/etc/machine-id` | Empty, so that atomos-init and systemd put the machine's own there at boot ([identity](identity.md)) |
+| `dbus-daemon` | D-Bus's machine id | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id` |
+| `systemd` | The random seed | `/var/lib/systemd/random-seed` | Nothing; `systemd-random-seed.service` makes the machine's own at its start |
+| `systemd` | The key credentials are encrypted with | `/var/lib/systemd/credential.secret` | Nothing; systemd makes the machine's own the first time a credential is encrypted |
+
+The list was found by reading every maintainer script of the 3,204 packages a
+build machine had installed (2026-12-12) for what makes a key, a certificate
+or an identity: ssl-cert's, openssh-server's, systemd's and dbus-daemon's do.
+systemd's own two secrets are made by no script today; they are listed
+because the build's audit reads for a private key's text and would see
+neither.
+
+**Where a package's programs expect the material**, the image makes the
+machine's own at its start. ssl-cert's users -- PostgreSQL's, Dovecot's and
+Postfix's Debian configurations among them -- name the snakeoil pair, so where
+a step's install made it, this module writes `atomos-snakeoil.service`: a unit
+of atomos's own ([systemd-unit](systemd-unit.md)), under the baseline,
+`ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key`, ordered before
+`network-pre.target` -- before the network is set up, and so before every
+daemon that waits for it -- which runs ssl-cert's own `make-ssl-cert
+generate-default-snakeoil`. It runs as a user systemd makes up for it, never
+as root ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)),
+with the two powers making root's files takes -- `CAP_DAC_OVERRIDE` to write
+in `/etc/ssl/private`, `CAP_CHOWN` to give what it made to root -- and
+`/etc/ssl` alone to write in; the certificate and its link are given to root
+after the program. The program asks debconf, which keeps its answers in
+`/var/cache/debconf`, emptied in every image and read-only to the unit, so it
+is pointed at `/etc/atomos/debconf-in-memory.conf`, which keeps them in
+memory: in this mode it asks nothing.
+
+The root file system an atomos machine runs on is the image under a writable
+layer in memory ([atomos-init](../boot/atomos-init.md)): `/etc` is writable at
+the start and forgets at the stop, so the pair is made at every start, as the
+SSH host key of a machine without a pool is.
+
+**Material the catalogue does not know** is what the build's audit finds at
+its end, when it is a private key: it refuses the image, naming the file
+([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).
+There is no configuration to take a package's file out, and none is needed:
+a package found making a key for one machine is a package to add to the
+catalogue, so report it.
 
 ### The anti-clobber check
 
@@ -250,7 +312,14 @@ image's, that nothing listed above ships, that no periodic job is enabled and
 the cron scripts are neutralised, that installing `dbus` leaves no machine
 identity, that `pipewire`'s maintainer script keeps the user unit it enables,
 that the shared package cache works, and that the same request twice gives the
-same tree.
+same tree. `tests/machine_unique.rs` builds a whole configuration with
+`postgresql-17` as a plain package, whose dependency ssl-cert makes the
+snakeoil pair as it is installed: the build succeeds, the audit finds
+nothing, neither the key nor the certificate nor a link to it is in the
+image, and `atomos-snakeoil.service` is, enabled. Without a network, the
+catalogue's own tests take out what each entry names and nothing beside it,
+write the unit only where something it makes again was found, and refuse a
+path they cannot reach, naming what and whose.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
 `drivers:*/installed` ask `dpkg-query` (L2), and
@@ -263,6 +332,10 @@ is disabled (L3).
   and the message names the file and who wrote it. Either write what the package
   expects to find there, or — if losing the file is genuinely expected — declare
   it in that module's `replaceable`, where the next reader will ask why.
+- **A key a package's script makes is taken out, and made on the machine.**
+  The image never carries ssl-cert's snakeoil pair or the SSH host keys; the
+  machine has its own after its start. A key the build's audit finds is one
+  the catalogue does not know yet: report the package.
 - **Recommends are never installed.** A package that does nothing useful
   without one of its recommends needs that one named as well; the
   [drivers](drivers.md) categories do exactly this for ALSA's routing

@@ -34,9 +34,11 @@
 //!   a data area of another major is left as it is, and the server is not
 //!   started, naming both (Q-141).
 //! - **What the package's scripts make in the build is taken out again**: the
-//!   cluster `pg_createcluster` made, its log, and the snakeoil key `ssl-cert`
-//!   made, which would be the same in every image (§12a) -- as the SSH host
-//!   keys are.
+//!   cluster `pg_createcluster` made, and its log. The snakeoil key and
+//!   certificate `ssl-cert` made, which would be the same in every image, the
+//!   package facility takes out after every install, whoever asked for the
+//!   package, and the machine makes its own at its start
+//!   ([`crate::machine_unique`]): the server here reads neither.
 //! - **Each declared database, and the role that owns it**, logging in as
 //!   nobody (Q-216), made at every boot where missing and never dropped; no
 //!   database is open to every role.
@@ -374,33 +376,16 @@ fn data(major: u32) -> String {
 
 /// Take out what the package's maintainer scripts made in the build sandbox,
 /// which is not a machine: the cluster `pg_createcluster` made -- its
-/// configuration, its data and its log -- and the snakeoil key and
-/// certificate `ssl-cert` made, with the link that names the certificate by
-/// its hash. Each would be the same in every image built from this
-/// configuration.
+/// configuration, its data and its log. It would be the same in every image
+/// built from this configuration, and the server here makes its own data
+/// area at the first boot that finds none. What `ssl-cert` made beside it is
+/// the package facility's to take out ([`crate::machine_unique`]).
 fn take_away_what_the_package_brought(image: &mut Rootfs, major: u32) -> Result<(), Error> {
-    let snakeoil = "ssl-cert-snakeoil.pem";
-    let mut doomed: Vec<String> = vec![
+    for path in [
         format!("/etc/postgresql/{major}"),
         format!("{}/{major}", postgres::DIRECTORY),
         "/var/log/postgresql".to_owned(),
-        "/etc/ssl/private/ssl-cert-snakeoil.key".to_owned(),
-        format!("/etc/ssl/certs/{snakeoil}"),
-    ];
-    doomed.extend(
-        image
-            .entries()
-            .iter()
-            .filter(|(path, entry)| {
-                path.starts_with("etc/ssl/certs/")
-                    && matches!(
-                        &entry.content,
-                        atomos_modulekit::rootfs::Content::Symlink(target) if target == snakeoil
-                    )
-            })
-            .map(|(path, _)| format!("/{path}")),
-    );
-    for path in doomed {
+    ] {
         if image.exists(&path) {
             image.remove(&path).map_err(|error| {
                 Error::tree(
@@ -1057,38 +1042,22 @@ mod tests {
             "/etc/postgresql/17/main/postgresql.conf",
             "/var/lib/postgresql/17/main/PG_VERSION",
             "/var/log/postgresql/postgresql-17-main.log",
-            "/etc/ssl/private/ssl-cert-snakeoil.key",
-            "/etc/ssl/certs/ssl-cert-snakeoil.pem",
-            "/etc/ssl/certs/ca-certificates.crt",
-            "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+            "/etc/postgresql-common/createcluster.conf",
+            "/var/lib/postgresql/.psql_history",
         ] {
             image.write(path, b"made", 0o644).expect("written");
         }
-        // The snakeoil certificate by its hash, and another by its own.
-        image
-            .link("/etc/ssl/certs/0a1b2c3d.0", "ssl-cert-snakeoil.pem")
-            .expect("linked");
-        image
-            .link(
-                "/etc/ssl/certs/4042bcee.0",
-                "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
-            )
-            .expect("linked");
         take_away_what_the_package_brought(&mut image, 17).expect("taken out");
         for gone in [
             "/etc/postgresql/17",
             "/var/lib/postgresql/17",
             "/var/log/postgresql",
-            "/etc/ssl/private/ssl-cert-snakeoil.key",
-            "/etc/ssl/certs/ssl-cert-snakeoil.pem",
-            "/etc/ssl/certs/0a1b2c3d.0",
         ] {
             assert!(!image.exists(gone), "{gone} is still there");
         }
         for kept in [
-            "/etc/ssl/certs/ca-certificates.crt",
-            "/etc/ssl/certs/4042bcee.0",
-            "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+            "/etc/postgresql-common/createcluster.conf",
+            "/var/lib/postgresql/.psql_history",
         ] {
             assert!(image.exists(kept), "{kept} was taken out");
         }

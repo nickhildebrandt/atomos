@@ -38,6 +38,13 @@
 //!   rebuilt on Docker's schedule and the archive on Debian's, and a security
 //!   update published between the two would otherwise reach every package
 //!   but the ones the image started with.
+//! - **Nothing made for one machine ships.** A key, a certificate or an
+//!   identity a maintainer script makes as it is installed is made in the
+//!   sandbox, and would be the same on every machine built from the
+//!   configuration. After every run, whichever module or `packages` list
+//!   asked for the package, the catalogue in [`crate::machine_unique`] takes
+//!   it out and puts in its place what the machine needs: a unit that makes
+//!   the machine's own at its start, where a package's programs expect it.
 //!
 //! ## The lock list
 //!
@@ -500,16 +507,13 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
         .run(build.image, &commands(doing), &environment())
         .map_err(refused)?;
 
-    // A maintainer script that ran `systemd-machine-id-setup` made an
-    // identity for the sandbox, which is not a machine. See
-    // `crate::identity::forget_the_machine`.
-    crate::identity::forget_the_machine(build.image)?;
-    // And a maintainer script that made SSH host keys -- `openssh-server`'s --
-    // made them for the sandbox too: the same in every image built from this
-    // configuration, which a host key may never be. Whatever runs an SSH
-    // server makes or is given its own (the ssh module; the test world's
-    // target, its own).
-    forget_the_sandbox_s_host_keys(build.image)?;
+    // What a maintainer script made for the machine it believed it was on
+    // -- a key, a certificate, an identity -- it made for the sandbox, which
+    // is not a machine: the same in every image built from this
+    // configuration. Taken out after every run, whoever asked for the
+    // package, and what the machine needs of it made there at its start
+    // (`crate::machine_unique`).
+    crate::machine_unique::forget(build.image)?;
 
     logs_no_package_ships(build.image)?;
     for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
@@ -582,25 +586,6 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
         image
             .remove(&path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
-    }
-    Ok(())
-}
-
-/// Take out every SSH host key a maintainer script made in the sandbox,
-/// both halves.
-fn forget_the_sandbox_s_host_keys(
-    image: &mut atomos_modulekit::rootfs::Rootfs,
-) -> Result<(), Error> {
-    let made: Vec<String> = image
-        .entries()
-        .keys()
-        .filter(|path| path.starts_with("etc/ssh/ssh_host_"))
-        .map(|path| format!("/{path}"))
-        .collect();
-    for key in made {
-        image
-            .remove(&key)
-            .map_err(|source| Error::tree(ID, "taking the sandbox's host keys out", source))?;
     }
     Ok(())
 }
@@ -744,8 +729,7 @@ fn beneath(root: &str, path: &str) -> bool {
 /// every run.
 fn corrected(path: &str, before: &Entry) -> bool {
     let under = |root: &str| path == root.trim_start_matches('/') || beneath(root, path);
-    path == crate::identity::MACHINE_ID.trim_start_matches('/')
-        || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
+    crate::machine_unique::corrects(path)
         || NOT_SHIPPED.iter().any(|root| under(root))
         || TO_NOWHERE.iter().any(|root| under(root))
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))

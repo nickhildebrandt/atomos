@@ -413,10 +413,7 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
             image.restore("/etc/ssh", a_link()).expect("restored");
         }),
     );
-    assert!(
-        said.contains("taking the sandbox's host keys out"),
-        "{said}"
-    );
+    assert!(said.contains("taking out the SSH host keys"), "{said}");
     let said = refused_in(
         &mut common::image(),
         &Leaving(|image| {

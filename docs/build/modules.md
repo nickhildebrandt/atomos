@@ -339,8 +339,11 @@ and it is where the build looks through the whole tree. Six rules today.
 **No private key material.**
 
 A private key inside an image is the same private key on every machine built
-from that configuration. Three separate rules exist to prevent it — the `ssh`
-module takes the packaged host keys out again, `keys: [generate]` hands the
+from that configuration. Three separate rules exist to prevent it — the package
+facility takes out what a package's script made for one machine, the SSH host
+keys and ssl-cert's snakeoil key among it, after every install
+([what a package makes for one machine](../modules/apt.md#what-a-package-makes-for-one-machine)),
+`keys: [generate]` hands the
 private half to the operator instead of writing it down
 ([decision 0013](../decisions/0013-generated-key-material.md)), and every
 secret a machine needs at runtime lives in the vault — and each of them is a
@@ -348,7 +351,16 @@ rule somebody has to keep. This is the one place that notices when one was not
 kept, including by a package that ships an example key or by a `files:` copy
 that was never meant to be in a build.
 
-It **refuses**, naming the file and what to do about it. The check is about
+It **refuses**, naming the file and what to do about it -- and what it says
+names only what there is. Material the package facility's catalogue knows is
+never found here: it is taken out after the install that made it. A key a
+package's script made that the catalogue does not know yet is a package to
+add to it, and the refusal says to report the package; there is no
+configuration that takes a package's file out, and a key a package ships as
+a file says that package does not belong in `packages`. A key a `files:` copy
+brings is taken out of `files`, a secret the machine needs belongs in the
+vault, and somebody's own key is what `keys: [generate]` hands to the
+operator. The check is about
 contents rather than names. A text file is read whole for a line that opens a
 key — in a bundle the key comes after the certificates — while a line that only
 mentions the words, a script looking for them, opens nothing. A binary is asked
@@ -364,8 +376,9 @@ the test daemon's own TLS checker replaced (Q-249).
 The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with the same list — dpkg asked on the
 machine whether each file is as shipped — and an exemption of its own: the
-host keys `sshd` made for itself on first boot, which the image does not ship
-and the machine is supposed to have.
+host keys `sshd` made for itself on first boot, and the snakeoil key the
+machine made for itself at its start, which the image does not ship and the
+machine is supposed to have.
 
 **Nothing anybody may write to.** A file or directory with the world-write bit
 is one any account on the machine can replace: a configuration somebody else

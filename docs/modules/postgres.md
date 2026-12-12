@@ -20,10 +20,16 @@ What the build writes for it:
   rule forbids ([§12](../../CONTRIBUTING.md)).
 - **What the package's maintainer scripts made in the build sandbox, taken
   out again**: the cluster `pg_createcluster` made -- `/etc/postgresql/17`,
-  `/var/lib/postgresql/17`, `/var/log/postgresql` -- and the snakeoil key and
-  certificate `ssl-cert` made, with the link naming the certificate by its
-  hash: each would be the same in every image built from the configuration,
-  as the SSH host keys would ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+  `/var/lib/postgresql/17`, `/var/log/postgresql` -- which would be the same
+  in every image built from the configuration, and which the server here
+  makes its own of at the first boot that finds none
+  ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). The
+  snakeoil key and certificate `ssl-cert` made beside it, with the link
+  naming the certificate by its hash, the package facility takes out after
+  every install, whoever asked for the package, and the machine makes its own
+  pair at its start ([apt](apt.md#what-a-package-makes-for-one-machine)):
+  the server here reads neither -- it serves TLS with the keyring's
+  certificate, or not at all.
 - **The server's configuration**, whole, under `/etc/atomos/postgresql/`:
   `postgresql.conf`, the access file `pg_hba.conf` and the ident file
   `pg_ident.conf`. The server reads them where the build wrote them; the files

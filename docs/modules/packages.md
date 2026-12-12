@@ -104,6 +104,14 @@ a real install is proved to resolve dependencies nobody named.
   asked, apt refuses the name when it runs, as it always did.
 - **Recommends are never installed.** A package that is useless without one of
   its recommends needs that one written down too.
+- **What a package's script makes for one machine is not in the image.**
+  `postgresql-17`, or any package that brings ssl-cert, makes the snakeoil key
+  and certificate as it is installed; so does `openssh-server` its host keys.
+  The package facility takes them out after the install and, where the
+  package's programs expect them, the machine makes its own at its start
+  ([apt](apt.md#what-a-package-makes-for-one-machine)) -- nothing for the list
+  to say. A build refused for a private key a package made is one whose
+  package that catalogue does not know yet: report it.
 - **A package that replaces a file a module wrote stops the build** — for
   example one that ships its own version of a file under `/etc` this project
   writes. The message names the file and the module.

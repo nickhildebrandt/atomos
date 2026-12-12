@@ -21,9 +21,10 @@
 //! - **The host keys the package generated.** They were made in the build
 //!   sandbox, so they would be the same on every machine built from this
 //!   configuration — one stolen disk and every other machine's traffic is
-//!   readable. They are removed from the image, and the package's own
-//!   `sshd-keygen.service` is enabled instead, so this machine makes its own
-//!   (master prompt section 25).
+//!   readable. The package facility takes them out after every install,
+//!   whoever asked for the package ([`crate::machine_unique`]), and this
+//!   module enables the package's own `sshd-keygen.service` instead, so this
+//!   machine makes its own (master prompt section 25).
 //!
 //!   It makes one: Ed25519. Debian's unit runs `ssh-keygen -A`, every kind
 //!   it knows, and what a machine makes is as strong as it can be (Q-128); a
@@ -99,9 +100,6 @@ const KEYGEN: &str = "sshd-keygen.service";
 
 /// Where this project's settings go.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
-
-/// What a host key is called, as the key of an entry in the image.
-const HOST_KEY: &str = "etc/ssh/ssh_host_";
 
 /// The one host key a machine has: Ed25519 alone, as whatever a machine makes
 /// is as strong as it can be (Q-128). Its name is the vault entry's, and the
@@ -353,7 +351,8 @@ impl Module for Ssh {
 /// it (Q-178).
 const ROOT: &str = "root";
 
-/// The server, its host keys taken out again, and the unit that makes a
+/// The server -- its host keys, which its script made in the sandbox, taken
+/// out by the package facility -- and the unit that makes a
 /// machine's own key -- Ed25519 alone -- on its first boot, confined; and where
 /// the machine keeps it (Q-128), the same unit handing it to the keyring, and
 /// `sshd` given it from there.
@@ -364,7 +363,6 @@ fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
             packages: vec![PACKAGE.to_owned()],
         },
     )?;
-    take_away_what_the_package_brought(build.image)?;
     make_the_key(build.image, kept)?;
     systemd::enable(build.image, KEYGEN, UNIT)?;
     if kept {
@@ -499,27 +497,4 @@ fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
     image
         .write(TABLE, table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the host key", error))
-}
-
-/// Take out the host keys the package's maintainer script made.
-///
-/// Not a file the package ships -- §12a would refuse that -- but one its script
-/// *generated*, inside the build sandbox, which is not a machine. Every image
-/// built from one configuration would otherwise carry the same host key.
-fn take_away_what_the_package_brought(image: &mut Rootfs) -> Result<(), Error> {
-    // The host keys the package's maintainer script generated, inside the
-    // build sandbox: identical in every image built from this configuration,
-    // which is the one thing a host key may never be.
-    let generated: Vec<String> = image
-        .entries()
-        .keys()
-        .filter(|path| path.starts_with(HOST_KEY))
-        .map(|path| format!("/{path}"))
-        .collect();
-    for key in generated {
-        image
-            .remove(&key)
-            .map_err(|error| Error::tree(ID, "taking the packaged host keys out again", error))?;
-    }
-    Ok(())
 }
