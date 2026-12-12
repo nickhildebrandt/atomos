@@ -4650,6 +4650,12 @@ oracle_tests() {
     # whose tool has nothing to do with the rest of its crate's: the package
     # names a driver category asks for are checked against a real package index,
     # and a machine without nftables has no reason to stop asking that.
+    #
+    # The word `network` among the tools names no program: it says the group's
+    # tests reach the internet, and are compiled behind the crate's `network`
+    # feature, as its suites over the network are -- so the group is built with
+    # that feature, and a build without it leaves them out rather than failing
+    # on a machine that has no way out.
     local oracle_crates=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
@@ -4658,7 +4664,7 @@ oracle_tests() {
         # And what a packet meets in a ruleset: a client's question and echo
         # through it, between two namespaces of the test's own.
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
-        "atomos-modules:apt-cache:every_package_a_category_names"
+        "atomos-modules:apt-cache network:every_package_a_category_names"
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
@@ -4814,9 +4820,10 @@ oracle_tests() {
         [ $# -eq 0 ] || in_list "$crate" "$@" || continue
         local needs="${rest%%:*}" only=""
         [ "$rest" != "$needs" ] && only="${rest#*:}"
-        local missing=() tool
+        local missing=() tool features=()
         for tool in $needs; do
             case "$tool" in
+                network) features=(--features network) ;;
                 # python3/<module>: a Python module, which `command -v`
                 # cannot see, asked of python3 itself.
                 python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
@@ -4861,7 +4868,7 @@ oracle_tests() {
         fi
         cargo_test_step "${named[@]}" "$crate oracle tests${only:+ ($only)}" \
             "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
-            cargo test -p "$crate" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
+            cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
 }
 
