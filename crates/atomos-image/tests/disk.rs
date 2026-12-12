@@ -13,8 +13,8 @@ mod common;
 
 use std::process::Command;
 
-use atomos_image::btrfs::{self, Filesystem, Subvolume};
 use atomos_image::disk::{self, Data, Layout, SMALLEST_ESP};
+use atomos_image::gpt::Kind;
 
 use common::guid;
 
@@ -24,14 +24,12 @@ fn two_pools() -> Vec<Data> {
             name: "data".to_owned(),
             bytes: 512 * 1024 * 1024,
             guid: guid(2),
-            filesystem: None,
         },
         Data {
             name: "logs".to_owned(),
             // Not a whole mebibyte, so the next thing has to be aligned.
             bytes: 200 * 1024 * 1024 + 4096,
             guid: guid(3),
-            filesystem: None,
         },
     ]
 }
@@ -97,28 +95,13 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
 }
 
 #[test]
-fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
-    // Q-118: the kernel finds btrfs by its superblock, 64 KiB into the
-    // partition -- not into the disk. Every piece of the filesystem is at its
-    // own offset from the partition's first byte; the pool beside it, which
-    // has none, adds nothing.
-    let mut data = two_pools();
-    let filesystem = btrfs::write(&Filesystem {
-        bytes: data[0].bytes,
-        label: "data",
-        fsid: [1; 16],
-        device: [2; 16],
-        chunk_tree: [3; 16],
-        top: [4; 16],
-        subvolumes: vec![Subvolume {
-            name: "work",
-            uuid: [5; 16],
-        }],
-        time: 0,
-    })
-    .expect("a filesystem");
-    data[0].filesystem = Some(filesystem.clone());
+fn a_pool_s_partition_is_marked_as_its_member_and_holds_nothing() {
+    // Q-370: the machine creates the pool at its first start, on a partition
+    // of atomos's own type named for the pool and the member -- and only one
+    // that is empty, so nothing is written on it, not a byte.
     let uki = vec![0xAB; 4096];
+    let mut data = two_pools();
+    data[0].name = disk::member("data", 1);
     let layout = Layout {
         guid: guid(0),
         esp: guid(1),
@@ -128,30 +111,140 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
         whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let first = disk::place(SMALLEST_ESP, &layout.data).data[0].0 * 512;
-    let extents = laid.extents(&layout.data);
-
-    let superblock = extents
+    let extents = laid.extents();
+    let table = &extents[0].bytes;
+    // The entries at the third sector: the ESP's, then the pools'.
+    let second = &table[1024 + 128..1024 + 256];
+    assert_eq!(&second[..16], &Kind::PoolMember.guid().bytes());
+    let name: Vec<u16> = second[56..56 + 12]
+        .as_chunks::<2>()
+        .0
         .iter()
-        .find(|extent| extent.at == first + 64 * 1024)
-        .expect("the superblock, 64 KiB into the partition");
-    assert_eq!(&superblock.bytes[64..72], b"_BHRfS_M");
-    for (offset, bytes) in &filesystem.pieces {
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    assert_eq!(String::from_utf16_lossy(&name), "data:1");
+    for (first, sectors) in disk::place(SMALLEST_ESP, &layout.data).data {
+        let (start, end) = (first * 512, (first + sectors) * 512);
         assert!(
-            extents
+            !extents
                 .iter()
-                .any(|extent| extent.at == first + offset && extent.bytes == bytes.as_slice()),
-            "the piece at {offset} is on the partition"
+                .any(|extent| extent.at < end && extent.at + extent.bytes.len() as u64 > start),
+            "something written on a pool's partition"
         );
     }
-    let second = disk::place(SMALLEST_ESP, &layout.data).data[1];
-    let (start, end) = (second.0 * 512, (second.0 + second.1) * 512);
-    assert!(
-        !extents
-            .iter()
-            .any(|extent| (start..end).contains(&extent.at)),
-        "the pool without a filesystem is a hole"
+}
+
+#[test]
+fn a_member_is_named_as_the_machine_reads_it_and_typed_as_it_looks_for() {
+    // The build and the installer write it, atomos-init reads it: one name
+    // and one type on both sides.
+    for (pool, number) in [("data", 1), ("backup-2", 64)] {
+        assert_eq!(
+            disk::member(pool, number),
+            atomos_pools::member(pool, number)
+        );
+    }
+    assert_eq!(
+        Kind::PoolMember.guid().bytes(),
+        atomos_pools::MEMBER_TYPE_STORED
     );
+}
+
+#[test]
+fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
+    // Q-370: what the `vm` target writes -- every data partition marked and
+    // listed beside the UKI -- read back off the disk as a hypervisor shows
+    // it, the list read as atomos-pools reads it: the same partitions, by
+    // their GUIDs as the table stores them, and their names.
+    let uki = vec![0xAB; 4096];
+    let mut data = two_pools();
+    data[0].name = disk::member("data", 1);
+    data[1].name = disk::member("logs", 1);
+    let members: Vec<(&str, atomos_image::gpt::Guid)> = data
+        .iter()
+        .map(|one| (one.name.as_str(), one.guid))
+        .collect();
+    let listed = disk::members_list(&members);
+    let beside = [atomos_image::fat::File {
+        path: disk::MEMBERS_FILE,
+        contents: listed.as_bytes(),
+    }];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &beside,
+        data,
+        whole: None,
+    };
+    let mut written = Vec::new();
+    disk::write(&layout, &mut written).expect("written");
+    let read = atomos_image::read::from_reader(
+        std::io::Cursor::new(&written),
+        written.len() as u64,
+        std::path::Path::new("disk.qcow2"),
+    )
+    .expect("read back");
+    assert_eq!(read.uki, uki);
+    let text = String::from_utf8(read.members.expect("a list")).expect("text");
+    let listed = atomos_pools::members::read(&text).expect("as the machine reads it");
+    let read: Vec<(String, u32, [u8; 16])> = listed
+        .into_iter()
+        .map(|one| (one.pool, one.number, one.partition))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("data".to_owned(), 1, guid(2).bytes()),
+            ("logs".to_owned(), 1, layout.data[1].guid.bytes()),
+        ]
+    );
+    // A GUID as the kernel writes it, and none on a disk without members.
+    assert_eq!(
+        atomos_image::gpt::Guid::from_bytes([
+            0x33, 0x22, 0x11, 0x00, 0x55, 0x44, 0x77, 0x66, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+            0xee, 0xff
+        ])
+        .written(),
+        "00112233-4455-4677-8899-aabbccddeeff"
+    );
+    let bare = Layout {
+        beside: &[],
+        data: Vec::new(),
+        ..layout
+    };
+    let mut written = Vec::new();
+    disk::write(&bare, &mut written).expect("written");
+    let read = atomos_image::read::from_reader(
+        std::io::Cursor::new(&written),
+        written.len() as u64,
+        std::path::Path::new("disk.qcow2"),
+    )
+    .expect("read back");
+    assert_eq!(read.members, None);
+}
+
+#[test]
+fn a_disk_of_a_pool_beside_the_one_that_boots_is_one_marked_member_and_nothing_else() {
+    // Q-370: from the first mebibyte to the backup table, its type and name
+    // as the machine looks for them; a disk without room for it is refused.
+    let sectors = 64 * 2048;
+    let written = disk::member_disk((guid(0), guid(1)), ("data", 2), sectors).expect("a table");
+    let entry = &written.front[1024..1024 + 128];
+    assert_eq!(&entry[..16], &Kind::PoolMember.guid().bytes());
+    assert_eq!(&entry[16..32], &guid(1).bytes());
+    let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
+    let last = u64::from_le_bytes(entry[40..48].try_into().expect("eight"));
+    assert_eq!((first, last), (2048, sectors - 34));
+    let name: Vec<u16> = entry[56..56 + 12]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    assert_eq!(String::from_utf16_lossy(&name), "data:2");
+    assert_eq!(written.back.len(), 33 * 512);
+    assert!(disk::member_disk((guid(0), guid(1)), ("data", 1), 2048).is_err());
 }
 
 #[test]
@@ -168,7 +261,7 @@ fn the_disk_ends_in_the_backup_table_and_its_header() {
         whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let extents = laid.extents(&layout.data);
+    let extents = laid.extents();
     let back = extents.last().expect("something");
     let size = laid.sectors() * 512;
     assert_eq!(
@@ -438,7 +531,7 @@ fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
     let (first, last) = (esp.0 * 512, (esp.0 + esp.1) * 512);
     for contents in [&id[..], &settings[..]] {
         assert!(
-            laid.extents(&[]).iter().any(|extent| {
+            laid.extents().iter().any(|extent| {
                 (first..last).contains(&extent.at) && extent.bytes.starts_with(contents)
             }),
             "{:?} is on the ESP",
@@ -486,7 +579,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     let path = at.join("esp.img");
     let file = std::fs::File::create(&path).expect("a file");
     file.set_len(last - first).expect("sized");
-    for extent in laid.extents(&data) {
+    for extent in laid.extents() {
         if extent.at >= first && extent.at < last {
             std::os::unix::fs::FileExt::write_all_at(&file, extent.bytes, extent.at - first)
                 .expect("written");
@@ -530,7 +623,7 @@ fn a_real_disk_larger_than_its_layout_has_its_backup_table_at_its_end() {
     let larger = disk::lay_out(&layout(Some(whole))).expect("laid out");
     assert_eq!(larger.sectors(), whole);
     let last = larger
-        .extents(&[])
+        .extents()
         .into_iter()
         .map(|extent| extent.at + extent.bytes.len() as u64)
         .max()

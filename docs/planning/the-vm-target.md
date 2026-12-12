@@ -79,9 +79,10 @@ converts the file back to raw and finds the bytes that were written.
 Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out:
 the ESP at one mebibyte, at least 5 GiB and larger for a larger UKI (Q-138), then one partition per pool in
 declaration order, every one aligned to a mebibyte, the disk the sum plus the
-backup table. Each pool's partition holds the empty btrfs filesystem the build
-writes for it ([its format](../output/btrfs.md),
-[decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md)). An acceptance test boots it through OVMF with nothing but the
+backup table. Each pool's partition is empty and marked as the pool's member
+-- atomos's own GPT type, named `<pool>:1` -- and the machine creates the pool
+on it at its first start (Q-370, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md);
+until then the build wrote an empty btrfs there, [decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md)). An acceptance test boots it through OVMF with nothing but the
 qcow2 on a `virtio` disk, and the kernel finds both partitions where the table
 put them.
 

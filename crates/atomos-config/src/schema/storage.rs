@@ -146,6 +146,54 @@ pub const ENCRYPTION: &str = "aes-256-gcm";
 /// what the pools go through.
 pub const ZED: &str = "zfs-zed.service";
 
+/// The unit that creates the pool `pool` at the machine's first start
+/// (Q-370): on the partitions the build or the installer marked as its
+/// members, once `atomos-init` found every one there and empty; and at every
+/// later start, nothing -- the pool is there.
+#[must_use]
+pub fn create_unit(pool: &str) -> String {
+    format!("atomos-pool-create-{pool}.service")
+}
+
+/// Where an image with a pool carries `atomos-pools` (Q-370): what the
+/// creating unit asks whether every member of a pool is there and empty,
+/// and how the pool is laid out on them, and gives the GUID of the pool it
+/// created to keep; and what the import asks for that GUID.
+pub const CHECKER: &str = "/usr/lib/atomos/atomos-pools";
+
+/// Where `atomos-pools` keeps the GUID of each pool the machine created
+/// (Q-370), a line each, `<pool> <guid>`: on the ESP, where `atomos-init`
+/// mounts it for the running machine. Its directory is what the creating
+/// unit may write; the pool's import and its claim hold the pool to it.
+pub const RECORD: &str = "/efi/EFI/atomos/pools.id";
+
+/// How long a pool's partition's name may make the pool's: a GPT entry holds
+/// 36 characters, and a member's name is the pool's, a colon and its number
+/// (Q-370).
+pub const LONGEST_POOL_NAME: usize = 32;
+
+/// What every pool is created with, of the pool's own properties (decision
+/// 0054): blocks of 4 KiB, which every disk of today has or emulates -- a
+/// pool made with smaller ones on such a disk writes each twice, and a
+/// pool's block size is fixed once it is made -- and no cache file, which a
+/// root in memory would not keep.
+pub const POOL_PROPERTIES: &[(&str, &str)] = &[("ashift", "12"), ("cachefile", "none")];
+
+/// What every pool's root dataset is given, and every dataset of it
+/// inherits (decision 0054): LZ4, which costs less than it saves on
+/// anything that compresses at all; no access times, which would turn every
+/// read into a write; extended attributes and POSIX ACLs kept beside the
+/// file, as Linux reads them; and mounted by atomos's units alone
+/// (`mountpoint=legacy`), the root itself never.
+pub const ROOT_PROPERTIES: &[(&str, &str)] = &[
+    ("compression", "lz4"),
+    ("atime", "off"),
+    ("xattr", "sa"),
+    ("acltype", "posixacl"),
+    ("mountpoint", "legacy"),
+    ("canmount", "off"),
+];
+
 /// The unit that imports the pool `pool` (decision 0054): of its own, with a
 /// time limit, never forced.
 #[must_use]
@@ -505,7 +553,8 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), Error> {
 
 /// The name becomes the pool's, which ZFS allows more characters than this
 /// grammar and 255 of them -- kept to one grammar and much shorter here so it
-/// stays readable in `zpool list`. Not one of the words ZFS reads as a kind
+/// stays readable in `zpool list`, and to [`LONGEST_POOL_NAME`], so that each
+/// member's partition can be named for it (Q-370). Not one of the words ZFS reads as a kind
 /// of device in a pool's layout, nor a name that begins with one, nor one
 /// that begins as a Solaris disk's (`c0`): `zpool create` refuses each.
 fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
@@ -513,8 +562,9 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
         path,
         "storage.pools.name",
         name,
-        super::units::NAME,
-        "becomes the pool's name, in zpool list; name the pool by what it holds",
+        LONGEST_POOL_NAME,
+        "becomes the pool's name, in zpool list, and its disks' partitions are named for it, \
+         which a GPT holds 36 characters of; name the pool by what it holds",
     )?;
     let word = &name.value;
     let reserved = RESERVED_POOL_NAMES

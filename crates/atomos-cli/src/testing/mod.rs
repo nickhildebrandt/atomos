@@ -229,6 +229,9 @@ struct Carried {
     /// The file systems it mounts by their label or their UUID, each of
     /// which the test stands for with a blank disk of its own (M3.24).
     mounts: Vec<atomos_config::expectations::wire::StandIn>,
+    /// The pools of a machine that is not virtual, by name, and how many
+    /// disks each is: the test stands a marked disk in for each (Q-370).
+    pools: Vec<(String, u32)>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
@@ -248,6 +251,17 @@ struct Carried {
 }
 
 impl Carried {
+    /// A disk around `uki` for this machine to start from, as
+    /// [`building::around`] writes one, with the partitions it may create its
+    /// pools on listed beside it (Q-370): those the disk it was built as
+    /// lists, and the disks the test stands in for its pools, as the
+    /// installer lists them.
+    fn around(&self, run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
+        let mut listed = self.image.members.clone().unwrap_or_default();
+        listed.extend(stand_in::listed(&self.pools).into_bytes());
+        building::around(run, machine, uki, &listed)
+    }
+
     /// What of the world the test stands up the image depends on, with
     /// `neighbours` beside it: the networks one of them runs are theirs.
     fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
@@ -798,6 +812,7 @@ fn carried(path: &Path) -> Result<Carried> {
         clocks: stood_in.clocks,
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
         mounts: stood_in.mounts,
+        pools: stood_in.pools,
         keeper: stood_in.keeper,
         backup: stood_in.backup,
         tunnels: stood_in.tunnels,
@@ -1006,6 +1021,73 @@ mod tests {
             origin: "ssh.reachable_from:20".to_owned(),
             answer,
         }
+    }
+
+    #[test]
+    fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
+        use atomos_image::uki::{Payload, Section, open};
+        // A stub of systemd's at its least, with room in its headers for the
+        // four sections added.
+        let mut stub = vec![0u8; 1024];
+        stub[0..2].copy_from_slice(b"MZ");
+        stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
+        stub[128..132].copy_from_slice(b"PE\0\0");
+        stub[148..150].copy_from_slice(&240u16.to_le_bytes());
+        stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
+        stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
+        stub[188..192].copy_from_slice(&512u32.to_le_bytes());
+        stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
+        let world = "pool\tdata\t2\npool\ttank\t1\n";
+        let (mut uki, last) = open(
+            &stub,
+            &[
+                Payload {
+                    section: Section::Claims,
+                    data: b"storage:imported/data\n",
+                },
+                Payload {
+                    section: Section::Networks,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::World,
+                    data: world.as_bytes(),
+                },
+            ],
+            Section::Cmdline,
+        )
+        .expect("opened");
+        uki.extend_from_slice(b"quiet\0");
+        let uki = last.close(uki).expect("closed");
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("image.efi");
+        std::fs::write(&path, &uki).expect("written");
+
+        let carried = super::carried(&path).expect("carried");
+        assert_eq!(carried.claims, "storage:imported/data\n");
+        assert_eq!(carried.world, world);
+        assert_eq!(
+            carried.pools,
+            [("data".to_owned(), 2), ("tank".to_owned(), 1)]
+        );
+        assert!(carried.mounts.is_empty() && carried.radios.is_empty());
+        // The disk it starts from lists the disks the test stands in for
+        // its pools; one around the prober's UKI lists nothing.
+        let started = carried
+            .around(directory.path(), "image", &uki)
+            .expect("written");
+        let read = atomos_image::read::image(&started).expect("read back");
+        assert_eq!(read.uki, uki);
+        assert_eq!(
+            read.members.map(String::from_utf8),
+            Some(Ok(super::stand_in::listed(&carried.pools)))
+        );
+        let prober =
+            super::building::around(directory.path(), "prober", &uki, &[]).expect("written");
+        assert_eq!(
+            atomos_image::read::image(&prober).expect("read").members,
+            None
+        );
     }
 
     #[test]

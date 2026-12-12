@@ -4,7 +4,7 @@
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
 crates/atomos-cli/src/build.rs	213
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install.rs	277
+crates/atomos-cli/src/install.rs	202
 crates/atomos-cli/src/machine.rs	46
 crates/atomos-cli/src/main.rs	70
 crates/atomos-cli/src/material.rs	11
@@ -14,9 +14,9 @@ crates/atomos-cli/src/reading.rs	12
 crates/atomos-cli/src/testing/disturbing.rs	220
 crates/atomos-cli/src/testing/booting.rs	575
 crates/atomos-cli/src/testing/breaking.rs	220
-crates/atomos-cli/src/testing/building.rs	113
+crates/atomos-cli/src/testing/building.rs	94
 crates/atomos-cli/src/testing/handing.rs	241
-crates/atomos-cli/src/testing/mod.rs	238
+crates/atomos-cli/src/testing/mod.rs	206
 crates/atomos-cli/src/testing/running.rs	206
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/plan.rs	16
@@ -45,7 +45,7 @@ crates/atomos-engine/src/manifest.rs	5
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
 crates/atomos-engine/src/openpgp/signature.rs	1
-crates/atomos-engine/src/outputs.rs	22
+crates/atomos-engine/src/outputs.rs	12
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
@@ -130,7 +130,7 @@ crates/atomos-testd/src/probe/standing.rs	330
 crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	83
 crates/atomos-testd/src/probe/tunnels.rs	179
-crates/atomos-testd/src/probe/world.rs	250
+crates/atomos-testd/src/probe/world.rs	248
 crates/atomos-testd/src/provider.rs	160
 crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	133

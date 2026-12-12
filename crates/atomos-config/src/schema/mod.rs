@@ -329,6 +329,15 @@ impl Config {
             .is_some_and(|storage| !storage.pools.is_empty())
     }
 
+    /// Whether any of its pools is encrypted.
+    #[must_use]
+    pub fn has_an_encrypted_pool(&self) -> bool {
+        self.storage
+            .iter()
+            .flat_map(|storage| &storage.pools)
+            .any(storage::Pool::is_encrypted)
+    }
+
     /// Whether `network` is a `WireGuard` network of its own: one an access
     /// joins that no wire carries, which is a network with no VLAN (Q-132).
     /// Its interface is the tunnel's, it is bound to no socket, and nothing

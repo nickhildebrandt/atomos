@@ -36,13 +36,15 @@ use super::{
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Mounted, Pool, dataset, key_unit,
+    EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Mounted, Pool, RECORD, dataset, key_unit,
     reserve_unit,
 };
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
 
 /// Why a pool's being imported is not broken: everything mounted from it is
-/// mounted from what is imported.
+/// mounted from what is imported. Imported is the pool of its name whose GUID
+/// the machine keeps as the one it created (Q-370), never another of its
+/// name.
 const IMPORTED: &str = "the pool imported, which every dataset mounted from it stands on: \
                         exported to break the claim, each would be unmounted from under the \
                         services that keep their state there";
@@ -166,6 +168,22 @@ fn integrity(pool: &Pool) -> Expectation {
     }
 }
 
+/// That the pool `name` is imported, and is the one the machine created:
+/// its GUID the one kept for it in [`RECORD`] (Q-370).
+fn imported(name: &str) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "guid=$(zpool get -H -o value guid {pool}) && test -n \"$guid\" && grep -Fqx \
+                 \"{name} $guid\" {RECORD}",
+                pool = quoted(name),
+            ),
+        ],
+    }
+}
+
 /// A pool's own claims: imported, its disks, its integrity and, where atomos
 /// mounts a dataset of it, its encryption -- in `datasets`, as ZFS names
 /// them, each with whether it is encrypted.
@@ -179,7 +197,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             id: format!("storage:imported/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            check: answers(&format!("zpool list -H -o name {}", quoted(name)), name),
+            check: imported(name),
         },
         Expectation {
             breaker: Breaker::Unbreakable(

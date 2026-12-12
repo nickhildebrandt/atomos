@@ -498,12 +498,14 @@ fn storage(settings: &Settings) -> Result<(), Error> {
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
 
     for pool in &settings.storage {
-        if !named_by_an_image(&pool.pool, 63) {
+        // 32 at most, as the image's: each disk's partition is named for the
+        // pool, and a GPT entry holds 36 characters (Q-370).
+        if !named_by_an_image(&pool.pool, 32) {
             return Err(Error::Unusable {
                 field: "storage.pool",
                 value: pool.pool.clone(),
                 expected: "the name the image gave the pool: lowercase letters, digits and \
-                           hyphens, a letter first and no hyphen last, 63 characters at most",
+                           hyphens, a letter first and no hyphen last, 32 characters at most",
             });
         }
         if !pools.insert(pool.pool.as_str()) {

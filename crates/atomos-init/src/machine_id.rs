@@ -154,24 +154,64 @@ enum Kept {
 /// it.
 pub(crate) fn keep(lower: &Path, root: &Path) {
     use atomos_journal::Priority::{Info, Warning};
-    let (said, priority) = match kept(lower, root) {
+    let (said, priority, esp) = match kept(lower, root) {
         Ok(Kept::Read { id, partition }) => (
             format!("atomos-init: the machine ID is {id}, kept on {partition}\n"),
             Info,
+            Some(partition),
         ),
         Ok(Kept::Made { id, partition }) => (
             format!("atomos-init: the machine ID is {id}, made now and kept on {partition}\n"),
             Info,
+            Some(partition),
         ),
         Ok(Kept::NoDisk) => (
             "atomos-init: booted from no disk, so the machine ID is made for this boot\n"
                 .to_owned(),
             Info,
+            None,
         ),
         Err(error) => (
             format!(
                 "atomos-init: the machine ID is made for this boot, because it could not be \
                  kept on the ESP: {error}\n"
+            ),
+            Warning,
+            None,
+        ),
+    };
+    crate::say(priority, &said);
+    if let Some(partition) = esp
+        && lower.join(esp::POOLS_PROGRAM).exists()
+    {
+        for_the_machine(root, &partition);
+    }
+}
+
+/// The ESP at `partition`, the ID kept on it, mounted again under `root` at
+/// [`esp::RUNNING_AT`] for the running machine, which keeps the GUID of each
+/// pool it creates there (Q-370) -- one whose image carries `atomos-pools`,
+/// and no other -- and said. One that is not is said too, and is never a
+/// reason to stop: a machine without it creates no pool and imports none,
+/// and says so then.
+fn for_the_machine(root: &Path, partition: &str) {
+    use atomos_journal::Priority::{Info, Warning};
+    let at = root.join(esp::RUNNING_AT.trim_start_matches('/'));
+    let mounted = std::fs::create_dir_all(&at)
+        .and_then(|()| sys::mount_inert(partition, &at, "vfat", esp::RUNNING_OPTIONS));
+    let (said, priority) = match mounted {
+        Ok(()) => (
+            format!(
+                "atomos-init: {partition} is at {} for the machine\n",
+                esp::RUNNING_AT
+            ),
+            Info,
+        ),
+        Err(why) => (
+            format!(
+                "atomos-init: {partition} is not at {} for the machine, which creates no pool \
+                 and imports none without it: {why}\n",
+                esp::RUNNING_AT
             ),
             Warning,
         ),

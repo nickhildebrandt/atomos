@@ -51,19 +51,6 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the installer that would be on it is the installer phase",
         });
     }
-    // A machine with pools imports them, and nothing makes them yet: the
-    // machine is to, at its first start (Q-370, M19.5).
-    if config.is_persistent() {
-        out.push(Unbuilt {
-            entry: &warnings::UNBUILT_STORAGE_POOLS,
-            about: "storage",
-            instead: "each pool is imported at boot and its datasets mounted from it, and \
-                      nothing creates the pool or its datasets yet, so the import fails at \
-                      boot, a service that keeps its state there does not start and the \
-                      journal stays in memory; the machine is to create them at its first \
-                      start (Q-370)",
-        });
-    }
     // Bound to a machine, its networks have their profiles; otherwise the
     // sockets are the machine's settings', which only the installer writes --
     // or, on a machine nothing installs, the build's to be given (Q-119).
@@ -94,6 +81,21 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         .vault
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    // The machine creates its pools at its first start (Q-370); an
+    // encrypted one's keys are the vault's, which the keyring opens at boot
+    // -- one a TPM opens, not until the installer seals it (M8.4).
+    if !opens && config.has_an_encrypted_pool() {
+        out.push(Unbuilt {
+            entry: &warnings::UNBUILT_STORAGE_POOLS,
+            about: "storage",
+            instead: "each pool is created at the machine's first start, and an encrypted \
+                      pool's keys are derived from the vault, which is not opened at boot: a \
+                      TPM opens what the installer seals to it, and the installer is not \
+                      built -- until then no key is loaded, nothing kept on the pool is \
+                      mounted, a service that keeps its state there does not start and the \
+                      journal stays in memory",
+        });
+    }
     if !config.references().is_empty() && !opens {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_VAULT_AT_BOOT,

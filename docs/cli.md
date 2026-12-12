@@ -415,7 +415,6 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │                                              reaches what is named for it there                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-storage-pools]: storage is not built yet: each pool is imported at boot and its datasets mounted from it, and nothing creates the pool or its datasets yet, so the import fails at boot, a service that keeps its state there does not start and the journal stays in memory; the machine is to create them at its first start (Q-370)
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
@@ -474,10 +473,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        ec4d39f64f25  2 min   Upgrade the base image's packages                          │
-│ 2.   bus        392535444544  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   37a290665aa0  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     069b856fa22f  2 min   Watch the hardware's health (smartmontools)                │
+│ 1.   apt        3e6b59ad254c  2 min   Upgrade the base image's packages                          │
+│ 2.   bus        537fc8bee02b  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   c5ec7da3f505  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     06a5fd1a2038  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -740,7 +739,6 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-storage-pools]: storage is not built yet: each pool is imported at boot and its datasets mounted from it, and nothing creates the pool or its datasets yet, so the import fails at boot, a service that keeps its state there does not start and the journal stays in memory; the machine is to create them at its first start (Q-370)
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
@@ -977,6 +975,7 @@ the operator's, made with OpenSSL.
 | `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
+| `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
 
 **What it needs:** a network, once, for the base image and for the packages the
 configuration asks for. The base image is Debian's own, `debian:trixie-slim`:
@@ -1059,12 +1058,12 @@ with SELinux enforcing (6.17): the sandbox's tests and the networked package
 test pass on each, with no AppArmor or SELinux denial. RHEL 9 and Arch are what
 their documentation and their kernels say.
 
-**Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring` and
-`atomos-dyndns` with it. They are this project's own programs, so they cannot
+**Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
+`atomos-dyndns` and `atomos-pools` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. A release
 puts them beside the `atomos` binary and that is where this looks; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring` or `--dyndns`. Each is asked for
+and passes `--init`, `--testd`, `--keyring`, `--dyndns` or `--pools`. Each is asked for
 only by a configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -1148,7 +1147,7 @@ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns` | The programs the images carry, as `build`'s |
+| `--init`, `--keyring`, `--dyndns`, `--pools` | The programs the images carry, as `build`'s |
 
 ## `atomos test [file]`
 
@@ -1535,7 +1534,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keyring`, `--dyndns`, `--pools`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
@@ -1612,7 +1611,9 @@ V4): built as `atomos build --settings` builds it -- its networks bound to its
 sockets -- and written, a disk at a time, as a virtual machine's disk is
 written: the partition table, an ESP with the UKI, the machine's ID and the
 copy of its settings beside it, and the pool's partition, the rest of the
-disk, its filesystem atomos's own. A class's device is installed the same
+disk, empty and marked as the pool's `n`th member, which the machine creates
+the pool on at its first start (Q-370) -- every disk a pool declares, its
+number among them its order in the settings. A class's device is installed the same
 way, its settings without a `hostname`: it is named at boot by its class and
 the machine ID written here, and said meanwhile by its class's name.
 
@@ -1636,6 +1637,9 @@ atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA1234
   every range nothing is written to zeroed by the device.
 - **The machine's ID is made here**, the same on every disk's ESP, as the
   firmware may start any of them ([Q-130](planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
+- **Every pool's member is listed** on every disk's ESP, `EFI/atomos/members.id`,
+  by its partition's GUID: the machine creates a pool on listed partitions
+  alone, never on one merely marked (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
 - **Every disk is read back**: the UKI its ESP holds, where the firmware
   looks, the one built.
 - **A pool of several disks is not installed yet**: how a mirror is made is

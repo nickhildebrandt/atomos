@@ -5,6 +5,7 @@
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
 use super::{argv, check_of, config, decides, inside};
@@ -67,9 +68,29 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
 fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     let claims = derive(&config(MIRRORED));
     let imported = claim(&claims, "storage:imported/data");
-    assert!(decides(inside(&imported.check), "zpool", "data"));
-    // `data` is not `data2`.
-    assert!(!decides(inside(&imported.check), "zpool", "data2"));
+    // Imported, by the GUID the machine keeps for it (Q-370): its record
+    // stood in for by a file of the test's own.
+    let Check::CommandSucceeds { argv } = inside(&imported.check) else {
+        panic!("a yes or no: {:?}", imported.check);
+    };
+    assert!(argv[2].contains(RECORD), "{argv:?}");
+    let directory = tempfile::tempdir().expect("a directory");
+    let record = directory.path().join("pools.id");
+    std::fs::write(&record, "other 18\ndata 17\n").expect("written");
+    let held = Check::CommandSucceeds {
+        argv: vec![
+            argv[0].clone(),
+            argv[1].clone(),
+            argv[2].replace(RECORD, &record.display().to_string()),
+        ],
+    };
+    assert!(decides(&held, "zpool", "17"));
+    // Another GUID -- another pool of its name -- or none: not imported.
+    assert!(!decides(&held, "zpool", "18"));
+    assert!(!decides(&held, "zpool", "1"));
+    assert!(!decides(&held, "zpool", ""));
+    // Without the record, nothing is.
+    assert!(!decides(inside(&imported.check), "zpool", "17"));
     assert!(matches!(imported.breaker, Breaker::Unbreakable(..)));
     assert_eq!(imported.origin.field, "storage.pools.name");
 }
@@ -337,9 +358,10 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
 #[test]
 fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
     // The pool's own claims, the journal's on it and PostgreSQL's, which
-    // keeps its databases there: not built, on any target, as nothing creates
-    // the pool yet (Q-370, M19.5) -- but the machine's own, which hold
-    // without one.
+    // keeps its databases there: built, on any target, since the machine
+    // creates the pool at its first start (Q-370) -- and not built where the
+    // pool is encrypted and its keys are in a vault a TPM opens (M8.4), but
+    // the machine's own, which hold without one.
     let source = indoc! {"
         name: gw
         target: installation
@@ -359,7 +381,15 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
         "{}vm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
         source.replace("target: installation", "target: vm")
     );
-    for source in [source, vm.as_str()] {
+    let sealed = source.replace(
+        "      mirrored: false\n",
+        "      mirrored: false\n      encrypted: true\n",
+    ) + "vault:\n  unlock: tpm\n";
+    for (source, unbuilt) in [
+        (source, false),
+        (vm.as_str(), false),
+        (sealed.as_str(), true),
+    ] {
         let claims = derive(&config(source));
         let pooled: Vec<&Expectation> = claims
             .iter()
@@ -375,8 +405,8 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
             let machine_s =
                 ["storage:hostid", "storage:arc", "storage:zed_said"].contains(&claim.id.as_str());
             assert_eq!(
-                matches!(&claim.check, Check::Unbuilt { why, .. } if why.contains("(M19.5)")),
-                !machine_s,
+                matches!(&claim.check, Check::Unbuilt { why, .. } if why.contains("(M8.4)")),
+                unbuilt && !machine_s,
                 "{}: {:?}",
                 claim.id,
                 claim.check

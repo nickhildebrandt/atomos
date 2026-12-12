@@ -72,11 +72,11 @@ disk in two pools.
 The schema half exists and is checked, and **the image's half is built**: the
 [`storage`](../modules/storage.md) module installs `btrfs-progs` and writes a
 mount unit per subvolume, found by the pool's label, failing within ten seconds
-when the pool is not there (Q-061). A virtual machine's pools the build makes
-(Q-114, [Q-118](../output/btrfs.md)). What is missing is making an installed
-machine's pool — the filesystem on the disks, its subvolumes, its encryption —
-which is also the first thing that needs the settings file: a pool is *n* disks
-and the settings file says which.
+when the pool is not there (Q-061). Since decision 0054 the pools are ZFS's,
+and every machine creates its own at its first start (Q-370) on the
+partitions the build -- a virtual machine's -- or the installer marked as
+their members: what the installer does for a pool is mark *n* disks, which
+the settings file names.
 
 Interlocks with step 1 by construction: the pool's shape comes from the image,
 its disks from the settings.
@@ -186,9 +186,10 @@ atomos install <configuration> --settings <file> [--yes]
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
    writers: the partition table, an ESP with the UKI, a copy of the settings
    and the machine's ID -- the same on every disk, as the firmware may start
-   any of them (Q-130) -- and the pool's partition, the rest of the disk, its
-   filesystem atomos's own (Q-118). A pool of several disks is
-   [Q-290](../QUESTIONS.md)'s; until it is answered, one disk a pool.
+   any of them (Q-130) -- and the pool's partition, the rest of the disk,
+   empty and marked as the pool's `n`th member: atomos's own GPT type, named
+   `<pool>:<n>`. The machine creates the pool on its members at its first
+   start (Q-370), every disk the pool declares, never the installer.
 5. **Confirmed**, as everything the installer writes is (§7): each disk read
    back, its partition table and its ESP's files held to what was written.
 

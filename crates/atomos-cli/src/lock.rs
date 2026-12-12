@@ -64,6 +64,12 @@ pub(crate) enum Pins {
         #[arg(long)]
         dyndns: Option<PathBuf>,
 
+        /// The program that looks at a pool's disks before the machine creates
+        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
+        /// this program.
+        #[arg(long)]
+        pools: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -383,6 +389,7 @@ fn raise(
         init,
         keyring,
         dyndns,
+        pools,
         cache,
         cache_size,
     } = what;
@@ -411,6 +418,7 @@ fn raise(
                 init: init.as_ref(),
                 keyring: keyring.as_ref(),
                 dyndns: dyndns.as_ref(),
+                pools: pools.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -828,6 +836,7 @@ mod tests {
             init: None,
             keyring: None,
             dyndns: None,
+            pools: None,
             cache: Some(at.join("cache")),
             cache_size: None,
         };
@@ -868,6 +877,7 @@ mod tests {
             init: None,
             keyring: None,
             dyndns: None,
+            pools: None,
             cache: Some(at.join("file")),
             cache_size: None,
         };

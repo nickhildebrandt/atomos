@@ -246,6 +246,28 @@ pub(crate) fn mount_pseudo(
     raw::mount(source, target, filesystem, flags, data)
 }
 
+/// Mount a filesystem of the machine's own that it keeps mounted, with
+/// `options`: no setuid, no device nodes and nothing to execute, as
+/// [`Pseudo::Inert`].
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn mount_inert(
+    source: &str,
+    target: &Path,
+    filesystem: &str,
+    options: &str,
+) -> io::Result<()> {
+    raw::mount(
+        source,
+        target,
+        filesystem,
+        libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
+        options,
+    )
+}
+
 /// Mount something read-only.
 ///
 /// # Errors

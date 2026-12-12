@@ -7,9 +7,10 @@
 //! to the one machine its settings describe, its disks found by their serials,
 //! each held to what it must hold and said by name, each written as a
 //! virtual machine's disk is -- the partition table, an ESP with the UKI, the
-//! machine's ID and the copy of its settings, and the pool's partition, its
-//! filesystem atomos's own -- and read back. A pool of several disks is
-//! Q-290's; one disk a pool until it is answered.
+//! machine's ID and the copy of its settings, and the pool's partition,
+//! empty and marked as its member by its number among the pool's disks,
+//! which the machine creates the pool on at its first start (Q-370) -- and
+//! read back.
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
@@ -29,10 +30,11 @@ const BY_ID: &str = "/dev/disk/by-id";
 const ID_ON_THE_ESP: &str = "EFI/ATOMOS/MACHINE.ID";
 const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
 
-/// One disk to install: the pool it is of, its serial, where it is, and how
-/// large.
+/// One disk to install: the pool it is of and which member of it, counted
+/// from one, its serial, where it is, and how large.
 struct Target {
     pool: String,
+    member: u32,
     serial: String,
     path: PathBuf,
     bytes: u64,
@@ -53,6 +55,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         init,
         keyring,
         dyndns,
+        pools,
         cache,
         keys,
     } = asked
@@ -83,10 +86,11 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
             init: init.as_ref(),
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
+            pools: pools.as_ref(),
             cache: cache.as_ref(),
-            cache_size: None,
             keys: keys.as_ref(),
             settings: Some(settings),
+            ..Where::default()
         },
         (disks, yes),
         output,
@@ -149,6 +153,7 @@ pub(crate) fn install(
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
+    let listed = listed(&config, &targets, &machine)?;
     let beside = [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -157,6 +162,10 @@ pub(crate) fn install(
         atomos_image::fat::File {
             path: SETTINGS_ON_THE_ESP,
             contents: &settings_text,
+        },
+        atomos_image::fat::File {
+            path: atomos_image::disk::MEMBERS_FILE,
+            contents: listed.as_bytes(),
         },
     ];
     // Every disk held to what it must hold before any is written.
@@ -173,6 +182,21 @@ pub(crate) fn install(
     Ok(())
 }
 
+/// The partitions the machine may create its pools on, every disk's, as
+/// every disk's ESP lists them (Q-370): `targets` laid out for their GUIDs,
+/// which are derived from the machine and the disk, not from what the ESP
+/// holds.
+fn listed(
+    config: &atomos_config::schema::Config,
+    targets: &[Target],
+    hostname: &str,
+) -> Result<String> {
+    Ok(laid_out(config, (&[], &[]), targets, hostname)?
+        .iter()
+        .map(atomos_engine::outputs::listed)
+        .collect())
+}
+
 /// Each of `targets` laid out, every one held to what it must hold before
 /// any is written.
 fn laid_out<'a>(
@@ -181,13 +205,29 @@ fn laid_out<'a>(
     targets: &[Target],
     hostname: &str,
 ) -> Result<Vec<atomos_image::disk::Layout<'a>>> {
+    // The machine creates each pool on exactly the disks its configuration
+    // says it has, and waits for every one (Q-370).
+    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+        let given = targets
+            .iter()
+            .filter(|target| target.pool == pool.name.value)
+            .count();
+        if u32::try_from(given).ok() != Some(pool.disks.value) {
+            anyhow::bail!(
+                "the settings give the pool {} {given} disk(s), and its configuration says {}: \
+                 the machine creates it on exactly those it is given",
+                pool.name.value,
+                pool.disks.value
+            );
+        }
+    }
     targets
         .iter()
         .map(|target| {
             atomos_engine::outputs::installed_disk(
                 config,
                 (uki, beside),
-                (&target.pool, target.bytes),
+                (&target.pool, target.member, target.bytes),
                 (hostname, &target.serial),
             )
             .with_context(|| {
@@ -293,15 +333,7 @@ fn disks_of(
     }
     let mut targets = Vec::new();
     for pool in &settings.storage {
-        if pool.disks.len() != 1 {
-            anyhow::bail!(
-                "the pool {} is to be {} disks, and a pool of several is Q-290's to decide: one \
-                 disk a pool until it is answered",
-                pool.pool,
-                pool.disks.len()
-            );
-        }
-        for serial in &pool.disks {
+        for (member, serial) in (1..).zip(&pool.disks) {
             let path = match named.get(serial) {
                 Some(path) => path.clone(),
                 None => found(serial)?,
@@ -309,6 +341,7 @@ fn disks_of(
             let (bytes, device) = size_of(&path)?;
             targets.push(Target {
                 pool: pool.pool.clone(),
+                member,
                 serial: serial.clone(),
                 path,
                 bytes,
@@ -427,7 +460,7 @@ fn raw_at(
     fresh: bool,
 ) -> Result<()> {
     let laid = atomos_image::disk::lay_out(layout).context("laying the disk out")?;
-    let extents = laid.extents(&layout.data);
+    let extents = laid.extents();
     let disk = atomos_image::sparse::Disk {
         sectors: bytes / 512,
         extents: &extents,
@@ -503,7 +536,117 @@ fn gibibytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{fresh_machine_id, named_disks, raw_at};
+    use super::{Target, fresh_machine_id, laid_out, named_disks, raw_at};
+
+    #[test]
+    fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
+        // Q-370: the machine creates the pool on exactly the members its
+        // configuration says it has, and waits for every one.
+        let config = atomos_config::read(
+            "gw.yaml",
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+             subvolumes:\n        - name: srv\n          path: /srv\n",
+        )
+        .expect("parses");
+        let target = |member: u32| Target {
+            pool: "data".to_owned(),
+            member,
+            serial: format!("S{member}"),
+            path: std::path::PathBuf::from(format!("/srv/images/{member}.raw")),
+            bytes: 8 << 30,
+            device: false,
+        };
+        let two = [target(1), target(2)];
+        let layouts = laid_out(&config, (b"a uki", &[]), &two, "gw").expect("laid out");
+        let names: Vec<&str> = layouts
+            .iter()
+            .map(|layout| layout.data[0].name.as_str())
+            .collect();
+        assert_eq!(names, ["data:1", "data:2"]);
+        // Every member listed for every disk's ESP, with the GUID its
+        // partition is laid out with whatever the ESP holds beside the UKI.
+        let guid = |layout: &atomos_image::disk::Layout<'_>| layout.data[0].guid.written();
+        assert_eq!(
+            super::listed(&config, &two, "gw").expect("listed"),
+            format!(
+                "data:1 {}\ndata:2 {}\n",
+                guid(&layouts[0]),
+                guid(&layouts[1])
+            )
+        );
+        let refused = laid_out(&config, (b"a uki", &[]), &two[..1], "gw").expect_err("one");
+        assert!(
+            refused
+                .to_string()
+                .contains("give the pool data 1 disk(s), and its configuration says 2"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn an_installation_says_the_machine_its_id_and_each_pool_s_disk() {
+        let target = |member: u32, bytes: u64| Target {
+            pool: "data".to_owned(),
+            member,
+            serial: format!("S{member}"),
+            path: std::path::PathBuf::from(format!("/dev/disk{member}")),
+            bytes,
+            device: true,
+        };
+        let mut expected = atomos_output::Summary::new("Installed");
+        expected
+            .row(["Machine", "gw"])
+            .row(["Machine ID", "0123abcd"])
+            .row(["Pool data", "/dev/disk1 (S1), 8.0 GiB"])
+            .row(["Pool data", "/dev/disk2 (S2), 1.5 GiB"]);
+        assert_eq!(
+            super::installed(
+                "gw",
+                "0123abcd\n",
+                &[target(1, 8 << 30), target(2, 3 << 29)]
+            ),
+            expected
+        );
+    }
+
+    #[test]
+    fn an_image_is_no_machine_to_install_and_is_said_so_before_anything_is_built() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+        let image = at.join("image.qcow2");
+        std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
+        let asked = crate::Command::Install {
+            config: Some(image.clone()),
+            settings: at.join("machine.yaml"),
+            disks: Vec::new(),
+            init: None,
+            keyring: None,
+            dyndns: None,
+            pools: None,
+            cache: Some(at.join("cache")),
+            keys: None,
+        };
+        let refused = super::command(&asked, true, &atomos_output::Output::new(false))
+            .expect_err("no machine");
+        assert!(
+            refused.to_string().ends_with(
+                "is no machine of a project: an installation is of a \
+                 project's machine"
+            ),
+            "{refused}"
+        );
+        // Asked for another command, it says so.
+        let other = crate::Command::Completions {
+            shell: crate::ShellName::Bash,
+        };
+        assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());
+    }
 
     #[test]
     fn a_disk_is_named_by_its_serial_and_its_path_and_once() {

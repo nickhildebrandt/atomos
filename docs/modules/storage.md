@@ -5,9 +5,13 @@
 The image's half of the pools ([Q-061](../QUESTIONS.md#settled)), on ZFS
 ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md), roadmap
 M19.4). A pool is made on the machine — at its first start, by the machine
-itself ([Q-370](../QUESTIONS.md#settled), roadmap M19.5, not built yet) — and
-found by its name. What the image holds is everything else:
+itself ([Q-370](../QUESTIONS.md#settled), roadmap M19.5), never by a build —
+and bound to the machine by the GUID it was created with, kept on the ESP,
+which its import takes it by and by nothing else. What the image holds is the
+units that make it and keep it:
 
+- **a unit that creates each pool**, `atomos-pool-create-<pool>.service`, on
+  the disks marked as its members, once every one is there and empty;
 - **a unit that imports each pool**, `atomos-pool-import-<pool>.service`, with
   a time limit;
 - **a unit that loads an encrypted pool's key**,
@@ -47,7 +51,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and `/etc/modprobe.d/atomos-zfs.conf`; per pool `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and `/etc/modprobe.d/atomos-zfs.conf`; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
@@ -85,23 +89,152 @@ moment with `CAP_SYS_ADMIN` and `/dev/zfs` — so a pool made without them, or
 one they were taken from, has them again; a reservation the pool has no room
 for is said at the error level and fails the unit, and nothing waits for it.
 
+### Created at the first start, never forced, never degraded
+
+A pool's disks are **marked** before the machine first starts (Q-370): a
+virtual machine's by the build, which writes its pool's partition empty, of
+atomos's own GPT type `a9bfc33b-a71f-4296-b2bf-445dbabb14dc` and named
+`<pool>:<n>` — the pool's name, a colon, the member's number from one — and
+an installation's the same way by the installer, a partition on each disk
+(M8.4). A pool's name is 32 characters at most, so that the name fits a GPT
+entry.
+
+**Listed, not merely marked** (Q-370). A mark is what anybody can write on a
+disk they put in, on any bus — USB, an SD card, Thunderbolt, FireWire, a SATA
+disk plugged in while the machine runs. So whoever marks a member also
+**lists** it, by its partition's GUID, on the ESP the machine boots from:
+`EFI/atomos/members.id`, a line per member, `<pool>:<n> <partition GUID>` —
+the `vm` target as it writes its disk, `atomos install` on every disk's ESP,
+`atomos test` for the disks it stands in, and the installer (M8.6). A member
+is a partition whose GUID is listed for its pool and number **and** whose
+type and name are what the list says; anything else is never one:
+
+- a partition marked as one of the pool's and not listed is passed over —
+  never read, never written — and named at the journal's warning level;
+- a listed partition of another type or name refuses the pool, naming it: which
+  is meant is a person's to say;
+- a list that names no member of a number the pool has refuses it at once; a
+  listed member missing is waited for its minute, and then refuses it, as
+  ever;
+- **an image without the list** — built before atomos wrote one — creates no
+  pool, and says so: nothing is guessed.
+
+Behind the list, a second check, cheap and independent of it: a partition on
+a disk that sysfs says is `removable`, that hangs off a device of USB's,
+MMC's, Thunderbolt's or FireWire's (`ieee1394` or `firewire`), or whose PCI
+device the kernel calls `removable` — behind a port the firmware says is
+external, as an NVMe disk in a Thunderbolt enclosure is — is never a member
+either, listed or not: passed over unread, and named. Nothing else is ever a
+member: not a disk by its path, not one that holds anything.
+
+**Bound by its GUID** (Q-370). A mark is a GPT type and a name — anybody can
+write both on a stick — so a mark says where a pool may be created, never
+which pool is the machine's. That is its GUID, which `zpool` draws as it
+creates the pool: kept, once the pool is created and before it is imported,
+in `EFI/atomos/pools.id` on the ESP the machine booted from, a line per pool,
+`<pool> <guid>`. The ESP is the one place of the machine's own that outlasts
+a boot and is open before any pool is: the root is the image's and forgets,
+`/etc/hostid` is made of the machine's ID at every start, and a pool cannot
+keep what says which pool it is. The machine's ID is kept there already
+([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp));
+`atomos-init` mounts the ESP at `/efi` for a machine whose image carries
+`atomos-pools`, root's alone (`umask=0077`), once that ID is kept
+([atomos-init](../boot/atomos-init.md#the-machines-id)). A GUID kept is never
+kept over with another, and a line a crash cut short — no line's end — is read
+as never written; any other line binds no pool, and fails the units.
+
+`atomos-pool-create-<pool>` runs before the pool's import, which requires it,
+early, as a user of the moment with what the import holds:
+
+1. it asks **`atomos-pools <pool> <disks> mirrored|single`**
+   ([atomos-pools](../boot/atomos-pools.md)), which answers `recorded
+   <guid>` where the pool's GUID is kept — every start after the first:
+   nothing is looked at, and **nothing is ever created again**, whether its
+   disks are there or not;
+2. otherwise it reads each disk's table through sysfs, finds the partitions
+   of the member type named for the pool on the machine's own disks, and
+   reads the four places ZFS writes its labels on each. It waits a minute at
+   most, looking once a second, for every member from one to `disks`; then it
+   answers:
+   - `made <guid>` where a member holds the pool, committed, of its name and
+     last had by **this machine's host ID**, every such member one GUID — a
+     pool this machine created whose GUID a crash kept it from keeping, which
+     it keeps now;
+   - `create <vdevs>` where every member is there, of one size within
+     16 MiB and at least 64 MiB — what `zpool create` takes without `-f` —
+     and empty; laid out as `mirror a b` pairs, an odd disk a `spare`, where
+     the pool is mirrored, and a stripe where it is not;
+   - and otherwise refuses at the journal's error level: a member missing
+     after its minute, twice, of another size, too small, or holding anything
+     that is not a pool's label, the signature of another format, or a pool
+     of another name, another host ID or none, or two GUIDs, named — **never
+     a degraded pool, never one written over, never another's taken**; and a
+     machine without a host ID or without its ESP at `/efi` creates nothing;
+3. `zpool create -o ashift=12 -o cachefile=none -O compression=lz4 -O
+   atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=legacy -O
+   canmount=off <pool> <vdevs>` — **never `-f`** — and a creation that fails
+   fails the unit, said at `<3>`, and the import and every mount with it;
+4. the pool's GUID, `zpool get guid`, given to **`atomos-pools <pool> <disks>
+   mirrored|single <guid>`** to keep, synced to the ESP before the import
+   runs; a GUID not kept lets the pool go again (`zpool export`) and fails the
+   unit — the next start finds it `made`, and keeps it.
+
+`TimeoutStartSec=3min` bounds the whole. The unit may write the ESP's
+`EFI/atomos` alone (`ReadWritePaths=-/efi/EFI/atomos`).
+
+**Safe against a crash anywhere** — checked at the next start rather than
+marked: `zpool create` writes its labels and then commits the pool's first
+transaction, so a member cut short holds labels that never committed one.
+`atomos-pools` tells those from a pool — an uberblock of a transaction after
+nought — clears them, as `zpool labelclear` would, and creates the pool
+again; a pool committed is `made`. It clears **only on two checks that fail
+closed**, independent of each other. The labels': every one of the four
+places is noughts or a label as `zpool create` writes it — noughts where ZFS
+writes nothing, and the boot environment, the configuration and the
+uberblock ring each with ZFS's embedded checksum holding (`ZEC_MAGIC`, then
+the SHA-256 of the block with the checksum's words replaced by the block's
+place on the device, as OpenZFS's `zio_checksum_label_verifier` says; the
+digest is OpenSSL's) — at least one is, and no uberblock in any is past
+transaction group nought. The signatures': no ext2/3/4, XFS, Btrfs, LUKS,
+swap, md RAID, LVM2, bcache, VDO, NTFS, exFAT, FAT, ISO 9660, squashfs,
+EROFS or F2FS signature, and no partition table, where libblkid looks for
+it. A member that fails either holds something else, named where its
+signature says it, and is never cleared or taken. Everything after the creation is made at
+every start where it is not there yet: the import sets the root's properties
+again and creates each dataset that has no key; the key units create each
+encrypted dataset with their key, its own encryption root, read from the
+credential; and the early key's unit keeps the early key on the pool before
+it makes a dataset with it. A start cut short at any step leaves nothing, or
+what the next completes — a test cuts one short at every change it makes
+(`a_first_start_cut_short_at_any_change_is_finished_by_the_next`).
+
 ### Imported, with a time limit, never forced
 
 `atomos-pool-import-<pool>` runs before the local filesystems are mounted
 (`DefaultDependencies=no`), after `systemd-modules-load` and udev's trigger:
 
-1. a pool imported already is left as it is;
-2. otherwise `zpool import` is asked what it finds, once a second: a pool seen
-   whole (`ONLINE`) is imported at once; one seen with a disk missing is
-   waited for ten seconds more, then imported as it is;
-3. a pool not seen within a minute fails the unit, said at the journal's
-   error level;
-4. the import is `zpool import -N -o cachefile=none <pool>` — **never `-f`**,
-   nothing mounted by ZFS, and no cache file, which a root in memory would
-   not keep — and a pool that another host ID imported last is refused by ZFS
-   and fails the unit, said the same way;
-5. a pool imported in any state but `ONLINE` is said at the journal's error
-   level: **never silently degraded**.
+1. it asks **`atomos-pools <pool>`** for the GUID kept; none kept — a pool
+   this machine never created — fails the unit, said at the journal's error
+   level;
+2. a pool imported already — the one its creation just made — is not
+   imported again, and **fails the unit where its GUID is another**;
+3. otherwise `zpool import` is asked what it finds, once a second, and only
+   the pool of that name **and that GUID** counts: seen whole (`ONLINE`), it
+   is imported at once; seen with a disk missing, it is waited for ten seconds
+   more, then imported as it is;
+4. a pool not seen within a minute fails the unit, said at the journal's
+   error level — and a pool of its name with another GUID, there instead, is
+   said too, and never imported. Its GUID kept, **it is never created
+   again**: a machine whose pool is gone says so at every start;
+5. the import is `zpool import -N -o cachefile=none <guid>` — by the GUID,
+   **never by the name, never `-f`**, nothing mounted by ZFS, and no cache
+   file, which a root in memory would not keep — and a pool that another host
+   ID imported last is refused by ZFS and fails the unit, said the same way;
+6. a pool imported in any state but `ONLINE` is said at the journal's error
+   level: **never silently degraded**;
+7. the root's properties are set again, and each dataset that has no key is
+   created where it is not there: a creation a crash cut short, or a dataset
+   a configuration added since.
 
 `TimeoutStartSec=3min` bounds the whole. A pool that is not imported fails
 every mount from it (`Requires=`), and every service that keeps its state
@@ -118,7 +251,8 @@ Q-369) — which the keyring gives `atomos-pool-key-<pool>` as the credential
 keyring's table names the unit: a line `pool`, `atomos-pool-key-<pool>`,
 `key`, `<pool>`, apart by tabs.
 The unit loads it into each dataset that has it not yet
-(`zfs load-key -L file://$CREDENTIALS_DIRECTORY/key`) and ends; systemd takes
+(`zfs load-key -L file://$CREDENTIALS_DIRECTORY/key`) — or creates the
+dataset with it, from standard input, where it is not there yet — and ends; systemd takes
 its credentials away as it ends. Its datasets are mounted once it has — not
 among the local filesystems everything waits for, which would wait for the
 keyring that waits for them: a service that keeps its state there waits for
@@ -132,7 +266,8 @@ which is never one the vault derives and never opened by the vault: it is
 opened the way the vault is.
 
 - **The early key** is 32 random bytes of the machine's own, made at its first
-  start (M19.5) or by the installer (M8.4), and never in an image. The pool
+  start (Q-370) — where a TPM opens the vault, by the installer (M8.4) — and
+  never in an image. The pool
   keeps it sealed, in the user property `atomos:early-key` of its root: where
   a passphrase or the hypervisor opens the vault, as one line,
   `atomos-early-key <Argon2id header> <the key sealed with AES-256-GCM-SIV>`,
@@ -145,11 +280,15 @@ opened the way the vault is.
   asked again where it is wrong; the hypervisor's credential once), and gives
   the key to `atomos-early-key.service` alone, as the credential `key`
   (`LoadCredential=key:/run/atomos-early/give`, named by the unit and the
-  credential in the address it connects from). It gives the passphrase a
+  credential in the address it connects from), and the key sealed, as the
+  credential `sealed`. Where the pool keeps none yet — `zfs get` says `-`, its
+  first start — it makes one, once the passphrase opens the vault the image
+  carries, and seals it with that passphrase. It gives the passphrase a
   person typed to the keyring alone, so that nobody is asked twice; each is
   given once, and it ends when both are, or after five minutes.
-- **`atomos-early-key.service`** loads it into both datasets and ends, within
-  a minute. Both stay among the local filesystems: what gives their key waits
+- **`atomos-early-key.service`** keeps the key sealed on the pool where the
+  pool keeps none, then loads it into both datasets — or creates them with
+  it — and ends, within a minute. Both stay among the local filesystems: what gives their key waits
   for nothing that waits for them.
 - A key that does not open, or does not load, stops the machine with the
   reason on its console (`FailureAction=halt`), as a vault that does not open
@@ -214,6 +353,7 @@ moment, with `/dev/zfs` alone of the devices:
 
 | Unit | Holds | Devices |
 | --- | --- | --- |
+| the creation | `CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table and clears what a creation cut short left on a member, and `zpool create` writes the labels; of the files, `/efi/EFI/atomos` alone written, where the GUID is kept |
 | the import | `CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
 | the key's | `CAP_SYS_ADMIN` | `/dev/zfs` |
 | the scrub, the trim | `CAP_SYS_ADMIN` | `/dev/zfs` |
@@ -254,12 +394,21 @@ What was read:
   `JobTimeoutSec=` count from;
 - [`gethostid(3)`](https://manpages.debian.org/trixie/manpages-dev/gethostid.3.en.html),
   for the host ID's file and its byte order;
-- the owner's decisions 0054 and Q-367 to Q-370.
+- OpenZFS 2.4.5's source, for what `zpool create` refuses without `-f` —
+  `zpool_in_use` (a label of an inactive pool, a transaction of nought
+  among them), `ZPOOL_FUZZ` (mirrored devices 16 MiB apart), `SPA_MINDEVSIZE`
+  (64 MiB) — and where it writes its labels and its uberblocks
+  (`vdev_label.c`);
+- the [UEFI 2.10 specification](https://uefi.org/specs/UEFI/2.10/05_GUID_Partition_Table_Format.html),
+  §5.3, for a partition entry's type and its name of 36 UTF-16 characters;
+- the owner's decisions 0054 and Q-366 to Q-372.
 
 What was decided:
 
 | For | Decision | Why |
 | --- | --- | --- |
+| Security | A pool created at the first start, by the machine, on partitions of atomos's own type named for it, only where every member is there and empty; never `-f`, never degraded (Q-370) | A build never writes a pool, and a creation never writes over what somebody put on a disk; a missing disk is refused rather than a pool made without its redundancy |
+| Stability | Safe against a crash by checking at the next start, not by a marker: labels that never committed are cleared, what is missing is made at every start | A marker is one more thing to be cut short; what ZFS itself commits says whether a pool is there |
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
 | Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, opened the way the vault is and never by it, sealed in a property of the pool (Q-399) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_sealed`, `storage:early_order`) |
@@ -280,20 +429,39 @@ What was decided:
 | Assertion | Why it is there |
 | --- | --- |
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
-| The import unit: early, after modules-load and udev, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks; `import -N -o cachefile=none`, never `-f`; the errors said at `<3>`; enabled | Imported, bounded, never forced |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot, its ARC's `install` line at 50 %, and at 35 % beside PostgreSQL's 30 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
-| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
-| The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import, `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool and the runtime vault's 64 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
+| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, keeping the sealed key before it makes a dataset, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
+| The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool and the runtime vault's 64 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
 | `zed`'s drop-ins: its command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
-| A step the planner does not make — no pool, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
+| A step the planner does not make — no pool, a pool said without its disks and layout, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds | Q-114: on any target, with nothing installed |
 
-**Behaviour (L2).** The import's own script, run by `sh` with a stand-in for
-`zpool` (`crates/atomos-modules/src/storage.rs`): a pool seen whole is
+**Behaviour (L2).** The first start's scripts in their order — the creation,
+the import, the early key's, the pool key's and the reservations' — run by
+`sh` against stand-ins for `zpool`, `zfs` and `atomos-pools` that keep a
+machine's disks in a directory (`crates/atomos-modules/src/storage.rs`): a
+first start makes the pool with its properties and every dataset with its
+key, a second changes nothing but what is set at every start; and a first
+start cut short at each change the stand-ins count — the labels written and
+the pool not committed among them — is finished by the next, every early
+dataset with the one key the pool keeps sealed. A pool `atomos-pools`
+refuses, or answers what it does not mean, is not created, and a creation
+that fails is said at `<3>`. `atomos-pools`' check of the members
+(`crates/atomos-pools/src/lib.rs`), against a machine of files: each GPT
+entry read, a member's name, the four label places, a member empty, cut
+short, a pool's or anything else -- labels written as `zpool create` writes
+them, with their checksums, changed by a byte, moved, and beside an md
+superblock; each signature of its table found on its own
+(`crates/atomos-pools/src/signatures.rs`); the layout; every member waited
+for until its time and refused after it, two of one number, sizes apart and
+too small refused, labels cut short cleared before the creation. The import's own
+script, with a stand-in for `zpool`: a pool seen whole is
 imported once, one imported already is left alone; one seen without a disk is
 imported after its wait and said at `<3>`; one not seen, or refused, fails
 and says so. The reservations' script, with stand-ins for `zpool` and `zfs`:
@@ -321,7 +489,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 
 | Claim | Asks | Broken by |
 | --- | --- | --- |
-| `storage:imported/<pool>` | `zpool list` names it | not broken: everything mounted from it stands on it |
+| `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
 | `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken |
 | `storage:integrity/<pool>` | a `mirror-N` in its layout, or none where `mirrored: false` | not broken |
 | `storage:encrypted/<pool>` | each dataset atomos mounts from it: `aes-256-gcm`, its key available, `raw` — or `off` | not broken |
@@ -341,43 +509,51 @@ of eight digits that is not nought, broken by another in `/etc/hostid`),
 nought) and `storage:zed_said` (`zed` in this boot's journal). `zed` is
 `hardening:confined/zfs-zed.service` and `hardening:running/zfs-zed.service`.
 
-**Until the machine creates its pools** (M19.5), every claim about a pool, its
-datasets, the journal's and the runtime vault's on it and PostgreSQL's says it
-is not built where it does not hold — on every target — and
-`unbuilt-storage-pools` is said; the host ID, the ARC and `zed` hold without a
-pool, and are asked as they are. The acceptance tests:
+Every claim about a pool is asked on every target since the machine creates
+its pools (Q-370) — but where a pool is encrypted and its keys are in a vault
+a TPM opens, which the installer seals (M8.4): there each says it is not
+built, and `unbuilt-storage-pools` is said. The acceptance tests (QEMU)
+create real pools:
 
-- **the gateway** holds its import and its mounts to failing at boot by name
-  (`NOT_MOUNTED_YET` in `crates/atomos-cli/tests/acceptance/booted.rs`), and
-  the runner its own (`a_virtual_machine_boots_from_the_disk_it_was_built_as`);
-- **`a_machine_with_a_pool_loads_the_openzfs_its_build_signed`** has root
-  create the pool on the pool's partition as the machine is to — `zpool
-  create` and `zfs create -o mountpoint=legacy` — exports it, and has the
-  image's own import and mounts take it: asked again, every claim of the
-  pool's, its datasets', the machine's and `zed`'s holds, the scrub and the
-  trim run under their confinement;
-- **`a_machine_keeps_the_host_key_its_first_boot_made`** makes the pool the
-  same way on a boot before its two, so that its host key is kept on it.
+- **the gateway** boots with two disks marked as its pool `system`'s
+  members, as the installer marks them, creates the mirror on them, and
+  answers every claim of the pool's, the journal's on it and PostgreSQL's;
+- **the runner** creates its pool on the partition its build marked
+  (`a_virtual_machine_boots_from_the_disk_it_was_built_as`), and so do
+  **`a_machine_with_a_pool_loads_the_openzfs_its_build_signed`** — under
+  Secure Boot, every claim of the pool's, its scrub and its trim among them
+  — and **`a_machine_keeps_the_host_key_its_first_boot_made`**, whose first
+  start creates the pool its host key is kept on;
+- **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
+  boots twice: the first start makes the early key and every encrypted
+  dataset, the second opens the key the pool keeps, the same one;
+- `atomos test` stands a disk in for each member of an installation's pool
+  ([the world's disks](../boot/testd.md#the-worlds-disks)), so the pairwise
+  variants that are installations — v11 among them — create real pools.
 
 The pool on a file instead of a disk (L3) cannot be tested where the tests
 run: there is no `/dev/zfs` on a build machine, and none is loaded for a test.
 
 ## Pitfalls
 
-**Every machine built today reports its pool's import failed at boot.**
-Nothing creates a pool before M19.5; the failure is the machine saying so,
-within a minute, not a fault in the image.
+**A disk that holds anything is never a member.** A partition of the member
+type that holds a file system, an old pool, or anything but noughts and
+labels a creation cut short left is refused, and the pool is not created:
+the machine says which, at the error level. A label whose checksum does not
+hold, a stray magic, data beside a label, or the signature of another
+format is anything — never what a creation cut short left. Clearing such a disk is a
+person's decision — `zpool labelclear` or `wipefs` — never the machine's.
 
-**A virtual machine's pool partition is still written as btrfs by the
-build** (Q-118) until the machine creates its pool itself: the import finds
-no pool on it. An encrypted pool is allowed on a virtual machine since Q-370
-and Q-399: the machine makes it and its keys, never the build.
+**A pool is created once.** Changing `disks` or `mirrored` of a pool that
+exists changes nothing on the machine: its creation finds the pool and
+leaves it as it is. Growing a pool is a person's, with `zpool add` or
+`zpool attach`.
 
-**The early key is made by the machine or the installer, and nothing makes it
-yet** (M19.5, M8.4). Until then an encrypted first pool stops the machine at
-the early key, and its early claims are not built. Where the TPM opens the
-vault, the image carries no early unit: the installer seals the key to the
-TPM and writes the unit it is opened by (M8.4).
+**The early key** is made by the machine at its first start where a
+passphrase or the hypervisor opens the vault. Where the TPM opens it, the
+image carries no early unit: the installer makes the key, seals it to the TPM
+and writes the unit it is opened by (M8.4), and until then an encrypted
+pool's claims are not built.
 
 **The backup takes btrfs's snapshots** of a pool's top level, which a ZFS
 pool has not: nothing is backed up until it takes ZFS's (M19.6), and its
@@ -385,33 +561,37 @@ claims say they are not built (`unbuilt-backup`).
 
 **A pool imported by another machine last is refused**, as ZFS refuses it
 without `-f`. A machine's disks moved into another machine — whose machine ID
-and so host ID differ — are imported there by hand, once, with `zpool import
--f`, and the machine's own import takes it after.
+and so host ID differ, and whose ESP keeps no GUID of that pool — are imported
+there by hand, once, with `zpool import -f`, and its GUID written to
+`EFI/atomos/pools.id` on that machine's ESP by a person; the machine's own
+import takes it after.
 
-**A pool is found by its name.** Two pools with one name on one machine — from
+**A pool is found by its GUID, never by its name** (Q-370). A pool of the
+same name on a stick or a foreign disk — marked as a member or not — is never
+imported, and never makes the machine believe its own is there. The price is
+the other way round: a pool whose GUID is kept and whose disks are gone is
+never created again, however often the machine starts — its data is gone, and
+a person says what is to replace it, by removing its line from
+`EFI/atomos/pools.id`. An ESP replaced, or a machine reinstalled, keeps no
+GUID: its next start finds the pool `made` — its name, this machine's host ID
+— and keeps its GUID again. Two pools with one name on one machine — from
 two configurations sharing disks — would be refused by `zpool import`, which
 lists both; the check step refuses it within one configuration. And a pool is
 not named as ZFS names a kind of device — `mirror`, `raidz`, `draid`, `spare`,
 `log`, `c0` — which `zpool create` refuses.
 
-## Creating a pool by hand
+**A partition is a member only where the ESP lists it.** A disk put in later
+— a second disk added by hand, a replacement — is never taken, however it is
+marked: a person adds its line to `EFI/atomos/members.id`, or the installer
+writes it again. An image built before the list existed creates no pool until
+it is built and written again.
 
-Until the machine creates its pools (M19.5), a pool is made as the tests make
-it — on the machine, as root, on the disk the pool is to have:
-
-```sh
-zpool create -o ashift=12 -O mountpoint=none -O canmount=off \
-    -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl \
-    data /dev/disk/by-id/<disk>
-zfs create -o mountpoint=legacy data/srv            # each dataset declared
-zfs create -o mountpoint=legacy data/atomos-journal # and atomos's own
-zpool export data
-systemctl restart atomos-pool-import-data.service
-```
-
-An encrypted pool's datasets each take `-o encryption=aes-256-gcm -o
-keyformat=raw -o keylocation=prompt` and the key the vault derives, which only
-the machine's keyring gives: that is M19.5's to do.
+**A removable disk is never a member**, listed or not — USB, an SD card,
+Thunderbolt, FireWire, or behind a port the firmware calls external: a pool on
+such disks is not created, and the machine says which partition it passed
+over. A machine whose only disks hang off USB — a single-board computer
+booted from a USB disk — has no pool, by design: anybody can put in a disk
+there.
 
 ## Example
 

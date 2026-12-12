@@ -200,8 +200,62 @@ initramfs needs no ZFS and no key is unlocked early.
   memory, half of what PostgreSQL's buffers leave, or a quarter beside
   buffers of a size, said as the `arc` decision. The balance timer and the
   backup's top-level mount went with btrfs; the backup is not built until it
-  takes ZFS's snapshots (M19.6), and the pools are not until the machine
-  creates them (M19.5).
+  takes ZFS's snapshots (M19.6).
+- **Built with M19.5** (2026-12-12): a pool's member is a partition of the
+  type `a9bfc33b-a71f-4296-b2bf-445dbabb14dc` named `<pool>:<n>`, so a pool's
+  name is 32 characters at most; the `vm` target writes its pool's partition
+  so, empty, and `atomos install` every disk of a pool. Per pool
+  `atomos-pool-create-<pool>` asks `atomos-pools <pool> <disks> <layout>`
+  -- a program of its own, carried as `/usr/lib/atomos/atomos-pools`
+  ([atomos-pools](../boot/atomos-pools.md)) -- which waits a minute at most
+  for every member, refuses one missing, twice, of another size, under
+  64 MiB or holding anything -- a label whose checksums do not hold, or
+  another format's signature -- and answers the layout; `zpool create` with `ashift=12`, no cache file, LZ4, no access
+  times, `xattr=sa`, POSIX ACLs and `mountpoint=legacy`, never `-f`. Safe
+  against a crash by checking at the next start rather than by a marker:
+  labels whose first transaction never committed are cleared, and the import
+  and the key units make at every start what is not there -- the root's
+  properties, each dataset, an encrypted one with its key from standard
+  input, the early key kept on the pool before a dataset is made with it.
+  The early key is made by the early unit where the pool keeps none, once
+  the passphrase opens the vault the image carries. The Btrfs writer stays
+  for `atomos test`'s stand-ins of a mounted file system alone (M19.12).
+- **A pool is the machine's by its GUID, not by its name or its marks**
+  (Q-370, 2026-12-13). A member's mark -- a GPT type and a name -- is what
+  anybody can write on a stick, and a pool's name is what anybody can give
+  theirs; the import by name took whatever pool of that name a disk put in
+  carried, and the creation took a foreign pool of the name as made. So:
+  a partition on a removable disk or one on USB is never a member, passed
+  over unread and named at the warning level; a member's pool counts as made
+  only where its labels say the pool's name and the host ID `atomos-init`
+  writes for this machine, every member one GUID -- anything else is refused,
+  named, never imported and never written; and the GUID `zpool create` drew
+  is kept on the ESP the machine booted from, `EFI/atomos/pools.id`, synced
+  before the import runs, the import taking the pool by that GUID alone and
+  failing where one imported has another. The ESP, beside the machine's ID
+  (Q-130), because it is the machine's own, outlasts a boot and is open
+  before any pool -- the root forgets, `/etc/hostid` is derived at every
+  boot, and the pool cannot vouch for itself; `atomos-init` mounts it at
+  `/efi`, root's alone, for an image carrying `atomos-pools`. What it costs:
+  a pool whose GUID is kept is never created again -- one whose disks are
+  gone fails its import at every start until a person removes its line --
+  and a machine with no ESP of its own, booted over the network, creates and
+  imports no pool. A pool moved to another machine is imported there by hand
+  and its GUID kept by a person, as `-f` was always a person's.
+- **A member is listed, not merely marked** (Q-370, 2026-12-13). The
+  check that a removable disk is never a member is a list of what to refuse,
+  and every bus it does not name -- Thunderbolt, an SD card, FireWire, a SATA
+  disk plugged in hot, NVMe in an enclosure -- passed it. So it is the second
+  check, behind one that names what to take: whoever marks a member lists its
+  partition GUID, pool and number on the ESP, `EFI/atomos/members.id` -- the
+  `vm` target, `atomos install`, `atomos test`'s stand-ins, and the installer
+  -- and `atomos-pools` takes a partition only where it is listed and its
+  type and name are what the list says. Marked and not listed: passed over,
+  named, never read. Listed and unlike its line: refused. No list -- an image
+  built before -- creates no pool. The second check names MMC's, Thunderbolt's
+  and FireWire's buses beside USB's, and a PCI device behind a port the
+  firmware calls external. What it costs: a disk added by hand is a member
+  only once a person lists it.
 - **The early key** (Q-399, decided by the builder, 2026-12-12): the two
   datasets an encrypted first pool needs before the vault is open -- the
   runtime vault's, which the keyring opens the vault with, and the

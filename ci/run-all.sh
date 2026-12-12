@@ -554,7 +554,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-six crates. The table lives here, in one
+    # §5: the direction between the twenty-seven crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
     # atomos-testkit is on no line's right-hand side: the harness is only ever
@@ -585,6 +585,9 @@ check_dependency_direction() {
         # added here when it does.
         "atomos-testkit: atomos-qemu atomos-image"
         "atomos-init: atomos-journal"
+        # The check of a pool's members (Q-370): a table's entries by PID 1's
+        # own reader, and nothing from the build side.
+        "atomos-pools: atomos-init atomos-journal"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
         # the judging in the daemon.
         "atomos-testd: atomos-https atomos-mounts"
@@ -3415,11 +3418,12 @@ print(len(paths))
 
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
-    # atomos-tui, and nothing prints around them. The daemons that run inside
-    # an image answer a serial line or a socket rather than a person, and are
-    # the named exception; so is the one line the inside of the build sandbox
-    # says to the build that started it, which that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns)/'
+    # atomos-tui, and nothing prints around them. The programs that run inside
+    # an image answer a serial line, a socket or the unit that runs them
+    # rather than a person, and are the named exception; so is the one line
+    # the inside of the build sandbox says to the build that started it, which
+    # that build says as a warning.
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -4765,9 +4769,9 @@ oracle_tests() {
         "atomos-engine:dnssec-verify:dnssec_verify_finds"
         "atomos-testd:delv:delv_validates"
         "atomos-testd:/usr/sbin/dnsmasq dig unshare:dnsmasq_validates"
-        "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"
-        # A virtual machine's pool, held to the filesystem mkfs.btrfs makes, but
-        # for what the configuration decides (Q-118).
+        # The Btrfs a test stands in for a file system mounted by its label,
+        # held to the filesystem mkfs.btrfs makes, but for what the
+        # configuration decides (Q-118, M3.24).
         "atomos-image:/usr/sbin/mkfs.btrfs btrfs unshare:mkfs_btrfs_makes_the_filesystem_the_writer_makes"
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
@@ -5582,12 +5586,13 @@ stage_effect() {
     # atomos-testd with it, which the test images carry: one built by hand
     # some time before is a daemon that answers the claims as it did then.
     # And atomos-keyring, which an image whose vault opens at boot carries, and
-    # atomos-dyndns, which one that keeps its domain carries beside it. And
-    # atomos itself, which a guest runs to write an image onto a disk as
-    # root, where a loop device is its own (§5d rule 33).
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns and atomos, the way they ship" cargo \
+    # atomos-dyndns, which one that keeps its domain carries beside it, and
+    # atomos-pools, which one with a pool creates it with. And atomos itself,
+    # which a guest runs to write an image onto a disk as root, where a loop
+    # device is its own (§5d rule 33).
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools and atomos, the way they ship" cargo \
          cargo build --quiet -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-cli --release; then
+         -p atomos-pools -p atomos-cli --release; then
         return
     fi
 

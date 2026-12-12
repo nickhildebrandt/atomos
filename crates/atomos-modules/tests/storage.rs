@@ -112,7 +112,10 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     for line in [
         // Before the local filesystems, as what they are mounted from.
         "DefaultDependencies=no\n",
-        "After=systemd-modules-load.service systemd-udev-trigger.service\n",
+        // Once the pool is created, at the machine's first start (Q-370).
+        "Requires=atomos-pool-create-system.service\n",
+        "After=systemd-modules-load.service systemd-udev-trigger.service \
+         atomos-pool-create-system.service\n",
         "Type=oneshot\n",
         "RemainAfterExit=yes\n",
         "Restart=no\n",
@@ -128,15 +131,25 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
         assert!(import.contains(line), "{line:?} in:\n{import}");
     }
     // Imported once, without ZFS mounting anything, with no cache file --
-    // and never with `-f`, which takes another machine's pool.
+    // and never with `-f`, which takes another machine's pool -- by the GUID
+    // the machine created it with, which atomos-pools says, and by nothing
+    // else (Q-370).
     assert!(
-        import.contains("import -N -o cachefile=none \\\"$$pool\\\""),
+        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\") || exit 1"),
+        "{import}"
+    );
+    assert!(
+        import.contains("import -N -o cachefile=none \\\"$$guid\\\""),
+        "{import}"
+    );
+    assert!(
+        !import.contains("import -N -o cachefile=none \\\"$$pool"),
         "{import}"
     );
     assert!(!import.contains(" -f"), "{import}");
     // Said at the journal's error level where it is not there, or degraded.
     assert!(
-        import.contains("<3>the pool $$pool is on no disk"),
+        import.contains("<3>the pool $$pool, $$guid, is on no disk"),
         "{import}"
     );
     assert!(
@@ -155,6 +168,80 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
             .is_none()
     );
     assert!(image.read("/etc/atomos/credentials.d/storage").is_none());
+}
+
+#[test]
+fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() {
+    // Q-370: on the members atomos-pools found there and empty, with every
+    // pool's properties and its root's, within a time limit.
+    let image = build(INSTALLED, &Recording::default());
+    let create = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-create-system.service",
+    );
+    for line in [
+        "DefaultDependencies=no\n",
+        "After=systemd-modules-load.service systemd-udev-trigger.service\n",
+        "Type=oneshot\n",
+        "RemainAfterExit=yes\n",
+        "Restart=no\n",
+        "TimeoutStartSec=3min\n",
+        "DynamicUser=yes\n",
+        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        "DeviceAllow=/dev/zfs rw\n",
+        "DeviceAllow=block-sd rw\n",
+        "DevicePolicy=closed\n",
+        // The directory on the ESP the GUID is kept in, alone writable.
+        "ReadWritePaths=-/efi/EFI/atomos\n",
+        "WantedBy=local-fs.target\n",
+    ] {
+        assert!(create.contains(line), "{line:?} in:\n{create}");
+    }
+    assert!(
+        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored)"),
+        "{create}"
+    );
+    // Its GUID given to keep, once it is created; and nothing created where
+    // one is kept already.
+    assert!(
+        create.contains(
+            "guid=$$(/usr/sbin/zpool get -H -o value guid system) && \
+             /usr/lib/atomos/atomos-pools system 2 mirrored \\\"$$guid\\\" >/dev/null"
+        ),
+        "{create}"
+    );
+    assert!(
+        create.contains("\\'recorded \\'*|\\'made \\'*) exit 0"),
+        "{create}"
+    );
+    assert!(
+        create.contains(
+            "create -o ashift=12 -o cachefile=none -O compression=lz4 -O atime=off -O xattr=sa \
+             -O acltype=posixacl -O mountpoint=legacy -O canmount=off system"
+        ),
+        "{create}"
+    );
+    assert!(!create.contains(" -f"), "{create}");
+    assert!(links(
+        &image,
+        "/etc/systemd/system/local-fs.target.wants/atomos-pool-create-system.service",
+        "../atomos-pool-create-system.service"
+    ));
+    // And the import makes what has no key: here, every dataset -- the root's
+    // properties set again first.
+    let import = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-import-system.service",
+    );
+    assert!(
+        import.contains(
+            "/usr/sbin/zfs set compression=lz4 atime=off xattr=sa acltype=posixacl \
+             mountpoint=legacy canmount=off \\\"$$pool\\\" || exit 1;"
+        ),
+        "{import}"
+    );
+    assert!(import.contains("system/srv"), "{import}");
+    assert!(import.contains("system/atomos-journal"), "{import}");
 }
 
 #[test]
@@ -306,6 +393,19 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         early.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
         "{early}"
     );
+    // Given the key sealed as well, which it keeps on the pool at the first
+    // start, before it makes a dataset with the key (Q-370).
+    assert!(
+        early.contains("LoadCredential=sealed:/run/atomos-early/give\n"),
+        "{early}"
+    );
+    let (kept, made) = (
+        early.find("set atomos:early-key=").expect("kept"),
+        early
+            .find("create -o encryption=aes-256-gcm")
+            .expect("made"),
+    );
+    assert!(kept < made, "{early}");
     // The journal's dataset waits for it, and stays among the local
     // filesystems: what gives its key waits for nothing that waits for them.
     let journal = text(&image, "/etc/systemd/system/var-log-journal.mount");
@@ -339,8 +439,9 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     );
     for line in [
         "DefaultDependencies=no\n",
-        "Requires=atomos-pool-import-system.service\n",
-        "After=atomos-pool-import-system.service\n",
+        // Once the early key's unit made the datasets, at the first start.
+        "Requires=atomos-pool-import-system.service atomos-early-key.service\n",
+        "After=atomos-pool-import-system.service atomos-early-key.service\n",
         "Type=oneshot\n",
         "TimeoutStartSec=1min\n",
         "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
@@ -529,13 +630,31 @@ fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module:
 fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
     for (inputs, why) in [
         (&[][..], "no pool"),
-        (&[("pool:data", "plain")][..], "no share of the memory"),
-        (&[("pool:data", "plain"), ("arc", "0")][..], "no share"),
-        (&[("pool:data", "plain"), ("arc", "many")][..], "no share"),
+        (
+            &[("pool:data", "plain 1 single")][..],
+            "no share of the memory",
+        ),
+        // A pool not said with its disks and its layout.
+        (
+            &[("pool:data", "plain"), ("arc", "50")][..],
+            "the pool data said as",
+        ),
+        (
+            &[("pool:data", "plain many single"), ("arc", "50")][..],
+            "the pool data said as",
+        ),
+        (
+            &[("pool:data", "plain 1 single"), ("arc", "0")][..],
+            "no share",
+        ),
+        (
+            &[("pool:data", "plain 1 single"), ("arc", "many")][..],
+            "no share",
+        ),
         (&[("arc", "50")][..], "no pool"),
         (
             &[
-                ("pool:data", "plain"),
+                ("pool:data", "plain 1 single"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\nyes\n0\nwhy"),
             ][..],
@@ -543,7 +662,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain"),
+                ("pool:data", "plain 1 single"),
                 ("arc", "50"),
                 ("mount:/srv", "data"),
             ][..],
@@ -552,7 +671,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // Room said as no number, or without its dataset (Q-287).
         (
             &[
-                ("pool:data", "plain"),
+                ("pool:data", "plain 1 single"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal many"),
             ][..],
@@ -560,7 +679,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain"),
+                ("pool:data", "plain 1 single"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal"),
             ][..],
@@ -569,7 +688,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // A key no dataset is encrypted with (Q-399).
         (
             &[
-                ("pool:data", "encrypted"),
+                ("pool:data", "encrypted 1 single"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\n0\nvault\nwhy"),
             ][..],
@@ -588,11 +707,11 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         );
     }
     // And a pool with nothing mounted from it is a pool still.
-    pools_set_up(&[("pool:data", "plain"), ("arc", "50")]).expect("set up");
+    pools_set_up(&[("pool:data", "plain 1 single"), ("arc", "50")]).expect("set up");
     // Each key a dataset can have is read as the planner writes it.
     for key in ["plain", "pool", "early"] {
         pools_set_up(&[
-            ("pool:data", "encrypted"),
+            ("pool:data", "encrypted 1 single"),
             ("arc", "50"),
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])

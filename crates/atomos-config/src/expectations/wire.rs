@@ -191,7 +191,7 @@ pub enum Error {
     /// A world line of no kind there is.
     #[error(
         "line {line}: neither a resolver, a provider, a clock, a tunnel, the domain's provider, a \
-         name, a page, a mount, a radio nor a vault"
+         name, a page, a mount, a pool, a radio nor a vault"
     )]
     Unknown {
         /// The line.
@@ -296,6 +296,11 @@ pub struct World {
     /// The file systems it mounts by label or UUID, which a test stands a
     /// blank disk in for (M3.24).
     pub mounts: Vec<StandIn>,
+    /// The pools of a machine that is not virtual, by name, and how many
+    /// disks each is: a test stands a disk in for each, marked as the
+    /// installer marks it, which the machine creates the pool on (Q-370).
+    /// None for a virtual machine, whose pools are its own disk's.
+    pub pools: Vec<(String, u32)>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -437,6 +442,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     path: path.clone(),
                 });
             }
+            [kind, name, disks] if kind == "pool" => {
+                read.pools.push(pool_read(index + 1, name, disks)?);
+            }
             [kind, host, port, path, status, contains] if kind == "page" => read
                 .pages
                 .push(page_read(index + 1, host, (port, path), status, contains)?),
@@ -513,6 +521,17 @@ pub fn world_read(text: &str) -> Result<World, Error> {
     Ok(read)
 }
 
+/// A `pool` line of the world, the `line`th, read: the pool's name and how
+/// many disks it is.
+fn pool_read(line: usize, name: &str, disks: &str) -> Result<(String, u32), Error> {
+    let disks = disks.parse().map_err(|_| Error::Unnumbered {
+        line,
+        field: disks.to_owned(),
+        what: "number of disks",
+    })?;
+    Ok((name.to_owned(), disks))
+}
+
 /// A `page` line of the world, the `line`th, read.
 fn page_read(
     line: usize,
@@ -558,7 +577,9 @@ fn page_read(
 /// the prober serves so (M1.7) -- not one turned round, which nothing is to
 /// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
 /// what it is found by -- the name, the subvolume or `-`, and the path,
-/// which a test stands a blank disk in for (M3.24); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// which a test stands a blank disk in for (M3.24); for each pool of a
+/// machine that is not virtual, `pool`, its name and how many disks it is,
+/// which a test stands a marked disk in for each of (Q-370); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
@@ -639,6 +660,7 @@ pub fn world(config: &Config) -> String {
             .map_or("-", |subvolume| subvolume.value.as_str());
         line(&mut out, &["mount", by, name, subvolume, &mount.path.value]);
     }
+    pools_on_disks(&mut out, config);
     for test in config.asks.iter().filter(|test| !test.negated()) {
         let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
             continue;
@@ -666,6 +688,21 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["vault", way.word()]);
     }
     out
+}
+
+/// A `pool` line for each pool of a machine that is not virtual (Q-370): a
+/// virtual machine's pools are partitions of its own disk, which the build
+/// writes (§14a); another's are disks of their own, which a test stands in.
+fn pools_on_disks(out: &mut String, config: &Config) {
+    if config.target_or_default() == crate::schema::Target::Vm {
+        return;
+    }
+    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+        line(
+            out,
+            &["pool", &pool.name.value, &pool.disks.value.to_string()],
+        );
+    }
 }
 
 /// The line for the provider a domain kept by `dyndns` is kept with, where
@@ -1459,6 +1496,36 @@ mod tests {
     }
 
     #[test]
+    fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
+        // Q-370: a test stands in a marked disk for each of its disks; a
+        // virtual machine's pools are on its own disk, which the build
+        // writes.
+        let pools = "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        \
+                     - name: srv\n          path: /srv\n    - name: logs\n      disks: 1\n      \
+                     mirrored: false\n      subvolumes:\n        - name: logs\n          \
+                     path: /var/logs\n";
+        let installed = crate::read("gw.yaml", &format!("name: gw\n{pools}")).expect("parses");
+        let world = super::world(&installed);
+        assert_eq!(world, "pool\tdata\t2\npool\tlogs\t1\n");
+        assert_eq!(
+            super::world_read(&world).map(|read| read.pools),
+            Ok(vec![("data".to_owned(), 2), ("logs".to_owned(), 1)])
+        );
+        let vm = crate::read(
+            "gw.yaml",
+            &format!(
+                "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n    \
+                 - pool: logs\n      size: 1GiB\n{}",
+                pools.replace("disks: 2\n", "disks: 1\n      mirrored: false\n")
+            ),
+        )
+        .expect("parses");
+        assert_eq!(super::world(&vm), "");
+        assert!(super::world_read("pool\tdata\ttwo").is_err());
+        assert!(super::world_read("pool\tdata").is_err());
+    }
+
+    #[test]
     fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
         // M1.7: the world serves it as it is to be answered -- not one
         // turned round, nor one in the clear, which no machine asks, nor
@@ -1605,6 +1672,7 @@ mod tests {
                 names: Vec::new(),
                 pages: Vec::new(),
                 mounts: Vec::new(),
+                pools: Vec::new(),
                 radios: Vec::new(),
                 gateways: Vec::new(),
             })

@@ -166,7 +166,7 @@ pub(crate) fn built_answering(
     if first == "efi" {
         return fitted;
     }
-    around(&started_from(at), &fitted);
+    around(&started_from(at), &fitted, &listed_on(&output(at, first)));
     bytes
 }
 
@@ -177,18 +177,32 @@ pub(crate) fn started_from(at: &Path) -> PathBuf {
     at.join("started-from.qcow2")
 }
 
+/// The list of the partitions the machine of the disk `image` may create its
+/// pools on, as its ESP holds it (Q-370): nothing where it holds none.
+pub(crate) fn listed_on(image: &Path) -> Vec<u8> {
+    atomos_image::read::image(image)
+        .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
+        .members
+        .unwrap_or_default()
+}
+
 /// A disk around a UKI, as `atomos test` wraps one: an ESP with it where the
-/// firmware looks, written by the build's own disk writer.
-pub(crate) fn around(disk: &Path, uki: &[u8]) {
-    use atomos_image::disk::{Layout, write};
+/// firmware looks, and `listed` beside it -- the partitions the machine may
+/// create its pools on (Q-370) -- written by the build's own disk writer.
+pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8]) {
+    use atomos_image::disk::{Layout, MEMBERS_FILE, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
+    let members = [atomos_image::fat::File {
+        path: MEMBERS_FILE,
+        contents: listed,
+    }];
     write(
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
-            beside: &[],
+            beside: if listed.is_empty() { &[] } else { &members },
             data: Vec::new(),
             whole: None,
         },
@@ -228,6 +242,9 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     }
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
         build.arg("--dyndns").arg(shipped("atomos-dyndns"));
+    }
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nstorage:")) {
+        build.arg("--pools").arg(shipped("atomos-pools"));
     }
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);

@@ -124,6 +124,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-oci",
+ "atomos-pools",
  "atomos-pppoe",
  "atomos-settings",
  "atomos-template",
@@ -144,6 +145,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "hex",
  "thiserror",
  "zstd",
 ]
@@ -194,6 +196,16 @@ dependencies = [
  "thiserror",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "atomos-pools"
+version = "0.1.0"
+dependencies = [
+ "atomos-init",
+ "atomos-journal",
+ "openssl",
+ "thiserror",
 ]
 
 [[package]]

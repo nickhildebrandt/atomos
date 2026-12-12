@@ -39,12 +39,13 @@ use acceptance::backup::{
     the_keeper_s_vault,
 };
 use acceptance::booted::{
-    NOT_BUILT_YET, NOT_MOUNTED_YET, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, reported, tail, the_system_came_up,
+    NOT_BUILT_YET, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, a_db_key, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, output, shipped, started_from, tested, wire,
+    build_the_image, built, built_answering, listed_on, output, shipped, started_from, tested,
+    wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -79,9 +80,9 @@ use acceptance::vaulted::{
     vaulted_built,
 };
 use acceptance::vm::{
-    ANSWERED_ON_ITS_DISK, CACHE_UUID, NOT_IMPORTED_YET, VM_CONFIGURATION, as_a_project, assembled,
-    broken_again, common_name, empty_disk, every_pool_claim_holds, filesystem, in_its_project,
-    root_logs_in, root_makes_the_pool, smartd_watches_both, the_watchdog_is_kept,
+    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, as_a_project, assembled, broken_again,
+    common_name, empty_disk, every_pool_claim_holds, filesystem, in_its_project, root_logs_in,
+    smartd_watches_both, the_watchdog_is_kept,
 };
 
 #[test]
@@ -89,9 +90,17 @@ fn a_configuration_becomes_a_machine_that_starts() {
     let at = workspace("built-image");
     let image = build_the_image(&at);
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &image).expect("a writable ESP");
 
-    let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
+    // On a disk around it, as an installation's: and Q-370, the gateway's
+    // pool `system` is two disks, which the installer marks as its members --
+    // stood in for here -- and the machine creates the pool on them at its
+    // first start.
+    let members = pool_disks(&at, "system", 2);
+    let beside: Vec<Beside<'_>> = members.iter().map(|disk| Beside::Virtio(disk)).collect();
+    let disk = at.join("gateway.qcow2");
+    around(&disk, &image, pool_listed("system", 2).as_bytes());
+    let machine =
+        Machine::boot_disk_beside(&Firmware::find(), Disk::of(&disk), &beside, &at, MEMORY);
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish; short enough that a hang is a
     // failed test rather than a stopped pipeline.
@@ -106,8 +115,30 @@ fn a_configuration_becomes_a_machine_that_starts() {
 
     it_handed_over(&said);
     the_system_came_up(&said);
+    assert!(
+        said.contains("creating the pool system on mirror "),
+        "the pool was not created on its two disks:\n{}",
+        tail(&said)
+    );
+    for claim in [
+        "storage:imported/system",
+        "storage:disks/system",
+        "storage:integrity/system",
+        "storage:reserved/system",
+        "storage:mounted/srv",
+        "journal:dataset",
+        "journal:boot_kept",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
     every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
-    nothing_failed_to_start(&said, NOT_MOUNTED_YET);
+    nothing_failed_to_start(&said);
 }
 
 // --- the vm target -------------------------------------------------------
@@ -218,11 +249,15 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             tail(&said)
         );
     }
-    // Nothing failed to start but the pool's import, which finds no pool
-    // on the partition the build still writes as btrfs -- the machine is to
-    // create it at its first start (Q-370, M19.5) -- and its mount with it;
-    // every other mount was made, both filesystems somebody else made.
-    nothing_failed_to_start(&said, NOT_IMPORTED_YET);
+    // The pool created on the partition the build marked as its member, at
+    // this first start (Q-370), and nothing failed to start: every mount was
+    // made, the pool's and both filesystems somebody else made.
+    assert!(
+        said.contains("creating the pool data on /dev/vda2"),
+        "the pool was not created on its partition:\n{}",
+        tail(&said)
+    );
+    nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     machine
         .power_off(Timeout::Boot.duration())
@@ -682,7 +717,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         );
     }
     the_backup_is_on_its_target_and_restores(&said, &target);
-    nothing_failed_to_start(&said, &[]);
+    nothing_failed_to_start(&said);
 }
 
 #[test]
@@ -796,13 +831,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
-    // Q-128 on a booted machine, twice: the first boot makes the host key --
-    // Ed25519 alone -- hands it to the keyring, which keeps it in the vault's
-    // runtime half on the pool, and sshd is given it as a credential. The
-    // second boot makes none, and a client is shown the same key. And Q-130:
-    // the boot before them, which makes the pool as the machine is to at its
-    // first start (M19.5), makes the machine's ID on the ESP it booted from,
-    // and both read the same one there.
+    // Q-128 on a booted machine, twice: the first boot creates the pool and
+    // its datasets (Q-370), makes the host key -- Ed25519 alone -- hands it
+    // to the keyring, which keeps it in the vault's runtime half on the
+    // pool, and sshd is given it as a credential. The second boot makes
+    // none, and a client is shown the same key. And Q-130: the first boot
+    // makes the machine's ID on the ESP it booted from, and the second reads
+    // the same one there.
     //
     // A machine of a project (round 15): its build makes the vault it
     // carries from the project's, under a passphrase of its own -- which its
@@ -864,12 +899,6 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (said, keys[0].clone())
     };
 
-    // The pool as the machine is to create it at its first start (Q-370,
-    // M19.5), with every dataset this machine mounts: made by root, on a
-    // boot of its own before the two this test is about -- the one that
-    // makes the machine's ID, which both read after.
-    let prepared = made_on_a_boot_of_its_own(&at, &file, &own);
-
     let (first, key) = boot("first");
     assert!(
         first.contains("Finished sshd-keygen.service"),
@@ -882,21 +911,30 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         tail(&first)
     );
 
+    assert!(
+        first.contains("creating the pool data on /dev/vda2"),
+        "the first boot did not create the pool:\n{}",
+        tail(&first)
+    );
+
     let (again, kept) = boot("again");
     assert_eq!(kept, key, "the second boot answered with another host key");
-    let (id, made) = machine_id(&prepared);
+    assert!(
+        !again.contains("creating the pool"),
+        "the second boot created the pool again:\n{}",
+        tail(&again)
+    );
+    let (id, made) = machine_id(&first);
     assert!(
         made,
-        "the boot that made the pool found an ID it had not made:\n{}",
-        tail(&prepared)
+        "the first boot found an ID it had not made:\n{}",
+        tail(&first)
     );
-    for (name, said) in [("first", &first), ("second", &again)] {
-        assert_eq!(
-            machine_id(said),
-            (id.clone(), false),
-            "the {name} boot did not read the ID made before it off the ESP"
-        );
-    }
+    assert_eq!(
+        machine_id(&again),
+        (id, false),
+        "the second boot did not read the ID the first made off the ESP"
+    );
     assert!(
         !again.contains("Finished sshd-keygen.service"),
         "the second boot made a key again:\n{}",
@@ -904,28 +942,18 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
 }
 
-/// `bytes` as octal escapes `printf` turns back into them: how a key is
-/// handed to root's shell on the machine without a tool to decode it.
-fn as_printf(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "\\{byte:03o}");
-        out
-    })
-}
-
 #[test]
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
-    // Q-399 on a booted machine: the kept machine's pool encrypted, its
-    // vault opened by its hypervisor. Made on a boot of its own as the
-    // machine is to at its first start (M19.5): the early key 32 random
-    // bytes, the journal's and the runtime vault's datasets encrypted with
-    // it, the rest with the key the vault derives for the pool, and the
-    // early key sealed under the machine's own passphrase in the pool's
-    // property. The boot after opens the early key the way the vault opens,
-    // loads it and mounts its two datasets, opens the vault, and gives the
-    // rest its key: every claim of the early key's holds, and every other.
-    use secrecy::SecretBox;
+    // Q-399 and Q-370 on a booted machine: the kept machine's pool
+    // encrypted, its vault opened by its hypervisor. Its first start creates
+    // the pool, makes the early key -- once the passphrase opens the vault
+    // the image carries -- keeps it sealed under the machine's own
+    // passphrase in the pool's property, and makes the journal's and the
+    // runtime vault's datasets with it, the rest with the key the vault
+    // derives for the pool. The start after opens the early key the pool
+    // keeps the way the vault opens, loads it and mounts its two datasets,
+    // opens the vault, and gives the rest its key. On both, every claim of
+    // the early key's holds, and every other.
     let at = workspace("built-early");
     let configuration = kept_in_its_project(&at, |fixture| {
         fixture.replace(
@@ -942,175 +970,76 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let own = vault_secret(&at, "passphrase_kept");
     let file = at.join("early.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
-    let passphrase: SecretBox<str> = SecretBox::from(own.clone());
-    let vault = atomos_vault::Vault::open(
-        &std::fs::read_to_string(at.join("keys/vault")).expect("the machine's vault"),
-        &passphrase,
-    )
-    .unwrap_or_else(|why| panic!("the machine's vault: {why}"));
-    let pool_key = vault.pool_key("data").expect("the pool's key");
-    let early = atomos_vault::EarlyKey::create().expect("an early key");
-    made_encrypted_on_a_boot_of_its_own(&at, &file, &own, &early, &pool_key);
 
-    let workspace = at.join("opened");
-    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-    let port = a_free_port();
-    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let machine = Machine::boot_disk_credited(
-        &Firmware::find(),
-        tested(&file, &started_from(&at)),
-        &workspace,
-        2048,
-        &[Card {
-            mac: "52:54:00:00:04:05",
-            netdev: &netdev,
-            slot: Some(0x10),
-        }],
-        &[("atomos.vault", own.as_str())],
-    );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    let answers = reported(&said);
-    for claim in [
-        "storage:early_encrypted/data",
-        "storage:early_key_sealed/data",
-        "storage:early_order/data",
-        "storage:encrypted/data",
-        "storage:key_not_on_disk/data",
-        "storage:reserved/data",
-        "journal:dataset",
-        "journal:boot_kept",
-    ]
-    .iter()
-    .chain(KEPT_CLAIMS)
-    {
-        assert!(
-            answers
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
+    let boot = |name: &str| {
+        let workspace = at.join(name);
+        std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+        let port = a_free_port();
+        let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+        let mut machine = Machine::boot_disk_credited(
+            &Firmware::find(),
+            tested(&file, &started_from(&at)),
+            &workspace,
+            2048,
+            &[Card {
+                mac: "52:54:00:00:04:05",
+                netdev: &netdev,
+                slot: Some(0x10),
+            }],
+            &[("atomos.vault", own.as_str())],
         );
-    }
-    every_claim_it_makes_about_itself(&said, &[], 20);
-    drop(machine);
-}
-
-/// The kept machine's disk `file`, booted once with its passphrase `own`,
-/// and its pool made encrypted by root as the machine is to at its first
-/// start (M19.5, Q-399): the journal's and the runtime vault's datasets with
-/// the early key `early`, which the pool keeps sealed under `own`, and the
-/// rest with the key the vault derives for it, `pool_key`.
-fn made_encrypted_on_a_boot_of_its_own(
-    at: &Path,
-    file: &Path,
-    own: &str,
-    early: &atomos_vault::EarlyKey,
-    pool_key: &secrecy::SecretBox<[u8; 32]>,
-) {
-    use secrecy::ExposeSecret as _;
-    let sealed = early
-        .sealed(
-            &secrecy::SecretBox::from(own.to_owned()),
-            atomos_vault::Cost::DEFAULT,
-        )
-        .expect("sealed");
-    let workspace = at.join("made");
-    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-    let port = a_free_port();
-    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let mut machine = Machine::boot_disk_credited(
-        &Firmware::find(),
-        tested(file, &started_from(at)),
-        &workspace,
-        2048,
-        &[Card {
-            mac: "52:54:00:00:04:05",
-            netdev: &netdev,
-            slot: Some(0x10),
-        }],
-        &[("atomos.vault", own)],
-    );
-    // No pool yet: the early key's units wait for its import, which
-    // fails, and so never start -- nothing halts.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        it_handed_over(&said);
+        let answers = reported(&said);
+        for claim in [
+            "storage:early_encrypted/data",
+            "storage:early_key_sealed/data",
+            "storage:early_order/data",
+            "storage:encrypted/data",
+            "storage:key_not_on_disk/data",
+            "storage:reserved/data",
+            "journal:dataset",
+            "journal:boot_kept",
+        ]
+        .iter()
+        .chain(KEPT_CLAIMS)
+        {
+            assert!(
+                answers
+                    .iter()
+                    .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+                "{claim} was not answered on the {name} boot:\n{}",
+                tail(&said)
+            );
+        }
+        every_claim_it_makes_about_itself(&said, &[], 20);
+        let key = at.join("keys/ssh-root");
+        root_logs_in(&machine, port, &key);
+        let (read, sealed) = logged_in_as(
+            "root",
+            port,
+            &key,
+            "zfs get -H -o value atomos:early-key data",
+        );
+        assert!(read, "{sealed}");
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        (said, sealed.trim().to_owned())
+    };
+    let (first, sealed) = boot("first");
     assert!(
-        !said.contains("atomos-early-unlock.service: Failed"),
-        "{}",
-        tail(&said)
+        first.contains("creating the pool data on /dev/vda2"),
+        "the first boot did not create the pool:\n{}",
+        tail(&first)
     );
-    let key = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &key);
-    let (made, answered) = logged_in_as(
-        "root",
-        port,
-        &key,
-        &format!(
-            "set -e; umask 077; part=$(blkid -L data); wipefs -a -q \"$part\"; \
-             printf '{early}' > /run/early.key; printf '{pool}' > /run/pool.key; \
-             zpool create -o ashift=12 -O mountpoint=none -O canmount=off \
-             -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl data \"$part\"; \
-             for dataset in atomos-journal atomos-keyring; do zfs create \
-             -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=file:///run/early.key \
-             -o mountpoint=legacy \"data/$dataset\"; \
-             zfs set keylocation=prompt \"data/$dataset\"; done; \
-             for dataset in home atomos-postgresql; do zfs create \
-             -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=file:///run/pool.key \
-             -o mountpoint=legacy \"data/$dataset\"; \
-             zfs set keylocation=prompt \"data/$dataset\"; done; \
-             zfs set atomos:early-key='{sealed}' data; \
-             rm /run/early.key /run/pool.key; zpool export data",
-            early = as_printf(early.bytes()),
-            pool = as_printf(pool_key.expose_secret()),
-        ),
-    );
-    assert!(
-        made,
-        "the pool was not made:\n{answered}\n{}",
-        tail(&plain(&machine.said()))
-    );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-}
-
-/// The kept machine's disk `file`, booted once with its passphrase `own`,
-/// and its pool made by root with every dataset it mounts, as the machine is
-/// to at its first start (M19.5): what that boot said, its machine ID made.
-fn made_on_a_boot_of_its_own(at: &Path, file: &Path, own: &str) -> String {
-    let workspace = at.join("made");
-    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-    let port = a_free_port();
-    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let mut machine = Machine::boot_disk_credited(
-        &Firmware::find(),
-        tested(file, &started_from(at)),
-        &workspace,
-        2048,
-        &[Card {
-            mac: "52:54:00:00:04:01",
-            netdev: &netdev,
-            slot: Some(0x10),
-        }],
-        &[("atomos.vault", own)],
-    );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    root_makes_the_pool(
-        &machine,
-        port,
-        &at.join("keys/ssh-root"),
-        &[
-            "home",
-            "atomos-journal",
-            "atomos-keyring",
-            "atomos-postgresql",
-        ],
-        "true",
-    );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-    said
+    // Sealed under the machine's own passphrase, which opens it.
+    let early = atomos_vault::EarlyKey::open(&sealed, &secrecy::SecretBox::from(own.clone()))
+        .unwrap_or_else(|why| panic!("the early key the pool keeps: {why}"));
+    let (again, kept) = boot("again");
+    assert!(!again.contains("creating the pool"), "{}", tail(&again));
+    assert_eq!(kept, sealed, "the second boot made another early key");
+    assert_eq!(early.bytes().len(), 32);
 }
 
 #[test]
@@ -1454,6 +1383,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     around(
         &started_from(&at),
         &signer.sign(fitted).expect("the test image, signed"),
+        &listed_on(&output(&at, "qcow2")),
     );
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
@@ -1569,10 +1499,11 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     around(
         &started_from(&at),
         &signer.sign(fitted).expect("the test image, signed"),
+        &listed_on(&output(&at, "qcow2")),
     );
     let port = a_free_port();
     let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let mut machine = Machine::boot_disk_wired(
+    let machine = Machine::boot_disk_wired(
         &Firmware::snakeoil(),
         tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
         &at,
@@ -1635,26 +1566,21 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
         "the programs and the module are not of one build:\n{answered}"
     );
 
-    // M19.4: the pool as the machine is to create it at its first start
-    // (Q-370, M19.5), made here by root on the pool's partition -- which the
-    // build still writes as btrfs, and the import found no pool on -- and
-    // imported and mounted by the image's own units: every claim about it
-    // then holds, its scrub and its trim run under their confinement among
-    // them.
-    let answered = root_makes_the_pool(
-        &machine,
-        port,
-        &root,
-        &["srv", "atomos-journal"],
-        "systemctl restart atomos-pool-import-data.service; \
-         systemctl start srv.mount var-log-journal.mount; \
-         systemctl restart systemd-journal-flush.service; findmnt -n -o SOURCE,FSTYPE /srv",
-    );
+    // M19.4 and Q-370: the pool created at this first start on the
+    // partition the build marked, imported and mounted by the image's own
+    // units under Secure Boot: every claim about it holds, its scrub and its
+    // trim run under their confinement among them.
     assert!(
-        answered.contains("data/srv zfs"),
+        said.contains("creating the pool data on /dev/vda2"),
+        "the pool was not created on its partition:\n{}",
+        tail(&said)
+    );
+    let (mounted, answered) = logged_in_as("root", port, &root, "findmnt -n -o SOURCE,FSTYPE /srv");
+    assert!(
+        mounted && answered.contains("data/srv zfs"),
         "not mounted:\n{answered}"
     );
-    every_pool_claim_holds(&plain(&machine.ask_again(Timeout::Scenario.duration())));
+    every_pool_claim_holds(&said);
     drop(machine);
 }
 
@@ -2545,6 +2471,8 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
             shipped("atomos-keyring").as_os_str(),
             "--dyndns".as_ref(),
             shipped("atomos-dyndns").as_os_str(),
+            "--pools".as_ref(),
+            shipped("atomos-pools").as_os_str(),
         ],
         &[],
     );

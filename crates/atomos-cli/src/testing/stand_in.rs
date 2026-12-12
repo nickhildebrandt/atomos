@@ -5,9 +5,9 @@
 //! them on a disk somebody put in, a virtual one has none, and every claim
 //! about such a mount would fail for want of it -- not of the image.
 //!
-//! Each is the empty Btrfs the build makes a pool as
-//! ([`atomos_image::btrfs`]) -- atomos's file system, as the schema names no
-//! other -- labelled or numbered as the mount finds it, with the subvolumes
+//! Each is an empty Btrfs ([`atomos_image::btrfs`]) -- as the schema names
+//! no other file system for a subvolume -- labelled or numbered as the mount
+//! finds it, with the subvolumes
 //! it mounts: no program of the host's is started for it (§3). A sparse file
 //! in the run's directory, which the machine writes and the run removes with
 //! the rest; its identifiers derived from what it is found by, so it is the
@@ -18,6 +18,11 @@
 //! are not asked, each saying why: a file system found by a UUID that is not
 //! a Btrfs's 16 bytes, such as a FAT serial, and a subvolume below another,
 //! which the writer does not make.
+//!
+//! And the disks of the pools of a machine that is not virtual ([`members`]):
+//! each a table with one partition, marked as the installer marks a member
+//! (Q-370), and nothing else, which the machine creates the pool on at its
+//! first start -- a real pool, its claims asked of it.
 
 use std::collections::BTreeMap;
 use std::io::{Seek as _, SeekFrom, Write as _};
@@ -103,8 +108,20 @@ pub(crate) fn unasked(mounts: &[StandIn], claims: &str) -> BTreeMap<String, Stri
         .collect()
 }
 
+/// A blank disk for each file system `mounts` find, in `run` -- and after
+/// them, a disk for each member of each of `pools` ([`members`]).
+pub(crate) fn made(
+    run: &Path,
+    mounts: &[StandIn],
+    pools: &[(String, u32)],
+) -> Result<Vec<PathBuf>> {
+    let mut made = blank(run, mounts)?;
+    made.extend(members(run, pools)?);
+    Ok(made)
+}
+
 /// A blank disk for each file system `mounts` find, in `run`.
-pub(crate) fn made(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
+fn blank(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
     disks(mounts)
         .iter()
         .enumerate()
@@ -121,6 +138,81 @@ pub(crate) fn made(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
             Ok(path)
         })
         .collect()
+}
+
+/// How large each disk of a pool is: room for the pool's least, ZFS's
+/// own reserve and what the image keeps there in a run. Sparse, so the host
+/// keeps only what is written.
+const MEMBER_SIZE: u64 = 1 << 30;
+
+/// The identifier of the disk that is the `number`th member of `pool`, for
+/// `role` -- its table's, its partition's: derived from the pool's name and
+/// the member's number, the same at every run.
+fn member_guid(pool: &str, number: u32, role: &str) -> atomos_image::gpt::Guid {
+    atomos_image::gpt::Guid::from_bytes(derived(
+        &Disk {
+            by_uuid: false,
+            name: pool,
+            subvolumes: Vec::new(),
+        },
+        &format!("member {number} {role}"),
+    ))
+}
+
+/// The list of the members of `pools` the test stands disks in for, as the
+/// machine reads it from the ESP it boots from (Q-370): each by its name and
+/// its partition's GUID, as the installer lists what it marks.
+pub(crate) fn listed(pools: &[(String, u32)]) -> String {
+    let named: Vec<(String, atomos_image::gpt::Guid)> = pools
+        .iter()
+        .flat_map(|(pool, disks)| {
+            (1..=*disks).map(move |number| {
+                (
+                    atomos_image::disk::member(pool, number),
+                    member_guid(pool, number, "partition"),
+                )
+            })
+        })
+        .collect();
+    let members: Vec<(&str, atomos_image::gpt::Guid)> = named
+        .iter()
+        .map(|(name, guid)| (name.as_str(), *guid))
+        .collect();
+    atomos_image::disk::members_list(&members)
+}
+
+/// A disk for each member of each of `pools`, in `run`: by its name and how
+/// many disks it is, the `n`th marked `<pool>:<n>` (Q-370), its identifiers
+/// derived from the pool's name and the member's number -- the same disk at
+/// every run -- and [`listed`].
+fn members(run: &Path, pools: &[(String, u32)]) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for (pool, disks) in pools {
+        for number in 1..=*disks {
+            let named = |role: &str| member_guid(pool, number, role);
+            let written = atomos_image::disk::member_disk(
+                (named("table"), named("partition")),
+                (pool, number),
+                MEMBER_SIZE / 512,
+            )
+            .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+            let path = run.join(format!("member-{pool}-{number}.raw"));
+            member_placed(&path, &written)
+                .with_context(|| format!("writing {}", path.display()))?;
+            out.push(path);
+        }
+    }
+    Ok(out)
+}
+
+/// The table `written` on a sparse file at `disk`, the rest of it zeroes.
+fn member_placed(disk: &Path, written: &atomos_image::gpt::Written) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(disk)?;
+    file.set_len(MEMBER_SIZE)?;
+    file.write_all(&written.front)?;
+    file.seek(SeekFrom::Start(MEMBER_SIZE - written.back.len() as u64))?;
+    file.write_all(&written.back)?;
+    file.sync_all()
 }
 
 /// The empty Btrfs of `disk`, labelled or numbered as it is found.
@@ -194,7 +286,7 @@ fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
 mod tests {
     use atomos_config::expectations::wire::StandIn;
 
-    use super::{Disk, SIZE, disks, made, unasked, uuid};
+    use super::{Disk, MEMBER_SIZE, SIZE, disks, made, members, unasked, uuid};
 
     fn stand_in(by_uuid: bool, name: &str, subvolume: Option<&str>, path: &str) -> StandIn {
         StandIn {
@@ -295,9 +387,18 @@ mod tests {
                 stand_in(false, "atomos-work", Some("home"), "/home"),
                 stand_in(true, UUID, None, "/srv/spare"),
             ],
+            &[("data".to_owned(), 1)],
         )
         .expect("the disks made");
-        assert_eq!(disks, [at.join("standin0.raw"), at.join("standin1.raw")]);
+        // And after them, a pool's member (Q-370).
+        assert_eq!(
+            disks,
+            [
+                at.join("standin0.raw"),
+                at.join("standin1.raw"),
+                at.join("member-data-1.raw")
+            ]
+        );
         let superblock = |disk: &std::path::Path| {
             let bytes = std::fs::read(disk).expect("the disk");
             assert_eq!(bytes.len() as u64, SIZE);
@@ -312,7 +413,7 @@ mod tests {
         assert_eq!(numbered[LABEL], 0, "no label");
         // A label that is another's UUID is another file system, on another
         // device, throughout.
-        let other = made(at, &[stand_in(false, UUID, None, "/mnt/other")]).expect("other");
+        let other = made(at, &[stand_in(false, UUID, None, "/mnt/other")], &[]).expect("other");
         let other = superblock(&other[0]);
         for field in [FSID..FSID + 16, DEVICE..DEVICE + 16] {
             assert_ne!(other[field.clone()], numbered[field], "{other:?}");
@@ -324,6 +425,7 @@ mod tests {
                 stand_in(false, "atomos-work", Some("work"), "/srv/work"),
                 stand_in(false, "atomos-work", Some("home"), "/home"),
             ],
+            &[],
         )
         .expect("again");
         assert_eq!(superblock(&again[0]), labelled);
@@ -335,7 +437,7 @@ mod tests {
         let at = scratch.path();
         let long = "l".repeat(256);
         let refused =
-            made(at, &[stand_in(false, &long, None, "/srv")]).expect_err("a label too long");
+            made(at, &[stand_in(false, &long, None, "/srv")], &[]).expect_err("a label too long");
         assert!(
             refused
                 .to_string()
@@ -343,13 +445,71 @@ mod tests {
             "{refused}"
         );
         let nowhere = at.join("absent");
-        let unmade =
-            made(&nowhere, &[stand_in(false, "work", None, "/srv")]).expect_err("no directory");
+        let unmade = made(&nowhere, &[stand_in(false, "work", None, "/srv")], &[])
+            .expect_err("no directory");
         assert_eq!(
             unmade.to_string(),
             format!("writing {}", nowhere.join("standin0.raw").display())
         );
         assert_eq!(uuid("6f1d2c3b4a594e688d7c0b1a2f3e4d5"), None, "31 digits");
         assert_eq!(uuid("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g"), None);
+    }
+
+    #[test]
+    fn a_pool_s_disks_are_each_one_marked_member_the_same_at_every_run() {
+        // Q-370: what atomos-init looks for -- the type and `<pool>:<n>` --
+        // read back by atomos-init's own reader.
+        let scratch = scratch("members");
+        let at = scratch.path();
+        let pools = [("data".to_owned(), 2), ("logs".to_owned(), 1)];
+        let disks = members(at, &pools).expect("made");
+        assert_eq!(
+            disks,
+            [
+                at.join("member-data-1.raw"),
+                at.join("member-data-2.raw"),
+                at.join("member-logs-1.raw")
+            ]
+        );
+        // Each listed for the ESP the machine starts from, as atomos-pools
+        // reads the list: its pool, its number, its partition's GUID.
+        let listed = atomos_pools::members::read(&super::listed(&pools)).expect("a list");
+        assert_eq!(listed.len(), 3);
+        let mut seen = Vec::new();
+        for ((disk, (pool, number)), on_the_list) in disks
+            .iter()
+            .zip([("data", 1), ("data", 2), ("logs", 1)])
+            .zip(&listed)
+        {
+            let bytes = std::fs::read(disk).expect("the disk");
+            assert_eq!(bytes.len() as u64, MEMBER_SIZE);
+            let entry =
+                atomos_pools::entry(&bytes[1024..1024 + 128 * 128], 128, 1).expect("an entry");
+            assert_eq!(entry.kind, atomos_pools::MEMBER_TYPE_STORED);
+            assert_eq!(atomos_pools::member_of(&entry.name), Some((pool, number)));
+            assert_eq!(
+                (on_the_list.pool.as_str(), on_the_list.number),
+                (pool, number)
+            );
+            assert_eq!(on_the_list.partition, entry.partition);
+            // Empty where the labels go.
+            assert!(
+                bytes[1 << 20..(1 << 20) + (512 << 10)]
+                    .iter()
+                    .all(|byte| *byte == 0)
+            );
+            seen.push(bytes[..2048].to_vec());
+        }
+        assert_ne!(seen[0], seen[1], "two members, two disks");
+        let again = members(at, &pools[..1]).expect("again");
+        assert_eq!(std::fs::read(&again[0]).expect("read")[..2048], seen[0][..]);
+        // A pool whose name is too long for an entry is said.
+        let refused = members(at, &[("p".repeat(40), 1)]).expect_err("too long");
+        assert!(
+            refused.to_string().starts_with("the disk 1 of the pool"),
+            "{refused}"
+        );
+        let unmade = members(&at.join("absent"), &pools).expect_err("no directory");
+        assert!(unmade.to_string().starts_with("writing"), "{unmade}");
     }
 }

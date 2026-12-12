@@ -102,6 +102,28 @@ impl Guid {
         Self(bytes)
     }
 
+    /// The usual written form, in lower case as the kernel and `blkid` say a
+    /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the first three
+    /// groups stored little-endian, the last two as written.
+    #[must_use]
+    pub fn written(self) -> String {
+        let group = |range: std::ops::Range<usize>, reversed: bool| {
+            let mut bytes = self.0[range].to_vec();
+            if reversed {
+                bytes.reverse();
+            }
+            hex::encode(bytes)
+        };
+        format!(
+            "{}-{}-{}-{}-{}",
+            group(0..4, true),
+            group(4..6, true),
+            group(6..8, true),
+            group(8..10, false),
+            group(10..16, false)
+        )
+    }
+
     /// From the usual written form, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`.
     ///
     /// The three little-endian groups are reversed here, in one place, because a
@@ -155,9 +177,12 @@ pub enum Kind {
     /// An EFI System Partition. What firmware reads, and the only partition a
     /// UKI machine needs to start.
     EfiSystem,
-    /// Linux filesystem data: what a data partition is, so that a person looking
-    /// at the disk with any tool sees what it is.
-    LinuxData,
+    /// A member of a pool the machine creates at its first start (Q-370):
+    /// atomos's own type, which marks it as one and says its name is the
+    /// pool's and the member's number, [`crate::disk::member`]. The machine
+    /// creates the pool only on partitions of this type, and only where
+    /// they are empty (`atomos_pools`).
+    PoolMember,
 }
 
 impl Kind {
@@ -166,7 +191,7 @@ impl Kind {
     pub fn guid(self) -> Guid {
         match self {
             Self::EfiSystem => Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
-            Self::LinuxData => Guid::from_written("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+            Self::PoolMember => Guid::from_written("A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
         }
     }
 }

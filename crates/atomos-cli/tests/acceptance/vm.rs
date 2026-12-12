@@ -11,7 +11,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
 use super::booted::tail;
-use super::building::{around, shipped, tested};
+use super::building::{around, listed_on, shipped, tested};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -139,17 +139,21 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 }
 
 /// What the virtual machine booted from its disk must answer, not only not
-/// fail: its two filesystems somebody else made; what a machine with a pool
-/// is before its pool is there -- its host ID, its ARC, `zed` confined and
-/// saying so (decision 0054), the pool itself being one nothing creates yet
-/// (M19.5) -- on a bench, its disks that answer SMART watched and healthy,
-/// smartd under its ceiling, its memory's error counters checked, its
-/// watchdog kept, its sensors watched -- and its kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 19] = [
+/// fail: its two filesystems somebody else made; its pool, which it created
+/// at this first start (Q-370), imported, and its dataset mounted; what a
+/// machine with a pool is -- its host ID, its ARC, `zed` confined and
+/// saying so (decision 0054) -- on a bench, its disks that answer SMART
+/// watched and healthy, smartd under its ceiling, its memory's error
+/// counters checked, its watchdog kept, its sensors watched -- and its
+/// kiosk.
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 22] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
     "mounts:confined/srv/cache",
+    "storage:imported/data",
+    "storage:disks/data",
+    "storage:mounted/srv/work",
     "storage:hostid",
     "storage:arc",
     "storage:zed_said",
@@ -187,6 +191,7 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
+        &listed_on(file),
     );
     let machine =
         Machine::boot_disk_on_a_bench(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
@@ -194,18 +199,6 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
         &machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()),
     ));
 }
-
-/// What the runner's boot fails, and why: the import of its pool, which
-/// finds no pool on the partition the build still writes as btrfs -- the
-/// machine is to create it at its first start (Q-370, M19.5) -- and its
-/// mount with it.
-pub(crate) const NOT_IMPORTED_YET: &[(&str, &str)] = &[
-    (
-        "atomos-pool-import-data.service",
-        "nothing creates the pool `data` yet (M19.5)",
-    ),
-    ("srv-work.mount", "the same pool"),
-];
 
 /// Wait until root logs in to `machine` at `port` by `key`: once sshd
 /// answers, within a boot's patience.
@@ -241,39 +234,6 @@ pub(crate) fn common_name(path: &str) -> String {
         .and_then(|rest| rest.split_once('='))
         .map(|(_, name)| name.trim().to_owned())
         .expect("the certificate's common name")
-}
-
-/// Root, logged in at `port` by `key` once sshd answers, makes the pool
-/// `data` on its partition as the machine is to at its first start (Q-370,
-/// M19.5) -- `zpool create`, each of `datasets` with `mountpoint=legacy` --
-/// and exports it, then runs `then`: what it said.
-pub(crate) fn root_makes_the_pool(
-    machine: &Machine,
-    port: u16,
-    key: &Path,
-    datasets: &[&str],
-    then: &str,
-) -> String {
-    root_logs_in(machine, port, key);
-    let (made, answered) = super::login::logged_in_as(
-        "root",
-        port,
-        key,
-        &format!(
-            "set -e; part=$(blkid -L data); wipefs -a -q \"$part\"; \
-             zpool create -o ashift=12 -O mountpoint=none -O canmount=off -O compression=lz4 \
-             -O atime=off -O xattr=sa -O acltype=posixacl data \"$part\"; \
-             for dataset in {}; do zfs create -o mountpoint=legacy \"data/$dataset\"; done; \
-             zpool export data; {then}",
-            datasets.join(" ")
-        ),
-    );
-    assert!(
-        made,
-        "the pool was not made:\n{answered}\n{}",
-        tail(&plain(&machine.said()))
-    );
-    answered
 }
 
 /// Every claim about the pool `data` with its dataset at `/srv`, the journal

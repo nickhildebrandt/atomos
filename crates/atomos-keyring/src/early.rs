@@ -14,10 +14,18 @@
 //! - **systemd**, for the unit that loads the key into the two datasets,
 //!   `atomos-early-key.service`, which says
 //!   `LoadCredential=key:/run/atomos-early/give`: the early key, as a
-//!   credential, in that unit's memory alone;
+//!   credential, in that unit's memory alone -- and
+//!   `LoadCredential=sealed:/run/atomos-early/give`, the key sealed, which
+//!   that unit keeps on the pool where it keeps none yet;
 //! - **the keyring**, once it starts to open the vault: the passphrase a
 //!   person typed, so that they type it once ([`fetch`]). Where the
 //!   hypervisor hands it over, the keyring takes it from there itself.
+//!
+//! At the machine's first start the pool is new, made by then (Q-370), and
+//! keeps no early key: `zfs get` says [`NONE_KEPT`]. The early unit then
+//! makes one ([`made`]) -- once the passphrase opens the vault the image
+//! carries, so that a key is never sealed with one that does not -- and
+//! gives it as it gives a key it opened, the key sealed beside it.
 //!
 //! Each is given once, to the unit the kernel says is on the other end --
 //! never to what it says it is -- and the process ends when both have been,
@@ -46,6 +54,22 @@ pub const KEY_UNIT: &str = "atomos-early-key.service";
 
 /// The credential it is given the key as.
 pub const KEY: &str = "key";
+
+/// The credential it is given the key as the pool keeps it, sealed with the
+/// passphrase (Q-370): what it keeps on the pool, where the pool keeps none
+/// yet.
+pub const SEALED: &str = "sealed";
+
+/// What `zfs get` says of the early key of a pool that keeps none: a pool
+/// made at this start (Q-370).
+pub const NONE_KEPT: &str = "-";
+
+/// The early key sealed as `read` says it -- what `zfs get` wrote, its line
+/// ended -- or none where the pool keeps none yet.
+#[must_use]
+pub fn kept(read: &str) -> Option<&str> {
+    Some(read.trim_end_matches('\n')).filter(|sealed| *sealed != NONE_KEPT)
+}
 
 /// The unit that opens the vault, which is given the passphrase.
 pub const KEYRING_UNIT: &str = "atomos-keyring.service";
@@ -92,6 +116,56 @@ where
     }
 }
 
+/// A new early key, for a pool that keeps none (Q-370), sealed with the
+/// passphrase that opens the vault `written` -- the first of those `next`
+/// gives that does, asked as [`opened`] asks -- at `cost`: the key, the
+/// passphrase, and the key sealed.
+///
+/// # Errors
+///
+/// As [`opened`], with [`Unopened::Vault`] for a vault no passphrase could
+/// open and [`Unopened::Made`] for a key that could not be made or sealed.
+pub fn first<F>(
+    written: &str,
+    mut next: F,
+    cost: atomos_vault::Cost,
+) -> Result<(EarlyKey, SecretBox<str>, String), Unopened>
+where
+    F: FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+{
+    loop {
+        let passphrase = next()
+            .map_err(Unopened::Asking)?
+            .ok_or(Unopened::Withdrawn)?;
+        match made(written, &passphrase, cost) {
+            Ok((key, sealed)) => return Ok((key, passphrase, sealed)),
+            Err(Unopened::Vault(atomos_vault::Error::Passphrase)) => say!(
+                Priority::Warning,
+                "that passphrase does not open this machine's vault; asked again"
+            ),
+            Err(other) => return Err(other),
+        }
+    }
+}
+
+/// A new early key, sealed with `passphrase` at `cost` -- once it opens the
+/// vault `written`: the key, and the key sealed.
+///
+/// # Errors
+///
+/// [`Unopened::Vault`] where it does not open it, [`Unopened::Made`] where
+/// the key could not be made or sealed.
+pub fn made(
+    written: &str,
+    passphrase: &SecretBox<str>,
+    cost: atomos_vault::Cost,
+) -> Result<(EarlyKey, String), Unopened> {
+    atomos_vault::Vault::open(written, passphrase).map_err(Unopened::Vault)?;
+    let key = EarlyKey::create().map_err(Unopened::Made)?;
+    let sealed = key.sealed(passphrase, cost).map_err(Unopened::Made)?;
+    Ok((key, sealed))
+}
+
 /// Why the early key did not open.
 #[derive(Debug, thiserror::Error)]
 pub enum Unopened {
@@ -104,6 +178,15 @@ pub enum Unopened {
     /// What the pool keeps is no early key that opens.
     #[error("the early key the pool keeps cannot be opened")]
     Sealed(#[source] atomos_vault::Error),
+    /// The pool keeps none, and the vault a new one is sealed beside does
+    /// not open.
+    #[error(
+        "the pool keeps no early key yet, and the vault a new one would open beside does not open"
+    )]
+    Vault(#[source] atomos_vault::Error),
+    /// Nor could a new one be made.
+    #[error("the pool keeps no early key yet, and a new one could not be made")]
+    Made(#[source] atomos_vault::Error),
 }
 
 /// What the early unit holds, and gives each once.
@@ -111,6 +194,8 @@ pub enum Unopened {
 pub struct Giving {
     /// The early key, for [`KEY_UNIT`].
     pub key: Option<EarlyKey>,
+    /// The early key sealed, for [`KEY_UNIT`] as well.
+    pub sealed: Option<String>,
     /// The passphrase, for [`KEYRING_UNIT`] -- none where the keyring takes
     /// it from the hypervisor itself.
     pub passphrase: Option<SecretBox<str>>,
@@ -126,7 +211,7 @@ impl Giving {
     /// Whether everything it held has been given.
     #[must_use]
     pub fn is_done(&self) -> bool {
-        self.key.is_none() && self.passphrase.is_none()
+        self.key.is_none() && self.sealed.is_none() && self.passphrase.is_none()
     }
 }
 
@@ -148,6 +233,8 @@ pub fn serve(listener: &UnixListener, mut giving: Giving, until: Instant) -> std
                 "{} was not asked for within {} seconds, and is given to nobody now",
                 if giving.key.is_some() {
                     "the early key"
+                } else if giving.sealed.is_some() {
+                    "the early key sealed"
                 } else {
                     "the passphrase"
                 },
@@ -256,13 +343,19 @@ fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused>
             .as_abstract_name()
             .map(|name| String::from_utf8_lossy(name).into_owned())
     });
-    let unit = match (within.as_deref(), named.as_deref()) {
-        (Some(unit @ KEY_UNIT), Some(name))
-            if crate::give::asked(name.as_bytes()) == Some((KEY_UNIT, KEY)) =>
-        {
-            unit
-        }
-        (Some(unit @ KEYRING_UNIT), None) => unit,
+    let share = match (within.as_deref(), named.as_deref()) {
+        (Some(KEY_UNIT), Some(name)) => match crate::give::asked(name.as_bytes()) {
+            Some((KEY_UNIT, KEY)) => Share::Key,
+            Some((KEY_UNIT, SEALED)) => Share::Sealed,
+            _ => {
+                return Err(Refused::Elsewhere {
+                    pid,
+                    within: KEY_UNIT.to_owned(),
+                    asked: name.to_owned(),
+                });
+            }
+        },
+        (Some(KEYRING_UNIT), None) => Share::Passphrase,
         (Some(unit @ (KEY_UNIT | KEYRING_UNIT)), asked) => {
             return Err(Refused::Elsewhere {
                 pid,
@@ -277,15 +370,16 @@ fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused>
             });
         }
     };
+    let unit = share.unit();
     // Taken only once it is: a unit gone before it was written costs it
     // nothing, and is given it when systemd asks again.
-    let held: Option<&[u8]> = if unit == KEY_UNIT {
-        giving.key.as_ref().map(|key| key.bytes().as_slice())
-    } else {
-        giving
+    let held: Option<&[u8]> = match share {
+        Share::Key => giving.key.as_ref().map(|key| key.bytes().as_slice()),
+        Share::Sealed => giving.sealed.as_ref().map(String::as_bytes),
+        Share::Passphrase => giving
             .passphrase
             .as_ref()
-            .map(|passphrase| passphrase.expose_secret().as_bytes())
+            .map(|passphrase| passphrase.expose_secret().as_bytes()),
     };
     let held = held.ok_or_else(|| Refused::Given {
         unit: unit.to_owned(),
@@ -294,13 +388,41 @@ fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused>
         unit: unit.to_owned(),
         why,
     })?;
-    Ok(if unit == KEY_UNIT {
-        giving.key = None;
-        format!("{unit} was given the early key")
-    } else {
-        giving.passphrase = None;
-        format!("{unit} was given the passphrase the early key was opened with")
+    Ok(match share {
+        Share::Key => {
+            giving.key = None;
+            format!("{unit} was given the early key")
+        }
+        Share::Sealed => {
+            giving.sealed = None;
+            format!("{unit} was given the early key sealed")
+        }
+        Share::Passphrase => {
+            giving.passphrase = None;
+            format!("{unit} was given the passphrase the early key was opened with")
+        }
     })
+}
+
+/// What one unit is given.
+#[derive(Debug, Clone, Copy)]
+enum Share {
+    /// The early key, to [`KEY_UNIT`].
+    Key,
+    /// The early key sealed, to [`KEY_UNIT`].
+    Sealed,
+    /// The passphrase, to [`KEYRING_UNIT`].
+    Passphrase,
+}
+
+impl Share {
+    /// The unit it is given to.
+    fn unit(self) -> &'static str {
+        match self {
+            Self::Key | Self::Sealed => KEY_UNIT,
+            Self::Passphrase => KEYRING_UNIT,
+        }
+    }
 }
 
 /// The passphrase the early unit at `socket` holds for the keyring, where
@@ -322,7 +444,7 @@ mod tests {
 
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{Unopened, opened};
+    use super::{NONE_KEPT, Unopened, first, kept, made, opened};
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(text.into())
@@ -370,5 +492,70 @@ mod tests {
                 .to_string()
                 .contains("cannot be opened")
         );
+    }
+
+    /// A vault that opens with `passphrase`, as it is written.
+    fn vault(passphrase: &str) -> String {
+        atomos_vault::Vault::create(&phrase(passphrase), atomos_vault::Cost::FLOOR)
+            .expect("a vault")
+            .written()
+            .expect("written")
+    }
+
+    #[test]
+    fn a_pool_that_keeps_no_early_key_is_told_from_one_that_does() {
+        // What `zfs get` writes of a user property never set, and of one set.
+        assert_eq!(kept(&format!("{NONE_KEPT}\n")), None);
+        assert_eq!(kept("$sealed$\n"), Some("$sealed$"));
+    }
+
+    #[test]
+    fn a_new_early_key_is_sealed_with_the_first_passphrase_that_opens_the_vault() {
+        // Q-370: never with one that does not, which would seal the key
+        // nobody opens again.
+        let written = vault("right");
+        let asked = RefCell::new(vec!["right", "wrong"]);
+        let (key, passphrase, sealed) = first(
+            &written,
+            || Ok(asked.borrow_mut().pop().map(phrase)),
+            atomos_vault::Cost::FLOOR,
+        )
+        .expect("made");
+        assert_eq!(passphrase.expose_secret(), "right");
+        let reopened = atomos_vault::EarlyKey::open(&sealed, &phrase("right")).expect("opens");
+        assert_eq!(reopened.bytes(), key.bytes());
+        assert!(matches!(
+            first(&written, || Ok(None), atomos_vault::Cost::FLOOR),
+            Err(Unopened::Withdrawn)
+        ));
+        assert!(matches!(
+            first(
+                &written,
+                || Err(std::io::Error::other("no agent")),
+                atomos_vault::Cost::FLOOR
+            ),
+            Err(Unopened::Asking(_))
+        ));
+        // A vault that is no vault is never asked about again.
+        assert!(matches!(
+            first(
+                "not a vault",
+                || Ok(Some(phrase("right"))),
+                atomos_vault::Cost::FLOOR
+            ),
+            Err(Unopened::Vault(atomos_vault::Error::Damaged { .. }))
+        ));
+        assert!(matches!(
+            made(&written, &phrase("wrong"), atomos_vault::Cost::FLOOR),
+            Err(Unopened::Vault(atomos_vault::Error::Passphrase))
+        ));
+        // A cost below the floor seals nothing.
+        let below = atomos_vault::Cost {
+            m_cost: 1,
+            ..atomos_vault::Cost::FLOOR
+        };
+        let refused = made(&written, &phrase("right"), below).expect_err("below the floor");
+        assert!(matches!(refused, Unopened::Made(_)), "{refused:?}");
+        assert!(refused.to_string().contains("could not be made"));
     }
 }

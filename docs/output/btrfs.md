@@ -1,8 +1,11 @@
-# A virtual machine's pool
+# A Btrfs stand-in
 
-What the build writes onto a partition of a virtual machine's disk for each of
-its pools (Q-114): an empty btrfs filesystem, the pool's name as its label, a
-subvolume for each of the pool's subvolumes. The reasoning is
+What `atomos test` writes onto a disk it stands in for a file system a
+machine mounts by its label or its UUID (M3.24): an empty btrfs filesystem,
+the label, a subvolume for each one the mounts name. Until decision 0054 it
+was what the build wrote onto a virtual machine's partition for each of its
+pools (Q-114); a pool is ZFS's now, created on the machine at its first start
+(Q-370), and this writer goes with the last Btrfs a machine mounts (M19.12). The reasoning is
 [decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md); this is what is
 on the partition.
 

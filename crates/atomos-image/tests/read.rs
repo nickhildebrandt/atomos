@@ -57,21 +57,30 @@ const FORMATS: [Format; 4] = [Format::Qcow2, Format::Raw, Format::Vhd, Format::V
 
 /// The disk of a machine with one pool and `uki` on its ESP, as `format`.
 fn disk_file(at: &Path, format: Format, uki: &[u8]) -> PathBuf {
+    disk_beside(at, format, uki, &[])
+}
+
+/// [`disk_file`], `beside` the UKI on its ESP.
+fn disk_beside(
+    at: &Path,
+    format: Format,
+    uki: &[u8],
+    beside: &[atomos_image::fat::File<'_>],
+) -> PathBuf {
     let layout = Layout {
         guid: guid(0),
         esp: guid(1),
         uki,
-        beside: &[],
+        beside,
         data: vec![Data {
             name: "data".to_owned(),
             bytes: 64 << 20,
             guid: guid(2),
-            filesystem: None,
         }],
         whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let extents = laid.extents(&layout.data);
+    let extents = laid.extents();
     let disk = Disk {
         sectors: laid.sectors(),
         extents: &extents,
@@ -506,12 +515,11 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
                 name: "data".to_owned(),
                 bytes: 1 << 20,
                 guid: guid(2),
-                filesystem: None,
             }],
             whole: None,
         };
         let laid = disk::lay_out(&layout).expect("laid out");
-        let extents = laid.extents(&layout.data);
+        let extents = laid.extents();
         let disk = Disk {
             sectors: laid.sectors(),
             extents: &extents,
@@ -841,6 +849,63 @@ impl Volume {
 fn first_of(entry: &[u8; 32]) -> u32 {
     u32::from(u16::from_le_bytes([entry[20], entry[21]])) << 16
         | u32::from(u16::from_le_bytes([entry[26], entry[27]]))
+}
+
+#[test]
+fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_broken() {
+    // Q-370: the list beside the UKI, read back whole; none where there is
+    // none; and one whose chain leads off the volume refused, not read as
+    // none -- a list that is there and broken is never no list.
+    let temporary = place("members");
+    let at = temporary.path();
+    let uki = uki();
+    let listed = b"data:1 00112233-4455-4677-8899-aabbccddeeff\n";
+    let beside = [atomos_image::fat::File {
+        path: disk::MEMBERS_FILE,
+        contents: listed,
+    }];
+    assert_eq!(
+        read::image(&disk_file(at, Format::Raw, &uki))
+            .expect("read")
+            .members,
+        None
+    );
+    let raw = disk_beside(at, Format::Raw, &uki, &beside);
+    let read = read::image(&raw).expect("read");
+    assert_eq!(read.members.as_deref(), Some(&listed[..]));
+    let volume = Volume::of(&raw);
+    // The entry named so in the directory at `cluster`.
+    let entry_in = |cluster: u32, name: &[u8; 11]| -> [u8; 32] {
+        let directory: [u8; 4096] = peek(&raw, volume.at(cluster));
+        directory
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .find(|entry| entry[..11] == *name)
+            .copied()
+            .expect("the entry")
+    };
+    let efi = first_of(&entry_in(volume.root, b"EFI        "));
+    let atomos = first_of(&entry_in(efi, b"ATOMOS     "));
+    let entry = entry_in(atomos, b"MEMBERS ID ");
+    // A list of a few bytes, one cluster: a chain on past it.
+    volume.link(&raw, first_of(&entry), first_of(&entry) + 1);
+    let error = refused(&raw);
+    assert!(
+        error.contains("a FAT chain that goes on past the 1 clusters its size allows"),
+        "{error}"
+    );
+    // And a directory on the way to it whose chain leads off the volume.
+    let raw = disk_beside(at, Format::Raw, &uki, &beside);
+    let past = u32::try_from(volume.clusters + 2).expect("a cluster number");
+    volume.link(&raw, atomos, past);
+    let error = refused(&raw);
+    assert!(
+        error.contains(&format!(
+            "a FAT chain through cluster {past}, past the volume"
+        )),
+        "{error}"
+    );
 }
 
 #[test]

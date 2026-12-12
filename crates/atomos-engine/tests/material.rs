@@ -278,6 +278,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     // size, not printed byte by byte.
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
+        pools: None,
         vault: None,
         variables: &[],
         progress: &atomos_engine::progress::Silent,

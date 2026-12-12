@@ -28,14 +28,15 @@ use super::at;
 use super::units::Size;
 use crate::error::Error;
 
-/// The smallest partition a pool may be given: 128 MiB.
+/// The smallest partition a pool may be given: 512 MiB.
 ///
-/// btrfs refuses to make a filesystem on anything much smaller — `mkfs.btrfs`
-/// says "too small to make a usable filesystem" at 100 MiB and succeeds at
-/// 110 — so a smaller partition is one the first boot cannot use. The floor is
-/// the next round number above that, and a test asks `mkfs.btrfs` whether it
-/// still holds.
-pub const MINIMUM_POOL: u64 = 128 * 1024 * 1024;
+/// ZFS refuses a device under 64 MiB, and keeps back of every pool the larger
+/// of a thirty-second and 128 MiB -- at most half of it -- for itself; the
+/// first pool keeps room on top for the runtime vault, 64 MiB, and for the
+/// journal, a tenth (Q-287). At 512 MiB what is left is more than twice what
+/// they keep, so the machine that creates the pool at its first start
+/// (Q-370) can keep it; a smaller partition is one where it may not.
+pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
 /// pebibyte. The disk they are on is a qcow2 file, and QEMU opens none past two
@@ -89,8 +90,9 @@ pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), Error> {
         let (size, bytes) = (&partition.size, partition.size.value.bytes());
         let (problem, remedy) = if bytes < MINIMUM_POOL {
             (
-                "smaller than a filesystem can be",
-                "btrfs cannot make a filesystem much under 110 MiB",
+                "smaller than a pool can be",
+                "ZFS keeps back up to half of a small pool, and the first pool keeps room for \
+                 the journal and the runtime vault: give it 512 MiB at least",
             )
         } else {
             together = together.saturating_add(bytes);

@@ -43,12 +43,9 @@ pub(super) fn prober(
         &Where {
             output: Some(&named),
             init: asked.building.init,
-            keyring: None,
-            dyndns: None,
             cache: Some(&cache),
             cache_size: asked.building.cache_size,
-            keys: None,
-            settings: None,
+            ..Where::default()
         },
         crate::Inputs::NOW,
         Wanted::WhatShips,
@@ -160,20 +157,25 @@ pub(super) fn workspace(root: &Path) -> Result<PathBuf> {
 }
 
 /// A disk around a UKI, for a machine to start from: an ESP with it where
-/// the firmware looks, written by the build's own disk writer, and named
-/// after the machine.
-pub(super) fn around(run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
+/// the firmware looks, and beside it `listed` -- the partitions the machine
+/// may create its pools on, where it has any (Q-370) -- written by the
+/// build's own disk writer, and named after the machine.
+pub(super) fn around(run: &Path, machine: &str, uki: &[u8], listed: &[u8]) -> Result<PathBuf> {
     use atomos_image::disk::{self, Layout};
     use atomos_image::gpt::Guid;
     let path = run.join(format!("{machine}.start.qcow2"));
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
+    let members = [atomos_image::fat::File {
+        path: disk::MEMBERS_FILE,
+        contents: listed,
+    }];
     disk::write(
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
-            beside: &[],
+            beside: if listed.is_empty() { &[] } else { &members },
             data: Vec::new(),
             whole: None,
         },

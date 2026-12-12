@@ -5,7 +5,10 @@
 //! What the `vm` target produces ([§14a], Q-070): one qcow2 file holding a GUID
 //! partition table, an EFI System Partition with the UKI on it, and one
 //! partition per storage pool, in the order the configuration declares them,
-//! each holding the empty btrfs filesystem the pool starts as (Q-114, Q-118).
+//! each empty and marked as a member of its pool -- the GPT type
+//! [`Kind::PoolMember`] and the name [`member`] gives it -- which the machine
+//! creates on it at its first start (Q-370): a pool is never written by a
+//! build.
 //! Firmware reads the table, finds the ESP, and starts `/EFI/BOOT/BOOTX64.EFI`;
 //! nothing else about the disk matters until the machine is up.
 //!
@@ -107,7 +110,6 @@ pub fn fits(bytes: u64, (uki, configuration): (u64, u64), pool: u64) -> Result<(
         name: String::new(),
         bytes: pool,
         guid: Guid::from_bytes([0; 16]),
-        filesystem: None,
     };
     let needs = place(esp, &[partition]).sectors * SECTOR;
     if bytes >= needs {
@@ -125,18 +127,80 @@ pub fn fits(bytes: u64, (uki, configuration): (u64, u64), pool: u64) -> Result<(
 /// Where the firmware looks for the program it starts.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 
-/// One data partition.
+/// Where on the ESP the machine finds the partitions it may create its
+/// pools on (Q-370): `EFI/atomos/members.id`, in the eight-and-three name
+/// atomos's FAT writer writes, beside the machine's ID.
+pub const MEMBERS_FILE: &str = "EFI/ATOMOS/MEMBERS.ID";
+
+/// The list of `members` -- each a partition's name, [`member`]'s, and its
+/// identifier -- as the machine reads it from [`MEMBERS_FILE`]: a line each,
+/// `<pool>:<n> <partition GUID>`, the GUID written as the kernel says it.
+/// Whoever marks a member lists it -- the `vm` target as it writes its disk,
+/// `atomos install` every disk's, `atomos test` the disks it stands in --
+/// and the machine creates a pool on listed partitions alone, never on one
+/// merely marked: a mark is what anybody can write on a disk they put in.
+#[must_use]
+pub fn members_list(members: &[(&str, Guid)]) -> String {
+    let mut out = String::new();
+    for (name, guid) in members {
+        out.push_str(name);
+        out.push(' ');
+        out.push_str(&guid.written());
+        out.push('\n');
+    }
+    out
+}
+
+/// The name of the partition that is the `number`th member of the pool
+/// `pool`, counted from one: the pool's name, a colon, the number. With
+/// [`Kind::PoolMember`], what marks a partition as one the machine creates
+/// the pool on (Q-370).
+#[must_use]
+pub fn member(pool: &str, number: u32) -> String {
+    format!("{pool}:{number}")
+}
+
+/// A disk that is one member of a pool and nothing else (Q-370): its table,
+/// identified by `guid`, holding one partition from the first mebibyte to
+/// the end of the disk's `sectors`, identified by `partition`, of the type
+/// [`Kind::PoolMember`] and named the `number`th member of `pool` --
+/// [`member`] -- and empty, which the machine creates the pool on. What a
+/// disk of a pool beside the one that boots is: the installer's, and the
+/// one `atomos test` stands in for an installation's.
+///
+/// # Errors
+///
+/// What the table writer refuses: a disk too small to hold the table and a
+/// partition, or a name too long for an entry.
+pub fn member_disk(
+    (guid, partition): (Guid, Guid),
+    (pool, number): (&str, u32),
+    sectors: u64,
+) -> Result<gpt::Written, gpt::Error> {
+    let last = sectors.saturating_sub(gpt::Written::reserved_at_the_end() + 1);
+    gpt::write(&Table {
+        guid,
+        sectors,
+        partitions: vec![Partition {
+            kind: Kind::PoolMember,
+            guid: partition,
+            first: ALIGNMENT,
+            sectors: (last + 1).saturating_sub(ALIGNMENT),
+            name: member(pool, number),
+        }],
+    })
+}
+
+/// One data partition: a member of a pool, empty -- the machine creates the
+/// pool on it at its first start (Q-370).
 #[derive(Debug, Clone)]
 pub struct Data {
-    /// Its name in the partition table: the pool's.
+    /// Its name in the partition table: [`member`]'s.
     pub name: String,
     /// How large it is, in bytes.
     pub bytes: u64,
     /// Its identifier, derived by the caller.
     pub guid: Guid,
-    /// The filesystem on it, as the pieces that hold anything, by their
-    /// offset in the partition.
-    pub filesystem: Option<crate::btrfs::Written>,
 }
 
 /// What goes on the disk.
@@ -149,9 +213,9 @@ pub struct Layout<'a> {
     /// The image the firmware starts.
     pub uki: &'a [u8],
     /// What else is on the ESP: on an installed machine's disk, the copy of
-    /// its settings and its machine ID, which the installer writes to every
-    /// disk's ESP (Q-130). Nothing on a virtual machine's, whose ID is
-    /// written there at its first boot.
+    /// its settings, its machine ID and the list of its pools' members, which
+    /// the installer writes to every disk's ESP (Q-130, Q-370); on a virtual
+    /// machine's the list alone, whose ID is written there at its first boot.
     pub beside: &'a [File<'a>],
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
@@ -234,10 +298,11 @@ pub struct Laid<'a> {
 /// [`Error`] for a UKI the ESP cannot hold, or a layout the table cannot
 /// describe.
 pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
-    // The UKI, and what is beside it: on a virtual machine's disk nothing --
-    // the machine ID is written there at boot (Q-130), thirty-three bytes the
-    // mebibytes the size is rounded to hold many times over -- and on an
-    // installed machine's its settings and its ID.
+    // The UKI, and what is beside it: on a virtual machine's disk the list
+    // of its pools' members -- the machine ID is written there at boot
+    // (Q-130), thirty-three bytes the mebibytes the size is rounded to hold
+    // many times over -- and on an installed machine's its settings, its ID
+    // and the list.
     let configuration = layout
         .beside
         .iter()
@@ -280,7 +345,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     }];
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
         partitions.push(Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: partition.guid,
             first: *first,
             sectors: *sectors,
@@ -303,15 +368,16 @@ impl Laid<'_> {
     }
 
     /// What is on the disk, in order: the table at the front, the ESP's
-    /// pieces, each data partition's filesystem, the backup table at the end.
+    /// pieces, the backup table at the end. A pool's partition is empty --
+    /// noughts, which the machine finds it so by before it creates the pool
+    /// -- and no extent at all.
     ///
-    /// Most of the disk is not an extent at all: a filesystem is its
-    /// superblocks and a leaf per tree, and most of the ESP is free, its
+    /// Most of the disk is not an extent at all: most of the ESP is free, its
     /// pieces its tables, its directories and the UKI, which is the caller's
     /// own bytes rather than a copy. Every format says the rest is zeroes
     /// without storing it.
     #[must_use]
-    pub fn extents<'b>(&'b self, data: &'b [Data]) -> Vec<Extent<'b>> {
+    pub fn extents(&self) -> Vec<Extent<'_>> {
         let back = (self.placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
         let mut extents = vec![Extent {
             at: 0,
@@ -321,14 +387,6 @@ impl Laid<'_> {
             at: self.placed.esp.0 * SECTOR + piece.at,
             bytes: &piece.bytes,
         }));
-        for (partition, (first, _)) in data.iter().zip(&self.placed.data) {
-            if let Some(filesystem) = &partition.filesystem {
-                extents.extend(filesystem.pieces.iter().map(|(at, bytes)| Extent {
-                    at: first * SECTOR + at,
-                    bytes,
-                }));
-            }
-        }
         extents.push(Extent {
             at: back,
             bytes: &self.table.back,
@@ -346,7 +404,7 @@ impl Laid<'_> {
 /// written.
 pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     let laid = lay_out(layout)?;
-    let extents = laid.extents(&layout.data);
+    let extents = laid.extents();
     Ok(qcow2::write(
         &Disk {
             sectors: laid.sectors(),

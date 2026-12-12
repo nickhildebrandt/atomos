@@ -62,6 +62,28 @@ fn pool_and_subvolume_names_must_be_identifiers() {
 }
 
 #[test]
+fn a_pool_s_name_is_short_enough_to_name_its_disks_partitions() {
+    // Q-370: each member's partition is named `<pool>:<n>`, and a GPT entry
+    // holds 36 characters -- so a pool's name is 32 at most.
+    let pool = |name: &str| {
+        format!(
+            "storage:\n  pools:\n    - name: {name}\n      disks: 2\n      subvolumes:\n        \
+             - name: srv\n          path: /srv\n"
+        )
+    };
+    let longest = "p".repeat(32);
+    let read = atomos_config::read("test.yaml", &with_preamble(&pool(&longest)));
+    assert!(read.is_ok(), "{:?}", read.err());
+    let invalid = expect_invalid_body(&pool(&format!("{longest}q")));
+    assert_eq!(invalid.field, "storage.pools.name");
+    assert!(
+        invalid.remedy.contains("36 characters"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+#[test]
 fn enforce_integrity_is_read_as_the_former_spelling_of_mirrored() {
     // Q-337: what a pool was asked for is a second copy of every block, and
     // the field says so; `enforce_integrity` is read as `mirrored`.

@@ -130,7 +130,6 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 #[test]
 fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
     use atomos_config::error::Error;
-    use atomos_config::schema::vm::MINIMUM_POOL;
 
     let Err(Error::Parse { message, .. }) =
         atomos_config::read("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
@@ -139,7 +138,8 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
     };
     assert!(message.contains("a size"), "{message}");
     for (size, problem) in [
-        ("64MiB", "smaller than a filesystem"),
+        ("64MiB", "smaller than a pool can be"),
+        ("511MiB", "smaller than a pool can be"),
         // Past what a qcow2 disk can be and still be opened.
         ("1025TiB", "larger than a virtual machine's disk"),
     ] {
@@ -150,41 +150,33 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
         assert_eq!(invalid.field, "vm.pools.size");
         assert!(invalid.problem.contains(problem), "{}", invalid.problem);
     }
-    const { assert!(MINIMUM_POOL >= 110 << 20) };
 }
 
-/// The floor under a pool's size is btrfs's own, asked of `mkfs.btrfs`.
-///
-/// It refuses a filesystem much under 110 MiB; [`MINIMUM_POOL`] is 128 MiB, and
-/// this is what says both halves still hold — a partition at the floor can be
-/// made into a filesystem, and one well under it cannot.
+/// The floor under a pool's size holds what the first pool keeps (Q-287)
+/// beside what ZFS keeps back of it: the larger of a thirty-second and
+/// 128 MiB, at most half -- `spa_slop_shift` and `spa_min_slop` of OpenZFS
+/// 2.4 -- twice over.
 #[test]
-#[ignore = "an oracle: needs mkfs.btrfs, and the mechanism stage runs it"]
-fn the_smallest_pool_is_one_btrfs_can_use() {
+fn the_smallest_pool_holds_what_the_first_pool_keeps_twice_over() {
+    use atomos_config::schema::storage::KEYRING_RESERVATION;
     use atomos_config::schema::vm::MINIMUM_POOL;
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-btrfs-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let at = temporary.path().join("pool");
-    let make = |bytes: u64| {
-        let file = std::fs::File::create(&at).expect("a file");
-        file.set_len(bytes).expect("room");
-        drop(file);
-        std::process::Command::new("/usr/sbin/mkfs.btrfs")
-            .args(["-q", "-f"])
-            .arg(&at)
-            .output()
-            .expect("mkfs.btrfs runs")
-            .status
-            .success()
+    // What ZFS keeps back of a pool of `bytes`: its slop space.
+    let kept_back = |bytes: u64| {
+        let slop = (bytes / 32).max(128 << 20);
+        slop.min(bytes / 2)
     };
-    assert!(make(MINIMUM_POOL), "btrfs refused a pool at the floor");
+    let kept = KEYRING_RESERVATION + MINIMUM_POOL / 10;
     assert!(
-        !make(64 << 20),
-        "btrfs made a filesystem well under the floor"
+        MINIMUM_POOL - kept_back(MINIMUM_POOL) >= 2 * kept,
+        "{} and {kept}",
+        kept_back(MINIMUM_POOL)
     );
+    // And no smaller: at half the floor it is not twice over.
+    let half = MINIMUM_POOL / 2;
+    assert!(half - kept_back(half) < 2 * (KEYRING_RESERVATION + half / 10));
+    // ZFS's own least, 64 MiB, far under it.
+    const { assert!(MINIMUM_POOL >= 64 << 20) };
 }
 
 #[test]

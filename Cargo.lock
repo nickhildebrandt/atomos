@@ -137,6 +137,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-oci",
  "atomos-output",
+ "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-settings",
@@ -237,7 +238,9 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-pools",
  "flate2",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",
@@ -366,6 +369,19 @@ dependencies = [
  "rustix",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-pools"
+version = "0.1.0"
+dependencies = [
+ "atomos-init",
+ "atomos-journal",
+ "atomos-testkit",
+ "openssl",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

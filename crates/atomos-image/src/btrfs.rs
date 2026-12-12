@@ -3,12 +3,15 @@
 //! An empty btrfs filesystem, written byte for byte the same every time
 //! (Q-118).
 //!
-//! A virtual machine's pool is made by the build, on the partition its disk
-//! has for it (Q-114). `mkfs.btrfs` would make it, and makes a different one
+//! What `atomos test` stands in for a file system a machine mounts by its
+//! label or its UUID (M3.24) -- a virtual machine's pools are ZFS's, created
+//! by the machine at its first start (decision 0054, Q-370), and this writer
+//! goes with the last Btrfs a machine mounts (M19.12). `mkfs.btrfs` would make
+//! it, and makes a different one
 //! every time: it draws the chunk tree's UUID and every subvolume's at random
 //! and stamps the clock into the trees, and two runs differ in two thousand
 //! bytes, which §13 does not allow. So the filesystem is written here, as
-//! squashfs, FAT and GPT already are -- and only the empty filesystem a pool
+//! squashfs, FAT and GPT already are -- and only the empty filesystem a stand-in
 //! starts as: the superblock and its copies, and one leaf for each tree. No
 //! driver and no rewriting: once the machine runs, the kernel's own btrfs has
 //! the filesystem and does with it what it does with any other.
@@ -63,8 +66,8 @@ const STRIPE_U32: u32 = 65_536;
 
 const MIB: u64 = 1 << 20;
 
-/// The smallest partition a pool is made on: the configuration's own floor
-/// (`MINIMUM_POOL`), which `mkfs.btrfs` accepts.
+/// The smallest partition the filesystem is written on, which `mkfs.btrfs`
+/// accepts.
 pub const SMALLEST: u64 = 128 * MIB;
 
 /// The data chunk: eight mebibytes at thirteen, logical and physical alike.

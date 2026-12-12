@@ -1,24 +1,27 @@
 # unbuilt-storage-pools
 
-**A machine's pools are not created yet.** · Category: not built yet ·
-Acknowledgeable: Yes, with a reason — [acknowledging a
+**An encrypted pool's keys are not loaded at boot.** · Category: not built
+yet · Acknowledgeable: Yes, with a reason — [acknowledging a
 warning](README.md#acknowledging-a-warning).
 
 ## What it says
 
-The configuration declares pools, on an installation or a virtual machine.
+The configuration declares an encrypted pool, and its vault is opened by a
+TPM (`vault.unlock: tpm`), on an installation.
 
 ## Why it warns
 
-Each pool is imported at boot by a unit of its own, and its datasets are
-mounted from it ([`storage`](../modules/storage.md), decision 0054). Nothing
-creates the pool or its datasets yet: the machine is to create them at its
-first start (Q-370, roadmap M19.5). Until then the import fails at boot,
-visibly, a service that keeps its state on the pool does not start, and the
+The machine creates each pool at its first start, on the disks the
+installer marked as its members (Q-370, [`storage`](../modules/storage.md)).
+An encrypted pool's keys are derived from the vault and given by the keyring
+at boot (decision 0054), and the early key that opens the journal's and the
+runtime vault's datasets is opened the way the vault is (Q-399). A vault a
+TPM opens is one the installer seals to the machine, and the installer is not
+built (roadmap M8.4): until then no key is loaded, nothing kept on the pool
+is mounted, a service that keeps its state there does not start, and the
 journal stays in memory.
 
 ## What to do
 
-Acknowledge it while the pools are not created by the machine; or create the
-pool by hand as [`storage`](../modules/storage.md#creating-a-pool-by-hand)
-says, which the import then finds.
+Acknowledge it while the installer does not seal the vault; or open the vault
+by `passphrase`, with which every key loads at boot.

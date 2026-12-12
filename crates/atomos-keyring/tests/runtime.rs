@@ -822,6 +822,7 @@ fn early_unit(
     let listener = UnixListener::bind(socket).expect("bound");
     let giving = Giving {
         key,
+        sealed: None,
         passphrase: passphrase.map(|one| SecretBox::new(one.into())),
         user,
         unit_of: |_| {
@@ -956,6 +957,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     .expect("bound");
     let giving = Giving {
         key: Some(EarlyKey::create().expect("a key")),
+        sealed: None,
         passphrase: None,
         user: 0,
         unit_of: |_| None,
@@ -968,4 +970,14 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         )
         .is_err()
     );
+    // The key sealed, nobody asked for by its time: said, and the unit ends.
+    let listener = UnixListener::bind(socket_in(&open, "late")).expect("bound");
+    let giving = Giving {
+        key: None,
+        sealed: Some("$sealed$".to_owned()),
+        passphrase: None,
+        user: 0,
+        unit_of: |_| None,
+    };
+    assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
 }

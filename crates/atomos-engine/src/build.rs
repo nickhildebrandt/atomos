@@ -202,6 +202,20 @@ pub enum Error {
     /// The vault and the keyring could not be put into the image.
     #[error("putting the vault and the keyring into the image: {0}")]
     Vault(Box<rootfs::Error>),
+    /// `atomos-pools` could not be put where the unit that creates a pool
+    /// runs it (Q-370).
+    #[error("putting atomos-pools into the image, which creates its pools: {0}")]
+    Checker(Box<rootfs::Error>),
+
+    /// The configuration has a pool and the build was handed no
+    /// `atomos-pools` to create it with, or the build was handed one for a
+    /// configuration that has none.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "has a pool" } else { "has no pool" },
+        if *.0 { "no atomos-pools for it" } else { "an atomos-pools for it" }
+    )]
+    Pools(bool),
 
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
@@ -249,6 +263,9 @@ pub enum Error {
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
+    /// `atomos-pools`, which creates the pools, for a configuration that has
+    /// one (Q-370).
+    pub pools: Option<&'a [u8]>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -271,6 +288,10 @@ impl std::fmt::Debug for Delivery<'_> {
         formatter
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
+            .field(
+                "pools",
+                &format_args!("{} bytes", self.pools.map_or(0, <[u8]>::len)),
+            )
             .field("vault", &self.vault)
             .field("variables", &self.variables)
             .field("signed", &self.signer.is_some())
@@ -827,6 +848,7 @@ fn codename(rootfs: &Rootfs) -> String {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
+/// `atomos-pools`, for a machine with a pool, and
 /// the vault and the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
@@ -834,6 +856,7 @@ fn fit_out(
     delivery: &Delivery<'_>,
     at: &progress::At,
 ) -> Result<(), Error> {
+    checker_written(config, rootfs, delivery.pools)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)
@@ -841,6 +864,29 @@ fn fit_out(
         (None, None) => Ok(()),
         (_, stage) => Err(Error::Vaulting(stage.is_some())),
     }
+}
+
+/// `atomos-pools` written where the unit that creates a pool asks it
+/// whether every member is there and empty (Q-370), for a machine with a
+/// pool: as root's alone to run, and linked against the image's own
+/// libraries (decision 0039), or the build stops here rather than the
+/// machine at its first start. Nothing for a machine without one; a program
+/// handed for the one and missing for the other is the caller's mistake,
+/// said.
+fn checker_written(
+    config: &Config,
+    rootfs: &mut Rootfs,
+    pools: Option<&[u8]>,
+) -> Result<(), Error> {
+    let program = match (config.is_persistent(), pools) {
+        (true, Some(program)) => program,
+        (false, None) => return Ok(()),
+        (has, _) => return Err(Error::Pools(has)),
+    };
+    deliver::loadable(rootfs, program, "atomos-pools")?;
+    rootfs
+        .write(atomos_config::schema::storage::CHECKER, program, 0o700)
+        .map_err(|error| Error::Checker(Box::new(error)))
 }
 
 /// Puts the vault into the image, with the keyring that opens it at boot and
@@ -2141,7 +2187,7 @@ mod tests {
 
         /// A program that needs nothing to start, as far as anything asks: a
         /// 64-bit ELF for x86-64 with no program headers.
-        fn program() -> Vec<u8> {
+        pub(super) fn program() -> Vec<u8> {
             let mut out = vec![0u8; 0x40];
             out[..4].copy_from_slice(b"\x7fELF");
             out[4] = 2;
@@ -2190,6 +2236,72 @@ mod tests {
                 Err(Error::Dyndns(false))
             ));
             assert!(fitted(keeping_nothing, None).is_ok());
+        }
+    }
+
+    mod checker {
+        //! `atomos-pools`, put into an image with a pool, where the unit that
+        //! creates the pool runs it (Q-370).
+
+        use atomos_config::schema::storage::CHECKER;
+        use atomos_modulekit::rootfs::Rootfs;
+
+        use crate::build::{Error, checker_written};
+
+        const POOLED: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                              mirrored: false\n      subvolumes:\n        - name: srv\n          \
+                              path: /srv\n";
+
+        fn written(source: &str, pools: Option<&[u8]>) -> Result<Rootfs, Error> {
+            let config = atomos_config::read("gw.yaml", source).expect("parses");
+            let mut rootfs = Rootfs::new();
+            checker_written(&config, &mut rootfs, pools).map(|()| rootfs)
+        }
+
+        #[test]
+        fn a_machine_with_a_pool_carries_atomos_pools_for_root_alone() {
+            let program = super::dyndns::program();
+            let rootfs = written(POOLED, Some(&program)).expect("written");
+            assert_eq!(rootfs.read(CHECKER), Some(&program[..]));
+            assert_eq!(
+                rootfs.entries().get(&CHECKER[1..]).map(|entry| entry.mode),
+                Some(0o700)
+            );
+            // A machine without one carries nothing of it.
+            let rootfs = written("name: gw\n", None).expect("written");
+            assert_eq!(rootfs.read(CHECKER), None);
+            // One handed for the other, or none for a pool: said.
+            assert!(matches!(
+                written("name: gw\n", Some(&program)),
+                Err(Error::Pools(false))
+            ));
+            let missing = written(POOLED, None).expect_err("none handed");
+            assert!(matches!(missing, Error::Pools(true)), "{missing:?}");
+            assert_eq!(
+                missing.to_string(),
+                "the configuration has a pool, and the build was handed no atomos-pools for it"
+            );
+        }
+
+        #[test]
+        fn a_program_the_image_cannot_run_is_refused_before_the_machine_starts() {
+            assert!(matches!(
+                written(POOLED, Some(b"no program")),
+                Err(Error::Deliver(_))
+            ));
+            // A directory where it goes is said.
+            let config = atomos_config::read("gw.yaml", POOLED).expect("parses");
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .directory(CHECKER, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+                .expect("a directory");
+            let refused = checker_written(&config, &mut rootfs, Some(&super::dyndns::program()))
+                .expect_err("occupied");
+            assert!(matches!(refused, Error::Checker(_)), "{refused:?}");
+            assert!(
+                refused.to_string().contains("creates its pools"),
+                "{refused}"
+            );
         }
     }
 

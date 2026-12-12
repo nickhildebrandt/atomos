@@ -36,7 +36,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             .into_iter()
             .map(|part| part.about)
             .collect::<Vec<_>>(),
-        ["storage", "networks", "vault: references", "ssh: host key"]
+        ["networks", "vault: references", "ssh: host key"]
     );
 
     let installer = "name: gw\noutputs: [uki, live_installer]\n";
@@ -44,34 +44,36 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 }
 
 #[test]
-fn what_is_missing_of_storage_is_said_on_every_target_with_a_pool() {
-    // A machine's pools are its own to create at its first start (Q-370),
-    // an installation's and a virtual machine's alike, and nothing creates
-    // them yet (M19.5).
-    let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                mirrored: false\n      subvolumes:\n        - name: work\n          \
-                path: /srv/work\n";
+fn what_is_missing_of_storage_is_an_encrypted_pool_whose_vault_a_tpm_opens() {
+    // A machine creates its pools at its first start (Q-370), which is
+    // built, on every target; an encrypted pool's keys are the vault's,
+    // which a TPM opens only once the installer seals it (M8.4).
+    let pool = |encrypted: bool| {
+        format!(
+            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
+             encrypted: {encrypted}\n      subvolumes:\n        - name: work\n          \
+             path: /srv/work\n"
+        )
+    };
     let said = |rest: &str| {
-        derive(&read("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
+        derive(&read("gw.yaml", &format!("name: gw\n{rest}")).expect("parses"))
             .into_iter()
             .find(|part| part.about == "storage")
             .map(|part| part.instead)
     };
+    // A TPM is an installation's alone.
+    let instead = said(&format!("{}vault:\n  unlock: tpm\n", pool(true))).expect("named");
+    assert!(instead.contains("a TPM opens"), "{instead}");
+    assert!(instead.contains("first start"), "{instead}");
+    let vm = "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n";
     for rest in [
-        "",
-        "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n",
+        format!("{}vault:\n  unlock: passphrase\n", pool(true)),
+        format!("{}vault:\n  unlock: hypervisor\n{vm}", pool(true)),
+        format!("{}{vm}", pool(false)),
+        String::new(),
     ] {
-        let instead = said(rest).expect("named");
-        assert!(instead.contains("the import fails at boot"), "{instead}");
-        assert!(instead.contains("(Q-370)"), "{instead}");
+        assert_eq!(said(&rest), None, "{rest}");
     }
-    assert_eq!(
-        derive(&read("gw.yaml", "name: gw\n").expect("parses"))
-            .into_iter()
-            .find(|part| part.about == "storage")
-            .map(|part| part.instead),
-        None
-    );
 }
 
 #[test]
@@ -133,20 +135,20 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
         ))
     };
     let virtual_machine = "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n";
-    // The network is bound to no socket, and the pool is not created yet,
-    // which are said either way.
+    // The network is bound to no socket, which is said either way; the
+    // pool, plain, is the machine's to create, which is built.
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        ["storage", "networks"]
+        ["networks"]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
-        ["storage", "networks"]
+        ["networks"]
     );
     // A TPM is an installation's.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
-        ["storage", "networks", "ssh: host key"]
+        ["networks", "ssh: host key"]
     );
 }
 

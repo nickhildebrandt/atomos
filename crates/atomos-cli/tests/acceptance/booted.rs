@@ -197,7 +197,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
 /// network whose socket nothing names here -- the gateway is built without
 /// settings, as an installation is, whose wiring is the installer's -- and
 /// binds the interface when it appears rather than refusing to start (Q-091).
-pub(crate) fn nothing_failed_to_start(said: &str, not_mounted: &[(&str, &str)]) {
+pub(crate) fn nothing_failed_to_start(said: &str) {
     let failures: Vec<&str> = said
         .lines()
         .filter(|line| {
@@ -210,28 +210,16 @@ pub(crate) fn nothing_failed_to_start(said: &str, not_mounted: &[(&str, &str)]) 
         // its report rather than the system failing to come up. What it found
         // is asserted where the claims are.
         .filter(|line| !line.contains("atomos-testd"))
-        .filter(|line| !not_mounted.iter().any(|(unit, _)| line.contains(unit)))
         .collect();
     assert!(
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    // And what is excused fails, loudly: a mount that waited quietly for a
-    // pool that is not there would be the boot Q-061 decided against.
-    for (unit, why) in not_mounted {
-        assert!(
-            said.lines().any(|line| line.contains(unit)
-                && UNMOUNTED.iter().any(|said| line.contains(said))),
-            "{unit} was excused ({why}) and did not fail: work that has landed, or a mount \
-             that waits in silence:\n{}",
-            tail(said)
-        );
-    }
 }
 
 /// What systemd says of a mount that did not happen: its own wait ran out,
-/// what it needs did not start -- the pool's import -- or the filesystem
-/// refused; and of the import itself, which failed.
+/// what it needs did not start -- the pool's creation or its import -- or
+/// the filesystem refused; and of a unit that failed.
 const UNMOUNTED: &[&str] = &[
     "Timed out mounting",
     "Dependency failed for",
@@ -239,27 +227,53 @@ const UNMOUNTED: &[&str] = &[
     "Failed to start",
 ];
 
-/// What the gateway does not mount yet, and why: nothing creates its pool
-/// yet -- the machine is to, at its first start (Q-370, M19.5) -- so its
-/// import fails at boot, and each of its mounts with it, within the import's
-/// time limit and visibly, because a machine whose data is not there is
-/// broken (Q-061). The list falls away the day the machine creates its pool.
-pub(crate) const NOT_MOUNTED_YET: &[(&str, &str)] = &[
-    (
-        "atomos-pool-import-system.service",
-        "nothing creates the pool `system` yet (M19.5)",
-    ),
-    ("srv.mount", "the same pool"),
-    ("var-lib-postgresql.mount", "the same pool"),
-    (
-        "var-log-journal.mount",
-        "the same pool, which keeps the journal",
-    ),
-    (
-        "systemd-journal-flush.service",
-        "it moves the journal onto that mount, and waits for it",
-    ),
-];
+/// The identifier of the disk that is the `number`th member of a pool, for
+/// `role`: its table's, 1, or its partition's, 2.
+fn pool_guid(number: u32, role: u8) -> atomos_image::gpt::Guid {
+    let mut bytes = [role; 16];
+    bytes[0] = u8::try_from(number).expect("a small number");
+    atomos_image::gpt::Guid::from_bytes(bytes)
+}
+
+/// The list of the members [`pool_disks`] makes, as the installer lists them
+/// for the ESP the machine starts from (Q-370).
+pub(crate) fn pool_listed(pool: &str, disks: u32) -> String {
+    let named: Vec<String> = (1..=disks)
+        .map(|number| atomos_image::disk::member(pool, number))
+        .collect();
+    let members: Vec<(&str, atomos_image::gpt::Guid)> = named
+        .iter()
+        .zip(1..=disks)
+        .map(|(name, number)| (name.as_str(), pool_guid(number, 2)))
+        .collect();
+    atomos_image::disk::members_list(&members)
+}
+
+/// A disk for each of the `disks` members of the pool `pool`, in `at`: as
+/// the installer marks a disk beside the one that boots -- one partition of
+/// atomos's member type named `<pool>:<n>`, and nothing else -- which the
+/// machine creates the pool on at its first start (Q-370), listed by
+/// [`pool_listed`]. Sparse files of a gibibyte each.
+pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<std::path::PathBuf> {
+    use std::io::{Seek as _, SeekFrom, Write as _};
+    const BYTES: u64 = 1 << 30;
+    (1..=disks)
+        .map(|number| {
+            let guid = |role: u8| pool_guid(number, role);
+            let written =
+                atomos_image::disk::member_disk((guid(1), guid(2)), (pool, number), BYTES / 512)
+                    .expect("a member's table");
+            let path = at.join(format!("member-{pool}-{number}.raw"));
+            let mut file = std::fs::File::create(&path).expect("a disk file");
+            file.set_len(BYTES).expect("its size");
+            file.write_all(&written.front).expect("its table");
+            file.seek(SeekFrom::Start(BYTES - written.back.len() as u64))
+                .expect("its end");
+            file.write_all(&written.back).expect("its backup table");
+            path
+        })
+        .collect()
+}
 
 /// What the daemon said, whichever way its lines reached the console.
 ///

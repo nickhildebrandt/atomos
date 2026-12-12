@@ -36,7 +36,7 @@ fn two() -> Table {
                 name: "ESP".to_owned(),
             },
             Partition {
-                kind: Kind::LinuxData,
+                kind: Kind::PoolMember,
                 guid: guid(0x02),
                 first: 2048 + 32 * 1024 * 2,
                 sectors: 16 * 1024 * 2,
@@ -178,7 +178,7 @@ fn an_entry_says_what_the_partition_is_where_it_is_and_what_it_is_called() {
     assert_eq!(&esp[62..128], &[0u8; 66]);
 
     let data = &array[128..256];
-    assert_eq!(&data[0..16], &Kind::LinuxData.guid().bytes());
+    assert_eq!(&data[0..16], &Kind::PoolMember.guid().bytes());
     assert_eq!(u64_at(data, 32), 2048 + 32 * 1024 * 2);
 
     // And nothing beyond the two: an array with a stray entry in it is a disk
@@ -206,7 +206,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
                 name: "ESP".to_owned(),
             },
             Partition {
-                kind: Kind::LinuxData,
+                kind: Kind::PoolMember,
                 guid: guid(2),
                 first: 2048 + 1023,
                 sectors: 1024,
@@ -222,7 +222,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
 
     let past_the_end = Table {
         partitions: vec![Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: guid(1),
             first: SECTORS - 40,
             sectors: 40,
@@ -237,7 +237,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
 
     let inside_the_table = Table {
         partitions: vec![Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: guid(1),
             first: 4,
             sectors: 1024,
@@ -252,7 +252,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
 
     let empty = Table {
         partitions: vec![Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: guid(1),
             first: 2048,
             sectors: 0,
@@ -270,7 +270,7 @@ fn a_table_that_would_be_well_formed_and_wrong_is_refused() {
 fn a_name_the_entry_cannot_hold_is_refused_rather_than_cut() {
     let long = Table {
         partitions: vec![Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: guid(1),
             first: 2048,
             sectors: 1024,
@@ -288,7 +288,7 @@ fn a_name_the_entry_cannot_hold_is_refused_rather_than_cut() {
     // counted characters would miss.
     let wide = Table {
         partitions: vec![Partition {
-            kind: Kind::LinuxData,
+            kind: Kind::PoolMember,
             guid: guid(1),
             first: 2048,
             sectors: 1024,
@@ -307,7 +307,7 @@ fn more_partitions_than_the_array_holds_is_refused() {
     let many = Table {
         partitions: (0..129)
             .map(|index| Partition {
-                kind: Kind::LinuxData,
+                kind: Kind::PoolMember,
                 guid: guid(1),
                 first: 2048 + index * 8,
                 sectors: 8,
@@ -328,7 +328,7 @@ fn every_limit_is_held_to_and_reached() {
     // fits on, a full array, a partition from the first usable sector to the
     // last, a name as long as an entry holds.
     let partition = |first: u64, sectors: u64, name: String| Partition {
-        kind: Kind::LinuxData,
+        kind: Kind::PoolMember,
         guid: guid(1),
         first,
         sectors,

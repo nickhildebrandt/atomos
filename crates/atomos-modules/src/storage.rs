@@ -4,14 +4,25 @@
 //! 0054]).
 //!
 //! A pool is made on the machine -- at its first start (Q-370) -- and found
-//! by its name. What the image holds is everything else: the unit that
-//! imports each pool, the one that loads an encrypted pool's key, one mount
-//! unit per dataset, at its own `path` or where the service that keeps its
-//! state on it keeps it (Q-093), and what looks after the pools. ZFS itself,
-//! its module and its programs, is the [`zfs`](crate::zfs) module's.
+//! by its name. What the image holds is the units that make it and keep it:
+//! the one that creates each pool, the one that imports it, the one that
+//! loads an encrypted pool's key, one mount unit per dataset, at its own
+//! `path` or where the service that keeps its state on it keeps it (Q-093),
+//! and what looks after the pools. ZFS itself, its module and its programs,
+//! is the [`zfs`](crate::zfs) module's.
 //!
 //! ## What this module decides, and no configuration can
 //!
+//! - **Each pool is created at the machine's first start, by a unit of its
+//!   own** (Q-370, §15's twelfth exception): on the partitions the build or
+//!   the installer marked as its members, and only once `atomos-pools` found
+//!   every one of them there and empty -- never with `-f`, never without a
+//!   disk, laid out as `mirrored` says, with the properties every pool has.
+//!   A creation a crash cut short leaves nothing the next start cannot
+//!   finish: labels that never committed are cleared and the pool created
+//!   again; a pool committed without the rest is completed by the units
+//!   after, which make at every start what is missing -- the root's
+//!   properties and each dataset, an encrypted one with its key.
 //! - **Each pool is imported by a unit of its own, with a time limit**: the
 //!   pool waited for until its every disk is there, or for ten seconds once
 //!   one is, then imported once -- never with `-f`, which would take a pool
@@ -59,10 +70,13 @@ use std::fmt::Write as _;
 
 use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::{
-    EARLY_KEY_UNIT, JOURNAL_RESERVATION_MOST, Key, Pool, ZED, dataset, import_unit, key_unit,
-    reserve_unit,
+    CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
+    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, create_unit, dataset, import_unit,
+    key_unit, reserve_unit,
 };
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE};
+use atomos_config::schema::vault::{
+    CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET,
+};
 use atomos_config::schema::{Config, Target, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -79,8 +93,13 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "storage";
 
-/// The input a pool is under: `pool:data`, saying `encrypted` or `plain`.
+/// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
+/// how many disks it has, and `mirrored` or `single`, apart by spaces.
 const POOL: &str = "pool:";
+
+/// The input the runtime vault's dataset is under, where a plain pool keeps
+/// it: `kept:<pool>`, saying the dataset as ZFS names it.
+const KEPT: &str = "kept:";
 
 /// The input a dataset's mount is under: `mount:/srv`, saying
 /// `<pool>\n<dataset>\n<noexec>\n<key>\n<why>`, `noexec` `0` or `1` and
@@ -138,8 +157,15 @@ const MISSING_PATIENCE: u32 = 10;
 /// before its import fails: what a disk takes to appear, with room.
 const UNSEEN_PATIENCE: u32 = 60;
 
-/// How long loading a pool's key may take once the keyring has given it.
+/// How long loading a pool's key may take once the keyring has given it --
+/// or, at the machine's first start, making the datasets it opens with it.
 const KEY_LIMIT: &str = "1min";
+
+/// How long creating a pool may take: its disks waited for, by
+/// `atomos-pools`, at most a minute, and the creation itself, seconds on any
+/// disk measured; three minutes leave a slow disk its room, as the import's
+/// do.
+const CREATE_LIMIT: &str = "3min";
 
 /// The runtime directory systemd makes for `zed`: its process ID and its
 /// state, which the baseline holds `/run` read-only around.
@@ -192,8 +218,8 @@ impl Module for Storage {
 const FOUND: &str = "found:";
 
 /// The step that sets the pools up, on a machine whose pools are made for
-/// it: each imported, its key loaded, its datasets mounted, and looked
-/// after.
+/// it: each created at its first start, imported, its key loaded, its
+/// datasets made and mounted, and looked after.
 fn pools(config: &Config) -> Option<Step> {
     let storage = config.storage.as_ref()?;
     // An installation's pools and a virtual machine's are made on the
@@ -214,7 +240,7 @@ fn pools(config: &Config) -> Option<Step> {
     let mut step = Step::new(
         ID,
         format!(
-            "Import the pools {} and mount {}",
+            "Create and import the pools {} and mount {}",
             names.join(", "),
             if paths.is_empty() {
                 "nothing".to_owned()
@@ -239,31 +265,16 @@ fn pools(config: &Config) -> Option<Step> {
         step = step.writes(unit(&written));
     }
     for pool in &storage.pools {
-        let name = &pool.name.value;
-        let import = import_unit(name);
-        step = step
-            .with(
-                format!("{POOL}{name}"),
-                if pool.is_encrypted() {
-                    "encrypted"
-                } else {
-                    "plain"
-                },
-            )
-            .writes(unit(&format!("local-fs.target.wants/{import}")))
-            .writes(unit(&import));
-        for what in LOOKED_AFTER {
-            let service = format!("atomos-{what}-{name}");
-            step = step
-                .writes(unit(&format!("{service}.service")))
-                .writes(unit(&format!("{service}.timer")))
-                .writes(unit(&format!("timers.target.wants/{service}.timer")));
-        }
-        if pool.is_encrypted() {
-            step = step
-                .writes(unit(&key_unit(name)))
-                .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
-        }
+        step = with_pool(step, pool);
+    }
+    if let Some(pool) = config
+        .runtime_vault_pool()
+        .filter(|pool| !pool.is_encrypted())
+    {
+        step = step.with(
+            format!("{KEPT}{}", pool.name.value),
+            dataset(&pool.name.value, RUNTIME_DATASET),
+        );
     }
     if let Some(pool) = config.early_key_pool() {
         step = step
@@ -294,6 +305,50 @@ fn pools(config: &Config) -> Option<Step> {
         );
     }
     Some(step)
+}
+
+/// `step`, with what it writes for `pool` and how the pool is said: its
+/// creation, its import, what looks after it, and its key's unit where it
+/// is encrypted.
+fn with_pool(mut step: Step, pool: &Pool) -> Step {
+    let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
+    let name = &pool.name.value;
+    let (import, create) = (import_unit(name), create_unit(name));
+    step = step
+        .with(
+            format!("{POOL}{name}"),
+            format!(
+                "{} {} {}",
+                if pool.is_encrypted() {
+                    "encrypted"
+                } else {
+                    "plain"
+                },
+                pool.disks.value,
+                if pool.mirrored.value {
+                    "mirrored"
+                } else {
+                    "single"
+                }
+            ),
+        )
+        .writes(unit(&format!("local-fs.target.wants/{import}")))
+        .writes(unit(&import))
+        .writes(unit(&format!("local-fs.target.wants/{create}")))
+        .writes(unit(&create));
+    for what in LOOKED_AFTER {
+        let service = format!("atomos-{what}-{name}");
+        step = step
+            .writes(unit(&format!("{service}.service")))
+            .writes(unit(&format!("{service}.timer")))
+            .writes(unit(&format!("timers.target.wants/{service}.timer")));
+    }
+    if pool.is_encrypted() {
+        step = step
+            .writes(unit(&key_unit(name)))
+            .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
+    }
+    step
 }
 
 /// `step`, with the room the first pool keeps for the journal's and the
@@ -449,15 +504,48 @@ fn unplanned(what: &str) -> Error {
     }
 }
 
-/// Load ZFS at boot with the ARC's share, and set up each pool: imported,
-/// its key loaded where it has one, its datasets mounted, and looked after
-/// -- and `zed` started, confined, to say what the pools go through.
-fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    let pools: Vec<(&str, bool)> = step
-        .inputs
+/// A pool, as the step carries it.
+struct Declared<'a> {
+    /// Its name.
+    name: &'a str,
+    /// Whether its datasets are encrypted.
+    encrypted: bool,
+    /// How many disks it has.
+    disks: &'a str,
+    /// Whether every block is kept twice.
+    mirrored: bool,
+}
+
+/// The pools the step carries, or what is wrong with one.
+fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
+    step.inputs
         .iter()
-        .filter_map(|(key, value)| Some((key.strip_prefix(POOL)?, value == "encrypted")))
-        .collect();
+        .filter_map(|(key, value)| Some((key.strip_prefix(POOL)?, value)))
+        .map(|(name, value)| {
+            let parts: Vec<&str> = value.split(' ').collect();
+            match parts[..] {
+                [
+                    kind @ ("encrypted" | "plain"),
+                    disks,
+                    layout @ ("mirrored" | "single"),
+                ] if disks.parse::<u32>().is_ok() => Ok(Declared {
+                    name,
+                    encrypted: kind == "encrypted",
+                    disks,
+                    mirrored: layout == "mirrored",
+                }),
+                _ => Err(unplanned(&format!("the pool {name} said as {value:?}"))),
+            }
+        })
+        .collect()
+}
+
+/// Load ZFS at boot with the ARC's share, and set up each pool: created at
+/// the machine's first start, imported, its key loaded where it has one,
+/// its datasets made where they are not and mounted, and looked after --
+/// and `zed` started, confined, to say what the pools go through.
+fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let pools = declared(step)?;
     let share = step
         .inputs
         .get(ARC)
@@ -476,14 +564,24 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
          # Each encrypted pool's key, derived from the vault, given to the unit\n\
          # that loads it (decision 0054).\n",
     );
-    for (pool, encrypted) in &pools {
-        imported(build.image, pool)?;
+    for declared in &pools {
+        let pool = declared.name;
+        created(build.image, declared)?;
+        // What has no key of its own: made by the import, where it is not
+        // there yet.
+        let plain: Vec<String> = datasets
+            .iter()
+            .filter(|one| one.pool == pool && one.encrypted.is_none())
+            .map(|one| dataset(pool, one.name))
+            .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
+            .collect();
+        imported(build.image, pool, &plain)?;
         let keyed: Vec<String> = datasets
             .iter()
-            .filter(|one| one.pool == *pool && one.encrypted == Some(Key::Pool))
+            .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
             .map(|one| dataset(pool, one.name))
             .collect();
-        if *encrypted && !keyed.is_empty() {
+        if declared.encrypted && !keyed.is_empty() {
             key_loaded(
                 build.image,
                 &Loading {
@@ -503,7 +601,8 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if let Some(pool) = key.strip_prefix(EARLY) {
             early_loaded(build.image, pool, value)?;
         } else if let Some(pool) = key.strip_prefix(RESERVE) {
-            reserving(build.image, pool, &room_of(pool, value)?)?;
+            let early = step.inputs.contains_key(&format!("{EARLY}{pool}"));
+            reserving(build.image, pool, &room_of(pool, value)?, early)?;
         }
     }
     for one in &datasets {
@@ -531,7 +630,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             },
         )?;
     }
-    if pools.iter().any(|(_, encrypted)| *encrypted) {
+    if pools.iter().any(|declared| declared.encrypted) {
         build
             .image
             .write(
@@ -580,20 +679,114 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
     )
 }
 
+/// The pool `declared` created by a unit of its own at the machine's first
+/// start (Q-370), before its import: `atomos-pools` asked, which says the
+/// pool was created already where its GUID is kept on the ESP -- nothing
+/// then, whether or not its disks are there: a pool whose GUID is kept is
+/// never created again -- and otherwise whether every member is there and
+/// empty, waiting for them a minute at most; and the pool created as it
+/// answers, with every pool's properties, its root's and its layout, and
+/// its GUID given to `atomos-pools` to keep before it is imported. Never
+/// `-f`: a member that holds anything but this machine's own pool is never
+/// written over, and `atomos-pools` refuses it. A pool that is not created
+/// fails the unit, said at the journal's error level, and its import with
+/// it; one created whose GUID is not kept is let go again, and fails it too
+/// -- the next start keeps it, as this machine's.
+///
+/// Run as a user of the moment holding what a creation takes, the right to
+/// administer and to open the disks, with `/dev/zfs` and the disks alone of
+/// the devices, and the directory on the ESP the GUIDs are kept in to write:
+/// `atomos-pools` reads each disk's table, clears what a creation cut short
+/// left on a member, and keeps the GUID.
+fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
+    let pool = declared.name;
+    let script = create(declared);
+    let mut service = Service::new(
+        create_unit(pool).trim_end_matches(".service"),
+        format!("Create the pool {pool} at the machine's first start"),
+    )
+    .running(&["/bin/sh", "-c", &script])
+    .wanted_by("local-fs.target");
+    service.kind = Kind::Standing;
+    service.restart = Restart::Never;
+    service.early = true;
+    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.devices = vec![Device::Zfs, Device::Disks];
+    // Where `atomos-init` mounted the ESP; `-`: a machine without it starts
+    // the unit, and `atomos-pools` says why it creates nothing.
+    let directory = RECORD
+        .rsplit_once('/')
+        .map_or(RECORD, |(directory, _)| directory);
+    service.writable = vec![format!("-{directory}")];
+    service.after = vec![
+        "systemd-modules-load.service".to_owned(),
+        "systemd-udev-trigger.service".to_owned(),
+    ];
+    service.limits.time = Some(CREATE_LIMIT.to_owned());
+    systemd::install(image, &service)
+}
+
+/// `-<flag> <property>=<value>` for each of `properties`, as `zpool create`
+/// takes them.
+fn flagged(flag: &str, properties: &[(&str, &str)]) -> String {
+    properties
+        .iter()
+        .map(|(property, value)| format!("-{flag} {property}={value}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What creates the pool `declared`, as `sh` runs it: see [`created`].
+fn create(declared: &Declared<'_>) -> String {
+    let pool = declared.name;
+    format!(
+        "said=$({CHECKER} {pool} {disks} {layout}) || exit 1; \
+         case \"$said\" in \
+           'recorded '*|'made '*) exit 0 ;; \
+           'create '*) ;; \
+           *) echo \"<3>the pool {pool} is not created: atomos-pools said $said\"; exit 1 ;; \
+         esac; \
+         echo \"creating the pool {pool} on ${{said#create }}\"; \
+         if ! {ZPOOL} create {pool_properties} {root_properties} {pool} ${{said#create }}; then \
+           echo \"<3>the pool {pool} is not created: nothing kept on it is mounted\"; exit 1; \
+         fi; \
+         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {layout} \"$guid\" >/dev/null || \
+         {{ {ZPOOL} export {pool}; \
+           echo \"<3>the pool {pool} is created, and let go: its GUID is not kept, which the \
+         next start keeps\"; exit 1; }}",
+        disks = declared.disks,
+        layout = if declared.mirrored {
+            "mirrored"
+        } else {
+            "single"
+        },
+        pool_properties = flagged("o", POOL_PROPERTIES),
+        root_properties = flagged("O", ROOT_PROPERTIES),
+    )
+}
+
 /// A pool imported by a unit of its own, before the local filesystems are
-/// mounted: its disks waited for, the pool imported once they are -- or
-/// once one has been missing for [`MISSING_PATIENCE`] seconds, said at the
-/// journal's error level -- and not at all, failing the unit, where it is
-/// not seen within [`UNSEEN_PATIENCE`] seconds or another machine has it.
+/// mounted, by the GUID `atomos-pools` says the machine created it with
+/// (Q-370) and by nothing else: its disks waited for, the pool of that name
+/// and that GUID imported once they are -- or once one has been missing for
+/// [`MISSING_PATIENCE`] seconds, said at the journal's error level -- and
+/// not at all, failing the unit, where it is not seen within
+/// [`UNSEEN_PATIENCE`] seconds or another machine has it. A pool there of
+/// its name with another GUID is never imported, and said; one imported
+/// already with another fails the unit. A pool whose GUID is kept is never
+/// created again: one that is not there stays not there, loudly.
 ///
 /// Never `-f`: a pool another host ID imported last is another machine's
 /// until somebody says otherwise. `-N`: nothing of it mounted by ZFS, which
 /// the mount units do; and no cache file, which a root in memory would not
-/// keep. Run as a user of the moment holding what an import takes, the
-/// right to administer and to open the disks, with `/dev/zfs` and the disks
-/// alone of the devices.
-fn imported(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
-    let script = import(pool);
+/// keep. Then, imported, what a creation a crash cut short may have left
+/// undone, and what a configuration added since: the root's properties set
+/// again, and each of `plain` -- the datasets of the pool that have no key
+/// -- made where it is not there yet. Run as a user of the moment holding
+/// what an import takes, the right to administer and to open the disks,
+/// with `/dev/zfs` and the disks alone of the devices.
+fn imported(image: &mut Rootfs, pool: &str, plain: &[String]) -> Result<(), Error> {
+    let script = import(pool, plain);
     let mut service = Service::new(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
@@ -605,39 +798,67 @@ fn imported(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     service.early = true;
     service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
     service.devices = vec![Device::Zfs, Device::Disks];
+    let create = create_unit(pool);
+    service.requires = vec![create.clone()];
     service.after = vec![
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),
+        create,
     ];
     service.limits.time = Some(IMPORT_LIMIT.to_owned());
     systemd::install(image, &service)
 }
 
-/// What imports `pool`, as `sh` runs it: see [`imported`].
-fn import(pool: &str) -> String {
+/// What imports `pool` and makes its datasets `plain`, as `sh` runs it: see
+/// [`imported`].
+fn import(pool: &str, plain: &[String]) -> String {
+    let properties: Vec<String> = ROOT_PROPERTIES
+        .iter()
+        .map(|(property, value)| format!("{property}={value}"))
+        .collect();
     format!(
         "pool={pool}; \
-         if {ZPOOL} list -H -o name \"$pool\" >/dev/null 2>&1; then exit 0; fi; \
+         said=$({CHECKER} \"$pool\") || exit 1; guid=${{said#recorded }}; \
+         if {ZPOOL} list -H -o name \"$pool\" >/dev/null 2>&1; then \
+           if [ \"$({ZPOOL} get -H -o value guid \"$pool\")\" != \"$guid\" ]; then \
+             echo \"<3>the pool $pool imported is not the one this machine created, $guid: \
+         nothing kept on it is mounted\"; exit 1; \
+           fi; \
+         else \
          waited=0; seen=; \
          while :; do \
-           state=$({ZPOOL} import 2>/dev/null | sed -n \"/^ *pool: $pool\\$/,/^ *state:/s/^ *state: //p\"); \
+           listed=$({ZPOOL} import 2>/dev/null); \
+           state=$(printf '%s\\n' \"$listed\" | sed -n \"/^ *pool: $pool\\$/{{n;/^ *id: $guid\\$/{{n;s/^ *state: //p;}};}}\"); \
            [ \"$state\" = ONLINE ] && break; \
            if [ -n \"$state\" ]; then \
              [ -n \"$seen\" ] || seen=$waited; \
              [ $((waited - seen)) -lt {MISSING_PATIENCE} ] || break; \
            elif [ \"$waited\" -ge {UNSEEN_PATIENCE} ]; then \
-             echo \"<3>the pool $pool is on no disk this machine has: nothing kept on it is mounted\"; \
+             printf '%s\\n' \"$listed\" | grep -q \"^ *pool: $pool\\$\" && \
+             echo \"<3>a pool named $pool is on this machine's disks with another GUID than \
+         $guid, the one it created: it is never imported\"; \
+             echo \"<3>the pool $pool, $guid, is on no disk this machine has: nothing kept on it \
+         is mounted, and it is never created again\"; \
              exit 1; \
            fi; \
            sleep 1; waited=$((waited + 1)); \
          done; \
-         if ! {ZPOOL} import -N -o cachefile=none \"$pool\"; then \
+         if ! {ZPOOL} import -N -o cachefile=none \"$guid\"; then \
            echo \"<3>the pool $pool is not imported: nothing kept on it is mounted\"; exit 1; \
+         fi; \
          fi; \
          health=$({ZPOOL} list -H -o health \"$pool\"); \
          if [ \"$health\" != ONLINE ]; then \
            echo \"<3>the pool $pool is imported $health: a disk of it is missing or failing\"; \
-         fi"
+         fi; \
+         {ZFS} set {properties} \"$pool\" || exit 1; \
+         for dataset in {plain}; do \
+           {ZFS} list -H -o name \"$dataset\" >/dev/null 2>&1 && continue; \
+           {ZFS} create \"$dataset\" || \
+           {{ echo \"<3>$dataset is not made: nothing is mounted from it\"; exit 1; }}; \
+         done",
+        properties = properties.join(" "),
+        plain = plain.join(" "),
     )
 }
 
@@ -659,14 +880,20 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 
 /// The room the journal's and the runtime vault's datasets keep on the
 /// first pool `pool` (Q-287): set as each one's `reservation` at every boot,
-/// once the pool is imported, by a unit of its own -- `room` the datasets
+/// once the pool is imported -- and where they are encrypted, `early`, once
+/// the early key's unit made them -- by a unit of its own -- `room` the datasets
 /// and their bytes, none for a tenth of the pool, at most
 /// [`JOURNAL_RESERVATION_MOST`], as journald sizes a journal it is told
 /// nothing about. The rest of the pool filled, they still have theirs:
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
 /// the unit fails; nothing waits for it.
-fn reserving(image: &mut Rootfs, pool: &str, room: &[(&str, Option<u64>)]) -> Result<(), Error> {
+fn reserving(
+    image: &mut Rootfs,
+    pool: &str,
+    room: &[(&str, Option<u64>)],
+    early: bool,
+) -> Result<(), Error> {
     let script = reserve(pool, room);
     let mut service = Service::new(
         reserve_unit(pool).trim_end_matches(".service"),
@@ -682,6 +909,10 @@ fn reserving(image: &mut Rootfs, pool: &str, room: &[(&str, Option<u64>)]) -> Re
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
+    if early {
+        service.requires.push(EARLY_KEY_UNIT.to_owned());
+        service.after.push(EARLY_KEY_UNIT.to_owned());
+    }
     service.limits.time = Some(RESERVE_LIMIT.to_owned());
     systemd::install(image, &service)
 }
@@ -706,7 +937,8 @@ fn reserve(pool: &str, room: &[(&str, Option<u64>)]) -> String {
 
 /// The early key's unit (Q-399), for the datasets of `pool` that `early`
 /// names, apart by spaces: before the local filesystems, given the key by
-/// the early unit.
+/// the early unit -- and the key sealed, which it keeps on the pool where
+/// the pool keeps none yet, at its first start (Q-370).
 fn early_loaded(image: &mut Rootfs, pool: &str, early: &str) -> Result<(), Error> {
     let early: Vec<String> = early.split(' ').map(str::to_owned).collect();
     key_loaded(
@@ -740,19 +972,24 @@ struct Loading<'a> {
     early: bool,
 }
 
+/// The credential the early key's unit is given the key sealed as, which it
+/// keeps on a pool that keeps none yet (Q-370).
+const SEALED: &str = "sealed";
+
 /// A key loaded into each of the `datasets` that does not have it yet:
 /// given as a credential -- by the keyring, an encrypted pool's, or by the
 /// early unit, the early key (Q-399) -- in memory of the unit's own that
 /// systemd takes away as the unit ends, and written nowhere. A oneshot, so
 /// that it does end.
+///
+/// A dataset not there yet -- the machine's first start, or one the
+/// configuration added since (Q-370) -- is made with that key, its own
+/// encryption root, read from the credential and kept nowhere. The early
+/// key's unit first keeps the early key sealed on the pool where the pool
+/// keeps none: before any dataset is made with it, so that a start cut
+/// short between the two opens the same key at the next.
 fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
-    let script = format!(
-        "for dataset in {}; do \
-           [ \"$({ZFS} get -H -o value keystatus \"$dataset\")\" = available ] || \
-           {ZFS} load-key -L \"file://$CREDENTIALS_DIRECTORY/{KEY}\" \"$dataset\" || exit 1; \
-         done",
-        loading.datasets.join(" ")
-    );
+    let script = load(loading);
     let import = import_unit(loading.pool);
     let (giver, socket) = loading.from;
     let mut service = Service::new(
@@ -765,6 +1002,11 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
     service.credentials = vec![(KEY.to_owned(), socket.to_owned())];
+    if loading.early {
+        service
+            .credentials
+            .push((SEALED.to_owned(), socket.to_owned()));
+    }
     service.requires = vec![import.clone(), giver.to_owned()];
     service.after = vec![import, giver.to_owned()];
     service.early = loading.early;
@@ -773,6 +1015,33 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     }
     service.limits.time = Some(KEY_LIMIT.to_owned());
     systemd::install(image, &service)
+}
+
+/// What loads the key of [`key_loaded`], or makes a dataset with it, as
+/// `sh` runs it.
+fn load(loading: &Loading<'_>) -> String {
+    let keep = if loading.early {
+        format!(
+            "if [ \"$({ZFS} get -H -o value {EARLY_KEY_PROPERTY} {pool})\" = - ]; then \
+               {ZFS} set {EARLY_KEY_PROPERTY}=\"$(cat \"$CREDENTIALS_DIRECTORY/{SEALED}\")\" \
+               {pool} || exit 1; \
+             fi; ",
+            pool = loading.pool,
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "{keep}for dataset in {}; do \
+           if ! {ZFS} list -H -o name \"$dataset\" >/dev/null 2>&1; then \
+             {ZFS} create -o encryption={ENCRYPTION} -o keyformat=raw -o keylocation=prompt \
+             \"$dataset\" < \"$CREDENTIALS_DIRECTORY/{KEY}\" || exit 1; continue; \
+           fi; \
+           [ \"$({ZFS} get -H -o value keystatus \"$dataset\")\" = available ] || \
+           {ZFS} load-key -L \"file://$CREDENTIALS_DIRECTORY/{KEY}\" \"$dataset\" || exit 1; \
+         done",
+        loading.datasets.join(" ")
+    )
 }
 
 /// What looks after each pool, each a service of atomos's and its timer,
@@ -928,25 +1197,28 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    /// A stand-in for `zpool` that answers as the environment says, and one
-    /// for `sleep` that does not wait: what the import decides, in no time.
+    /// A stand-in for `zpool` that answers as the environment says, one for
+    /// `atomos-pools` that says the pool was created with the GUID 2, and
+    /// one for `sleep` that does not wait: what the import decides, in no
+    /// time.
     const ZPOOL: &str = "#!/bin/sh\n\
         case \"$*\" in\n\
         'list -H -o name data') [ -n \"$IMPORTED\" ] && echo data ;;\n\
         'list -H -o health data') echo \"$HEALTH\" ;;\n\
+        'get -H -o value guid data') echo 2 ;;\n\
         'import') printf '%b' \"$LISTED\" ;;\n\
-        'import -N -o cachefile=none data') echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
+        'import -N -o cachefile=none 2') echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
         *) echo \"asked $*\" >&2; exit 2 ;;\n\
         esac\n";
 
     /// How `zpool import` lists a pool it found, in `state`.
     fn listed(state: &str) -> String {
         format!(
-            "   pool: other\\n     id: 1\\n  state: ONLINE\\n\\n   pool: data\\n     id: 2\\n  \\
-             state: {state}\\n status: One or more devices are missing.\\n"
+            "   pool: other\\n     id: 1\\n  state: ONLINE\\n\\n   pool: data\\n     id: 2\\n\
+             \x20 state: {state}\\n status: One or more devices are missing.\\n"
         )
     }
 
@@ -955,15 +1227,25 @@ mod tests {
     fn run(imported: bool, listed: &str, refuses: bool, health: &str) -> (Output, bool) {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        for (name, script) in [("zpool", ZPOOL), ("sleep", "#!/bin/sh\n")] {
+        for (name, script) in [
+            ("zpool", ZPOOL),
+            ("atomos-pools", "#!/bin/sh\necho 'recorded 2'\n"),
+            ("sleep", "#!/bin/sh\n"),
+            ("zfs", "#!/bin/sh\n"),
+        ] {
             let path = at.join(name);
             std::fs::write(&path, script).expect("written");
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
                 .expect("executable");
         }
         let calls = at.join("calls");
-        let script =
-            super::import("data").replace(super::ZPOOL, &at.join("zpool").display().to_string());
+        let script = super::import("data", &[])
+            .replace(super::ZPOOL, &at.join("zpool").display().to_string())
+            .replace(super::ZFS, &at.join("zfs").display().to_string())
+            .replace(
+                super::CHECKER,
+                &at.join("atomos-pools").display().to_string(),
+            );
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
@@ -1084,7 +1366,8 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         assert!(!output.status.success());
         assert!(!called);
         assert!(
-            String::from_utf8_lossy(&output.stdout).starts_with("<3>the pool data is on no disk"),
+            String::from_utf8_lossy(&output.stdout)
+                .starts_with("<3>the pool data, 2, is on no disk"),
             "{output:?}"
         );
         // Seen, and refused -- another machine's, which is never forced.
@@ -1094,6 +1377,492 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         assert!(
             String::from_utf8_lossy(&output.stdout).starts_with("<3>the pool data is not imported"),
             "{output:?}"
+        );
+    }
+
+    /// A machine's pool and its datasets, as stand-ins for `zpool`, `zfs`
+    /// and `atomos-pools` keep them in the directory `$S`: each change
+    /// counted, and the change numbered `$CRASH_AT` the moment the machine
+    /// loses its power -- the stand-in leaves what that moment would and
+    /// ends the boot. What is imported and what key is loaded is the
+    /// kernel's, and gone at the next boot; the rest is on the disk.
+    const MACHINE: &str = "#!/bin/sh
+changed() {
+  n=$(( $(cat \"$S/changes\" 2>/dev/null || echo 0) + 1 )); echo \"$n\" > \"$S/changes\"
+  if [ \"$n\" = \"$CRASH_AT\" ]; then : > \"$S/crashed\"; return 1; fi
+}
+named() { echo \"$1\" | tr / _; }
+last() { for one; do :; done; echo \"$one\"; }
+case \"${0##*/} $*\" in
+  'zpool list -H -o name data') [ -e \"$S/imported\" ] ;;
+  'zpool list -H -o health data') echo ONLINE ;;
+  'zpool import') [ -e \"$S/pool\" ] && [ ! -e \"$S/imported\" ] && \
+    printf '   pool: data\\n     id: %s\\n  state: ONLINE\\n' \"$(cat \"$S/guid\")\" ; true ;;
+  'zpool import -N -o cachefile=none '*)
+    [ -e \"$S/pool\" ] && [ \"$5\" = \"$(cat \"$S/guid\")\" ] && : > \"$S/imported\" ;;
+  'zpool get -H -o value guid data') [ -e \"$S/imported\" ] && cat \"$S/guid\" ;;
+  'zpool export data') rm \"$S/imported\" ;;
+  'zpool get -Hp -o value size data') echo 10737418240 ;;
+  'zpool create '*)
+    [ ! -e \"$S/pool\" ] && [ ! -e \"$S/labels\" ] || { echo 'in use: -f needed' >&2; exit 1; }
+    # The labels are written, and then the pool committed.
+    changed || { : > \"$S/labels\"; exit 137; }
+    rm -f \"$S/labels\"; : > \"$S/pool\"; : > \"$S/imported\"; echo \"$*\" > \"$S/created\"
+    echo 4242 > \"$S/guid\"
+    changed || exit 137 ;;
+  'atomos-pools data')
+    [ -e \"$S/record\" ] || { echo '<3>never created' >&2; exit 1; }
+    echo \"recorded $(cat \"$S/record\")\" ;;
+  'atomos-pools data 1 single')
+    if [ -e \"$S/record\" ]; then echo \"recorded $(cat \"$S/record\")\"; exit 0; fi
+    if [ -e \"$S/pool\" ]; then
+      changed || exit 137; cp \"$S/guid\" \"$S/record\"; echo \"made $(cat \"$S/guid\")\"; exit 0
+    fi
+    if [ -e \"$S/labels\" ]; then changed || exit 137; rm \"$S/labels\"; fi
+    echo 'create /dev/vda2' ;;
+  'atomos-pools data 1 single '*)
+    changed || exit 137; echo \"$4\" > \"$S/record\"; echo \"recorded $4\" ;;
+  'zfs set '*)
+    changed || exit 137
+    shift; target=$(last \"$@\"); for one; do [ \"$one\" = \"$target\" ] || \
+      echo \"$target $one\" >> \"$S/set\"; done
+    case \"$1\" in atomos:early-key=*) echo \"${1#atomos:early-key=}\" > \"$S/early\" ;; esac ;;
+  'zfs get -H -o value atomos:early-key data') cat \"$S/early\" 2>/dev/null || echo - ;;
+  'zfs get -H -o value keystatus '*)
+    [ -e \"$S/loaded/$(named \"$5\")\" ] && echo available || echo unavailable ;;
+  'zfs list -H -o name '*) [ -e \"$S/datasets/$(named \"$5\")\" ] ;;
+  'zfs create '*)
+    changed || exit 137
+    shift; dataset=$(named \"$(last \"$@\")\")
+    case \"$*\" in *encryption=*) cat > \"$S/datasets/$dataset\"; : > \"$S/loaded/$dataset\" ;;
+      *) : > \"$S/datasets/$dataset\" ;; esac ;;
+  'zfs load-key '*)
+    dataset=$(named \"$4\"); file=${3#file://}
+    cmp -s \"$file\" \"$S/datasets/$dataset\" && : > \"$S/loaded/$dataset\" ;;
+  *) echo \"asked ${0##*/} $*\" >&2; exit 2 ;;
+esac
+";
+
+    /// The datasets of the machine of [`booted`]: those the early key opens,
+    /// those the pool's key does, and those of no key.
+    struct Datasets {
+        early: Vec<String>,
+        keyed: Vec<String>,
+        plain: Vec<String>,
+    }
+
+    /// One boot of a machine whose pool `data` is one disk, the units that
+    /// make and open it run in their order -- each a script, `$S` the
+    /// machine's state -- until one fails: whether every one ran. Only a
+    /// change the stand-ins number `crash_at` fails one; any other failure
+    /// fails the test.
+    fn booted(at: &Path, datasets: &Datasets, crash_at: Option<u32>, boot: u32) -> bool {
+        let state = at.join("state");
+        stood_in(at);
+        // What the kernel held is gone.
+        let _ = std::fs::remove_file(state.join("imported"));
+        let _ = std::fs::remove_dir_all(state.join("loaded"));
+        std::fs::create_dir_all(state.join("loaded")).expect("made");
+        // The early unit's credentials: the key the pool keeps sealed, or a
+        // new one where it keeps none -- this boot's own.
+        let early = at.join("early-credentials");
+        std::fs::create_dir_all(&early).expect("made");
+        let key = std::fs::read_to_string(state.join("early")).map_or_else(
+            |_| format!("early-key-{boot}"),
+            |sealed| sealed.trim_end().trim_start_matches("sealed:").to_owned(),
+        );
+        std::fs::write(early.join(super::KEY), &key).expect("written");
+        std::fs::write(early.join(super::SEALED), format!("sealed:{key}")).expect("written");
+        let keyed = at.join("pool-credentials");
+        std::fs::create_dir_all(&keyed).expect("made");
+        std::fs::write(keyed.join(super::KEY), "pool-key").expect("written");
+
+        let declared = super::Declared {
+            name: "data",
+            encrypted: !datasets.keyed.is_empty(),
+            disks: "1",
+            mirrored: false,
+        };
+        let loading = |datasets: &[String], early: bool| {
+            super::load(&super::Loading {
+                unit: "",
+                pool: "data",
+                what: String::new(),
+                datasets,
+                from: ("", ""),
+                early,
+            })
+        };
+        let mut units = vec![
+            (super::create(&declared), None),
+            (super::import("data", &datasets.plain), None),
+        ];
+        if !datasets.early.is_empty() {
+            units.push((loading(&datasets.early, true), Some(&early)));
+        }
+        if !datasets.keyed.is_empty() {
+            units.push((loading(&datasets.keyed, false), Some(&keyed)));
+        }
+        let room: Vec<(&str, Option<u64>)> = vec![("data/atomos-journal", None)];
+        units.push((super::reserve("data", &room), None));
+        for (script, credentials) in units {
+            let output = ran(at, &script, credentials.map(PathBuf::as_path), crash_at);
+            if !output.status.success() {
+                assert!(
+                    std::fs::remove_file(state.join("crashed")).is_ok(),
+                    "a unit failed with no crash: {output:?}"
+                );
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The machine of [`booted`] at `at`: its state, and the programs that
+    /// stand in for ZFS's, `atomos-pools` and `sleep`, which sleeps none.
+    fn stood_in(at: &Path) {
+        let state = at.join("state");
+        let bin = at.join("bin");
+        for directory in ["datasets", "loaded"] {
+            std::fs::create_dir_all(state.join(directory)).expect("made");
+        }
+        std::fs::create_dir_all(&bin).expect("made");
+        for name in ["zpool", "zfs", "atomos-pools", "sleep"] {
+            let path = bin.join(name);
+            std::fs::write(&path, MACHINE).expect("written");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("executable");
+        }
+        std::fs::write(bin.join("sleep"), "#!/bin/sh\n").expect("written");
+    }
+
+    /// A unit's `script` run on the machine of [`booted`] at `at`, given
+    /// `credentials`, the change `crash_at` failing.
+    fn ran(at: &Path, script: &str, credentials: Option<&Path>, crash_at: Option<u32>) -> Output {
+        let bin = at.join("bin");
+        let script = script
+            .replace(super::ZPOOL, &bin.join("zpool").display().to_string())
+            .replace(super::ZFS, &bin.join("zfs").display().to_string())
+            .replace(
+                super::CHECKER,
+                &bin.join("atomos-pools").display().to_string(),
+            );
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", &script])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("S", at.join("state"))
+            .env(
+                "CRASH_AT",
+                crash_at.map_or_else(String::new, |n| n.to_string()),
+            );
+        if let Some(credentials) = credentials {
+            command.env("CREDENTIALS_DIRECTORY", credentials);
+        }
+        command.output().expect("sh runs")
+    }
+
+    /// What the machine of [`booted`] keeps on its disk, as a person would
+    /// check it: the pool, its root's properties, each dataset and the key
+    /// it is encrypted with, the early key it keeps, the room kept.
+    fn kept(at: &Path, datasets: &Datasets) {
+        let state = at.join("state");
+        assert!(state.join("pool").exists(), "no pool");
+        assert!(!state.join("labels").exists(), "labels left over");
+        let created = std::fs::read_to_string(state.join("created")).expect("created");
+        for (property, value) in super::POOL_PROPERTIES {
+            assert!(
+                created.contains(&format!("-o {property}={value}")),
+                "{created}"
+            );
+        }
+        assert!(created.ends_with("data /dev/vda2\n"), "{created}");
+        // And on its ESP, the GUID the pool was created with.
+        assert_eq!(
+            std::fs::read_to_string(state.join("record")).expect("kept"),
+            std::fs::read_to_string(state.join("guid")).expect("drawn"),
+        );
+        let set = std::fs::read_to_string(state.join("set")).expect("set");
+        for (property, value) in super::ROOT_PROPERTIES {
+            assert!(set.contains(&format!("data {property}={value}\n")), "{set}");
+        }
+        assert!(set.contains("data/atomos-journal reservation="), "{set}");
+        let held = |dataset: &str| {
+            std::fs::read_to_string(state.join("datasets").join(dataset.replace('/', "_")))
+                .unwrap_or_else(|_| panic!("{dataset} is not made"))
+        };
+        for one in &datasets.plain {
+            assert_eq!(held(one), "", "{one} is plain");
+        }
+        for one in &datasets.keyed {
+            assert_eq!(held(one), "pool-key", "{one}");
+        }
+        if !datasets.early.is_empty() {
+            // Every early dataset with the one key the pool keeps sealed.
+            let early = std::fs::read_to_string(state.join("early")).expect("kept");
+            let key = early.trim_end().trim_start_matches("sealed:");
+            for one in &datasets.early {
+                assert_eq!(held(one), key, "{one} has a key the pool does not keep");
+            }
+        }
+    }
+
+    fn plain_pool() -> Datasets {
+        Datasets {
+            early: Vec::new(),
+            keyed: Vec::new(),
+            plain: vec![
+                "data/srv".to_owned(),
+                "data/atomos-journal".to_owned(),
+                "data/atomos-keyring".to_owned(),
+            ],
+        }
+    }
+
+    fn encrypted_pool() -> Datasets {
+        Datasets {
+            early: vec![
+                "data/atomos-journal".to_owned(),
+                "data/atomos-keyring".to_owned(),
+            ],
+            keyed: vec!["data/srv".to_owned()],
+            plain: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_first_start_makes_the_pool_and_every_dataset_and_a_second_changes_nothing() {
+        for datasets in [plain_pool(), encrypted_pool()] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let at = directory.path();
+            assert!(booted(at, &datasets, None, 1));
+            kept(at, &datasets);
+            let changes = std::fs::read_to_string(at.join("state/changes")).expect("counted");
+            let created = std::fs::read_to_string(at.join("state/created")).expect("created");
+            // The next start: imported, opened, and nothing made again.
+            assert!(booted(at, &datasets, None, 2));
+            kept(at, &datasets);
+            assert_eq!(
+                std::fs::read_to_string(at.join("state/created")).expect("created"),
+                created
+            );
+            let again = std::fs::read_to_string(at.join("state/changes")).expect("counted");
+            let (first, second): (u32, u32) = (
+                changes.trim().parse().expect("a number"),
+                again.trim().parse().expect("a number"),
+            );
+            // The root's properties and the room are set again; nothing
+            // else changes.
+            assert_eq!(second - first, 2, "{first} then {second}");
+        }
+    }
+
+    #[test]
+    fn a_first_start_cut_short_at_any_change_is_finished_by_the_next() {
+        // Q-370: a crash anywhere leaves nothing, or what the next start
+        // completes -- never a pool it refuses, nor a dataset with a key the
+        // pool does not keep.
+        for datasets in [plain_pool(), encrypted_pool()] {
+            let whole = tempfile::tempdir().expect("a directory");
+            assert!(booted(whole.path(), &datasets, None, 1));
+            let changes: u32 = std::fs::read_to_string(whole.path().join("state/changes"))
+                .expect("counted")
+                .trim()
+                .parse()
+                .expect("a number");
+            assert!(changes > 3, "{changes}");
+            for crash_at in 1..=changes {
+                let directory = tempfile::tempdir().expect("a directory");
+                let at = directory.path();
+                assert!(
+                    !booted(at, &datasets, Some(crash_at), 1),
+                    "change {crash_at} cut nothing short"
+                );
+                assert!(booted(at, &datasets, None, 2), "after change {crash_at}");
+                kept(at, &datasets);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pool_whose_guid_is_kept_is_imported_by_it_alone_and_never_created_again() {
+        let create = super::create(&super::Declared {
+            name: "data",
+            encrypted: false,
+            disks: "1",
+            mirrored: false,
+        });
+        let import = super::import("data", &[]);
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        stood_in(at);
+        let state = at.join("state");
+        // Its GUID kept, the pool on no disk: nothing created, and its
+        // import waits, then fails loudly.
+        std::fs::write(state.join("record"), "4242\n").expect("written");
+        assert!(ran(at, &create, None, None).status.success());
+        assert!(!state.join("created").exists(), "created again");
+        let output = ran(at, &import, None, None);
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>the pool data, 4242, is on no disk this machine has: nothing kept on it is \
+             mounted, and it is never created again\n"
+        );
+        // A pool of its name with another GUID, seen or imported: never
+        // imported, and said.
+        std::fs::write(state.join("guid"), "17\n").expect("written");
+        std::fs::write(state.join("pool"), "").expect("written");
+        let output = ran(at, &import, None, None);
+        assert!(!output.status.success());
+        assert!(!state.join("imported").exists(), "imported");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).starts_with(
+                "<3>a pool named data is on this machine's disks with another GUID than 4242, \
+                 the one it created: it is never imported\n"
+            ),
+            "{output:?}"
+        );
+        std::fs::write(state.join("imported"), "").expect("written");
+        let output = ran(at, &import, None, None);
+        assert!(!output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "<3>the pool data imported is not the one this machine created, 4242: nothing kept \
+             on it is mounted\n"
+        );
+        // Its own GUID: imported by it.
+        std::fs::remove_file(state.join("imported")).expect("removed");
+        std::fs::write(state.join("guid"), "4242\n").expect("written");
+        let output = ran(at, &import, None, None);
+        assert!(output.status.success(), "{output:?}");
+        assert!(state.join("imported").exists());
+        // Never kept, the import asks for nothing.
+        std::fs::remove_file(state.join("record")).expect("removed");
+        assert!(!ran(at, &import, None, None).status.success());
+    }
+
+    #[test]
+    fn a_created_pool_whose_guid_is_not_kept_is_let_go() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let checker = at.join("atomos-pools");
+        std::fs::write(
+            &checker,
+            "#!/bin/sh\ncase $# in 3) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
+        )
+        .expect("written");
+        let zpool = at.join("zpool");
+        std::fs::write(
+            &zpool,
+            "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n[ \"$1\" = get ] && echo 17\nexit 0\n",
+        )
+        .expect("written");
+        for path in [&checker, &zpool] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+                .expect("executable");
+        }
+        let script = super::create(&super::Declared {
+            name: "data",
+            encrypted: false,
+            disks: "1",
+            mirrored: false,
+        })
+        .replace(super::ZPOOL, &zpool.display().to_string())
+        .replace(super::CHECKER, &checker.display().to_string());
+        let output = Command::new("sh")
+            .args(["-c", &script])
+            .output()
+            .expect("sh runs");
+        assert!(!output.status.success());
+        let calls = std::fs::read_to_string(at.join("zpool.calls")).expect("asked");
+        assert!(
+            calls.ends_with("get -H -o value guid data\nexport data\n"),
+            "{calls}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stdout).ends_with(
+                "<3>the pool data is created, and let go: its GUID is not kept, which the next \
+                 start keeps\n"
+            ),
+            "{output:?}"
+        );
+    }
+
+    #[test]
+    fn a_pool_atomos_pools_refuses_is_not_created_and_said_at_the_error_level() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let checker = at.join("atomos-pools");
+        std::fs::write(
+            &checker,
+            "#!/bin/sh\necho '<3>a member holds a file system' >&2\nexit 1\n",
+        )
+        .expect("written");
+        let zpool = at.join("zpool");
+        std::fs::write(&zpool, "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\nexit 1\n")
+            .expect("written");
+        for path in [&checker, &zpool] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+                .expect("executable");
+        }
+        let script = super::create(&super::Declared {
+            name: "data",
+            encrypted: false,
+            disks: "2",
+            mirrored: true,
+        });
+        assert!(script.contains("atomos-pools data 2 mirrored)"), "{script}");
+        let output = Command::new("sh")
+            .args([
+                "-c",
+                &script
+                    .replace(super::ZPOOL, &zpool.display().to_string())
+                    .replace(super::CHECKER, &checker.display().to_string()),
+            ])
+            .output()
+            .expect("sh runs");
+        assert!(!output.status.success());
+        // Nothing asked of ZFS at all.
+        assert!(!at.join("zpool.calls").exists());
+        // And where it says what it does not mean, nothing is created either.
+        std::fs::write(&checker, "#!/bin/sh\necho perhaps\n").expect("written");
+        let output = Command::new("sh")
+            .args([
+                "-c",
+                &script
+                    .replace(super::ZPOOL, &zpool.display().to_string())
+                    .replace(super::CHECKER, &checker.display().to_string()),
+            ])
+            .output()
+            .expect("sh runs");
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stdout)
+                .starts_with("<3>the pool data is not created: atomos-pools said perhaps"),
+            "{output:?}"
+        );
+        // And a creation that fails is said so.
+        std::fs::write(&checker, "#!/bin/sh\necho 'create mirror /dev/a /dev/b'\n")
+            .expect("written");
+        let output = Command::new("sh")
+            .args([
+                "-c",
+                &script
+                    .replace(super::ZPOOL, &zpool.display().to_string())
+                    .replace(super::CHECKER, &checker.display().to_string()),
+            ])
+            .output()
+            .expect("sh runs");
+        assert!(!output.status.success());
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            said.contains("creating the pool data on mirror /dev/a /dev/b"),
+            "{said}"
+        );
+        assert!(
+            said.contains("<3>the pool data is not created: nothing kept"),
+            "{said}"
         );
     }
 }

@@ -6,7 +6,6 @@
 # contract stage, which fails such a name that is not here and an entry that
 # no longer names one.
 fuzz/targets/read_dns_answer.rs	a DNS server's answer is read in context -- the zone asked for through update::zone_in, an update's through tsig::verify with the key and the request it answers, then wire::rcode -- so there is no one read(answer) to feed; ends with a reader of an answer to a question it is handed
-fuzz/targets/read_esp.rs	what PID 1 reads to find the ESP is several formats -- the firmware's variable, a GPT header and its entries, the machine-id file, the kernel's module tables -- each read by its own function of atomos_init::esp; ends when each format is a module of its own with its read
 fuzz/targets/read_https_head.rs	feeds atomos_https::tls::head, the head of an HTTP answer as the TLS checker reads it, a parser in a module named for TLS rather than for the format; ends when the head is a module of its own whose parser is read
 fuzz/targets/read_image.rs	an image is read through a Read + Seek, atomos_image::read::from_reader, as a file far larger than memory is; there is no read(&[u8]) for it, nor should there be
 fuzz/targets/read_pppoe_frame.rs	a frame's layers -- Ethernet, PPPoE discovery and its tags, PPP control and its options, PAP -- are each read by their own function of atomos_pppoe::frame, the next fed what the one before found; ends when each layer is a module of its own with its read

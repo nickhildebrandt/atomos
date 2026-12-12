@@ -71,6 +71,13 @@ there the first time the machine boots after, and kept.
    dashes — written there and synced before the partition is let go. A file that
    is not an ID is left as it is.
 4. **Into the new root**, as `/etc/machine-id`, before systemd starts.
+5. **The ESP for the running machine**, where its image carries
+   `atomos-pools`: mounted again, at `/efi` in the new root, root's alone
+   (`umask=0077`, no setuid, no devices, nothing to execute), so that the
+   machine keeps there, beside its ID, the GUID of each pool it creates and
+   its imports take that pool by it ([Q-370](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+   One that cannot be is said at `warning` and stops nothing; that machine
+   creates and imports no pool, and its units say so.
 
 Every boot says which, on its console and in the kernel's log — which journald
 reads in when it starts, so the line is in the journal as everything else is
@@ -79,6 +86,7 @@ reads in when it starts, so the line is in the journal as everything else is
 ```
 atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, made now and kept on /dev/vda1
 atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, kept on /dev/vda1
+atomos-init: /dev/vda1 is at /efi for the machine
 ```
 
 **Never a reason to stop.** A machine that cannot keep its ID — a disk that

@@ -105,6 +105,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
   and the **host ID**, `/etc/hostid`, made of it at every boot
   ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+- **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
+  has a pool: the check of its members that the unit creating the pool at
+  the first start asks ([atomos-pools](../boot/atomos-pools.md)).
 
 ## What a block brings beyond its fields
 

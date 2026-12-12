@@ -254,9 +254,10 @@ entries! {
     /// `output: live_installer`, which nothing builds yet.
     UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true, false,
         "The live installer is not built yet";
-    /// A machine's pools, which nothing creates yet (Q-370, M19.5).
+    /// An encrypted pool whose keys are in a vault a TPM opens, which only
+    /// the installer seals (M8.4).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
-        "A machine's pools are not created yet";
+        "An encrypted pool's keys are not loaded at boot";
     /// A network without `port:`, whose socket only the installer knows.
     UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true, false,
         "A network without a port does not come up";

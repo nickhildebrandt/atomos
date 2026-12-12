@@ -96,7 +96,8 @@ opens — the passphrase asked through the password agents, asked again where
 it is wrong, or the hypervisor's credential tried once — and tells systemd it
 is ready. Then it answers at `/run/atomos-early/give`:
 `atomos-early-key.service` alone is given the key, as the credential `key`
-its `LoadCredential=` names, and `atomos-keyring.service` alone the
+its `LoadCredential=` names, and the key sealed, as `sealed`, and
+`atomos-keyring.service` alone the
 passphrase a person typed, which the keyring opens the vault with rather than
 asking again — trying it once, and asking where it does not open the vault.
 Each is given once; it ends when both are, or after five minutes, saying what
@@ -105,6 +106,15 @@ its console, as a vault that does not open does. Its unit is the keyring's,
 confined the same way, with `/dev/zfs` to read the property through, held
 under the same ceiling. Where the TPM opens the vault, the installer writes
 what opens the early key (M8.4).
+
+At the machine's first start the pool is new and keeps no early key: `zfs
+get` says `-` (Q-370). The early unit then makes one -- 32 random bytes --
+once the passphrase opens the vault the image carries, `/usr/lib/atomos/vault`
+(asked again where it does not, as for the vault; the hypervisor's credential
+tried once), seals it with that passphrase, and gives it and the key sealed
+as it gives a key it opened. `atomos-early-key.service` keeps the sealed key
+in the pool's property before it makes a dataset with the key, so that a
+start cut short in between opens the same key at the next.
 
 ## Its unit
 

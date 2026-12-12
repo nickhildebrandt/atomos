@@ -25,6 +25,20 @@ pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
 /// Where the ESP is mounted while the ID is read or written.
 pub const MOUNTED_AT: &str = "/mnt/esp";
 
+/// Where the running machine finds the ESP it booted from, mounted again
+/// once the ID is kept: root's alone, nothing on it to execute. What the
+/// machine keeps of itself before a pool is imported is there, beside the
+/// ID -- the GUID of each pool it created, `atomos-pools`' record (Q-370).
+pub const RUNNING_AT: &str = "/efi";
+
+/// Where an image that creates pools carries `atomos-pools`, under its
+/// root: the ESP is mounted at [`RUNNING_AT`] for such a machine alone.
+pub const POOLS_PROGRAM: &str = "usr/lib/atomos/atomos-pools";
+
+/// The options the running machine's ESP is mounted with: its files root's
+/// alone.
+pub const RUNNING_OPTIONS: &str = "umask=0077";
+
 /// Where on the ESP the ID is kept: beside the boot loader's directory, under
 /// one of atomos's own, which the installer writes the same file to -- an
 /// eight-and-three name, as atomos's own FAT writer writes only those

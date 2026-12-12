@@ -315,17 +315,18 @@ impl Boot<'_> {
         };
         // The test image's UKI, wrapped in a disk of its own -- and, for an
         // image that is a disk, that disk beside it, with its pools.
+        // Its members listed beside it (Q-370).
         let (disk, started_from) = match (carried.image.format, &fitted) {
-            (Format::Uki, Some(fitted)) => (around(at, "image", fitted)?, None),
-            (Format::Uki, None) => (around(at, "image", &carried.image.uki)?, None),
-            (_, Some(fitted)) => (self.path.to_owned(), Some(around(at, "image", fitted)?)),
-            (_, None) => (self.path.to_owned(), None),
+            (Format::Uki, Some(uki)) => (carried.around(at, "image", uki)?, None),
+            (Format::Uki, None) => (carried.around(at, "image", &carried.image.uki)?, None),
+            (_, Some(uki)) => (self.path.into(), Some(carried.around(at, "image", uki)?)),
+            (_, None) => (self.path.into(), None),
         };
         // And the prober the same way: its disk, beside the one around its
         // test image's UKI.
         let prober = self
             .prober
-            .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(at, "prober", fitted)?)))
+            .map(|(disk, fitted)| anyhow::Ok((disk, around(at, "prober", fitted, &[])?)))
             .transpose()?;
         let credential = at.join("vault.credential");
         let opened = self
@@ -389,8 +390,8 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        image.stood_in = stand_in::made(at, &carried.mounts)
-            .with_context(|| format!("{}: the file systems it mounts", self.display))?;
+        image.stood_in = stand_in::made(at, &carried.mounts, &carried.pools)
+            .with_context(|| format!("{}: the disks of its mounts and pools", self.display))?;
         let dialled: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
             .providers
             .iter()
@@ -435,11 +436,11 @@ impl Boot<'_> {
             };
             let disk_slot = plan::disk_slot(wires).map_err(|why| anyhow!(why))?;
             let (disk, started_from) = match carried.image.format {
-                Format::Uki => (around(at, &neighbour.name, &fitted)?, None),
+                Format::Uki => (carried.around(at, &neighbour.name, &fitted)?, None),
                 _ => (
                     neighbour.path.clone(),
                     Some((
-                        around(at, &neighbour.name, &fitted)?,
+                        carried.around(at, &neighbour.name, &fitted)?,
                         plan::start_slot(wires, disk_slot).map_err(|why| anyhow!(why))?,
                     )),
                 ),

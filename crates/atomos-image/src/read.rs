@@ -244,6 +244,10 @@ pub struct Image {
     /// The UKI: the file itself, or what the disk holds where the firmware
     /// looks.
     pub uki: Vec<u8>,
+    /// The list of the partitions the machine may create its pools on, as
+    /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
+    /// UKI, or a disk whose ESP holds none.
+    pub members: Option<Vec<u8>>,
 }
 
 /// Read the file at `path`.
@@ -291,6 +295,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
         return Ok(Image {
             format: Format::Uki,
             uki,
+            members: None,
         });
     }
     let (format, mut disk): (Format, Box<dyn Disk + 'r>) = if start == QCOW2_MAGIC {
@@ -319,10 +324,14 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
         }
     };
     let esp = esp(disk.as_mut()).map_err(unreadable)?;
-    let uki = Fat::open(esp)
-        .and_then(Fat::boot_file)
-        .map_err(unreadable)?;
-    Ok(Image { format, uki })
+    let mut fat = Fat::open(esp).map_err(unreadable)?;
+    let uki = fat.boot_file().map_err(unreadable)?;
+    let members = fat.members().map_err(unreadable)?;
+    Ok(Image {
+        format,
+        uki,
+        members,
+    })
 }
 
 /// A sector, as every one of these formats counts them.
@@ -903,12 +912,28 @@ impl<'a> Fat<'a> {
     }
 
     /// The file the firmware starts.
-    fn boot_file(mut self) -> Result<Vec<u8>, Unreadable> {
+    fn boot_file(&mut self) -> Result<Vec<u8>, Unreadable> {
         let (efi, _) = self.find(self.root, "EFI        ", true)?;
         let (boot, _) = self.find(efi, "BOOT       ", true)?;
         let (first, length) = self.find(boot, "BOOTX64 EFI", false)?;
         let clusters = self.chain(first, length.div_ceil(self.cluster))?;
         self.contents(&clusters, length)
+    }
+
+    /// The list of the pools' members, `EFI/ATOMOS/MEMBERS.ID`: nothing
+    /// where the ESP holds none.
+    fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
+        let (efi, _) = self.find(self.root, "EFI        ", true)?;
+        let found = self
+            .find(efi, "ATOMOS     ", true)
+            .and_then(|(atomos, _)| self.find(atomos, "MEMBERS ID ", false));
+        let (first, length) = match found {
+            Ok(found) => found,
+            Err(Unreadable::NoBootFile) => return Ok(None),
+            Err(other) => return Err(other),
+        };
+        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
+        self.contents(&clusters, length).map(Some)
     }
 }
 

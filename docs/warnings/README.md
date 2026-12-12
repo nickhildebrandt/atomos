@@ -129,7 +129,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`former-spelling`](former-spelling.md) | configuration sense | A field is written in a former spelling, read as its successor | no |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
-| [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | A machine's pools are not created yet | yes |
+| [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An encrypted pool's keys are not loaded at boot | yes |
 | [`unbuilt-network-ports`](unbuilt-network-ports.md) | not built yet | A network without a port does not come up | yes |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
 | [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | yes |

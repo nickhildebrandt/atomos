@@ -116,6 +116,12 @@ enum Command {
         #[arg(long)]
         dyndns: Option<PathBuf>,
 
+        /// The program that looks at a pool's disks before the machine creates
+        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
+        /// this program.
+        #[arg(long)]
+        pools: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -242,6 +248,12 @@ enum Command {
         /// `atomos-dyndns` beside this program.
         #[arg(long)]
         dyndns: Option<PathBuf>,
+
+        /// The program that looks at a pool's disks before the machine creates
+        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
+        /// this program.
+        #[arg(long)]
+        pools: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the base image by its digest, the archive's
@@ -658,6 +670,24 @@ fn main() -> ExitCode {
 
 /// The command `cli` names, run: what the program exits with -- a success
 /// but for `atomos lock update`, whose exit says whether anything changed.
+/// What names one machine's -- `--output`, its files, and `--from-record`,
+/// its record -- refused where `machines` are built.
+fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Result<()> {
+    if machines > 1 && named {
+        anyhow::bail!(
+            "--output names one machine's files, and this builds {machines} of them: name the \
+             machine, or leave --output out and each is named after itself"
+        );
+    }
+    if machines > 1 && recorded {
+        anyhow::bail!(
+            "--from-record names one machine's record, and this builds {machines} of them: name \
+             the machine the record is of"
+        );
+    }
+    Ok(())
+}
+
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
     let ran = match &cli.command {
         Command::Validate {
@@ -686,24 +716,12 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             leave_out,
             keyring,
             dyndns,
+            pools,
             from_record,
             locked,
         } => {
             let (places, reminders) = reading::located(config.as_deref())?;
-            if places.len() > 1 && named.is_some() {
-                anyhow::bail!(
-                    "--output names one machine's files, and this builds {} of them: name the \
-                     machine, or leave --output out and each is named after itself",
-                    places.len()
-                );
-            }
-            if places.len() > 1 && from_record.is_some() {
-                anyhow::bail!(
-                    "--from-record names one machine's record, and this builds {} of them: name \
-                     the machine the record is of",
-                    places.len()
-                );
-            }
+            one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
             // One asker for the command: the project's vault's passphrase,
             // asked once for every machine it builds.
             let asking = vault::Asking::new(cli.yes);
@@ -722,6 +740,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
                         init: init.as_ref(),
                         keyring: keyring.as_ref(),
                         dyndns: dyndns.as_ref(),
+                        pools: pools.as_ref(),
                         cache: cache.as_ref(),
                         cache_size: *cache_size,
                         keys: keys.as_ref(),
@@ -1015,6 +1034,7 @@ fn tested(
         vault,
         keyring,
         dyndns,
+        pools,
         keys,
         settings,
         peer,
@@ -1038,6 +1058,7 @@ fn tested(
             init: init.as_ref(),
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
+            pools: pools.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -1327,6 +1348,12 @@ struct TestArguments {
     #[arg(long)]
     dyndns: Option<PathBuf>,
 
+    /// The program that looks at a pool's disks before the machine creates
+    /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
+    /// this program.
+    #[arg(long)]
+    pools: Option<PathBuf>,
+
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
     /// `atomos.project.keys/<machine>/` by default; for an image, the one it
@@ -1349,7 +1376,7 @@ struct TestArguments {
 
 /// Where a build reads from and writes to, where the command line said so:
 /// each one absent is the default the build works out.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Where<'a> {
     /// The image.
     output: Option<&'a PathBuf>,
@@ -1359,6 +1386,8 @@ struct Where<'a> {
     keyring: Option<&'a PathBuf>,
     /// The program that keeps the domain.
     dyndns: Option<&'a PathBuf>,
+    /// The program that looks at a pool's disks.
+    pools: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -1459,6 +1488,10 @@ const KEYRING: &str = "atomos-keyring";
 
 /// And the one that keeps the instance's domain pointing at the machine.
 const DYNDNS: &str = "atomos-dyndns";
+
+/// What a release calls the program that looks at a pool's disks before the
+/// machine creates it (Q-370).
+const POOLS: &str = "atomos-pools";
 
 #[cfg(test)]
 mod tests {

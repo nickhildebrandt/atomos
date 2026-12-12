@@ -12,19 +12,18 @@ use atomos_config::read;
 use common::claims::claim;
 
 /// What a machine built from `source` is asked: each claim on its pool as
-/// it is, which says it is not built while nothing creates the pool (Q-370,
-/// M19.5).
+/// it is, built since the machine creates the pool at its first start
+/// (Q-370).
 fn claims(source: &str) -> Vec<Expectation> {
-    common::claims::claims(source)
-        .into_iter()
-        .map(|mut claim| {
-            if let Check::Unbuilt { why, claim: asked } = claim.check {
-                assert!(why.contains("(M19.5)"), "{}: {why}", claim.id);
-                claim.check = *asked;
-            }
-            claim
-        })
-        .collect()
+    let claims = common::claims::claims(source);
+    for claim in &claims {
+        assert!(
+            !matches!(claim.check, Check::Unbuilt { .. }) || !claim.id.starts_with("journal:"),
+            "{} is said to be not built",
+            claim.id
+        );
+    }
+    claims
 }
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.

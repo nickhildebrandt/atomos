@@ -271,13 +271,13 @@ vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 
 ## §5 Workspace and dependency direction
 
-All twenty-six crates are created on day one, even while empty. Cutting a grown
+All twenty-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -288,7 +288,9 @@ and Q-339, whose §5d rules 3 and 28 made the hypervisor `atomos test` and the
 acceptance tests both start a machine on a crate the product holds and the
 harness uses, and whose rules 8 and 28 made what both sides of this table
 need -- a journal line's priority, the kernel's mount table -- and what the
-build scripts share each a crate named for what it holds).
+build scripts share each a crate named for what it holds, and Q-370, whose
+check of a pool's members takes a label's SHA-256 through OpenSSL (§4),
+which PID 1, linking the C library alone, cannot carry).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -315,6 +317,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image |
+| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on the machine's own disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -340,9 +343,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-keyring` and
-  `atomos-dyndns` depend on nothing from the build side. They run on the target
+- `atomos-init`, `atomos-pools`, `atomos-testd`, `atomos-vault`,
+  `atomos-keyring` and `atomos-dyndns` depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
+- `atomos-pools` depends on `atomos-init`, whose reader of a partition table
+  it reads every disk's with, and on `atomos-journal`. It runs on the target,
+  as the units that create and import a pool ask it.
 - `atomos-settings` depends on nothing of this project. It is a file format,
   and both sides of the machine's life read it: whoever may read the settings
   may not inherit half the build through them.
@@ -421,8 +427,8 @@ optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
-`atomos-init`, `atomos-testd`, `atomos-keyring` and `atomos-dyndns` are
-separate files beside the `atomos` binary, found by it and never through a
+`atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns` and
+`atomos-pools` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library. Installation is
@@ -3112,7 +3118,31 @@ not built yet, and the fifth narrows once apt leaves:
     or the installer marked with atomos's own GPT type, only where every
     member is present and none carries a ZFS label, with the machine's own
     key, never with `-f`, never degraded, and safe against a crash in
-    between. Granted 2026-12-12; built with M19.5.
+    between. Granted 2026-12-12; built with M19.5: `atomos-pools` checks
+    the members, `atomos-pool-create-<pool>` creates the pool. The
+    one label it clears is one whose pool never committed a transaction --
+    what a creation cut short leaves -- and only where every member is
+    there and none holds a pool: the crash safety asked for, without `-f`.
+    It fails closed, on two checks of its own, independent of each other:
+    each of the four places is noughts or a label as `zpool create` writes
+    it, at least one is, and no uberblock in any is past transaction group
+    nought -- the label's boot environment, configuration and uberblock
+    ring each carrying ZFS's embedded checksum, SHA-256 keyed to its place
+    on the device and taken by OpenSSL, and the checksum holding, with
+    noughts where ZFS writes nothing; and no signature of another format --
+    a file system, LUKS, swap, md RAID, LVM2, bcache, VDO, a partition
+    table -- is where libblkid looks for it, by a table of atomos's own. A
+    member that fails either is never cleared and never taken: a stray
+    magic, a broken checksum, data beside a label, or another format's
+    signature refuses the pool, naming the format where it is one. No
+    other program is run (§3). A mark says where a pool may be created,
+    never which pool is the machine's: a member is a partition whose GUID
+    whoever marked it listed on the ESP, of the type and name listed, and a
+    partition on a removable disk of any bus is never one; a pool counts
+    as made only of its name and this machine's host ID; and the GUID it
+    was created with is kept on the ESP before it is imported, the import
+    taking that GUID alone -- a pool whose GUID is kept is never created
+    again.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

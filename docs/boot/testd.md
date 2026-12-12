@@ -233,6 +233,9 @@ and the text the body is to hold or nothing, which the prober serves so
 for each file system it mounts by its label or its UUID, `mount`, `label`
 or `uuid`, the name, the subvolume it mounts or `-`, and the path, for which
 `atomos test` stands in a disk (M3.24, [the world's disks](#the-worlds-disks));
+for each pool of a machine that is not virtual, `pool`, its name and how many
+disks it is, for each of which `atomos test` stands in a disk marked as its
+member (Q-370, [the world's disks](#the-worlds-disks));
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
@@ -886,8 +889,8 @@ mount	label	atomos-work	work	/srv/work
 The prober has nothing to stand for there and reads past it. `atomos test`
 makes a disk for each file system the lines find -- mounts of one, two
 subvolumes of one volume, are one disk with both: a sparse file of 256 MiB
-in the run's directory holding the empty Btrfs the build makes a pool as
-(Q-118) -- Btrfs, as the schema names no other file system, and written by
+in the run's directory holding an empty Btrfs ([the writer](../output/btrfs.md),
+Q-118) -- Btrfs, as the schema names no other file system, and written by
 atomos itself, so no program of the host's is started (§3) -- with that
 label or UUID and every subvolume made, its other identifiers derived from
 what it is found by, the same at every run; and hands it to the image as a
@@ -899,6 +902,25 @@ UUID that is not a Btrfs's 16 bytes, such as a FAT serial, and a subvolume
 below another, `data/builds`, which the writer does not make. Neither
 machine asks that mount's claims, and the summary has each among those not
 asked, saying which of the two it is.
+
+A pool of a machine that is not virtual is on disks of its own, which the
+installer marks and the machine creates the pool on at its first start
+(Q-370, [`storage`](../modules/storage.md)). The world file has a line for
+each, `pool`, its name and how many disks it is:
+
+```
+pool	data	2
+```
+
+The prober reads past it too. `atomos test` makes a disk for each member: a
+sparse file of 1 GiB in the run's directory holding nothing but a partition
+table with one partition, from the first mebibyte to the end, of atomos's
+pool member type and named `<pool>:<n>` -- what the installer writes on a
+disk beside the one that boots (`atomos_image::disk::member_disk`) -- and
+hands it to the image after its cards. The machine finds every member
+there and empty, creates the pool, and its claims `storage:*` are answered
+on a real pool. A virtual machine's pools are partitions of its own disk,
+which the build marks so, and have no line.
 
 ## Related
 

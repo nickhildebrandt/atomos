@@ -21,6 +21,19 @@ use atomos_output::{Output, Route, Summary, size};
 use crate::reading::{self, Place, Read, Reading};
 use crate::{Inputs, Wanted, Where, material, peers, placing};
 
+/// `atomos-pools`, for a machine with a pool, which it creates at its first
+/// start with the program that looks at its disks (Q-370): nothing for one
+/// without.
+fn pools_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>> {
+    config
+        .is_persistent()
+        .then(|| crate::shipped_program(named, crate::POOLS))
+        .transpose()
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
@@ -28,6 +41,8 @@ struct Ready {
     display: String,
     read: Read,
     init: Vec<u8>,
+    /// `atomos-pools`, for a machine with a pool (Q-370).
+    pools: Option<Vec<u8>>,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     /// What the project derives that this build made, the vault lacking it.
@@ -120,6 +135,24 @@ impl Carried {
             vault: &self.vault,
         }
     }
+}
+
+/// [`bound`], as a step of `route`, where the build was handed a settings
+/// file or the configuration has a network to bind: nothing otherwise.
+fn bound_where_asked(
+    route: &Route,
+    display: &str,
+    read: &mut Read,
+    settings: Option<&PathBuf>,
+) -> Result<()> {
+    if settings.is_none() && read.config.networks.is_empty() {
+        return Ok(());
+    }
+    let step = match settings {
+        Some(settings) => format!("Bind machine settings from {}", settings.display()),
+        None => "Bind networks to their sockets".to_owned(),
+    };
+    route.step(step, || bound(display, read, settings))
 }
 
 /// The configuration bound to the machine it is built for (Q-052, Q-119):
@@ -280,18 +313,13 @@ fn ready(
         let handed = peers::handed(&mut read.config, &made);
         (made, handed)
     };
-    if asked.settings.is_some() || !read.config.networks.is_empty() {
-        let step = match asked.settings {
-            Some(settings) => format!("Bind machine settings from {}", settings.display()),
-            None => "Bind networks to their sockets".to_owned(),
-        };
-        route.step(step, || bound(&display, &mut read, asked.settings))?;
-    }
+    bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
-    let (init, vaulted, named, servers) =
+    let (init, pools, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
+            let pools = pools_program(config, asked.pools)?;
             // Here, rather than after minutes of building: the test reads it
             // again when it lays it over the image.
             if let Wanted::ATest(named) = wanted {
@@ -307,7 +335,7 @@ fn ready(
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
             let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((init, vaulted, named, servers))
+            Ok::<_, anyhow::Error>((init, pools, vaulted, named, servers))
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -336,6 +364,7 @@ fn ready(
         display,
         read,
         init,
+        pools,
         vaulted,
         derived,
         named,
@@ -446,6 +475,7 @@ pub(crate) fn build(
         display,
         read,
         init,
+        pools,
         vaulted,
         derived,
         named,
@@ -481,6 +511,7 @@ pub(crate) fn build(
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
             init: &init,
+            pools: pools.as_deref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             variables: &read.variables.how,
             progress: &leg,
@@ -987,6 +1018,42 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{Made, archive_said, from_base_said, placing, ran_because, sized, why_ran};
+
+    #[test]
+    fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {
+        let pooled = atomos_config::read(
+            "gw.yaml",
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+             mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n",
+        )
+        .expect("parses");
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::pools_program(&pooled, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-pools");
+        let said = super::pools_program(&pooled, Some(&missing)).expect_err("missing");
+        assert!(
+            format!("{said:#}").contains("/nonexistent/atomos-pools"),
+            "{said:#}"
+        );
+        let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        assert_eq!(
+            super::pools_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_pool_units_and_the_machine_agree_on_where_the_program_and_its_record_are() {
+        // The units the build writes run the program where `atomos-init`
+        // looks for it, and may write where it keeps the GUIDs (Q-370).
+        use atomos_config::schema::storage::{CHECKER, RECORD};
+        assert_eq!(CHECKER, format!("/{}", atomos_pools::PROGRAM));
+        assert_eq!(atomos_pools::record::FILE, RECORD);
+    }
 
     #[test]
     fn the_summary_says_the_uki_and_its_modules_are_signed_or_neither_is() {
