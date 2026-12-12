@@ -11,6 +11,7 @@ use crate::schema::{Config, Target, at as location};
 /// Every check about the `vault` block.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_secret_says_how_the_vault_opens(path, config)?;
+    an_encrypted_pool_says_how_the_vault_opens(path, config)?;
     a_vault_opens_for_something(path, config)?;
     the_way_it_opens_is_the_targets(path, config)?;
     Ok(())
@@ -72,6 +73,40 @@ fn a_kept_host_key_says_how_the_vault_opens(path: &str, config: &Config) -> Resu
     .at())
 }
 
+/// An encrypted pool's key is derived from the vault and given by the
+/// keyring at boot (decision 0054): a vault, and a way it opens.
+fn an_encrypted_pool_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), Error> {
+    if config.vault.is_some() {
+        return Ok(());
+    }
+    let Some(encrypted) = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .find_map(|pool| pool.encrypted.as_ref().filter(|encrypted| encrypted.value))
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "a pool is encrypted, and nothing says how the vault its key is derived from \
+                  opens"
+            .to_owned(),
+        primary: Anchor {
+            location: location(encrypted),
+            field: "storage.pools.encrypted".to_owned(),
+            note: "its key is the vault's, given at boot (decision 0054)".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "add `vault: { unlock: … }` and make the vault with `atomos vault init`: \
+                 `passphrase`, typed at the console at every boot, or `tpm`, sealed by the \
+                 installer to this machine. There is no default: which one decides who can \
+                 open this machine's pools"
+            .to_owned(),
+    }
+    .at())
+}
+
 /// A `vault` block nothing reads -- no secret referenced, no host key kept --
 /// opens a vault for nothing: a field that does nothing, refused like every
 /// other.
@@ -79,7 +114,12 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
     let Some(vault) = &config.vault else {
         return Ok(());
     };
-    if !config.references().is_empty() || config.keeps_its_host_key() {
+    let encrypts = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .any(crate::schema::storage::Pool::is_encrypted);
+    if !config.references().is_empty() || config.keeps_its_host_key() || encrypts {
         return Ok(());
     }
     Err(Contradiction {
@@ -91,9 +131,9 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
             note: format!("{}: opened at every boot", vault.value.unlock.value.word()),
         },
         related: Vec::new(),
-        remedy: "take the block out until a field references a secret with `vault:`, or SSH on \
-                 a machine with a pool keeps its host key in it; a vault opened for nothing is \
-                 one more way in to keep"
+        remedy: "take the block out until a field references a secret with `vault:`, SSH on \
+                 a machine with a pool keeps its host key in it, or a pool is encrypted; a \
+                 vault opened for nothing is one more way in to keep"
             .to_owned(),
     }
     .at())

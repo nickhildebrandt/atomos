@@ -32,7 +32,7 @@ for the law they operate under.
 
 | What decides | What follows |
 | --- | --- |
-| A pool in `storage` | The journal on the first pool, in the subvolume `atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
+| A pool in `storage` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
 | Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no` |
 
@@ -40,7 +40,7 @@ The build says which, among the decisions at the end of every build:
 
 ```
 journal      kept on the pool system, 90 days,   because it is the first pool, and the journal has a
-             a tenth of the pool at most          subvolume of its own there; the 90 days are atomos's
+             a tenth of the pool at most          dataset of its own there; the 90 days are atomos's
                                                   own, as `journal.keep` is not written
 ```
 
@@ -169,7 +169,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:no_log_files` | L3 | No regular file under `/var/log` but the journal's and `wtmp.db`, the one exception of Q-145 — asked by `atomos-testd`, which walks it ([`no-log-files`](../boot/testd.md#the-file-it-reads)) |
 | `journal:kept` | L3 | With a pool, journald said it moved the journal to `/var/log/journal/`; without one, that it never kept a journal anywhere but in memory |
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
-| `journal:subvol`, `journal:noexec` | L3 | `/var/log/journal` is the subvolume `atomos-journal`, mounted `noexec` |
+| `journal:dataset`, `journal:noexec` | L3 | `/var/log/journal` is the dataset `<pool>/atomos-journal`, mounted `noexec` |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |
 

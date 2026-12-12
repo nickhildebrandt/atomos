@@ -189,5 +189,21 @@ initramfs needs no ZFS and no key is unlocked early.
 - `atomos-init` writes `/etc/hostid` per machine, since the root is in
   memory and a hostid that changed every boot would make a pool look
   foreign.
+- **Built with M19.4** (2026-12-12): `/etc/hostid` from the machine ID's
+  last group of eight digits that is not nought; per pool an import unit of
+  three minutes at most, never `-f`, a degraded import said at the error
+  level; datasets `mountpoint=legacy`, mounted by atomos's units; an
+  encrypted pool's datasets `aes-256-gcm`, `keyformat=raw`, each its own
+  encryption root, the key the vault derives for the pool given by the
+  keyring as a credential and written nowhere -- but the runtime vault's
+  dataset, which the keyring that gives the key needs first, and the
+  journal's, which journald needs before the keyring can give a key, both
+  plain on an encrypted pool; scrub monthly, trim weekly, health and room
+  daily; `zed` confined, its events in the journal; the ARC half the
+  memory, half of what PostgreSQL's buffers leave, or a quarter beside
+  buffers of a size, said as the `arc` decision. The balance timer and the
+  backup's top-level mount went with btrfs; the backup is not built until it
+  takes ZFS's snapshots (M19.6), and the pools are not until the machine
+  creates them (M19.5).
 - Reversing it means a filesystem of the pools again, a writer for VM pools
   and the migration of every pool's data.

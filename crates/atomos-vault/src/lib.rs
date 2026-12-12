@@ -396,24 +396,60 @@ impl Vault {
     pub fn runtime_key(&self) -> Result<RuntimeKey, Error> {
         // RFC 5869's both steps, with no salt -- which is a hash's length of
         // zeros, as the key was derived from the first.
+        self.derived(RUNTIME_LABEL, "the runtime vault's key")
+            .map(RuntimeKey)
+    }
+
+    /// The key the pool `pool` of a machine built with this vault is
+    /// encrypted with (Q-131, Q-369): derived from this vault's master key
+    /// with HKDF-SHA256, under the label `atomos pool <pool>`, and stored
+    /// nowhere -- the keyring derives it again at every boot and gives it to
+    /// the unit that loads it, as a credential, in memory. Thirty-two bytes,
+    /// the raw key `aes-256-gcm` takes (`keyformat=raw`). A rebuild from the
+    /// same vault file gives the same key, whatever its passphrase is now;
+    /// another pool, the runtime vault, or another vault, another.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn pool_key(&self, pool: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
+        let mut label = POOL_LABEL.to_vec();
+        label.extend_from_slice(pool.as_bytes());
+        self.derived(&label, &format!("the key of the pool {pool}"))
+    }
+
+    /// A key of 32 bytes derived from this vault's master key with
+    /// HKDF-SHA256 under `label` -- the runtime vault's and each pool's are
+    /// that long -- `what` it is for said where the derivation refuses.
+    fn derived(&self, label: &[u8], what: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
+        const _: () = assert!(seal::KEY == POOL_KEY, "one derivation for both keys");
         let mut derived = Ok(());
-        let key = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+        let key = SecretBox::init_with_mut(|key: &mut [u8; POOL_KEY]| {
             derived = openssl::kdf::hkdf(
                 openssl::md::Md::sha256(),
                 self.keyed.master.expose_secret().as_slice(),
                 None,
-                Some(RUNTIME_LABEL),
+                Some(label),
                 openssl::kdf::HkdfMode::ExtractAndExpand,
                 None,
                 key,
             );
         });
         derived.map_err(|_| Error::Unusable {
-            what: "the runtime vault's key could not be derived".to_owned(),
+            what: format!("{what} could not be derived"),
         })?;
-        Ok(RuntimeKey(key))
+        Ok(key)
     }
 }
+
+/// How long a pool's key is: what `aes-256-gcm` takes, as ZFS reads a raw
+/// key.
+pub const POOL_KEY: usize = 32;
+
+/// What a pool's key is derived under, its name after it (Q-131), so that it
+/// is no other key this vault's master key could give.
+const POOL_LABEL: &[u8] = b"atomos pool ";
 
 /// What the runtime vault's key is derived under, so that it is no other key
 /// this vault's master key could give.

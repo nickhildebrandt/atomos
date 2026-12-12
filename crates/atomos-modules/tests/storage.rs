@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The image's half of the pools (Q-061).
+//! The image's half of the pools (Q-061), on ZFS (decision 0054).
 //!
-//! What a build writes so that a machine mounts its pools: the tools, and one
-//! mount unit per subvolume. Whether the pool is there is the machine's
-//! question -- the claims ask it, and until the installer makes pools the
-//! acceptance test excuses them by name.
+//! What a build writes so that a machine imports its pools and mounts their
+//! datasets: a unit that imports each pool, one that loads an encrypted
+//! pool's key, one mount unit per dataset, ZFS loaded with its ARC's share,
+//! and what looks after each pool. Whether the pool is there is the
+//! machine's question -- the claims ask it.
 
 mod common;
 
@@ -16,7 +17,7 @@ use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
 
-/// Three subvolumes, each with a mount of its own.
+/// Three datasets, each with a mount of its own.
 const INSTALLED: &str = "\
 name: gw
 storage:
@@ -32,118 +33,268 @@ storage:
           path: /var/lib/metrics
 ";
 
+/// Whether `link` in the image points at `target`.
+fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> bool {
+    matches!(
+        image.entry(link).map(|entry| &entry.content),
+        Some(Content::Symlink(to)) if to == target
+    )
+}
+
 #[test]
-fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
-    let sandbox = Recording::default();
-    let image = build(INSTALLED, &sandbox);
-    for (unit, path, subvolume) in [
+fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
+    let image = build(INSTALLED, &Recording::default());
+    for (unit, path, dataset) in [
         (
             "var-lib-postgresql.mount",
             "/var/lib/postgresql",
-            "postgres",
+            "system/postgres",
         ),
-        ("srv.mount", "/srv", "srv"),
-        ("var-lib-metrics.mount", "/var/lib/metrics", "metrics"),
+        ("srv.mount", "/srv", "system/srv"),
+        (
+            "var-lib-metrics.mount",
+            "/var/lib/metrics",
+            "system/metrics",
+        ),
+        // And the journal, on the first pool, which nothing runs from.
+        (
+            "var-log-journal.mount",
+            "/var/log/journal",
+            "system/atomos-journal",
+        ),
     ] {
         let mount = text(&image, &format!("/etc/systemd/system/{unit}"));
         for line in [
-            "What=/dev/disk/by-label/system\n".to_owned(),
+            format!("What={dataset}\n"),
             format!("Where={path}\n"),
-            "Type=btrfs\n".to_owned(),
-            format!("Options=nodev,nosuid,subvol=/{subvolume}\n"),
-            // Loud and fast: a missing pool is a broken machine (Q-061).
-            "JobTimeoutSec=10s\n".to_owned(),
+            "Type=zfs\n".to_owned(),
+            "Requires=atomos-pool-import-system.service\n".to_owned(),
+            "After=atomos-pool-import-system.service\n".to_owned(),
+            // Loud and fast once the pool is imported (Q-061).
+            "TimeoutSec=10s\n".to_owned(),
             "WantedBy=local-fs.target\n".to_owned(),
         ] {
             assert!(mount.contains(&line), "{line:?} in {unit}:\n{mount}");
         }
+        assert!(mount.contains("Options=nodev,nosuid"), "{mount}");
+        assert_eq!(
+            mount.contains("noexec"),
+            unit == "var-log-journal.mount",
+            "{mount}"
+        );
+        // Of a pool that is not encrypted, among the local filesystems.
+        assert!(!mount.contains("DefaultDependencies=no"), "{mount}");
         assert!(
-            matches!(
-                image
-                    .entry(&format!("/etc/systemd/system/local-fs.target.wants/{unit}"))
-                    .map(|entry| &entry.content),
-                Some(Content::Symlink(target)) if *target == format!("../{unit}")
+            links(
+                &image,
+                &format!("/etc/systemd/system/local-fs.target.wants/{unit}"),
+                &format!("../{unit}")
             ),
             "{unit} is enabled"
         );
     }
-    // And the pool's device is waited for no longer than its mounts wait.
-    let patience = text(
-        &image,
-        "/etc/systemd/system/dev-disk-by\\x2dlabel-system.device.d/10-atomos-patience.conf",
-    );
+    // No device of a label waited for, and nothing of btrfs's.
     assert!(
-        patience.contains("JobRunningTimeoutSec=10s\n"),
-        "{patience}"
+        !image
+            .entries()
+            .keys()
+            .any(|path| path.contains("by\\x2dlabel") || path.contains("btrfs")),
     );
-    let asked = sandbox.words();
-    assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
 }
 
 #[test]
-fn every_pool_is_scrubbed_monthly_and_its_error_counters_checked_daily() {
-    // V5: on the pool's first mount -- the one its claims ask about too --
-    // each a oneshot under the baseline, started by a timer of its own.
+fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced() {
     let image = build(INSTALLED, &Recording::default());
-    let scrub = text(&image, "/etc/systemd/system/atomos-scrub-system.service");
-    for line in [
-        "ExecStart=/usr/bin/btrfs scrub start -B -c 3 /var/lib/postgresql\n",
-        "Type=oneshot\n",
-        "Restart=no\n",
-        "DynamicUser=yes\n",
-        "RequiresMountsFor=/var/lib/postgresql\n",
-        // What a scrub that repairs writes, and what the kernel asks of one.
-        "ReadWritePaths=/var/lib/postgresql\n",
-        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
-        "RestrictAddressFamilies=AF_UNIX\n",
-        "ProtectSystem=strict\n",
-    ] {
-        assert!(scrub.contains(line), "{line:?} in:\n{scrub}");
-    }
-    let errors = text(
+    let import = text(
         &image,
-        "/etc/systemd/system/atomos-device-errors-system.service",
+        "/etc/systemd/system/atomos-pool-import-system.service",
     );
     for line in [
-        "ExecStart=/usr/bin/btrfs device stats --check /var/lib/postgresql\n",
+        // Before the local filesystems, as what they are mounted from.
+        "DefaultDependencies=no\n",
+        "After=systemd-modules-load.service systemd-udev-trigger.service\n",
         "Type=oneshot\n",
-        // It reads, and nothing more: a device's information is the
-        // kernel's to give an administrator alone.
+        "RemainAfterExit=yes\n",
+        "Restart=no\n",
+        "TimeoutStartSec=3min\n",
+        "DynamicUser=yes\n",
         "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
-        "RestrictAddressFamilies=none\n",
+        "DeviceAllow=/dev/zfs rw\n",
+        "DeviceAllow=block-sd rw\n",
+        "DevicePolicy=closed\n",
+        "ProtectSystem=strict\n",
+        "WantedBy=local-fs.target\n",
     ] {
-        assert!(errors.contains(line), "{line:?} in:\n{errors}");
+        assert!(import.contains(line), "{line:?} in:\n{import}");
     }
-    assert!(!errors.contains("ReadWritePaths="), "{errors}");
-    let balance = text(&image, "/etc/systemd/system/atomos-balance-system.service");
+    // Imported once, without ZFS mounting anything, with no cache file --
+    // and never with `-f`, which takes another machine's pool.
+    assert!(
+        import.contains("import -N -o cachefile=none \\\"$$pool\\\""),
+        "{import}"
+    );
+    assert!(!import.contains(" -f"), "{import}");
+    // Said at the journal's error level where it is not there, or degraded.
+    assert!(
+        import.contains("<3>the pool $$pool is on no disk"),
+        "{import}"
+    );
+    assert!(
+        import.contains("<3>the pool $$pool is imported $$health"),
+        "{import}"
+    );
+    assert!(links(
+        &image,
+        "/etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service",
+        "../atomos-pool-import-system.service"
+    ));
+    // A pool that is not encrypted has no key to load, and gives none.
+    assert!(
+        image
+            .read("/etc/systemd/system/atomos-pool-key-system.service")
+            .is_none()
+    );
+    assert!(image.read("/etc/atomos/credentials.d/storage").is_none());
+}
+
+#[test]
+fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
+    let image = build(INSTALLED, &Recording::default());
+    assert!(text(&image, "/etc/modules-load.d/atomos-zfs.conf").ends_with("\nzfs\n"));
+    let options = text(&image, "/etc/modprobe.d/atomos-zfs.conf");
+    assert!(
+        options.contains(
+            "install zfs /sbin/modprobe --ignore-install zfs zfs_arc_max=$(( $(sed -n \
+             's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * 50 / 100 )) \
+             $CMDLINE_OPTS\n"
+        ),
+        "{options}"
+    );
+    // Beside PostgreSQL, half of what its buffers leave.
+    let image = build(
+        &format!("{INSTALLED}postgres:\n  databases:\n    - name: notes\n  memory: 30%\n"),
+        &Recording::default(),
+    );
+    assert!(text(&image, "/etc/modprobe.d/atomos-zfs.conf").contains("* 1024 * 35 / 100"),);
+}
+
+/// An encrypted pool beside the first: its datasets mounted once its key is
+/// loaded, which the keyring gives.
+const ENCRYPTED: &str = "\
+name: gw
+vault:
+  unlock: passphrase
+storage:
+  pools:
+    - name: system
+      disks: 1
+      mirrored: false
+      subvolumes:
+        - name: srv
+          path: /srv
+    - name: safe
+      disks: 1
+      mirrored: false
+      encrypted: true
+      subvolumes:
+        - name: papers
+          path: /var/papers
+";
+
+#[test]
+fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
+    let image = build(ENCRYPTED, &Recording::default());
+    let key = text(&image, "/etc/systemd/system/atomos-pool-key-safe.service");
     for line in [
-        "ExecStart=/usr/bin/btrfs balance start -dusage=10 -musage=10 /var/lib/postgresql\n",
+        "Requires=atomos-pool-import-safe.service atomos-keyring.service\n",
+        "After=atomos-pool-import-safe.service atomos-keyring.service\n",
+        "LoadCredential=key:/run/atomos-keyring/give\n",
+        // A oneshot that ends, and systemd takes its credentials with it.
         "Type=oneshot\n",
-        "ReadWritePaths=/var/lib/postgresql\n",
-        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        "TimeoutStartSec=1min\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
+        "DeviceAllow=/dev/zfs rw\n",
     ] {
-        assert!(balance.contains(line), "{line:?} in:\n{balance}");
+        assert!(key.contains(line), "{line:?} in:\n{key}");
     }
-    // How full it is, every day (Q-296): nine tenths, said at the warning
-    // level, and the check failed.
+    assert!(!key.contains("RemainAfterExit"), "{key}");
+    assert!(
+        key.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
+        "{key}"
+    );
+    assert!(key.contains("for dataset in safe/papers;"), "{key}");
+    // The keyring's table: the pool's key, given to that unit alone.
+    let table = text(&image, "/etc/atomos/credentials.d/storage");
+    assert!(
+        table.ends_with("\npool\tatomos-pool-key-safe.service\tkey\tsafe\n"),
+        "{table}"
+    );
+    assert_eq!(
+        image
+            .entry("/etc/atomos/credentials.d/storage")
+            .map(|entry| entry.mode & 0o777),
+        Some(0o600)
+    );
+    // Its dataset waits for the key, and not among the local filesystems
+    // everything waits for: the keyring would wait for them.
+    let mount = text(&image, "/etc/systemd/system/var-papers.mount");
+    for line in [
+        "DefaultDependencies=no\n",
+        "Requires=atomos-pool-import-safe.service atomos-pool-key-safe.service\n",
+        "Conflicts=umount.target\n",
+    ] {
+        assert!(mount.contains(line), "{line:?} in:\n{mount}");
+    }
+    // The first pool's, plain, are what they were.
+    let srv = text(&image, "/etc/systemd/system/srv.mount");
+    assert!(!srv.contains("pool-key"), "{srv}");
+}
+
+#[test]
+fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
+    let image = build(INSTALLED, &Recording::default());
+    for (what, start, administers) in [
+        ("scrub", "ExecStart=/usr/sbin/zpool scrub -w system\n", true),
+        ("trim", "zpool trim -w system", true),
+        ("device-errors", "zpool status -x system", false),
+        ("pool-room", "zpool list -H -p -o capacity system", false),
+    ] {
+        let unit = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-{what}-system.service"),
+        );
+        for line in [
+            start,
+            "Type=oneshot\n",
+            "Restart=no\n",
+            "DynamicUser=yes\n",
+            "After=atomos-pool-import-system.service\n",
+            "DeviceAllow=/dev/zfs rw\n",
+            "ProtectSystem=strict\n",
+        ] {
+            assert!(unit.contains(line), "{line:?} in:\n{unit}");
+        }
+        assert_eq!(
+            unit.contains("CapabilityBoundingSet=CAP_SYS_ADMIN\n"),
+            administers,
+            "{unit}"
+        );
+    }
     let room = text(
         &image,
         "/etc/systemd/system/atomos-pool-room-system.service",
     );
-    assert!(
-        room.contains("filesystem usage -b /var/lib/postgresql"),
-        "{room}"
-    );
     assert!(room.contains("-ge 90 ]"), "{room}");
+    let trim = text(&image, "/etc/systemd/system/atomos-trim-system.service");
+    assert!(trim.contains("support trim operations"), "{trim}");
     for (timer, calendar) in [
-        ("atomos-pool-room-system.timer", "OnCalendar=daily\n"),
         ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
-        // A week after the scrub, which reads the pool too.
         (
-            "atomos-balance-system.timer",
-            "OnCalendar=*-*-08 03:00:00\n",
+            "atomos-trim-system.timer",
+            "OnCalendar=Sun *-*-* 03:00:00\n",
         ),
         ("atomos-device-errors-system.timer", "OnCalendar=daily\n"),
+        ("atomos-pool-room-system.timer", "OnCalendar=daily\n"),
     ] {
         let unit = text(&image, &format!("/etc/systemd/system/{timer}"));
         assert!(unit.contains(calendar), "{unit}");
@@ -155,28 +306,69 @@ fn every_pool_is_scrubbed_monthly_and_its_error_counters_checked_daily() {
             "{timer} is enabled"
         );
     }
+    assert!(
+        !image
+            .entries()
+            .keys()
+            .any(|path| path.contains("atomos-balance")),
+    );
 }
 
 #[test]
-fn a_virtual_machine_s_pool_is_mounted_as_an_installation_s_is() {
-    // Q-114, Q-118: the build makes it on the disk's partition, labelled with
-    // its name, and it is found and mounted by that like any pool.
-    let sandbox = Recording::default();
+fn zed_is_started_confined_with_its_state_where_it_may_write() {
+    let image = build(INSTALLED, &Recording::default());
+    let started = text(
+        &image,
+        "/etc/systemd/system/zfs-zed.service.d/20-atomos.conf",
+    );
+    assert!(
+        started.contains(
+            "ExecStart=\nExecStart=/usr/sbin/zed -F -p /run/zfs-zed/zed.pid -s \
+             /run/zfs-zed/zed.state\n"
+        ),
+        "{started}"
+    );
+    let hardened = text(
+        &image,
+        "/etc/systemd/system/zfs-zed.service.d/90-atomos-hardening.conf",
+    );
+    for line in [
+        "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
+        "DeviceAllow=/dev/zfs rw\n",
+        "RuntimeDirectory=zfs-zed\n",
+        "ProtectSystem=strict\n",
+    ] {
+        assert!(hardened.contains(line), "{line:?} in:\n{hardened}");
+    }
+    // Enabled where the package's own target is not: OpenZFS's preset is
+    // left out, and the image says what starts.
+    assert!(links(
+        &image,
+        "/etc/systemd/system/multi-user.target.wants/zfs-zed.service",
+        "/usr/lib/systemd/system/zfs-zed.service"
+    ));
+}
+
+#[test]
+fn a_virtual_machine_s_pool_is_imported_as_an_installation_s_is() {
     let image = build(
         "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
          disks: 1\n      mirrored: false\n      subvolumes:\n        - name: work\n          \
          path: /srv/work\nvm:\n  pools:\n    - pool: data\n      size: 2GiB\n",
-        &sandbox,
+        &Recording::default(),
     );
     let unit = text(&image, "/etc/systemd/system/srv-work.mount");
-    assert!(unit.contains("What=/dev/disk/by-label/data\n"), "{unit}");
-    assert!(unit.contains("subvol=/work"), "{unit}");
-    let asked = sandbox.words();
-    assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
+    assert!(unit.contains("What=data/work\n"), "{unit}");
+    assert!(
+        image
+            .read("/etc/systemd/system/atomos-pool-import-data.service")
+            .is_some()
+    );
 }
 
 #[test]
-fn a_machine_without_pools_mounts_nothing() {
+fn a_machine_without_pools_mounts_nothing_and_loads_no_zfs() {
     let image = build("name: plain\n", &Recording::default());
     assert!(
         !image.entries().keys().any(|path| std::path::Path::new(path)
@@ -184,17 +376,21 @@ fn a_machine_without_pools_mounts_nothing() {
             .is_some_and(|extension| extension == "mount")),
         "no mount unit at all"
     );
-    assert!(
-        !image
-            .entries()
-            .keys()
-            .any(|path| path.contains("atomos-scrub") || path.contains("atomos-device-errors")),
-        "and no pool to look after"
-    );
+    for absent in [
+        "atomos-scrub",
+        "atomos-pool-import",
+        "atomos-zfs",
+        "zfs-zed",
+    ] {
+        assert!(
+            !image.entries().keys().any(|path| path.contains(absent)),
+            "{absent}"
+        );
+    }
 }
 
-#[test]
-fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
+/// Run the storage module's pool step as `inputs` say, on an empty image.
+fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module::Error> {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
@@ -207,17 +403,55 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::storage::Storage.run(
-        &Step::new(
-            "storage",
-            "mount nothing",
-            atomos_modulekit::limit::Limit::minutes(1),
+    let mut step = Step::new(
+        "storage",
+        "import the pools",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
+    for (key, value) in inputs {
+        step = step.with(*key, *value);
+    }
+    atomos_modules::storage::Storage.run(&step, &mut build)
+}
+
+#[test]
+fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
+    for (inputs, why) in [
+        (&[][..], "no pool"),
+        (&[("pool:data", "plain")][..], "no share of the memory"),
+        (&[("pool:data", "plain"), ("arc", "0")][..], "no share"),
+        (&[("pool:data", "plain"), ("arc", "many")][..], "no share"),
+        (&[("arc", "50")][..], "no pool"),
+        (
+            &[
+                ("pool:data", "plain"),
+                ("arc", "50"),
+                ("mount:/srv", "data\nsrv\nyes\n0\nwhy"),
+            ][..],
+            "the mount at /srv says",
         ),
-        &mut build,
-    ) else {
-        panic!("a step with nothing to mount should be refused");
-    };
-    assert!(error.to_string().contains("nothing to mount"), "{error}");
+        (
+            &[
+                ("pool:data", "plain"),
+                ("arc", "50"),
+                ("mount:/srv", "data"),
+            ][..],
+            "the mount at /srv says",
+        ),
+    ] {
+        let Err(error) = pools_set_up(inputs) else {
+            panic!("{inputs:?} should be refused");
+        };
+        assert!(error.to_string().contains(why), "{inputs:?}: {error}");
+        assert!(
+            error
+                .to_string()
+                .contains("which the planner does not produce"),
+            "{error}"
+        );
+    }
+    // And a pool with nothing mounted from it is a pool still.
+    pools_set_up(&[("pool:data", "plain"), ("arc", "50")]).expect("set up");
 }
 
 #[test]

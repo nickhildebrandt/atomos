@@ -65,7 +65,7 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
 }
 
 #[test]
-fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_subvolume_nothing_runs_from() {
+fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() {
     let image = build(
         &format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
         &Nothing,
@@ -83,11 +83,12 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_subvolume_nothing_runs_from(
     );
     let mount = text(&image, MOUNT);
     for line in [
-        "What=/dev/disk/by-label/system\n",
+        "What=system/atomos-journal\n",
         "Where=/var/log/journal\n",
-        "Type=btrfs\n",
-        "Options=nodev,nosuid,subvol=/atomos-journal,noexec\n",
-        "JobTimeoutSec=10s\n",
+        "Type=zfs\n",
+        "Options=nodev,nosuid,noexec\n",
+        "After=atomos-pool-import-system.service\n",
+        "TimeoutSec=10s\n",
     ] {
         assert!(mount.contains(line), "{line:?} in:\n{mount}");
     }

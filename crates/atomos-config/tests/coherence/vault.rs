@@ -28,6 +28,25 @@ fn a_referenced_secret_needs_the_way_its_vault_opens_and_there_is_no_default() {
 }
 
 #[test]
+fn an_encrypted_pool_needs_the_way_its_vault_opens() {
+    // Its key is derived from the vault and given at boot (decision 0054):
+    // and a vault opened for that alone is not one nothing reads.
+    let encrypted = pool(
+        "- name: data\n  disks: 1\n  mirrored: false\n  encrypted: true\n  subvolumes:\n    \
+         - name: srv\n      path: /srv\n",
+    );
+    let c = expect_contradiction(&encrypted);
+    assert_eq!(c.primary.field, "storage.pools.encrypted");
+    assert_eq!(c.primary.location.line, 7);
+    for way in ["`passphrase`", "`tpm`", "no default"] {
+        assert!(c.remedy.contains(way), "{way}: {}", c.remedy);
+    }
+    accepts(&format!("{encrypted}vault:\n  unlock: passphrase\n"));
+    // Not encrypted, the pool needs none.
+    accepts(&encrypted.replace("encrypted: true", "encrypted: false"));
+}
+
+#[test]
 fn a_vault_nothing_reads_is_refused() {
     let c = expect_contradiction("name: gw\nvault:\n  unlock: passphrase\n");
     assert_eq!(c.primary.field, "vault.unlock");
@@ -79,7 +98,7 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
     // The keyring's subvolume is named so that no pool's own can be called the
     // same: `atomos-`, which a configuration's subvolume name may not begin
     // with -- and every other subvolume of atomos's own begins with it too.
-    let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
+    let name = atomos_config::schema::vault::RUNTIME_DATASET;
     let refused = expect_invalid(&pool(&format!(
         "- name: data\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
          - name: {name}\n      path: /srv/a\n"
@@ -91,8 +110,8 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
         refused.problem
     );
     for own in [
-        atomos_config::schema::journal::SUBVOLUME,
-        atomos_config::schema::postgres::SUBVOLUME,
+        atomos_config::schema::journal::DATASET,
+        atomos_config::schema::postgres::DATASET,
     ] {
         assert!(own.starts_with("atomos-"), "{own}");
     }

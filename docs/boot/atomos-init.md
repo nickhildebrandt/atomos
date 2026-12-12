@@ -20,7 +20,9 @@ finds this, and runs it. What it does is short and in one order:
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name
-   made of it ([below](#a-classs-devices-name)).
+   made of it ([below](#a-classs-devices-name)); and its host ID,
+   `/etc/hostid`, of the machine ID, before any pool is imported
+   ([below](#the-machines-host-id)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach. They
@@ -121,6 +123,31 @@ in words the claim of the ID's keeping does not take for its own:
 ```
 atomos-init: the host name is kiosk-4f1c2a9b: the class's, with the first digits of its ID
 ```
+
+### The machine's host ID
+
+A ZFS pool carries the host ID of the machine that imported it last, and is
+not imported by another without `-f`, which atomos never says
+([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)): so a machine's
+host ID is its own, and the same at every boot. It is made of its machine ID —
+the last of its four groups of eight hexadecimal digits that is not all
+noughts, read as a number — and written as the C library and OpenZFS read it,
+`/etc/hostid`, four bytes in the machine's order, once the machine ID is in
+the new root and before systemd, and so before ZFS is loaded or any pool
+imported. A machine whose ID systemd makes for the boot has no host ID of its
+own, and none is written. It says which:
+
+```
+atomos-init: the host ID is e5f60718, of the machine ID
+```
+
+**Claimed** where the machine has a pool: `storage:hostid`, the C library's
+`hostid` against the machine ID's group, broken by another host ID in the
+file for a moment ([`storage`](../modules/storage.md)). Tested: the rule, and
+that it is never nought, in `host.rs`'s unit and property tests; and an
+**oracle**, `the_c_library_reads_back_the_host_id_atomos_init_writes`
+(`crates/atomos-init/tests/hostid.rs`), has `hostid` read the file in a mount
+namespace of its own.
 
 ## The two parameters
 

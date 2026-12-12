@@ -13,7 +13,8 @@
 //! where the kernel says the same of the process on the other end -- root,
 //! and in the unit it names -- because anybody could give their end any name.
 //! The table says which entry each unit's credential is; anything else is
-//! given nothing.
+//! given nothing. A pool's key is no entry: it is derived from the vault for
+//! the pool the table names, each time it is asked for (Q-131).
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
@@ -227,7 +228,14 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, Error> {
         });
     } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        if kept.holds(entry) {
+        // A pool's key derived for the pool the table names, as it is asked
+        // for; a kept entry from the runtime vault; any other the vault's.
+        if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
+            giver
+                .vault
+                .pool_key(pool)
+                .map(|key| SecretBox::new(Box::new(key.expose_secret().to_vec())))
+        } else if kept.holds(entry) {
             kept.get(entry)
         } else {
             giver.vault.get(entry)

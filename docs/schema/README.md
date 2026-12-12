@@ -62,7 +62,7 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
-| `storage` | map | `pools`, each with `disks`, `mirrored` (default **true**), `encrypted`, `subvolumes` — each a `name` and the `path` it is mounted at |
+| `storage` | map | `pools` of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `subvolumes` — each a dataset: a `name` and the `path` it is mounted at |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
@@ -823,7 +823,7 @@ installer against the machine in front of it and recorded in the settings file
 on disk, so the same configuration describes a fleet rather than one box.
 
 `mirrored` **defaults to true**, and that is a §12 decision rather than
-a convenience. btrfs can detect a checksum error on a single disk and cannot
+a convenience. ZFS can detect a checksum error on a single disk and cannot
 repair it — repair needs a second good copy. So a single-disk pool has to turn
 integrity off *by name*, which puts the trade-off in the file where a reader
 will see it:
@@ -835,6 +835,15 @@ error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to
   integrity. Give the pool two disks, or set mirrored: false to say in the
   file that errors will be found and not fixed
 ```
+
+Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
+`subvolumes` keeps its name, and each is a dataset `<pool>/<name>`, mounted at
+its `path` by a unit of atomos's (`mountpoint=legacy`). A pool's `name` is not
+one ZFS reads as a kind of device — `mirror`, `raidz`, `draid` or `spare`, or
+a name that begins with one, `log`, or `c` and a digit — which `zpool create`
+refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
+and loaded at boot, written nowhere, so a pool that says it needs a vault and
+a way it opens ([`storage`](../modules/storage.md)).
 
 ### A filesystem that exists already is mounted by what it is
 
@@ -1452,8 +1461,8 @@ journal:
 `keep` is a whole number of days, `1d` to `3650d`, and ninety without it — the
 period the BSI's minimum standard for logging names. `size` is how much of the
 pool the journal may take, at least `64MiB`; without it, journald's own share.
-Where it is kept follows from the pools: on the first one, in a subvolume of
-atomos's own, `atomos-journal`, mounted at `/var/log/journal` — or, on a
+Where it is kept follows from the pools: on the first one, in a dataset of
+atomos's own, `<pool>/atomos-journal`, mounted at `/var/log/journal` — or, on a
 machine with none, in memory for the boot, at most 64 MiB. That is why `size`
 is refused there: memory is the machine's, and not a field.
 

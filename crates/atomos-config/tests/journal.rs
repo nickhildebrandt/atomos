@@ -9,11 +9,25 @@ use atomos_config::error::Error;
 use atomos_config::expectations::{Check, Expectation, Level};
 use atomos_config::read;
 
-use common::claims::{claim, claims};
+use common::claims::claim;
 
-/// A machine with one pool, the first, called `data`: a virtual machine's,
-/// which the build makes on its disk -- an installation's is the
-/// installer's, and its claims say they are not built.
+/// What a machine built from `source` is asked: each claim on its pool as
+/// it is, which says it is not built while nothing creates the pool (Q-370,
+/// M19.5).
+fn claims(source: &str) -> Vec<Expectation> {
+    common::claims::claims(source)
+        .into_iter()
+        .map(|mut claim| {
+            if let Check::Unbuilt { why, claim: asked } = claim.check {
+                assert!(why.contains("(M19.5)"), "{}: {why}", claim.id);
+                claim.check = *asked;
+            }
+            claim
+        })
+        .collect()
+}
+
+/// A machine with one pool, the first, called `data`: a virtual machine's.
 const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
                            - name: data\n      disks: 1\n      mirrored: false\n      \
                            subvolumes:\n        - name: srv\n          path: /srv\n";
@@ -90,7 +104,7 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
         "{kept:?}"
     );
     assert_eq!(needle(kept), "System Journal (");
-    for absent in ["journal:subvol", "journal:noexec", "journal:size"] {
+    for absent in ["journal:dataset", "journal:noexec", "journal:size"] {
         assert!(claims.iter().all(|claim| claim.id != absent), "{absent}");
     }
     // Ninety days, as nobody wrote otherwise, and said to be a default.
@@ -130,7 +144,7 @@ fn the_journal_is_readable_by_adm_wherever_it_is_kept() {
 }
 
 #[test]
-fn a_machine_with_a_pool_keeps_it_there_in_its_own_subvolume() {
+fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
     let claims = claims(WITH_A_POOL);
     let kept = claim(&claims, "journal:kept");
     assert!(
@@ -139,19 +153,19 @@ fn a_machine_with_a_pool_keeps_it_there_in_its_own_subvolume() {
     );
     assert_eq!(needle(kept), "System Journal (/var/log/journal/");
     assert_eq!(kept.origin.field, "storage.pools.name");
-    for (facet, option) in [
-        ("journal:subvol", "subvol=/atomos-journal"),
-        ("journal:noexec", "noexec"),
-    ] {
-        let Check::CommandSucceeds { argv } = &claim(&claims, facet).check else {
-            panic!("{facet}");
-        };
-        assert!(
-            argv[2].contains(&format!("grep -qx '{option}'")),
-            "{argv:?}"
-        );
-        assert!(argv[2].contains("'/var/log/journal'"), "{argv:?}");
-    }
+    // The pool's dataset, whole, and nothing on it that runs.
+    let Check::CommandSucceeds { argv } = &claim(&claims, "journal:dataset").check else {
+        panic!("journal:dataset");
+    };
+    assert_eq!(
+        argv[2],
+        "test \"$(findmnt -n -o SOURCE '/var/log/journal'; echo .)\" = 'data/atomos-journal\n.'"
+    );
+    let Check::CommandSucceeds { argv } = &claim(&claims, "journal:noexec").check else {
+        panic!("journal:noexec");
+    };
+    assert!(argv[2].contains("grep -qx noexec"), "{argv:?}");
+    assert!(argv[2].contains("'/var/log/journal'"), "{argv:?}");
 }
 
 #[test]

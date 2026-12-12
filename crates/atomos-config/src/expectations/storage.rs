@@ -1,248 +1,289 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from the `storage` block.
+//! Expectations derived from the `storage` block, on ZFS ([decision 0054]).
 //!
 //! The interesting claim is the one `mirrored` makes, and it has two
-//! halves. On: the data profile must be a mirrored one, because that is what
-//! makes a checksum error repairable. Off: it must **not** be — a pool that
+//! halves. On: the pool's data must be on a mirror, because that is what
+//! makes a checksum error repairable. Off: it must **not** be -- a pool that
 //! quietly ended up mirrored when the file said it would not be is a surprise
 //! about where the capacity went.
 //!
-//! Encryption is the same shape. Declaring it produces a claim that the
-//! devices are LUKS; not declaring it produces the claim that they are not, so
-//! that "we thought this pool was encrypted" is a question a test can answer.
+//! Encryption is the same shape. Declaring it produces a claim that every
+//! dataset atomos mounts from the pool is encrypted with `aes-256-gcm`, its
+//! key loaded and written nowhere; not declaring it produces the claim that
+//! none is, so that "we thought this pool was encrypted" is a question a
+//! test can answer.
+//!
+//! And what a machine with a pool is beside its pools: its host ID, which
+//! every pool it imports carries, of its machine ID; the ARC held to its
+//! share of the memory; and `zed`, which says in the journal what the pools
+//! went through.
+//!
+//! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
     started,
 };
 use crate::schema::Config;
-use crate::schema::storage::{Mounted, Pool};
+use crate::schema::storage::{ENCRYPTION, Mounted, Pool, dataset, key_unit};
 
-/// Why a pool's label is not broken: what is mounted from its disks is
-/// mounted by it, and systemd takes a mount away with its device.
-const LABELLED: &str = "the label the pool's disks carry, which what is mounted from them is \
-                        mounted by: changed to break the claim, systemd would unmount it";
+/// Why a pool's being imported is not broken: everything mounted from it is
+/// mounted from what is imported.
+const IMPORTED: &str = "the pool imported, which every dataset mounted from it stands on: \
+                        exported to break the claim, each would be unmounted from under the \
+                        services that keep their state there";
 
 /// Why a pool's error counters are not broken.
-const COUNTED: &str = "the kernel's count of the errors each of the pool's devices met, which \
-                       nothing short of a failing device raises";
+const COUNTED: &str = "the count of the errors each of the pool's devices met, which nothing short \
+                       of a failing device raises";
 
-/// Four claims per pool and nine of its health, plus two per subvolume -- each where it is mounted,
-/// by its own `path` or by the service that keeps its state on it.
+/// What `zed` says in the journal as it starts: ZFS's event daemon, its
+/// version after it.
+const ZED_STARTED: &str = "ZFS Event Daemon";
+
+/// Per pool: imported, its disks, its integrity, its encryption, its key
+/// written nowhere where it has one, and eight of its health; per dataset it
+/// declares, two -- each where it is mounted; and once, its host ID, its
+/// ARC and `zed`.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
         return Vec::new();
     };
-    let mounted = storage.mounted();
     let mut out = Vec::new();
+    let datasets = config.datasets();
     for pool in &storage.pools {
-        let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
-        out.extend(pool_claims(pool, first.map(|one| one.path.as_str())));
-        if let Some(first) = first {
-            out.extend(health_claims(pool));
-            out.extend(room_claims(pool, &first.path));
-        }
+        let own: Vec<(String, bool)> = datasets
+            .iter()
+            .filter(|one| std::ptr::eq(one.pool, pool))
+            .map(|one| (one.zfs_name(), one.encrypted))
+            .collect();
+        out.extend(pool_claims(pool, &own));
+        out.extend(health_claims(pool));
     }
-    out.extend(mounted.iter().flat_map(subvolume_claims));
+    out.extend(storage.mounted().iter().flat_map(dataset_claims));
+    if let Some(first) = storage.pools.first() {
+        out.extend(machine_claims(config, first));
+    }
     out
 }
 
-/// Whether the pool keeps its data mirrored or not, as asked: from its first
-/// mounted subvolume, where it has one.
-fn integrity(pool: &Pool, first: Option<&str>) -> Option<Expectation> {
+/// Whether the pool keeps its data mirrored or not, as asked: whether a
+/// mirror is among its devices.
+fn integrity(pool: &Pool) -> Expectation {
     let name = &pool.name.value;
-    // Integrity, from whichever side was asked for. A mirrored profile reports
-    // as RAID1 or RAID10; an unmirrored one as single or DUP.
-    let integrity_origin = if pool.mirrored.defined.line() > 0 {
+    // Integrity, from whichever side was asked for.
+    let origin = if pool.mirrored.defined.line() > 0 {
         Origin::declared("storage.pools.mirrored", pool.mirrored.defined.line())
     } else {
         Origin::defaulted("storage.pools.mirrored")
     };
-    // `btrfs filesystem df` needs a mount point rather than a label, so the
-    // pool's first mounted subvolume stands in for the pool -- and the check
-    // step refuses a pool with none, which would have no mount point to ask.
-    first.map(|first| {
-        Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::Data,
-                "how the pool keeps its data, mirrored or not: converted to break the claim, \
-                 every block would be written again",
-            ),
-            id: format!("storage:integrity/{name}"),
-            level: Level::Three,
-            origin: integrity_origin,
-            // Mirrored, asked for as such: `RAID1` is also the start of RAID10
-            // and RAID1C3, all of them mirrored. Not "anything but single",
-            // which a DUP profile -- two copies on one disk -- would have
-            // passed.
-            check: Check::CommandOutputContains {
-                argv: ["btrfs", "filesystem", "df", first]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: if pool.mirrored.value {
-                    "Data, RAID1"
+    // A mirror's line in the pool's layout, `mirror-0`, whole at the start
+    // of its line: not "anything but one disk", which a stripe of two --
+    // each block once -- would have passed.
+    let mirrors = format!(
+        "zpool list -H -v -o name {} | grep -q '^[[:space:]]*mirror-[0-9]*$'",
+        quoted(name)
+    );
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Data,
+            "how the pool keeps its data, mirrored or not: a disk detached to break the claim, \
+             the mirror would be resilvered whole when it came back",
+        ),
+        id: format!("storage:integrity/{name}"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                if pool.mirrored.value {
+                    mirrors
                 } else {
-                    "Data, single"
-                }
-                .to_owned(),
-            },
-        }
-    })
+                    format!("! {mirrors}")
+                },
+            ],
+        },
+    }
 }
 
-fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
+/// A pool's own claims: imported, its disks, its integrity and, where atomos
+/// mounts a dataset of it, its encryption -- in `datasets`, as ZFS names
+/// them, each with whether it is encrypted.
+fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
 
     let mut out = vec![
         Expectation {
-            breaker: Breaker::Unbreakable(Why::StoodOn, LABELLED),
-            id: format!("storage:exists/{name}"),
-            level: Level::Two,
+            breaker: Breaker::Unbreakable(Why::StoodOn, IMPORTED),
+            id: format!("storage:imported/{name}"),
+            level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "blkid".to_owned(),
-                    "-t".to_owned(),
-                    format!("LABEL={name}"),
-                    "-o".to_owned(),
-                    "device".to_owned(),
-                ],
-                needle: "/dev/".to_owned(),
-            },
+            check: answers(&format!("zpool list -H -o name {}", quoted(name)), name),
         },
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Data,
                 "how many disks the pool spans: one taken out of it to break the claim, the pool \
-                 would be rewritten without it",
+                 would be resilvered when it came back",
             ),
             id: format!("storage:disks/{name}"),
             level: Level::Three,
             origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
             // At least as many as declared: the number is what the pool
-            // needs, and an installer may give it more. Read as a number, so
-            // that 1 is not found in 10.
+            // needs, and an installer may give it more. Each disk is a line
+            // of the pool's layout naming its device by its path; read as a
+            // number, so that 1 is not found in 10.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "test \"$(btrfs filesystem show {} | sed -n 's/.*Total devices \\([0-9]*\\) FS.*/\\1/p')\" -ge {}",
+                        "test \"$(zpool list -H -v -P -o name {} | grep -c '^[[:space:]]*/dev/')\" \
+                         -ge {}",
                         quoted(name),
                         pool.disks.value
                     ),
                 ],
             },
         },
+        integrity(pool),
     ];
-
-    out.extend(integrity(pool, first));
-
+    if datasets.is_empty() {
+        return out;
+    }
+    let origin_of_encryption = Origin::written(
+        "storage.pools.encrypted",
+        pool.encrypted
+            .as_ref()
+            .map(|written| written.defined.line()),
+    );
+    let listed = |encrypted: bool| {
+        datasets
+            .iter()
+            .filter(|(_, is)| *is == encrypted)
+            .map(|(dataset, _)| quoted(dataset))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    // Every dataset atomos mounts from the pool, each asked about itself:
+    // the cipher, and -- where there is one -- that its key is loaded and
+    // is a key, not a passphrase. A list of none is a loop that runs none.
+    let encrypted = format!(
+        "for dataset in {}; do \
+         [ \"$(zfs get -H -o value encryption,keystatus,keyformat \"$dataset\" | tr '\\n' ' ')\" \
+         = '{ENCRYPTION} available raw ' ] || exit 1; done; \
+         for dataset in {}; do \
+         [ \"$(zfs get -H -o value encryption \"$dataset\")\" = off ] || exit 1; done",
+        listed(true),
+        listed(false)
+    );
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::Data,
-            "whether the pool's disks are encrypted, which only making the pool again changes",
+            "whether the pool's datasets are encrypted, which only writing each again changes",
         ),
         id: format!("storage:encrypted/{name}"),
         level: Level::Three,
-        origin: Origin::written(
-            "storage.pools.encrypted",
-            pool.encrypted
-                .as_ref()
-                .map(|written| written.defined.line()),
-        ),
-        // Every device that carries the pool's label, each asked about
-        // itself -- and none found is a failure: with nothing to name,
-        // `lsblk` lists every device there is, and another one's answer
-        // would have been this one's.
-        check: {
-            let is = if pool.is_encrypted() { "=" } else { "!=" };
-            Check::CommandSucceeds {
+        origin: origin_of_encryption.clone(),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), encrypted],
+        },
+    });
+    if let Some((first, _)) = datasets.iter().find(|(_, encrypted)| *encrypted) {
+        let first = quoted(first);
+        let unit = key_unit(name);
+        out.push(Expectation {
+            // Its place written down as a file, for a moment, and taken back:
+            // nothing is written there, and the key stays loaded.
+            breaker: Breaker::Commands {
+                breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {first}"),
+                mends: format!("zfs set keylocation=prompt {first}"),
+            },
+            id: format!("storage:key_not_on_disk/{name}"),
+            level: Level::Three,
+            origin: origin_of_encryption,
+            // Its key is in no file ZFS reads, and the unit that loaded it
+            // holds it no more: systemd takes a oneshot's credentials away
+            // as it ends.
+            check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "devices=$(blkid -t LABEL={name} -o device) && [ -n \"$devices\" ] && \
-                         for device in $devices; do \
-                         [ \"$(lsblk -dno TYPE \"$device\")\" {is} crypt ] || exit 1; done"
+                        "for dataset in {}; do \
+                         [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
+                         done; [ ! -e {} ]",
+                        listed(true),
+                        quoted(&format!("/run/credentials/{unit}"))
                     ),
                 ],
-            }
-        },
-    });
-
+            },
+        });
+    }
     out
 }
 
-/// A pool looked after (V5): its scrub's, its balance's and its error
-/// counters' timers running, and each run once, under its own confinement, to
-/// its end -- the scrub over the whole pool, the balance over its emptiest
-/// chunks, the check finding every counter nought.
+/// A pool looked after: its scrub's, its trim's, its error counters' and
+/// its room's timers running, and each run once, under its own confinement,
+/// to its end -- the scrub over the whole pool, the trim over every device
+/// that takes a discard, the check finding every device healthy and the
+/// room under nine tenths.
 fn health_claims(pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
-    let active = |what: &str| timer_active(name, what);
-    let runs = |what: &str| service_runs(name, what);
-    let stopped = |what: &str| timer_stopped(name, what);
-    vec![
-        Expectation {
-            breaker: stopped("scrub"),
-            id: format!("storage:scrubbed_monthly/{name}"),
+    let mut out = Vec::new();
+    for (what, every, runs, broken) in [
+        (
+            "scrub",
+            "scrubbed_monthly",
+            "scrubs",
+            Some("a scrub that cannot run, as one its confinement stopped would"),
+        ),
+        (
+            "trim",
+            "trimmed_weekly",
+            "trims",
+            Some("a trim that cannot run, as one its confinement stopped would"),
+        ),
+        ("device-errors", "errors_watched", "device_errors", None),
+        ("pool-room", "room_watched", "room", None),
+    ] {
+        out.push(Expectation {
+            breaker: timer_stopped(name, what),
+            id: format!("storage:{every}/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            check: active("scrub"),
-        },
-        Expectation {
-            // A scrub that cannot run, as one its confinement stopped would.
-            breaker: dropped_in(
-                &format!("atomos-scrub-{name}.service"),
-                Section::Service,
-                "ExecStart=\nExecStart=/bin/false",
-            ),
-            id: format!("storage:scrubs/{name}"),
+            check: timer_active(name, what),
+        });
+        out.push(Expectation {
+            breaker: match (what, broken) {
+                (_, Some(_)) => dropped_in(
+                    &format!("atomos-{what}-{name}.service"),
+                    Section::Service,
+                    "ExecStart=\nExecStart=/bin/false",
+                ),
+                ("device-errors", None) => Breaker::Unbreakable(Why::Hardware, COUNTED),
+                (_, None) => Breaker::Unbreakable(
+                    Why::Data,
+                    "how full the pool is, which only writing to it changes: filled to break \
+                     the claim, everything on it would be refused its next write",
+                ),
+            },
+            id: format!("storage:{runs}/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            check: runs("scrub"),
-        },
-        Expectation {
-            breaker: stopped("balance"),
-            id: format!("storage:balanced_monthly/{name}"),
-            level: Level::Three,
-            origin: origin.clone(),
-            check: active("balance"),
-        },
-        Expectation {
-            // A balance that cannot run, as one its confinement stopped would.
-            breaker: dropped_in(
-                &format!("atomos-balance-{name}.service"),
-                Section::Service,
-                "ExecStart=\nExecStart=/bin/false",
-            ),
-            id: format!("storage:balances/{name}"),
-            level: Level::Three,
-            origin: origin.clone(),
-            check: runs("balance"),
-        },
-        Expectation {
-            breaker: stopped("device-errors"),
-            id: format!("storage:errors_watched/{name}"),
-            level: Level::Three,
-            origin: origin.clone(),
-            check: active("device-errors"),
-        },
-        Expectation {
-            breaker: Breaker::Unbreakable(Why::Hardware, COUNTED),
-            id: format!("storage:device_errors/{name}"),
-            level: Level::Three,
-            origin,
-            check: runs("device-errors"),
-        },
-    ]
+            check: service_runs(name, what),
+        });
+    }
+    out
 }
 
-fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
+/// A dataset the configuration declares, where it is mounted: ZFS, and the
+/// dataset it names.
+fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     let (subvolume, mount) = (one.subvolume, &one.path);
     vec![
         Expectation {
@@ -253,29 +294,21 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             origin: Origin::declared("storage.pools.subvolumes.path", one.said.line),
             // What is mounted there last, which is what everything that
             // looks there sees: another filesystem laid over the pool hides it.
-            check: answers(&visible(mount, "FSTYPE"), "btrfs"),
+            check: answers(&visible(mount, "FSTYPE"), "zfs"),
         },
         Expectation {
             breaker: covered(mount),
-            id: format!("storage:subvol{mount}"),
+            id: format!("storage:dataset{mount}"),
             level: Level::Three,
             origin: Origin::declared(
                 "storage.pools.subvolumes.name",
                 subvolume.name.defined.line(),
             ),
-            // One option of the list, whole: `subvol=/www` is a part of
-            // `subvol=/www_old`.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{} | tr , '\\n' | grep -qx {}",
-                        visible(mount, "OPTIONS"),
-                        quoted(&format!("subvol=/{}", subvolume.name.value))
-                    ),
-                ],
-            },
+            // The dataset's whole name: `data/www` is not `data/www_old`.
+            check: answers(
+                &visible(mount, "SOURCE"),
+                &dataset(&one.pool.name.value, &subvolume.name.value),
+            ),
         },
     ]
 }
@@ -289,66 +322,79 @@ fn visible(mount: &str, field: &str) -> String {
     )
 }
 
-/// A pool's trim and its room: the round 15 test that trim is active, and how
-/// full it is, checked every day and claimed under nine tenths (Q-296).
-fn room_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
-    let name = &pool.name.value;
-    let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
-    let active = |what: &str| timer_active(name, what);
-    let runs = |what: &str| service_runs(name, what);
-    let stopped = |what: &str| timer_stopped(name, what);
+/// What a machine with a pool is beside its pools, claimed once, from its
+/// first pool's line: its host ID, its ARC, and `zed` saying what the pools
+/// went through.
+fn machine_claims(config: &Config, first: &Pool) -> Vec<Expectation> {
+    let origin = Origin::declared("storage.pools.name", first.name.defined.line());
+    let share = config.arc_share();
+    let arc = "/sys/module/zfs/parameters/zfs_arc_max";
+    let wanted = format!(
+        "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"
+    );
     vec![
         Expectation {
-            // Trim off for the pool, and on again as btrfs turns it on: the
-            // filesystem's own, so every mount of the pool has it or not.
+            // Another host ID in the file, for a moment: what a pool is
+            // imported under next, which no import does while it is broken.
             breaker: Breaker::Commands {
-                breaks: format!("mount {} -o remount,nodiscard", quoted(first)),
-                mends: format!("mount {} -o remount,discard=async", quoted(first)),
+                breaks:
+                    "cp /etc/hostid /run/atomos-hostid.kept && printf '\\001\\000\\000\\000' > \
+                         /etc/hostid"
+                        .to_owned(),
+                mends: "cp /run/atomos-hostid.kept /etc/hostid && rm /run/atomos-hostid.kept"
+                    .to_owned(),
             },
-            id: format!("storage:trimmed/{name}"),
+            id: "storage:hostid".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
-            // Every device of the pool that takes a discard -- an SSD, or a
-            // virtual disk that passes it on -- has the pool trimmed:
-            // `discard` among the mount's options, which btrfs sets itself
-            // on such a disk. One that takes none has nothing to trim; and
-            // no device at all is a pool that is not there, as for its
-            // encryption, not one trimmed.
+            // The last of the machine ID's four groups of eight digits that
+            // is not all noughts, as `atomos-init` takes it, and what the C
+            // library reads -- and OpenZFS, the same four bytes.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    format!(
-                        "disks=$(blkid -t LABEL={} -o device) && [ -n \"$disks\" ] || \
-                         {{ echo 'no device carries the pool'; exit 1; }}; for disk in $disks; do \
-                         [ \"$(lsblk -dno DISC-MAX \"$disk\" | tr -d ' ')\" != 0B ] || continue; \
-                         findmnt -no OPTIONS {} | tr , '\\n' | grep -q '^discard' || \
-                         {{ echo \"$disk takes a discard and the pool is not trimmed\"; exit 1; }}; done",
-                        quoted(name),
-                        quoted(first)
-                    ),
+                    "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
+                     group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
+                     [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ]"
+                        .to_owned(),
                 ],
             },
         },
         Expectation {
-            breaker: stopped("pool-room"),
-            id: format!("storage:room_watched/{name}"),
+            breaker: Breaker::Commands {
+                breaks: format!("echo 0 > {arc}"),
+                mends: format!("echo {wanted} > {arc}"),
+            },
+            id: "storage:arc".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
-            check: active("pool-room"),
+            // What the module was loaded with: the share of what the kernel
+            // says the machine has, worked out as the load worked it out.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!("test \"$(cat {arc})\" = \"{wanted}\""),
+                ],
+            },
         },
         Expectation {
             breaker: Breaker::Unbreakable(
-                Why::Data,
-                "how full the pool is, which only writing to it changes: filled to break the \
-                 claim, everything on it would be refused its next write",
+                Why::Said,
+                "zed said so as it started, in this boot's journal",
             ),
-            id: format!("storage:room/{name}"),
+            id: "storage:zed_said".to_owned(),
             level: Level::Three,
-            origin: origin.clone(),
-            // Under nine tenths of what it can hold, as the check that runs
-            // every day says, run once under its confinement (Q-296).
-            check: runs("pool-room"),
+            origin,
+            // In the journal under its own name, as it says everything: what
+            // it starts with, its version after it.
+            check: Check::CommandOutputContains {
+                argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: ZED_STARTED.to_owned(),
+            },
         },
     ]
 }
@@ -366,17 +412,17 @@ fn timer_active(name: &str, what: &str) -> Check {
 }
 
 /// A pool's service of atomos's started, and run to its end -- where the
-/// pool's device is there at all: without it the start would wait out the
-/// device's ten seconds, at every question of a daemon that asks again until
-/// the machine settles, for an answer that is no then as now.
+/// pool is imported at all: without it the start would fail at once, at
+/// every question of a daemon that asks again until the machine settles, for
+/// an answer that is no then as now.
 fn service_runs(name: &str, what: &str) -> Check {
     Check::CommandSucceeds {
         argv: vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
-                "[ -e {} ] && systemctl start {}",
-                quoted(&format!("/dev/disk/by-label/{name}")),
+                "zpool list -H -o name {} >/dev/null 2>&1 && systemctl start {}",
+                quoted(name),
                 quoted(&format!("atomos-{what}-{name}.service"))
             ),
         ],
@@ -395,11 +441,13 @@ fn timer_stopped(name: &str, what: &str) -> Breaker {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_pool_nothing_is_mounted_from_claims_no_health_and_no_room() {
-        // Read without the check step, which refuses such a pool: its health
-        // is asked through where it is mounted, and there is nowhere.
+    fn a_pool_nothing_is_mounted_from_claims_no_encryption() {
+        // Read without the check step, which refuses such a pool: its
+        // encryption is asked of the datasets atomos mounts, and there are
+        // none.
         let config: crate::schema::Config = serde_saphyr::from_str(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+             subvolumes: []\n    - name: more\n      disks: 1\n      mirrored: false\n      \
              subvolumes: []\n",
         )
         .expect("read");
@@ -407,10 +455,18 @@ mod tests {
             .into_iter()
             .map(|expectation| expectation.id)
             .collect();
-        assert!(ids.iter().any(|id| id == "storage:exists/data"), "{ids:?}");
         assert!(
-            !ids.iter()
-                .any(|id| id == "storage:scrubs/data" || id == "storage:trimmed/data"),
+            ids.iter().any(|id| id == "storage:imported/more"),
+            "{ids:?}"
+        );
+        assert!(ids.iter().any(|id| id == "storage:scrubs/more"), "{ids:?}");
+        assert!(
+            !ids.iter().any(|id| id == "storage:encrypted/more"),
+            "{ids:?}"
+        );
+        // The first pool keeps the journal, which is a dataset atomos mounts.
+        assert!(
+            ids.iter().any(|id| id == "storage:encrypted/data"),
             "{ids:?}"
         );
     }

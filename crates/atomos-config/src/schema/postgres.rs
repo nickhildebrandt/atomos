@@ -15,8 +15,8 @@ use super::at;
 use super::units::{Limit, Memory, Share};
 use crate::error::Error;
 
-/// The subvolume the data is kept in, on the first pool.
-pub const SUBVOLUME: &str = "atomos-postgresql";
+/// The dataset the data is kept in, on the first pool.
+pub const DATASET: &str = "atomos-postgresql";
 
 /// Where it is mounted: the home Debian gives the account `postgres`, under
 /// which every major keeps its cluster.

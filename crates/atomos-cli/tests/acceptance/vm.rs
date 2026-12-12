@@ -139,25 +139,21 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 }
 
 /// What the virtual machine booted from its disk must answer, not only not
-/// fail: its two filesystems somebody else made, its pool looked after (V5)
-/// -- scrubbed under its confinement, its devices' error counters nought --
-/// on a bench, its disks that answer SMART watched and healthy, smartd under
-/// its ceiling, its memory's error counters checked, its watchdog kept, its
-/// sensors watched -- and its kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 24] = [
+/// fail: its two filesystems somebody else made; what a machine with a pool
+/// is before its pool is there -- its host ID, its ARC, `zed` confined and
+/// saying so (decision 0054), the pool itself being one nothing creates yet
+/// (M19.5) -- on a bench, its disks that answer SMART watched and healthy,
+/// smartd under its ceiling, its memory's error counters checked, its
+/// watchdog kept, its sensors watched -- and its kiosk.
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 19] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
     "mounts:confined/srv/cache",
-    "storage:scrubbed_monthly/data",
-    "storage:scrubs/data",
-    "storage:balanced_monthly/data",
-    "storage:balances/data",
-    "storage:trimmed/data",
-    "storage:room_watched/data",
-    "storage:room/data",
-    "storage:errors_watched/data",
-    "storage:device_errors/data",
+    "storage:hostid",
+    "storage:arc",
+    "storage:zed_said",
+    "hardening:confined/zfs-zed.service",
     "health:disks_watched",
     "health:disks_healthy",
     "health:memory_errors_watched",
@@ -199,75 +195,124 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
     ));
 }
 
-/// The second partition of a qcow2 disk -- a virtual machine's first pool --
-/// as a file of its own, which `btrfs check` must find whole: its generation.
-pub(crate) fn the_pool_on(disk: &Path, at: &Path) -> u64 {
-    let raw = at.join("after.img");
-    let pool = at.join("pool.img");
-    let converted = Command::new("qemu-img")
-        .args(["convert", "-O", "raw", "-S", "4k"])
-        .arg(disk)
-        .arg(&raw)
-        .status()
-        .expect("qemu-img runs");
-    assert!(converted.success(), "qemu-img convert");
-    let listed = Command::new("partx")
-        .args(["-g", "-o", "START,SECTORS", "--nr", "2"])
-        .arg(&raw)
-        .output()
-        .expect("partx runs");
-    let listed = String::from_utf8_lossy(&listed.stdout);
-    let mut words = listed
-        .split_whitespace()
-        .map(|word| word.parse::<u64>().expect("a number"));
-    let (start, sectors) = (
-        words.next().expect("a start"),
-        words.next().expect("a length"),
-    );
-    {
-        use std::io::{Read, Seek, SeekFrom, Write};
-        let mut from = std::fs::File::open(&raw).expect("the disk");
-        let mut to = std::fs::File::create(&pool).expect("the pool");
-        to.set_len(sectors * 512).expect("sized");
-        from.seek(SeekFrom::Start(start * 512)).expect("seek");
-        // Block by block, leaving what is zero a hole.
-        let mut block = vec![0u8; 1 << 20];
-        let mut left = sectors * 512;
-        let mut written = 0u64;
-        while left > 0 {
-            let take = usize::try_from(left.min(block.len() as u64)).expect("a size");
-            from.read_exact(&mut block[..take]).expect("read");
-            if block[..take].iter().any(|byte| *byte != 0) {
-                to.seek(SeekFrom::Start(written)).expect("seek");
-                to.write_all(&block[..take]).expect("write");
-            }
-            written += take as u64;
-            left -= take as u64;
-        }
+/// What the runner's boot fails, and why: the import of its pool, which
+/// finds no pool on the partition the build still writes as btrfs -- the
+/// machine is to create it at its first start (Q-370, M19.5) -- and its
+/// mount with it.
+pub(crate) const NOT_IMPORTED_YET: &[(&str, &str)] = &[
+    (
+        "atomos-pool-import-data.service",
+        "nothing creates the pool `data` yet (M19.5)",
+    ),
+    ("srv-work.mount", "the same pool"),
+];
+
+/// Wait until root logs in to `machine` at `port` by `key`: once sshd
+/// answers, within a boot's patience.
+pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
+    let until = std::time::Instant::now() + Timeout::Boot.duration();
+    while !super::login::logged_in_as("root", port, key, "true").0 {
+        assert!(
+            std::time::Instant::now() < until,
+            "root could not log in:\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(std::time::Duration::from_secs(3));
     }
-    let _ = std::fs::remove_file(&raw);
-    let check = Command::new("btrfs")
-        .args(["check", "--readonly"])
-        .arg(&pool)
+}
+
+/// The common name of the certificate at `path`, as `openssl` reads it.
+pub(crate) fn common_name(path: &str) -> String {
+    let subject = Command::new("openssl")
+        .args([
+            "x509",
+            "-noout",
+            "-subject",
+            "-nameopt",
+            "multiline",
+            "-in",
+            path,
+        ])
         .output()
-        .expect("btrfs check runs");
-    assert!(
-        check.status.success(),
-        "btrfs check of the pool after the machine ran:\n{}{}",
-        String::from_utf8_lossy(&check.stdout),
-        String::from_utf8_lossy(&check.stderr)
-    );
-    let superblock = Command::new("btrfs")
-        .args(["inspect-internal", "dump-super"])
-        .arg(&pool)
-        .output()
-        .expect("btrfs runs");
-    let superblock = String::from_utf8_lossy(&superblock.stdout);
-    let generation = superblock
+        .expect("openssl runs");
+    String::from_utf8_lossy(&subject.stdout)
         .lines()
-        .find_map(|line| line.strip_prefix("generation"))
-        .and_then(|rest| rest.trim().parse().ok())
-        .expect("a generation");
-    let _ = std::fs::remove_file(&pool);
-    generation
+        .find_map(|line| line.trim().strip_prefix("commonName"))
+        .and_then(|rest| rest.split_once('='))
+        .map(|(_, name)| name.trim().to_owned())
+        .expect("the certificate's common name")
+}
+
+/// Root, logged in at `port` by `key` once sshd answers, makes the pool
+/// `data` on its partition as the machine is to at its first start (Q-370,
+/// M19.5) -- `zpool create`, each of `datasets` with `mountpoint=legacy` --
+/// and exports it, then runs `then`: what it said.
+pub(crate) fn root_makes_the_pool(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    datasets: &[&str],
+    then: &str,
+) -> String {
+    root_logs_in(machine, port, key);
+    let (made, answered) = super::login::logged_in_as(
+        "root",
+        port,
+        key,
+        &format!(
+            "set -e; part=$(blkid -L data); wipefs -a -q \"$part\"; \
+             zpool create -o ashift=12 -O mountpoint=none -O canmount=off -O compression=lz4 \
+             -O atime=off -O xattr=sa -O acltype=posixacl data \"$part\"; \
+             for dataset in {}; do zfs create -o mountpoint=legacy \"data/$dataset\"; done; \
+             zpool export data; {then}",
+            datasets.join(" ")
+        ),
+    );
+    assert!(
+        made,
+        "the pool was not made:\n{answered}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    answered
+}
+
+/// Every claim about the pool `data` with its dataset at `/srv`, the journal
+/// on it, the machine's own and `zed`'s: each answered `ok` in `round`, and
+/// none failed.
+pub(crate) fn every_pool_claim_holds(round: &str) {
+    let answers = super::booted::reported(round);
+    for claim in [
+        "storage:imported/data",
+        "storage:disks/data",
+        "storage:integrity/data",
+        "storage:encrypted/data",
+        "storage:mounted/srv",
+        "storage:dataset/srv",
+        "storage:scrubbed_monthly/data",
+        "storage:scrubs/data",
+        "storage:trimmed_weekly/data",
+        "storage:trims/data",
+        "storage:errors_watched/data",
+        "storage:device_errors/data",
+        "storage:room_watched/data",
+        "storage:room/data",
+        "storage:hostid",
+        "storage:arc",
+        "storage:zed_said",
+        "journal:dataset",
+        "journal:noexec",
+        "hardening:confined/zfs-zed.service",
+        "hardening:running/zfs-zed.service",
+    ] {
+        assert!(
+            answers
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{round}"
+        );
+    }
+    assert!(
+        !answers.iter().any(|line| line.starts_with("TESTD failed ")),
+        "a claim failed once the pool was there:\n{round}"
+    );
 }

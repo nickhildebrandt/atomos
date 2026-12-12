@@ -44,9 +44,10 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
 }
 
 #[test]
-fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
-    // An installation's pools wait for the installer; a virtual machine's are
-    // made by the build (Q-114, Q-118), and nothing is missing of them.
+fn what_is_missing_of_storage_is_said_on_every_target_with_a_pool() {
+    // A machine's pools are its own to create at its first start (Q-370),
+    // an installation's and a virtual machine's alike, and nothing creates
+    // them yet (M19.5).
     let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
                 mirrored: false\n      subvolumes:\n        - name: work\n          \
                 path: /srv/work\n";
@@ -56,13 +57,19 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
             .find(|part| part.about == "storage")
             .map(|part| part.instead)
     };
-    let installed = said("").expect("named");
-    assert!(
-        installed.contains("each mount fails at boot"),
-        "{installed}"
-    );
+    for rest in [
+        "",
+        "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n",
+    ] {
+        let instead = said(rest).expect("named");
+        assert!(instead.contains("the import fails at boot"), "{instead}");
+        assert!(instead.contains("(Q-370)"), "{instead}");
+    }
     assert_eq!(
-        said("target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n"),
+        derive(&read("gw.yaml", "name: gw\n").expect("parses"))
+            .into_iter()
+            .find(|part| part.about == "storage")
+            .map(|part| part.instead),
         None
     );
 }
@@ -126,16 +133,17 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
         ))
     };
     let virtual_machine = "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n";
-    // The network is bound to no socket, which is said either way.
+    // The network is bound to no socket, and the pool is not created yet,
+    // which are said either way.
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
-        ["networks"]
+        ["storage", "networks"]
     );
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
-        ["networks"]
+        ["storage", "networks"]
     );
-    // A TPM is an installation's, whose pool is not made yet either.
+    // A TPM is an installation's.
     assert_eq!(
         with("vault:\n  unlock: tpm\n"),
         ["storage", "networks", "ssh: host key"]
@@ -146,7 +154,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
 fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     let source = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \
-                  path: /srv/work\n";
+                  path: /srv/work\nvault:\n  unlock: passphrase\n";
     let config = read("gw.yaml", source).expect("it parses");
     let claim = atomos_config::expectations::derive(&config)
         .into_iter()

@@ -56,7 +56,7 @@ use crate::schema::firewall::Port;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
     DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
-    SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+    SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
 };
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
@@ -1296,21 +1296,22 @@ fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectat
 }
 
 /// Why a pool is not there yet.
-const UNMADE_POOL: &str = "the pool is the installer's to make, and the installer is not built";
+const UNMADE_POOL: &str = "the pool is created on the machine at its first start (Q-370), and \
+                           nothing creates it yet (M19.5)";
+
+/// The claims of a machine with a pool that are about the machine, not about
+/// a pool on it: they hold before any pool is made.
+const NEEDS_NO_POOL: &[&str] = &["storage:hostid", "storage:arc", "storage:zed_said"];
 
 /// Every claim a pool declares -- its own, and the journal's and the vault's
 /// runtime half kept on it -- and those of what starts only once its
-/// subvolume is mounted -- PostgreSQL and its unit, which keeps its databases
-/// on the first pool -- said to be not built where it does not hold, on
-/// an installation: the installer makes and encrypts the pools, and is not
-/// built (`unbuilt-storage-pools`).
+/// dataset is mounted -- PostgreSQL and its unit, which keeps its databases
+/// on the first pool -- said to be not built where it does not hold: the
+/// machine creates its pools at its first start, with their keys (Q-370),
+/// and that is not built (`unbuilt-storage-pools`).
 fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
     // A machine with no pool keeps what it has in memory, which is built.
-    let pooled = config
-        .storage
-        .as_ref()
-        .is_some_and(|storage| !storage.pools.is_empty());
-    if config.target_or_default() != crate::schema::Target::Installation || !pooled {
+    if !config.is_persistent() {
         return claims;
     }
     let databases = config.postgres_pool().is_some();
@@ -1318,7 +1319,8 @@ fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
         .into_iter()
         .map(|mut claim| {
             let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            let on_the_pool = claim.origin.field.starts_with("storage.pools")
+            let on_the_pool = (claim.origin.field.starts_with("storage.pools")
+                && !NEEDS_NO_POOL.contains(&claim.id.as_str()))
                 || (databases
                     && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));
             if on_the_pool && !unbuilt {

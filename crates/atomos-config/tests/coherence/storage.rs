@@ -181,7 +181,10 @@ fn a_pool_that_is_never_mounted_is_rejected() {
 
 #[test]
 fn a_realistic_two_pool_layout_is_accepted() {
-    accepts(&pool(indoc! {"
+    // The encrypted pool's key is the vault's (decision 0054).
+    accepts(&format!(
+        "{}vault:\n  unlock: passphrase\n",
+        pool(indoc! {"
             - name: system
               disks: 2
               subvolumes:
@@ -195,5 +198,35 @@ fn a_realistic_two_pool_layout_is_accepted() {
               subvolumes:
                 - name: archive
                   path: /var/backups
-    "}));
+    "})
+    ));
+}
+
+#[test]
+fn a_pool_is_not_named_as_zfs_names_a_kind_of_device() {
+    // `zpool create` reads these as a pool's layout, or refuses them.
+    for (name, why) in [
+        ("mirror", "begins with \"mirror\""),
+        ("mirrored", "begins with \"mirror\""),
+        ("raidz2", "begins with \"raidz\""),
+        ("draid", "begins with \"draid\""),
+        ("spares", "begins with \"spare\""),
+        ("log", "a pool's log"),
+        ("c0", "Solaris disk's"),
+        ("c1t0", "Solaris disk's"),
+    ] {
+        let refused = crate::common::refusals::expect_invalid(&pool(&format!(
+            "- name: {name}\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
+             - name: srv\n      path: /srv\n"
+        )));
+        assert_eq!(refused.field, "storage.pools.name", "{name}");
+        assert!(refused.problem.contains(why), "{name}: {}", refused.problem);
+    }
+    // A name that only resembles one is a name.
+    for name in ["logs", "cache", "c", "data"] {
+        accepts(&pool(&format!(
+            "- name: {name}\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
+             - name: srv\n      path: /srv\n"
+        )));
+    }
 }

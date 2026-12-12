@@ -167,6 +167,7 @@ mod tests {
             ("man-db.timer", "manuals"),
             ("getty@tty1.service", "systemd-unit"),
             ("wpa_supplicant.service", "drivers"),
+            ("zfs-zed.service", "storage"),
         ] {
             assert_eq!(decided.get(unit), Some(&module), "{unit}");
         }
@@ -222,11 +223,10 @@ mod tests {
             "postgres",
             "services",
             "ssh",
-            "storage",
             "time",
             "zfs",
         ],
-        &["kiosk", "networks"],
+        &["kiosk", "networks", "storage"],
     ];
 
     /// Which modules a module's source reaches: the build script's own

@@ -130,8 +130,16 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
         BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+        ZED_EXPOSURE,
     };
-    let image = build(GATEWAY, &Nothing);
+    // And a pool, for ZFS's event daemon.
+    let image = build(
+        &format!(
+            "{GATEWAY}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+             mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n"
+        ),
+        &Nothing,
+    );
     let written = |unit: &str| {
         String::from_utf8(
             image
@@ -149,6 +157,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         ("chrony.service", CLOCK_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
         ("smartmontools.service", SMART_EXPOSURE),
+        ("zfs-zed.service", ZED_EXPOSURE),
     ] {
         let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
         let (bare_passes, bare_score, _) = analysed(bare.path(), unit, ceiling);

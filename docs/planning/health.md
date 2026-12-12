@@ -15,29 +15,26 @@ the journal. This page is the cut, and what each step costs where round 15's
 
 **Built.**
 
-btrfs keeps a checksum of every block and a scrub reads them all: it finds
+ZFS keeps a checksum of every block and a scrub reads them all: it finds
 what went bad silently on a disk nobody read, and on a pool with a second copy
-repairs it from that. Debian's btrfs-progs ships no unit for it, so the storage
-module writes its own, per pool:
+repairs it from that. OpenZFS's own scrub timers are not enabled; the storage
+module writes its own, per pool (decision 0054, M19.4):
 
 - **`atomos-scrub-<pool>.timer`**, monthly, randomised within a day so that a
   fleet does not scrub at once, persistent so that a month missed while off
   is made up at the next boot -- where systemd's record of the last start
   outlives a boot, which is [Q-293](../QUESTIONS.md#settled);
-  its service runs `btrfs scrub start -B` on the
-  pool's first mount, in the idle I/O class, and fails where the scrub found
-  what it could not repair -- which systemd says in the journal, as the
-  kernel says every error it found and every one it repaired.
-- **`atomos-device-errors-<pool>.timer`**, daily: `btrfs device stats --check`
-  on the same mount, which prints every device's counters and fails where any
-  is not nought -- a read, write, flush, checksum or generation error the
-  kernel counted.
+  its service runs `zpool scrub -w`, which ZFS runs in the kernel at the
+  pace it gives a scrub, and waits for its end; what it found and repaired
+  `zed` says in the journal.
+- **`atomos-device-errors-<pool>.timer`**, daily: `zpool status -x`, which
+  says a pool is healthy or what is wrong -- a device's read, write or
+  checksum errors, a device missing, data lost -- and the check fails on
+  anything but healthy, each line said at the error level.
 
 Each service is atomos's own unit under the baseline, as a dynamic user with
-no network: both hold `CAP_SYS_ADMIN`, which the kernel asks of a scrub and
-of a device's information, and `CAP_DAC_OVERRIDE`, to open a mount point a
-service keeps as its own; the scrub may write the pool's mount alone, which a
-scrub that repairs needs, and the counters' check writes nothing.
+no network and `/dev/zfs` alone of the devices: the scrub holds
+`CAP_SYS_ADMIN`, which ZFS asks of one, and the check nothing.
 
 Claimed per pool: the scrub's timer is active (`storage:scrubbed_monthly`),
 a scrub runs to its end under that confinement (`storage:scrubs`), the
@@ -95,22 +92,21 @@ started a minute.
 
 ### 6. A light balance now and then
 
-**Built** ([`storage`](../modules/storage.md)). A balance of chunks barely
-used (`-dusage=10 -musage=10`), monthly, so that btrfs does not say a pool is
-full with space still free in half-empty chunks: `atomos-balance-<pool>`, on
-the eighth -- a week after the scrub, which reads the pool too, and before the
-disks' long self-test. Claimed: its timer active, and a balance run to its end
-under its confinement. **Cost:** only chunks a tenth used or less are
-rewritten, which on a pool in use is a few, minutes of writing.
+**Withdrawn with btrfs** (decision 0054, M19.4): ZFS has no chunks to
+rewrite, and a pool of it does not say it is full with space free in
+half-empty ones. What took its place is the pool's room watched every day
+(Q-296).
 
 ### Not built, and the one test instead
 
 No defragmentation (it breaks the sharing between snapshots, and buys an SSD
-nothing). No fstrim timer of atomos's: **built**, the fixed test
-`storage:trimmed/<pool>` -- every device of a pool that takes a discard has
-the pool mounted with `discard`, which btrfs sets itself.
+nothing). **Trim, built** ([`storage`](../modules/storage.md)):
+`atomos-trim-<pool>`, `zpool trim -w` every Sunday, a week from the scrub --
+claimed, its timer active (`storage:trimmed_weekly/<pool>`) and a trim run to
+its end under its confinement (`storage:trims/<pool>`); a pool no disk of
+which takes a discard has nothing to trim, and says so.
 Debian's own weekly `fstrim.timer` stays as Debian enables it
-([`apt`](../modules/apt.md)).
+([`apt`](../modules/apt.md)), for what is not on a pool.
 
 ### What else long unattended operation lacks
 

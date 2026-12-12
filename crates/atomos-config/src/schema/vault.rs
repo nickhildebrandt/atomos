@@ -12,15 +12,17 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-/// The subvolume of a machine's first pool its runtime vault is kept in
-/// (Q-128): the keyring's alone, made where the pool is made. A name with a
-/// hyphen, which no subvolume a configuration declares can have.
-pub const RUNTIME_SUBVOLUME: &str = "atomos-keyring";
+/// The dataset of a machine's first pool its runtime vault is kept in
+/// (Q-128): the keyring's alone, made where the pool is made. A name atomos
+/// keeps for its own, which no dataset a configuration declares can have.
+/// Never encrypted by ZFS: the file in it is sealed by the runtime vault, and
+/// the keyring that gives an encrypted pool its key keeps it.
+pub const RUNTIME_DATASET: &str = "atomos-keyring";
 
-/// The directory, root's alone, the runtime vault's subvolume is mounted in.
+/// The directory, root's alone, the runtime vault's dataset is mounted in.
 pub const RUNTIME_DIRECTORY: &str = "/var/lib/atomos-keyring";
 
-/// Where the runtime vault's subvolume is mounted.
+/// Where the runtime vault's dataset is mounted.
 pub const RUNTIME_MOUNT: &str = "/var/lib/atomos-keyring/vault";
 
 /// Where the image carries the vault: the file beside the configuration, as

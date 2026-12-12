@@ -35,6 +35,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(resolver_and_forwarding(config));
     out.push(persistence(config));
     out.extend(filesystem(config));
+    out.extend(arc(config));
     out.push(journal(config));
     out.push(clock(config));
     out.extend(addresses_from_names(config));
@@ -215,6 +216,36 @@ fn filesystem(config: &Config) -> Option<Decision> {
     })
 }
 
+/// How much of the memory ZFS's cache, the ARC, may hold, for a machine
+/// with a pool (decision 0054): derived from what else it runs, never
+/// written.
+fn arc(config: &Config) -> Option<Decision> {
+    use crate::schema::units::Memory;
+    let share = config.arc_share();
+    config.is_persistent().then(|| Decision {
+        about: "arc",
+        decided: format!("at most {share} % of the memory"),
+        because: match config
+            .postgres
+            .as_ref()
+            .map(|postgres| postgres.value.memory())
+        {
+            None => "half the memory caches the pools, and half is left to what the machine \
+                     runs, whose own caches a cache that grows into all of it would push out"
+                .to_owned(),
+            Some(Memory::Share(written)) => format!(
+                "PostgreSQL's shared buffers hold {} % of the memory, and the cache takes half \
+                 of what they leave: the databases cache what they read twice otherwise",
+                written.percent()
+            ),
+            Some(Memory::Size(_)) => "PostgreSQL's shared buffers are a size rather than a \
+                                      share, which the image cannot weigh against a memory \
+                                      it does not know: the cache takes a quarter"
+                .to_owned(),
+        },
+    })
+}
+
 /// Where the journal is kept, for how long and how much of it (Q-136).
 fn journal(config: &Config) -> Decision {
     let written = config.journal.as_ref().map(|journal| &journal.value);
@@ -238,7 +269,7 @@ fn journal(config: &Config) -> Decision {
                     )
             ),
             because: format!(
-                "it is the first pool, and the journal has a subvolume of its own there; \
+                "it is the first pool, and the journal has a dataset of its own there; \
                  {how_long}"
             ),
         },

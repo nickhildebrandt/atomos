@@ -11,6 +11,12 @@ its own snapshot -- restic run over the snapshots, and the snapshots taken
 away again, whatever the run did. The system runs on throughout. Each run says
 in the journal how many snapshots of the machine the repository holds.
 
+**Not built on ZFS yet** ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
+what is below is btrfs's -- a pool's top level, its subvolumes snapshotted --
+and the pools are ZFS's since M19.4, which mounts no top level. Until the
+backup takes ZFS's own snapshots (M19.6) nothing is backed up, every claim of
+the backup's says it is not built, and `unbuilt-backup` warns.
+
 **Where the vault opens at boot alone**: the keyring gives each pool's unit
 its two keys as it starts (decision 0033), and nothing else would. Where a TPM
 opens the vault -- not until the installer seals it -- nothing of the backup is
@@ -45,7 +51,7 @@ it is the target's ([Pitfalls](#pitfalls)).
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/backup-a-pool` and `restore-a-pool`, its part of the keyring's table, and per pool `atomos-backup-<pool>.service` and its timer, `atomos-restore-<pool>.service` and `atomos-restore-check-<pool>.service`; the storage module mounts each pool's top level at `/run/atomos-pools/<pool>` |
+| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/backup-a-pool` and `restore-a-pool`, its part of the keyring's table, and per pool `atomos-backup-<pool>.service` and its timer, `atomos-restore-<pool>.service` and `atomos-restore-check-<pool>.service`; the storage module mounted each pool's top level at `/run/atomos-pools/<pool>`, which it does not on ZFS (M19.6) |
 | the vault opened by a TPM | Nothing |
 
 ## Prerequisites

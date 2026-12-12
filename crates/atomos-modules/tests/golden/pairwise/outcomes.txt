@@ -1,15 +1,15 @@
 v0 target=vm networks:uplink=none networks:served=none networks:wifi=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none postgres=none services=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
   built: 16 steps, 124 claims, no warning
 v1 target=vm networks:uplink=dhcp networks:served=one networks:wifi=joined vault=hypervisor storage=one disk journal=kept time=servers dns=upstream users and ssh=a user postgres=a database services=a service kiosk=console drivers=audio wireguard=a network of its own firewall=out system=written dyndns=kept packages=two tests=a port
-  built: 34 steps, 325 claims, warns: pool-without-integrity (acknowledged)
+  built: 34 steps, 329 claims, warns: pool-without-integrity (acknowledged), unbuilt-storage-pools
 v2 target=vm networks:uplink=pppoe networks:served=two networks:wifi=none vault=hypervisor storage=none journal=default time=servers dns=unchecked users and ssh=ssh postgres=a database services=none kiosk=console drivers=graphics wireguard=none firewall=out system=default dyndns=kept packages=none tests=a port
   built: 31 steps, 268 claims, warns: dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
 v3 target=installation networks:uplink=none networks:served=one networks:wifi=none vault=tpm storage=two disks journal=kept time=default dns=default users and ssh=ssh postgres=none services=a service kiosk=none drivers=graphics wireguard=a network of its own firewall=closed system=written dyndns=none packages=two tests=none
-  built: 32 steps, 243 claims, warns: unbuilt-storage-pools, unbuilt-vault-at-boot, unbuilt-ssh-host-key
+  built: 32 steps, 247 claims, warns: unbuilt-storage-pools, unbuilt-vault-at-boot, unbuilt-ssh-host-key
 v4 target=installation networks:uplink=dhcp networks:served=none networks:wifi=joined vault=passphrase storage=two disks journal=default time=servers dns=unchecked users and ssh=none postgres=a database services=a service kiosk=none drivers=none wireguard=a network of its own firewall=out system=default dyndns=kept packages=two tests=none
-  built: 31 steps, 299 claims, warns: dns-without-dnssec (acknowledged), unbuilt-storage-pools
+  built: 31 steps, 303 claims, warns: dns-without-dnssec (acknowledged), unbuilt-storage-pools
 v5 target=installation networks:uplink=pppoe networks:served=none networks:wifi=joined vault=tpm storage=one disk journal=default time=default dns=upstream users and ssh=a user postgres=none services=none kiosk=console drivers=audio wireguard=none firewall=closed system=default dyndns=none packages=none tests=a port
-  built: 26 steps, 236 claims, warns: pool-without-integrity (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
+  built: 26 steps, 240 claims, warns: pool-without-integrity (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
 v6 target=network_boot networks:uplink=none networks:served=two networks:wifi=joined vault=passphrase storage=none journal=default time=default dns=default users and ssh=a user postgres=a database services=a service kiosk=console drivers=audio wireguard=a network of its own firewall=out system=written dyndns=none packages=none tests=none
   built: 30 steps, 322 claims, warns: databases-in-memory (acknowledged)
 v7 target=network_boot networks:uplink=dhcp networks:served=none networks:wifi=none vault=passphrase storage=none journal=default time=default dns=upstream users and ssh=ssh postgres=none services=none kiosk=none drivers=graphics wireguard=none firewall=closed system=written dyndns=kept packages=two tests=a port
@@ -19,11 +19,11 @@ v8 target=network_boot networks:uplink=pppoe networks:served=one networks:wifi=n
 v9 target=installation networks:uplink=dhcp networks:served=two networks:wifi=none vault=tpm storage=none journal=default time=servers dns=default users and ssh=none postgres=none services=none kiosk=none drivers=audio wireguard=none firewall=out system=default dyndns=kept packages=none tests=none
   built: 22 steps, 210 claims, warns: unbuilt-vault-at-boot
 v10 target=vm networks:uplink=none networks:served=none networks:wifi=none vault=hypervisor storage=one disk journal=kept time=default dns=default users and ssh=none postgres=none services=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 18 steps, 143 claims, warns: pool-without-integrity (acknowledged)
+  built: 18 steps, 147 claims, warns: pool-without-integrity (acknowledged), unbuilt-storage-pools
 v11 target=installation networks:uplink=pppoe networks:served=two networks:wifi=none vault=passphrase storage=two disks journal=kept time=default dns=upstream users and ssh=none postgres=none services=none kiosk=console drivers=none wireguard=none firewall=closed system=default dyndns=none packages=two tests=none
-  built: 26 steps, 255 claims, warns: unbuilt-storage-pools
+  built: 26 steps, 259 claims, warns: unbuilt-storage-pools
 v12 target=vm networks:uplink=dhcp networks:served=two networks:wifi=none vault=passphrase storage=one disk journal=kept time=default dns=unchecked users and ssh=a user postgres=none services=none kiosk=none drivers=graphics wireguard=none firewall=closed system=written dyndns=none packages=none tests=none
-  built: 25 steps, 237 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged)
+  built: 25 steps, 241 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged), unbuilt-storage-pools
 v13 target=vm networks:uplink=none networks:served=none networks:wifi=joined vault=passphrase storage=none journal=default time=servers dns=default users and ssh=none postgres=none services=none kiosk=none drivers=graphics wireguard=none firewall=closed system=default dyndns=kept packages=none tests=a port
   built: 23 steps, 220 claims, no warning
 v14 target=network_boot networks:uplink=dhcp networks:served=one networks:wifi=none vault=passphrase storage=none journal=default time=default dns=unchecked users and ssh=none postgres=none services=none kiosk=none drivers=audio wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
@@ -31,10 +31,10 @@ v14 target=network_boot networks:uplink=dhcp networks:served=one networks:wifi=n
 v15 target=installation networks:uplink=dhcp networks:served=none networks:wifi=none vault=tpm storage=none journal=default time=default dns=unchecked users and ssh=none postgres=a database services=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
   built: 21 steps, 186 claims, warns: dns-without-dnssec (acknowledged), databases-in-memory (acknowledged), unbuilt-vault-at-boot
 v16 target=vm networks:uplink=none networks:served=none networks:wifi=joined vault=passphrase storage=one disk journal=default time=default dns=default users and ssh=ssh postgres=none services=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 27 steps, 215 claims, warns: pool-without-integrity (acknowledged)
+  built: 27 steps, 219 claims, warns: pool-without-integrity (acknowledged), unbuilt-storage-pools
 v17 target=installation networks:uplink=none networks:served=none networks:wifi=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=a user postgres=none services=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=a port
-  built: 23 steps, 187 claims, warns: unbuilt-storage-pools
+  built: 23 steps, 191 claims, warns: unbuilt-storage-pools
 v18 target=vm networks:uplink=pppoe networks:served=none networks:wifi=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none postgres=none services=a service kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
   built: 22 steps, 198 claims, no warning
 v19 target=installation networks:uplink=none networks:served=none networks:wifi=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=ssh postgres=none services=none kiosk=none drivers=audio wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 27 steps, 194 claims, warns: unbuilt-storage-pools
+  built: 27 steps, 198 claims, warns: unbuilt-storage-pools

@@ -18,8 +18,6 @@ use common::configurations;
 /// names only what is asked: one nothing asks any more comes off it.
 const PROGRAMS: &[(&str, &str)] = &[
     ("/usr/sbin/modprobe", "kmod"),
-    ("blkid", "util-linux"),
-    ("btrfs", "btrfs-progs"),
     ("busctl", "systemd"),
     ("cat", "coreutils"),
     ("chronyc", "chrony"),

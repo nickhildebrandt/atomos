@@ -122,16 +122,18 @@ Ed25519 key both times, and no key of another kind.
 
 ## Consequences
 
-**The subvolume.** Where the vault opens at boot and the machine has a pool,
-the first pool has one subvolume more: `atomos-keyring`, a name with a hyphen,
-which no subvolume a configuration declares can have. A virtual machine's is
+**The subvolume** -- a dataset since decision 0054, `<pool>/atomos-keyring`,
+never ZFS-encrypted: the keyring it is for gives an encrypted pool its key,
+and the runtime vault seals what is in it. Where the vault opens at boot and
+the machine has a pool, the first pool has one more: `atomos-keyring`, a name
+with a hyphen, which no dataset a configuration declares can have. A virtual machine's is
 made by the build with the pool, so a virtual machine's first pool holds at
 most fifteen of the configuration's own, not sixteen; an installation's is the
 installer's. It is mounted at `/var/lib/atomos-keyring/vault` — `nodev`,
 `nosuid`, `noexec`, the directory above it root's alone — and the keyring starts
 after it, given that directory. Claims: the keyring says it keeps on this
-machine (`vault:runtime_kept`), and the directory is that pool's subvolume
-(`vault:runtime_on_pool`, `vault:runtime_subvolume`).
+machine (`vault:runtime_kept`), and the directory is that pool's dataset, ZFS
+(`vault:runtime_on_pool`, `vault:runtime_dataset`).
 
 **The host key**, the first thing kept, is [`ssh`](../modules/ssh.md)'s: made by
 Debian's unit, Ed25519 alone, where the keyring marks no key held, and handed over

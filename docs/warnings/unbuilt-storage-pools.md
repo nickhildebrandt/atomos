@@ -1,20 +1,24 @@
 # unbuilt-storage-pools
 
-**An installation's pools are not made yet.** · Category: not built yet ·
+**A machine's pools are not created yet.** · Category: not built yet ·
 Acknowledgeable: Yes, with a reason — [acknowledging a
 warning](README.md#acknowledging-a-warning).
 
 ## What it says
 
-An installation's configuration declares pools.
+The configuration declares pools, on an installation or a virtual machine.
 
 ## Why it warns
 
-Each subvolume is mounted from its pool, and no pool is made or encrypted yet:
-each mount fails at boot, a service that keeps its state there does not start,
-and the journal stays in memory. Making the pool is the installer phase.
+Each pool is imported at boot by a unit of its own, and its datasets are
+mounted from it ([`storage`](../modules/storage.md), decision 0054). Nothing
+creates the pool or its datasets yet: the machine is to create them at its
+first start (Q-370, roadmap M19.5). Until then the import fails at boot,
+visibly, a service that keeps its state on the pool does not start, and the
+journal stays in memory.
 
 ## What to do
 
-Acknowledge it while the installer is not built; a virtual machine's pools are
-made by the build.
+Acknowledge it while the pools are not created by the machine; or create the
+pool by hand as [`storage`](../modules/storage.md#creating-a-pool-by-hand)
+says, which the import then finds.
