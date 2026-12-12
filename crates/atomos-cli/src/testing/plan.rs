@@ -472,15 +472,32 @@ pub(crate) fn world(
     world
 }
 
-/// How many mebibytes an image gets: three times its UKI -- the image the
-/// firmware loads, the initrd its stub copies out of it into one piece of
-/// what the firmware has left, and the root filesystem the kernel unpacks
-/// out of that -- and a gibibyte to run in, rounded up to a quarter of one.
-/// Twice it once left a UKI of 569 MB booting once and, the same machine
-/// booted again, its initrd refused as out of resources: the piece the stub
-/// asks for was there in one boot's memory map and not in the next.
+/// What QEMU's PC -- the machine `atomos test` starts -- puts below 4 GiB
+/// once a machine has 3.5 GiB or more: 3 GiB, and the rest above. Below
+/// 3.5 GiB it puts all of it there.
+const BELOW_4_GIB: u64 = 3 << 30;
+
+/// What a machine gets above [`BELOW_4_GIB`] besides two copies of its
+/// initrd: Debian's trixie kernel, 56 MiB the EFI stub places at random on
+/// 2 MiB, what the firmware keeps up there, and room to spare -- and what
+/// makes every machine 3.5 GiB at least, so that the line between below and
+/// above 4 GiB is always where it is at 3.5 GiB (measurement 0089).
+const ABOVE_BESIDE: u64 = 512 << 20;
+
+/// How many mebibytes an image gets (measurement 0089): the 3 GiB QEMU's PC
+/// puts below 4 GiB, where the firmware keeps the UKI it loads and the
+/// stub's copy of its initrd -- of an image of under a gibibyte, the most
+/// the firmware loads -- and above them half a gibibyte and the UKI twice.
+/// The EFI stub places the kernel at random and then needs the whole initrd
+/// in one piece, wherever that is: twice the initrd above 4 GiB is a piece
+/// for it whatever the kernel broke. Rounded up to a quarter of a gibibyte.
+/// Three times the UKI and a gibibyte put a UKI of 834 MB at 3.5 GiB --
+/// 3 below 4 GiB and half of one above -- where its initrd found no piece
+/// on its second boot.
 pub(crate) fn memory(uki: u64) -> u64 {
-    let bytes = uki.saturating_mul(3).saturating_add(1 << 30);
+    let bytes = BELOW_4_GIB
+        .saturating_add(ABOVE_BESIDE)
+        .saturating_add(uki.saturating_mul(2));
     bytes.div_ceil(256 << 20) * 256
 }
 
@@ -488,8 +505,9 @@ pub(crate) fn memory(uki: u64) -> u64 {
 /// `uki` bytes needs to boot and run in (Q-289).
 pub(crate) fn memory_said(uki: u64) -> String {
     format!(
-        "{} MiB to boot and run: the boot image three times -- the firmware's copy, the \
-         initrd, the root filesystem -- and a gibibyte to run in",
+        "{} MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image it \
+         loads, and above them half a gibibyte and the boot image twice -- room for its \
+         initrd wherever the kernel lands",
         memory(uki)
     )
 }
@@ -905,21 +923,42 @@ mod tests {
     fn a_build_says_the_memory_its_image_boots_and_runs_in() {
         assert_eq!(
             memory_said(286_882_304),
-            "2048 MiB to boot and run: the boot image three times -- the firmware's copy, the \
-             initrd, the root filesystem -- and a gibibyte to run in"
+            "4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image it \
+             loads, and above them half a gibibyte and the boot image twice -- room for its \
+             initrd wherever the kernel lands"
         );
     }
 
     #[test]
-    fn an_image_gets_three_times_its_size_and_a_gibibyte_in_quarters() {
-        assert_eq!(memory(0), 1024);
-        assert_eq!(memory(1), 1280, "anything at all is another quarter");
-        assert_eq!(memory(64 << 20), 1280, "192 MiB and 1024 is 1216");
+    fn an_image_gets_3_5_gib_and_twice_its_size_in_quarters() {
+        assert_eq!(memory(0), 3584, "3.5 GiB, a quarter already");
+        assert_eq!(memory(1), 3840, "anything at all is another quarter");
+        assert_eq!(memory(286_882_304), 4352, "the gateway's: 547 MiB and 3584");
         assert_eq!(
-            memory(300 << 20),
-            2048,
-            "900 MiB and 1024 is 1924, up to 2048"
+            memory(569_000_000),
+            4864,
+            "the UKI that twice did not boot in 2816"
         );
-        assert_eq!(memory(569_000_000), 2816, "the UKI twice did not boot");
+        // The laptop's. Three times it and a gibibyte was 3584 MiB, where
+        // QEMU's PC puts 3 GiB below 4 GiB and half of one above: too
+        // little above for its initrd of 785 MB once the kernel had broken
+        // the piece below, on three boots of five.
+        assert_eq!(memory(834_000_000), 5376);
+        assert_eq!(memory(u64::MAX), 1 << 44, "saturated, never wrapped round");
+    }
+
+    #[test]
+    fn above_4_gib_an_image_has_room_for_its_initrd_twice_and_the_kernel() {
+        // On QEMU's PC 3 GiB lie below 4 GiB from 3.5 GiB on, and the rest
+        // above. Whatever the UKI, up to the gibibyte the firmware loads, a
+        // machine is 3.5 GiB at least -- the line where it always is -- and
+        // above it is room for the initrd twice, each less than the UKI, and
+        // Debian's kernel, 56 MiB on 2 MiB.
+        let kernel = 58 << 20;
+        for uki in (0..=1 << 30).step_by(7 << 20) {
+            let total = memory(uki) << 20;
+            assert!(total >= 3584 << 20, "{uki}: {total}");
+            assert!(total - (3 << 30) >= 2 * uki + kernel, "{uki}: {total}");
+        }
     }
 }

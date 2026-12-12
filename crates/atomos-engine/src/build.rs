@@ -494,9 +494,8 @@ fn held(
         written.elapsed()
     );
 
-    // Every warning is raised by now: each answered with the configuration's
-    // acknowledgement, and each acknowledgement nothing answered said.
-    let said = atomos_config::warnings::said(config, std::mem::take(&mut assembled.warnings), true);
+    // Every warning is raised by now, the boot image's size the last.
+    let said = all_said(config, &mut assembled.warnings, bootable.len() as u64);
     let manifest = the_record(
         config,
         &assembled,
@@ -696,6 +695,56 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
         told.push(Warning::new(&warnings::DEBIAN_SUPPORT_ENDING, said));
     }
     told
+}
+
+/// Every warning the build raised and, last, what the boot image's `bytes`
+/// are to be told ([`oversized`]): each answered with the configuration's
+/// acknowledgement, and each acknowledgement nothing answered said.
+fn all_said(config: &Config, raised: &mut Vec<Warning>, bytes: u64) -> Vec<Said> {
+    raised.extend(oversized(bytes));
+    atomos_config::warnings::said(config, std::mem::take(raised), true)
+}
+
+/// The largest boot image a machine with 3 GiB below 4 GiB starts every
+/// time, with room (measurement 0089): its firmware keeps the image and the
+/// EFI stub's copy of the initrd below 4 GiB, the kernel lands at random,
+/// and its own copy of the initrd needs one piece -- four times the image
+/// and the kernel. 700 MB started on every one of ten boots there and 850 MB
+/// did not; 640 MiB leaves a tenth of the 3 GiB to spare.
+const LARGE_BOOT_IMAGE: u64 = 640 << 20;
+
+/// The size from which OVMF, the firmware `atomos test` and most
+/// hypervisors start a machine on, does not load a boot image at all
+/// (measurement 0089): 1,073,315,840 bytes started, 1,074,315,776 did not.
+const UNLOADED_BOOT_IMAGE: u64 = 1 << 30;
+
+/// What a person has to be told about the boot image's size (measurement
+/// 0089): from 640 MiB on, a machine with little memory above 4 GiB may find
+/// no room below it to start the image, and from 1 GiB on OVMF does not load
+/// it at all.
+fn oversized(bytes: u64) -> Option<Warning> {
+    let mebibytes = bytes >> 20;
+    if bytes >= UNLOADED_BOOT_IMAGE {
+        Some(Warning::new(
+            &warnings::LARGE_BOOT_IMAGE,
+            format!(
+                "the boot image is {mebibytes} MiB: OVMF, the firmware `atomos test` and most \
+                 hypervisors start a machine on, does not load an image of 1 GiB or more, and a \
+                 real machine's firmware may not either"
+            ),
+        ))
+    } else if bytes > LARGE_BOOT_IMAGE {
+        Some(Warning::new(
+            &warnings::LARGE_BOOT_IMAGE,
+            format!(
+                "the boot image is {mebibytes} MiB, more than 640 MiB: a machine with little \
+                 memory above 4 GiB may find no room below it for the image and its initrd, \
+                 and stop before the kernel starts"
+            ),
+        ))
+    } else {
+        None
+    }
 }
 
 /// The declared accounts that do not have the id their names and the others'
@@ -1973,6 +2022,67 @@ mod tests {
             assert_eq!(told.len(), 1, "{told:?}");
             assert_eq!(told[0].id(), "debian-support-ending");
             assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
+        }
+
+        #[test]
+        fn a_boot_image_past_640_mib_is_said_and_one_of_1_gib_more_loudly() {
+            use crate::build::oversized;
+            assert_eq!(oversized(0), None);
+            assert_eq!(oversized(286_882_304), None, "the gateway's");
+            assert_eq!(oversized(640 << 20), None, "640 MiB, the line");
+            let large = oversized((640 << 20) + 1).expect("past the line");
+            assert_eq!(large.id(), "large-boot-image");
+            assert!(
+                large
+                    .text
+                    .starts_with("the boot image is 640 MiB, more than 640 MiB"),
+                "{}",
+                large.text
+            );
+            let laptop = oversized(834_000_000).expect("the laptop's");
+            assert!(laptop.text.contains("795 MiB"), "{}", laptop.text);
+            assert!(laptop.text.contains("no room below it"), "{}", laptop.text);
+            let loaded = oversized((1 << 30) - 1).expect("the most OVMF loads");
+            assert!(!loaded.text.contains("OVMF"), "{}", loaded.text);
+            let unloaded = oversized(1 << 30).expect("1 GiB");
+            assert_eq!(unloaded.id(), "large-boot-image");
+            assert!(
+                unloaded
+                    .text
+                    .starts_with("the boot image is 1024 MiB: OVMF, the firmware"),
+                "{}",
+                unloaded.text
+            );
+        }
+
+        #[test]
+        fn a_large_boot_image_is_said_last_and_answered_by_its_acknowledgement() {
+            use atomos_config::warnings::{NOT_KEPT, Warning};
+
+            use crate::build::all_said;
+            let plain = atomos_config::read("u.yaml", "name: gw\n").expect("parses");
+            let raised = vec![Warning::new(&NOT_KEPT, "a step")];
+            let said = all_said(&plain, &mut raised.clone(), 900 << 20);
+            let ids: Vec<&str> = said.iter().map(|one| one.warning.id()).collect();
+            assert_eq!(ids, ["not-kept", "large-boot-image"]);
+            assert_eq!(said[1].because, None);
+            assert_eq!(
+                all_said(&plain, &mut raised.clone(), 286_882_304).len(),
+                1,
+                "the gateway's"
+            );
+            let acknowledged = atomos_config::read(
+                "u.yaml",
+                "name: gw\nacknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB \
+                 of memory\n",
+            )
+            .expect("parses");
+            let said = all_said(&acknowledged, &mut Vec::new(), 900 << 20);
+            assert_eq!(
+                said[0].because.as_deref(),
+                Some("it has 16 GiB of memory"),
+                "{said:?}"
+            );
         }
 
         #[test]

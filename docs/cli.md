@@ -173,10 +173,12 @@ hold is explained by the record of the build before, beside the image:
 | the same step, its result let go from the cache | the key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
 
 Every build's summary says the **memory** the machine needs to boot and run
-(Q-289): the boot image three times over -- the firmware's copy, the initrd
-the stub copies out of it, the root filesystem the kernel unpacks -- and a
-gibibyte to run in, rounded up to a quarter of one; every acceptance test
-boots its image in exactly that.
+(Q-289): 3.5 GiB and the boot image twice, rounded up to a quarter of a
+gibibyte ([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)).
+QEMU's PC, which `atomos test` starts, puts 3 GiB of that below 4 GiB, where
+the firmware keeps the boot image it loads, and the rest above, where the
+kernel's copy of the initrd has a piece of its own wherever the EFI stub put
+the kernel; every acceptance test boots its image in exactly that.
 
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
@@ -342,10 +344,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        5fd0d44e8fa7  2 min   Upgrade the base image's packages
-│ 2.   bus        4ebd7772addc  2 min   Install the system bus (dbus)
-│ 3.   firewall   0dcb4319e289  2 min   Configure firewall (nftables): deny everything
-│ 4.   health     1beaeb86d95e  2 min   Watch the hardware's health (smartmontools)
+│ 1.   apt        22f9e78297a9  2 min   Upgrade the base image's packages                          │
+│ 2.   bus        7c96b95ef1cd  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   4f0ff5381e98  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     cce6e6017978  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -568,9 +570,9 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ From base        3268 paths; 7 of its packages upgraded to the archive's                         │
 │ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
 │ Boot image       273.6 MiB (286882304 bytes)                                                     │
-│ Memory           2048 MiB to boot and run: the boot image three times -- the                     │
-│                  firmware's copy, the initrd, the root filesystem -- and a gibibyte to           │
-│                  run in                                                                          │
+│ Memory           4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the            │
+│                  boot image it loads, and above them half a gibibyte and the boot                │
+│                  image twice -- room for its initrd wherever the kernel lands                    │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             3.2 s                                                                           │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -1350,9 +1352,10 @@ and the machine starts from the test image.
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
-much memory as it needs to unpack itself and run: three times its UKI and a
-gibibyte -- the UKI the firmware loads, the initrd its stub copies out of it
-in one piece, and the root filesystem the kernel unpacks. It runs with KVM on
+much memory as it needs to boot and run: 3.5 GiB and its UKI twice -- 3 GiB
+below 4 GiB for the firmware and the UKI it loads, and above them room for the
+initrd in one piece wherever the kernel lands
+([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)). It runs with KVM on
 the processor of the machine running it; for the long run (Q-266,
 [the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
 QEMU's virtual clock instead, which leaps to its next timer whenever it
@@ -1389,7 +1392,7 @@ that is removed.
 
 | Option | |
 | --- | --- |
-| `--memory <MiB>` | The image's memory, instead of three times its UKI and a gibibyte |
+| `--memory <MiB>` | The image's memory, instead of 3.5 GiB and its UKI twice |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |

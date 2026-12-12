@@ -112,3 +112,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0085](0085-packages-fetched-at-once.md) | How a package step's `.deb` files are fetched fastest -- how many at once, in what order -- and what a build gains? |
 | [0086](0086-subordinate-ids.md) | With real subordinate ids instead of the owners emulation, what does a package-heavy build cost, and is its image the same, path for path (M15.23)? |
 | [0087](0087-openzfs-built-in-the-sandbox.md) | Can the build sandbox build upstream OpenZFS against the image's Debian kernel, how long does it take cold and from the cache, and how is the module signed (M19.1, decision 0054)? |
+| [0089](0089-the-memory-a-large-uki-boots-in.md) | A UKI of 834 MB booted once in 3.5 GiB and not again: what has to fit below 4 GiB, which machine holds up, and can trixie's kernel take its initrd above 4 GiB? |
