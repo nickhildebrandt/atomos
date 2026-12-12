@@ -4844,6 +4844,12 @@ oracle_tests() {
                 skipping+=(--skip "${other_rest#*:}")
             done
         fi
+        # A measurement is run by hand, with what it measures named (§5d rule
+        # 33): ignored with a reason that says so, it is in no group's run.
+        local measurement
+        while IFS= read -r measurement; do
+            skipping+=(--skip "$measurement")
+        done < <(measurements_of "$crate")
         # A named group runs the crate's test targets that take a filter. A
         # target with harness = false is a program of its own that runs
         # whole whatever it is asked: in every named group it ran again, all
@@ -4867,6 +4873,18 @@ oracle_tests() {
             "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
             cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
+}
+
+# The tests of a crate ignored as measurements (§5d rule 33): the function
+# after each `#[ignore = "a measurement...` in its tracked sources.
+measurements_of() {
+    local crate="$1"
+    git -C "$REPO_ROOT" ls-files -z "crates/$crate/*.rs" \
+        | (cd "$REPO_ROOT" && xargs -0 -r awk '
+            /#\[ignore = "a measurement/ { pending = 1; next }
+            pending && match($0, /fn [a-z0-9_]+/) {
+                print substr($0, RSTART + 3, RLENGTH - 3); pending = 0
+            }')
 }
 
 # The targets of a crate whose tests take a name filter, as cargo selects them:
