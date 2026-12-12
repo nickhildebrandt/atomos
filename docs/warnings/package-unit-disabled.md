@@ -1,0 +1,50 @@
+# package-unit-disabled
+
+**A package's unit is left disabled: a service runs only through a module.** ·
+Category: notice · Acknowledgeable: No: it says what the build did, and warns
+of nothing.
+
+## What it says
+
+A package of the configuration's `packages` list -- or one such a package
+depends on -- ships a unit its maintainer script enabled as it was installed,
+and the image leaves that unit disabled. It names the package, the unit, the
+package that ships the unit where that is another, and the module that runs
+the unit, where atomos has one:
+
+```text
+note[package-unit-disabled]: postgresql-17 brings postgresql.service (from postgresql-common); it is left disabled -- the `postgres` module runs it
+note[package-unit-disabled]: iperf3 brings iperf3.service; it is left disabled -- no module runs it yet
+```
+
+## Why it is said
+
+A plain package brings programs; a service runs only through a module
+(Q-398). Debian's scripts enable a package's services, sockets, timers and
+path units as the package is installed: on a machine somebody administers
+that is Debian deciding for them; on an image built from a configuration it
+is a daemon nobody declared, confined by nothing, logging where its package
+says, on every machine the image boots. So after every install the build
+takes back every link a package's script made to start a unit, but
+systemd's own ([the package facility](../modules/apt.md#a-plain-package-brings-programs)).
+
+An operator who wrote `postgresql-17` under `packages` may expect a
+running server. The notice says that there is none, and where the service
+comes from instead. Where a module of the configuration runs or decides the
+unit -- a `postgres` block beside the package, say -- or a module's step
+asked for the same package by name -- a [`services`](../modules/services.md)
+entry, which runs its program as a unit of its own -- there is nothing to
+say, and the build says nothing.
+
+It is said by `atomos build`, from the finished image, so a step taken from
+the cache says it as well. `atomos validate` does not: what a package's
+script enables is known only from the script, and validate reads no
+package's.
+
+## What to do
+
+Nothing, where the programs were what was wanted. Where the service was:
+use the module the notice names. Where it says that no module runs the unit
+yet, the machine cannot run it through a package alone; a service of the
+operator's own is a [`services`](../modules/services.md) entry, which
+installs the package and runs its program under a unit atomos writes.

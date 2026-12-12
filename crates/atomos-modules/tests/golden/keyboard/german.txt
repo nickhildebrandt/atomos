@@ -7,4 +7,6 @@ XKBVARIANT=""
 XKBOPTIONS=""
 BACKSPACE="guess"
 KEYMAP=de
+== /etc/systemd/system/multi-user.target.wants/console-setup.service  link to /usr/lib/systemd/system/console-setup.service, 0777, 0:0
+== /etc/systemd/system/sysinit.target.wants/keyboard-setup.service  link to /usr/lib/systemd/system/keyboard-setup.service, 0777, 0:0
 == /etc/vconsole.conf  link to default/keyboard, 0777, 0:0

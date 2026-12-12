@@ -35,8 +35,9 @@
 //! **A package's own units do not start.** The package brings the program;
 //! the service is the unit atomos writes. A unit the package enables as it is
 //! installed would run the same program a second time, unconfined and on the
-//! same port, so the step that installs it takes back every link the install
-//! made -- the package's units themselves stay as they were shipped (§12a).
+//! same port, so the package facility takes back every link the install made,
+//! as it does after every install (Q-398) -- the package's units themselves
+//! stay as they were shipped (§12a).
 
 use atomos_config::schema::services::Service as Declared;
 use atomos_config::schema::{Config, at};
@@ -44,7 +45,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -272,50 +273,15 @@ fn nothing_of_a_package_s_is_its_own(image: &Rootfs, name: &str) -> Result<(), E
     })
 }
 
-/// Install a service's package, and take back every link to a unit the
-/// install made: the service is the unit atomos writes, and the package's
-/// own would run the program a second time, unconfined.
+/// Install a service's package. What its scripts enabled the package
+/// facility takes back after the install (Q-398): the service is the unit
+/// atomos writes, and the package's own would run the program a second time,
+/// unconfined.
 fn install(build: &mut Build<'_>, package: &str) -> Result<(), Error> {
-    let before: std::collections::BTreeSet<String> = enabled(build.image).into_iter().collect();
     apt::install(
         build,
         &Request {
             packages: vec![package.to_owned()],
         },
-    )?;
-    let made: Vec<String> = enabled(build.image)
-        .into_iter()
-        .filter(|link| !before.contains(link))
-        .collect();
-    for link in made {
-        systemd::take_back(
-            build.image,
-            &format!("/{link}"),
-            format!("taking back what {package} enabled"),
-        )?;
-    }
-    Ok(())
-}
-
-/// Every link that enables a unit, as the tree names it: what `systemctl
-/// enable` makes, in a target's `.wants` or `.requires` directory under
-/// `/etc/systemd/system`.
-fn enabled(image: &Rootfs) -> Vec<String> {
-    let directory = &DIRECTORY[1..];
-    image
-        .entries()
-        .iter()
-        .filter(|(path, entry)| {
-            matches!(entry.content, Content::Symlink(_))
-                && path
-                    .strip_prefix(directory)
-                    .and_then(|rest| rest.strip_prefix('/'))
-                    .and_then(|rest| rest.split_once('/'))
-                    .is_some_and(|(parent, unit)| {
-                        matches!(parent.rsplit_once('.'), Some((_, "wants" | "requires")))
-                            && !unit.contains('/')
-                    })
-        })
-        .map(|(path, _)| path.clone())
-        .collect()
+    )
 }

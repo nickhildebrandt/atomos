@@ -85,7 +85,16 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 /// here. Without it the target is reached at once, and a daemon ordered after
 /// it -- dnsmasq, whose unit requires it -- starts before the socket it serves
 /// has its network's name.
-const ONLINE: &str = "NetworkManager-wait-online.service";
+pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
+
+/// What runs the scripts packages put in NetworkManager's directory as a
+/// network goes up or down -- chrony's among them, which tells chronyd its
+/// sources are reachable -- started over the bus by [`DISPATCHED_AS`], the
+/// name its unit's `Alias=` gives it and its package's script enabled.
+pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
+
+/// The name the bus starts [`DISPATCHER`] by.
+const DISPATCHED_AS: &str = "dbus-org.freedesktop.nm-dispatcher.service";
 
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
@@ -195,8 +204,11 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
                 .collect(),
         },
     )?;
+    // As the package's script enables them, which the package facility took
+    // back: a service runs only through a module (Q-398).
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
+    systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
 
     systemfile::install(

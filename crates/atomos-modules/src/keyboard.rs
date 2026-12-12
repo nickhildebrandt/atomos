@@ -55,6 +55,7 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
+use crate::systemd;
 use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
@@ -69,6 +70,17 @@ const VCONSOLE: &str = "/etc/vconsole.conf";
 /// What actually loads the keymap on the console, which on Debian is this and
 /// nothing else.
 const APPLIES_IT: &str = "console-setup";
+
+/// console-setup's unit that loads the keymap early, before the first login,
+/// enabled for `sysinit.target` as its script enables it.
+const KEYMAP_EARLY: &str = "keyboard-setup.service";
+
+/// And the one that sets the console's font and layout once the system is
+/// up, for `multi-user.target`.
+const CONSOLE: &str = "console-setup.service";
+
+/// The units this module decides (Q-398).
+const APPLYING: &[&str] = &[KEYMAP_EARLY, CONSOLE];
 
 /// The module.
 #[derive(Debug)]
@@ -91,7 +103,13 @@ impl Module for Keyboard {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[systemfile::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    /// console-setup's units, which apply the keymap and which this module
+    /// enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        APPLYING
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -158,6 +176,12 @@ impl Module for Keyboard {
             &Request {
                 packages: vec![APPLIES_IT.to_owned()],
             },
-        )
+        )?;
+
+        // What applies it at every boot, enabled here as console-setup's
+        // script enables it: a service runs only through a module, and the
+        // package facility took back what the script enabled (Q-398).
+        systemd::enable(build.image, KEYMAP_EARLY, "sysinit.target")?;
+        systemd::enable(build.image, CONSOLE, "multi-user.target")
     }
 }

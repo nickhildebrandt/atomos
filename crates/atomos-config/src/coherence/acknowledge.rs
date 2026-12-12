@@ -41,6 +41,15 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
                  catalogue is docs/warnings/README.md",
             );
         };
+        if entry.category == warnings::Category::Notice {
+            return refused(
+                format!(
+                    "{id:?} cannot be acknowledged: it is a notice, which says what the build \
+                     did and warns of nothing"
+                ),
+                "take the acknowledgement out: there is nothing to answer",
+            );
+        }
         if !entry.acknowledgeable {
             return refused(
                 format!(

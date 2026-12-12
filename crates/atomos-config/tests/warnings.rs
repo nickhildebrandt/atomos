@@ -101,6 +101,16 @@ fn what_is_about_one_build_cannot_be_acknowledged() {
 }
 
 #[test]
+fn a_notice_warns_of_nothing_and_cannot_be_acknowledged() {
+    let said = refusal(&isolated(
+        "acknowledge:\n  - warning: package-unit-disabled\n    because: the server runs by hand\n",
+    ));
+    assert!(said.contains("cannot be acknowledged"), "{said}");
+    assert!(said.contains("it is a notice"), "{said}");
+    assert!(said.contains("acknowledge.warning"), "{said}");
+}
+
+#[test]
 fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     for because in ["\"\"", "fine", "it is"] {
         let said = refusal(&isolated(&format!(

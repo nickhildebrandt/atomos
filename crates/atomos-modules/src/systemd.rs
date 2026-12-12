@@ -1353,6 +1353,19 @@ fn mount_unit(
 /// Where a package's own units live.
 pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 
+/// systemd's own units that systemd's script enables, and every image keeps
+/// as it enables them (Q-398): the login on the first console, the target the
+/// network's file systems are mounted under, and the service that keeps what
+/// a crash left in the firmware's store. No module installs systemd -- it
+/// arrives with what needs it -- and every image has it, so these are the
+/// one exception to the package facility taking back what a package's
+/// script enabled (`crate::package_units`).
+pub const OWN: &[&str] = &[
+    "getty@tty1.service",
+    "remote-fs.target",
+    "systemd-pstore.service",
+];
+
 /// A daemon a package ships, and what it can live with (Q-091).
 ///
 /// Every unit this project **writes** carries the baseline. One a package
@@ -1556,6 +1569,26 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
     rootfs
         .link(&link, &format!("{PACKAGED}/{unit}"))
         .map_err(doing(format!("enabling {unit} for {target}")))
+}
+
+/// Give a unit the image already has another name it is started by: an
+/// alias, as a unit's `Alias=` asks `systemctl enable` for -- above all the
+/// name the bus starts a service by, `dbus-org.freedesktop.nm-dispatcher.service`.
+///
+/// For the services that come with a package, like [`enable`]: the package
+/// facility takes back the alias a package's script made, and a module that
+/// runs the service makes it itself (Q-398).
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the alias.
+pub fn alias(rootfs: &mut Rootfs, unit: &str, alias: &str) -> Result<(), Error> {
+    rootfs
+        .link(
+            &format!("{DIRECTORY}/{alias}"),
+            &format!("{PACKAGED}/{unit}"),
+        )
+        .map_err(doing(format!("naming {unit} {alias}")))
 }
 
 /// Stop a unit the image already has from starting.
@@ -2123,6 +2156,12 @@ impl Module for SystemdUnit {
 
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID]
+    }
+
+    /// systemd's own, which every image keeps as systemd's script enables
+    /// them: [`OWN`].
+    fn package_units(&self) -> &'static [&'static str] {
+        OWN
     }
 
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

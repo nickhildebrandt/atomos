@@ -27,7 +27,10 @@
 //!   error, which systemd keeps. Debian's `pg_ctlcluster` writes a log file
 //!   under `/var/log/postgresql/`, which the journal rule forbids, so the
 //!   server is run by a unit of this module's, `Type=notify`, and told to
-//!   stop as PostgreSQL's own documentation writes its unit.
+//!   stop as PostgreSQL's own documentation writes its unit. Debian's
+//!   `postgresql.service`, which its script enables, the package facility
+//!   takes back after the install, as it takes back every unit a script
+//!   enables (Q-398).
 //! - **The data area is made at the first boot that finds it empty**, by
 //!   `initdb` -- the one thing a first boot makes that belongs nowhere else
 //!   (master prompt §14) -- on the first pool, in a subvolume of its own; and
@@ -89,7 +92,9 @@ const CLUSTER: &str = "/usr/lib/atomos/postgresql-cluster";
 /// What declares the databases and their owners.
 const DECLARED: &str = "/usr/lib/atomos/postgresql-databases.sql";
 
-/// Debian's unit, which runs every cluster through `pg_ctlcluster`.
+/// Debian's unit, which runs every cluster through `pg_ctlcluster`: never
+/// started on a machine this module serves, where the server is [`SERVER`],
+/// and named so that a build that leaves it disabled names this module.
 const DEBIANS: &str = "postgresql.service";
 
 /// The step's input that names the databases, a line each.
@@ -150,6 +155,12 @@ impl Module for Postgres {
 
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    /// Debian's unit for PostgreSQL, which this module keeps from running:
+    /// its server runs as a unit of its own.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[DEBIANS]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -224,8 +235,9 @@ impl Module for Postgres {
                 packages: vec![PACKAGE.to_owned()],
             },
         )?;
+        // Debian's unit stays as the package facility left it after the
+        // install, disabled: the server is this module's own unit (Q-398).
         take_away_what_the_package_brought(build.image, major)?;
-        systemd::disable(build.image, DEBIANS, "multi-user.target")?;
         configured(build.image, major, &settings, (&clients, names.is_some()))?;
         build
             .image

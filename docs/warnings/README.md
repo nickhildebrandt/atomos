@@ -32,6 +32,13 @@ Every finding is in exactly one of three tiers (round 16):
    the operator still has to do outside the configuration cannot, since no
    configuration decides it.
 
+Beside the three tiers, a **notice** says what the build did that the
+operator may not expect from the configuration alone -- a unit a package's
+script enabled and the build left disabled (Q-398). It is said as
+`note[<id>]` rather than `warning[<id>]`, kept in the record with the
+warnings, and warns of nothing: there is nothing to acknowledge, and an
+acknowledgement of one is refused.
+
 Nothing is both an error and a warning. The catalogue was audited for
 findings that overlap or mean the same (2026-12-11): those the services and
 apps left with were removed with them, `service-on-the-internet` became
@@ -57,6 +64,7 @@ that did.
 | not built yet | What the configuration says and nothing builds yet |
 | the build | What the build machine could not do for this build: the archive, the cache |
 | the test | What a test could not show |
+| notice | What the build did that the operator may not expect: information, not a warning |
 
 ## Acknowledging a warning
 
@@ -126,3 +134,4 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`not-kept`](not-kept.md) | the build | Something built was not kept in the cache | no |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | no |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | no |
+| [`package-unit-disabled`](package-unit-disabled.md) | notice | A package's unit is left disabled: a service runs only through a module | no |

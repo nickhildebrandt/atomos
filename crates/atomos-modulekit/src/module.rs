@@ -193,6 +193,23 @@ pub trait Module: Sync {
         &[]
     }
 
+    /// The units Debian's packages ship whose starting this module decides
+    /// (Q-398): a daemon it runs as its package enables it or under a unit
+    /// of its own, or one it keeps from running.
+    ///
+    /// A plain package brings programs, and a service runs only through a
+    /// module: after every install the package facility takes back every
+    /// link a package's script made to start a unit, and a module that runs
+    /// the unit makes its link itself. What this says is which module that
+    /// is -- so that a build that leaves a unit disabled names the module
+    /// that runs it, and says nothing where a module of the build decided.
+    ///
+    /// Each entry is a unit's name, `postgresql.service`; empty for almost
+    /// every module.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Modules whose steps must all be finished before any of this one's.
     ///
     /// The fallback, not the order: where a build's steps run is worked out

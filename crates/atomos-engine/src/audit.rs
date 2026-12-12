@@ -519,13 +519,15 @@ fn started(line: &str) -> Option<&str> {
     (!program.contains(['%', '$', '"', '\''])).then_some(program)
 }
 
-/// One package as dpkg's status file has it: its fields, by name.
-struct Package<'a>(Vec<(&'a str, String)>);
+/// One package as dpkg's status file has it: its fields, by name. Read here
+/// and by what a build says of the units it left disabled
+/// ([`crate::disabled`]).
+pub(crate) struct Package<'a>(Vec<(&'a str, String)>);
 
 impl<'a> Package<'a> {
     /// Every package in a status file, a paragraph each, a line that starts
     /// with a space continuing the field above it.
-    fn all(status: &'a str) -> Vec<Self> {
+    pub(crate) fn all(status: &'a str) -> Vec<Self> {
         status
             .split("\n\n")
             .map(|paragraph| {
@@ -552,18 +554,19 @@ impl<'a> Package<'a> {
             .map_or("", |(_, value)| value.as_str())
     }
 
-    fn name(&self) -> &str {
+    /// Its name.
+    pub(crate) fn name(&self) -> &str {
         self.field("Package")
     }
 
     /// Installed, rather than removed with its configuration kept.
-    fn installed(&self) -> bool {
+    pub(crate) fn installed(&self) -> bool {
         self.field("Status").ends_with(" installed")
     }
 
     /// The names in a list of relations -- `a (>= 1), b:any | c` -- without
     /// versions, architectures or which alternative is which.
-    fn names_in(&self, field: &str) -> Vec<&str> {
+    pub(crate) fn names_in(&self, field: &str) -> Vec<&str> {
         self.field(field)
             .split([',', '|'])
             .filter_map(|relation| relation.split_whitespace().next())

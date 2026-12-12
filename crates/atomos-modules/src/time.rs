@@ -208,6 +208,11 @@ impl Module for Time {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    /// chrony's unit, which this module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[UNIT]
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The networks this machine serves, as the subnets they are: what a
         // time server opens is a range of addresses, not an interface.

@@ -20,6 +20,13 @@ unit a package shipped, and **disabling** one a package enabled. Both are a
 symbolic link in a `.wants` directory, which is exactly what `systemctl enable`
 and `systemctl disable` write. It contributes no build step of its own.
 
+What a package's maintainer script enabled, [`apt`](apt.md#a-plain-package-brings-programs)
+takes back after every install (Q-398), but for systemd's own units, which no
+module installs and every image keeps as systemd's script enables them:
+`getty@tty1.service`, `remote-fs.target` and `systemd-pstore.service`. This
+module declares them its own (`package_units`), and they are the list the
+package facility keeps (`systemd::OWN`).
+
 ## Parameters
 
 None. No field of the configuration writes a unit: a service runs because a
@@ -33,6 +40,7 @@ module that needs it -- [dyndns](dyndns.md), [postgres](postgres.md), the
 | --- | --- |
 | `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md), in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by` |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
+| `alias(rootfs, unit, alias)` | Links a unit a package shipped under another name beside the units, as its `Alias=` asks `systemctl enable` for: the name the bus starts it by. [networkmanager](networkmanager.md) for the dispatcher, [drivers](drivers.md) for the supplicant |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
 | `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), the credentials systemd reads into its credential directory (`LoadCredential=`), and what its processes find in their environment (`Environment=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
@@ -86,8 +94,8 @@ by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 a `.timer` beside a service of atomos's own, on its calendar, spread at random
 by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
 relative link, a part that is empty, more than one line or holds a `%`
-refused with nothing written; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
-package enabled; `condition` and `change` by [ssh](ssh.md), for the unit that
+refused with nothing written; `disable` by [apt](apt.md) for the timers the
+base image brings enabled; `condition` and `change` by [ssh](ssh.md), for the unit that
 makes the host key and the one that is given it; `bound` by
 [memory](memory.md), for every login together and each one. `condition` refuses, naming the unit, a name that is not a unit's, a
 directive that is not a condition, a reason that is not one line, and a value

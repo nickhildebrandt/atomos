@@ -38,6 +38,11 @@
 //!   rebuilt on Docker's schedule and the archive on Debian's, and a security
 //!   update published between the two would otherwise reach every package
 //!   but the ones the image started with.
+//! - **A plain package brings programs; a service runs only through a
+//!   module** (Q-398). Every link a package's maintainer script made to
+//!   start a unit -- a service, a socket, a timer, a path -- is taken back
+//!   after every run, whoever asked for the package, but systemd's own; a
+//!   module that runs a unit enables it itself ([`crate::package_units`]).
 //! - **Nothing made for one machine ships.** A key, a certificate or an
 //!   identity a maintainer script makes as it is installed is made in the
 //!   sandbox, and would be the same on every machine built from the
@@ -228,12 +233,17 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 /// stay (§12a): see `APT_SETTINGS`.
 ///
 /// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
-/// squashfs, and there will be something to trim on the data partition.
-const NOT_ON_THIS_MACHINE: &[(&str, &str)] = &[
-    ("apt-daily.timer", "timers.target"),
-    ("apt-daily-upgrade.timer", "timers.target"),
-    ("dpkg-db-backup.timer", "timers.target"),
+/// squashfs, and there will be something to trim on the data partition. Like
+/// these three, the base image brings it enabled, and what was there before
+/// an install is no install's to take back (Q-398).
+const NOT_ON_THIS_MACHINE: &[&str] = &[
+    "apt-daily.timer",
+    "apt-daily-upgrade.timer",
+    "dpkg-db-backup.timer",
 ];
+
+/// What the periodic jobs are enabled for.
+const TIMERS: &str = "timers.target";
 
 /// What the base image decided about how `apt` and `dpkg` behave here.
 ///
@@ -570,6 +580,9 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
         let files = wanted(&said)?;
         build.sandbox.fetch(&files).map_err(refused)?;
     }
+    // What starts a unit before the install: what a module or the base image
+    // decided, which stays.
+    let enabled = crate::package_units::enabling(build.image);
     // The image is what apt left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
@@ -577,6 +590,13 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
         .sandbox
         .run(build.image, &commands(doing), &environment())
         .map_err(refused)?;
+
+    // A plain package brings programs, and a service runs only through a
+    // module (Q-398): what the packages' scripts enabled is taken back,
+    // whoever asked for the packages, and a module that runs a unit enables
+    // it itself after its install. Before anything below enables a unit of
+    // atomos's own.
+    crate::package_units::take_back(build.image, &enabled)?;
 
     // What a maintainer script made for the machine it believed it was on
     // -- a key, a certificate, an identity -- it made for the sandbox, which
@@ -598,10 +618,11 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     }
     to_nowhere(build.image)?;
 
-    // After every run rather than once, because installing anything may
-    // upgrade `apt` itself, and its maintainer script enables its timers again.
-    for (unit, target) in NOT_ON_THIS_MACHINE {
-        crate::systemd::disable(build.image, unit, target)?;
+    // The base image's own links, which were there before any install and so
+    // are no install's to take back (`crate::package_units`); an upgrade of
+    // `apt` that enabled them again had its links taken back already.
+    for unit in NOT_ON_THIS_MACHINE {
+        crate::systemd::disable(build.image, unit, TIMERS)?;
     }
 
     // Last, so that what this module takes back out is not reported as
@@ -806,9 +827,9 @@ fn corrected(path: &str, before: &Entry) -> bool {
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
         || NOT_OUR_DECISION.iter().any(|root| under(root))
-        || NOT_ON_THIS_MACHINE.iter().any(|(unit, target)| {
+        || NOT_ON_THIS_MACHINE.iter().any(|unit| {
             path.strip_prefix(&crate::systemd::DIRECTORY[1..])
-                .is_some_and(|wants| wants == format!("/{target}.wants/{unit}"))
+                .is_some_and(|wants| wants == format!("/{TIMERS}.wants/{unit}"))
         })
 }
 
@@ -1030,6 +1051,12 @@ impl Module for Apt {
 
     fn installs_packages(&self) -> bool {
         crate::epochs::installs(ID)
+    }
+
+    /// The periodic jobs the packages arrange and this machine cannot run:
+    /// `NOT_ON_THIS_MACHINE`, kept from running in every image.
+    fn package_units(&self) -> &'static [&'static str] {
+        NOT_ON_THIS_MACHINE
     }
 
     /// Debian's archive, as this module installs from it: the release files

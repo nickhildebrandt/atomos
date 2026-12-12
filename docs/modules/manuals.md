@@ -45,7 +45,10 @@ pay for:
 - **The daily timer.** `man-db.timer` rebuilds the index of manual pages every
   night. The pages in a read-only image do not change between boots, so the only
   thing a nightly run could do is write a fresh copy of the same index into the
-  RAM overlay. The timer's link under `timers.target.wants` is removed; the unit
+  RAM overlay. The timer's link under `timers.target.wants`, which the
+  package's script makes, [`apt`](apt.md#a-plain-package-brings-programs)
+  takes back as it does every unit a script enables (Q-398), and this module
+  does not make it again; the unit
   file itself is the package's and stays exactly as shipped — whether a shipped
   unit starts is this project's decision, and what it says is not
   ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
@@ -61,7 +64,7 @@ pay for:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `manuals:not_periodic/man-db.timer` | L3 | `systemctl is-enabled man-db.timer` says `disabled` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: the link the module removed is the one `is-enabled` reads |
+| `manuals:not_periodic/man-db.timer` | L3 | `systemctl is-enabled man-db.timer` says `disabled` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: the link taken back is the one `is-enabled` reads |
 | `manuals:readable` | L3 | `man -w nft` prints a path under `/usr/share/man/` | A manual page can be found on the running machine — the pages are there *and* the reader is. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too. `-w` asks where the page is rather than formatting it: the same question, with no pager in the way. The needle is the path rather than the name, because `man` says `No manual entry for nft` when it finds nothing |
 
 The claim is made about every image, from no field ("from manuals (default)").

@@ -427,3 +427,135 @@ fn whoami() -> String {
     .trim()
     .to_owned()
 }
+
+/// A sandbox that does, installing PostgreSQL, what Debian's scripts do: dpkg
+/// records the packages and the units they ship, and `postgresql-common`'s
+/// script enables `postgresql.service`, with deb-systemd-helper's record of
+/// it.
+struct DebiansScript;
+
+impl atomos_modulekit::sandbox::Sandbox for DebiansScript {
+    fn run(
+        &self,
+        image: &mut atomos_modulekit::rootfs::Rootfs,
+        commands: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        use atomos_modulekit::rootfs::{Content, Entry};
+        // The module asks for `postgresql`, a plain list for `postgresql-17`.
+        if !commands
+            .iter()
+            .flatten()
+            .any(|word| word == "postgresql" || word == "postgresql-17")
+        {
+            return Ok(());
+        }
+        let record = "var/lib/systemd/deb-systemd-helper-enabled";
+        let link = "etc/systemd/system/multi-user.target.wants/postgresql.service";
+        let mut entries = image.entries().clone();
+        let mut put = |path: &str, entry: Entry| {
+            let mut parent = std::path::Path::new(path).parent();
+            while let Some(directory) = parent.filter(|directory| !directory.as_os_str().is_empty())
+            {
+                entries
+                    .entry(directory.display().to_string())
+                    .or_insert_with(|| Entry::directory(0o755));
+                parent = directory.parent();
+            }
+            entries.insert(path.to_owned(), entry);
+        };
+        let status = format!(
+            "{}\nPackage: postgresql-17\nStatus: install ok installed\nDepends: postgresql-common\n\
+             Version: 17.6-1\n\nPackage: postgresql-common\nStatus: install ok installed\n\
+             Version: 278\n",
+            String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
+        );
+        put("var/lib/dpkg/status", Entry::file(status, 0o644));
+        put(
+            "var/lib/dpkg/info/postgresql-common.list",
+            Entry::file("/usr/lib/systemd/system/postgresql.service\n", 0o644),
+        );
+        put(
+            "usr/lib/systemd/system/postgresql.service",
+            Entry::file("[Unit]\n", 0o644),
+        );
+        put(
+            &format!("{record}/postgresql.service.dsh-also"),
+            Entry::file(format!("/{link}\n"), 0o644),
+        );
+        put(
+            &format!("{record}/multi-user.target.wants/postgresql.service"),
+            Entry::file("", 0o644),
+        );
+        put(
+            link,
+            Entry {
+                content: Content::Symlink("/usr/lib/systemd/system/postgresql.service".to_owned()),
+                ..Entry::file("", 0o777)
+            },
+        );
+        image
+            .undergo(&[], entries.into_iter().collect())
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
+    }
+}
+
+/// What the build says of the units it left disabled, for `source` built
+/// with [`DebiansScript`].
+fn noticed(source: &str) -> (atomos_modulekit::rootfs::Rootfs, Vec<String>) {
+    let config = atomos_config::read("gw.yaml", source).expect("the case parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan =
+        atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    let image = common::build_config(&config, &DebiansScript);
+    let notices = atomos_engine::disabled::notices(&config, &plan, &registry, &image)
+        .into_iter()
+        .map(|notice| notice.text)
+        .collect();
+    (image, notices)
+}
+
+#[test]
+fn the_module_s_server_is_enabled_and_debian_s_unit_is_not() {
+    // A service runs only through a module (Q-398): the package facility
+    // takes back what Debian's script enabled, and the module's own unit,
+    // written after the install, starts the server.
+    let (image, notices) = noticed(DECLARED);
+    assert!(
+        enabling_in(&image, "atomos-postgresql.service"),
+        "the module's server starts"
+    );
+    assert!(
+        !enabling_in(&image, "postgresql.service"),
+        "Debian's unit is left disabled"
+    );
+    assert!(
+        image.exists("/var/lib/systemd/deb-systemd-helper-enabled/postgresql.service.dsh-also")
+    );
+    // Nothing asked for the package by name in `packages`: nothing to say.
+    assert_eq!(notices, Vec::<String>::new());
+
+    // Named in `packages` as well, beside the block: the module decides the
+    // unit, so the build has nothing to say of it.
+    let (_, notices) = noticed(&format!("{DECLARED}packages:\n  - postgresql-17\n"));
+    assert_eq!(notices, Vec::<String>::new());
+
+    // As a plain package alone, the build says so, naming the module.
+    let (image, notices) = noticed("name: gw\npackages:\n  - postgresql-17\n");
+    assert!(!enabling_in(&image, "postgresql.service"));
+    assert_eq!(
+        notices,
+        [
+            "postgresql-17 brings postgresql.service (from postgresql-common); it is left disabled \
+          -- the `postgres` module runs it"
+        ]
+    );
+}
+
+/// Whether a link in a `.wants` directory of `image` starts `unit`.
+fn enabling_in(image: &atomos_modulekit::rootfs::Rootfs, unit: &str) -> bool {
+    image.entries().keys().any(|path| {
+        path.starts_with("etc/systemd/system/") && path.ends_with(&format!(".wants/{unit}"))
+    })
+}

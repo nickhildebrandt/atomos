@@ -846,10 +846,33 @@ pub(crate) fn resolved(
 /// acknowledged it, grey, as acknowledged and why (round 16).
 pub(crate) fn warned(output: &Output, warnings: &[Said]) {
     for said in warnings {
-        match &said.because {
-            Some(because) => output.acknowledged(said.warning.id(), because),
-            None => warn(output, &said.warning),
+        match saying(said) {
+            Saying::Acknowledged(because) => output.acknowledged(said.warning.id(), because),
+            Saying::Notice => output.notice(said.warning.id(), &said.warning.text),
+            Saying::Warning => warn(output, &said.warning),
         }
+    }
+}
+
+/// How one entry of the catalogue a command raised is said.
+#[derive(Debug, PartialEq, Eq)]
+enum Saying<'a> {
+    /// Grey, as acknowledged, with the configuration's reason.
+    Acknowledged(&'a str),
+    /// As a note by its identifier: information, not a warning, and never
+    /// acknowledged (Q-398).
+    Notice,
+    /// As a warning by its identifier.
+    Warning,
+}
+
+/// How `said` is said: as acknowledged where the configuration did, as a
+/// note where it is a notice, and as a warning otherwise.
+fn saying(said: &Said) -> Saying<'_> {
+    match &said.because {
+        Some(because) => Saying::Acknowledged(because),
+        None if said.warning.is_notice() => Saying::Notice,
+        None => Saying::Warning,
     }
 }
 
@@ -862,7 +885,32 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Place, assembled, hand_written, linking, places};
+    use atomos_config::warnings::{self, Said, Warning};
+
+    use super::{Place, Saying, assembled, hand_written, linking, places, saying, warned};
+
+    #[test]
+    fn a_notice_is_said_as_a_note_and_a_warning_as_a_warning() {
+        let said = |entry, because: Option<&str>| Said {
+            warning: Warning::new(entry, "what it says"),
+            because: because.map(str::to_owned),
+        };
+        let all = [
+            said(&warnings::PACKAGE_UNIT_DISABLED, None),
+            said(&warnings::NOT_KEPT, None),
+            said(&warnings::ROOT_OVER_SSH, Some("the console is remote")),
+        ];
+        assert_eq!(
+            all.iter().map(saying).collect::<Vec<_>>(),
+            [
+                Saying::Notice,
+                Saying::Warning,
+                Saying::Acknowledged("the console is remote")
+            ]
+        );
+        // And each is said the way it is said, one after another.
+        warned(&atomos_output::Output::new(false), &all);
+    }
 
     #[test]
     fn a_machine_keeps_its_own_keys_below_the_instance_s() {

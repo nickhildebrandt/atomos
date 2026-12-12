@@ -86,6 +86,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |
+| `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
+| `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | as systemd's script enables them | [`systemd-unit`](../modules/systemd-unit.md) |
+| every other unit a package's script enabled | disabled: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 
 ### The boot
 

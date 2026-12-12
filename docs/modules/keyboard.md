@@ -50,7 +50,14 @@ Debian's own `tmpfiles` rule writes, so the two agree and nothing has to win.
 
 ## Prerequisites
 
-[`system-file`](system-file.md), [`apt`](apt.md) and [`packages`](packages.md).
+[`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md),
+[`apt`](apt.md) and [`packages`](packages.md).
+
+What applies the layout at boot is `console-setup`'s two units:
+`keyboard-setup.service`, for `sysinit.target`, before the first login, and
+`console-setup.service`, for `multi-user.target`. The package's script
+enables both; `apt` takes that back, as it does for every package (Q-398),
+and the module enables them itself after the install.
 
 The order inside the step matters. The file is written **first** and
 `console-setup` installed **second**, through the package module

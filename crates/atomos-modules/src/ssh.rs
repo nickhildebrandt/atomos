@@ -256,6 +256,12 @@ impl Module for Ssh {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    /// openssh-server's server and the unit that makes its host key, which this
+    /// module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[UNIT, KEYGEN]
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(ssh) = &config.ssh else {
             // SSH is off, which is the default and needs no step. Nothing

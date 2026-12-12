@@ -155,7 +155,8 @@ What every install carries, and no caller can leave out
 | No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
 | Signed sources | `Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp` on both archives — the keyring the base image ships, by its own name rather than the `.gpg` link to it, and the one the build checks the archive's release files against |
 | The base image's decisions are not ours | Its six `docker*` files go; `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no translations, compressed indexes, no archive cache |
-| Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer` are disabled after every install, because installing anything may upgrade `apt` and enable them again. An image updates by being replaced |
+| No service a module does not run | What a package's maintainer script enabled -- a service, a socket, a timer, a path unit -- is taken back after every install, whoever asked for the package, but systemd's own ([below](#a-plain-package-brings-programs)) |
+| Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer`, which the base image brings enabled, are disabled after every install. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
 | No log file of their own | Everything logs to the journal ([`journal`](journal.md)). apt's three logs are off — `Dir::Log::Terminal`, `History` and `Planner` empty, which is apt's word for none; `/dev/null` is not, as the planner's log would replace it with a file. dpkg reports each package's state to the journal through its status logger, under the name `dpkg` — in the sandbox, where there is no journal, to nowhere. Its own log file is named by Debian's `dpkg.cfg`, which dpkg reads after every file of ours, `update-alternatives` takes its from the command line maintainer scripts write, and fontconfig's script redirects what `fc-cache` prints: so `/var/log/dpkg.log`, `/var/log/alternatives.log` and `/var/log/fontconfig.log` are links to `/dev/null`, made before the first install and again after every one |
 | Nothing made for one machine | What a maintainer script makes for the machine it believes it is on -- a key, a certificate, an identity -- is taken out after every install, whoever asked for the package, by [the catalogue below](#what-a-package-makes-for-one-machine): `/etc/machine-id` is emptied, so the machine has its own at boot, and D-Bus's copy becomes a link to it; the SSH host keys and ssl-cert's snakeoil pair go, and the machine makes its own |
@@ -197,6 +198,48 @@ lists what Debian trixie's scripts make of the kind, with the package that
 makes it, and this module applies it after every install -- whichever module,
 or plain [`packages`](packages.md) list, asked for the package. No module
 takes such material out on its own.
+
+### A plain package brings programs
+
+**A service runs only through a module** (Q-398). Debian's maintainer
+scripts enable the units their packages ship as the packages are installed
+-- `deb-systemd-helper enable`, or `systemctl enable` -- which is a link under
+`/etc/systemd/system`: in a target's or a unit's `.wants`, `.requires` or
+`.upholds` directory, or an alias beside the units. On an image built from a
+configuration that is a daemon nobody declared: `postgresql-17` as a plain
+package would start `pg_ctlcluster`, unconfined, with a log file of its own
+under `/var/log/postgresql`, on every machine the image boots.
+
+So this module takes back every such link an install made, after every
+install, whichever module or plain `packages` list asked for the package
+([`atomos_modules::package_units`](../../crates/atomos-modules/src/package_units.rs)).
+A socket, a timer and a path unit count as a service does. What stays:
+
+- what was there before the install -- the base image's links, and every
+  link a module made, which the build records as that module's;
+- the links of systemd's own units that systemd's script enables, which no
+  module installs and every image has: `getty@tty1.service`,
+  `remote-fs.target` and `systemd-pstore.service`
+  ([`systemd-unit`](systemd-unit.md));
+- a link to `/dev/null`, which masks a unit and starts nothing;
+- the user units a package enables under `/etc/systemd/user` (`pipewire`'s),
+  which start only in a session somebody logs into.
+
+A module that runs a unit a package ships enables it itself, after its
+install, and says which units it decides (`Module::package_units`):
+`keyboard` the two of `console-setup`, `networks` NetworkManager's three --
+the dispatcher by its bus name -- and dnsmasq's, `drivers` the Wi-Fi
+supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `postgres`
+and `manuals` decide that Debian's `postgresql.service` and `man-db.timer` do
+not run. The units themselves stay as they were shipped (§12a), and so does
+deb-systemd-helper's record under
+`/var/lib/systemd/deb-systemd-helper-enabled`: it is how the helper
+remembers a unit disabled, so an upgrade does not enable it again, and what
+the build reads at its end to say, once per unit of a plain package's, that
+it left it disabled -- a [notice](../warnings/package-unit-disabled.md),
+naming the module that runs the unit, or that none does yet. A unit a module
+of the configuration decides is not said, nor one of a package a module's
+step installs by name as well -- a `services` entry's.
 
 | Package | What | Where | What the image has instead |
 | --- | --- | --- | --- |
@@ -323,6 +366,19 @@ image, and `atomos-snakeoil.service` is, enabled. Without a network, the
 catalogue's own tests take out what each entry names and nothing beside it,
 write the unit only where something it makes again was found, and refuse a
 path they cannot reach, naming what and whose.
+
+`tests/package_units.rs` (the `network` feature) builds the same plain
+`postgresql-17` whole: the server's programs are under
+`/usr/lib/postgresql/17/bin`, no unit of `postgresql-17` or
+`postgresql-common` is enabled, deb-systemd-helper's record of
+`postgresql.service` stays, no file is under `/var/log` but `wtmp.db`, and
+the build says one notice, naming the `postgres` module. Without a network,
+`package_units`' own tests find every link that starts a unit and nothing
+else, take back what an install made and keep what was there and systemd's
+own -- a property test over every mix of both -- and refuse a link they
+cannot reach, naming the unit; `tests/postgres.rs` builds with a sandbox that
+does what Debian's script does, and the module's own server is enabled,
+Debian's unit is not, and the notice is said only for the plain package.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
 `drivers:*/installed` ask `dpkg-query` (L2), and

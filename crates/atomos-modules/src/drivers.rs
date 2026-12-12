@@ -97,6 +97,14 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     lifted: &[],
 };
 
+/// The name the bus starts the supplicant by, which its unit's `Alias=` gives
+/// it: NetworkManager asks for it there.
+const SUPPLICANT_ON_THE_BUS: &str = "dbus-fi.w1.wpa_supplicant1.service";
+
+/// The units of the packages this module installs that start, as it runs
+/// them (Q-398): the supplicant, where a radio is named.
+const UNITS: &[&str] = &[SUPPLICANT.unit];
+
 /// What every graphics category needs, whoever made the card.
 ///
 /// The vendor decides the kernel driver and the firmware; everything above
@@ -157,6 +165,11 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Resu
                 .to_owned(),
         },
     )?;
+    // Started at every boot, a network to join or not, and by its name on
+    // the bus, as wpasupplicant's script enables it -- which the package
+    // facility took back: a service runs only through a module (Q-398).
+    systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
+    systemd::alias(build.image, SUPPLICANT.unit, SUPPLICANT_ON_THE_BUS)?;
     systemd::harden(build.image, &SUPPLICANT)
 }
 
@@ -258,7 +271,11 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    fn package_units(&self) -> &'static [&'static str] {
+        UNITS
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

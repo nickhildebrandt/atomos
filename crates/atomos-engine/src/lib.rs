@@ -15,6 +15,7 @@ pub mod build;
 pub mod deb;
 pub mod deliver;
 mod der;
+pub mod disabled;
 pub mod facility;
 pub mod images;
 pub mod index;

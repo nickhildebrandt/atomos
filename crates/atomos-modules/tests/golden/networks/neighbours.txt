@@ -159,6 +159,7 @@ DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=NetworkManager
 RuntimeDirectoryPreserve=yes
 # Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
+== /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
 == /etc/systemd/system/dnsmasq.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of dnsmasq.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.

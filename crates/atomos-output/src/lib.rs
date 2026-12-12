@@ -178,6 +178,13 @@ impl Output {
         self.labelled(&self.shared.look.warn(&format!("warning[{id}]:")), text);
     }
 
+    /// What the build did on its own that a person should know of: a notice
+    /// of the catalogue, by its identifier, said as information rather than
+    /// as a warning (Q-398).
+    pub fn notice(&self, id: &str, text: &str) {
+        self.labelled(&self.shared.look.strong(&format!("note[{id}]:")), text);
+    }
+
     /// A warning the configuration acknowledged, with the reason it gave:
     /// still said, so that what is deliberate stays visible, and grey, so
     /// that it does not stand where what is not stands (round 16).
@@ -690,10 +697,12 @@ mod tests {
         let (output, kept) = Output::kept(false);
         output.warning("not-kept", "first\nsecond");
         output.note("a fact");
+        output.notice("package-unit-disabled", "one\ntwo");
         output.error("why");
         assert_eq!(
             said(&kept),
-            "warning[not-kept]: first\n                   second\nnote: a fact\nerror: why\n"
+            "warning[not-kept]: first\n                   second\nnote: a fact\n\
+             note[package-unit-disabled]: one\n                             two\nerror: why\n"
         );
     }
 

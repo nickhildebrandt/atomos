@@ -17,7 +17,12 @@ What the build writes for it:
 - **Debian's `postgresql`**, installed, and its own unit, `postgresql.service`,
   which runs every cluster through `pg_ctlcluster`, left disabled: that tool
   writes the server's log to `/var/log/postgresql/`, a log file the journal
-  rule forbids ([§12](../../CONTRIBUTING.md)).
+  rule forbids ([§12](../../CONTRIBUTING.md)). The link its script makes
+  [`apt`](apt.md#a-plain-package-brings-programs) takes back, as it takes
+  back every unit a package's script enables (Q-398); the module declares
+  the unit its own decision, so a build that lists `postgresql-17` as a
+  plain package names this module in its
+  [notice](../warnings/package-unit-disabled.md).
 - **What the package's maintainer scripts made in the build sandbox, taken
   out again**: the cluster `pg_createcluster` made -- `/etc/postgresql/17`,
   `/var/lib/postgresql/17`, `/var/log/postgresql` -- which would be the same

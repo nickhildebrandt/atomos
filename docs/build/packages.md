@@ -230,6 +230,20 @@ after an install any more. The indexes are still shared between builds, and
 one build's programs at a time run against them
 ([the sandbox](sandbox.md#debians-packages-are-kept-between-builds)).
 
+What the maintainer scripts enabled does not stay enabled: **a plain package
+brings programs; a service runs only through a module** (Q-398). After every
+install the apt module takes back each link a script made to start a unit --
+a service, a socket, a timer, a path unit -- but systemd's own, and a module
+that runs a unit enables it itself
+([the apt module](../modules/apt.md#a-plain-package-brings-programs)). At its
+end the build reads deb-systemd-helper's record from the finished tree and
+says, once per unit a package of the `packages` list brought and no module
+of the configuration decides, that it left the unit disabled -- a
+[notice](../warnings/package-unit-disabled.md), not a warning, naming the
+module that runs it. It is read from the tree, so a step from the cache says
+it too; `atomos validate` does not say it, as what a script enables is known
+only from the script, which validate never reads.
+
 ## What is open
 
 - **A machine key signing the daily raise** -- the decision's later block:

@@ -65,7 +65,11 @@ later still.
 - **Runs after** [`system-file`](system-file.md),
   [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md): the settings go through
   the first, the service is enabled through the second, the package comes from
-  the third.
+  the third. The package's script enables `NetworkManager.service`,
+  `NetworkManager-wait-online.service` and the dispatcher, under the name the
+  bus starts it by, `dbus-org.freedesktop.nm-dispatcher.service`; `apt` takes
+  that back, as it does for every package (Q-398), and the module makes the
+  three links itself after the install.
 - **Reached only through [`networks`](networks.md)**, in the step the build log
   calls `Install NetworkManager to manage the interfaces`. It is the first of that
   module's steps, because everything else on a network needs something to own

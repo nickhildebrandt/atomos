@@ -74,7 +74,12 @@ something another module works out.
 ## Prerequisites
 
 It runs after [system-file](system-file.md), which writes the wireless country,
-and after [apt](apt.md), which installs every package. The firmware lives in
+after [systemd-unit](systemd-unit.md), through which it enables the
+supplicant, and after [apt](apt.md), which installs every package. `wifi`'s
+`wpa_supplicant.service` is enabled by this module, for `multi-user.target`
+and under the name the bus starts it by,
+`dbus-fi.w1.wpa_supplicant1.service`, as the package's script would: `apt`
+takes back what a script enables (Q-398). The firmware lives in
 `non-free-firmware`, and all four components are active on every target, so
 nothing has to be enabled for it.
 

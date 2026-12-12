@@ -492,6 +492,11 @@ impl Module for Firewall {
         &[apt::ID, systemd::ID]
     }
 
+    /// nftables' unit, which this module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[UNIT]
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says. There is no
         // field here and no way to ask for no firewall: a machine without one

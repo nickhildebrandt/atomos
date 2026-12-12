@@ -33,6 +33,15 @@ use crate::{apt, networkmanager};
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
 
+/// The units of the packages its steps install that start, as its steps run
+/// them (Q-398): NetworkManager's three, and the resolver's.
+const UNITS: [&str; 4] = [
+    networkmanager::UNIT,
+    networkmanager::ONLINE,
+    networkmanager::DISPATCHER,
+    dnsmasq::UNIT,
+];
+
 /// Where every program on the machine looks to resolve a name.
 const RESOLVER: &str = "/etc/resolv.conf";
 
@@ -370,6 +379,12 @@ impl Module for Networks {
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
         &[dnsmasq::ID, networkmanager::ID, apt::ID]
+    }
+
+    /// NetworkManager's units, and the resolver's, which its steps run
+    /// (Q-398).
+    fn package_units(&self) -> &'static [&'static str] {
+        &UNITS
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

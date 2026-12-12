@@ -42,6 +42,7 @@ pub mod memory;
 pub mod networkmanager;
 pub mod networks;
 pub mod nss;
+pub mod package_units;
 pub mod packages;
 pub mod postgres;
 pub mod services;
@@ -140,6 +141,38 @@ mod tests {
     }
 
     #[test]
+    fn each_unit_a_package_brings_is_decided_by_one_module_at_most() {
+        // The build names the module that runs a unit it left disabled
+        // (Q-398): a unit two modules claimed would name either, and one a
+        // module claimed by a name no unit has would name nothing.
+        let registry = super::registry().expect("the modules");
+        let mut decided: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
+        for module in registry.ordered().expect("an order") {
+            for unit in module.package_units() {
+                assert!(
+                    [".service", ".socket", ".timer", ".path", ".target"]
+                        .iter()
+                        .any(|kind| unit.ends_with(kind)),
+                    "{}: {unit} is named as no unit is",
+                    module.id()
+                );
+                if let Some(other) = decided.insert(unit, module.id()) {
+                    panic!("{unit} is decided by both {other} and {}", module.id());
+                }
+            }
+        }
+        for (unit, module) in [
+            ("postgresql.service", "postgres"),
+            ("NetworkManager.service", "networks"),
+            ("man-db.timer", "manuals"),
+            ("getty@tty1.service", "systemd-unit"),
+            ("wpa_supplicant.service", "drivers"),
+        ] {
+            assert_eq!(decided.get(unit), Some(&module), "{unit}");
+        }
+    }
+
+    #[test]
     fn the_modules_are_built_in_rounds_each_after_what_it_builds_on() {
         // A round is every module whose predecessors are placed, by name: the
         // library modules others write through first, then what writes
@@ -159,15 +192,14 @@ mod tests {
         &["account", "apt", "files", "system-file"],
         &[
             "bus",
-            "drivers",
             "hardening",
             "hostname",
             "identity",
             "journal",
             "kernel",
-            "keyboard",
             "keyring",
             "locale",
+            "manuals",
             "nss",
             "packages",
             "sleep",
@@ -180,10 +212,11 @@ mod tests {
         &[
             "backup",
             "dnsmasq",
+            "drivers",
             "dyndns",
             "firewall",
             "health",
-            "manuals",
+            "keyboard",
             "memory",
             "networkmanager",
             "postgres",

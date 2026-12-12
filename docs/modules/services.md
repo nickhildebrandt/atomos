@@ -22,8 +22,9 @@ What the build writes for a service:
 - **Its package, where it names one**, installed as packages are
   ([`apt`](apt.md)), in a step of its own that the plan can put first: a port
   changed is not a package installed again. **The units the package enables
-  as it is installed do not start**: the step takes back every link the
-  install made in a target's `.wants` or `.requires` directory. The package
+  as it is installed do not start**: [`apt`](apt.md#a-plain-package-brings-programs)
+  takes back every link the install made, as it does after every install
+  (Q-398). The package
   brings the program; the service is the unit atomos writes, and the
   package's own unit would run the program a second time, unconfined and on
   the same port. The package's units themselves stay as they were shipped

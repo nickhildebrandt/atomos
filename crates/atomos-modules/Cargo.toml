@@ -42,6 +42,14 @@ harness = false
 name = "zfs_built"
 required-features = ["network"]
 
+[[test]]
+# A whole build with a plain package whose script enables a unit no module
+# claims: both halves in one binary, as the apt test.
+harness = false
+name = "package_units"
+# The base image and the packages come from a registry and a mirror.
+required-features = ["network"]
+
 [dependencies]
 atomos-config = { workspace = true }
 atomos-modulekit = { workspace = true }
@@ -79,6 +87,8 @@ atomos-oci = { workspace = true }
 atomos-testkit = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
+# Property tests of what the package facility takes back after an install,
+# over every mix of links that were there and links an install made.
 proptest = { workspace = true }
 # A configuration read as the schema reads it and checked by nothing, which
 # the in-file tests hand a module to see it refuse what the check would.

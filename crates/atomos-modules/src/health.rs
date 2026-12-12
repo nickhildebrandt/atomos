@@ -156,6 +156,11 @@ impl Module for Health {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    /// smartmontools' unit, which this module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[UNIT]
+    }
+
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field, and not conditional (§11b): a machine that does not
         // say its disk is failing is one nobody hears from until it has.

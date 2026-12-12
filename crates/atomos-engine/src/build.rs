@@ -1271,8 +1271,7 @@ fn assembled(
     crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
     let shipped = (&catalogue, rescue.as_ref());
     let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, (&upstream, &digest))?;
-    let (ran, reused, took) = (report.ran.len(), report.reused.len(), started.elapsed());
-    tracing::info!("the steps: {ran} ran, {reused} from the cache, in {took:.1?}");
+    tracing::info!("{}", steps_said(&report, started.elapsed()));
     let upgraded = upgraded(&base_versions, &rootfs);
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -1285,6 +1284,7 @@ fn assembled(
         .chain(unread)
         .chain(no_rescue)
         .chain(unchecked(&plan, &report, &upstream))
+        .chain(crate::disabled::notices(config, &plan, registry, &rootfs))
         .collect();
 
     Ok(Assembled {
@@ -1301,6 +1301,16 @@ fn assembled(
         rootfs,
         material,
     })
+}
+
+/// How many steps ran and how many came from the cache, and how long they
+/// took: the line the log says of them.
+fn steps_said(report: &crate::run::Report, took: std::time::Duration) -> String {
+    format!(
+        "the steps: {} ran, {} from the cache, in {took:.1?}",
+        report.ran.len(),
+        report.reused.len(),
+    )
 }
 
 /// The base image's packages the steps left at another version (Q-284), and
@@ -1504,6 +1514,21 @@ fn unread(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_log_says_how_many_steps_ran_how_many_came_from_the_cache_and_how_long() {
+        use std::time::Duration;
+
+        let report = crate::run::Report {
+            ran: vec!["one".to_owned(), "two".to_owned()],
+            reused: vec!["three".to_owned()],
+            ..crate::run::Report::default()
+        };
+        assert_eq!(
+            super::steps_said(&report, Duration::from_millis(1500)),
+            "the steps: 2 ran, 1 from the cache, in 1.5s"
+        );
+    }
+
     mod allowances {
         //! What each step that installs may take besides its limit, the
         //! base image's upgrade counted on the first (Q-284).

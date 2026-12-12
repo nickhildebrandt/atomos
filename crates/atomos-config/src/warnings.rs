@@ -14,6 +14,11 @@
 //! What the configuration did not decide -- the archive's answer, the cache,
 //! the machine the build ran on -- is about one build, and cannot be
 //! acknowledged; neither can an error, which is not a warning.
+//!
+//! A notice is an entry too, of [`Category::Notice`]: information about what
+//! the build did on its own, said as `note[<id>]` rather than as a warning,
+//! kept in the record beside the warnings, and never acknowledged, since it
+//! warns of nothing (Q-398).
 
 /// What a warning is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,6 +35,10 @@ pub enum Category {
     Build,
     /// What a test could not show.
     Test,
+    /// What the build did on its own that a person should know of: a notice,
+    /// information rather than a warning, said as `note[<id>]` and never
+    /// acknowledged (Q-398).
+    Notice,
 }
 
 /// As a page and the overview name it.
@@ -41,6 +50,7 @@ impl std::fmt::Display for Category {
             Self::Unbuilt => "not built yet",
             Self::Build => "the build",
             Self::Test => "the test",
+            Self::Notice => "notice",
         })
     }
 }
@@ -122,6 +132,13 @@ impl Warning {
     #[must_use]
     pub fn id(&self) -> &'static str {
         self.entry.id
+    }
+
+    /// Whether it is a notice: information, said as a note, rather than a
+    /// warning (Q-398).
+    #[must_use]
+    pub fn is_notice(&self) -> bool {
+        self.entry.category == Category::Notice
     }
 }
 
@@ -245,6 +262,11 @@ entries! {
     /// The prober's claims about itself did not all hold.
     PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false, false,
         "The prober's claims about itself did not all hold";
+    /// A unit a plain package's script enabled, left disabled: a plain
+    /// package brings programs, and a service runs only through a module
+    /// (Q-398).
+    PACKAGE_UNIT_DISABLED = "package-unit-disabled", Notice, false, false,
+        "A package's unit is left disabled: a service runs only through a module";
 }
 
 /// A warning as a command says it: with the reason the configuration
@@ -401,9 +423,27 @@ mod tests {
     fn what_is_about_one_build_cannot_be_acknowledged() {
         use super::Category;
         for one in CATALOGUE {
-            if matches!(one.category, Category::Build | Category::Test) {
+            if matches!(
+                one.category,
+                Category::Build | Category::Test | Category::Notice
+            ) {
                 assert!(!one.acknowledgeable, "{}", one.id);
             }
         }
+    }
+
+    #[test]
+    fn a_notice_is_information_and_weakens_nothing() {
+        use super::{Category, PACKAGE_UNIT_DISABLED, Warning};
+        let notice = Warning::new(&PACKAGE_UNIT_DISABLED, "iperf3 brings iperf3.service");
+        assert!(notice.is_notice() && !notice.weakens());
+        assert_eq!(Category::Notice.to_string(), "notice");
+        for one in CATALOGUE {
+            if one.category == Category::Notice {
+                assert!(!one.weakens, "{}", one.id);
+            }
+        }
+        // A warning is none.
+        assert!(!Warning::new(&super::NOT_KEPT, "the disk is full").is_notice());
     }
 }

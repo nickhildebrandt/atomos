@@ -149,7 +149,7 @@ const CLIENT: &str = "bind9-dnsutils";
 pub(crate) const PACKAGES: &[&str] = &[PACKAGE, CLIENT];
 
 /// Its unit.
-const UNIT: &str = "dnsmasq.service";
+pub(crate) const UNIT: &str = "dnsmasq.service";
 
 /// What dnsmasq can live with (Q-091): it answers strangers on every network
 /// this machine serves, starts as root, and has had holes a packet could
