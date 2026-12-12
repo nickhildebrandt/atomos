@@ -50,8 +50,9 @@ why, is in [the questions](docs/QUESTIONS.md).
 Everything the pipeline runs, runs locally:
 
 ```sh
-./ci/run-all.sh              # the commit tier, stopping at the first failure
-./ci/run-all.sh --tier merge # and the stages that boot a machine
+./ci/run-all.sh                # stage 1: every commit, nothing compiled
+./ci/run-all.sh --tier feature # stage 2: a finished block
+./ci/run-all.sh --tier release # stage 3: everything, the machines booted
 ./ci/run-all.sh lint docs    # those stages alone
 ./ci/run-all.sh --list       # the stages, in execution order
 ```

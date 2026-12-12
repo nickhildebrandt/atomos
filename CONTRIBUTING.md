@@ -1546,17 +1546,35 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 
 | | |
 | --- | --- |
-| `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure; stage 1 once reworked (below) |
-| `ci/run-all.sh --tier merge` | the merge tier: every test, coverage, fuzz, the images booted; stage 2 once reworked |
-| `ci/run-all.sh --tier release` | the release tier, on the test laptop: the merge tier with nothing left out, ageing, the other distributions, the mutants of what changed; stage 3 once reworked |
+| `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
+| `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
+| `ci/run-all.sh --tier release` | stage 3, on the test laptop: everything over the whole code, the images booted, the other distributions (`--tier merge` is still accepted, runs this, and says so) |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
 
-The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
-`affected`, `mechanism`, `coverage`, `fuzz`, `effect`, `distros`, `outstanding`,
-`mutation` —
-cheap and fast first, so a typo fails in seconds rather than after a QEMU boot.
+The script's stages, cheap and fast first, so a typo fails in seconds rather
+than after a QEMU boot, and the tiers that run each:
+
+| Script stage | What it does | Tiers |
+| --- | --- | --- |
+| `commit` | every commit message of the scope (§9) | commit, feature, release |
+| `format` | rustfmt | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups; nothing compiled | commit, feature, release |
+| `unsafe` | `unsafe` only where §3 allows it | commit, feature, release |
+| `deps` | licences, advisories, unused and banned dependencies | commit, feature, release |
+| `secrets` | `ci/secrets.py`: private keys, token forms, high-entropy values given to a secret's name, unsealed vault files; the changed files in a block, every file in a release; `ci/secrets-allowed.tsv` the named exceptions | commit, feature, release |
+| `docs` | the documentation's structure: links and heading jumps, unique numbers, every module's page, the warnings catalogue | commit, feature, release |
+| `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
+| `clippy` | clippy, all features, every warning an error | feature, release |
+| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output | feature, release |
+| `affected` | the tests of the crates a block changed and of those depending on them | feature |
+| `mechanism` | every L1--L2 test | release |
+| `coverage` | §7's coverage | feature, release |
+| `effect` | the acceptance tests, L3--L4, machines booted | release |
+| `distros` | the other distributions | release |
+| `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
+| `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/`: what no build has used for three days

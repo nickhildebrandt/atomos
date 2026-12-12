@@ -55,10 +55,11 @@ governor is on demand, which is every laptop. It costs throughput, and for a
 smoke run throughput is not the point. For a real campaign, switch the governor
 as AFL suggests.
 
-`ci/run-all.sh fuzz --tier merge` does a 30-second smoke run of the same thing.
-That is not a fuzzing campaign and is not meant to be: it proves the target
-still builds and still runs. The long, coverage-guided runs happen on a
-schedule, and anything they find becomes a corpus entry and a unit test.
+`ci/run-all.sh fuzz` does a 30-second smoke run of the same thing, by name
+only: fuzzing is in no tier ([decision
+0059](../docs/decisions/0059-the-test-strategy.md)). The coverage-guided runs
+happen on the server around the clock, and anything they find becomes a corpus
+entry and a regression test, which then runs in stages 2 and 3.
 
 ## Reproducing a crash
 

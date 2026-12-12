@@ -191,6 +191,9 @@ Blocked items are interleaved while a block waits.
 | M5.30 | The primary site: `atomos site promote`, an automatic switch from three sites on by majority; a cluster never spanning sites (Q-361) | 3 | 0 | Q-361 |
 | M5.31 | The dead uplink (Q-379): a probe per way out, a routing table each, the DNS servers in use and the links' far ends asked, a differential verdict, the way penalised through NetworkManager; on by default with two ways out or more, targets of the project's own optional; claims, the disturbance `uplink-silent` | 4 | 0 | Q-379 |
 | M5.32 | The domain following the way out; keepalives at the called end of a link with several ways out | 1 | 0 | Q-379 |
+| M5.33 | Workloads declared in the project (Q-396): a pod from a finished image and what it needs -- instances, storage, reach, secrets, backup; manifests, volumes, Caddy and firewall exposure, vault secrets, backup and monitoring derived; no hand-written manifests | 6 | 0 | Q-396 |
+| M5.34 | Local modules: a module kept in the project's own repository, building the project's own images in the build sandbox, reproducible and signed (Q-396) | 2 | 0 | Q-396 |
+| M5.35 | Foreign images as packages: pinned by digest in `atomos.lock`, signatures checked where present, vulnerabilities checked by `atomos test`, raised by the daily update check (Q-396) | 3 | 0 | Q-396 |
 
 ## M6 -- Identity
 
