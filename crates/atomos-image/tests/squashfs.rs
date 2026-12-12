@@ -1224,7 +1224,10 @@ fn the_reference_implementation_lists_the_tree_we_wrote() {
     populated(&big, &mut tree);
     let image = image_of(&tree, &at);
 
-    let listing = unsquashfs(&["-lls", image.to_str().unwrap()]);
+    // Numeric owners: names are the reading machine's own passwd, and uid
+    // 1000 is whoever that machine says it is -- the test laptop's first
+    // user is not the development machine's.
+    let listing = unsquashfs(&["-lln", image.to_str().unwrap()]);
     // Keyed by the path column rather than by the last word: a symlink row
     // ends with its target, so `last()` would file it under the wrong name.
     let rows: BTreeMap<&str, &str> = listing
@@ -1238,11 +1241,11 @@ fn the_reference_implementation_lists_the_tree_we_wrote() {
         .collect();
 
     for (path, expected) in [
-        ("squashfs-root/etc/hostname", "-rw-r--r-- root/root"),
-        ("squashfs-root/etc/os-release", "-rw------- root/root"),
-        ("squashfs-root/usr/lib/tiny", "-r--r--r-- root/root"),
-        ("squashfs-root/srv/data", "drwxr-x--- root/root"),
-        ("squashfs-root/home/nick/note", "-rw------- nick/nick"),
+        ("squashfs-root/etc/hostname", "-rw-r--r-- 0/0"),
+        ("squashfs-root/etc/os-release", "-rw------- 0/0"),
+        ("squashfs-root/usr/lib/tiny", "-r--r--r-- 0/0"),
+        ("squashfs-root/srv/data", "drwxr-x--- 0/0"),
+        ("squashfs-root/home/nick/note", "-rw------- 1000/1000"),
     ] {
         let row = rows
             .get(path)
