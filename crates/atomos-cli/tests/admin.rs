@@ -605,6 +605,9 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
     let second = project_with("carry-second", "");
     let (ok, said) = run_as(&second, &ada, &["admin", "init", "ada"], &[PHRASE]);
     assert!(ok, "{said}");
+    let third = project_with("carry-third", "");
+    let (ok, said) = run_as(&third, &ada, &["admin", "init", "ada"], &[PHRASE]);
+    assert!(ok, "{said}");
     let old = opened(&ada);
     let (ok, said) = run(&first, &["admin", "renew"], &[PHRASE]);
     assert!(
@@ -627,6 +630,27 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
         new.public().expect("public")
     );
     assert!(opens(&second, &new) && !opens(&second, &old));
+    // Every project renewed, the key before is forgotten -- not while a
+    // project still lists it.
+    let (ok, said) = run_as(
+        &third,
+        &ada,
+        &["admin", "renew", "--forget-previous"],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("`atomos admin renew` there first"),
+        "{said}"
+    );
+    assert!(beside(&ada, ".previous").exists());
+    let (ok, said) = run_as(
+        &second,
+        &ada,
+        &["admin", "renew", "--forget-previous"],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("Key before forgotten"), "{said}");
+    assert!(!beside(&ada, ".previous").exists());
     // Run again, it renews the key the second project lists now: a new one.
     let (ok, said) = run_as(&second, &ada, &["admin", "renew"], &[PHRASE]);
     assert!(ok && said.contains("Key renewed"), "{said}");
@@ -650,7 +674,7 @@ fn a_renewal_changed_after_it_was_signed_is_refused_where_the_project_is_read() 
     std::fs::write(at.join("atomos.project.yaml"), stretched).expect("written");
     let (ok, said) = run(&at, &["validate"], &[]);
     assert!(
-        !ok && said.contains("administrators.renewed.signature"),
+        !ok && said.contains("administrators.expires") && said.contains("a year at most"),
         "{said}"
     );
     // Eve's key put in as ada's next, with a renewal eve signed herself.

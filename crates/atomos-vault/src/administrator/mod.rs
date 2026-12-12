@@ -119,6 +119,34 @@ pub enum Error {
         day: Day,
     },
 
+    /// Good for longer than a key is.
+    #[error(
+        "{name}'s key is said to be good from {created} to the day before {expires}: longer \
+         than a key is good for, a year at most (Q-389)"
+    )]
+    Unbounded {
+        /// The administrator.
+        name: String,
+        /// The day the key was made.
+        created: Day,
+        /// The day it is said to expire.
+        expires: Day,
+    },
+
+    /// Made on a day that has not come yet.
+    #[error(
+        "{name}'s key is said to be made on {created}, and today is {today}: a key is made on \
+         a day that has come"
+    )]
+    Future {
+        /// The administrator.
+        name: String,
+        /// The day it is said to be made.
+        created: Day,
+        /// Today.
+        today: Day,
+    },
+
     /// Not a date.
     #[error("{written:?} is not a date of the calendar, written YYYY-MM-DD")]
     Day {
@@ -167,6 +195,40 @@ impl Administrator {
             self.name, self.key, self.created, self.expires
         )
         .into_bytes()
+    }
+
+    /// Whether the entry's days are a key's: good for [`YEARS`] at most from
+    /// the day it was made. A longer one would let a renewal backdated into
+    /// the grace of a key long expired reach today in one step.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unbounded`] where it is good for longer.
+    pub fn bounded(&self) -> Result<(), Error> {
+        if self.expires <= self.created.years_later(YEARS) {
+            return Ok(());
+        }
+        Err(Error::Unbounded {
+            name: self.name.clone(),
+            created: self.created,
+            expires: self.expires,
+        })
+    }
+
+    /// Whether the key was made by `today`: a day that has come.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Future`] for a day after it.
+    pub fn made_by(&self, today: Day) -> Result<(), Error> {
+        if self.created <= today {
+            return Ok(());
+        }
+        Err(Error::Future {
+            name: self.name.clone(),
+            created: self.created,
+            today,
+        })
     }
 
     /// Whether the key signs on `day`: from the day it was made to the day
@@ -223,16 +285,18 @@ impl Administrator {
     /// Whether `signature` renews `previous`, the same administrator's entry
     /// of the key before, to this one: made by that key, for [`RENEWAL`],
     /// over this entry, and on a day it renewed on -- the day this key was
-    /// made, before the key before expired or within the [`GRACE`] after --
-    /// to a key that is not that one.
+    /// made, not before the key before was, and before it expired or within
+    /// the [`GRACE`] after -- to a key that is not that one, each good for
+    /// [`YEARS`] at most.
     ///
     /// # Errors
     ///
     /// [`Error::Key`] for another administrator's entry or the same key
-    /// again, [`Error::Signer`] where another key made it,
-    /// [`Error::Signature`] where it is over something else or for another
-    /// purpose, [`Error::Expired`] or [`Error::Lapsed`] where the key before
-    /// did not renew on that day.
+    /// again, [`Error::Unbounded`] for either good longer than a key is,
+    /// [`Error::Signer`] where another key made it, [`Error::Signature`]
+    /// where it is over something else or for another purpose,
+    /// [`Error::Expired`] or [`Error::Lapsed`] where the key before did not
+    /// renew on that day.
     pub fn is_renewal_of(&self, signature: &Signature, previous: &Self) -> Result<(), Error> {
         if previous.name != self.name {
             return Err(Error::Key {
@@ -247,6 +311,8 @@ impl Administrator {
                 why: format!("{} renews itself, and a renewal is a new key", self.key),
             });
         }
+        previous.bounded()?;
+        self.bounded()?;
         if signature.signer() != &previous.key {
             return Err(Error::Signer {
                 fingerprint: signature.signer().fingerprint(),
@@ -274,10 +340,12 @@ impl Administrator {
     ///
     /// # Errors
     ///
+    /// [`Error::Unbounded`] for an entry good longer than a key is,
     /// [`Error::Signer`] where another key made it, [`Error::Signature`]
     /// where it is over something else, [`Error::Expired`] where the
     /// admitter's key did not sign then.
     pub fn is_admitted(&self, signature: &Signature, admitter: &Self) -> Result<(), Error> {
+        self.bounded()?;
         if signature.signer() != &admitter.key {
             return Err(Error::Signer {
                 fingerprint: signature.signer().fingerprint(),
@@ -341,10 +409,18 @@ mod tests {
             Err(Error::Signer { .. })
         ));
         let mut changed = anna.clone();
-        changed.expires = "2030-01-01".parse().expect("a day");
+        changed.expires = "2027-05-01".parse().expect("a day");
         assert!(matches!(
             changed.is_admitted(&admission, &nick),
             Err(Error::Signature { .. })
+        ));
+        // Good for longer than a year, whoever signed it.
+        let mut stretched = anna.clone();
+        stretched.expires = "2030-01-01".parse().expect("a day");
+        let admission = stretched.admitted_by(&first).expect("signed");
+        assert!(matches!(
+            stretched.is_admitted(&admission, &nick),
+            Err(Error::Unbounded { .. })
         ));
 
         // By a key that did not sign on the day anna's was made.
@@ -445,11 +521,31 @@ mod tests {
             next.is_renewal_of(&own, &previous),
             Err(Error::Signer { .. })
         ));
+        let mut shorter = next.clone();
+        shorter.expires = "2028-06-01".parse().expect("a day");
+        assert!(matches!(
+            shorter.is_renewal_of(&renewal, &previous),
+            Err(Error::Signature { .. })
+        ));
+        // Longer than a year, signed so or not: the next, or the one before.
         let mut longer = next.clone();
         longer.expires = "2030-12-01".parse().expect("a day");
+        let said = longer
+            .is_renewal_of(&longer.renewed_with(&before).expect("signed"), &previous)
+            .expect_err("unbounded");
+        assert!(matches!(said, Error::Unbounded { .. }), "{said}");
+        assert!(said.to_string().contains("at most"), "{said}");
+        let mut long_before = previous.clone();
+        long_before.expires = "2029-12-12".parse().expect("a day");
         assert!(matches!(
-            longer.is_renewal_of(&renewal, &previous),
-            Err(Error::Signature { .. })
+            next.is_renewal_of(&renewal, &long_before),
+            Err(Error::Unbounded { .. })
+        ));
+        // Made before the key before was: not monotonic.
+        let earlier = entry("nick", &after, "2026-12-01", "2027-12-01");
+        assert!(matches!(
+            earlier.is_renewal_of(&earlier.renewed_with(&before).expect("signed"), &previous),
+            Err(Error::Expired { .. })
         ));
         let admission = next.admitted_by(&before).expect("signed");
         assert!(matches!(
@@ -472,5 +568,26 @@ mod tests {
             .expect_err("the same key")
             .to_string();
         assert!(said.contains("renews itself"), "{said}");
+    }
+
+    #[test]
+    fn a_key_is_made_on_a_day_that_has_come_and_good_for_a_year_at_most() {
+        let key = PrivateKey::generate().expect("a key");
+        let nick = entry("nick", &key, "2026-12-12", "2027-12-12");
+        nick.bounded().expect("a year");
+        nick.made_by("2026-12-12".parse().expect("a day"))
+            .expect("made today");
+        let said = nick
+            .made_by("2026-12-11".parse().expect("a day"))
+            .expect_err("tomorrow")
+            .to_string();
+        assert!(
+            said.contains("made on 2026-12-12, and today is 2026-12-11"),
+            "{said}"
+        );
+        let leap = entry("nick", &key, "2024-02-29", "2025-02-28");
+        leap.bounded().expect("a leap day's year");
+        let day_more = entry("nick", &key, "2026-12-12", "2027-12-13");
+        assert!(matches!(day_more.bounded(), Err(Error::Unbounded { .. })));
     }
 }

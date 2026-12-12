@@ -260,32 +260,29 @@ impl Held {
 /// the key they hold, carried there where it lists the one before, and
 /// finished where a renewal was cut short.
 ///
+/// With `forget_previous`, nothing is renewed: the key before, kept for the
+/// person's other projects, is taken away -- refused where this project
+/// still lists it, or a renewal here is unfinished.
+///
 /// # Errors
 ///
 /// A key that is no administrator's of the project, one past the days it
 /// renews itself on, a vault whose recipients differ from the list, or a
 /// file that cannot be written -- each with every file as it was.
-pub(crate) fn renew(project: &Path, asking: &Asking, output: &Output) -> Result<()> {
-    let display = project.display().to_string();
+pub(crate) fn renew(
+    project: &Path,
+    forget_previous: bool,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
     vault::asked_for_opening(project, asking)?;
     let held = Held::opened(asking)?;
     let listed = read(project)?.administrators;
-    let mut found = None;
-    for entry in listed.iter().filter(|entry| entry.admitted.is_some()) {
-        let record = atomos_config::schema::administrators::read(&display, entry)?;
-        if let Some(listing) = held.listing(&record.key)? {
-            found = Some((record, listing));
-            break;
-        }
-    }
-    let Some((record, listing)) = found else {
-        anyhow::bail!(
-            "your key, {}, is no administrator's of {display}, nor is one renewed before it: \
-             an administrator admits it with `atomos admin add`",
-            held.current.public()?.fingerprint()
-        );
-    };
+    let (record, listing) = whose(project, &listed, &held)?;
     let renewing = renewing_file(&held.file);
+    if forget_previous {
+        return forgotten(project, &held, &listing, output);
+    }
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     match listing {
@@ -369,6 +366,62 @@ pub(crate) fn renew(project: &Path, asking: &Asking, output: &Output) -> Result<
             )
         }
     }
+}
+
+/// The entry of `listed`, the administrators of the project whose file is
+/// `project`, that names a key `held` holds, and which it is.
+///
+/// # Errors
+///
+/// None of them listed and admitted.
+fn whose(
+    project: &Path,
+    listed: &[atomos_config::schema::administrators::Administrator],
+    held: &Held,
+) -> Result<(Administrator, Listed)> {
+    let display = project.display().to_string();
+    for entry in listed.iter().filter(|entry| entry.admitted.is_some()) {
+        let record = atomos_config::schema::administrators::read(&display, entry)?;
+        if let Some(listing) = held.listing(&record.key)? {
+            return Ok((record, listing));
+        }
+    }
+    anyhow::bail!(
+        "your key, {}, is no administrator's of {display}, nor is one renewed before it: an \
+         administrator admits it with `atomos admin add`",
+        held.current.public()?.fingerprint()
+    );
+}
+
+/// `atomos admin renew --forget-previous`: the key before `held`'s taken
+/// away, once the project whose file is `project` lists the one held --
+/// `listing` says which it lists.
+///
+/// # Errors
+///
+/// The project listing the key before, or a key being put in place; a file
+/// that cannot be taken away.
+fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> Result<()> {
+    let previous = previous_file(&held.file);
+    let unfinished = format!(
+        "{} lists a key of yours other than the one you hold: `atomos admin renew` there first, \
+         and then forget the key before",
+        project.display()
+    );
+    anyhow::ensure!(
+        matches!(listing, Listed::Current) && held.renewing.is_none(),
+        unfinished
+    );
+    written(Kind::Private, &previous, None)?;
+    let mut summary = Summary::new("Key before forgotten");
+    summary.row(["Taken away", &previous.display().to_string()]);
+    summary.row([
+        "Left",
+        "a project that still lists the key before is renewed there by another administrator \
+         now: they remove you and admit you again",
+    ]);
+    output.summary(&summary);
+    Ok(())
 }
 
 /// What a renewal writes, made and checked.
@@ -597,7 +650,8 @@ fn said(
         "Other projects".to_owned(),
         format!(
             "run `atomos admin renew` in each other project you administer: the key before, \
-             kept as {}, signs it there",
+             kept as {}, signs it there; once each is, `atomos admin renew --forget-previous` \
+             takes it away",
             previous_file(file).display()
         ),
     ]);

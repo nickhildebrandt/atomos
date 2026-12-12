@@ -83,6 +83,11 @@ its `renewed` goes. The vault is encrypted anew to the new key in place of
 the old, under a new key of its own. The person's key is one for every
 project, so the key before is kept beside the new one as `id_atomos.previous`
 until the next renewal, and signs the renewal in each other project.
+Every key is good for a year at most, made on no day to come, renewed no
+earlier than the key before and to one successor: a key is in the list once.
+A renewal's day remains the renewer's word where no Management Server's
+push hook judges it by its own clock (M9.21) -- the residual risk the
+administrators' page names, with its bounds.
 
 **A key past its day signs nothing new**: `Commit::signer` and the
 admitter's own check refuse it, and every command that reads the project
@@ -145,7 +150,10 @@ before it is signed.
   admits them again; every other's is as long as the renewals since their
   admitter last acted.
 - A renewal's day is the day its entry says, as for any signature without a
-  time of its own: backdated, it gains nothing but an earlier `expires`, and
-  the push hook and devices judge a change by their own day (M9.21, M18.27).
+  time of its own: an old key that leaks can be chained forward a year a
+  link, within the bounds above, until a Management Server's push hook
+  judges renewals by its own clock and devices take only what it let in
+  (M9.21, M18.27); a key believed stolen is removed and its holder admitted
+  again, never renewed.
 - TPM and FIDO2 holding the key, reads through a Management Server logged
   and devices' chain of trust (M18.27) are not built.

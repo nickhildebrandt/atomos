@@ -104,6 +104,22 @@ ada$  atomos admin renew                       # a new key, signed by the old
 - **Git** goes on signing with the key's file; where the repository was told
   to by `--sign-commits` and names another file, it is told anew.
 
+**What a renewal is held to**, as the project is read, and by `Administrator`
+in `atomos-vault` for whatever else checks one:
+
+- **A year at most.** Every key's `expires`, an admission's and each
+  renewal's, is at most a year after its `created` (`Administrator::bounded`):
+  a longer one would let a renewal backdated into the grace of a key long
+  expired reach today in one step.
+- **No day to come.** `validate`, `build` and `test` refuse a key, held now
+  or before, whose `created` is after today (`Administrator::made_by`).
+- **Forward only.** A renewal's key is made no earlier than the key before
+  was, and before that key expired or within its grace.
+- **One successor per key.** A key is in the whole list once, as an entry's
+  key or in any `renewed`: a key renewed to two successors -- a fork -- or a
+  chain written anew beside the one signed is refused at its second place,
+  naming the first.
+
 **A month after the day.** An expired key still renews itself for
 `GRACE`, thirty days: the longest absence a person's year commonly has -- a
 holiday, an illness -- so that a reminder missed while away does not cost
@@ -114,9 +130,8 @@ month of reminders before the day, a person has two months to act. Past it,
 project: another administrator removes the person and admits the new key
 they ask with, or the recovery key does (M18.28). The day a renewal was made
 is the day its entry says, as with every signature that carries no time of
-its own; a renewal written later with an earlier `created` gains nothing but
-an earlier `expires`, and the push hook and devices (M9.21, M18.27) judge a
-change by their own day.
+its own: what that leaves open, and what bounds it, is the
+[residual risk](#residual-risk) below.
 
 **Reminders.** `validate`, `build` and `test` say, at the end, each
 administrator whose key expires within thirty days or has expired and still
@@ -135,6 +150,19 @@ each other project finds that project listing the key before and carries the
 new one there, signed by the old -- until the key before's month after its
 day is over. The key before goes at the next renewal.
 
+**A key believed stolen is not renewed: its holder is removed and admitted
+again.** A renewal is signed by the old key, so whoever holds that key can
+make one as well; and the old key keeps what it could read in the vault's
+history. Another administrator runs `atomos admin remove <name>` -- which
+takes the person's whole chain out, encrypts the vault anew without it and
+lists every secret to change -- and admits the new key the person asks with,
+`atomos admin init` and `atomos admin add`.
+
+**The key before is forgotten** once every project the person administers
+has been renewed: `atomos admin renew --forget-previous` takes
+`id_atomos.previous` away, and refuses where the project still lists it; each
+renewal's summary says so.
+
 **Whole or not at all.** The new key, the project's file -- read again as a
 project, renewal and all -- and the vault -- opened again with the new key
 and held entry by entry to the old -- are made and checked before anything
@@ -145,6 +173,16 @@ failure puts back what was written before it. The new key waits as
 two renames -- the power gone -- is finished by the next `atomos admin
 renew`, which finds the project naming that key; one cut short before the
 project named it is begun anew.
+
+### Residual risk
+
+What the rules above narrow and do not close, with the decided handling, as
+[the build sandbox's residuals](../build/sandbox-security.md#residuals) are
+written.
+
+| | What | Effect | Handling |
+| --- | --- | --- | --- |
+| R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a signed commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
 
 ## The project's vault
 

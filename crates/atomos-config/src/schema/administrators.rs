@@ -223,15 +223,31 @@ fn record(
                 "a day after `created`",
             ),
             format!("{ends}, and it was made {made}"),
-            "a key is good for a year unless the configuration says otherwise (Q-389)",
+            "a key is good for a year at most (Q-389)",
         ));
     }
-    Ok(administrator::Administrator {
+    let record = administrator::Administrator {
         name: name.to_owned(),
         key: read_key,
         created: made,
         expires: ends,
-    })
+    };
+    record.bounded().map_err(|error| {
+        invalid(
+            path,
+            at(expires),
+            &format!("{prefix}.expires"),
+            (
+                "a key good for longer than a year",
+                "a day a year after `created` at the latest",
+            ),
+            error.to_string(),
+            "a key is good for a year at most: a longer one would let a renewal backdated into \
+             the grace of a key long expired reach today in one step; renew it with `atomos \
+             admin renew`",
+        )
+    })?;
+    Ok(record)
 }
 
 /// An entry read: the key it names, and those it held before, oldest first.
@@ -275,7 +291,11 @@ pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
     }
     let names: Vec<Spanned<String>> = list.iter().map(|entry| entry.name.clone()).collect();
     super::once(path, &names, "administrators.name", "administrator")?;
-    let mut held: Vec<(&PublicKey, &Spanned<String>, &str)> = Vec::new();
+    // Each key once in the whole list, held now or before: a key renewed to
+    // two successors, a chain written anew beside the one signed, or one
+    // person's key in another's entry is refused at its second place,
+    // naming the first.
+    let mut held: Vec<(&PublicKey, &Spanned<String>, &str, &str)> = Vec::new();
     for (entry, keys) in list.iter().zip(&read_entries) {
         let every = entry
             .renewed
@@ -284,21 +304,27 @@ pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
             .map(|(renewal, record)| (&record.key, &renewal.key, "administrators.renewed.key"))
             .chain([(&keys.current.key, &entry.key, "administrators.key")]);
         for (key, written, field) in every {
-            if held.iter().any(|(earlier, ..)| *earlier == key) {
+            if let Some((_, first, first_field, whose)) =
+                held.iter().find(|(earlier, ..)| *earlier == key)
+            {
                 return Err(invalid(
                     path,
                     at(written),
                     field,
                     (
                         "the same key twice",
-                        "each administrator's own key, each once",
+                        "each key once in the list, held now or before",
                     ),
-                    format!("{key}, which an administrator above holds or held"),
-                    "a key is one person's: each administrator makes their own with `atomos \
-                     admin init`, and renews it to a new one with `atomos admin renew`",
+                    format!(
+                        "{key}, which {whose}'s entry names already, at line {} ({first_field})",
+                        first.defined.line()
+                    ),
+                    "a key is one person's and renews to one successor: each administrator \
+                     makes their own with `atomos admin init`, and renews it once with `atomos \
+                     admin renew`; a chain written anew, or a key renewed twice, is not theirs",
                 ));
             }
-            held.push((key, written, field));
+            held.push((key, written, field, &entry.name.value));
         }
     }
     for (entry, keys) in list.iter().zip(&read_entries) {
@@ -480,6 +506,31 @@ pub fn reminders(
     today: Day,
     own: Option<&PublicKey>,
 ) -> Result<Vec<Warning>, Error> {
+    // No key of the list, held now or before, made on a day that has not
+    // come: a renewal dated ahead would stretch a key past its year.
+    for entry in list {
+        let records = renewed(path, entry)?
+            .into_iter()
+            .zip(&entry.renewed)
+            .map(|(record, renewal)| (record, &renewal.created, "administrators.renewed.created"));
+        let current = (read(path, entry)?, &entry.created, "administrators.created");
+        for (record, written, field) in records.chain([current]) {
+            record.made_by(today).map_err(|error| {
+                invalid(
+                    path,
+                    at(written),
+                    field,
+                    (
+                        "a key made on a day that has not come",
+                        "today or a day before",
+                    ),
+                    error.to_string(),
+                    "a key is made on the day `atomos admin init` or `renew` runs; a day ahead \
+                     is written by hand, and refused",
+                )
+            })?;
+        }
+    }
     let mut said = Vec::new();
     for entry in list.iter().filter(|entry| entry.admitted.is_some()) {
         let record = read(path, entry)?;
@@ -776,7 +827,7 @@ mod tests {
         // An entry changed after its admission.
         let changed = anna
             .entry(Some(&nick), YEAR)
-            .replace("expires: 2027-12-12", "expires: 2030-12-12");
+            .replace("expires: 2027-12-12", "expires: 2027-06-12");
         let said = refused(&[nick.entry(Some(&nick), YEAR), changed]);
         assert!(said.contains("administrators.admitted.signature"), "{said}");
 
@@ -966,10 +1017,17 @@ mod tests {
         let said = refused(&[swapped]);
         assert!(said.contains("administrators.admitted.signature"), "{said}");
 
-        // The next key's days stretched after it was signed.
+        // The next key's days changed after it was signed, within a year.
+        let changed = good.replace("created: 2027-12-01", "created: 2027-12-05");
+        let said = refused(&[changed]);
+        assert!(said.contains("administrators.renewed.signature"), "{said}");
+        // Stretched past a year: refused at the day, whoever signed it.
         let stretched = good.replace("expires: 2028-12-01", "expires: 2030-12-01");
         let said = refused(&[stretched]);
-        assert!(said.contains("administrators.renewed.signature"), "{said}");
+        assert!(
+            said.contains("administrators.expires") && said.contains("a year at most"),
+            "{said}"
+        );
 
         // Renewed after the month past its day: lapsed.
         let late = nick.renewed_to(&renewed_nick, &nick, (YEAR, ("2028-01-11", "2029-01-11")));
@@ -1002,7 +1060,8 @@ mod tests {
         let across = anna.renewed_to(&renewed_nick, &ada, (YEAR, NEXT));
         let said = refused(&[ada.entry(Some(&ada), YEAR), anna_listed, across]);
         assert!(
-            said.contains("administrators.renewed.key") && said.contains("holds or held"),
+            said.contains("administrators.renewed.key")
+                && said.contains("which anna's entry names already"),
             "{said}"
         );
 
@@ -1022,7 +1081,8 @@ mod tests {
         let reused = nick.entry(None, YEAR).replace("name: nick", "name: bert");
         let said = refused(&[good, reused]);
         assert!(
-            said.contains("administrators.key") && said.contains("holds or held"),
+            said.contains("administrators.key")
+                && said.contains("which nick's entry names already"),
             "{said}"
         );
     }
@@ -1053,6 +1113,171 @@ mod tests {
             let said = refused(&[good.replace(&from, &to)]);
             assert!(said.contains(field), "{field}: {said}");
         }
+    }
+
+    /// The entry of the last of `keys`, each a key of `name` with its days,
+    /// renewed from each before it, the first admitting itself.
+    fn chained(name: &'static str, keys: &[(&PrivateKey, (&str, &str))]) -> String {
+        use std::fmt::Write as _;
+
+        let record = |(key, (created, expires)): &(&PrivateKey, (&str, &str))| {
+            administrator::Administrator {
+                name: name.to_owned(),
+                key: key.public().expect("public"),
+                created: created.parse().expect("a day"),
+                expires: expires.parse().expect("a day"),
+            }
+        };
+        let records: Vec<_> = keys.iter().map(record).collect();
+        let last = records.last().expect("a key");
+        let admission = records[0]
+            .admitted_by(keys[0].0)
+            .expect("signed")
+            .to_string();
+        let mut entry = format!(
+            "  - name: {name}\n    key: {}\n    created: {}\n    expires: {}\n    admitted:\n      \
+             by: {name}\n      signature: |\n{}\n    renewed:\n",
+            last.key,
+            last.created,
+            last.expires,
+            indented(&admission, 8)
+        );
+        for (index, before) in records[..records.len() - 1].iter().enumerate() {
+            let renewal = records[index + 1]
+                .renewed_with(keys[index].0)
+                .expect("signed")
+                .to_string();
+            write!(
+                entry,
+                "      - key: {}\n        created: {}\n        expires: {}\n        signature: \
+                 |\n{}\n",
+                before.key,
+                before.created,
+                before.expires,
+                indented(&renewal, 10)
+            )
+            .expect("written to a string");
+        }
+        entry
+    }
+
+    #[test]
+    fn a_key_made_on_a_day_to_come_is_refused_wherever_it_is_listed() {
+        let nick = Person::new("nick");
+        let renewed_nick = Person::new("nick");
+        let read =
+            project(&[nick.renewed_to(&renewed_nick, &nick, (YEAR, NEXT))]).expect("it reads");
+        let on = |day: &str| {
+            reminders(
+                "atomos.project.yaml",
+                &read.administrators,
+                day.parse().expect("a day"),
+                None,
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+        };
+        on("2027-12-01").expect("made today");
+        let said = on("2027-11-30").expect_err("the key made tomorrow");
+        assert!(
+            said.contains("administrators.created") && said.contains("a day that has not come"),
+            "{said}"
+        );
+        let said = on("2026-12-11").expect_err("the key before, made tomorrow too");
+        assert!(said.contains("administrators.renewed.created"), "{said}");
+    }
+
+    #[test]
+    fn a_backdated_chain_is_held_to_a_year_a_link_and_to_today() {
+        let keys: Vec<PrivateKey> = (0..3)
+            .map(|_| PrivateKey::generate().expect("a key"))
+            .collect();
+        let old = ("2020-01-01", "2021-01-01");
+        // A key long expired, renewed into its month of grace and stretched to
+        // today in one step: refused at the stretched day.
+        let stretched = chained(
+            "nick",
+            &[(&keys[0], old), (&keys[1], ("2021-01-20", "2026-12-12"))],
+        );
+        let said = refused(&[stretched]);
+        assert!(
+            said.contains("administrators.expires") && said.contains("a year at most"),
+            "{said}"
+        );
+        // Stepped a year at a time instead, each link within the grace of the
+        // one before: it reads -- the residual risk the administrators' page
+        // names, bounded by the rules here and closed by a Management
+        // Server's clock (M9.21) -- and any link dated ahead of today is
+        // refused where the project is used.
+        let stepped = chained(
+            "nick",
+            &[
+                (&keys[0], old),
+                (&keys[1], ("2021-01-20", "2022-01-20")),
+                (&keys[2], ("2022-02-10", "2023-02-10")),
+            ],
+        );
+        let read = project(&[stepped]).expect("each link a year, within the grace");
+        let said = reminders(
+            "atomos.project.yaml",
+            &read.administrators,
+            "2022-02-09".parse().expect("a day"),
+            None,
+        )
+        .expect_err("dated ahead")
+        .to_string();
+        assert!(said.contains("a day that has not come"), "{said}");
+        // A link that leaps past the grace of the one before, to reach today
+        // sooner: refused.
+        let leaping = chained(
+            "nick",
+            &[(&keys[0], old), (&keys[1], ("2021-03-01", "2022-03-01"))],
+        );
+        let said = refused(&[leaping]);
+        assert!(said.contains("administrators.renewed.signature"), "{said}");
+    }
+
+    #[test]
+    fn a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places() {
+        let first = PrivateKey::generate().expect("a key");
+        let (one, other) = (
+            PrivateKey::generate().expect("a key"),
+            PrivateKey::generate().expect("a key"),
+        );
+        // A fork: the same key renewed to two successors, each signed.
+        let ada = Person::new("ada");
+        let mut fork = chained("nick", &[(&first, YEAR), (&one, NEXT)]);
+        fork.push_str(
+            &chained("bert", &[(&first, YEAR), (&other, NEXT)])
+                .replace("      by: bert\n", "      by: ada\n"),
+        );
+        let said = refused(&[ada.entry(Some(&ada), YEAR), fork]);
+        assert!(
+            said.contains("administrators.renewed.key")
+                && said.contains("the same key twice")
+                && said.contains("which nick's entry names already, at line"),
+            "{said}"
+        );
+
+        // A link rewritten: the middle key of a chain swapped for another's,
+        // its signatures left as they were.
+        let third = PrivateKey::generate().expect("a key");
+        let chain = chained(
+            "nick",
+            &[
+                (&first, YEAR),
+                (&one, NEXT),
+                (&third, ("2028-11-20", "2029-11-20")),
+            ],
+        );
+        let rewritten = chain.replace(
+            &one.public().expect("public").to_string(),
+            &other.public().expect("public").to_string(),
+        );
+        assert_ne!(rewritten, chain);
+        let said = refused(&[rewritten]);
+        assert!(said.contains("administrators.renewed.signature"), "{said}");
+        project(&[chain]).expect("the chain as it was signed reads");
     }
 
     mod properties {
