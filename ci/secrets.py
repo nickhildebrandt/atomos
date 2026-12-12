@@ -91,13 +91,31 @@ def scan(root, path):
             data = handle.read()
     except OSError:
         return found
-    if b"\0" in data[:8192]:
-        return found
-    return found + scan_text(path, data.decode("utf-8", errors="replace"))
+    return found + scan_text(path, readable(data), binary(data))
 
 
-def scan_text(path, text):
-    """The findings in the text of the file at `path`."""
+def binary(data):
+    """Whether `data` is not text: a NUL in its first 8 KiB, where no
+    byte-order mark says it is UTF-16."""
+    return b"\0" in data[:8192] and not data.startswith((b"\xff\xfe", b"\xfe\xff"))
+
+
+def readable(data):
+    """The text in `data`: UTF-16 where a byte-order mark says so, else UTF-8,
+    and a byte that is neither read as itself -- so that a key written into a
+    file that is not text is still found by its shape."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def scan_text(path, text, not_text=False):
+    """The findings in the text of the file at `path`. In a file that is not
+    text, only the shapes a secret has whatever surrounds it: the names a
+    value is given to are words of text."""
     found = []
     name = os.path.basename(path)
     if name == "vault" or name.endswith(".vault"):
@@ -111,6 +129,8 @@ def scan_text(path, text):
         for form, what in FORMS:
             if form.search(line):
                 found.append((number, what))
+        if not_text:
+            continue
         for match in NAMED.finditer(line):
             # In source, only a literal: what follows a name there is
             # otherwise an expression.
@@ -143,6 +163,13 @@ FIXED = [
     ("x.vault", "atomos vault\nentry\tAAAA\n", []),
 ]
 
+# The same, in files that are not text: a NUL among the bytes, or UTF-16.
+FIXED_BYTES = [
+    ("blob.bin", b"\0\0" + ("-----BEGIN " + "PRIVATE KEY-----\n" + _BODY + "\n").encode(), ["a private key"]),
+    ("notes.txt", "\ufeffgh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8\n", ["a GitHub token"]),
+    ("blob.bin", b"\0\0password=Zq8#vR2!mXp4tLw9", []),
+]
+
 
 def selftest():
     """The FIXED cases this scan answers wrongly, as FAIL lines."""
@@ -151,6 +178,11 @@ def selftest():
         said = [what for _, what in scan_text(path, text)]
         if said != expected:
             wrong.append(f"FAIL\tthe scan says {said} of {text!r} in {path}, where it must say {expected}")
+    for path, content, expected in FIXED_BYTES:
+        data = content if isinstance(content, bytes) else content.encode("utf-16")
+        said = [what for _, what in scan_text(path, readable(data), binary(data))]
+        if said != expected:
+            wrong.append(f"FAIL\tthe scan says {said} of {data!r} in {path}, where it must say {expected}")
     return wrong
 
 
@@ -175,7 +207,7 @@ def main():
             print(f"{ALLOWED}:{number}: {path} is no file; remove the line")
     scanned = 0
     for path in sys.stdin.read().splitlines():
-        if not path or path in allowed or path == ALLOWED:
+        if not path or path in allowed:
             continue
         if not os.path.isfile(os.path.join(root, path)):
             continue
