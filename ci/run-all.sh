@@ -4733,6 +4733,10 @@ oracle_tests() {
         # A backup's timer, every interval it may be made at, read by systemd
         # as the claim expects it shown back (Q-331).
         "atomos-config:systemd-analyze:systemd_analyze_calendar"
+        # Who owns the snakeoil pair, asked as the claim asks it, of a tree of
+        # the test's own on a machine with ssl-cert -- whose make-ssl-cert says
+        # it is there.
+        "atomos-config:/usr/sbin/make-ssl-cert dpkg-query stat find:the_snakeoil_claim_fails"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server

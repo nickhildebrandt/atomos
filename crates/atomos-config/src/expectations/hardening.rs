@@ -266,6 +266,62 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
 
 /// Every running service confined, or named in [`AS_SHIPPED`]: asked of
 /// systemd on the running machine, and every one that is neither is named in
+/// Where the breaker leaves, under `/etc/ssl`, a file an id nobody has owns.
+const UNOWNED: &str = "/etc/ssl/atomos-breaker-unowned";
+
+/// An id no account of any image has, nor a user systemd makes up for a
+/// service while it runs (61184 to 65519): what a file a service's own
+/// user made, left behind when the service stopped, looks like.
+const NOBODYS: u32 = 4_242_424;
+
+/// What ssl-cert's users read, as the machine makes it at its start
+/// (atomos-modules' catalogue of what a package makes for one machine):
+/// the key root's and readable by `ssl-cert`, the certificate and every
+/// link that names it by its hash root's -- and on every image, nothing
+/// under `/etc/ssl` belongs to an id the image gives nobody. The unit that
+/// makes the pair runs as a user systemd makes up for it and gives what it
+/// made to root; a file it left its own would belong to whoever is given
+/// that id next. Where ssl-cert is not installed, the pair is not asked
+/// for.
+fn snakeoil_owned() -> Expectation {
+    Expectation {
+        // A file under /etc/ssl given an id nobody has, and taken away: on
+        // every image, ssl-cert or not.
+        breaker: Breaker::Commands {
+            breaks: format!("touch {UNOWNED} && chown {NOBODYS}:{NOBODYS} {UNOWNED}"),
+            mends: format!("rm -f {UNOWNED}"),
+        },
+        id: "hardening:snakeoil_owned".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                SNAKEOIL_OWNED.to_owned(),
+                "sh".to_owned(),
+                "/".to_owned(),
+            ],
+        },
+    }
+}
+
+/// What [`snakeoil_owned`] runs, under the root its first argument names --
+/// `/` on the machine, a tree of its own in a test.
+const SNAKEOIL_OWNED: &str = "ssl=\"${1%/}/etc/ssl\"; \
+     owned() { [ \"$(stat -c '%U:%G %a' \"$1\" 2>/dev/null)\" = \"$2\" ] || \
+     { echo \"$1 is not $2\"; exit 1; }; }; \
+     if [ \"$(dpkg-query -W -f='${db:Status-Status}' ssl-cert 2>/dev/null)\" = installed ]; then \
+     owned \"$ssl/private/ssl-cert-snakeoil.key\" 'root:ssl-cert 640'; \
+     owned \"$ssl/certs/ssl-cert-snakeoil.pem\" 'root:root 644'; \
+     links=$(find \"$ssl/certs\" -maxdepth 1 -lname ssl-cert-snakeoil.pem); \
+     [ -n \"$links\" ] || { echo 'no link names the snakeoil certificate by its hash'; exit 1; }; \
+     wrong=$(find \"$ssl/certs\" -maxdepth 1 -lname ssl-cert-snakeoil.pem \\( ! -user root -o ! -group root \\)); \
+     [ -z \"$wrong\" ] || { echo \"not root's: $wrong\"; exit 1; }; \
+     fi; \
+     unowned=$(find \"$ssl\" \\( -nouser -o -nogroup \\) -print); \
+     [ -z \"$unowned\" ] || { echo \"belongs to an id the image gives nobody: $unowned\"; exit 1; }";
+
 /// the answer.
 fn every_daemon(out: &mut Vec<Expectation>) {
     let named = AS_SHIPPED
@@ -530,6 +586,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             root: "/".to_owned(),
         },
     });
+
+    out.push(snakeoil_owned());
 
     out.extend(modules());
     out.extend(command_line());

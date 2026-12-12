@@ -209,3 +209,84 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     };
     assert_eq!(needle, "1", "a machine that runs a network is a router");
 }
+
+/// The ownership claim of the snakeoil pair, as every image derives it.
+fn snakeoil_owned() -> atomos_config::expectations::Expectation {
+    derive(&config("name: gw\n"))
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:snakeoil_owned")
+        .expect("every image claims who owns what is under /etc/ssl")
+}
+
+#[test]
+fn every_image_claims_who_owns_the_snakeoil_pair_and_nobody_s_id_breaks_it() {
+    // On every image: the pair is asked for where ssl-cert is installed, and
+    // nothing under /etc/ssl may belong to an id the image gives nobody --
+    // which is what the breaker leaves there, on any image.
+    let claim = snakeoil_owned();
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command's answer: {:?}", claim.check);
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    assert_eq!(argv[3..], ["sh", "/"], "asked of the machine's own root");
+    for asked in [
+        "'root:ssl-cert 640'",
+        "'root:root 644'",
+        "-lname ssl-cert-snakeoil.pem",
+        "! -user root -o ! -group root",
+        "-nouser -o -nogroup",
+        "dpkg-query -W -f='${db:Status-Status}' ssl-cert",
+    ] {
+        assert!(argv[2].contains(asked), "{asked:?} in {}", argv[2]);
+    }
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by its module's commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "touch /etc/ssl/atomos-breaker-unowned && chown 4242424:4242424 \
+         /etc/ssl/atomos-breaker-unowned"
+    );
+    assert_eq!(mends, "rm -f /etc/ssl/atomos-breaker-unowned");
+}
+
+#[test]
+#[ignore = "an oracle: needs sh, stat, find and dpkg-query with ssl-cert installed, and the mechanism stage runs it"]
+fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
+    // Asked of a tree of the test's own, on a machine with ssl-cert: where
+    // the pair is not there, and where it is the test's account's -- as it
+    // would be the dynamic user's had the unit not given it to root.
+    let claim = snakeoil_owned();
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command's answer");
+    };
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-snakeoil-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = directory.path();
+    let asked = || {
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..4])
+            .arg(root)
+            .output()
+            .expect("sh runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    std::fs::create_dir_all(root.join("etc/ssl/private")).expect("a directory");
+    std::fs::create_dir_all(root.join("etc/ssl/certs")).expect("a directory");
+    let (held, said) = asked();
+    assert!(!held, "no pair at all: {said}");
+    assert!(
+        said.contains("ssl-cert-snakeoil.key is not root:ssl-cert 640"),
+        "{said}"
+    );
+    std::fs::write(root.join("etc/ssl/private/ssl-cert-snakeoil.key"), "key").expect("written");
+    std::fs::write(root.join("etc/ssl/certs/ssl-cert-snakeoil.pem"), "pem").expect("written");
+    let (held, said) = asked();
+    assert!(!held, "the pair, the test's account's: {said}");
+    assert!(said.contains("is not root:ssl-cert 640"), "{said}");
+}
