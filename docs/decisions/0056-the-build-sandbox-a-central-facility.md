@@ -1,0 +1,79 @@
+# 0056 -- The build sandbox, a central build facility with two caches
+
+**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-376,
+Q-377); not built (M15.24-M15.27) · **Paragraphs:** §3, §13, §14 ("The
+build sandbox"), §15
+
+## Context
+
+Only the package module runs programs in the build sandbox (§15's fifth
+exception); "a second module that wanted to run a program would be a second
+exception, argued on its own". Three needs now ask for one. The ZFS module
+must be compiled against the image's kernel at build time
+([0054](0054-zfs-the-one-filesystem.md)), since the kernel's ABI moves with
+every Debian security update and the signing key is the operator's, so it
+cannot be shipped prebuilt with atomos. atomos builds container images in
+the same build as the OS images (Q-377), atomos Identity's first. And
+further modules will need to prepare or compile something at build time.
+The apps module had a build environment of its own (`builds.rs`, removed
+with F12), whose shell commands from the configuration were the reason it
+went.
+
+## Decision
+
+**The build sandbox is a central facility: any module may hand it
+preparation or compilation at build time.**
+
+- **A build is a recipe**: a verified source (a signed tarball whose key
+  atomos carries by fingerprint, or a source package from the signed
+  index), an environment made only of packages of the verified archive
+  state, fixed commands with no shell line from outside, and declared
+  outputs. A configuration never supplies the commands.
+- **It runs in a sandbox of its own**, beside the image's, over its
+  environment rather than the image's tree: no network, a fixed
+  environment, no private key ever inside, and only the declared outputs
+  leave it. What needs a key -- signing a module for Secure Boot -- is done
+  by atomos outside, on the outputs. Outputs that go into an image are
+  packaged as .deb and installed through the package path, checksummed,
+  audited and in the bill of materials with their pedigree and formulation.
+- **It runs beside the image's steps**: what a recipe needs is known when
+  the archive's state is, so each build starts on a thread of its own as
+  soon as that is settled, and the step that needs its result waits for it.
+  Each has its time limit ([0051](0051-every-step-has-a-time-limit.md)), its
+  record in the build log and its line in the lock list (Q-328).
+- **Two caches.** A result is kept under the hash of everything it depends
+  on -- the recipe, the source, its parameters (a kernel's ABI), every
+  package of the environment with version and checksum, the engine's code
+  that ran it -- in the **project's cache** and in a **global cache** shared
+  by every project on the build machine, so that a second project that
+  builds the same module against the same kernel builds nothing. The key is
+  content: a hit is never a wrong result, a miss only costs time. Unsigned
+  results are cached; signing happens in every build, in milliseconds.
+- **Placement and optimisation are the builder's**: which work moves into
+  the facility, its order and its parallelism, measured as the build engine
+  is (Q-317).
+- Running foreign build systems is a new exception of §15, the eleventh,
+  written with its conditions when the facility is built.
+
+## Alternatives
+
+| | Why not |
+| --- | --- |
+| A sandbox per module that needs one | The same isolation, cache and record written several times; each a separate exception |
+| Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature |
+| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md) |
+| Compiling on the machine (DKMS) | A compiler and a signing key in every image |
+
+## Consequences
+
+- One mechanism for every out-of-tree module, every C or Go program Debian
+  lacks, the compiling steps of container images, and later the image
+  programs' clean build (0045).
+- With a warm cache a build pays nothing for it; a new kernel, compiler or
+  source rebuilds exactly what depends on it.
+- The global cache must be bounded and cleaned like the downloads
+  (`atomos cache clean`), and its sharing across projects must never let one
+  project's result answer another's different inputs -- which the content
+  key guarantees.
+- Reversing it means each module's build becoming an exception of its own
+  again.
