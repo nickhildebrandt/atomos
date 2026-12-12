@@ -5507,10 +5507,10 @@ stage_effect() {
     # dependency -- §3 is about what an operator's build reaches for, and a
     # build reaches for none of this -- but a machine without them cannot run
     # the acceptance tests, and saying which one is missing is the difference
-    # between a skip and a puzzle.
+    # between a skip and a puzzle. Not the kernel, its modules, busybox or
+    # systemd's stub: the image takes its stub from its own packages, and
+    # atomos-testkit's tests boot trixie's, fetched by hash.
     local needs=(
-        "/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd's EFI stub"
-        "/usr/bin/busybox:a static busybox for the guest"
         # The VM's disks: filesystems somebody else made for it to mount, and
         # the pool it leaves behind, read back off the qcow2.
         "/usr/sbin/mkfs.ext4:e2fsprogs, for a filesystem the VM mounts"
@@ -5538,10 +5538,6 @@ stage_effect() {
             return
         fi
     done
-    if ! ls /lib/modules/*/kernel >/dev/null 2>&1; then
-        skip "L3-L4 tests: no kernel under /lib/modules has its modules"
-        return
-    fi
     # atomos-init is built here rather than from inside a test: a cargo build
     # nested in a cargo test waits on the outer run's lock on the target
     # directory, which made the acceptance tests pass most of the time. And
