@@ -813,6 +813,7 @@ fn no_further_reach(work: &Path) {
          (echo 1 > /proc/sys/user/max_user_namespaces) 2>/said/limit
          echo \"status $?\" >>/said/limit
          grep -E '^(CapBnd|NoNewPrivs)' /proc/self/status > /said/status
+         grep -E '^Cap(Inh|Prm|Eff)' /proc/$PPID/status > /said/starter
          busybox sh -c 'echo started' >/said/started & wait",
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -847,6 +848,19 @@ fn no_further_reach(work: &Path) {
     assert_eq!(bounding & (1 << 21 | 1 << 24), 0, "{status}");
     assert_eq!(bounding & 1, 1, "{status}");
     assert!(status.contains("NoNewPrivs:\t1"), "{status}");
+    // Nor does the process that starts the programs hold one of them: a
+    // program that attached to it would find nothing more there than it has.
+    let starter =
+        String::from_utf8_lossy(produced.read("/said/starter").expect("written")).into_owned();
+    let sets: Vec<u64> = starter
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .filter_map(|(_, mask)| u64::from_str_radix(mask.trim(), 16).ok())
+        .collect();
+    assert_eq!(sets.len(), 3, "{starter}");
+    for set in sets {
+        assert_eq!(set & (1 << 21 | 1 << 24), 0, "{starter}");
+    }
     assert_eq!(
         produced.read("/said/started").expect("written"),
         b"started\n",
@@ -1470,6 +1484,17 @@ fn one_at_a_time(work: &Path) {
     other
         .expect("a thread")
         .unwrap_or_else(|error| panic!("{error}"));
+    // The cache holds what the programs wrote under the ids of the range: the
+    // person building's alone, as the sandbox's own directory is.
+    assert_eq!(
+        std::fs::metadata(&packages)
+            .map(
+                |metadata| std::os::unix::fs::PermissionsExt::mode(&metadata.permissions())
+                    & 0o7777
+            )
+            .ok(),
+        Some(0o700)
+    );
 }
 
 /// A build whose programs wait for another's to finish with the package cache

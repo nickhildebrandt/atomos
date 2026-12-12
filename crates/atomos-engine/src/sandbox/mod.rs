@@ -777,6 +777,15 @@ impl Sandbox {
         for (part, _) in CACHED {
             std::fs::create_dir_all(packages.join(part)).map_err(at)?;
         }
+        // The person building's alone, as the sandbox's own directory is: the
+        // programs write in it under the ids of the range, and another
+        // account of the machine that reached a set-user-ID file there could
+        // run it as that id (sandbox-security.md, R14).
+        std::fs::set_permissions(
+            &packages,
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )
+        .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
         std::fs::write(
             self.work.join(PACKAGES),
@@ -1551,7 +1560,9 @@ const WITHHELD: rustix::thread::CapabilitySet = rustix::thread::CapabilitySet::S
 ///   program would be root again: its namespace's limit, at `limit`, is 0;
 /// - **the capabilities [`WITHHELD`]**: out of the bounding set, so no
 ///   program regains one, by `execve` or otherwise -- mounting and every
-///   other kind of namespace among them;
+///   other kind of namespace among them -- and out of this process's own
+///   sets, so that a program which attaches to the process that starts it,
+///   as root of the namespace may, finds none of them there to borrow;
 /// - **privilege gained by running a file**: `no_new_privs`, so a program
 ///   that became an account of the image becomes nobody else by a
 ///   set-user-ID or set-group-ID file or file capabilities.
@@ -1563,10 +1574,23 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
                 .map_err(std::io::Error::from)
         })
     };
+    let own = || {
+        let held = rustix::thread::capabilities(None)?;
+        rustix::thread::set_capabilities(
+            None,
+            rustix::thread::CapabilitySets {
+                effective: held.effective.difference(WITHHELD),
+                permitted: held.permitted.difference(WITHHELD),
+                inheritable: held.inheritable.difference(WITHHELD),
+            },
+        )
+        .map_err(std::io::Error::from)
+    };
     let privileges = || rustix::thread::set_no_new_privs(true).map_err(std::io::Error::from);
-    let steps: [(&str, &dyn Fn() -> std::io::Result<()>); 3] = [
+    let steps: [(&str, &dyn Fn() -> std::io::Result<()>); 4] = [
         ("making another user namespace", &namespaces),
         ("the capabilities the namespace's root has", &capabilities),
+        ("the capabilities of the process that starts them", &own),
         ("gaining privileges by running a file", &privileges),
     ];
     for (what, step) in steps {
