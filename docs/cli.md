@@ -82,7 +82,7 @@ the same passphrase again:
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-## `atomos admin <verb> [config] <name>`
+## `atomos admin <verb> [config] [name]`
 
 The project's administrators ([decision 0057](decisions/0057-the-administrators-trust-model.md),
 [the model as built](planning/administrators.md)): each a person listed in
@@ -94,6 +94,8 @@ project's file is the one list of who is one.
 | --- | --- |
 | `init <name>` | List yourself: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to twelve characters at least, not one or two repeated -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself, and its vault is made for your key -- or, sealed under a passphrase as a project's vault was before, moved to it, which asks that passphrase once. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
 | `add <name>` | Admit one who asked: their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry, and the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …'`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired |
+| `renew` | Renew your key (Q-389), before it expires or within the month after: a new key under the same passphrase, its entry signed by the old key and the old kept under `renewed`; every admission you made signed again by the new key; the vault encrypted anew, to the new key in place of the old -- its recipients the file's list first, and no fingerprint to vouch for, since the key is the one just made. The key before is kept as `<key>.previous`, and `renew` in each other project you administer carries the new key there, signed by it. Everything is checked before anything is written, each file is written beside itself and renamed, and a failure puts back what was written before it; a run cut short is finished by the next. Where the repository signs commits with the key's file, it goes on doing so. Refused past the month after the key's day: another administrator admits a new one then ([renewing a key](planning/administrators.md#renewing-a-key)) |
+| `list` | Every administrator the project lists, with no passphrase asked: who admitted them, how often their key was renewed, its fingerprint, and when it expires -- or since when it has, and until when it renews itself; you marked as yourself |
 | `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate`, a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An administrator is removed by another, never by themselves |
 
 ```
@@ -132,6 +134,45 @@ the passphrase of your administrator key:
 │ isp  put in by a person: change it where it is used, then `atomos vault set isp`                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+```
+$ atomos admin renew
+the passphrase of your administrator key:
+┌─ Key renewed ────────────────────────────────────────────────────────────────────────────────────┐
+│ Name          ada                                                                                │
+│ Key           /home/ada/.ssh/id_atomos                                                           │
+│ Fingerprint   SHA256:iIZYrNbB59mp4SZLuiwhi5zQU8oBcJqvkT6WZwvFG94                                 │
+│ Good          from 2027-12-01 to the day before 2028-12-01                                       │
+│ Renewed from  SHA256:M0pfGDWca81vbsjthsihGZLc2jzEfwGVL/q8U+8RzrM, good to the day before         │
+│               2027-12-12, which signed it                                                        │
+│ Vault         atomos.project.vault, encrypted anew, to the new key in place of the old           │
+├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ Commit          atomos.project.yaml and its vault, and push                                      │
+│ Other projects  run `atomos admin renew` in each other project you administer: the key before,   │
+│                 kept as /home/ada/.ssh/id_atomos.previous, signs it there                        │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+$ atomos admin list
+┌─ Administrators of atomos.project.yaml ──────────────────────────────────────────────────────────┐
+│ ada (you)  expires 2028-12-01, in 366 days                                                       │
+│            SHA256:iIZYrNbB59mp4SZLuiwhi5zQU8oBcJqvkT6WZwvFG94                                    │
+│            the first, admitted by themselves, renewed once                                       │
+│ anna       expired 2027-11-30; renews itself until the day before 2027-12-30                     │
+│            SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                    │
+│            admitted by ada                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**A key's day is said before it comes.** `validate`, `build` and `test` say,
+with their other warnings at the end, each administrator whose key expires
+within thirty days -- [`administrator-key-expiring`](warnings/administrator-key-expiring.md)
+-- or has expired and renews itself still --
+[`administrator-key-expired`](warnings/administrator-key-expired.md) --
+naming the person and the day; your own, whose `.pub` beside your key the
+list names, in a warning of its own, in capitals --
+[`own-administrator-key-expiring`](warnings/own-administrator-key-expiring.md).
+A key past the month after its day is refused by them, at its `expires`,
+until another administrator acts.
 
 The project's file is changed as text, line by line, so that its comments
 and its order stay as they were, and read again before it is written:
@@ -347,10 +388,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        6a2fb7b753fc  2 min   Upgrade the base image's packages                          │
-│ 2.   bus        eda9521b3705  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   985f9577bd1f  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     2daf074c8f90  2 min   Watch the hardware's health (smartmontools)                │
+│ 1.   apt        068fa5e2d55b  2 min   Upgrade the base image's packages                          │
+│ 2.   bus        e1c6fe8fb2f7  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   e1c0f889de72  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     8ef66b9ec350  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 

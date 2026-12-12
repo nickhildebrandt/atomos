@@ -2,7 +2,7 @@
 
 The model is [decision 0057](../decisions/0057-the-administrators-trust-model.md);
 the formats are [decision 0060](../decisions/0060-the-administrators-keys.md).
-This page is what M18.24 and M18.25 built of it, and what is left.
+This page is what M18.24, M18.25 and M18.29 built of it, and what is left.
 
 ## Who is an administrator
 
@@ -33,12 +33,14 @@ admitted by an administrator whose own admission leads back to the first.
 An entry with no `admitted` is a person who asked, and is none yet.
 
 The list is checked as the project is read -- each refused at its field: a
-key twice, a key that is not Ed25519, a day the calendar does not have, an
-`expires` not after `created`, an admission by nobody listed, not the
-admitter's signature, over another entry, or leading back to no first
-administrator, and a second who admits themselves. Every command that reads
-the project's machines -- `validate`, `build`, `test` -- refuses an
-administrator's key past its day.
+key twice, a key held before held again, a key that is not Ed25519, a day
+the calendar does not have, an `expires` not after `created`, an admission
+by nobody listed, not the admitter's signature, over another entry, or
+leading back to no first administrator, a second who admits themselves, and
+a renewal that is not the key before's signature over the next entry, made
+while it renewed (below). Every command that reads the project's machines --
+`validate`, `build`, `test` -- says each key that expires within a month,
+and refuses one past the month after its day ([Renewing a key](#renewing-a-key)).
 
 ## The key
 
@@ -66,6 +68,83 @@ remover's key every admission the removed one made (the remover becomes
 the first where the removed one was), encrypts the vault anew to a new key
 for those who stay, and lists every entry of the vault with how it is made
 anew. An administrator is removed by another.
+
+## Renewing a key
+
+A key expires a year after it was made (Q-389). Expired, it signs nothing
+new -- `Commit::signer` refuses a commit it signed on a day past its
+`expires`, `admin add` and `remove` refuse it as the admitter, and a publish
+will (M9.21) -- and what it signed before stays valid, judged by the list of
+its day. Its holder renews it with `atomos admin renew`:
+
+```
+ada$  atomos admin renew                       # a new key, signed by the old
+```
+
+- **A new key, under the same passphrase**, signs nothing until the old one
+  has signed its entry: the entry takes the new key, today and a year on,
+  and keeps the old key under `renewed` with the old key's signature over the
+  new entry, in the namespace `atomos-administrator-renewal` -- neither an
+  admission's nor a commit's.
+  The admission stays as it was, over the entry as it was admitted, the
+  first of `renewed`, so that the chain from it to the key held now is
+  checked link by link as the project is read: each renewal the key
+  before's, over the next entry, made on a day it renewed on, to a key not
+  held before by anybody.
+- **Every admission the person made is signed again** with the new key,
+  over that entry as it is now, and that entry's own `renewed` goes: the
+  admitter vouches for the key it holds today. An entry's chain is therefore
+  as long as the renewals since its admitter last acted, and the first
+  administrator's -- whom nobody admits -- grows a line or so a year.
+- **The vault is encrypted anew**, to a new key of its own, for the same
+  administrators with the new key in place of the old; the vault's
+  recipients must be the file's list first, as for `add` and `remove`. The
+  person renewing their own key vouches for no fingerprint: it is the key
+  they just made, and nobody else's is changed.
+- **Git** goes on signing with the key's file; where the repository was told
+  to by `--sign-commits` and names another file, it is told anew.
+
+**A month after the day.** An expired key still renews itself for
+`GRACE`, thirty days: the longest absence a person's year commonly has -- a
+holiday, an illness -- so that a reminder missed while away does not cost
+another administrator's admission, and no longer, as a stolen key and its
+passphrase could renew themselves in that month as well. Together with the
+month of reminders before the day, a person has two months to act. Past it,
+`atomos admin renew` refuses, and so does every command that reads the
+project: another administrator removes the person and admits the new key
+they ask with, or the recovery key does (M18.28). The day a renewal was made
+is the day its entry says, as with every signature that carries no time of
+its own; a renewal written later with an earlier `created` gains nothing but
+an earlier `expires`, and the push hook and devices (M9.21, M18.27) judge a
+change by their own day.
+
+**Reminders.** `validate`, `build` and `test` say, at the end, each
+administrator whose key expires within thirty days or has expired and still
+renews itself, by name and day
+([`administrator-key-expiring`](../warnings/administrator-key-expiring.md),
+[`administrator-key-expired`](../warnings/administrator-key-expired.md));
+the person at the keyboard, whose key's `.pub` the list names, is told in a
+warning of their own, in capitals
+([`own-administrator-key-expiring`](../warnings/own-administrator-key-expiring.md)).
+`atomos admin list` shows every administrator's day.
+
+**One key, several projects.** The key is the person's, whatever project
+they administer (Q-349). The first project renewed makes the new key and
+keeps the old one beside it as `id_atomos.previous`; `atomos admin renew` in
+each other project finds that project listing the key before and carries the
+new one there, signed by the old -- until the key before's month after its
+day is over. The key before goes at the next renewal.
+
+**Whole or not at all.** The new key, the project's file -- read again as a
+project, renewal and all -- and the vault -- opened again with the new key
+and held entry by entry to the old -- are made and checked before anything
+is written; then each file is written beside itself and renamed over it:
+the project's file, the vault, the key before, the public key, the key. A
+failure puts back what was written before it. The new key waits as
+`id_atomos.renewing` until it is in place, so that a run cut short between
+two renames -- the power gone -- is finished by the next `atomos admin
+renew`, which finds the project naming that key; one cut short before the
+project named it is begun anew.
 
 ## The project's vault
 
@@ -125,4 +204,3 @@ hook of M9.21 and the publish step call it.
   rather than listed (M18.23).
 - Devices verifying the list's changes by a chain of trust, and the
   recovery key admitting an administrator (M18.27, M18.28).
-- Reminders before a key expires and `atomos admin renew` (M18.29).

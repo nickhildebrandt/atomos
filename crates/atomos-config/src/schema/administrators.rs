@@ -26,14 +26,50 @@
 //! project's first administrator admits themselves, and only they may: every
 //! other admission is another administrator's, whose own admission leads back
 //! to the first.
+//!
+//! A key expires (Q-389), and its holder renews it with `atomos admin renew`
+//! before it does, or within [`GRACE`] days after: the entry takes the new
+//! key and its days, and `renewed` keeps each key before, oldest first, with
+//! that key's signature over the entry that followed it. The admission is
+//! over the entry as it was admitted -- the first of `renewed`, where there
+//! is one -- so that the chain from it to the key the entry names now is
+//! checked link by link:
+//!
+//! ```yaml
+//! administrators:
+//!   - name: nick
+//!     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFTitnLveJ/fG2MDu/u1p2Kku7hOELB6oRIPr5z4eHM/
+//!     created: 2027-12-01
+//!     expires: 2028-12-01
+//!     admitted:
+//!       by: nick
+//!       signature: |
+//!         ...
+//!     renewed:
+//!       - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
+//!         created: 2026-12-12
+//!         expires: 2027-12-12
+//!         signature: |
+//!           ...
+//! ```
+//!
+//! An administrator who admits another again -- one who renews their own
+//! key, or stands in for one removed -- signs that entry as it is now, and
+//! its `renewed` goes: the chain is theirs to vouch for from then.
 
-use atomos_vault::administrator::{self, Day, PublicKey, Signature};
+use atomos_vault::administrator::{self, Day, GRACE, PublicKey, Signature};
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::{self, NAME};
 use crate::error::{Error, Location};
+use crate::warnings::{self, Warning};
+
+/// How many days before an administrator's key expires every command that
+/// reads the project says so (Q-389): a month, in which the person renews
+/// it at leisure.
+pub const REMINDED: i64 = 30;
 
 /// One administrator, as the project file lists them.
 #[derive(Debug, Clone, Deserialize)]
@@ -47,9 +83,30 @@ pub struct Administrator {
     pub created: Spanned<String>,
     /// The day it expires: it signs until the day before.
     pub expires: Spanned<String>,
-    /// Who admitted them, and their signature over this entry.
+    /// Who admitted them, and their signature over this entry -- over the
+    /// first of `renewed`, where the key was renewed since.
     #[serde(default)]
     pub admitted: Option<Admission>,
+    /// The keys before this one, oldest first, each with its signature
+    /// renewing it to the next.
+    #[serde(default)]
+    pub renewed: Vec<Renewal>,
+}
+
+/// A key an administrator held before, and its signature over the entry of
+/// the key that renewed it (Q-389).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Renewal {
+    /// The key before, as OpenSSH writes it.
+    pub key: Spanned<String>,
+    /// The day it was made.
+    pub created: Spanned<String>,
+    /// The day it expired.
+    pub expires: Spanned<String>,
+    /// Its signature over the entry of the next key, armoured as `ssh-keygen
+    /// -Y sign -n atomos-administrator-renewal` writes it.
+    pub signature: Spanned<String>,
 }
 
 /// An administrator's admission of another: who, and their signature.
@@ -92,13 +149,53 @@ fn invalid(
 /// administrator's, a day the calendar does not have, or one that expires
 /// before it was made.
 pub fn read(path: &str, entry: &Administrator) -> Result<administrator::Administrator, Error> {
-    let key = PublicKey::read(&entry.key.value).map_err(|error| {
+    record(
+        path,
+        &entry.name.value,
+        (&entry.key, &entry.created, &entry.expires),
+        "administrators",
+    )
+}
+
+/// The keys `entry` held before the one it names, oldest first, as atomos's
+/// own records of them.
+///
+/// # Errors
+///
+/// As [`read`], at the field of `renewed`.
+pub fn renewed(
+    path: &str,
+    entry: &Administrator,
+) -> Result<Vec<administrator::Administrator>, Error> {
+    entry
+        .renewed
+        .iter()
+        .map(|renewal| {
+            record(
+                path,
+                &entry.name.value,
+                (&renewal.key, &renewal.created, &renewal.expires),
+                "administrators.renewed",
+            )
+        })
+        .collect()
+}
+
+/// A record of `name`'s key and days, as the fields under `prefix` write
+/// them.
+fn record(
+    path: &str,
+    name: &str,
+    (key, created, expires): (&Spanned<String>, &Spanned<String>, &Spanned<String>),
+    prefix: &str,
+) -> Result<administrator::Administrator, Error> {
+    let read_key = PublicKey::read(&key.value).map_err(|error| {
         invalid(
             path,
-            at(&entry.key),
-            "administrators.key",
+            at(key),
+            &format!("{prefix}.key"),
             ("not an administrator's key", "ssh-ed25519 and its base64"),
-            format!("{:?}: {error}", entry.key.value),
+            format!("{:?}: {error}", key.value),
             "write the public key `atomos admin init` printed, as its `.pub` file has it",
         )
     })?;
@@ -107,40 +204,56 @@ pub fn read(path: &str, entry: &Administrator) -> Result<administrator::Administ
             invalid(
                 path,
                 at(field),
-                name,
+                &format!("{prefix}.{name}"),
                 ("not a date", "YYYY-MM-DD, a day the calendar has"),
                 format!("{:?}", field.value),
                 "write the day as `atomos admin init` wrote it",
             )
         })
     };
-    let created = day(&entry.created, "administrators.created")?;
-    let expires = day(&entry.expires, "administrators.expires")?;
-    if expires <= created {
+    let made = day(created, "created")?;
+    let ends = day(expires, "expires")?;
+    if ends <= made {
         return Err(invalid(
             path,
-            at(&entry.expires),
-            "administrators.expires",
+            at(expires),
+            &format!("{prefix}.expires"),
             (
                 "a key that expires before it was made",
                 "a day after `created`",
             ),
-            format!("{expires}, and it was made {created}"),
+            format!("{ends}, and it was made {made}"),
             "a key is good for a year unless the configuration says otherwise (Q-389)",
         ));
     }
     Ok(administrator::Administrator {
-        name: entry.name.value.clone(),
-        key,
-        created,
-        expires,
+        name: name.to_owned(),
+        key: read_key,
+        created: made,
+        expires: ends,
     })
 }
 
-/// The list on its own terms: every name and every key once, each entry
-/// read, and every admission made by an administrator admitted themselves
-/// -- the first by themselves, every other by another -- and their key's
-/// over the entry.
+/// An entry read: the key it names, and those it held before, oldest first.
+struct Keys {
+    /// The key it names now.
+    current: administrator::Administrator,
+    /// The keys before, oldest first.
+    before: Vec<administrator::Administrator>,
+}
+
+impl Keys {
+    /// The entry as it was admitted: its first key's.
+    fn first(&self) -> &administrator::Administrator {
+        self.before.first().unwrap_or(&self.current)
+    }
+}
+
+/// The list on its own terms: every name and every key once -- a key held
+/// before as well -- each entry read, each renewal its key before's, and
+/// every admission made by an administrator admitted themselves -- the
+/// first by themselves, every other by another -- and their key's over the
+/// entry as it was admitted.
 ///
 /// # Errors
 ///
@@ -155,41 +268,101 @@ pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
             NAME,
             "names an administrator, and an admission names them by it",
         )?;
-        read_entries.push(read(path, entry)?);
+        read_entries.push(Keys {
+            current: read(path, entry)?,
+            before: renewed(path, entry)?,
+        });
     }
     let names: Vec<Spanned<String>> = list.iter().map(|entry| entry.name.clone()).collect();
     super::once(path, &names, "administrators.name", "administrator")?;
-    for (index, entry) in read_entries.iter().enumerate() {
-        if read_entries[..index]
+    let mut held: Vec<(&PublicKey, &Spanned<String>, &str)> = Vec::new();
+    for (entry, keys) in list.iter().zip(&read_entries) {
+        let every = entry
+            .renewed
             .iter()
-            .any(|earlier| earlier.key == entry.key)
-        {
-            return Err(invalid(
-                path,
-                at(&list[index].key),
-                "administrators.key",
-                ("the same key twice", "each administrator's own key"),
-                format!("{}, which an administrator above holds", entry.key),
-                "a key is one person's: each administrator makes their own with `atomos admin \
-                 init`",
-            ));
+            .zip(&keys.before)
+            .map(|(renewal, record)| (&record.key, &renewal.key, "administrators.renewed.key"))
+            .chain([(&keys.current.key, &entry.key, "administrators.key")]);
+        for (key, written, field) in every {
+            if held.iter().any(|(earlier, ..)| *earlier == key) {
+                return Err(invalid(
+                    path,
+                    at(written),
+                    field,
+                    (
+                        "the same key twice",
+                        "each administrator's own key, each once",
+                    ),
+                    format!("{key}, which an administrator above holds or held"),
+                    "a key is one person's: each administrator makes their own with `atomos \
+                     admin init`, and renews it to a new one with `atomos admin renew`",
+                ));
+            }
+            held.push((key, written, field));
         }
+    }
+    for (entry, keys) in list.iter().zip(&read_entries) {
+        renewals(path, entry, keys)?;
     }
     admissions(path, list, &read_entries)
 }
 
-/// Every admission in `list`, whose entries `read` are, checked.
-fn admissions(
-    path: &str,
-    list: &[Administrator],
-    read: &[administrator::Administrator],
-) -> Result<(), Error> {
+/// Every renewal of `entry`, whose keys `keys` are, checked: each the key
+/// before's signature over the next entry, made on a day it renewed on.
+fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error> {
+    if let (Some(first), None) = (entry.renewed.first(), &entry.admitted) {
+        return Err(invalid(
+            path,
+            at(&first.key),
+            "administrators.renewed",
+            ("a renewal of an entry nobody admitted", "an admitted entry"),
+            format!("{:?}, who asks to be admitted", entry.name.value),
+            "a person who asks renews nothing: an administrator admits them with `atomos admin \
+             add`, and they renew their key from then",
+        ));
+    }
+    for (index, renewal) in entry.renewed.iter().enumerate() {
+        let previous = &keys.before[index];
+        let next = keys.before.get(index + 1).unwrap_or(&keys.current);
+        Signature::read(&renewal.signature.value)
+            .and_then(|signature| next.is_renewal_of(&signature, previous))
+            .map_err(|error| {
+                invalid(
+                    path,
+                    at(&renewal.signature),
+                    "administrators.renewed.signature",
+                    (
+                        "not the key before's signature renewing it to the next",
+                        "the signature `atomos admin renew` wrote",
+                    ),
+                    error.to_string(),
+                    "a key is renewed by its holder with `atomos admin renew`, signed by the key \
+                     before; one whose renewal does not hold is admitted anew by another \
+                     administrator",
+                )
+            })?;
+    }
+    Ok(())
+}
+
+/// Every admission in `list`, whose entries `read` are, checked: over the
+/// entry as it was admitted, by the admitter's key as it is now -- or, for
+/// the first administrator, by that entry's own.
+fn admissions(path: &str, list: &[Administrator], read: &[Keys]) -> Result<(), Error> {
     let mut founder: Option<&Spanned<String>> = None;
-    for (entry, record) in list.iter().zip(read) {
+    for (entry, keys) in list.iter().zip(read) {
         let Some(admission) = &entry.admitted else {
             continue;
         };
-        let Some(admitter) = read.iter().find(|other| other.name == admission.by.value) else {
+        let record = keys.first();
+        let admitter = if admission.by.value == entry.name.value {
+            Some(record)
+        } else {
+            read.iter()
+                .map(|other| &other.current)
+                .find(|other| other.name == admission.by.value)
+        };
+        let Some(admitter) = admitter else {
             return Err(invalid(
                 path,
                 at(&admission.by),
@@ -289,41 +462,105 @@ pub fn admitted(path: &str, list: &[Administrator]) -> Vec<administrator::Admini
         .collect()
 }
 
-/// Whether every admitted administrator's key still signs on `today`: a key
-/// past its day is refused, as it signs nothing new (Q-389).
+/// What every command that reads the project says of its administrators'
+/// keys on `today` (Q-389): a key that expires within [`REMINDED`] days, and
+/// one that expired and still renews itself, each a warning naming the
+/// person and the day -- the holder of `own`, the key of the person at the
+/// keyboard, told in a warning of their own, as theirs is the one to renew.
 ///
 /// # Errors
 ///
-/// [`Error`] at the `expires` of the first that does not.
-pub fn current(path: &str, list: &[Administrator], today: Day) -> Result<(), Error> {
+/// [`Error`] at the `expires` of the first key past its [`GRACE`] too: it
+/// signs nothing and renews nothing, and the vault is still encrypted to
+/// it, so the project is not built until another administrator admits a new
+/// key for its holder or removes them.
+pub fn reminders(
+    path: &str,
+    list: &[Administrator],
+    today: Day,
+    own: Option<&PublicKey>,
+) -> Result<Vec<Warning>, Error> {
+    let mut said = Vec::new();
     for entry in list.iter().filter(|entry| entry.admitted.is_some()) {
         let record = read(path, entry)?;
-        if record.expires <= today {
+        let name = &record.name;
+        let yours = own == Some(&record.key);
+        let until = record.expires.days_later(GRACE);
+        if until <= today {
             return Err(invalid(
                 path,
                 at(&entry.expires),
                 "administrators.expires",
                 (
-                    "a key that has expired",
+                    "a key that has expired, and past the days it renews itself on",
                     "a day after today, for an administrator's key",
                 ),
                 format!(
-                    "{} for {}, and today is {today}",
-                    record.expires, record.name
+                    "{} for {name}{}, which renewed itself until the day before {until}, and \
+                     today is {today}",
+                    record.expires,
+                    if yours { ", your own key" } else { "" },
                 ),
-                "an expired key signs nothing new: renew it with `atomos admin renew` once it \
-                 is built (M18.29), or remove the administrator with `atomos admin remove`",
+                &format!(
+                    "another administrator admits a new key for {name} -- `atomos admin remove \
+                     {name}`, then {name} asks with `atomos admin init {name}` and is admitted \
+                     with `atomos admin add {name}` -- or the recovery key does (M18.28)"
+                ),
             ));
         }
+        let left = record.expires.number() - today.number();
+        let when = match left {
+            1 => "tomorrow".to_owned(),
+            days => format!("in {days} days"),
+        };
+        let warning = match (left <= 0, yours) {
+            (true, true) => Warning::new(
+                &warnings::OWN_ADMINISTRATOR_KEY_EXPIRING,
+                format!(
+                    "YOUR administrator key, {name}'s here, expired on {}: it signs nothing \
+                     new. Renew it now with `atomos admin renew`, which it signs until the day \
+                     before {until}; after that another administrator has to admit a new key \
+                     for you",
+                    record.expires
+                ),
+            ),
+            (true, false) => Warning::new(
+                &warnings::ADMINISTRATOR_KEY_EXPIRED,
+                format!(
+                    "{name}'s key expired on {}, and signs nothing new: {name} renews it with \
+                     `atomos admin renew` until the day before {until}, after which another \
+                     administrator admits a new key for them",
+                    record.expires
+                ),
+            ),
+            (false, _) if left > REMINDED => continue,
+            (false, true) => Warning::new(
+                &warnings::OWN_ADMINISTRATOR_KEY_EXPIRING,
+                format!(
+                    "YOUR administrator key, {name}'s here, expires on {} -- {when}: renew it \
+                     with `atomos admin renew` before then, or it signs nothing from that day",
+                    record.expires
+                ),
+            ),
+            (false, false) => Warning::new(
+                &warnings::ADMINISTRATOR_KEY_EXPIRING,
+                format!(
+                    "{name}'s key expires on {} -- {when}: {name} renews it with `atomos admin \
+                     renew` before then",
+                    record.expires
+                ),
+            ),
+        };
+        said.push(warning.at("administrators.expires", at(&entry.expires)));
     }
-    Ok(())
+    Ok(said)
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::{self, PrivateKey};
 
-    use super::{admitted, current, validate};
+    use super::{admitted, reminders, renewed, validate};
     use crate::project::{Project, read};
 
     /// A key, and its entry admitted by `by` with `admitter`'s key.
@@ -347,6 +584,41 @@ mod tests {
                 created: created.parse().expect("a day"),
                 expires: expires.parse().expect("a day"),
             }
+        }
+
+        /// The entry of `after`'s key and `days`, renewed from this key's of
+        /// `before` days, admitted by `by` over this key's entry.
+        fn renewed_to(
+            &self,
+            after: &Self,
+            by: &Self,
+            (before, days): ((&str, &str), (&str, &str)),
+        ) -> String {
+            let renewal = after
+                .record(days.0, days.1)
+                .renewed_with(&self.key)
+                .expect("signed")
+                .to_string();
+            let admission = self
+                .record(before.0, before.1)
+                .admitted_by(&by.key)
+                .expect("signed")
+                .to_string();
+            format!(
+                "  - name: {}\n    key: {}\n    created: {}\n    expires: {}\n    admitted:\n      \
+                 by: {}\n      signature: |\n{}\n    renewed:\n      - key: {}\n        created: \
+                 {}\n        expires: {}\n        signature: |\n{}\n",
+                after.name,
+                after.key.public().expect("public"),
+                days.0,
+                days.1,
+                by.name,
+                indented(&admission, 8),
+                self.key.public().expect("public"),
+                before.0,
+                before.1,
+                indented(&renewal, 10),
+            )
         }
 
         /// The entry, admitted by `by` where there is one.
@@ -373,6 +645,17 @@ mod tests {
     }
 
     const YEAR: (&str, &str) = ("2026-12-12", "2027-12-12");
+
+    /// The year after [`YEAR`], renewed a few days before it ended.
+    const NEXT: (&str, &str) = ("2027-12-01", "2028-12-01");
+
+    /// `text`, each line indented by `spaces`.
+    fn indented(text: &str, spaces: usize) -> String {
+        text.lines()
+            .map(|line| format!("{}{line}", " ".repeat(spaces)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 
     fn project(entries: &[String]) -> Result<Project, crate::error::Error> {
         read(
@@ -517,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    fn an_expired_key_is_refused_at_its_expires_and_one_asking_is_not() {
+    fn a_key_expiring_within_a_month_is_said_with_its_holder_and_its_day() {
         let nick = Person::new("nick");
         let anna = Person::new("anna");
         let read = project(&[
@@ -525,22 +808,283 @@ mod tests {
             anna.entry(None, ("2020-01-01", "2021-01-01")),
         ])
         .expect("it reads");
-        current(
-            "atomos.project.yaml",
-            &read.administrators,
-            "2027-12-11".parse().expect("a day"),
-        )
-        .expect("nick's key signs, and anna is no administrator yet");
-        let said = current(
-            "atomos.project.yaml",
-            &read.administrators,
-            "2027-12-12".parse().expect("a day"),
-        )
-        .expect_err("expired")
-        .to_string();
+        let on = |day: &str, own: bool| {
+            let own = own.then(|| nick.key.public().expect("public"));
+            reminders(
+                "atomos.project.yaml",
+                &read.administrators,
+                day.parse().expect("a day"),
+                own.as_ref(),
+            )
+        };
+        let said = |day: &str, own: bool| {
+            on(day, own)
+                .expect("not refused")
+                .iter()
+                .map(|warning| format!("{}: {}", warning.id(), warning.text))
+                .collect::<Vec<_>>()
+        };
+        // A month and a day before, nothing; a month before, a warning --
+        // anna asks, and her key long past its day is nobody's concern yet.
+        assert_eq!(said("2027-11-11", false), Vec::<String>::new());
+        let month = said("2027-11-12", false);
+        assert_eq!(month.len(), 1, "{month:?}");
         assert!(
-            said.contains("administrators.expires") && said.contains("2027-12-12 for nick"),
+            month[0].starts_with(
+                "administrator-key-expiring: nick's key expires on 2027-12-12 \
+                                  -- in 30 days"
+            ),
+            "{month:?}"
+        );
+        let warned = on("2027-11-12", false).expect("not refused");
+        assert_eq!(
+            warned[0].at.as_ref().map(|(field, _)| field.as_str()),
+            Some("administrators.expires")
+        );
+        assert!(said("2027-12-11", false)[0].contains("tomorrow"));
+        // One's own key is said to its holder, more strongly.
+        let own = said("2027-11-12", true);
+        assert!(
+            own[0].starts_with("own-administrator-key-expiring: YOUR administrator key, nick's")
+                && own[0].contains("atomos admin renew"),
+            "{own:?}"
+        );
+        // Expired, it renews itself for a month.
+        let expired = said("2027-12-12", false);
+        assert!(
+            expired[0].starts_with("administrator-key-expired: nick's key expired on 2027-12-12")
+                && expired[0].contains("until the day before 2028-01-11"),
+            "{expired:?}"
+        );
+        let own = said("2028-01-10", true);
+        assert!(
+            own[0].starts_with("own-administrator-key-expiring: YOUR")
+                && own[0].contains("expired on 2027-12-12"),
+            "{own:?}"
+        );
+        // Past that, the project is refused until another acts.
+        let refused = on("2028-01-11", false).expect_err("refused").to_string();
+        assert!(
+            refused.contains("administrators.expires")
+                && refused.contains("2027-12-12 for nick")
+                && refused.contains("atomos admin remove nick"),
+            "{refused}"
+        );
+        let refused = on("2028-01-11", true).expect_err("refused").to_string();
+        assert!(refused.contains("your own key"), "{refused}");
+    }
+
+    #[test]
+    fn a_key_renewed_by_the_key_before_is_the_administrator_s_and_the_chain_holds() {
+        let nick = Person::new("nick");
+        let renewed_nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let renewed_anna = Person::new("anna");
+        // The first renews her own; anna, admitted by her, renews hers too.
+        let read = project(&[
+            nick.renewed_to(&renewed_nick, &nick, (YEAR, NEXT)),
+            anna.renewed_to(&renewed_anna, &renewed_nick, (YEAR, NEXT)),
+        ])
+        .expect("it reads");
+        let records = admitted("atomos.project.yaml", &read.administrators);
+        assert_eq!(records[0], renewed_nick.record(NEXT.0, NEXT.1));
+        assert_eq!(records[1], renewed_anna.record(NEXT.0, NEXT.1));
+        assert_eq!(
+            renewed("atomos.project.yaml", &read.administrators[1]).expect("read"),
+            [anna.record(YEAR.0, YEAR.1)]
+        );
+
+        // Renewed twice: each key signs the next.
+        let third = Person::new("nick");
+        let twice = renewed_nick
+            .renewed_to(&third, &nick, (NEXT, ("2028-11-20", "2029-11-20")))
+            .replace(
+                "    renewed:\n",
+                &format!(
+                    "    renewed:\n      - key: {}\n        created: 2026-12-12\n        \
+                     expires: 2027-12-12\n        signature: |\n{}\n",
+                    nick.key.public().expect("public"),
+                    indented(
+                        &renewed_nick
+                            .record(NEXT.0, NEXT.1)
+                            .renewed_with(&nick.key)
+                            .expect("signed")
+                            .to_string(),
+                        10
+                    )
+                ),
+            );
+        // The admission is over the first key's entry, by that key itself.
+        let first = nick
+            .record(YEAR.0, YEAR.1)
+            .admitted_by(&nick.key)
+            .expect("signed")
+            .to_string();
+        let admitted_line = twice.find("      signature: |\n").expect("an admission");
+        let after = twice[admitted_line..]
+            .find("    renewed:")
+            .expect("renewed")
+            + admitted_line;
+        let twice = format!(
+            "{}      signature: |\n{}\n{}",
+            &twice[..admitted_line],
+            indented(&first, 8),
+            &twice[after..]
+        );
+        project(&[twice]).expect("a chain of two renewals reads");
+    }
+
+    #[test]
+    fn a_forged_renewal_is_refused_at_its_field() {
+        let nick = Person::new("nick");
+        let renewed_nick = Person::new("nick");
+        let eve = Person::new("nick");
+        let anna = Person::new("anna");
+        let good = nick.renewed_to(&renewed_nick, &nick, (YEAR, NEXT));
+
+        // Signed by a key that is not the key before.
+        let renewal = renewed_nick
+            .record(NEXT.0, NEXT.1)
+            .renewed_with(&nick.key)
+            .expect("signed")
+            .to_string();
+        let by_eve = renewed_nick
+            .record(NEXT.0, NEXT.1)
+            .renewed_with(&eve.key)
+            .expect("signed")
+            .to_string();
+        let said = refused(&[good.replace(&indented(&renewal, 10), &indented(&by_eve, 10))]);
+        assert!(
+            said.contains("administrators.renewed.signature")
+                && said.contains("which no administrator of the project holds"),
             "{said}"
         );
+
+        // The key before swapped for eve's, who signed the renewal: the
+        // admission by nick is over another key.
+        let swapped = eve.renewed_to(&renewed_nick, &nick, (YEAR, NEXT));
+        let said = refused(&[swapped]);
+        assert!(said.contains("administrators.admitted.signature"), "{said}");
+
+        // The next key's days stretched after it was signed.
+        let stretched = good.replace("expires: 2028-12-01", "expires: 2030-12-01");
+        let said = refused(&[stretched]);
+        assert!(said.contains("administrators.renewed.signature"), "{said}");
+
+        // Renewed after the month past its day: lapsed.
+        let late = nick.renewed_to(&renewed_nick, &nick, (YEAR, ("2028-01-11", "2029-01-11")));
+        let said = refused(&[late]);
+        assert!(
+            said.contains("administrators.renewed.signature") && said.contains("recovery key"),
+            "{said}"
+        );
+        // Within it, and so not refused.
+        project(&[nick.renewed_to(&renewed_nick, &nick, (YEAR, ("2028-01-10", "2029-01-10")))])
+            .expect("within the grace");
+
+        // Signed with the admission's namespace instead of the renewal's.
+        let admission = renewed_nick
+            .record(NEXT.0, NEXT.1)
+            .admitted_by(&nick.key)
+            .expect("signed")
+            .to_string();
+        let replayed = good.replace(&indented(&renewal, 10), &indented(&admission, 10));
+        let said = refused(&[replayed]);
+        assert!(
+            said.contains("administrators.renewed.signature") && said.contains("made for"),
+            "{said}"
+        );
+
+        // Another administrator's key renews nobody's but their own: anna's
+        // key as the key before nick's.
+        let ada = Person::new("ada");
+        let anna_listed = anna.entry(Some(&ada), YEAR);
+        let across = anna.renewed_to(&renewed_nick, &ada, (YEAR, NEXT));
+        let said = refused(&[ada.entry(Some(&ada), YEAR), anna_listed, across]);
+        assert!(
+            said.contains("administrators.renewed.key") && said.contains("holds or held"),
+            "{said}"
+        );
+
+        // A renewal of an entry nobody admitted.
+        let (admitted_at, renewed_at) = (
+            good.find("    admitted:\n").expect("an admission"),
+            good.find("    renewed:\n").expect("a renewal"),
+        );
+        let unadmitted = format!("{}{}", &good[..admitted_at], &good[renewed_at..]);
+        let said = refused(&[ada.entry(Some(&ada), YEAR), unadmitted]);
+        assert!(
+            said.contains("administrators.renewed") && said.contains("nobody admitted"),
+            "{said}"
+        );
+
+        // A key held before, held again by another.
+        let reused = nick.entry(None, YEAR).replace("name: nick", "name: bert");
+        let said = refused(&[good, reused]);
+        assert!(
+            said.contains("administrators.key") && said.contains("holds or held"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_renewed_key_that_is_none_or_has_no_day_is_refused_at_its_field() {
+        let nick = Person::new("nick");
+        let renewed_nick = Person::new("nick");
+        let good = nick.renewed_to(&renewed_nick, &nick, (YEAR, NEXT));
+        let key = nick.key.public().expect("public").to_string();
+        for (from, to, field) in [
+            (
+                format!("- key: {key}"),
+                "- key: ssh-rsa AAAA".to_owned(),
+                "administrators.renewed.key",
+            ),
+            (
+                "        created: 2026-12-12".to_owned(),
+                "        created: 2026-02-30".to_owned(),
+                "administrators.renewed.created",
+            ),
+            (
+                "        expires: 2027-12-12".to_owned(),
+                "        expires: 2026-01-01".to_owned(),
+                "administrators.renewed.expires",
+            ),
+        ] {
+            let said = refused(&[good.replace(&from, &to)]);
+            assert!(said.contains(field), "{field}: {said}");
+        }
+    }
+
+    mod properties {
+        //! A renewal holds made on any day the key before renewed on, and on
+        //! no other.
+
+        use proptest::prelude::*;
+
+        use super::{Person, YEAR, project};
+
+        proptest! {
+            // Each case makes two keys and signs twice: a few dozen show the
+            // boundary as well as the tier's count would, at a fraction of it.
+            #![proptest_config(ProptestConfig::with_cases(48))]
+
+            #[test]
+            fn a_renewal_holds_exactly_on_the_days_the_key_before_renews_on(
+                offset in -40_i64..440,
+            ) {
+                let nick = Person::new("nick");
+                let next = Person::new("nick");
+                let made: atomos_vault::administrator::Day = YEAR.0.parse().expect("a day");
+                let created = made.days_later(offset);
+                let expires = created.years_later(1);
+                let entry = nick.renewed_to(
+                    &next,
+                    &nick,
+                    (YEAR, (&created.to_string(), &expires.to_string())),
+                );
+                let renews = (0..365 + 30).contains(&offset);
+                prop_assert_eq!(project(&[entry]).is_ok(), renews, "{}", created);
+            }
+        }
     }
 }

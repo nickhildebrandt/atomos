@@ -1706,8 +1706,32 @@ administrators:
 | `name` | The administrator's name in the project: a name by the rules, each once |
 | `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
 | `created` | The day the key was made, `YYYY-MM-DD` |
-| `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` unless said otherwise (Q-389); an administrator's key past its day is refused by every command that builds or validates, at this field |
-| `admitted` | Who admitted them: `by`, an administrator of the list, and `signature`, their key's signature over the entry -- its name, key and days -- as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves; every other admission leads back to them |
+| `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` unless said otherwise (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
+| `admitted` | Who admitted them: `by`, an administrator of the list, and `signature`, their key's signature over the entry -- its name, key and days, or, where the key was renewed since, those of the first of `renewed` -- as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves; every other admission leads back to them |
+| `renewed` | The keys the administrator held before this one, oldest first, as `atomos admin renew` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: before its `expires`, or within thirty days after |
+
+A renewed entry names the new key, and keeps the old one under `renewed`:
+
+```
+  - name: ada
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMUmQE1aNBnzcsTH8PnA+eB4j+3xIkbHumULQiIQjjvM
+    created: 2027-12-01
+    expires: 2028-12-01
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        ...
+        -----END SSH SIGNATURE-----
+    renewed:
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
+        created: 2026-12-12
+        expires: 2027-12-12
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          ...
+          -----END SSH SIGNATURE-----
+```
 
 An entry without `admitted`, as `bert`'s above, is a person who asked with
 `atomos admin init` and is not an administrator yet: their key signs nothing
@@ -1715,7 +1739,10 @@ and the vault is not encrypted to it until an administrator runs `atomos admin
 add bert`. Each of these is refused at its field: a key written twice, a key
 that is not an Ed25519 key, a day the calendar does not have, an `expires`
 not after `created`, an admission whose signature is not the admitter's over
-this entry, and a second administrator who admits themselves.
+this entry, a second administrator who admits themselves, a key held before
+held again, a renewal of an entry nobody admitted, and a renewal whose
+signature is not the key before's over the next entry, made while it
+renewed.
 
 ## Every field is a claim
 

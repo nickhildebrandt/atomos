@@ -401,6 +401,21 @@ enum Administrators {
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
         words: Vec<String>,
     },
+    /// Renew your key before it expires, or within a month after (Q-389): a
+    /// new key under your passphrase, signed by the old one, and the vault
+    /// encrypted to it in place of the old.
+    Renew {
+        /// The project -- by its file, its directory or one of its
+        /// machines' -- the one in the working directory where none is named.
+        config: Option<PathBuf>,
+    },
+    /// Show every administrator the project lists, and when each key
+    /// expires. No passphrase: the list is in the clear.
+    List {
+        /// The project -- by its file, its directory or one of its
+        /// machines' -- the one in the working directory where none is named.
+        config: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -635,7 +650,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             from_record,
             locked,
         } => {
-            let places = reading::places(config.as_deref())?;
+            let (places, reminders) = reading::located(config.as_deref())?;
             if places.len() > 1 && named.is_some() {
                 anyhow::bail!(
                     "--output names one machine's files, and this builds {} of them: name the \
@@ -658,7 +673,9 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             if places.len() > 1 {
                 derived::for_the_project(&places, &asking, output)?;
             }
-            for place in &places {
+            // Said whether the builds went through or not: a key near its day
+            // is the operator's to know either way.
+            let built = places.iter().try_for_each(|place| {
                 build_and_test(
                     place,
                     &Where {
@@ -684,9 +701,10 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
                     (report.as_ref(), leave_out),
                     &asking,
                     output,
-                )?;
-            }
-            Ok(())
+                )
+            });
+            reading::remind(output, &reminders);
+            built
         }
         Command::Test(arguments) => test(arguments, cli.yes, output),
         Command::Completions { shell } => {
@@ -740,6 +758,10 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             let (config, words) = reading::with_words(words, 1)?;
             admin::remove(&config, &words[0], &asking, output)
         }
+        Administrators::Renew { config } => {
+            admin::renew::renew(&reading::found(config.as_deref())?, &asking, output)
+        }
+        Administrators::List { config } => admin::list(&reading::found(config.as_deref())?, output),
     }
 }
 
@@ -872,6 +894,34 @@ fn build_and_test(
 fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
     let TestArguments {
         file,
+        leave_out,
+        unbroken,
+        ..
+    } = arguments;
+    // One asker for the command: the project's vault's passphrase, asked
+    // once for every machine it builds.
+    let asking = vault::Asking::new(yes);
+    let breaking = !leave_out.contains(&testing::LeftOut::Breaking);
+    if !breaking && !unbroken.is_empty() {
+        anyhow::bail!(
+            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
+             leaves the run out: give one or the other"
+        );
+    }
+    let (places, reminders) = reading::located(file.as_deref())?;
+    let tested = tested(&places, arguments, &asking, output);
+    reading::remind(output, &reminders);
+    tested
+}
+
+/// [`test()`] of the machines `places` are, as `arguments` ask.
+fn tested(
+    places: &[reading::Place],
+    arguments: &TestArguments,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<()> {
+    let TestArguments {
         memory,
         cache,
         cache_size,
@@ -886,18 +936,9 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         keys,
         settings,
         peer,
+        ..
     } = arguments;
-    // One asker for the command: the project's vault's passphrase, asked
-    // once for every machine it builds.
-    let asking = vault::Asking::new(yes);
     let breaking = !leave_out.contains(&testing::LeftOut::Breaking);
-    if !breaking && !unbroken.is_empty() {
-        anyhow::bail!(
-            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
-             leaves the run out: give one or the other"
-        );
-    }
-    let places = reading::places(file.as_deref())?;
     let asked = testing::Asked {
         memory: *memory,
         testd: testd.as_ref(),
@@ -905,7 +946,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         vault: vault.as_deref(),
         opened: None,
         root: keys.as_deref(),
-        asking: &asking,
+        asking,
         breaking,
         left_out: leave_out,
         unbroken,
@@ -931,20 +972,20 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             .iter()
             .all(|place| matches!(place, reading::Place::Machine { .. }))
     {
-        derived::for_the_project(&places, &asking, output)?;
-        return testing::project(&places, None, &asked, output);
+        derived::for_the_project(places, asking, output)?;
+        return testing::project(places, None, &asked, output);
     }
     // One machine of a project of several: tested as the project's test
     // tests it, with the others booted beside it -- what it is to reach of
     // them is there to be reached.
-    if let [reading::Place::Machine { project, name, .. }] = places.as_slice() {
+    if let [reading::Place::Machine { project, name, .. }] = places {
         let every = reading::places(Some(project))?;
         if every.len() > 1 {
-            derived::for_the_project(&every, &asking, output)?;
+            derived::for_the_project(&every, asking, output)?;
             return testing::project(&every, Some(name), &asked, output);
         }
     }
-    for place in &places {
+    for place in places {
         let named = match place {
             reading::Place::Machine { name, .. } => Some(name.as_str()),
             reading::Place::File(_) => None,

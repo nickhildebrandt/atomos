@@ -12,10 +12,15 @@
 //! one out: the vault encrypted anew to those who stay, and every secret
 //! they could read said, to be changed.
 //!
+//! `renew` makes an administrator's key anew, signed by the one before
+//! ([`renew`]); `list` shows who is one, and when each key expires.
+//!
 //! The project's file is changed as text, line by line, so that what is
 //! written around the list -- comments, order, the rest of the file -- stays
 //! as it was; the file is read again before it is written, and nothing is
 //! written that does not read.
+
+pub(crate) mod renew;
 
 use std::path::{Path, PathBuf};
 
@@ -127,7 +132,7 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool> {
 
 /// Where the public half of the key at `file` is: `<file>.pub`, as OpenSSH
 /// keeps it.
-fn public_file(file: &Path) -> PathBuf {
+pub(crate) fn public_file(file: &Path) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(".pub");
     PathBuf::from(name)
@@ -252,6 +257,69 @@ pub(crate) fn init(
     }
     output.summary(&summary);
     Ok(())
+}
+
+/// `atomos admin list`: every administrator the project whose file is
+/// `project` lists -- who admitted them, how often their key was renewed,
+/// its fingerprint and when it expires -- the person at the keyboard marked
+/// as themselves. Asks nothing: the list is in the clear.
+///
+/// # Errors
+///
+/// A project that does not read.
+pub(crate) fn list(project: &Path, output: &Output) -> Result<()> {
+    let display = project.display().to_string();
+    let read = read(project)?;
+    let today = today();
+    let own = crate::reading::own_public_key();
+    let mut summary = Summary::new(format!("Administrators of {display}"));
+    if read.administrators.is_empty() {
+        summary.row([
+            "Nobody",
+            "`atomos admin init <your name>` lists the project's first administrator",
+        ]);
+    }
+    for entry in &read.administrators {
+        let record = atomos_config::schema::administrators::read(&display, entry)?;
+        let admitted = match &entry.admitted {
+            Some(admission) if admission.by.value == record.name => {
+                "the first, admitted by themselves".to_owned()
+            }
+            Some(admission) => format!("admitted by {}", admission.by.value),
+            None => "asks to be admitted".to_owned(),
+        };
+        let renewed = match entry.renewed.len() {
+            0 => String::new(),
+            1 => ", renewed once".to_owned(),
+            times => format!(", renewed {times} times"),
+        };
+        let you = if own.as_ref() == Some(&record.key) {
+            " (you)"
+        } else {
+            ""
+        };
+        summary.row([format!("{}{you}", record.name), expiry(&record, today)]);
+        summary.row([String::new(), record.key.fingerprint()]);
+        summary.row([String::new(), format!("{admitted}{renewed}")]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// When `record`'s key expires, as of `today`: in how many days, or since
+/// when it has, and whether it renews itself still.
+fn expiry(record: &Administrator, today: Day) -> String {
+    let left = record.expires.number() - today.number();
+    let until = record.expires.days_later(administrator::GRACE);
+    match left {
+        2.. => format!("expires {}, in {left} days", record.expires),
+        1 => format!("expires {}, tomorrow", record.expires),
+        _ if today < until => format!(
+            "expired {}; renews itself until the day before {until}",
+            record.expires
+        ),
+        _ => format!("expired {}, and renews itself no more", record.expires),
+    }
 }
 
 /// The vault of a project's first administrator, whose public key is
@@ -637,14 +705,28 @@ fn file_name(path: &Path) -> String {
 /// `source` -- only where it reads as a project, so that a change that would
 /// make the file one atomos refuses is never written.
 fn checked_write(project: &Path, source: &str, changed: &str) -> Result<()> {
+    readable(project, changed)?;
+    unchanged(project, source)?;
+    crate::material::replace_file(directory_of(project), &file_name(project), changed, 0o644)
+}
+
+/// Refused where `changed`, the project's file at `project` as it would be,
+/// does not read as a project.
+fn readable(project: &Path, changed: &str) -> Result<()> {
     let display = project.display().to_string();
     let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
     let would_be = format!("the administrators' list as it would be; {display} was left as it was");
     atomos_config::project::read(&display, &rendered).context(would_be)?;
+    Ok(())
+}
+
+/// Refused where the project's file at `project` says other than `source`,
+/// as it did when it was read: changed while this ran.
+fn unchanged(project: &Path, source: &str) -> Result<()> {
     let now = crate::reading::hand_written(project)?;
-    let meanwhile = format!("{display} changed while this ran; run it again");
+    let meanwhile = format!("{} changed while this ran; run it again", project.display());
     anyhow::ensure!(now == source, meanwhile);
-    crate::material::replace_file(directory_of(project), &file_name(project), changed, 0o644)
+    Ok(())
 }
 
 /// The lines of the `administrators:` block of `source`: the index of its
@@ -794,12 +876,125 @@ fn removed_from(source: &str, name: &str) -> Result<String> {
     Ok(out.join("\n") + "\n")
 }
 
+/// How deep a line's content stands: its spaces, and a list's dash with the
+/// space after it, as YAML counts the indentation of what follows a dash.
+fn depth(line: &str) -> usize {
+    let trimmed = line.trim_start_matches(' ');
+    let spaces = line.len() - trimmed.len();
+    if trimmed.starts_with("- ") {
+        spaces + 2
+    } else {
+        spaces
+    }
+}
+
+/// The range of the field `key` of the entry `lines[first..last]`, whose
+/// fields stand `field` deep: its line, and every line below it deeper.
+fn field_of(
+    lines: &[&str],
+    (first, last): (usize, usize),
+    field: usize,
+    key: &str,
+) -> Option<(usize, usize)> {
+    let at = (first..last).find(|index| {
+        let line = lines[*index];
+        depth(line) == field
+            && line
+                .trim_start_matches([' ', '-'])
+                .strip_prefix(key)
+                .is_some_and(|rest| rest.starts_with(':'))
+    })?;
+    let end = (at + 1..last)
+        .find(|index| !lines[*index].trim().is_empty() && depth(lines[*index]) <= field)
+        .unwrap_or(last);
+    Some((at, end))
+}
+
+/// `source` with the entry `name` naming `next`'s key and days, and the key
+/// before -- `previous` -- added to its `renewed`, with `signature`, the
+/// key before's over `next`.
+fn renewed_in(
+    source: &str,
+    name: &str,
+    previous: &Administrator,
+    signature: &str,
+    next: &Administrator,
+) -> Result<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let found = block(&lines).context("the project's file has no administrators' list")?;
+    let (first, last) = entry_of(&lines, found, name)
+        .with_context(|| format!("the project's file lists nobody called {name:?}"))?;
+    let depth_of_fields = found.2 + 2;
+    let field = " ".repeat(depth_of_fields);
+    let mut entry: Vec<String> = lines[first..last]
+        .iter()
+        .map(|line| (*line).to_owned())
+        .collect();
+    for (key, value) in [
+        ("key", next.key.to_string()),
+        ("created", next.created.to_string()),
+        ("expires", next.expires.to_string()),
+    ] {
+        let (at, _) = field_of(&lines, (first, last), depth_of_fields, key)
+            .with_context(|| format!("the entry of {name:?} has no {key}"))?;
+        let line = &lines[at];
+        let prefix = &line[..line.len() - line.trim_start_matches([' ', '-']).len()];
+        entry[at - first] = format!("{prefix}{key}: {value}");
+    }
+    let mut item = vec![
+        format!("{field}  - key: {}", previous.key),
+        format!("{field}    created: {}", previous.created),
+        format!("{field}    expires: {}", previous.expires),
+        format!("{field}    signature: |"),
+    ];
+    item.extend(signature.lines().map(|line| format!("{field}      {line}")));
+    if let Some((_, end)) = field_of(&lines, (first, last), depth_of_fields, "renewed") {
+        let mut at = end - first;
+        while at > 0 && entry[at - 1].trim().is_empty() {
+            at -= 1;
+        }
+        entry.splice(at..at, item);
+    } else {
+        // Before the blank lines that end the entry, which stay after it.
+        let mut at = entry.len();
+        while at > 0 && entry[at - 1].trim().is_empty() {
+            at -= 1;
+        }
+        let mut block_lines = vec![format!("{field}renewed:")];
+        block_lines.extend(item);
+        entry.splice(at..at, block_lines);
+    }
+    let mut out: Vec<String> = lines[..first]
+        .iter()
+        .map(|line| (*line).to_owned())
+        .collect();
+    out.extend(entry);
+    out.extend(lines[last..].iter().map(|line| (*line).to_owned()));
+    Ok(out.join("\n") + "\n")
+}
+
+/// `source` without the `renewed` of the entry `name`: what an admission of
+/// the entry as it is now makes of the chain before it.
+fn without_renewals(source: &str, name: &str) -> Result<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let found = block(&lines).context("the project's file has no administrators' list")?;
+    let entry = entry_of(&lines, found, name)
+        .with_context(|| format!("the project's file lists nobody called {name:?}"))?;
+    let Some((at, end)) = field_of(&lines, entry, found.2 + 2, "renewed") else {
+        return Ok(source.to_owned());
+    };
+    let mut out: Vec<&str> = lines[..at].to_vec();
+    out.extend(&lines[end..]);
+    Ok(out.join("\n") + "\n")
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
     use super::{
-        admitted_in, block, confirmation, keep_key, listed, public_file, removed_from, rotation,
+        admitted_in, block, confirmation, depth, expiry, keep_key, listed, public_file,
+        removed_from, renewed_in, rotation, without_renewals,
     };
 
     fn entry(name: &str) -> Administrator {
@@ -934,6 +1129,98 @@ mod tests {
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")
+        );
+    }
+
+    #[test]
+    fn a_renewal_names_the_new_key_and_keeps_the_old_under_renewed() {
+        let nick = entry("nick");
+        let anna = entry("anna");
+        let source = listed(
+            &listed(PROJECT, &nick, Some(("nick", "ONE\n".to_owned()))),
+            &anna,
+            Some(("nick", "TWO\n".to_owned())),
+        );
+        let next = Administrator {
+            created: "2027-12-01".parse().expect("a day"),
+            expires: "2028-12-01".parse().expect("a day"),
+            ..entry("nick")
+        };
+        let renewed = renewed_in(&source, "nick", &nick, "THREE\n", &next).expect("renewed");
+        assert!(
+            renewed.contains(&format!(
+                "  - name: nick\n    key: {}\n    created: 2027-12-01\n    expires: \
+                 2028-12-01\n    admitted:\n      by: nick\n      signature: |\n        ONE\n    \
+                 renewed:\n      - key: {}\n        created: 2026-12-12\n        expires: \
+                 2027-12-12\n        signature: |\n          THREE\n  - name: anna\n",
+                next.key, nick.key
+            )),
+            "{renewed}"
+        );
+        // Renewed again: the key before goes at the end of the same list,
+        // before what follows the entry.
+        let third = Administrator {
+            created: "2028-11-20".parse().expect("a day"),
+            ..entry("nick")
+        };
+        let again = renewed_in(&renewed, "nick", &next, "FOUR\n", &third).expect("again");
+        assert!(
+            again.contains(&format!(
+                "          THREE\n      - key: {}\n        created: 2027-12-01\n        \
+                 expires: 2028-12-01\n        signature: |\n          FOUR\n  - name: anna\n",
+                next.key
+            )),
+            "{again}"
+        );
+        // A blank line after an entry renewed the first time stays after it.
+        let gap = source.replace("  - name: anna", "\n  - name: anna");
+        let first = renewed_in(&gap, "nick", &nick, "THREE\n", &next).expect("renewed");
+        assert!(first.contains("THREE\n\n  - name: anna"), "{first}");
+        // A blank line after the list stays after it.
+        let spaced = renewed.replace("  - name: anna", "\n  - name: anna");
+        let again = renewed_in(&spaced, "nick", &next, "FOUR\n", &third).expect("again");
+        assert!(again.contains("FOUR\n\n  - name: anna"), "{again}");
+        // An entry the list does not have, or one missing a field.
+        assert!(renewed_in(&source, "nobody", &nick, "X", &next).is_err());
+        assert!(renewed_in(PROJECT, "nick", &nick, "X", &next).is_err());
+        let keyless = source.replace(&format!("    key: {}\n", nick.key), "");
+        let said = renewed_in(&keyless, "nick", &nick, "X", &next)
+            .expect_err("no key")
+            .to_string();
+        assert!(said.contains("has no key"), "{said}");
+
+        // Admitted again as it is now, the chain goes; one without it stays.
+        let flat = without_renewals(&renewed, "nick").expect("flattened");
+        assert!(
+            !flat.contains("renewed:") && flat.contains("  - name: anna"),
+            "{flat}"
+        );
+        assert_eq!(without_renewals(&flat, "nick").expect("as it was"), flat);
+        assert!(without_renewals(&flat, "nobody").is_err());
+        assert!(without_renewals(PROJECT, "nick").is_err());
+    }
+
+    #[test]
+    fn a_line_s_depth_counts_a_list_s_dash() {
+        assert_eq!(depth("    key: x"), 4);
+        assert_eq!(depth("  - name: x"), 4);
+        assert_eq!(depth("- name: x"), 2);
+        assert_eq!(depth("name: x"), 0);
+    }
+
+    #[test]
+    fn a_key_s_expiry_is_said_in_days_and_past_it_with_its_grace() {
+        let nick = entry("nick");
+        let on = |day: &str| expiry(&nick, day.parse().expect("a day"));
+        assert_eq!(on("2027-11-12"), "expires 2027-12-12, in 30 days");
+        assert_eq!(on("2027-12-11"), "expires 2027-12-12, tomorrow");
+        assert_eq!(
+            on("2027-12-12"),
+            "expired 2027-12-12; renews itself until the day before 2028-01-11"
+        );
+        assert_eq!(
+            on("2028-01-11"),
+            "expired 2027-12-12, and renews itself no more"
         );
     }
 }

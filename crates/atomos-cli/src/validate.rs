@@ -38,7 +38,7 @@ pub(crate) fn every(
     show_plan: bool,
     output: &Output,
 ) -> Result<()> {
-    let places = crate::reading::places(config)?;
+    let (places, reminders) = crate::reading::located(config)?;
     let mut public = Vec::new();
     for place in &places {
         public.extend(validate(place, show_expectations, show_plan, output)?);
@@ -46,6 +46,7 @@ pub(crate) fn every(
     if places.len() > 1 {
         output.summary(&across(&public));
     }
+    crate::reading::remind(output, &reminders);
     Ok(())
 }
 

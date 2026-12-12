@@ -1,8 +1,9 @@
 # 0060 -- The administrators' keys, their signatures and the vault encrypted to them
 
 **Date:** 2026-12-12 · **Status:** accepted 2026-12-12, the builder's
-(M18.24, M18.25), as [0057](0057-the-administrators-trust-model.md) left
-the formats to the builder · **Builds on:**
+(M18.24, M18.25; the renewal M18.29, recorded at Q-389), as
+[0057](0057-the-administrators-trust-model.md) left the formats to the
+builder · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12
@@ -65,6 +66,29 @@ re-signs, with the remover's key, every admission the removed one made;
 removing the first makes the remover the first. M18.27 extends this to the
 recovery key and to devices.
 
+**A key is renewed by the key before** (Q-389, M18.29). The entry takes
+the new key and its days; `renewed` keeps each key before, oldest first,
+with its `created` and `expires` and that key's signature over the entry
+that followed it -- the same statement an admission is over, in a namespace
+of its own, `atomos-administrator-renewal`, so that no admission and no
+commit's signature is a renewal, nor one of these either of them. The
+admission stays over the entry as it was admitted, the first of `renewed`,
+and the chain is checked link by link: each renewal the key before's, over
+the next entry, made on a day it renewed on -- from its `created` to the day
+before its `expires`, or the `GRACE` of thirty days after, a month's absence
+and no longer, which a stolen key could use too -- to a key no entry holds
+or held. An administrator who admits another again -- renewing their own
+key, or standing in for one removed -- signs that entry as it is now, and
+its `renewed` goes. The vault is encrypted anew to the new key in place of
+the old, under a new key of its own. The person's key is one for every
+project, so the key before is kept beside the new one as `id_atomos.previous`
+until the next renewal, and signs the renewal in each other project.
+
+**A key past its day signs nothing new**: `Commit::signer` and the
+admitter's own check refuse it, and every command that reads the project
+says a key within thirty days of its day and refuses one past its `GRACE`,
+which nobody can renew any more and to which the vault is still encrypted.
+
 **A vault sealed under a passphrase is moved by an explicit step**: by the
 first administrator's `atomos admin init`, to their own key alone, or by
 `atomos vault move`, to every administrator the project admits -- each
@@ -93,6 +117,16 @@ before it is signed.
   person would have two secrets, and nothing would sign.
 - **An X25519 key beside the Ed25519 one.** Two keys to keep, renew and
   revoke per person, against 0057's one key for everything.
+- **A renewal that replaces the admission, the chain left to the
+  repository's history.** A shorter file, but the file alone would no longer
+  say whether a key is the person's: a key and a "renewal" made up by anyone
+  who writes to the repository would read. Kept in the file, a forged
+  renewal is refused where the project is read; re-signing by the admitter
+  keeps the chain short.
+- **A renewal admitted by another administrator.** The person renewing is
+  the one who knows the key is theirs; asking a colleague each year would
+  make the reminder everybody's chore, and a person alone in a project
+  could not renew at all.
 - **Moving on first opening, to the list the file says.** No step to
   remember, but the recipients would be taken unseen from a file anyone
   with write access can change: whoever holds the old passphrase would
@@ -107,6 +141,11 @@ before it is signed.
 - A removed administrator keeps what they could read: `admin remove` lists
   every entry with how it is made anew; atomos changing its own by itself is
   left to M18.23.
-- TPM and FIDO2 holding the key, reads through a Management Server logged,
-  `atomos admin renew` (M18.29) and devices' chain of trust (M18.27) are
-  not built.
+- A first administrator's `renewed` grows by one key a year, as nobody
+  admits them again; every other's is as long as the renewals since their
+  admitter last acted.
+- A renewal's day is the day its entry says, as for any signature without a
+  time of its own: backdated, it gains nothing but an earlier `expires`, and
+  the push hook and devices judge a change by their own day (M9.21, M18.27).
+- TPM and FIDO2 holding the key, reads through a Management Server logged
+  and devices' chain of trust (M18.27) are not built.

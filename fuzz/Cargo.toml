@@ -149,6 +149,10 @@ path = "targets/read_commit.rs"
 name = "read_project_vault"
 path = "targets/read_project_vault.rs"
 
+[[bin]]
+name = "read_project"
+path = "targets/read_project.rs"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 

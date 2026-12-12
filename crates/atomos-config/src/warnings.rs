@@ -174,6 +174,16 @@ entries! {
     /// (round 15).
     VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, false, false,
         "The project's vault holds an entry no machine refers to";
+    /// An administrator's key expires within a month (Q-389).
+    ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, false, false,
+        "An administrator's key expires within a month";
+    /// An administrator's key has expired, and renews itself still (Q-389).
+    ADMINISTRATOR_KEY_EXPIRED = "administrator-key-expired", Security, false, false,
+        "An administrator's key has expired and signs nothing new";
+    /// The key of the person at the keyboard expires within a month, or has
+    /// expired (Q-389): the stronger notice, to the one who renews it.
+    OWN_ADMINISTRATOR_KEY_EXPIRING = "own-administrator-key-expiring", Security, false, false,
+        "Your own administrator key expires within a month, or has expired";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";

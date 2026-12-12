@@ -30,6 +30,7 @@ parser boundary):
 | `read_ssh_signature` | A signature armoured as `ssh-keygen -Y sign` writes it: the armour, the base64, the blob and its strings, checked over nothing | Whoever commits an admission, or pushes a signed commit |
 | `read_commit` | A Git commit object: its headers, the committer's time, the `gpgsig` header taken out of what was signed | Whoever pushes |
 | `read_project_vault` | A project's vault up to where a key is needed: its first line, each recipient's fingerprint and wrapped key, each entry's name, sealed value and mark | Whoever commits the project, or hands one over |
+| `read_project` | A project's file: its machines, sites and networks, and its administrators -- each key and its days, the admission and every renewal, verified link by link back to the first administrator | Whoever commits to the project |
 
 The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers
 — the claims file and the JSON it is asked in and reads `nft` with — which run

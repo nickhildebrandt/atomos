@@ -112,6 +112,16 @@ impl Asking {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(key);
     }
 
+    /// The passphrase of the administrator's key, asked the first time and
+    /// kept: what a key made anew in the command is written under.
+    ///
+    /// # Errors
+    ///
+    /// Nobody there to ask and nothing on standard input, or nothing typed.
+    pub(crate) fn key_passphrase(&self) -> Result<SecretBox<str>> {
+        Self::kept(&self.key, KEY_PASSPHRASE)
+    }
+
     /// `slot`'s answer, asked as `what` the first time and kept.
     fn kept(slot: &std::sync::Mutex<Option<SecretBox<str>>>, what: &str) -> Result<SecretBox<str>> {
         let mut kept = slot
@@ -258,11 +268,19 @@ pub(crate) fn is_before(path: &Path) -> bool {
 /// No vault, one still sealed under a passphrase, or a key that does not
 /// open it.
 pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault> {
+    opened_with(project, &administrator_key(asking)?)
+}
+
+/// The project's vault beside `project`, opened with `key`.
+///
+/// # Errors
+///
+/// As [`opened`].
+pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
     not_before(project)?;
     let path = beside(project);
     let written = read_vault(&path)?;
-    let key = administrator_key(asking)?;
-    project::Vault::open(&written, &key).with_context(|| format!("opening {}", path.display()))
+    project::Vault::open(&written, key).with_context(|| format!("opening {}", path.display()))
 }
 
 /// The vault beside `project`, sealed under a passphrase -- asked, or kept
@@ -1453,7 +1471,7 @@ pub(crate) fn write(path: &Path, vault: &Vault) -> Result<()> {
 }
 
 /// Write a vault's text out, with the mode a file full of secrets has.
-fn write_text(path: &Path, written: &str) -> Result<()> {
+pub(crate) fn write_text(path: &Path, written: &str) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
     // Written to a new file and moved into place, so that a vault is never

@@ -10,8 +10,9 @@
 //! passphrase of their own, which serves everything: Git signs commits with
 //! it -- [`Commit`] says which administrator signed one -- an administrator
 //! admits another with it -- [`Signature`] over the new entry's
-//! [`Administrator::statement`] -- and the project's vault is encrypted to
-//! it ([`crate::project`]). The formats are argued in
+//! [`Administrator::statement`] -- and renews it with it: the key before signs
+//! the entry of the key after ([`Administrator::renewed_with`]). The
+//! project's vault is encrypted to it ([`crate::project`]). The formats are argued in
 //! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
 mod commit;
@@ -30,9 +31,22 @@ pub use signature::Signature;
 /// made for Git or anything else is one.
 pub const ADMISSION: &str = "atomos-administrator";
 
+/// The namespace a key's renewal is signed for: the key before over the
+/// entry of the key after. Neither an admission nor a commit's signature is
+/// one, nor one of these either of them.
+pub const RENEWAL: &str = "atomos-administrator-renewal";
+
 /// How long a key is good for unless the configuration says otherwise: a
 /// year (Q-389).
 pub const YEARS: i64 = 1;
+
+/// The days after a key expired in which it still signs its own renewal,
+/// and nothing else (Q-389): a month, the longest absence a person's year
+/// commonly has -- a holiday, an illness -- so that a reminder missed while
+/// away does not cost another administrator's admission, and no longer, as
+/// a stolen key could renew itself in that time as well. Past it, another
+/// administrator admits a new key, or the recovery key does (M18.28).
+pub const GRACE: i64 = 30;
 
 /// What is wrong with a key, a signature or a commit.
 #[derive(Debug, thiserror::Error)]
@@ -85,6 +99,23 @@ pub enum Error {
         /// The day it no longer signs.
         expires: Day,
         /// The day it was asked to sign on.
+        day: Day,
+    },
+
+    /// Asked to renew past the days a key renews on.
+    #[error(
+        "{name}'s key expired on {expires} and renewed itself until the day before {until}, \
+         and not on {day}: another administrator admits a new key for them, or the recovery \
+         key does (Q-389)"
+    )]
+    Lapsed {
+        /// The administrator.
+        name: String,
+        /// The day the key expired.
+        expires: Day,
+        /// The day it no longer renews itself, [`GRACE`] days later.
+        until: Day,
+        /// The day it was asked to renew on.
         day: Day,
     },
 
@@ -156,6 +187,75 @@ impl Administrator {
         })
     }
 
+    /// Whether the key signs its own renewal on `day`: from the day it was
+    /// made to the day before it expired, and the [`GRACE`] days after.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Expired`] before it was made, [`Error::Lapsed`] past the
+    /// grace.
+    pub fn renews_on(&self, day: Day) -> Result<(), Error> {
+        let until = self.expires.days_later(GRACE);
+        if day < self.created {
+            return self.signs_on(day);
+        }
+        if day < until {
+            return Ok(());
+        }
+        Err(Error::Lapsed {
+            name: self.name.clone(),
+            expires: self.expires,
+            until,
+            day,
+        })
+    }
+
+    /// This entry, of the key after, renewed by the key before, `previous`:
+    /// its signature over [`Self::statement`], for [`RENEWAL`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where the key cannot sign.
+    pub fn renewed_with(&self, previous: &PrivateKey) -> Result<Signature, Error> {
+        Signature::made(previous, RENEWAL, &self.statement())
+    }
+
+    /// Whether `signature` renews `previous`, the same administrator's entry
+    /// of the key before, to this one: made by that key, for [`RENEWAL`],
+    /// over this entry, and on a day it renewed on -- the day this key was
+    /// made, before the key before expired or within the [`GRACE`] after --
+    /// to a key that is not that one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Key`] for another administrator's entry or the same key
+    /// again, [`Error::Signer`] where another key made it,
+    /// [`Error::Signature`] where it is over something else or for another
+    /// purpose, [`Error::Expired`] or [`Error::Lapsed`] where the key before
+    /// did not renew on that day.
+    pub fn is_renewal_of(&self, signature: &Signature, previous: &Self) -> Result<(), Error> {
+        if previous.name != self.name {
+            return Err(Error::Key {
+                why: format!(
+                    "a key of {}'s renews no key of {}'s: each renews their own",
+                    previous.name, self.name
+                ),
+            });
+        }
+        if previous.key == self.key {
+            return Err(Error::Key {
+                why: format!("{} renews itself, and a renewal is a new key", self.key),
+            });
+        }
+        if signature.signer() != &previous.key {
+            return Err(Error::Signer {
+                fingerprint: signature.signer().fingerprint(),
+            });
+        }
+        signature.verify(RENEWAL, &self.statement())?;
+        previous.renews_on(self.created)
+    }
+
     /// This administrator admitted by the holder of `key`: their signature
     /// over [`Self::statement`].
     ///
@@ -190,7 +290,7 @@ impl Administrator {
 
 #[cfg(test)]
 mod tests {
-    use super::{Administrator, Error, PrivateKey, unusable};
+    use super::{ADMISSION, Administrator, Error, GRACE, PrivateKey, unusable};
 
     fn entry(name: &str, key: &PrivateKey, created: &str, expires: &str) -> Administrator {
         Administrator {
@@ -281,5 +381,96 @@ mod tests {
                 && said.contains("not on 2028-01-01"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn a_key_renews_itself_until_a_month_after_it_expired_and_no_longer() {
+        assert_eq!(GRACE, 30);
+        let key = PrivateKey::generate().expect("a key");
+        let nick = entry("nick", &key, "2026-12-12", "2027-12-12");
+        for (day, renews) in [
+            ("2026-12-11", false),
+            ("2026-12-12", true),
+            ("2027-12-11", true),
+            ("2027-12-12", true),
+            ("2028-01-10", true),
+            ("2028-01-11", false),
+        ] {
+            assert_eq!(
+                nick.renews_on(day.parse().expect("a day")).is_ok(),
+                renews,
+                "{day}"
+            );
+        }
+        let said = nick
+            .renews_on("2028-01-11".parse().expect("a day"))
+            .expect_err("lapsed");
+        assert!(matches!(said, Error::Lapsed { .. }), "{said}");
+        let said = said.to_string();
+        assert!(
+            said.contains("expired on 2027-12-12")
+                && said.contains("until the day before 2028-01-11")
+                && said.contains("recovery key"),
+            "{said}"
+        );
+        assert!(matches!(
+            nick.renews_on("2026-12-11".parse().expect("a day")),
+            Err(Error::Expired { .. })
+        ));
+    }
+
+    #[test]
+    fn a_renewal_is_the_key_before_s_over_the_same_administrator_s_next_entry() {
+        let before = PrivateKey::generate().expect("a key");
+        let after = PrivateKey::generate().expect("a key");
+        let previous = entry("nick", &before, "2026-12-12", "2027-12-12");
+        let next = entry("nick", &after, "2027-12-01", "2028-12-01");
+        let renewal = next.renewed_with(&before).expect("signed");
+        next.is_renewal_of(&renewal, &previous).expect("a renewal");
+
+        // Within the grace after the key before expired, and past it.
+        let late = entry("nick", &after, "2028-01-10", "2029-01-10");
+        late.is_renewal_of(&late.renewed_with(&before).expect("signed"), &previous)
+            .expect("within the grace");
+        let lapsed = entry("nick", &after, "2028-01-11", "2029-01-11");
+        assert!(matches!(
+            lapsed.is_renewal_of(&lapsed.renewed_with(&before).expect("signed"), &previous),
+            Err(Error::Lapsed { .. })
+        ));
+
+        // Signed by the new key itself, by another's, over another entry, or
+        // as an admission rather than a renewal.
+        let own = next.renewed_with(&after).expect("signed");
+        assert!(matches!(
+            next.is_renewal_of(&own, &previous),
+            Err(Error::Signer { .. })
+        ));
+        let mut longer = next.clone();
+        longer.expires = "2030-12-01".parse().expect("a day");
+        assert!(matches!(
+            longer.is_renewal_of(&renewal, &previous),
+            Err(Error::Signature { .. })
+        ));
+        let admission = next.admitted_by(&before).expect("signed");
+        assert!(matches!(
+            next.is_renewal_of(&admission, &previous),
+            Err(Error::Signature { .. })
+        ));
+        assert_eq!(super::RENEWAL, "atomos-administrator-renewal");
+        assert_ne!(super::RENEWAL, ADMISSION);
+
+        // Another administrator's key, or the same key again.
+        let anna = entry("anna", &after, "2027-12-01", "2028-12-01");
+        let said = anna
+            .is_renewal_of(&anna.renewed_with(&before).expect("signed"), &previous)
+            .expect_err("another's")
+            .to_string();
+        assert!(said.contains("renews no key of anna's"), "{said}");
+        let same = entry("nick", &before, "2027-12-01", "2028-12-01");
+        let said = same
+            .is_renewal_of(&same.renewed_with(&before).expect("signed"), &previous)
+            .expect_err("the same key")
+            .to_string();
+        assert!(said.contains("renews itself"), "{said}");
     }
 }
