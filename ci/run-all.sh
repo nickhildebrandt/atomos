@@ -5576,6 +5576,14 @@ stage_effect() {
             skip "L3-L4: $crate/$name builds an image, and deb.debian.org is not reachable"
             continue
         fi
+        # atomos-testkit's boot trixie's own kernel, busybox and stub, fetched
+        # once and kept under the target directory: without the archive they
+        # run from what is kept, and with nothing kept they cannot run.
+        if [ "$crate" = "atomos-testkit" ] && [ "$archive_reachable" -eq 0 ] \
+           && ! compgen -G "$REPO_ROOT/target/tmp/debian-parts/*/*" >/dev/null; then
+            skip "L3-L4: $crate/$name boots Debian's kernel, deb.debian.org is not reachable, and none is kept"
+            continue
+        fi
         acceptance_tests "$crate" "$name" || true
     done
 }
@@ -5802,14 +5810,18 @@ acceptance_tests() {
     local crate="$1" name="$2"
     local what="L3-L4: $crate/$name"
     # The crate declares a `qemu` feature guarding its acceptance tests, so
-    # the mechanism stage does not try to boot anything.
-    local built binary
+    # the mechanism stage does not try to boot anything; and a crate whose
+    # acceptance tests fetch what they boot from Debian's archive declares a
+    # `network` feature too, which they are built with here (atomos-testkit,
+    # trixie's own kernel, busybox and stub).
+    local built binary features="$crate/qemu"
+    grep -q '^network = ' "$REPO_ROOT/crates/$crate/Cargo.toml" && features+=",$crate/network"
     built="$(mktemp)"
-    if ! cargo test -p "$crate" --test "$name" --features "$crate/qemu" --no-run \
+    if ! cargo test -p "$crate" --test "$name" --features "$features" --no-run \
          --message-format=json >"$built" 2>/dev/null; then
         rm -f "$built"
         fail "$what did not build"
-        action "cargo test -p $crate --test $name --features $crate/qemu --no-run says why"
+        action "cargo test -p $crate --test $name --features $features --no-run says why"
         return 1
     fi
     binary="$(grep -F '"kind":["test"]' "$built" | grep -F "\"name\":\"$name\"" \
