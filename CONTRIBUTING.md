@@ -2543,11 +2543,16 @@ somebody remembering to.
 
 This replaces the rule that stood here before -- no pinning, builds against
 the packages a mirror serves today -- which made packages a permanent
-exception to byte identity. Until the lock list is built (M15.22) that is
-still what runs: a build takes what the archive's verified indexes name at
-the moment it asks, and two builds a week apart are not the same image.
-With the list, **packages are an input like any other**: the same list, the
-same packages. Everything atomos itself produces — the plan, the units, the
+exception to byte identity. The list is **`atomos.project.lock`**, beside
+the project's file in its repository, every machine's packages in one file
+([the packages](docs/build/packages.md#the-projects-lock-list), M15.22): a
+build takes the base image by its digest and the archive at the list's
+state -- from snapshot.debian.org where the archive has moved on -- adds
+what it installs beyond the list and says so, and with `--locked` (CI, and
+what is published) takes the list and nothing beyond it; `atomos lock
+update` raises it and exits 3 where nothing changed. A build from a record
+takes the record's inputs instead. So **packages are an input like any
+other**: the same list, the same packages. Everything atomos itself produces — the plan, the units, the
 files, the squashfs, the UKI — stays byte-identical from identical inputs,
 with the one exception named next.
 
@@ -2737,9 +2742,11 @@ cache sits outside apt and would otherwise skip it without a word. A security
 update changes `InRelease`, so exactly the steps that install packages run
 again; the first package step that runs in a build refreshes apt's lists,
 and a later one installs from them as long as they still hash to the state
-this build verified (Q-117). The build fetches every file apt names for it
-([decision 0034](docs/decisions/0034-apt-reaches-no-network.md)); once apt
-runs, it decides everything else.
+this build verified (Q-117) -- for a machine of a project, the state its
+lock list names. The build fetches every file apt names for it
+([decision 0034](docs/decisions/0034-apt-reaches-no-network.md)), and with
+`--locked` only a file the lock list pins; once apt runs, it decides
+everything else.
 
 The two caches cover different holes, which is why both stay: the step cache the
 case "everything is the same", the package cache the case "a step runs after

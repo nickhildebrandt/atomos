@@ -10,6 +10,10 @@
 //! one, and a check that quietly made a key would be a check nobody could run
 //! on a laptop.
 
+#[expect(
+    dead_code,
+    reason = "a stand-in program: this target builds nothing that reads one"
+)]
 mod common;
 
 use common::{Workspace, run};

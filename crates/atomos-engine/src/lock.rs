@@ -1,0 +1,1015 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's lock list: every package its images install, pinned, and
+//! the state of Debian's archive they were resolved against -- stage 2 of
+//! [the packages](../../../docs/build/packages.md#2-which-packages-resolved-once-into-a-lock-list).
+//!
+//! It is a file beside the project's, `atomos.project.lock`, kept in the
+//! project's repository, so that a build is reproducible from the repository
+//! alone: the base image by its digest, each release file of the archive by
+//! what its state is made of, and each package by its name, version,
+//! architecture, SHA-256, size and address, with the images that install it.
+//!
+//! - **A build takes it by default.** The archive is the state it names --
+//!   from the archive as it is now where that is the same state, and from
+//!   snapshot.debian.org at that state where it has moved on
+//!   ([`heard`]); the base image is the one it names by digest ([`base`]).
+//!   The steps' result is kept under that state, so the same lock list is the
+//!   same inputs, and a build of it the same keys.
+//! - **What a build installs beyond it** is added to it and said
+//!   ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
+//!   refuses the package step that asks for it ([`admitted`]), and the image
+//!   that holds anything else ([`held`]).
+//! - **It is raised** to the archive as it is now by `atomos lock update`,
+//!   which builds every image of the project against it and writes it
+//!   again: its diff is the review ([`Lock::changes`]).
+//!
+//! The file is plain text, a line a fact, in one order -- the release files
+//! as the build asks them, the packages by name, version and architecture --
+//! so that a change of what is pinned is a change of its lines and nothing
+//! else. [`read`] takes only that order, and what it reads it writes back
+//! byte for byte ([`Lock::text`]). Like every file atomos writes and reads
+//! back, it carries no version (§13a).
+
+use std::collections::BTreeSet;
+use std::time::SystemTime;
+
+use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
+
+use crate::index::Catalogue;
+use crate::recorded::{Origin, Recorded};
+use crate::store::Cache;
+use crate::upstream::{self, Asked, Fetch, Heard, Named, ReleaseFile};
+
+/// What the file says first, for whoever opens it: what it is, and who
+/// writes it.
+const HEADER: &str = "\
+# atomos.project.lock: every package the images of this project install, by
+# version and SHA-256, and the state of Debian's archive they were resolved
+# against. Written by atomos -- a build adds what it installs, `atomos lock
+# update` raises it to the archive as it is now -- and kept in the project's
+# repository. Not edited by hand.
+";
+
+/// Why a lock list does not read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A line that is not one a lock list has.
+    #[error("line {line}: {why}")]
+    Malformed {
+        /// Which, counting from one.
+        line: usize,
+        /// What is wrong with it.
+        why: Malformed,
+    },
+    /// The state it names is not the one its release files make.
+    #[error(
+        "the archive's state the lock list names, {named}, is not the one its release files make, \
+         {made}: it was changed by hand -- `atomos lock update` writes it again"
+    )]
+    State {
+        /// The state its `archive` line names.
+        named: String,
+        /// The state its release files make.
+        made: String,
+    },
+    /// A line that is not where atomos writes it, or not as.
+    #[error(
+        "line {line} is not as atomos writes it: a lock list is written in one order, sorted, \
+         so that a change of what it pins is a change of its lines and nothing else -- `atomos \
+         lock update` writes it again"
+    )]
+    Unordered {
+        /// Which, counting from one.
+        line: usize,
+    },
+}
+
+/// What is wrong with a line of a lock list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// A line no lock list has.
+    #[error("a line that is none of `base`, `archive`, `release`, `index` and `package`")]
+    Unknown,
+    /// A field that is empty, or holds white space or a control character.
+    #[error("a field that is empty, or holds white space or a control character")]
+    Field,
+    /// A SHA-256 that is not one.
+    #[error("a SHA-256 that is not sixty-four lower-case hexadecimal digits")]
+    Digest,
+    /// A number that is not one.
+    #[error("a number that is not one")]
+    Number,
+    /// An index before any release file.
+    #[error("an index before the release file that names it")]
+    Orphan,
+    /// The base image or the archive's state said twice.
+    #[error("a `base` or an `archive` line said a second time")]
+    Twice,
+    /// The archive's state with no release file to make it, or release files
+    /// with no state.
+    #[error("the archive's state and its release files are not both there")]
+    Unstated,
+}
+
+/// One package the lock list pins.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pinned {
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
+    /// The architecture it was built for.
+    pub architecture: String,
+    /// The SHA-256 of its `.deb`, as the archive's signed index names it.
+    pub sha256: String,
+    /// The size of its `.deb`, in bytes.
+    pub size: u64,
+    /// Where its `.deb` is in the archive: the archive's root and its path in
+    /// the archive's pool.
+    pub url: String,
+    /// The images of the project that install it, by their machines' names.
+    pub images: BTreeSet<String>,
+}
+
+impl Pinned {
+    /// What it is pinned by: its name, version and architecture.
+    fn key(&self) -> (&str, &str, &str) {
+        (&self.name, &self.version, &self.architecture)
+    }
+
+    /// The same package and file, whichever images install it.
+    fn same_file(&self, other: &Self) -> bool {
+        (self.key(), &self.sha256, self.size, &self.url)
+            == (other.key(), &other.sha256, other.size, &other.url)
+    }
+
+    /// It, as a refusal names it.
+    fn said(&self) -> String {
+        format!(
+            "{} {} ({}), its .deb {}",
+            self.name, self.version, self.architecture, self.sha256
+        )
+    }
+}
+
+/// A project's lock list.
+///
+/// Its packages are kept in the order the file writes them -- by name,
+/// version and architecture, each once -- which is why it is a type of its
+/// own rather than a record.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Lock {
+    base: Option<String>,
+    releases: Vec<ReleaseFile>,
+    packages: Vec<Pinned>,
+}
+
+impl Lock {
+    /// A lock list of these: the base image by its digest, the archive's
+    /// release files in the order the build asks them, and every package --
+    /// one pinned twice is one, installed by the images of both.
+    #[must_use]
+    pub fn of(base: Option<String>, releases: Vec<ReleaseFile>, packages: Vec<Pinned>) -> Self {
+        let mut lock = Self {
+            base,
+            releases,
+            packages: Vec::with_capacity(packages.len()),
+        };
+        for package in packages {
+            lock.insert(package);
+        }
+        lock
+    }
+
+    /// Put `package` where its order says, or add its images to the one
+    /// pinned there.
+    fn insert(&mut self, package: Pinned) {
+        match self
+            .packages
+            .binary_search_by(|pinned| pinned.key().cmp(&package.key()))
+        {
+            Ok(at) => self.packages[at].images.extend(package.images),
+            Err(at) => self.packages.insert(at, package),
+        }
+    }
+
+    /// The base image's digest, where it names one.
+    #[must_use]
+    pub fn base(&self) -> Option<&str> {
+        self.base.as_deref()
+    }
+
+    /// Each release file the archive's state is made of, in the order the
+    /// build asks them.
+    #[must_use]
+    pub fn releases(&self) -> &[ReleaseFile] {
+        &self.releases
+    }
+
+    /// Every package it pins, by name, version and architecture.
+    #[must_use]
+    pub fn packages(&self) -> &[Pinned] {
+        &self.packages
+    }
+
+    /// The archive's state it names: the digest its release files make, as
+    /// a build's is ([`upstream::state_of`]). None where it names none.
+    #[must_use]
+    pub fn state(&self) -> Option<[u8; 32]> {
+        (!self.releases.is_empty()).then(|| upstream::state_of(&self.releases))
+    }
+
+    /// Every package it pins for the image `image`.
+    pub fn pinned_for<'a>(&'a self, image: &'a str) -> impl Iterator<Item = &'a Pinned> {
+        self.packages
+            .iter()
+            .filter(move |package| package.images.contains(image))
+    }
+
+    /// The image `image` as installing `packages` and nothing else: taken off
+    /// every package it pinned before -- one no image installs any more goes
+    /// -- and put on each of these.
+    pub fn pin(&mut self, image: &str, packages: Vec<Pinned>) {
+        for package in &mut self.packages {
+            package.images.remove(image);
+        }
+        self.packages.retain(|package| !package.images.is_empty());
+        for mut package in packages {
+            package.images = BTreeSet::from([image.to_owned()]);
+            match self
+                .packages
+                .binary_search_by(|pinned| pinned.key().cmp(&package.key()))
+            {
+                // One package and version is one file in one state of the
+                // archive: the newer word for it stands.
+                Ok(at) => {
+                    package
+                        .images
+                        .extend(std::mem::take(&mut self.packages[at].images));
+                    self.packages[at] = package;
+                }
+                Err(at) => self.packages.insert(at, package),
+            }
+        }
+    }
+
+    /// The same, with each release file `earlier` names as this one does --
+    /// its state the same -- as `earlier` names it: a release file signed
+    /// again to stay valid, naming every index as before, is no change, and
+    /// its new date would be one in the file every day.
+    #[must_use]
+    pub fn settled(mut self, earlier: &Self) -> Self {
+        for release in &mut self.releases {
+            if let Some(kept) = earlier
+                .releases
+                .iter()
+                .find(|kept| kept.url == release.url && kept.lines() == release.lines())
+            {
+                release.clone_from(kept);
+            }
+        }
+        self
+    }
+
+    /// The lock list as it is written: its header, then a line a fact.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = String::from(HEADER);
+        let mut line = |words: &[&str]| {
+            text.push_str(&words.join(" "));
+            text.push('\n');
+        };
+        if let Some(base) = &self.base {
+            line(&["base", base]);
+        }
+        if let Some(state) = self.state() {
+            line(&["archive", &hex::encode(state)]);
+        }
+        for release in &self.releases {
+            line(&["release", &release.url, &release.date.to_string()]);
+            for index in &release.indexes {
+                match (&index.sha256, index.size) {
+                    (Some(sha256), Some(size)) => {
+                        line(&["index", &index.path, sha256, &size.to_string()]);
+                    }
+                    _ => line(&["index", &index.path, "absent"]),
+                }
+            }
+        }
+        for package in &self.packages {
+            let size = package.size.to_string();
+            let mut words = vec![
+                "package",
+                &package.name,
+                &package.version,
+                &package.architecture,
+                &package.sha256,
+                &size,
+                &package.url,
+            ];
+            words.extend(package.images.iter().map(String::as_str));
+            line(&words);
+        }
+        text
+    }
+
+    /// What changed from this lock list to `later`: what a person reviews
+    /// before it is taken.
+    #[must_use]
+    pub fn changes(&self, later: &Self) -> Changes {
+        let security = security_roots(&later.releases);
+        let mut changes = Changes {
+            base: (self.base != later.base).then(|| (self.base.clone(), later.base.clone())),
+            moved: moved(&self.releases, &later.releases),
+            ..Changes::default()
+        };
+        let (mut gone, mut new) = (Vec::new(), Vec::new());
+        for before in &self.packages {
+            match later
+                .packages
+                .iter()
+                .find(|after| after.key() == before.key())
+            {
+                Some(after) if after.same_file(before) => {
+                    if after.images != before.images {
+                        changes.moved_between_images.push(after.clone());
+                    }
+                }
+                Some(_) | None => gone.push(before.clone()),
+            }
+        }
+        for after in &later.packages {
+            if !self
+                .packages
+                .iter()
+                .any(|before| before.key() == after.key() && before.same_file(after))
+            {
+                new.push(after.clone());
+            }
+        }
+        // A package of one name and architecture gone and come at another
+        // version is one upgraded.
+        for after in new {
+            let from_security = security.iter().any(|root| under(&after.url, root));
+            let Some(at) = gone.iter().position(|before| {
+                (&before.name, &before.architecture) == (&after.name, &after.architecture)
+            }) else {
+                changes.security |= from_security;
+                changes.added.push(after);
+                continue;
+            };
+            let before = gone.remove(at);
+            changes.upgraded.push(Upgrade {
+                name: after.name,
+                architecture: after.architecture,
+                from: before.version,
+                to: after.version,
+                from_security,
+            });
+        }
+        changes.security |= changes.upgraded.iter().any(|upgrade| upgrade.from_security);
+        changes.removed = gone;
+        changes
+    }
+}
+
+/// A package one name and architecture of which the lock list pins at
+/// another version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Upgrade {
+    /// Its name.
+    pub name: String,
+    /// The architecture it was built for.
+    pub architecture: String,
+    /// The version pinned before.
+    pub from: String,
+    /// The version pinned now.
+    pub to: String,
+    /// Whether the version pinned now is the security archive's.
+    pub from_security: bool,
+}
+
+/// What changed between two lock lists.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Changes {
+    /// The base image's digest, before and after, where it is another.
+    pub base: Option<(Option<String>, Option<String>)>,
+    /// Each release file, by its address, whose state is another -- or that
+    /// one of the two does not name.
+    pub moved: Vec<String>,
+    /// Each package pinned at another version.
+    pub upgraded: Vec<Upgrade>,
+    /// Each package pinned now that was not, at any version.
+    pub added: Vec<Pinned>,
+    /// Each package pinned before that is not, at any version.
+    pub removed: Vec<Pinned>,
+    /// Each package pinned before and now, for other images.
+    pub moved_between_images: Vec<Pinned>,
+    /// Whether a package upgraded or added is the security archive's.
+    pub security: bool,
+}
+
+impl Changes {
+    /// Whether nothing changed: a lock list nobody has to review again, and
+    /// nothing to build.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.base.is_none()
+            && self.moved.is_empty()
+            && self.upgraded.is_empty()
+            && self.added.is_empty()
+            && self.removed.is_empty()
+            && self.moved_between_images.is_empty()
+    }
+}
+
+/// The address of each release file of `earlier` and `later` whose state is
+/// another in the other, or that the other does not name: in the order of
+/// `later`, then those `earlier` alone names.
+fn moved(earlier: &[ReleaseFile], later: &[ReleaseFile]) -> Vec<String> {
+    let differs = |one: &ReleaseFile, others: &[ReleaseFile]| {
+        !others
+            .iter()
+            .any(|other| other.url == one.url && other.lines() == one.lines())
+    };
+    later
+        .iter()
+        .filter(|release| differs(release, earlier))
+        .chain(
+            earlier
+                .iter()
+                .filter(|release| !later.iter().any(|other| other.url == release.url)),
+        )
+        .map(|release| release.url.clone())
+        .collect()
+}
+
+/// The suite of the release file at `url`: `trixie-security` of
+/// `http://deb.debian.org/debian-security/dists/trixie-security/InRelease`.
+fn suite(url: &str) -> Option<&str> {
+    url.strip_suffix("/InRelease")?
+        .rsplit_once("/dists/")
+        .map(|(_, suite)| suite)
+}
+
+/// The roots of the archives whose release files are a security suite's:
+/// `http://deb.debian.org/debian-security`.
+fn security_roots(releases: &[ReleaseFile]) -> Vec<&str> {
+    releases
+        .iter()
+        .filter(|release| suite(&release.url).is_some_and(|suite| suite.ends_with("-security")))
+        .filter_map(|release| release.url.rsplit_once("/dists/").map(|(root, _)| root))
+        .collect()
+}
+
+/// Whether `url` is a file of the archive whose root is `root`.
+fn under(url: &str, root: &str) -> bool {
+    url.strip_prefix(root)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// A lock list, read: only as atomos writes one.
+///
+/// # Errors
+///
+/// [`Error`], naming the line: one that is none a lock list has, one out of
+/// its order, or a state its release files do not make.
+pub fn read(text: &str) -> Result<Lock, Error> {
+    let mut lock = Lock::default();
+    let mut named: Option<String> = None;
+    for (at, line) in text.lines().enumerate() {
+        if !line.starts_with('#') {
+            took((&mut lock, &mut named), line, at + 1)?;
+        }
+    }
+    match (named, lock.state()) {
+        (Some(named), Some(made)) if named != hex::encode(made) => {
+            return Err(Error::State {
+                named,
+                made: hex::encode(made),
+            });
+        }
+        (Some(_), Some(_)) | (None, None) => {}
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(Error::Malformed {
+                line: text.lines().count(),
+                why: Malformed::Unstated,
+            });
+        }
+    }
+    as_written(lock, text)
+}
+
+/// One line of a lock list, `number`, taken into `lock` -- or, for the
+/// archive's state, into `named`.
+fn took(
+    (lock, named): (&mut Lock, &mut Option<String>),
+    line: &str,
+    number: usize,
+) -> Result<(), Error> {
+    let malformed = |why| Error::Malformed { line: number, why };
+    let words: Vec<&str> = line.split(' ').collect();
+    if !words.iter().all(|word| plain(word)) {
+        return Err(malformed(Malformed::Field));
+    }
+    match words.as_slice() {
+        ["base", digest] => {
+            if lock.base.is_some() {
+                return Err(malformed(Malformed::Twice));
+            }
+            let hash = digest
+                .strip_prefix("sha256:")
+                .ok_or(malformed(Malformed::Digest))?;
+            sha256(hash).ok_or(malformed(Malformed::Digest))?;
+            lock.base = Some((*digest).to_owned());
+        }
+        ["archive", state] => {
+            if named.is_some() {
+                return Err(malformed(Malformed::Twice));
+            }
+            *named = Some(
+                sha256(state)
+                    .ok_or(malformed(Malformed::Digest))?
+                    .to_owned(),
+            );
+        }
+        ["release", url, date] => lock.releases.push(ReleaseFile {
+            url: (*url).to_owned(),
+            date: date.parse().map_err(|_| malformed(Malformed::Number))?,
+            indexes: Vec::new(),
+            snapshot: None,
+        }),
+        ["index", path, rest @ ..] => {
+            let (sha256, size) = match rest {
+                ["absent"] => (None, None),
+                [hash, size] => (
+                    Some(sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned()),
+                    Some(size.parse().map_err(|_| malformed(Malformed::Number))?),
+                ),
+                _ => return Err(malformed(Malformed::Unknown)),
+            };
+            lock.releases
+                .last_mut()
+                .ok_or(malformed(Malformed::Orphan))?
+                .indexes
+                .push(Named {
+                    path: (*path).to_owned(),
+                    sha256,
+                    size,
+                });
+        }
+        [
+            "package",
+            name,
+            version,
+            architecture,
+            hash,
+            size,
+            url,
+            images @ ..,
+        ] if !images.is_empty() => {
+            let package = Pinned {
+                name: (*name).to_owned(),
+                version: (*version).to_owned(),
+                architecture: (*architecture).to_owned(),
+                sha256: sha256(hash).ok_or(malformed(Malformed::Digest))?.to_owned(),
+                size: size.parse().map_err(|_| malformed(Malformed::Number))?,
+                url: (*url).to_owned(),
+                images: images.iter().map(|image| (*image).to_owned()).collect(),
+            };
+            // Sorted, each once: what [`Lock::text`] writes.
+            let sorted = images.windows(2).all(|pair| pair[0] < pair[1]);
+            let after = lock
+                .packages
+                .last()
+                .is_none_or(|last| last.key() < package.key());
+            if !sorted || !after {
+                return Err(Error::Unordered { line: number });
+            }
+            lock.packages.push(package);
+        }
+        _ => return Err(malformed(Malformed::Unknown)),
+    }
+    Ok(())
+}
+
+/// `lock`, read from `text`, where `text` is what atomos writes of it.
+fn as_written(lock: Lock, text: &str) -> Result<Lock, Error> {
+    // Everything else -- the header, where each line is, how a number is
+    // written -- is as it is written, or the file is not one atomos wrote.
+    let written = lock.text();
+    if written == text {
+        return Ok(lock);
+    }
+    let (ours, theirs) = (written.lines().count(), text.lines().count());
+    let line = written
+        .lines()
+        .zip(text.lines())
+        .position(|(written, read)| written != read)
+        // Every line the same as far as both go: the first one only one of
+        // them has -- or, where they have as many, the last, whose end is
+        // not as it is written.
+        .unwrap_or(if ours == theirs {
+            ours - 1
+        } else {
+            ours.min(theirs)
+        });
+    Err(Error::Unordered { line: line + 1 })
+}
+
+/// Whether `word` is one field: not empty, with no white space and no
+/// control character in it.
+fn plain(word: &str) -> bool {
+    !word.is_empty()
+        && !word
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+}
+
+/// `word`, where it is a SHA-256: sixty-four lower-case hexadecimal digits.
+fn sha256(word: &str) -> Option<&str> {
+    (word.len() == 64
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+    .then_some(word)
+}
+
+/// How a build takes the lock list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// It adds to the lock list what it installs beyond it, and takes from
+    /// it what the image no longer installs, and says so: a build by
+    /// default, and every build `atomos lock update` makes.
+    Kept,
+    /// It installs nothing the lock list does not pin for the image, and
+    /// refuses an image that holds anything else: `--locked`, for CI and
+    /// for what is published.
+    Held,
+}
+
+/// A build's lock list: the project's, the image it is building, and how it
+/// takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Locking {
+    /// The project's lock list, as the build starts.
+    pub lock: Lock,
+    /// The image being built, by its machine's name.
+    pub image: String,
+    /// How the build takes it.
+    pub mode: Mode,
+}
+
+/// Why a build cannot take its inputs as the lock list names them.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("not as locked: {0}")]
+pub struct Unlocked(pub String);
+
+/// What a build held to the lock list lets its programs install: every
+/// package it pins for the image, by the SHA-256 of its `.deb`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Admitted {
+    /// The image, by its machine's name.
+    pub image: String,
+    /// The SHA-256 of every package the lock list pins for it.
+    pub sha256: BTreeSet<String>,
+}
+
+/// What the programs of a build held to the lock list may install; none for
+/// any other build, whose programs install what the indexes it verified
+/// name.
+#[must_use]
+pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
+    locking
+        .filter(|locking| locking.mode == Mode::Held)
+        .map(|locking| Admitted {
+            image: locking.image.clone(),
+            sha256: locking
+                .lock
+                .pinned_for(&locking.image)
+                .map(|package| package.sha256.clone())
+                .collect(),
+        })
+}
+
+/// The base image as a build fetches it: by the digest a record names, or
+/// the lock list; by its tag, asked what it names now, where neither names
+/// one.
+///
+/// # Errors
+///
+/// [`Unlocked`], for a build held to a lock list that names no base image.
+pub fn base(recorded: Option<&Recorded>, locking: Option<&Locking>) -> Result<String, Unlocked> {
+    if recorded.is_some() {
+        return Ok(crate::recorded::base(recorded));
+    }
+    match locking.map(|locking| (locking.lock.base(), locking.mode)) {
+        Some((Some(digest), _)) => Ok(crate::recorded::by_digest(digest)),
+        Some((None, Mode::Held)) => Err(Unlocked(
+            "the lock list names no base image, and a build held to it builds on none it does \
+             not name"
+                .to_owned(),
+        )),
+        Some((None, Mode::Kept)) | None => Ok(crate::recorded::base(None)),
+    }
+}
+
+/// What a build hears of the archive it installs from, and where it takes
+/// the indexes and packages from: as an earlier build's record names it
+/// ([`crate::recorded::heard`]); as the lock list names it; or, where
+/// neither names one, as the archive is now.
+///
+/// The lock list's state is taken from the archive as it is now where that
+/// is still the same state -- asked, as any build asks -- and otherwise from
+/// snapshot.debian.org at it, each index and package from the archive first
+/// while it still has the file ([`Origin::Pinned`]); and that it has moved on
+/// is said, loudly where its security suite has ([`behind`], Q-372). A
+/// lock list that names no state yet takes the archive as it is now, and
+/// the build adds that state to it.
+///
+/// # Errors
+///
+/// A build from a record, as [`crate::recorded::heard`]; a build held to a
+/// lock list that names no state, or a lock list's state that cannot be
+/// had, as [`Unlocked`].
+pub fn heard(
+    (recorded, locking): (Option<&Recorded>, Option<&Locking>),
+    (registry, base, cache): (&Registry, &Rootfs, &Cache),
+    installs: bool,
+    fetch: Fetch<'_>,
+    now: SystemTime,
+) -> Result<(Heard, Origin, Option<Warning>), crate::build::Error> {
+    let locking = match (recorded, locking) {
+        (None, Some(locking)) if installs => locking,
+        _ => {
+            let (heard, origin) =
+                crate::recorded::heard(recorded, (registry, base, cache), installs, fetch, now)?;
+            return Ok((heard, origin, None));
+        }
+    };
+    let Some(state) = locking.lock.state() else {
+        return match locking.mode {
+            Mode::Kept => Ok((
+                upstream::ask(registry, base, cache, true, fetch, now),
+                Origin::Archive,
+                None,
+            )),
+            Mode::Held => Err(Unlocked(
+                "this image installs packages, and the lock list names no state of the archive \
+                 to install them from"
+                    .to_owned(),
+            )
+            .into()),
+        };
+    };
+    let asked = upstream::ask(registry, base, cache, true, fetch, now);
+    if asked.asked.state() == Some(state) {
+        return Ok((asked, Origin::Archive, None));
+    }
+    let said = behind(&locking.lock, &asked.asked);
+    let (heard, snapshot) =
+        upstream::recall(registry, base, (&state, &locking.lock.releases), fetch).map_err(
+            |error| Unlocked(format!("the archive's state the lock list names: {error}")),
+        )?;
+    Ok((heard, Origin::Pinned(snapshot), said))
+}
+
+/// What a build of a lock list the archive has moved on from has to say
+/// (Q-372): which suites moved -- the security suite above all, whose
+/// updates the image then lacks -- and how to raise it. Nothing where the
+/// archive did not answer: whether it moved is not known.
+#[must_use]
+pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
+    let Asked::Answered {
+        source, releases, ..
+    } = asked
+    else {
+        return None;
+    };
+    let moved = moved(&lock.releases, releases);
+    let suites: Vec<&str> = moved.iter().filter_map(|url| suite(url)).collect();
+    let security = suites.iter().any(|suite| suite.ends_with("-security"));
+    let what = if security {
+        "security updates published since are not in this image"
+    } else {
+        "what was published there since is not in this image"
+    };
+    Some(Warning::new(
+        &warnings::LOCK_BEHIND_ARCHIVE,
+        format!(
+            "the lock list is behind {source}: {} moved since it was resolved, and the image is \
+             built as it was then -- {what}. `atomos lock update` raises it to the archive as it \
+             is now",
+            atomos_config::near::listed(&suites)
+        ),
+    ))
+}
+
+/// Whether the image a build made holds what the lock list pins for it, and
+/// the lock list as the build leaves it: for a build held to it, nothing
+/// else, or refused; for a build that keeps it, the image as installing what
+/// it holds -- each package the indexes it verified name, and the rescue
+/// shell's -- with the base image and the archive's state it was built on
+/// where the lock list named none. Asked once the steps have run, before
+/// anything is packed.
+///
+/// A package the indexes do not name -- the base image's, which the archive
+/// no longer has -- is pinned by the base image's digest, and not here.
+///
+/// # Errors
+///
+/// For a build held to the lock list, [`Unlocked`] naming the first package
+/// that differs.
+pub fn held(
+    locking: Option<&Locking>,
+    tree: &Rootfs,
+    (catalogue, rescue): (&Catalogue, Option<&crate::rescue::Shell>),
+    (asked, base): (&Asked, &str),
+) -> Result<Option<Lock>, Unlocked> {
+    let Some(locking) = locking else {
+        return Ok(None);
+    };
+    let holds: Vec<Pinned> = crate::manifest::installed(tree, catalogue)
+        .into_iter()
+        .chain(rescue.map(|shell| shell.package.clone()))
+        .filter_map(|package| {
+            let size = catalogue
+                .entry(&package.name, &package.version, &package.architecture)
+                .map_or(0, |entry| entry.size);
+            Some(Pinned {
+                sha256: package.sha256?,
+                url: package.url?,
+                size,
+                name: package.name,
+                version: package.version,
+                architecture: package.architecture,
+                images: BTreeSet::new(),
+            })
+        })
+        .collect();
+    let image = &locking.image;
+    if locking.mode == Mode::Held {
+        let pinned: Vec<&Pinned> = locking.lock.pinned_for(image).collect();
+        if let Some(more) = holds
+            .iter()
+            .find(|held| !pinned.iter().any(|pinned| pinned.same_file(held)))
+        {
+            return Err(Unlocked(format!(
+                "the image holds {}, which the lock list does not pin for {image}",
+                more.said()
+            )));
+        }
+        if let Some(less) = pinned
+            .iter()
+            .find(|pinned| !holds.iter().any(|held| held.same_file(pinned)))
+        {
+            return Err(Unlocked(format!(
+                "the lock list pins {} for {image}, which the image does not hold",
+                less.said()
+            )));
+        }
+        return Ok(None);
+    }
+    let mut lock = locking.lock.clone();
+    lock.pin(image, holds);
+    if lock.base.is_none() {
+        lock.base = Some(base.to_owned());
+    }
+    if lock.releases.is_empty()
+        && let Some(archive) = crate::manifest::Archive::of(asked)
+    {
+        lock.releases = archive.releases;
+    }
+    Ok(Some(lock))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::{Error, Lock, Malformed, Pinned, plain, read, sha256, suite, under};
+    use crate::upstream::{Named, ReleaseFile};
+
+    #[test]
+    fn a_field_is_one_word_of_printable_characters() {
+        assert!(plain("libc6"));
+        assert!(plain("2.41-12+deb13u1"));
+        for not in ["", "a b", "a\tb", "a\u{7f}", "\u{a0}"] {
+            assert!(!plain(not), "{not:?}");
+        }
+        assert_eq!(sha256(&"a".repeat(64)), Some("a".repeat(64).as_str()));
+        for not in ["A".repeat(64), "a".repeat(63), "g".repeat(64)] {
+            assert_eq!(sha256(&not), None, "{not}");
+        }
+    }
+
+    #[test]
+    fn a_release_file_s_suite_and_an_archive_s_files_are_found_by_address() {
+        assert_eq!(
+            suite("http://deb.debian.org/debian-security/dists/trixie-security/InRelease"),
+            Some("trixie-security")
+        );
+        assert_eq!(
+            suite("http://deb.debian.org/debian/dists/trixie/Release"),
+            None
+        );
+        assert_eq!(suite("http://deb.debian.org/InRelease"), None);
+        assert!(under(
+            "http://deb.debian.org/debian-security/pool/updates/a.deb",
+            "http://deb.debian.org/debian-security"
+        ));
+        assert!(!under(
+            "http://deb.debian.org/debian-securityx/a.deb",
+            "http://deb.debian.org/debian-security"
+        ));
+        assert!(!under(
+            "http://elsewhere/a.deb",
+            "http://deb.debian.org/debian"
+        ));
+    }
+
+    fn release() -> ReleaseFile {
+        ReleaseFile {
+            url: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+            date: 1_795_252_544,
+            indexes: vec![Named {
+                path: "main/binary-amd64/Packages".to_owned(),
+                sha256: Some("ab".repeat(32)),
+                size: Some(56),
+            }],
+            snapshot: None,
+        }
+    }
+
+    #[test]
+    fn an_index_named_by_half_is_written_as_absent_as_the_state_counts_it() {
+        let mut half = release();
+        half.indexes[0].size = None;
+        let lock = Lock::of(None, vec![half], Vec::new());
+        assert!(
+            lock.text()
+                .contains("\nindex main/binary-amd64/Packages absent\n"),
+            "{}",
+            lock.text()
+        );
+        // And reads back as one named by neither, which is the same state.
+        let read = read(&lock.text()).expect("it reads");
+        assert_eq!(read.state(), lock.state());
+    }
+
+    #[test]
+    fn a_package_pinned_twice_is_one_installed_by_the_images_of_both() {
+        let package = |image: &str| Pinned {
+            name: "vim".to_owned(),
+            version: "2:9.1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: "1".repeat(64),
+            size: 7,
+            url: "http://deb.debian.org/debian/pool/main/v/vim/vim.deb".to_owned(),
+            images: BTreeSet::from([image.to_owned()]),
+        };
+        let lock = Lock::of(None, Vec::new(), vec![package("gw"), package("nas")]);
+        assert_eq!(lock.packages().len(), 1);
+        assert_eq!(
+            lock.packages()[0].images,
+            BTreeSet::from(["gw".to_owned(), "nas".to_owned()])
+        );
+        assert_eq!(read(&lock.text()), Ok(lock));
+    }
+
+    #[test]
+    fn a_line_after_the_last_or_one_short_is_not_as_atomos_writes_it() {
+        let lock = Lock::of(
+            Some(format!("sha256:{}", "c".repeat(64))),
+            Vec::new(),
+            Vec::new(),
+        );
+        let written = lock.text();
+        // A comment of somebody's own after the last line.
+        assert_eq!(
+            read(&format!("{written}# mine\n")),
+            Err(Error::Unordered {
+                line: written.lines().count() + 1
+            })
+        );
+        // The last line without its end.
+        assert_eq!(
+            read(written.trim_end()),
+            Err(Error::Unordered {
+                line: written.lines().count()
+            })
+        );
+        // Nothing at all: not even the header.
+        assert_eq!(read(""), Err(Error::Unordered { line: 1 }));
+        assert_eq!(
+            read("base sha256:x\n"),
+            Err(Error::Malformed {
+                line: 1,
+                why: Malformed::Digest
+            })
+        );
+    }
+}

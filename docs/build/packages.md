@@ -7,7 +7,7 @@ they are handed over.
 The owner decided on 2026-12-12 that atomos gets a package front end of its
 own -- parallel, cached, installing only what is needed, with no apt in the
 image -- while the maintainer scripts keep running through Debian's own dpkg,
-untranslated; that images are built from a lock list raised every night
+untranslated; that images are built from a lock list raised every day
 rather than resolved against the mirror as it is; and that the build sandbox
 becomes a facility with a cache per project and one across projects. It comes
 in three stages:
@@ -15,7 +15,7 @@ in three stages:
 | Stage | What | State |
 | --- | --- | --- |
 | 1 | **The fetch side**: verified by atomos, resolved once, fetched at once, kept by content, handed to apt and dpkg | Built, this page |
-| 2 | The lock list kept with the project, raised nightly, and every build taken from it | Open: where it lives ([below](#what-is-open)) |
+| 2 | The lock list kept with the project, raised daily, and every build taken from it | Built, [section 2](#2-which-packages-resolved-once-into-a-lock-list) |
 | 3 | atomos's own resolver and unpacking; apt leaves the image; dpkg still runs the scripts | Not started |
 
 The root emulation of the [sandbox](sandbox.md#owners-kept-as-data) stays
@@ -72,11 +72,81 @@ A resolver of atomos's own comes with stage 3, when apt leaves the image and
 nothing is left to ask; apt, asked the same question on the same indexes,
 is then its oracle in the tests.
 
-In stage 1 each package step resolves its share: apt answers which files the
-step's install takes, given the image as earlier steps left it, and each
-answer is resolved through the verified indexes into the entries above. The
-build's record holds the whole list, and `atomos build --from-record` builds
-from exactly it ([built from a record](../cli.md#built-from-a-record)).
+Each package step resolves its share: apt answers which files the step's
+install takes, given the image as earlier steps left it, and each answer is
+resolved through the verified indexes into the entries above. The build's
+record holds the whole list of one image, and `atomos build --from-record`
+builds from exactly it ([built from a record](../cli.md#built-from-a-record)).
+
+### The project's lock list
+
+Every project keeps one lock list for all of its machines,
+`atomos.project.lock`, beside `atomos.project.yaml` in its repository, so
+that a build is reproducible from the repository alone. It is written by
+atomos, a line a fact, in one order, so that a change to it is a diff of
+the lines that changed:
+
+```text
+base sha256:<the base image's digest>
+archive <the archive's state, as the record names it>
+release http://deb.debian.org/debian/dists/trixie/InRelease <its Date>
+index main/binary-amd64/Packages <sha256> <size>
+index main/binary-hurd-amd64/Packages absent
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease <its Date>
+index ...
+package <name> <version> <architecture> <sha256> <size> <address> <image>...
+```
+
+- **The base image** by digest: the packages it ships, which no index
+  names, are pinned by it.
+- **The archive's state** is the one the record names (Q-328): each index
+  by hash and size, and the date of the image's own suite. A release file's
+  date is kept but is no part of the state for the other suites -- the
+  security suite is signed again every day, naming the same indexes -- so a
+  lock list whose suites only were signed again is unchanged.
+- **Each package** the union of the machines installs, with the images
+  that install it: its address in the archive, not only its pool path, says
+  whether it came from the security archive. A package of no checksum (the
+  base image's own) is pinned by the base image.
+
+`read` takes a lock list only as atomos writes it: a line out of its order,
+a state its release files do not make, or a byte of somebody's own is
+refused naming the line, so that a lock list changed by hand is never
+built from by mistake. The fuzz target `read_lock` feeds it.
+
+**Every build of a machine takes it.** The base image is the one it names;
+the archive is asked as it is now, and where its state is the lock list's,
+everything comes from the archive; where the archive moved on, the release
+files, the indexes and each package come from the mirror first and from
+snapshot.debian.org at the lock list's state after it -- each still
+verified as in section 1 -- and the build says
+[`lock-behind-archive`](../warnings/lock-behind-archive.md). Two modes:
+
+- **By default** a package step's answer is taken as it is; what the image
+  installs is pinned for it, what it no longer installs taken off, the file
+  written back where it changed, and what changed said.
+- **`--locked`** (CI and what is published) takes the lock list and nothing
+  beyond it: a step that asks for a file the lock list does not pin for the
+  image is refused before it is fetched, and so is an image that holds
+  anything else or less. A project with no lock list is refused before
+  anything is read.
+
+**`atomos lock update` raises it** within the one release this atomos
+builds on, never to the next: every machine of the project is built
+against the archive as it is now, the first setting the state every other
+is built on, into the cache rather than beside the project. It says which
+packages were upgraded, added, removed or moved between images, and
+whether any change came from the security archive; it writes the file and
+exits 0 when anything changed, and exits 3, writing nothing, when nothing
+did. A daily job (stage 2 of the decision: checked daily, rebuilt and
+rolled out only when something is new) builds and rolls out on 0 alone,
+and the diff it commits is the review. A machine key signing that commit
+is a later block.
+
+**The cache key** takes the archive's state, which a build of a lock list
+takes from the lock list: an identical lock list is identical inputs, and a
+step whose packages are the same is found in the cache whatever the mirror
+holds now ([the cache](cache.md)).
 
 ## 3. Fetched at once, from the one mirror
 
@@ -163,12 +233,8 @@ one build's programs at a time run against them
 
 ## What is open
 
-- **Where the lock list lives, and whether a build takes it by default**
-  (stage 2). A file beside the project, in its repository, raised by a
-  nightly run, is the shape the decision suggests; it reverses §13's "no
-  snapshot pinning" and the apt module's "There is no lockfile", and moves
-  the archive's state out of the cache key into the project. That needs the
-  owner's word on its place and name before it is written.
+- **A machine key signing the daily raise** -- the decision's later block:
+  until then a person reviews the diff `atomos lock update` leaves.
 - **The rescue shell's package** (`busybox-static`, Q-094) is still kept in
   the step store under its hash rather than in the pool.
 
@@ -176,5 +242,6 @@ one build's programs at a time run against them
 
 - [The sandbox](sandbox.md) -- where the programs run, and what is bound into it
 - [The cache](cache.md) -- the ceiling and where the cache is
-- [The manifest](manifest.md) -- the record, which is the lock list today
+- [The manifest](manifest.md) -- the record, the lock list of one build
+- [`atomos lock update`](../cli.md#atomos-lock-update-project) -- raising the lock list
 - [The apt module](../modules/apt.md) -- what it asks apt, and in what order

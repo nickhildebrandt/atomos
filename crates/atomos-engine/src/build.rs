@@ -60,6 +60,9 @@ pub struct Assembled {
     pub upgraded: Vec<manifest::Upgraded>,
     /// What the steps were, for the record (§13).
     pub plan: plan::Plan,
+    /// The project's lock list as this build leaves it, for a build that
+    /// keeps it: with what the image installs ([`crate::lock::held`]).
+    pub lock: Option<crate::lock::Lock>,
     /// The system itself.
     pub rootfs: Rootfs,
     /// The cryptographic material this build produced, which the caller has to
@@ -109,6 +112,10 @@ pub struct Built {
     pub manifest: Manifest,
     /// Every file written, one per format (Q-085).
     pub outputs: Vec<manifest::Output>,
+    /// The project's lock list as this build leaves it, for a build that
+    /// keeps it -- which the caller writes where it is kept -- and none for
+    /// a build held to it, or from a record ([`crate::lock`]).
+    pub lock: Option<crate::lock::Lock>,
 }
 
 /// What can go wrong building.
@@ -224,6 +231,11 @@ pub enum Error {
     /// (Q-328).
     #[error(transparent)]
     Recorded(#[from] crate::recorded::Refusal),
+
+    /// An input of a build of a lock list could not be had as it names it,
+    /// or the image holds what it does not pin ([`crate::lock`]).
+    #[error(transparent)]
+    Locked(#[from] crate::lock::Unlocked),
 }
 
 /// What a build needs that no configuration can say.
@@ -278,6 +290,8 @@ pub struct Prepared {
     pub(crate) plan: plan::Plan,
     /// The record whose inputs a build from one takes (Q-328).
     pub(crate) recorded: Option<crate::recorded::Recorded>,
+    /// The project's lock list, and how the build takes it.
+    pub(crate) locking: Option<crate::lock::Locking>,
 }
 
 impl Prepared {
@@ -285,6 +299,14 @@ impl Prepared {
     #[must_use]
     pub fn plan(&self) -> &plan::Plan {
         &self.plan
+    }
+
+    /// The same build, of the project's lock list where there is one: its
+    /// base image, its archive's state and its packages taken as `locking`
+    /// says ([`crate::lock`]). A build from a record takes the record's.
+    #[must_use]
+    pub fn locked(self, locking: Option<crate::lock::Locking>) -> Self {
+        Self { locking, ..self }
     }
 
     /// Every stage a build of this goes through, in order: what [`build`]
@@ -335,6 +357,7 @@ pub fn prepare(
         material,
         plan,
         recorded: None,
+        locking: None,
     })
 }
 
@@ -505,6 +528,7 @@ fn held(
         material: assembled.material,
         manifest,
         outputs: files,
+        lock: assembled.lock,
     })
 }
 
@@ -1125,6 +1149,7 @@ fn assembled(
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
     let recorded = prepared.recorded.take();
+    let locking = prepared.locking.take();
     let Prepared { material, plan, .. } = prepared;
     // Before the base image is fetched: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
@@ -1133,7 +1158,8 @@ fn assembled(
     }
 
     let base = progress::stage(progress, at.fetch, || {
-        bootstrap::fetch(&crate::recorded::base(recorded.as_ref()), cache).map_err(Error::from)
+        let base = crate::lock::base(recorded.as_ref(), locking.as_ref())?;
+        bootstrap::fetch(&base, cache).map_err(Error::from)
     })?;
     let digest = base.digest.clone();
     let mut unkept = base.unkept;
@@ -1147,19 +1173,13 @@ fn assembled(
     // from the first step that installs packages on, on the state of the archive
     // too — asked only when some step does install (Q-079).
     let cache = cache.on(&digest);
-    // Generous: what is fetched is held to its exact size afterwards -- a
-    // release file to what one is, an index to what its release file says.
     let archive = atomos_oci::archive::Archive::default();
-    let fetch = |url: &str| {
-        archive
-            .fetch(url, FETCHED_AT_MOST)
-            .map_err(upstream::Unfetched::from)
-    };
-    let (heard, origin) = progress::stage(progress, at.release, || {
+    let fetch = files_from(&archive);
+    let (heard, origin, behind) = progress::stage(progress, at.release, || {
         let now = std::time::SystemTime::now();
         let around = (registry, &rootfs, &cache);
-        crate::recorded::heard(recorded.as_ref(), around, plan.installs(), &fetch, now)
-            .map_err(Error::from)
+        let taken = (recorded.as_ref(), locking.as_ref());
+        crate::lock::heard(taken, around, plan.installs(), &fetch, now)
     })?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
@@ -1185,10 +1205,12 @@ fn assembled(
     };
     let downloaded = packages_from(&archive);
     let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
+    let admitted = crate::lock::admitted(locking.as_ref());
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
         epoch: upstream.epoch(),
+        admitted: admitted.as_ref(),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1205,6 +1227,8 @@ fn assembled(
     )
     .map_err(Box::new)?;
     crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
+    let shipped = (&catalogue, rescue.as_ref());
+    let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, (&upstream, &digest))?;
     tracing::info!(
         "the steps: {} ran, {} from the cache, in {:.1?}",
         report.ran.len(),
@@ -1219,6 +1243,7 @@ fn assembled(
     let warnings = of_the_configuration(config)
         .into_iter()
         .chain(upstream.warning())
+        .chain(behind)
         .chain(unread)
         .chain(no_rescue)
         .chain(unchecked(&plan, &report, &upstream))
@@ -1234,6 +1259,7 @@ fn assembled(
         warnings,
         upgraded,
         plan,
+        lock,
         rootfs,
         material,
     })
@@ -1249,6 +1275,20 @@ fn upgraded(base: &manifest::Versions, rootfs: &Rootfs) -> Vec<manifest::Upgrade
         base.len()
     );
     upgraded
+}
+
+/// The archive's other files -- its release files, its indexes -- fetched
+/// from `archive` up to a generous size: what is fetched is held to its
+/// exact size afterwards, a release file to what one is, an index to what
+/// its release file says.
+fn files_from(
+    archive: &atomos_oci::archive::Archive,
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + '_ {
+    move |url: &str| {
+        archive
+            .fetch(url, FETCHED_AT_MOST)
+            .map_err(upstream::Unfetched::from)
+    }
 }
 
 /// What the steps' programs get in place of a network (§15.5): each package

@@ -10,7 +10,9 @@ packages come from Debian's archive, on Debian's schedule, and an update of
 Debian is a new input. An image has to be **explainable**, and this is what
 explains it.
 
-It is the build's **lock list** as well (Q-328): every input the build took --
+It is the lock list of the one build as well (Q-328) -- the project's
+[lock list](packages.md#the-projects-lock-list), `atomos.project.lock`, is
+every machine's, and what a build takes by default: every input the build took --
 the atomos, the variables as they were filled, every step by its key, the base
 image by its digest, the archive's state with each release file and index it is
 made of, every package by version and SHA-256. `atomos build --from-record`

@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's lock list through the binary: `atomos build --locked` and
+//! `atomos lock update` refuse what they cannot build from before anything
+//! is fetched -- no lock list, one that does not read, no project -- and a
+//! build held to one takes its base image by the digest it names, from the
+//! cache, before it is refused an archive the lock list names no state of. What a
+//! build takes of the archive by it is the engine's, tested there against
+//! snapshot.debian.org's fixtures; what it writes back and says, the
+//! command's own tests.
+
+#[expect(
+    dead_code,
+    reason = "the project directory alone: this target runs nothing through `run`"
+)]
+mod common;
+
+use std::path::Path;
+use std::process::Command;
+
+use atomos_engine::lock::Lock;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_oci::digest::Digest;
+
+use common::Workspace;
+
+/// A project of `machines`, each a machine file saying `machine`.
+fn project_saying(name: &str, machines: &[&str], machine: &str) -> Workspace {
+    let at = Workspace::new(&format!("lock-{name}"));
+    let listed = machines
+        .iter()
+        .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n\
+             {listed}"
+        ),
+    )
+    .expect("a project");
+    for each in machines {
+        std::fs::write(at.join(format!("{each}.atomos.yaml")), machine).expect("a machine");
+    }
+    at
+}
+
+/// What `atomos --yes <arguments>` in `at` exits with, and says.
+fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
+    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .arg("--yes")
+        .args(arguments)
+        .current_dir(at)
+        .output()
+        .expect("the binary this test was built beside");
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    (produced.status.code(), said)
+}
+
+#[test]
+fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_read() {
+    let at = project_saying("none", &["gw"], "users:\n  - name: nick\n");
+    let (code, said) = exited_and_said(
+        &at,
+        &["build", "gw.atomos.yaml", "--locked", "--cache", "cache"],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("--locked builds from the project's lock list, and there is none at ")
+            && said.contains("atomos.project.lock: `atomos lock update` writes one"),
+        "{said}"
+    );
+    assert!(!said.contains("Read configuration"), "{said}");
+    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
+    // And a record's inputs are the record's: the two are one too many.
+    let (code, said) = exited_and_said(
+        &at,
+        &["build", "--locked", "--from-record", "gw.manifest.json"],
+    );
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("cannot be used with"), "{said}");
+}
+
+#[test]
+fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
+    let at = project_saying("unread", &["gw"], "users:\n  - name: nick\n");
+    std::fs::write(at.join("atomos.project.lock"), "package vim\n").expect("written");
+    let (code, said) = exited_and_said(&at, &["build", "gw.atomos.yaml", "--cache", "cache"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("reading the lock list "), "{said}");
+    assert!(said.contains("line 1"), "{said}");
+    let (code, said) = exited_and_said(&at, &["lock", "update", "--cache", "cache"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("reading the lock list "), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
+        "package vim\n",
+        "left as it was"
+    );
+}
+
+#[test]
+fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
+    // No project here.
+    let nowhere = Workspace::new("lock-nowhere");
+    let (code, said) = exited_and_said(&nowhere, &["lock", "update", "--cache", "cache"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(!nowhere.join("atomos.project.lock").exists());
+    // Machines that do not read: the first one's build stops it, and no
+    // lock list is written.
+    let at = project_saying("unbuilt", &["gw", "nas"], "users: 3\n");
+    let (code, said) = exited_and_said(&at, &["lock", "update", "--cache", "cache"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("gw.atomos.yaml"), "{said}");
+    assert!(!at.join("atomos.project.lock").exists(), "{said}");
+    // One machine whose build stops at its init, before it fetches
+    // anything: no lock list either.
+    let alone = project_saying("alone", &["gw"], "users:\n  - name: nick\n");
+    let (code, said) = exited_and_said(
+        &alone,
+        &["lock", "update", "--init", "missing", "--cache", "cache"],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("cannot read atomos-init at missing"),
+        "{said}"
+    );
+    assert!(!alone.join("atomos.project.lock").exists(), "{said}");
+}
+
+/// A base image kept in the cache at `cache` as a build keeps one -- its
+/// manifest under its digest, and the tree it folds to -- so that a build
+/// naming it by that digest asks no registry. Answers the digest.
+fn a_base_image_kept_in(cache: &Path) -> String {
+    let config =
+        br#"{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]}}"#;
+    let manifest = format!(
+        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:{}","size":{}}},"layers":[]}}"#,
+        hex::encode(atomos_engine::keys::digest(config)),
+        config.len()
+    );
+    let digest = format!(
+        "sha256:{}",
+        hex::encode(atomos_engine::keys::digest(manifest.as_bytes()))
+    );
+    let kept = Cache::within(cache, 1 << 30).expect("a cache");
+    kept.keep_blob(
+        &Digest::read(&digest).expect("a digest"),
+        manifest.as_bytes(),
+    )
+    .expect("kept");
+    let mut tree = Rootfs::new();
+    tree.write(
+        "/usr/lib/os-release",
+        b"ID=debian\nVERSION_CODENAME=trixie\n",
+        0o644,
+    )
+    .expect("written");
+    kept.keep_base_tree(&digest, &tree).expect("kept");
+    digest
+}
+
+#[test]
+fn a_build_held_to_a_lock_list_takes_its_base_image_by_digest_and_its_archive_s_state_alone() {
+    let at = project_saying("held", &["gw"], "users:\n  - name: nick\n");
+    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let digest = a_base_image_kept_in(&at.join("cache"));
+    // A lock list of the base image alone: nothing of the archive.
+    std::fs::write(
+        at.join("atomos.project.lock"),
+        Lock::of(Some(digest.clone()), Vec::new(), Vec::new()).text(),
+    )
+    .expect("written");
+    let (code, said) = exited_and_said(
+        &at,
+        &[
+            "build",
+            "gw.atomos.yaml",
+            "--locked",
+            "--init",
+            "program",
+            "--cache",
+            "cache",
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("Fetch base image"), "{said}");
+    assert!(
+        said.contains(
+            "not as locked: this image installs packages, and the lock list names no state of \
+             the archive to install them from"
+        ),
+        "{said}"
+    );
+    // Held to it, the build writes nothing back, and places nothing.
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
+        Lock::of(Some(digest), Vec::new(), Vec::new()).text()
+    );
+    assert!(!at.join("gw.efi").exists(), "{said}");
+}

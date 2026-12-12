@@ -20,6 +20,7 @@ pub mod index;
 pub mod integrity;
 pub mod keys;
 pub mod layer;
+pub mod lock;
 pub mod manifest;
 pub mod material;
 pub mod miss;

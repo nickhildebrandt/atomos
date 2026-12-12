@@ -5,13 +5,15 @@
 //! the fixtures were current at, the fixtures themselves, and a digest as an
 //! index names one.
 //!
-//! The stand-in modules a plan is made of are in [`modules`].
+//! The stand-in modules a plan is made of are in [`modules`]; Debian's
+//! archive, as the fixtures hold it, in [`archive`].
 
 #![expect(
     dead_code,
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod archive;
 pub(crate) mod modules;
 
 use std::path::Path;

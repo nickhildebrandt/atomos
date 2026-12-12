@@ -38,9 +38,10 @@ apps left with were removed with them, `service-on-the-internet` became
 `reached-from-the-internet` (M3.28), and of the ones that look alike each
 answers another situation with another remedy -- `archive-not-asked` (an
 earlier answer stood in), `archive-never-answered` (there was none),
-`packages-not-checked` (no module said where it installs from) and
-`indexes-unread` (the indexes could not be read) are raised by exclusive
-states of one build; `account-id-displaced` (another declared account's
+`packages-not-checked` (no module said where it installs from),
+`indexes-unread` (the indexes could not be read) and `lock-behind-archive`
+(the archive answered, with a state newer than the lock list's) are raised
+by exclusive states of one build; `account-id-displaced` (another declared account's
 name leads to the same id) and `account-id-held-by-the-image` (an account of
 the base image or of a package holds it) by different holders; `not-tested`
 (no test could run) and `prober-doubts-itself` (a test ran, and the machine
@@ -106,6 +107,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | no |
 | [`packages-without-checksum`](packages-without-checksum.md) | security | Installed packages are recorded without a checksum | no |
+| [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | no |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |

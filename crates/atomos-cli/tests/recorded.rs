@@ -40,14 +40,9 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
         )
         .expect("a machine");
     }
-    // What passes for the init: an x86-64 executable's header, which is as
-    // far as a build that is refused before it fetches anything reads it.
-    let mut program = vec![0u8; 64];
-    program[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\x00");
-    program[0x10] = 2;
-    program[0x12] = 62;
-    program[0x36] = 56;
-    std::fs::write(at.join("program"), program).expect("a program");
+    // What passes for the init, for a build refused before it fetches
+    // anything.
+    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     at
 }
 

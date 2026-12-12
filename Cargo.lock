@@ -135,6 +135,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-oci",
  "atomos-output",
  "atomos-pppoe",
  "atomos-qemu",

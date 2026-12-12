@@ -125,10 +125,7 @@ impl Recorded {
     /// which no tag can be moved under.
     #[must_use]
     pub fn base(&self) -> String {
-        let repository = crate::bootstrap::BASE_IMAGE
-            .split_once(':')
-            .map_or(crate::bootstrap::BASE_IMAGE, |(repository, _)| repository);
-        format!("{repository}@{}", self.base.digest)
+        by_digest(&self.base.digest)
     }
 
     /// The archive's state the record names, with the release files it is
@@ -291,6 +288,16 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
     Some(bytes)
 }
 
+/// The base image's repository with `digest`, as a build fetches an image
+/// no tag can be moved under: `debian@sha256:...`.
+#[must_use]
+pub fn by_digest(digest: &str) -> String {
+    let repository = crate::bootstrap::BASE_IMAGE
+        .split_once(':')
+        .map_or(crate::bootstrap::BASE_IMAGE, |(repository, _)| repository);
+    format!("{repository}@{digest}")
+}
+
 /// The base image as a build fetches it: by its tag, which is asked what it
 /// names now, or by the digest a record names.
 #[must_use]
@@ -321,13 +328,22 @@ pub fn held(
 }
 
 /// Where a build takes what it installs from: the archive as it is now, or
-/// the imports of snapshot.debian.org a record's state is in.
+/// the imports of snapshot.debian.org a record's state is in -- or a lock
+/// list's, where the archive no longer has a file of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
     /// The archive, as it is now.
     Archive,
     /// The archive as it was, for a build from a record.
     Snapshot(Snapshot),
+    /// The archive as it was, for a build of a lock list whose state the
+    /// archive has moved on from ([`crate::lock`]): each file from the
+    /// archive first, where it still has it -- a stable release's mirror
+    /// keeps a superseded package until its next point release, and an
+    /// index by its hash for a while -- and else from snapshot.debian.org.
+    /// What either serves is held to the hash it has to have by whoever
+    /// asked, as every file is.
+    Pinned(Snapshot),
 }
 
 impl Origin {
@@ -335,13 +351,22 @@ impl Origin {
     ///
     /// # Errors
     ///
-    /// Why it could not be had.
+    /// Why it could not be had: for a lock list's state, why
+    /// snapshot.debian.org could not give it, the archive not having it
+    /// being why it was asked.
     pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Unfetched> {
+        let snapshot = |snapshot: &Snapshot| {
+            snapshot
+                .fetch(url, fetch)
+                .map_err(|error| Unfetched::from(Box::new(error)))
+        };
         match self {
             Self::Archive => fetch(url),
-            Self::Snapshot(snapshot) => snapshot
-                .fetch(url, fetch)
-                .map_err(|error| Unfetched::from(Box::new(error))),
+            Self::Snapshot(taken) => snapshot(taken),
+            Self::Pinned(taken) => fetch(url).or_else(|missing| {
+                tracing::debug!("{url}: {missing}; from snapshot.debian.org");
+                snapshot(taken)
+            }),
         }
     }
 }

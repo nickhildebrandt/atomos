@@ -47,6 +47,9 @@ secrecy = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# A base image a test keeps in the build cache is kept under its digest, as
+# a build keeps one. Already in the build through atomos-engine.
+atomos-oci = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants: a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }

@@ -251,6 +251,14 @@ enum Command {
         /// -- refused where one cannot be had as recorded (Q-328).
         #[arg(long, value_name = "RECORD")]
         from_record: Option<PathBuf>,
+
+        /// Build from the project's lock list, `atomos.project.lock`, and
+        /// nothing beyond it: a package step that asks for a package it does
+        /// not pin is refused, and so is an image that holds one -- for CI,
+        /// and for what is published. Without it a build takes the lock list
+        /// too, and adds to it what it installs beyond it, and says so.
+        #[arg(long, conflicts_with = "from_record")]
+        locked: bool,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,
@@ -267,6 +275,14 @@ enum Command {
     /// machine on the other end of the wires, the prober, is built the first
     /// time.
     Test(TestArguments),
+
+    /// Keep the project's lock list: every package its images install,
+    /// pinned, and the state of Debian's archive they were resolved against.
+    Lock {
+        /// What to do.
+        #[command(subcommand)]
+        what: lock::Pins,
+    },
 
     /// Keep the secrets a configuration refers to.
     ///
@@ -479,6 +495,7 @@ mod build;
 mod derived;
 mod init;
 mod install;
+mod lock;
 mod machine;
 mod material;
 mod peers;
@@ -499,7 +516,7 @@ fn main() -> ExitCode {
         output.listen();
     }
     match run(&cli, &output) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             // The chain is the message. Each layer added the context it had,
             // and saying only the outermost would throw away the line number
@@ -511,8 +528,10 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: &Cli, output: &Output) -> Result<()> {
-    match &cli.command {
+/// The command `cli` names, run: what the program exits with -- a success
+/// but for `atomos lock update`, whose exit says whether anything changed.
+fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
+    let ran = match &cli.command {
         Command::Validate {
             config,
             expectations,
@@ -540,6 +559,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             keyring,
             dyndns,
             from_record,
+            locked,
         } => {
             let places = reading::places(config.as_deref())?;
             if places.len() > 1 && named.is_some() {
@@ -580,6 +600,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                     Inputs {
                         fresh: *fresh,
                         record: from_record.as_ref(),
+                        lock: lock::Taken::of(*locked),
                     },
                     if *for_a_test {
                         Wanted::ATest(testd.as_ref())
@@ -610,7 +631,9 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
-    }
+        Command::Lock { what } => return lock::command(what, cli.yes, output),
+    };
+    ran.map(|()| ExitCode::SUCCESS)
 }
 
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
@@ -1091,13 +1114,17 @@ struct Inputs<'a> {
     fresh: bool,
     /// The record of an earlier build whose inputs this build takes.
     record: Option<&'a PathBuf>,
+    /// How it takes the project's lock list.
+    lock: lock::Taken<'a>,
 }
 
 impl Inputs<'_> {
-    /// As they are now, from the cache where it keeps them.
+    /// As they are now, from the cache where it keeps them -- and from the
+    /// project's lock list, which the build adds to.
     const NOW: Inputs<'static> = Inputs {
         fresh: false,
         record: None,
+        lock: lock::Taken::Kept,
     };
 }
 

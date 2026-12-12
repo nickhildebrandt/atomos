@@ -237,6 +237,11 @@ pub struct Supplies<'a> {
     /// and honours it, so that the same state gives the same bytes on any
     /// day (§13).
     pub epoch: Option<u64>,
+    /// For a build held to its project's lock list (`--locked`), what the
+    /// lock list pins for the image: nothing else is handed over, and a
+    /// package step that wants anything else is refused before apt installs
+    /// it ([`crate::lock`]). None for any other build.
+    pub admitted: Option<&'a crate::lock::Admitted>,
 }
 
 /// The variable a program reads the moment to stamp from, as the
@@ -404,6 +409,16 @@ impl Sandbox for Supplied<'_> {
                         "the programs want {url}, which no index this build verified names"
                     ))
                 })?;
+                if let Some(admitted) = supplies.admitted
+                    && !admitted.sha256.contains(&entry.sha256)
+                {
+                    return Err(refused(format!(
+                        "not as locked: the programs want {url}, which the lock list does not pin \
+                         for {}: a build held to it installs nothing else. `atomos build` \
+                         without --locked adds it to the lock list",
+                        admitted.image
+                    )));
+                }
                 Ok(crate::pool::Package {
                     url,
                     file: one.file.clone(),
@@ -883,6 +898,7 @@ mod tests {
             catalogue: &catalogue,
             fetch: &fetch,
             epoch: Some(1_796_774_400),
+            admitted: None,
         };
         let supplied = Supplied {
             sandbox: &answering,
@@ -1060,6 +1076,7 @@ mod tests {
             catalogue: &catalogue,
             fetch: &fetch,
             epoch: None,
+            admitted: None,
         };
         let keeping = Keeping(at.to_path_buf());
         let watched = Supplied {
@@ -1096,6 +1113,47 @@ mod tests {
     }
 
     #[test]
+    fn a_build_held_to_its_lock_list_hands_over_nothing_it_does_not_pin() {
+        let temporary = directory("locked");
+        let at = temporary.path();
+        let catalogue = catalogue();
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
+        let keeping = Keeping(at.to_path_buf());
+        let handed = |sha256: String| {
+            let admitted = crate::lock::Admitted {
+                image: "gw".to_owned(),
+                sha256: std::collections::BTreeSet::from([sha256]),
+            };
+            let supplies = Supplies {
+                catalogue: &catalogue,
+                fetch: &fetch,
+                epoch: None,
+                admitted: Some(&admitted),
+            };
+            Supplied {
+                sandbox: &keeping,
+                supplies: Some(&supplies),
+            }
+            .fetch(&[wanted()])
+            .map_err(|refused| refused.to_string())
+        };
+        let handed_over = at.join("archives/libc6_2.41-12+deb13u4_amd64.deb");
+        // Another package pinned for the image, and not this one: refused
+        // before anything is fetched or handed over.
+        let said = handed("0".repeat(64)).expect_err("refused");
+        assert!(
+            said.contains("not as locked: the programs want ")
+                && said.contains("which the lock list does not pin for gw"),
+            "{said}"
+        );
+        assert!(!handed_over.exists(), "nothing handed over");
+        // This one pinned: handed over as to any build.
+        handed(digest(DEB)).expect("handed over");
+        assert_eq!(std::fs::read(&handed_over).expect("there"), DEB);
+    }
+
+    #[test]
     fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
         let temporary = directory("refused");
         let at = temporary.path();
@@ -1109,6 +1167,7 @@ mod tests {
                 catalogue: &catalogue,
                 fetch: &fetch,
                 epoch: None,
+                admitted: None,
             };
             Supplied {
                 sandbox: &keeping,
@@ -1181,6 +1240,7 @@ mod tests {
             catalogue: &catalogue,
             fetch: &fetch,
             epoch: None,
+            admitted: None,
         };
         let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
             Supplied {

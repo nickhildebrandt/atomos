@@ -1360,6 +1360,7 @@ fn run() -> ExitCode {
         catalogue: &archive.catalogue,
         fetch: &packages,
         epoch: archive.epoch,
+        admitted: None,
     };
     archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {

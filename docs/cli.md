@@ -272,10 +272,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        e6ad72b1568e  2 min  Upgrade the base image's packages
-│ 2.   bus        d4ad731dca26  2 min  Install the system bus (dbus)
-│ 3.   firewall   ec8d2c7e485d  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     18a2b6a030a7  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        d28667e6f49a  2 min  Upgrade the base image's packages
+│ 2.   bus        729c704695cc  2 min  Install the system bus (dbus)
+│ 3.   firewall   674c96ac5066  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     a09008d3f056  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -660,6 +660,35 @@ of Debian's own archives at `deb.debian.org` can be had as it was:
 snapshot.debian.org keeps no other's history. The record names one machine,
 so a project of several is built from records machine by machine.
 
+### Taken from the lock list
+
+**Every build of a machine takes the project's lock list**,
+`atomos.project.lock` beside `atomos.project.yaml`, which is kept in the
+project's repository so that a build is reproducible from it alone ([the
+packages](build/packages.md#the-projects-lock-list)): the base image by the
+digest it names, and the archive at the state it names -- from the archive
+where that is its state now, and where the archive has moved on, from the
+mirror and else from [snapshot.debian.org](https://snapshot.debian.org) as
+it was, saying
+[`warning[lock-behind-archive]`](warnings/lock-behind-archive.md). Every
+release file, index and package is verified as it always is.
+
+- **By default** the build adds to the lock list what the machine installs
+  beyond it and takes off what it no longer installs, as a step of the
+  route, `Update lock list …`, before the image is put in place; where
+  anything changed it says what in a summary of its own. A project with no
+  lock list gets one from its first build.
+- **`--locked`** takes it and nothing else, and changes nothing in it: a
+  package step that asks for a package the lock list does not pin for the
+  machine is refused, `not as locked: …`, before anything is fetched, and
+  so is a finished image that holds more or less than it pins. CI and
+  publishing build with it.
+
+A build from a record takes the record's inputs and no lock list, and so
+does a file that is no machine's. The lock list is the project's, every
+machine's packages in one file; [`atomos lock update`](#atomos-lock-update-project)
+raises it.
+
 ### A build delivers two things
 
 For a configuration that asks for a key of its own — `ssh.users.keys: [generate]`,
@@ -719,6 +748,7 @@ then they are the operator's, made with OpenSSL.
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the base image by digest, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
+| `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
 | `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
@@ -856,6 +886,38 @@ the running step's line, and the last thirty into the error when one of them fai
 which is where they are wanted. What the sandbox says itself is apart from that:
 that it is waiting for another build's package step, which is a note, or why
 it failed, which is part of the error.
+
+## `atomos lock update [project]`
+
+Raises the project's lock list, `atomos.project.lock`, to Debian's archive
+as it is now -- within the one release this atomos builds on, never to the
+next ([the packages](build/packages.md#the-projects-lock-list)).
+
+Every machine of the project is built against the archive as it is now,
+one after another as `atomos build` of the project builds them: the first
+asks the archive, and every other is built on the state it found, so that
+the lock list names one state of the archive for all of them. The images go
+into the cache, `lock/<machine file>/` -- nobody boots them, and the next
+raise builds over them -- and nothing is placed beside the project but the
+lock list. Its summary says what changed: the base image, the archive's
+suites that moved, and each package upgraded, added, removed or now
+installed by other images, and whether any change came from the security
+archive.
+
+**It exits with 0 when the lock list changed** and was written, **and with
+3 when nothing did**, writing nothing; 1 is a failure and 2 a usage error,
+as everywhere. A daily job runs it, builds and rolls out on 0 alone, and
+commits the file: the diff is the review.
+
+```sh
+atomos lock update examples/office
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--cache` | Where the images are built, and results kept between builds, as `build`'s |
+| `--cache-size <size>` | How much that cache may keep, as `build`'s |
+| `--init`, `--keyring`, `--dyndns` | The programs the images carry, as `build`'s |
 
 ## `atomos test [file]`
 

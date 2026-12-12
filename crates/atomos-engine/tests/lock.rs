@@ -1,0 +1,1022 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's lock list (stage 2 of the packages): read only as atomos
+//! writes it, and written back byte for byte; raised, and what changed said;
+//! and what a build takes of the archive by it -- the archive as it is now
+//! where that is its state, snapshot.debian.org where it has moved on, and
+//! the image held to it.
+//!
+//! The archive is Debian's, as the verifier's fixtures hold it
+//! ([`common::archive`]): nothing here reaches the network.
+
+mod common;
+
+use std::collections::BTreeSet;
+
+use atomos_engine::index::Catalogue;
+use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned, Unlocked};
+use atomos_engine::manifest::{Archive, Package};
+use atomos_engine::recorded::{Origin, Recorded};
+use atomos_engine::store::Cache;
+use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
+use atomos_modulekit::rootfs::Rootfs;
+use proptest::prelude::*;
+
+use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, with_debian};
+
+/// The base image's digest the lock lists here name.
+fn base_digest() -> String {
+    format!("sha256:{}", "c".repeat(64))
+}
+
+/// A release file of the archive, signed at `date`, naming one index.
+fn release(url: &str, date: u64, hash: &str) -> ReleaseFile {
+    ReleaseFile {
+        url: url.to_owned(),
+        date,
+        indexes: vec![
+            Named {
+                path: "main/binary-amd64/Packages".to_owned(),
+                sha256: Some(hash.repeat(64)),
+                size: Some(56_620_099),
+            },
+            Named {
+                path: "main/binary-hurd-amd64/Packages".to_owned(),
+                sha256: None,
+                size: None,
+            },
+        ],
+        snapshot: None,
+    }
+}
+
+/// A package of the archive at `root`, pinned for `images`.
+fn pinned(name: &str, version: &str, root: &str, images: &[&str]) -> Pinned {
+    Pinned {
+        name: name.to_owned(),
+        version: version.to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: hex::encode(openssl::sha::sha256(format!("{name} {version}").as_bytes())),
+        size: 1000 + name.len() as u64,
+        url: format!("{root}/pool/main/{name}_{version}_amd64.deb"),
+        images: images.iter().map(|image| (*image).to_owned()).collect(),
+    }
+}
+
+const DEBIAN: &str = "http://deb.debian.org/debian";
+const DEBIAN_SECURITY: &str = "http://deb.debian.org/debian-security";
+
+/// A lock list of two machines: trixie and its security suite, a package
+/// each installs and one both do.
+fn office() -> Lock {
+    Lock::of(
+        Some(base_digest()),
+        vec![
+            release(TRIXIE, 1_789_199_741, "a"),
+            release(SECURITY, 1_791_300_000, "b"),
+        ],
+        vec![
+            pinned("libssl3t64", "3.5.1-1", DEBIAN, &["gw", "nas"]),
+            pinned("vim", "2:9.1.1230-2", DEBIAN, &["gw"]),
+            pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &["nas"]),
+        ],
+    )
+}
+
+#[test]
+fn a_lock_list_is_written_a_line_a_fact_in_one_order_and_read_back_as_it_was() {
+    let lock = office();
+    let text = lock.text();
+    let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(lines[0], format!("base {}", base_digest()));
+    assert_eq!(
+        lines[1],
+        format!("archive {}", hex::encode(lock.state().expect("a state")))
+    );
+    assert_eq!(lines[2], format!("release {TRIXIE} 1789199741"));
+    assert_eq!(
+        lines[3],
+        format!(
+            "index main/binary-amd64/Packages {} 56620099",
+            "a".repeat(64)
+        )
+    );
+    assert_eq!(lines[4], "index main/binary-hurd-amd64/Packages absent");
+    assert_eq!(lines[5], format!("release {SECURITY} 1791300000"));
+    let libssl = &lock.packages()[0];
+    assert_eq!(
+        lines[8],
+        format!(
+            "package libssl3t64 3.5.1-1 amd64 {} 1010 {DEBIAN}/pool/main/libssl3t64_3.5.1-1_amd64.deb \
+             gw nas",
+            libssl.sha256
+        )
+    );
+    assert_eq!(lines.len(), 11, "{text}");
+    assert!(text.starts_with("# atomos.project.lock: "), "{text}");
+    assert_eq!(lock::read(&text), Ok(lock.clone()));
+    // What it holds, as a build asks it.
+    assert_eq!(lock.base(), Some(base_digest().as_str()));
+    assert_eq!(lock.releases().len(), 2);
+    assert_eq!(
+        lock.state(),
+        Some(upstream::state_of(lock.releases())),
+        "the state a build of the same release files has"
+    );
+    let gw: Vec<&str> = lock.pinned_for("gw").map(|one| one.name.as_str()).collect();
+    assert_eq!(gw, ["libssl3t64", "vim"]);
+    // Nothing pinned, nothing asked: a lock list of a project never built.
+    let empty = Lock::default();
+    assert_eq!(empty.state(), None);
+    assert_eq!(lock::read(&empty.text()), Ok(empty));
+}
+
+/// `text` with its line `number`, counting from one, replaced by `with` --
+/// or taken out, where `with` is none.
+fn changed(text: &str, number: usize, with: Option<&str>) -> String {
+    let mut lines: Vec<&str> = text.lines().collect();
+    match with {
+        Some(with) => lines[number - 1] = with,
+        None => {
+            lines.remove(number - 1);
+        }
+    }
+    let mut changed = lines.join("\n");
+    changed.push('\n');
+    changed
+}
+
+#[test]
+fn a_line_a_lock_list_does_not_have_is_refused_naming_it() {
+    let text = office().text();
+    // Five lines of header: the base is line 6, the packages 14 to 16.
+    let malformed = |number: usize, with: &str| lock::read(&changed(&text, number, Some(with)));
+    let at = |line, why| Err(Error::Malformed { line, why });
+    let hash = "d".repeat(64);
+    assert_eq!(malformed(6, "bass sha256:x"), at(6, Malformed::Unknown));
+    assert_eq!(malformed(6, "base  sha256:x"), at(6, Malformed::Field));
+    assert_eq!(malformed(6, "base\tsha256:x"), at(6, Malformed::Field));
+    assert_eq!(
+        malformed(6, &format!("base {hash}")),
+        at(6, Malformed::Digest)
+    );
+    assert_eq!(malformed(7, "archive ABC"), at(7, Malformed::Digest));
+    assert_eq!(
+        malformed(7, &format!("base sha256:{hash}")),
+        at(7, Malformed::Twice)
+    );
+    assert_eq!(
+        malformed(8, &format!("archive {hash}")),
+        at(8, Malformed::Twice)
+    );
+    assert_eq!(
+        malformed(8, &format!("release {TRIXIE} soon")),
+        at(8, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(9, "index main/binary-amd64/Packages"),
+        at(9, Malformed::Unknown)
+    );
+    assert_eq!(
+        malformed(9, "index main/binary-amd64/Packages ab 56"),
+        at(9, Malformed::Digest)
+    );
+    assert_eq!(
+        malformed(9, &format!("index main/binary-amd64/Packages {hash} big")),
+        at(9, Malformed::Number)
+    );
+    let package = |hash: &str, size: &str| {
+        format!("package vim 2:9.1.1230-2 amd64 {hash} {size} {DEBIAN}/pool/main/v/vim.deb gw")
+    };
+    assert_eq!(
+        malformed(15, &package("ab", "7")),
+        at(15, Malformed::Digest)
+    );
+    assert_eq!(
+        malformed(15, &package(&hash, "-7")),
+        at(15, Malformed::Number)
+    );
+    assert_eq!(
+        malformed(
+            15,
+            &format!("package vim 2:9.1.1230-2 amd64 {hash} 7 {DEBIAN}/pool/main/v/vim.deb")
+        ),
+        at(15, Malformed::Unknown),
+        "a package no image installs"
+    );
+    // An index before its release file: the base's place taken by one.
+    let orphan = format!(
+        "{}index main/binary-amd64/Packages absent\n",
+        Lock::default().text()
+    );
+    assert_eq!(lock::read(&orphan), at(6, Malformed::Orphan));
+    // Each said as a person reads it.
+    assert_eq!(
+        Error::Malformed {
+            line: 8,
+            why: Malformed::Orphan
+        }
+        .to_string(),
+        "line 8: an index before the release file that names it"
+    );
+}
+
+#[test]
+fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
+    let text = office().text();
+    let other = "e".repeat(64);
+    let said =
+        lock::read(&changed(&text, 7, Some(&format!("archive {other}")))).expect_err("refused");
+    assert_eq!(
+        said,
+        Error::State {
+            named: other.clone(),
+            made: hex::encode(office().state().expect("a state")),
+        }
+    );
+    assert!(
+        said.to_string().contains("it was changed by hand"),
+        "{said}"
+    );
+    // A release file's index changed under the state it names.
+    let changed_index = changed(
+        &text,
+        9,
+        Some(&format!(
+            "index main/binary-amd64/Packages {other} 56620099"
+        )),
+    );
+    assert!(matches!(
+        lock::read(&changed_index),
+        Err(Error::State { .. })
+    ));
+    // Release files with no state, or a state with no release file.
+    let unstated = changed(&text, 7, None);
+    assert_eq!(
+        lock::read(&unstated),
+        Err(Error::Malformed {
+            line: unstated.lines().count(),
+            why: Malformed::Unstated
+        })
+    );
+    let bare = format!("{}archive {other}\n", Lock::default().text());
+    assert!(matches!(
+        lock::read(&bare),
+        Err(Error::Malformed {
+            why: Malformed::Unstated,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_line_out_of_its_order_or_not_written_as_atomos_writes_it_is_refused() {
+    let text = office().text();
+    let lines: Vec<&str> = text.lines().collect();
+    // Two packages swapped.
+    let swapped = changed(&changed(&text, 14, Some(lines[14])), 15, Some(lines[13]));
+    let said = lock::read(&swapped).expect_err("out of order");
+    assert_eq!(said, Error::Unordered { line: 15 });
+    assert!(
+        said.to_string()
+            .starts_with("line 15 is not as atomos writes it: a lock list is written in one order"),
+        "{said}"
+    );
+    // One package twice.
+    let twice = changed(&text, 15, Some(lines[13]));
+    assert_eq!(lock::read(&twice), Err(Error::Unordered { line: 15 }));
+    // Its images out of their order.
+    let images = changed(&text, 14, Some(&lines[13].replace("gw nas", "nas gw")));
+    assert_eq!(lock::read(&images), Err(Error::Unordered { line: 14 }));
+    // The archive's state before the base image; a size with a leading
+    // nought; a header of somebody's own.
+    let late = changed(&changed(&text, 6, Some(lines[6])), 7, Some(lines[5]));
+    assert_eq!(lock::read(&late), Err(Error::Unordered { line: 6 }));
+    let padded = changed(&text, 9, Some(&lines[8].replace(" 56620099", " 056620099")));
+    assert_eq!(lock::read(&padded), Err(Error::Unordered { line: 9 }));
+    let header = changed(&text, 1, Some("# mine"));
+    assert_eq!(lock::read(&header), Err(Error::Unordered { line: 1 }));
+}
+
+#[test]
+fn an_image_pinned_again_is_on_what_it_installs_now_and_nothing_else() {
+    let mut lock = office();
+    // gw now installs a newer vim and no libssl; nas as before.
+    lock.pin(
+        "gw",
+        vec![pinned("vim", "2:9.1.1230-3", DEBIAN, &["whatever it said"])],
+    );
+    let names: Vec<(&str, &str, Vec<&String>)> = lock
+        .packages()
+        .iter()
+        .map(|one| {
+            (
+                one.name.as_str(),
+                one.version.as_str(),
+                one.images.iter().collect(),
+            )
+        })
+        .collect();
+    let (gw, nas) = ("gw".to_owned(), "nas".to_owned());
+    assert_eq!(
+        names,
+        [
+            ("libssl3t64", "3.5.1-1", vec![&nas]),
+            ("vim", "2:9.1.1230-3", vec![&gw]),
+            ("zfsutils-linux", "2.3.2-2", vec![&nas]),
+        ]
+    );
+    // A package another image pins already is one, installed by both.
+    lock.pin("gw", vec![pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[])]);
+    assert_eq!(
+        lock.packages()
+            .iter()
+            .find(|one| one.name == "zfsutils-linux")
+            .map(|one| one.images.clone()),
+        Some(BTreeSet::from([gw, nas]))
+    );
+    assert_eq!(lock::read(&lock.text()), Ok(lock));
+}
+
+#[test]
+fn what_changed_between_two_lock_lists_is_said_package_by_package() {
+    let before = office();
+    let mut releases = before.releases().to_vec();
+    releases[1] = release(SECURITY, 1_791_400_000, "f");
+    let after = Lock::of(
+        Some(format!("sha256:{}", "d".repeat(64))),
+        releases,
+        vec![
+            // From the security archive now.
+            pinned(
+                "libssl3t64",
+                "3.5.1-1+deb13u1",
+                DEBIAN_SECURITY,
+                &["gw", "nas"],
+            ),
+            // For another image.
+            pinned("vim", "2:9.1.1230-2", DEBIAN, &["gw", "nas"]),
+            // New.
+            pinned("curl", "8.14.1-2", DEBIAN, &["gw"]),
+        ],
+    );
+    let changes = before.changes(&after);
+    assert_eq!(
+        changes.base,
+        Some((
+            Some(base_digest()),
+            Some(format!("sha256:{}", "d".repeat(64)))
+        ))
+    );
+    assert_eq!(changes.moved, [SECURITY]);
+    assert_eq!(changes.upgraded.len(), 1);
+    let upgrade = &changes.upgraded[0];
+    assert_eq!(
+        (
+            upgrade.name.as_str(),
+            upgrade.from.as_str(),
+            upgrade.to.as_str(),
+            upgrade.from_security
+        ),
+        ("libssl3t64", "3.5.1-1", "3.5.1-1+deb13u1", true)
+    );
+    assert_eq!(changes.added.len(), 1);
+    assert_eq!(changes.added[0].name, "curl");
+    assert_eq!(changes.removed.len(), 1);
+    assert_eq!(changes.removed[0].name, "zfsutils-linux");
+    assert_eq!(changes.moved_between_images.len(), 1);
+    assert_eq!(changes.moved_between_images[0].name, "vim");
+    assert!(changes.security, "a change from the security archive");
+    assert!(!changes.is_empty());
+    // A package added from the security archive is one from it too.
+    let added = Lock::of(
+        None,
+        after.releases().to_vec(),
+        vec![pinned(
+            "openssl",
+            "3.5.1-1+deb13u1",
+            DEBIAN_SECURITY,
+            &["gw"],
+        )],
+    );
+    assert!(Lock::default().changes(&added).security);
+    // The same file at the same version under another hash is one changed.
+    let mut rebuilt = office();
+    rebuilt.pin(
+        "gw",
+        vec![
+            pinned("libssl3t64", "3.5.1-1", DEBIAN, &[]),
+            Pinned {
+                size: 1,
+                ..pinned("vim", "2:9.1.1230-2", DEBIAN, &[])
+            },
+        ],
+    );
+    let changes = office().changes(&rebuilt);
+    assert_eq!(changes.upgraded.len(), 1, "{changes:?}");
+    assert!(!changes.security);
+    assert!(changes.moved.is_empty() && changes.base.is_none());
+    // And nothing between one and itself.
+    assert!(office().changes(&office()).is_empty());
+    // A release file one of them alone names has moved too.
+    let fewer = Lock::of(
+        Some(base_digest()),
+        office().releases()[..1].to_vec(),
+        Vec::new(),
+    );
+    assert_eq!(fewer.changes(&office()).moved, [SECURITY]);
+    assert_eq!(office().changes(&fewer).moved, [SECURITY]);
+}
+
+#[test]
+fn a_release_file_signed_again_and_naming_the_same_is_kept_as_it_was() {
+    let before = office();
+    let mut releases = before.releases().to_vec();
+    // The security suite signed again, naming every index as before: no
+    // change, and its new date no line of the file.
+    releases[1].date += 86_400;
+    let raised = Lock::of(
+        Some(base_digest()),
+        releases.clone(),
+        before.packages().to_vec(),
+    );
+    assert!(before.changes(&raised).is_empty());
+    assert_ne!(raised.text(), before.text());
+    assert_eq!(raised.clone().settled(&before).text(), before.text());
+    // Trixie's own, whose date is the build's moment and part of its state,
+    // is another state when it is signed again.
+    releases[0].date += 1;
+    let moved = Lock::of(Some(base_digest()), releases, before.packages().to_vec());
+    let settled = moved.clone().settled(&before);
+    assert_eq!(settled.releases()[0].date, before.releases()[0].date + 1);
+    assert_eq!(settled.releases()[1].date, before.releases()[1].date);
+    assert_eq!(before.changes(&settled).moved, [TRIXIE]);
+}
+
+/// A lock list of `gw` held to the archive as the fixture `trixie` names its
+/// own suite, and the security suite.
+fn locked(trixie: &'static str, mode: Mode) -> Locking {
+    let asked = answered(trixie);
+    let Asked::Answered { releases, .. } = asked else {
+        panic!("{asked:?}");
+    };
+    Locking {
+        lock: Lock::of(Some(base_digest()), releases, Vec::new()),
+        image: "gw".to_owned(),
+        mode,
+    }
+}
+
+/// The archive as it is now, its own suite's release file as the fixture
+/// `trixie` -- and snapshot.debian.org as the fixture `then` was: what a
+/// build of a lock list is given to fetch with.
+fn mirror_and_snapshot(
+    trixie: &'static str,
+    then: &'static str,
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> {
+    let snapshot = snapshot(then);
+    move |url: &str| match url {
+        TRIXIE => Ok(common::fixture("openpgp", trixie)),
+        SECURITY => Ok(common::fixture("openpgp", "trixie-security.InRelease")),
+        "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb" => {
+            Ok(b"vim, from the mirror".to_vec())
+        }
+        other if other.contains("deb.debian.org") => Err(not_found(other)),
+        other => snapshot(other),
+    }
+}
+
+/// What a build of `locking` hears, installing packages.
+fn heard_by_lock(
+    locking: &Locking,
+    fetch: &dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched>,
+) -> Result<
+    (
+        upstream::Heard,
+        Origin,
+        Option<atomos_config::warnings::Warning>,
+    ),
+    String,
+> {
+    lock::heard(
+        (None, Some(locking)),
+        (&with_debian(), &Rootfs::new(), &Cache::none()),
+        true,
+        fetch,
+        common::then(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[test]
+fn a_lock_list_of_the_archive_as_it_is_takes_it_from_the_archive() {
+    let locking = locked("trixie.InRelease", Mode::Held);
+    let (heard, origin, behind) = heard_by_lock(
+        &locking,
+        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
+    )
+    .expect("heard");
+    assert!(
+        matches!(heard.asked, Asked::Answered { .. }),
+        "{:?}",
+        heard.asked
+    );
+    assert_eq!(heard.asked.state(), locking.lock.state());
+    assert_eq!(origin, Origin::Archive);
+    assert_eq!(behind, None, "nothing to say");
+}
+
+#[test]
+fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
+    // Locked as trixie was; the archive's trixie is another now.
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
+    let (heard, origin, behind) = heard_by_lock(&locking, &fetch).expect("heard");
+    assert!(
+        matches!(heard.asked, Asked::Recorded { .. }),
+        "{:?}",
+        heard.asked
+    );
+    assert_eq!(heard.asked.state(), locking.lock.state(), "the lock list's");
+    assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
+    let behind = behind.expect("said");
+    assert_eq!(behind.id(), "lock-behind-archive");
+    assert!(
+        behind
+            .text
+            .starts_with("the lock list is behind Debian's archive: `trixie` moved"),
+        "{}",
+        behind.text
+    );
+    assert!(
+        behind.text.contains("what was published there since"),
+        "{}",
+        behind.text
+    );
+    // A file the archive still has from it, and one only
+    // snapshot.debian.org has.
+    assert_eq!(
+        origin
+            .fetch(
+                "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb",
+                &fetch
+            )
+            .ok(),
+        Some(b"vim, from the mirror".to_vec())
+    );
+    assert_eq!(
+        origin
+            .fetch(
+                "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
+                &fetch
+            )
+            .ok(),
+        Some(b"vim".to_vec()),
+        "from {}",
+        import("debian", "20260912T093000Z")
+    );
+    let neither = origin
+        .fetch("http://deb.debian.org/debian/pool/main/e/emacs.deb", &fetch)
+        .expect_err("nowhere")
+        .to_string();
+    assert!(
+        neither.contains("is in no import of snapshot.debian.org"),
+        "{neither}"
+    );
+}
+
+#[test]
+fn a_lock_list_s_state_that_cannot_be_had_is_refused() {
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let offline = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { Err(not_found(url)) };
+    let refused = heard_by_lock(&locking, &offline).expect_err("refused");
+    assert!(
+        refused.starts_with("not as locked: the archive's state the lock list names: "),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_lock_list_with_no_state_is_raised_by_a_build_that_keeps_it_and_refused_by_one_held_to_it() {
+    let empty = |mode| Locking {
+        lock: Lock::default(),
+        image: "gw".to_owned(),
+        mode,
+    };
+    let fetch = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
+    let (kept, origin, behind) = heard_by_lock(&empty(Mode::Kept), &fetch).expect("asked");
+    assert!(matches!(kept.asked, Asked::Answered { .. }));
+    assert_eq!((origin, behind), (Origin::Archive, None));
+    assert_eq!(
+        heard_by_lock(&empty(Mode::Held), &fetch).map(|_| ()),
+        Err(
+            "not as locked: this image installs packages, and the lock list names no state of \
+             the archive to install them from"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
+fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
+    let locking = locked("trixie.InRelease", Mode::Held);
+    let unasked = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("{url} asked") };
+    let around = (&with_debian(), &Rootfs::new(), &Cache::none());
+    let (heard, origin, behind) = lock::heard(
+        (None, Some(&locking)),
+        around,
+        false,
+        &unasked,
+        common::then(),
+    )
+    .expect("nothing asked");
+    assert_eq!(
+        (heard.asked, origin, behind),
+        (Asked::Nothing, Origin::Archive, None)
+    );
+    // A record's inputs are the record's: one that installed nothing, for a
+    // build that installs nothing.
+    let record = Recorded {
+        atomos: env!("CARGO_PKG_VERSION").to_owned(),
+        configuration: "gw".to_owned(),
+        base: atomos_engine::recorded::Base {
+            digest: base_digest(),
+        },
+        archive: None,
+        variables: Vec::new(),
+        steps: Vec::new(),
+        packages: Vec::new(),
+        initramfs: Vec::new(),
+    };
+    let (heard, ..) = lock::heard(
+        (Some(&record), Some(&locking)),
+        around,
+        false,
+        &unasked,
+        common::then(),
+    )
+    .expect("the record's");
+    assert_eq!(heard.asked, Asked::Nothing);
+}
+
+#[test]
+fn the_base_image_is_the_record_s_or_the_lock_list_s_by_digest_or_else_the_tag() {
+    let tag = atomos_engine::recorded::base(None);
+    let by_digest = atomos_engine::recorded::by_digest(&base_digest());
+    assert_eq!(by_digest, format!("debian@{}", base_digest()));
+    let with = |base: Option<String>, mode| Locking {
+        lock: Lock::of(base, Vec::new(), Vec::new()),
+        image: "gw".to_owned(),
+        mode,
+    };
+    assert_eq!(lock::base(None, None), Ok(tag.clone()));
+    assert_eq!(
+        lock::base(None, Some(&with(Some(base_digest()), Mode::Held))),
+        Ok(by_digest.clone())
+    );
+    assert_eq!(lock::base(None, Some(&with(None, Mode::Kept))), Ok(tag));
+    assert_eq!(
+        lock::base(None, Some(&with(None, Mode::Held))),
+        Err(Unlocked(
+            "the lock list names no base image, and a build held to it builds on none it does \
+             not name"
+                .to_owned()
+        ))
+    );
+    let record = Recorded {
+        atomos: String::new(),
+        configuration: String::new(),
+        base: atomos_engine::recorded::Base {
+            digest: format!("sha256:{}", "e".repeat(64)),
+        },
+        archive: None,
+        variables: Vec::new(),
+        steps: Vec::new(),
+        packages: Vec::new(),
+        initramfs: Vec::new(),
+    };
+    assert_eq!(
+        lock::base(Some(&record), Some(&with(Some(base_digest()), Mode::Held))),
+        Ok(record.base()),
+        "a record's inputs are the record's"
+    );
+}
+
+#[test]
+fn what_a_build_held_to_a_lock_list_admits_is_what_it_pins_for_the_image() {
+    let locking = Locking {
+        lock: office(),
+        image: "gw".to_owned(),
+        mode: Mode::Held,
+    };
+    let admitted = lock::admitted(Some(&locking)).expect("held");
+    assert_eq!(admitted.image, "gw");
+    let gw: BTreeSet<String> = office()
+        .pinned_for("gw")
+        .map(|one| one.sha256.clone())
+        .collect();
+    assert_eq!(admitted.sha256, gw);
+    assert_eq!(
+        lock::admitted(Some(&Locking {
+            mode: Mode::Kept,
+            ..locking
+        })),
+        None,
+        "a build that keeps it is given what the indexes name"
+    );
+    assert_eq!(lock::admitted(None), None);
+}
+
+/// The tree of an image whose `dpkg` says these are installed.
+fn tree(installed: &[(&str, &str)]) -> Rootfs {
+    let status: String = installed
+        .iter()
+        .map(|(name, version)| {
+            format!(
+                "Package: {name}\nStatus: install ok installed\nArchitecture: amd64\nVersion: \
+                 {version}\n\n"
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let mut tree = Rootfs::new();
+    tree.write("/var/lib/dpkg/status", status.as_bytes(), 0o644)
+        .expect("written");
+    tree
+}
+
+/// What the indexes a build verified say of the office's packages, and of
+/// a newer vim.
+fn catalogue() -> Catalogue {
+    let lines: String = office()
+        .packages()
+        .iter()
+        .chain([&pinned("vim", "2:9.1.1230-3", DEBIAN, &[])])
+        .map(|one| {
+            format!(
+                "{}\t{}\t{}\t{}\t{}\t{}\t0\t\n",
+                one.name,
+                one.version,
+                one.architecture,
+                one.sha256,
+                one.url.trim_start_matches(&format!("{DEBIAN}/")),
+                one.size
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    Catalogue::of(&lines, DEBIAN).expect("a catalogue")
+}
+
+#[test]
+fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
+    let locking = Locking {
+        lock: office(),
+        image: "gw".to_owned(),
+        mode: Mode::Held,
+    };
+    let held = |installed: &[(&str, &str)]| {
+        lock::held(
+            Some(&locking),
+            &tree(installed),
+            (&catalogue(), None),
+            (&Asked::Nothing, &base_digest()),
+        )
+    };
+    // A package the indexes do not name is the base image's, by its digest.
+    assert_eq!(
+        held(&[
+            ("libssl3t64", "3.5.1-1"),
+            ("vim", "2:9.1.1230-2"),
+            ("base-files", "13.8")
+        ]),
+        Ok(None)
+    );
+    let more = held(&[
+        ("libssl3t64", "3.5.1-1"),
+        ("vim", "2:9.1.1230-2"),
+        ("zfsutils-linux", "2.3.2-2"),
+    ])
+    .expect_err("more");
+    assert!(
+        more.0
+            .starts_with("the image holds zfsutils-linux 2.3.2-2 (amd64), its .deb ")
+            && more
+                .0
+                .ends_with(", which the lock list does not pin for gw"),
+        "{more}"
+    );
+    assert!(more.to_string().starts_with("not as locked: "), "{more}");
+    let less = held(&[("libssl3t64", "3.5.1-1")]).expect_err("less");
+    assert!(
+        less.0
+            .starts_with("the lock list pins vim 2:9.1.1230-2 (amd64)")
+            && less.0.ends_with("for gw, which the image does not hold"),
+        "{less}"
+    );
+    // A build of no lock list is held to none.
+    assert_eq!(
+        lock::held(
+            None,
+            &tree(&[]),
+            (&catalogue(), None),
+            (&Asked::Nothing, &base_digest())
+        ),
+        Ok(None)
+    );
+}
+
+#[test]
+fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
+    // The lock list of a project nothing was built of yet: the base image
+    // and the archive's state come from the build.
+    let locking = Locking {
+        lock: Lock::default(),
+        image: "gw".to_owned(),
+        mode: Mode::Kept,
+    };
+    let asked = answered("trixie.InRelease");
+    let shell = atomos_engine::rescue::Shell {
+        program: Vec::new(),
+        package: Package {
+            name: "zfsutils-linux".to_owned(),
+            version: "2.3.2-2".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).sha256),
+            url: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).url),
+        },
+    };
+    let left = lock::held(
+        Some(&locking),
+        &tree(&[("vim", "2:9.1.1230-3"), ("base-files", "13.8")]),
+        (&catalogue(), Some(&shell)),
+        (&asked, &base_digest()),
+    )
+    .expect("kept")
+    .expect("a lock list");
+    assert_eq!(left.base(), Some(base_digest().as_str()));
+    assert_eq!(left.state(), asked.state());
+    assert_eq!(
+        left.releases(),
+        Archive::of(&asked).expect("asked").releases.as_slice()
+    );
+    let names: Vec<(&str, &str, u64)> = left
+        .packages()
+        .iter()
+        .map(|one| (one.name.as_str(), one.version.as_str(), one.size))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("vim", "2:9.1.1230-3", 1003),
+            ("zfsutils-linux", "2.3.2-2", 1014)
+        ],
+        "what the indexes name, with the rescue shell's, each with its size"
+    );
+    // A lock list that names them already keeps its own.
+    let again = lock::held(
+        Some(&Locking {
+            lock: office(),
+            ..locking
+        }),
+        &tree(&[("vim", "2:9.1.1230-3")]),
+        (&catalogue(), None),
+        (&asked, "sha256:another"),
+    )
+    .expect("kept")
+    .expect("a lock list");
+    assert_eq!(again.base(), office().base());
+    assert_eq!(again.releases(), office().releases());
+    let gw: Vec<&str> = again
+        .pinned_for("gw")
+        .map(|one| one.version.as_str())
+        .collect();
+    assert_eq!(gw, ["2:9.1.1230-3"]);
+}
+
+#[test]
+fn a_lock_list_behind_the_archive_says_the_security_suite_loudest() {
+    let lock = office();
+    let mut releases = lock.releases().to_vec();
+    releases[1] = release(SECURITY, 1_791_400_000, "f");
+    let moved = Asked::Answered {
+        source: "Debian's archive".to_owned(),
+        state: upstream::state_of(&releases),
+        releases,
+    };
+    let said = lock::behind(&lock, &moved).expect("said");
+    assert!(
+        said.text
+            .contains("`trixie-security` moved since it was resolved")
+            && said
+                .text
+                .contains("security updates published since are not in this image")
+            && said
+                .text
+                .ends_with("`atomos lock update` raises it to the archive as it is now"),
+        "{}",
+        said.text
+    );
+    // An archive that did not answer: whether it moved is not known.
+    assert_eq!(lock::behind(&lock, &Asked::Nothing), None);
+}
+
+#[test]
+fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
+    let prepared = atomos_engine::build::prepare(
+        &config,
+        &with_debian(),
+        &sources,
+        atomos_engine::material::Material::default(),
+    )
+    .expect("prepared");
+    let steps = prepared.plan().len();
+    let locked = prepared.locked(Some(locked("trixie.InRelease", Mode::Held)));
+    assert_eq!(locked.plan().len(), steps, "the same plan");
+    assert_eq!(locked.locked(None).plan().len(), steps);
+}
+
+/// A word of a lock list: what its fields are made of.
+fn word() -> impl Strategy<Value = String> {
+    "[a-z0-9][a-z0-9.+:~-]{0,12}"
+}
+
+/// A SHA-256, as a lock list writes one.
+fn hash() -> impl Strategy<Value = String> {
+    "[0-9a-f]{64}"
+}
+
+/// Any lock list.
+fn any_lock() -> impl Strategy<Value = Lock> {
+    let named =
+        (word(), proptest::option::of((hash(), any::<u64>()))).prop_map(|(path, named)| Named {
+            path,
+            sha256: named.as_ref().map(|(hash, _)| hash.clone()),
+            size: named.map(|(_, size)| size),
+        });
+    let release = (word(), any::<u64>(), proptest::collection::vec(named, 0..3)).prop_map(
+        |(suite, date, indexes)| ReleaseFile {
+            url: format!("http://deb.debian.org/debian/dists/{suite}/InRelease"),
+            date,
+            indexes,
+            snapshot: None,
+        },
+    );
+    let package = (
+        (word(), word(), word()),
+        (hash(), any::<u64>(), word()),
+        proptest::collection::btree_set(word(), 1..4),
+    )
+        .prop_map(
+            |((name, version, architecture), (sha256, size, file), images)| Pinned {
+                name,
+                version,
+                architecture,
+                sha256,
+                size,
+                url: format!("http://deb.debian.org/debian/pool/{file}.deb"),
+                images,
+            },
+        );
+    (
+        proptest::option::of(hash()),
+        proptest::collection::vec(release, 0..3),
+        proptest::collection::vec(package, 0..6),
+    )
+        .prop_map(|(base, releases, packages)| {
+            Lock::of(
+                base.map(|hash| format!("sha256:{hash}")),
+                releases,
+                packages,
+            )
+        })
+}
+
+proptest! {
+    #[test]
+    fn every_lock_list_reads_back_as_the_one_written(lock in any_lock()) {
+        prop_assert_eq!(lock::read(&lock.text()), Ok(lock.clone()));
+        prop_assert!(lock.changes(&lock).is_empty());
+    }
+
+    #[test]
+    fn what_reads_as_a_lock_list_is_written_back_byte_for_byte(
+        lock in any_lock(),
+        at in any::<proptest::sample::Index>(),
+        noise in "[ -~\n\t]{0,8}",
+    ) {
+        // A written lock list with a few characters put somewhere in it:
+        // refused, or the same text again.
+        let mut text = lock.text();
+        let mut place = at.index(text.len() + 1);
+        while !text.is_char_boundary(place) {
+            place -= 1;
+        }
+        text.insert_str(place, &noise);
+        if let Ok(read) = lock::read(&text) {
+            prop_assert_eq!(read.text(), text);
+        }
+    }
+}

@@ -72,6 +72,19 @@ What one install does, in order:
 8. Disables the periodic jobs Debian's packages enable.
 9. Refuses the result if a package replaced a file a module wrote.
 
+**Which versions it installs is the project's lock list's**
+(`atomos.project.lock`, [the
+packages](../build/packages.md#the-projects-lock-list)): the build takes the
+archive at the state the lock list names -- from snapshot.debian.org where
+the archive has moved on -- so apt, asked in step 6, answers from the
+indexes of that state, and every file it names is held to the lock list's
+hash besides the index's. A build without `--locked` adds to the lock list
+what an install asks for beyond it; one with `--locked` refuses such a file
+in step 6, before it is fetched, `not as locked: …`. Nothing in the module
+changes for it: the sources file, the configuration and the sandbox are as
+above, and apt and dpkg still install ([stage 3](../build/packages.md)
+takes apt out of the image).
+
 ## Parameters
 
 None directly. Nothing in the configuration says "run apt"

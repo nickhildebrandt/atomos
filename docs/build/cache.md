@@ -76,6 +76,14 @@ else is installed ([Q-284](../QUESTIONS.md)) -- so a build at the same state
 takes the upgrade from the cache with the rest, and a new state upgrades again
 before it installs again.
 
+**For a machine of a project the state is the lock list's** (stage 2 of
+[the packages](packages.md#the-projects-lock-list)): the archive is still
+asked, and where it has moved on, the build takes the state its lock list
+names from snapshot.debian.org and keys its steps under that. An identical
+lock list is identical inputs; a security update reaches the image when
+`atomos lock update` raises the lock list, and the build says
+[`lock-behind-archive`](../warnings/lock-behind-archive.md) until then.
+
 Asked only when a step installs packages. When it cannot be answered, the last
 checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the

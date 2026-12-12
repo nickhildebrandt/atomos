@@ -47,6 +47,8 @@ struct Ready {
     servers: std::collections::BTreeMap<String, String>,
     sources: atomos_modulekit::sources::Sources,
     prepared: atomos_engine::build::Prepared,
+    /// The project's lock list, as this build takes it.
+    taking: Option<crate::lock::Taking>,
 }
 
 /// The vault an image carries, and the keyring that opens it at boot (Q-115) --
@@ -222,13 +224,12 @@ fn own_vault(
 fn ready(
     place: &Place,
     asked: &Where<'_>,
-    Inputs { fresh, record }: Inputs<'_>,
+    inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<Ready> {
-    // Read before anything else is: a record that is none, or another
-    // atomos's, is said before the configuration is even read.
-    let recorded = record.map(|path| recorded_from(path)).transpose()?;
+    let Inputs { fresh, record, .. } = inputs;
+    let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // The programs an image whose vault opens at boot carries, read before
@@ -348,6 +349,7 @@ fn ready(
         servers,
         sources,
         prepared,
+        taking,
     })
 }
 
@@ -384,6 +386,21 @@ fn as_recorded(
     )
 }
 
+/// What a build takes besides its configuration, read before anything else
+/// is: a record that is none, or another atomos's, and the project's lock
+/// list that does not read -- or none, for a build held to one -- are said
+/// before the configuration is even read.
+fn taken_before(
+    place: &Place,
+    Inputs { record, lock, .. }: Inputs<'_>,
+) -> Result<(
+    Option<atomos_engine::recorded::Recorded>,
+    Option<crate::lock::Taking>,
+)> {
+    let recorded = record.map(|path| recorded_from(path)).transpose()?;
+    Ok((recorded, crate::lock::taken(place, lock, record.is_some())?))
+}
+
 /// The record of an earlier build, read, for a build that takes its inputs
 /// (Q-328).
 fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded> {
@@ -410,6 +427,9 @@ pub(crate) struct Made {
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
+    /// The project's lock list as the build left it, for a build that keeps
+    /// it: what `atomos lock update` builds the next machine on.
+    pub(crate) lock: Option<atomos_engine::lock::Lock>,
 }
 
 /// Build the image a configuration describes.
@@ -439,28 +459,26 @@ pub(crate) fn build(
         servers,
         sources,
         prepared,
+        taking,
     } = ready(place, asked, inputs, wanted, (&route, asking))?;
     let config = &read.config;
 
     let first = staged(&route, &prepared.stages(config));
     let keeping = (!wants.is_empty())
         .then(|| route.add(format!("Store key material in {}", kept_in.display())));
+    let locking = crate::lock::planned(&route, taking.as_ref());
     let recording = route.add("Write build record and SBOM");
     let placing_step = route.add("Move outputs into place");
     route.plan();
 
-    let leg = Leg {
-        route: &route,
-        first,
-        running: Mutex::new(Vec::new()),
-    };
+    let leg = Leg::from(&route, first);
     let mut placing = placing::Placing::default();
     let ends = leg.ending(output, &display);
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
         &store,
-        prepared,
+        prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
             init: &init,
             vault: vaulted.as_ref().map(Carried::delivered),
@@ -503,6 +521,7 @@ pub(crate) fn build(
         })?,
         None => Vec::new(),
     };
+    let lock = crate::lock::updated(&route, locking, built.lock.as_ref())?;
     let earlier = placed_with_record(
         &route,
         (recording, placing_step),
@@ -523,6 +542,7 @@ pub(crate) fn build(
                 signed: signer.is_some(),
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
+                lock,
             },
             &route,
         );
@@ -578,6 +598,7 @@ impl Made {
             warnings,
             vault: None,
             class: config.device_of().map(str::to_owned),
+            lock: built.lock,
         }
     }
 }
@@ -597,6 +618,8 @@ struct Done<'a> {
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
+    /// What the build changed in the project's lock list, when it did.
+    lock: Option<Summary>,
 }
 
 /// The record and the bill of materials made from it, written whole before
@@ -649,12 +672,14 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         signed,
         written,
         why,
+        lock,
     } = done;
     let mut said = summary(display, named, read, built, (kept_in, *signed), route);
     crate::derived::told(derived, &mut said);
     output.summary(&said);
-    if let Some(why) = why {
-        output.summary(why);
+    // Why its steps ran, and what it changed in the lock list.
+    for further in [why, lock].into_iter().flatten() {
+        output.summary(further);
     }
     if !built.material.is_empty() {
         output.summary(&kept(kept_in, &built.material, written));
@@ -671,7 +696,17 @@ struct Leg<'a> {
     running: Mutex<Vec<usize>>,
 }
 
-impl Leg<'_> {
+impl<'a> Leg<'a> {
+    /// The stages on `route`, the first of them its step `first`: none
+    /// running yet.
+    fn from(route: &'a Route, first: usize) -> Self {
+        Self {
+            route,
+            first,
+            running: Mutex::new(Vec::new()),
+        }
+    }
+
     /// What ends the build when a stage is stuck in this process past its
     /// limit, which cannot be interrupted: said as a build that failed says
     /// it, and the command exits (decision 0051).
@@ -1035,6 +1070,7 @@ mod tests {
                 warnings: Vec::new(),
             },
             outputs: Vec::new(),
+            lock: None,
         }
     }
 

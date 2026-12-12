@@ -184,6 +184,11 @@ entries! {
     /// Installed packages the archive's indexes do not name.
     PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, false, false,
         "Installed packages are recorded without a checksum";
+    /// The project's lock list names a state of the archive the archive has
+    /// moved on from (Q-372): its security updates since are not in the
+    /// image.
+    LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, false, false,
+        "The lock list is behind the archive: updates published since are not in the image";
     /// Two declared accounts whose names lead to one id (Q-125).
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true, false,
         "An account has another id than its name leads to";

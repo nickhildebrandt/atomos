@@ -15,6 +15,8 @@ office/
   files.atomos.yaml
   desk.atomos.yaml
   atomos.project.vault       the project's vault: never shipped
+  atomos.project.lock        every package the machines install, pinned,
+                             and the archive's state: written by atomos
   atomos.project.keys/       what the build makes and hands over, a
                              directory per machine
 ```

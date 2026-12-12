@@ -261,13 +261,16 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at the settings, which put no pool on a disk, before any is
         // asked for -- a machine whose disks are not there asks nobody.
         &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
+        // Ends at the first machine's build, which stops without its init
+        // before it fetches anything.
+        &["lock", "update", "--init", "missing"],
     ];
     let covered: Vec<String> = commands
         .iter()
         .map(|words| {
             words
                 .iter()
-                .take(if words[0] == "vault" || words[0] == "settings" {
+                .take(if ["vault", "settings", "lock"].contains(&words[0]) {
                     2
                 } else {
                     1
