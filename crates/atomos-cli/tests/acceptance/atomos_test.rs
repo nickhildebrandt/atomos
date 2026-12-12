@@ -224,11 +224,22 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
         said.contains("Build complete") && said.contains("Test passed"),
         "{said}"
     );
+    // Beside the project and its machine only the project's lock list, which
+    // a build without one writes for every project (M15.22) and which is
+    // read back as atomos writes it.
+    let lock = "atomos.project.lock";
     assert_eq!(
         names_in(&elsewhere),
-        [atomos_config::project::FILE, "tested.atomos.yaml"],
-        "nothing placed beside the project and its machine"
+        [lock, atomos_config::project::FILE, "tested.atomos.yaml"],
+        "nothing but the lock list placed beside the project and its machine"
     );
+    let written = std::fs::read_to_string(elsewhere.join(lock)).expect("the lock list");
+    atomos_engine::lock::read(&written).unwrap_or_else(|error| {
+        panic!(
+            "the lock list reads back: {error}
+{written}"
+        )
+    });
     // And nothing kept of the run once it passed: the image built for it
     // was in the run's own directory.
     assert_eq!(
