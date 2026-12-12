@@ -32,6 +32,8 @@ use openssl::x509::X509;
 use crate::der::{self, Arcs};
 
 const SIGNED_DATA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 7, 2]);
+/// `id-data`: what a detached signature over plain bytes names as its content.
+const DATA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 7, 1]);
 const SHA256: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 2, 1]);
 const RSA_ENCRYPTION: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 1]);
 const CONTENT_TYPE: Arcs = Arcs(1, 2, &[840, 113_549, 1, 9, 3]);
@@ -206,6 +208,74 @@ impl Signer {
             &set_of(&[&signer]),
         ]);
         Ok(sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)]))
+    }
+
+    /// SPIKE (roadmap M19.1, decision 0054): `module`, a kernel module,
+    /// signed as the kernel's own `scripts/sign-file` signs one -- so that
+    /// Debian's kernel, which checks a module its built-in keys do not know
+    /// against the platform keyring, the UEFI db, loads it under
+    /// `module.sig_enforce=1`.
+    ///
+    /// The format is the kernel's (`include/linux/module_signature.h`): the
+    /// module, a PKCS #7 `SignedData` -- detached, no certificates, no
+    /// signed attributes, the signer by issuer and serial number, RSA over
+    /// the module's SHA-256 -- then the twelve bytes of `struct
+    /// module_signature`, which name its length and say "PKCS #7", then the
+    /// magic string. RSA PKCS #1 v1.5 is deterministic, so the same module
+    /// and key give the same bytes as `sign-file`.
+    ///
+    /// A module is signed before it is compressed: the kernel checks the
+    /// signature on what it decompressed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where the key cannot sign, or the module carries a
+    /// signature already.
+    pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Error> {
+        use der::{explicit, octets, oid, sequence, set_of, small};
+        const MAGIC: &[u8] = b"~Module signature appended~\n";
+        /// `PKEY_ID_PKCS7`, the kernel's `id_type` for this format.
+        const PKCS7: u8 = 2;
+        if module.ends_with(MAGIC) {
+            return Err(Error::Unusable {
+                what: "the module",
+                why: "it is signed already".to_owned(),
+            });
+        }
+        let signature = self.signature(module).map_err(|error| Error::Unusable {
+            what: "the db key",
+            why: format!("it could not sign: {error}"),
+        })?;
+        // SHA-256 with its parameters absent, as OpenSSL writes a SHA-2
+        // digest algorithm; the signature algorithm's are NULL.
+        let digest = sequence(&[&oid(&SHA256)]);
+        let signer_info = sequence(&[
+            &small(1),
+            &sequence(&[&self.issuer, &self.serial]),
+            &digest,
+            &algorithm(&RSA_ENCRYPTION),
+            &octets(&signature),
+        ]);
+        let data = sequence(&[
+            &small(1),
+            &set_of(&[&digest]),
+            &sequence(&[&oid(&DATA)]),
+            &set_of(&[&signer_info]),
+        ]);
+        let pkcs7 = sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)]);
+        let length = u32::try_from(pkcs7.len()).map_err(|_| Error::Unusable {
+            what: "the module's signature",
+            why: "longer than the kernel's format can say".to_owned(),
+        })?;
+        let mut signed = Vec::with_capacity(module.len() + pkcs7.len() + 12 + MAGIC.len());
+        signed.extend_from_slice(module);
+        signed.extend_from_slice(&pkcs7);
+        // algo, hash, id_type, signer_len, key_id_len, three bytes of
+        // padding, and the signature's length, big-endian.
+        signed.extend_from_slice(&[0, 0, PKCS7, 0, 0, 0, 0, 0]);
+        signed.extend_from_slice(&length.to_be_bytes());
+        signed.extend_from_slice(MAGIC);
+        Ok(signed)
     }
 
     /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`.

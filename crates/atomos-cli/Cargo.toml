@@ -62,6 +62,8 @@ tempfile = { workspace = true }
 # packages. The `effect` stage turns this on and reports a SKIP when the host
 # cannot run it (CONTRIBUTING.md §10).
 qemu = []
+# SPIKE (roadmap M19.1): the `zfs` module of measurement 0086.
+zfs-spike = ["atomos-modules/zfs-spike"]
 
 [lints]
 workspace = true

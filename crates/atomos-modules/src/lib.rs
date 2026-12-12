@@ -53,6 +53,10 @@ pub mod timezone;
 pub mod trust;
 pub mod users;
 pub mod wireguard;
+// SPIKE (roadmap M19.1, measurement 0086): OpenZFS built in the sandbox,
+// only with the `zfs-spike` feature, so that no ordinary build or test meets it.
+#[cfg(feature = "zfs-spike")]
+pub mod zfs;
 
 mod epochs {
     //! What invalidates each module's cached results (§13).
@@ -111,6 +115,8 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(postgres::Postgres))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
+    #[cfg(feature = "zfs-spike")]
+    registry.add(Box::new(zfs::Zfs))?;
     Ok(registry)
 }
 
@@ -136,6 +142,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "zfs-spike"))]
     fn the_modules_are_built_in_rounds_each_after_what_it_builds_on() {
         // A round is every module whose predecessors are placed, by name: the
         // library modules others write through first, then what writes
@@ -151,6 +158,7 @@ mod tests {
     }
 
     /// The order, as the modules' `after` lists make it, round by round.
+    #[cfg(not(feature = "zfs-spike"))]
     const ROUNDS: &[&[&str]] = &[
         &["account", "apt", "files", "system-file"],
         &[

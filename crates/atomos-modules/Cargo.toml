@@ -33,6 +33,8 @@ atomos-modulekit = { workspace = true }
 atomos-template = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
+# SPIKE (M19.1, src/zfs.rs): the OpenZFS tarball held to its SHA-256.
+openssl = { workspace = true, optional = true }
 
 [dev-dependencies]
 # The program the dyndns module writes for, whose own reader reads what the
@@ -77,6 +79,9 @@ atomos-epoch = { workspace = true }
 # Installing a package for real, which needs a Debian mirror. Off by default so
 # that an ordinary test run needs no network.
 network = []
+# SPIKE (roadmap M19.1, src/zfs.rs): OpenZFS built in the sandbox. Off by
+# default; never in a release.
+zfs-spike = ["dep:openssl"]
 
 [lints]
 workspace = true
