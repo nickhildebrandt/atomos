@@ -1,0 +1,6 @@
+Package: libdatetime-timezone-perl
+Version: 1:2.65-1+2026f
+Installed-Size: 6519
+Maintainer: Debian Perl Group <pkg-perl-maintainers@lists.alioth.debian.org>
+Architecture: all
+Depends: perl:any, libclass-singleton-perl, libmodule-runtime-perl, libnamespace-autoclean-perl, libparams-validationcompiler

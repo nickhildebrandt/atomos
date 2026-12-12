@@ -1252,15 +1252,14 @@ fn upgraded(base: &manifest::Versions, rootfs: &Rootfs) -> Vec<manifest::Upgrade
 }
 
 /// What the steps' programs get in place of a network (§15.5): each package
-/// a verified index names, fetched for them from `archive`, as large as it
-/// is. One byte more than the file is: the client counts a body that fills
-/// its limit as one past it, and the size is held to exactly afterwards.
+/// a verified index names, fetched for them from `archive` as a package of
+/// its size: a large one over a connection of its own.
 fn packages_from(
     archive: &atomos_oci::archive::Archive,
 ) -> impl Fn(&str, u64) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
     move |url: &str, size: u64| {
         archive
-            .fetch(url, size.saturating_add(1))
+            .fetch_package(url, size)
             .map_err(upstream::Unfetched::from)
     }
 }

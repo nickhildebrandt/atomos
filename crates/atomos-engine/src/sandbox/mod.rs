@@ -118,25 +118,27 @@ const LINKS_RUN: &str = "links.run";
 /// What the programs' process answered about owners, read by the build.
 const OWNERS: &str = "owners";
 
-/// What the package cache holds, and where each part goes in the tree.
+/// What of the package cache goes into the tree, and where.
 ///
-/// Debian's packages, and the indexes that say which ones exist. **Shared by
-/// every build on the machine, and never stale** (§13), for two reasons: the
-/// indexes are the ones the build fetched for this build and checked against
-/// the signed release -- apt in the sandbox reaches no network and asks the
-/// mirror nothing -- and a newer version of a package is a new file name, so
-/// the cache can only ever save a download of exactly the file apt was going
-/// to fetch. Every `.deb` is checked
-/// against the hash the signed index names, cached or not.
+/// The indexes that say which packages exist. **Shared by every build on the
+/// machine, and never stale** (§13): they are the ones the build fetched for
+/// this build and checked against the signed release -- apt in the sandbox
+/// reaches no network and asks the mirror nothing. The packages themselves
+/// are in the cache's pool, by their hash ([`crate::pool`]), which no program
+/// sees: what a step installs from is handed to it in [`HANDED`].
 ///
 /// Bound over the tree for as long as the program runs and taken away before
 /// the tree is read back, so nothing of it is in any image -- and bound in a
-/// build without the cache too, from [`UNKEPT`], so that apt's download
-/// directories are never the image's, whether a cache was used or not (Q-103).
-const CACHED: &[(&str, &str)] = &[
-    ("archives", "var/cache/apt/archives"),
-    ("lists", "var/lib/apt/lists"),
-];
+/// build without the cache too, from [`UNKEPT`], so that apt's directories
+/// are never the image's, whether a cache was used or not (Q-103).
+const CACHED: &[(&str, &str)] = &[("lists", "var/lib/apt/lists")];
+
+/// Where the files a step installs from are handed to its programs, beside
+/// the tree, and where that goes in the tree: apt's archives, this build's
+/// alone, filled from the pool before the programs run -- each file a copy of
+/// its own, never a second name of the pool's -- and gone with the build. No other build's apt sees
+/// it or tidies it, and nothing in it outlives the build to be counted.
+const HANDED: (&str, &str) = ("archives", "var/cache/apt/archives");
 
 /// Where a build without the shared cache keeps the packages instead: a
 /// directory of its own beside the tree, for as long as the build lasts, bound
@@ -783,6 +785,7 @@ impl Sandbox {
         for (part, _) in CACHED {
             std::fs::create_dir_all(packages.join(part)).map_err(at)?;
         }
+        std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
         std::fs::write(
             self.work.join(PACKAGES),
             packages.as_os_str().as_encoded_bytes(),
@@ -1768,7 +1771,7 @@ fn why_it_failed(
 
 /// Bind the package cache over the tree -- the shared one, or this build's
 /// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for:
-/// the run is told which.
+/// the run is told which -- and this build's own archives, [`HANDED`].
 ///
 /// Answers where it is in the tree, so that it can be handed back and taken
 /// away again, and the mount points that had to be made for it, which go too.
@@ -1777,19 +1780,22 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<S
         |_| work.join(UNKEPT),
         |written| PathBuf::from(String::from_utf8_lossy(&written).into_owned()),
     );
-    let mut bound = Vec::with_capacity(CACHED.len());
+    let mut bound = Vec::with_capacity(CACHED.len() + 1);
     let mut made = Vec::new();
-    for (part, inside) in CACHED {
+    let (handed, into) = HANDED;
+    for (source, inside) in std::iter::once((work.join(handed), into)).chain(
+        CACHED
+            .iter()
+            .map(|(part, inside)| (packages.join(part), *inside)),
+    ) {
         let target = place_making(root, inside, &mut made)?;
-        rustix::mount::mount_bind(packages.join(part), &target).map_err(|error| {
-            Error::Unavailable {
-                why: format!(
-                    "the package cache {} could not be bound into the tree: {error}",
-                    packages.join(part).display()
-                ),
-            }
+        rustix::mount::mount_bind(&source, &target).map_err(|error| Error::Unavailable {
+            why: format!(
+                "the package cache {} could not be bound into the tree: {error}",
+                source.display()
+            ),
         })?;
-        bound.push(((*inside).to_owned(), packages.join(part)));
+        bound.push((inside.to_owned(), source));
     }
     Ok((bound, made))
 }
@@ -2312,6 +2318,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     /// one run to the next.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         Some(self.packages())
+    }
+
+    /// This build's own archives, beside its tree, which go with it.
+    fn archives(&self) -> Option<std::path::PathBuf> {
+        Some(self.work.join(HANDED.0))
     }
 
     fn running(&self, with: &mut dyn FnMut(&[u32])) {

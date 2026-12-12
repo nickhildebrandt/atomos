@@ -356,11 +356,13 @@ packages — are what builds are meant to share.
 
 ## Debian's packages are kept between builds
 
-A directory beside the step cache — `<cache>/packages` — holds the packages and
-the archive's indexes, and every build on the machine shares it (§13). It is
-bound over `/var/cache/apt/archives` and `/var/lib/apt/lists` for as long as apt
-runs, and taken away before the upper layer is read back, so nothing of it is in
-any image.
+A directory beside the step cache — `<cache>/packages` — holds the archive's
+indexes and, in its pool, the packages by their hash, and every build on the
+machine shares it (§13, [the packages](packages.md)). The indexes are bound
+over `/var/lib/apt/lists` for as long as apt runs, and apt's archives,
+`/var/cache/apt/archives`, are a directory of the build's own beside its tree,
+which the build fills from the pool; both are taken away before the upper
+layer is read back, so nothing of either is in any image.
 
 It cannot be stale. **The indexes are the build's, not apt's** (§15.5): before
 any step runs, the build puts there the release files it fetched and verified
@@ -371,19 +373,21 @@ away. apt trusts what it finds there as it would trust what it had fetched and
 verified, and never refreshes it: each step finds the indexes of exactly the
 state of the archive the build established, which is the state its cache key
 is built on (Q-082, Q-117). An index there already with the bytes named is not
-fetched again. A newer version of a package is a new file name, and every
-`.deb` is checked against the hash the signed index names, cached or not.
-`apt-get autoclean` after each install removes what no mirror serves any more,
-which is what keeps the directory bounded.
+fetched again. Every `.deb` is checked against the hash the signed index
+names, cached or not, and the pool is kept under the cache's one ceiling
+([the cache](cache.md#it-does-not-grow-without-bound)); apt's archives go with
+the build, so nothing has to tidy them.
 
 **And the packages are the build's too.** apt is asked first, with the
 install's own arguments and `--print-uris`, which files the install would
 download — the answer comes back through a file the sandbox's own code opens,
-not through the log — and the build fetches each one into `archives/`: only a
-file an index it verified names, by its address, and held to the hash that
-index names before apt sees it. A file there already with that hash is not
-fetched again. Then apt installs, from what is there, with no network: a file
-the build did not fetch is one apt cannot have.
+not through the log — and the build hands each one over in the build's
+archives: only a file an index it verified names, by its address, held to the
+hash that index names before apt sees it, taken from the pool where it is
+there and fetched into it, several at once, where it is not
+([the packages](packages.md#3-fetched-at-once-from-the-one-mirror)). Then apt
+installs, from what is there, with no network: a file the build did not hand
+over is one apt cannot have.
 
 Three details that were decided rather than found:
 

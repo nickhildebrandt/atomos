@@ -58,7 +58,34 @@ impl Archive {
     pub fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
         fetched(&self.agent, url, limit)
     }
+
+    /// Fetch a package of `size` bytes: over the connections kept between
+    /// requests, or -- one of at least [`ALONE`] -- over a connection of its
+    /// own, opened for it and closed after it. One kept connection that had
+    /// fetched others side by side had shared the line with them and kept
+    /// only a share of it afterwards, where a new one takes the whole line
+    /// (measurement 0085).
+    ///
+    /// # Errors
+    ///
+    /// As [`fetch`]: a body larger than `size` among them.
+    pub fn fetch_package(&self, url: &str, size: u64) -> Result<Vec<u8>, Error> {
+        // One byte more than the file is: the client counts a body that
+        // fills its limit as one past it, and the size is held to exactly
+        // afterwards.
+        let limit = size.saturating_add(1);
+        if size >= ALONE {
+            fetch(url, limit)
+        } else {
+            self.fetch(url, limit)
+        }
+    }
 }
+
+/// How large a package is fetched alone, over a connection of its own and
+/// after the smaller ones: eight mebibytes. One connection fills the line
+/// with a file that size (measurement 0085).
+pub const ALONE: u64 = 8 << 20;
 
 /// Fetch a file of at most `limit` bytes.
 ///
@@ -132,7 +159,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
 
-    use super::{Archive, Error, fetch, said};
+    use super::{ALONE, Archive, Error, fetch, said};
 
     /// An archive of the test's own on the loopback, answering one request
     /// with `answer` whole: its address.
@@ -158,6 +185,33 @@ mod tests {
             )
             .expect("fetched");
         assert_eq!(fetched, b"hello");
+        // A package, small over the kept connections and large over one of
+        // its own: the same bytes, and no more of them than its size.
+        let archive = Archive::default();
+        let small = archive
+            .fetch_package(
+                &answering(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"),
+                5,
+            )
+            .expect("fetched");
+        assert_eq!(small, b"hello");
+        let large = vec![b'x'; usize::try_from(ALONE).expect("small enough")];
+        let answer: &'static [u8] = Vec::leak(
+            [
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {ALONE}\r\n\r\n").as_bytes(),
+                &large,
+            ]
+            .concat(),
+        );
+        let fetched_alone = archive
+            .fetch_package(&answering(answer), ALONE)
+            .expect("fetched alone");
+        assert_eq!(fetched_alone, large);
+        let longer = archive.fetch_package(
+            &answering(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nhello!"),
+            4,
+        );
+        assert!(matches!(longer, Err(Error::Unfetched { .. })), "{longer:?}");
         let missing = fetch(
             &answering(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"),
             64,

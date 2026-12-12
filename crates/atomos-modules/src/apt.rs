@@ -39,13 +39,17 @@
 //!   update published between the two would otherwise reach every package
 //!   but the ones the image started with.
 //!
-//! ## There is no lockfile
+//! ## The lock list
 //!
-//! Builds run against the mirror as it is today, and the same configuration a
-//! week later is a different image. That is [§13]'s one permanent exception,
-//! and it is named rather than discovered: packages come from outside on
-//! somebody else's schedule. Security updates flow in without anyone
-//! maintaining a pin file, and a pinned snapshot is a pinned vulnerability.
+//! Builds still run against the mirror as it is today, and the same
+//! configuration a week later is a different image: [§13]'s permanent
+//! exception. The owner decided on 2026-12-12 to reverse that: images are to
+//! be built from a lock list kept with the project and raised every night,
+//! so that security updates still flow in without anyone maintaining a pin
+//! file. Until that is built, the list a build resolves -- each step's share
+//! of it apt's answer to `--print-uris` -- is the one its record holds, and a
+//! build from the record takes exactly it
+//! ([the packages](../../../docs/build/packages.md)).
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 //! [§15.5]: ../../../CONTRIBUTING.md
@@ -804,24 +808,13 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
         })
 }
 
-/// What runs, in order.
-///
-/// Two commands rather than a shell line -- the work, and tidying the
-/// downloads: the sandbox runs a sequence, so there is nothing here for a
-/// shell to do, and a failure names which of the two it was. No refresh of
+/// What runs: the work, and nothing else -- no shell line, and no refresh of
 /// the indexes: the ones apt reads are the ones the build verified (§15.5).
+/// Nor any tidying of the downloads: apt reads them from a directory of the
+/// build's own, which goes with the build, and the build's pool keeps them
+/// under the cache's ceiling (Q-213, `docs/build/packages.md`).
 fn commands(doing: Doing<'_>) -> Vec<Vec<String>> {
-    // And the downloads that no mirror serves any more. Where the build keeps a
-    // package cache this is what bounds it -- a superseded version is a file
-    // nothing will ask for again -- and where it does not, it is a directory
-    // of this build's own being tidied.
-    let tidy = vec![
-        APT_GET.to_owned(),
-        "autoclean".to_owned(),
-        "--quiet".to_owned(),
-        AS_ROOT.to_owned(),
-    ];
-    vec![apt_get(doing, &[]), tidy]
+    vec![apt_get(doing, &[])]
 }
 
 /// What apt is asked first: the files the work would download, each a line

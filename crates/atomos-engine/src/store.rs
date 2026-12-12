@@ -163,8 +163,8 @@ impl Cache {
     }
 
     /// The same, keeping at most `ceiling` bytes (Q-213): the steps' results,
-    /// the blobs, and Debian's packages the sandbox keeps beside them in
-    /// `packages/archives` -- one number for the lot, what has gone longest
+    /// the blobs, and Debian's packages kept beside them in `packages/pool`
+    /// ([`crate::pool`]) -- one number for the lot, what has gone longest
     /// unused in any of them going first.
     ///
     /// # Errors
@@ -175,8 +175,10 @@ impl Cache {
         ceiling: u64,
     ) -> Result<Self, atomos_cache::Error> {
         let root = root.into();
-        let ceiling = atomos_cache::Ceiling::new(ceiling)
-            .counting(root.join("packages").join("archives"), ".deb");
+        let ceiling = atomos_cache::Ceiling::new(ceiling).counting(
+            root.join("packages").join(crate::pool::DIRECTORY),
+            crate::pool::ENDING,
+        );
         Ok(Self {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
@@ -987,17 +989,19 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let root = temporary.path();
-        let archives = root.join("packages").join("archives");
-        std::fs::create_dir_all(&archives).expect("the packages' folder");
-        std::fs::write(archives.join("old_1_amd64.deb"), vec![0u8; 4_000]).expect("a package");
-        std::fs::write(archives.join("lock"), vec![0u8; 4_000]).expect("apt's lock");
+        let pool = root.join("packages").join(crate::pool::DIRECTORY);
+        let old = pool.join(format!("{}{}", "e".repeat(64), crate::pool::ENDING));
+        std::fs::create_dir_all(&pool).expect("the packages' folder");
+        std::fs::write(&old, vec![0u8; 4_000]).expect("a package");
+        std::fs::write(pool.join(".being-written.atomos"), vec![0u8; 4_000])
+            .expect("a package still being written");
         std::thread::sleep(std::time::Duration::from_millis(20));
         let cache = Cache::within(root, 4_000).expect("a small cache");
         cache
             .keep_rescue_shell(&"d".repeat(64), &[1u8; 500])
             .expect("kept");
-        assert!(!archives.join("old_1_amd64.deb").exists(), "the oldest");
-        assert!(archives.join("lock").exists(), "no package");
+        assert!(!old.exists(), "the oldest");
+        assert!(pool.join(".being-written.atomos").exists(), "no package");
         assert!(
             cache.rescue_shell(&"d".repeat(64)).is_some(),
             "what was kept"

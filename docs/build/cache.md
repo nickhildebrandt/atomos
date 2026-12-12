@@ -196,12 +196,12 @@ unverified layer is arbitrary code in the image.
 
 The cache keeps **fifty gibibytes**, all of it together, and throws away what
 has gone longest unused (Q-213): the steps' results, the blobs, and Debian's
-packages in `packages/archives` -- whichever of them it is in, the oldest goes
-first. Of the packages only the `.deb` files are counted and taken: apt's lock,
-its partial downloads and a package still being written are not the cache's
-to touch, and a package taken is fetched again, checked against its index, the
-next time a step wants it. A package a build finds there and uses is used, as
-an entry read is.
+packages in the pool, `packages/pool` ([the packages](packages.md)) --
+whichever of them it is in, the oldest goes first. Of the packages only the
+`.deb` files are counted and taken: a package still being written, whose name
+starts with a dot, is not the cache's to touch, and a package taken is fetched
+again, checked against its index, the next time a step wants it. A package a
+build finds there and hands over is used, as an entry read is.
 
 A package step's layer is tens of megabytes and every other step's is a couple
 of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)), a
@@ -226,7 +226,7 @@ nothing of it. Nor does a store read, write or take away anything through a
 link inside it -- its staging folder, a folder of entries, an entry: a
 store's folder may have come with somebody's repository, and a link there
 is a miss, a write refused, or left where it is; of Debian's packages, only the `.deb` files in
-`packages/archives` themselves.
+`packages/pool` themselves.
 
 "Used" means **read as well as written**, so the entry every build wants stays
 and the one nothing has asked for since goes. Tidying happens after a write and

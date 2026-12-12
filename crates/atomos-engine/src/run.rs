@@ -357,16 +357,23 @@ impl Sandbox for Supplied<'_> {
             .ask(image, command, &stamped(environment, self.epoch()))
     }
 
-    /// The sandbox's own, which is where [`Supplied::fetch`] puts what it
-    /// fetches.
+    /// The sandbox's own, which holds the pool [`Supplied::fetch`] keeps
+    /// what it fetches in.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         self.sandbox.kept_packages()
     }
 
-    /// Each file fetched where the programs look for it, if it is not there
-    /// already: only a file an index this build verified names, by its
-    /// address, and held to the hash that index names -- what apt would have
-    /// checked, checked before apt sees it.
+    /// The sandbox's own, where [`Supplied::fetch`] hands over what the
+    /// programs install from.
+    fn archives(&self) -> Option<std::path::PathBuf> {
+        self.sandbox.archives()
+    }
+
+    /// Each file the programs want, handed over where they look for it: only
+    /// a file an index this build verified names, by its address, taken from
+    /// the pool where it is there and fetched into it where it is not -- all
+    /// of them at once -- and held to the hash that index names: what apt
+    /// would have checked, checked before apt sees it ([`crate::pool`]).
     fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
         if wanted.is_empty() {
             return Ok(());
@@ -379,44 +386,41 @@ impl Sandbox for Supplied<'_> {
                     .to_owned(),
             )
         })?;
-        let archives = self
-            .sandbox
-            .kept_packages()
-            .ok_or_else(|| refused("this sandbox keeps no packages to fetch into".to_owned()))?
-            .join("archives");
+        let (Some(kept), Some(archives)) = (self.sandbox.kept_packages(), self.sandbox.archives())
+        else {
+            return Err(refused(
+                "this sandbox keeps no packages to fetch into".to_owned(),
+            ));
+        };
+        // The step's share of the build's lock list, as apt resolved it:
+        // each file by the hash the verified index gives it.
+        let packages = wanted
+            .iter()
+            .map(|one| {
+                let url = unquoted(&one.url)
+                    .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
+                let entry = supplies.catalogue.at(&url).ok_or_else(|| {
+                    refused(format!(
+                        "the programs want {url}, which no index this build verified names"
+                    ))
+                })?;
+                Ok(crate::pool::Package {
+                    url,
+                    file: one.file.clone(),
+                    sha256: entry.sha256.clone(),
+                    size: one.size,
+                })
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
         std::fs::create_dir_all(&archives)
             .map_err(|error| refused(format!("{}: {error}", archives.display())))?;
-        for one in wanted {
-            let url = unquoted(&one.url)
-                .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
-            let entry = supplies.catalogue.at(&url).ok_or_else(|| {
-                refused(format!(
-                    "the programs want {url}, which no index this build verified names"
-                ))
-            })?;
-            let target = archives.join(&one.file);
-            if std::fs::read(&target)
-                .is_ok_and(|kept| crate::manifest::digest(&kept) == entry.sha256)
-            {
-                // Used now, so the last of them to go when the cache is full
-                // (Q-213); a package that cannot be marked is still there.
-                let _ = std::fs::File::open(&target)
-                    .and_then(|kept| kept.set_modified(std::time::SystemTime::now()));
-                continue;
-            }
-            let bytes =
-                (supplies.fetch)(&url, one.size).map_err(|error| refused(error.to_string()))?;
-            if bytes.len() as u64 != one.size || crate::manifest::digest(&bytes) != entry.sha256 {
-                return Err(refused(format!(
-                    "{url} is not the file the index this build verified names"
-                )));
-            }
-            let fresh = archives.join(format!(".{}.atomos", one.file));
-            std::fs::write(&fresh, &bytes)
-                .and_then(|()| std::fs::rename(&fresh, &target))
-                .map_err(|error| refused(format!("{}: {error}", target.display())))?;
-            tracing::debug!("fetched {url}: {} bytes", bytes.len());
-        }
+        let started = std::time::Instant::now();
+        let handed = crate::pool::Pool::at(kept.join(crate::pool::DIRECTORY))
+            .hand_over(&packages, supplies.fetch, &archives)
+            .map_err(|error| refused(atomos_journal::said(&error)))?;
+        let (fetched, bytes, pooled, took) =
+            (handed.fetched, handed.bytes, handed.kept, started.elapsed());
+        tracing::debug!("packages: {fetched} fetched, {bytes} bytes; {pooled} pooled; {took:.1?}");
         Ok(())
     }
 
@@ -968,10 +972,32 @@ mod tests {
         assert_eq!(handed, [41, 42]);
     }
 
-    /// A sandbox that runs nothing and keeps its packages in a directory.
+    /// A sandbox that runs nothing and keeps its packages in a directory,
+    /// its archives beside its pool.
     struct Keeping(std::path::PathBuf);
 
     impl Sandbox for Keeping {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+        fn kept_packages(&self) -> Option<std::path::PathBuf> {
+            Some(self.0.clone())
+        }
+        fn archives(&self) -> Option<std::path::PathBuf> {
+            Some(self.0.join("archives"))
+        }
+    }
+
+    /// A sandbox that keeps packages and has no archives to hand them over
+    /// in.
+    struct Archiveless(std::path::PathBuf);
+
+    impl Sandbox for Archiveless {
         fn run(
             &self,
             _: &mut Rootfs,
@@ -1040,11 +1066,17 @@ mod tests {
             sandbox: &keeping,
             supplies: Some(&supplies),
         };
-        // Where the sandbox keeps them, which is where they are fetched to.
+        // Where the sandbox keeps them, whose pool they are fetched to, and
+        // its archives, where they are handed over.
         assert_eq!(watched.kept_packages(), Some(at.to_path_buf()));
+        assert_eq!(watched.archives(), Some(at.join("archives")));
         watched.fetch(&[wanted()]).expect("fetched");
         assert_eq!(
             std::fs::read(at.join("archives/libc6_2.41-12+deb13u4_amd64.deb")).expect("there"),
+            DEB
+        );
+        assert_eq!(
+            std::fs::read(at.join(format!("pool/{}.deb", digest(DEB)))).expect("kept"),
             DEB
         );
         // By the address the index names, `+` and all, and no larger than apt said.
@@ -1118,6 +1150,10 @@ mod tests {
             !at.join("archives/libc6_2.41-12+deb13u4_amd64.deb").exists(),
             "nothing written"
         );
+        assert!(
+            !at.join(format!("pool/{}.deb", digest(DEB))).exists(),
+            "nothing kept"
+        );
 
         // A build that read no index fetches nothing, and wanting nothing
         // needs nothing.
@@ -1158,9 +1194,12 @@ mod tests {
         // A sandbox that keeps no packages has nowhere to fetch them to.
         let said = refused(&Answering::default(), wanted());
         assert!(said.contains("keeps no packages to fetch into"), "{said}");
-        // Where the packages would go is a file.
+        // Nor has one that has no archives to hand them over in.
         let temporary = directory("nowhere");
         let at = temporary.path();
+        let said = refused(&Archiveless(at.to_path_buf()), wanted());
+        assert!(said.contains("keeps no packages to fetch into"), "{said}");
+        // Where the packages would go is a file.
         std::fs::remove_dir(at.join("archives")).expect("emptied");
         std::fs::write(at.join("archives"), b"").expect("a file in its place");
         let said = refused(&Keeping(at.to_path_buf()), wanted());

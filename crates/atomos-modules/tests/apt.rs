@@ -932,9 +932,9 @@ fn as_their_packages_say(
     given: &atomos_engine::integrity::Installed,
 ) -> (String, bool) {
     use atomos_modulekit::sandbox::Sandbox as _;
-    let (Some(packages), Some(indexes)) = (supplied.kept_packages(), supplied.supplies) else {
+    let (Some(archives), Some(indexes)) = (supplied.archives(), supplied.supplies) else {
         return (
-            "a sandbox that keeps packages, and indexes".to_owned(),
+            "a sandbox that hands packages over, and indexes".to_owned(),
             false,
         );
     };
@@ -946,7 +946,7 @@ fn as_their_packages_say(
         .count();
     match atomos_engine::integrity::held_to_their_packages(
         tree,
-        &packages.join("archives"),
+        &archives,
         &every,
         given,
         Some(indexes.catalogue),
@@ -1176,9 +1176,9 @@ fn through_the_cache(
     };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
-    let fetched = find_deb(packages, "tcpdump");
+    let fetched = find_deb(packages, supplies.catalogue, "tcpdump");
     let second = install_of(entries.clone(), &cached, PACKAGES);
-    let kept = find_deb(packages, "tcpdump");
+    let kept = find_deb(packages, supplies.catalogue, "tcpdump");
     // And once without it, which must make the same image (Q-103).
     let fresh = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("fresh"),
@@ -1252,21 +1252,24 @@ fn holds_files(image: &atomos_modulekit::rootfs::Rootfs, directory: &str) -> boo
     })
 }
 
-/// A downloaded package in the cache, as the inode and time that would change
+/// A downloaded package in the cache's pool, by the hash the verified
+/// indexes give its newest version, as the inode and time that would change
 /// if it were fetched again.
-fn find_deb(packages: &std::path::Path, name: &str) -> Option<(u64, std::time::SystemTime)> {
+fn find_deb(
+    packages: &std::path::Path,
+    catalogue: &atomos_engine::index::Catalogue,
+    name: &str,
+) -> Option<(u64, std::time::SystemTime)> {
     use std::os::unix::fs::MetadataExt as _;
 
-    std::fs::read_dir(packages.join("archives"))
-        .ok()?
-        .flatten()
-        .find(|entry| {
-            let file = entry.file_name();
-            let file = file.to_string_lossy();
-            file.starts_with(&format!("{name}_")) && file.ends_with(".deb")
-        })
-        .and_then(|entry| entry.metadata().ok())
-        .and_then(|metadata| Some((metadata.ino(), metadata.modified().ok()?)))
+    let (_, entry) = catalogue.newest(name, "amd64")?;
+    std::fs::metadata(packages.join(atomos_engine::pool::DIRECTORY).join(format!(
+        "{}{}",
+        entry.sha256,
+        atomos_engine::pool::ENDING
+    )))
+    .ok()
+    .and_then(|metadata| Some((metadata.ino(), metadata.modified().ok()?)))
 }
 
 /// Who a path belongs to.

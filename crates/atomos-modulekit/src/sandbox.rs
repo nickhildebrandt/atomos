@@ -81,10 +81,18 @@ pub trait Sandbox: Sync {
     }
 
     /// Where the packages its programs install from are kept from one run
-    /// to the next -- `lists/` the indexes, `archives/` the files -- the build
-    /// puts there what the programs read, since they reach no network
-    /// (§15.5). None for a sandbox that runs no such program.
+    /// to the next -- `lists/` the indexes, `pool/` the files by their hash
+    /// -- the build puts there what the programs read, since they reach no
+    /// network (§15.5). None for a sandbox that runs no such program.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Where its programs find the files they install from: a directory of
+    /// this build's alone, which the build fills from the pool in
+    /// [`Sandbox::kept_packages`] before they run. None for a sandbox that
+    /// runs no such program.
+    fn archives(&self) -> Option<std::path::PathBuf> {
         None
     }
 
@@ -108,8 +116,10 @@ pub trait Sandbox: Sync {
     }
 
     /// Fetch for the programs, which reach no network, the files they are
-    /// about to install from: each into [`Sandbox::kept_packages`], held to
-    /// what the indexes the build verified say of it (§15.5).
+    /// about to install from: each into the pool in
+    /// [`Sandbox::kept_packages`], held to what the indexes the build
+    /// verified say of it (§15.5), and handed to them in
+    /// [`Sandbox::archives`].
     ///
     /// # Errors
     ///
@@ -189,6 +199,7 @@ mod tests {
     fn a_sandbox_that_says_nothing_more_is_ready_and_fetches_nothing() {
         assert!(Willing.ready().is_ok());
         assert!(Willing.fetch(&[]).is_ok());
+        assert_eq!(Willing.archives(), None);
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));

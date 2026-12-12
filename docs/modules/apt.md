@@ -62,9 +62,9 @@ What one install does, in order:
    (`apt-get install --print-uris`, with the install's own arguments; for the
    upgrade, `apt-get upgrade --with-new-pkgs --print-uris`), has the
    build fetch them — each held to the hash the indexes the build verified
-   name — and then runs `apt-get install` and `apt-get autoclean`, from the
-   indexes and the packages the build put where apt reads them, with no
-   network at all
+   name, several at once, from the pool every build shares — and then runs
+   `apt-get install`, from the indexes and the packages the build put where
+   apt reads them, with no network at all
    ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)).
    Nothing refreshes the indexes: they are the build's.
 7. Takes the tree as the sandbox handed it back, empties the machine identity a
@@ -192,7 +192,7 @@ and what it checks is what the module decides:
 
 | Test | What it proves |
 | --- | --- |
-| `the_packages_are_installed_and_nothing_refreshes_the_index` | The upgrade first, then `/usr/bin/apt-get install`, each followed by `autoclean` — commands, not a shell line — and never `update` (§15.5) |
+| `the_packages_are_installed_and_nothing_refreshes_the_index` | The upgrade first, then `/usr/bin/apt-get install`, each the work alone — a command, not a shell line, with no `autoclean` after it: apt's archives are the build's own ([the packages](../build/packages.md)) — and never `update` (§15.5) |
 | `apt_says_what_it_would_fetch_and_the_build_fetches_it_before_the_install` | apt is asked with the install's own arguments and `--print-uris`; each file it names — its address, file and size — is handed to the sandbox to fetch, before the install |
 | `what_apt_says_it_would_fetch_and_is_not_a_file_is_refused` | A line without its quoted address, its size or a `.deb` file, or with a path in the file's name, stops the step, and nothing is fetched |
 | `what_no_caller_can_ask_for_is_on_every_command_line` | No recommends, no suggests, `--assume-yes` |

@@ -215,6 +215,10 @@ impl Sandbox for TestApt {
         Some(self.packages.clone())
     }
 
+    fn archives(&self) -> Option<PathBuf> {
+        Some(self.packages.join("archives"))
+    }
+
     fn ask(
         &self,
         image: &mut Rootfs,

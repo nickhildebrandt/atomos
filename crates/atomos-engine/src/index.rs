@@ -461,8 +461,14 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
 
 /// What is kept of an index: a line a package, its name, version,
 /// architecture, checksum, file, size, installed size and what it depends on,
-/// between tabs.
-fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
+/// between tabs -- a table [`Catalogue::of`] reads back, whatever the index
+/// held.
+///
+/// # Errors
+///
+/// [`Malformed`], for an index that is not UTF-8 or has a package without one
+/// of its five facts, or with one of them that is not one value.
+pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
     let text = std::str::from_utf8(index).map_err(|_| Malformed::NotUtf8)?;
     let mut out = String::with_capacity(index.len() / 4);
     for stanza in text
@@ -523,9 +529,13 @@ fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
 
 impl Catalogue {
     /// A catalogue of what a kept table says, its files under this archive's
-    /// root: for a test of what reads one.
-    #[cfg(test)]
-    pub(crate) fn of(table: &str, archive: &str) -> Result<Self, Malformed> {
+    /// root: for a test of what reads one, and the fuzz target that holds
+    /// [`derived`] to making only tables this reads.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed`], for a table that is not one.
+    pub fn of(table: &str, archive: &str) -> Result<Self, Malformed> {
         let mut catalogue = Self::default();
         catalogue.add(table.as_bytes(), archive)?;
         Ok(catalogue)
@@ -590,7 +600,14 @@ fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
     {
         let choice = relation
             .split('|')
-            .map(|one| one.trim().split([' ', '(', ':']).next().unwrap_or_default())
+            // Any white space ends a name, a tab too: a tab in what is kept
+            // would be one field more than a table has.
+            .map(|one| {
+                one.trim()
+                    .split(|character: char| character.is_whitespace() || "(:".contains(character))
+                    .next()
+                    .unwrap_or_default()
+            })
             .filter(|name| !name.is_empty())
             .collect::<Vec<_>>()
             .join("|");
@@ -696,6 +713,26 @@ mod tests {
             "dpkg,libc6,default-dbus|dbus-x11,perl"
         );
         assert_eq!(needed([None, None]), "");
+        // A tab ends a name as a space does, so that what is kept of an
+        // index with one there still reads back as a table.
+        assert_eq!(needed([Some("libc6\t(>= 2.38)")]), "libc6");
+        let table = derived(
+            format!(
+                "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n\
+                 Depends: b\t(>= 1)\n",
+                "0".repeat(64)
+            )
+            .as_bytes(),
+        )
+        .expect("an index");
+        let catalogue = Catalogue::of(std::str::from_utf8(&table).expect("text"), "http://archive")
+            .expect("read back");
+        assert_eq!(
+            catalogue
+                .entry("a", "1", "all")
+                .map(|entry| entry.depends.as_str()),
+            Some("b")
+        );
     }
 
     #[test]

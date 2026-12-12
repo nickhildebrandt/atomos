@@ -50,6 +50,10 @@ name = "read_deb"
 path = "targets/read_deb.rs"
 
 [[bin]]
+name = "derive_index"
+path = "targets/derive_index.rs"
+
+[[bin]]
 name = "read_names"
 path = "targets/read_names.rs"
 

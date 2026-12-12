@@ -29,6 +29,7 @@ mod order;
 pub mod outputs;
 pub mod peers;
 pub mod plan;
+pub mod pool;
 pub mod progress;
 pub mod recorded;
 pub mod rescue;
