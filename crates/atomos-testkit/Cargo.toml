@@ -20,11 +20,29 @@ atomos-qemu = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The release every image is built from, whose kernel, busybox and EFI stub
+# the acceptance tests boot.
+atomos-config = { workspace = true }
+# Debian's archive as a build asks it: the signed release files verified, the
+# indexes they name read, a package's files read, and its static busybox
+# taken out -- for the parts the acceptance tests boot.
+atomos-engine = { workspace = true }
+# The tree that says which release and which keys, of which the apt module
+# says what to ask the archive.
+atomos-modulekit = { workspace = true }
+# The apt module, which says what to ask Debian's archive about a release.
+atomos-modules = { workspace = true }
+# Fetching from the archive, and a package held to its hash.
+atomos-oci = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
 
 [features]
+# The parts the acceptance tests boot come from Debian's archive the first
+# time, and are kept under the target directory after it (§5d rule 33). Off
+# by default so that an ordinary test run needs no network.
+network = []
 # The level 3 and 4 acceptance tests need QEMU and nested virtualisation, so
 # they are gated rather than skipped silently: the `effect` pipeline stage
 # turns this on, and reports a SKIP when the host cannot run them

@@ -429,7 +429,12 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-config",
+ "atomos-engine",
  "atomos-image",
+ "atomos-modulekit",
+ "atomos-modules",
+ "atomos-oci",
  "atomos-qemu",
  "tempfile",
  "thiserror",

@@ -14,91 +14,98 @@
 //! kernel unpacks our cpio, mounts our squashfs through a loop device and
 //! stacks an overlay on it — the arrangement the running system actually uses.
 //!
-//! ## What it borrows from the host
+//! ## What it takes from Debian, and what from the host
 //!
-//! A kernel and its modules, a static `busybox`, OVMF, and systemd's EFI stub.
-//! None of them is a *build* dependency — §3 is about what an operator's build
-//! reaches for, and this reaches for nothing on that path. They are what a
-//! machine needs in order to run this test at all, and the `effect` stage checks
-//! for each of them and says which is missing rather than failing here.
+//! The kernel and the modules the guests load, a static `busybox` and
+//! systemd's EFI stub are Debian's own, of the release every image is built
+//! from ([`atomos_config::debian::RELEASE`]), fetched the way a build fetches:
+//! the archive's signed release files verified against Debian's keyring, the
+//! indexes they name, and each package held to the hash those name. Never the
+//! host's: a test does not depend on the layout of the machine it runs on, and
+//! an atomos machine, whose kernel is inside its UKI, has no `/boot/vmlinuz`.
+//! They are kept under the target directory by their package's hash, so a
+//! later run needs no network; one that cannot reach the archive boots what it
+//! last heard of and says so.
+//!
+//! The host gives OVMF, which the `effect` stage checks for and skips without,
+//! and the loader and libraries of the `atomos-init` built here, which are the
+//! ones it was linked against. None of it is a *build* dependency — §3 is about
+//! what an operator's build reaches for, and this reaches for nothing on that
+//! path.
 //!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
 
-// Behind a feature rather than #[ignore]: an ignored test is one the mechanism
+// Behind features rather than #[ignore]: an ignored test is one the mechanism
 // stage still compiles and the oracle step would then run, and this one needs a
-// machine that can boot another machine. The `effect` stage turns it on.
-#![cfg(feature = "qemu")]
+// machine that can boot another machine, and the archive the parts it boots
+// come from (§5d rule 33). The `effect` stage turns both on.
+#![cfg(all(feature = "qemu", feature = "network"))]
 
+use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use atomos_engine::index::{Catalogue, Entry as Indexed};
+use atomos_engine::store::Cache;
+use atomos_engine::upstream::{Asked, Unfetched};
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{self, Payload, Section};
+use atomos_oci::archive::Archive;
+use atomos_oci::digest::{Digest, verified};
 use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-/// What the host has to provide.
-struct Host {
-    kernel: PathBuf,
+/// What a machine here boots: Debian's kernel, the modules the guests load, a
+/// static `busybox` and systemd's EFI stub, each out of the package the
+/// archive's verified indexes name -- and the host's UEFI firmware.
+struct Parts {
+    kernel: Vec<u8>,
     release: String,
-    modules: PathBuf,
-    busybox: PathBuf,
+    modules: BTreeMap<String, Vec<u8>>,
+    busybox: Vec<u8>,
+    stub: Vec<u8>,
     firmware: PathBuf,
     variables: PathBuf,
-    stub: PathBuf,
 }
 
-impl Host {
-    /// Find it, or say what is missing and which stage checks for it.
-    fn find() -> Self {
-        // The kernel this machine is running, when it is one we can boot: it
-        // is certain to have its modules, and it is the one whose behaviour
-        // anyone working here can reason about.
-        //
-        // Not "the newest under /boot". Sorting release strings puts 6.12.43
-        // after 6.12.107, because 4 is a greater character than 1, and the
-        // test then boots a kernel nobody expected -- which is how a flake in
-        // these tests was traced.
-        let running = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-            .map_or_default(|line| line.trim().to_owned());
+/// The package whose dependency is the kernel an image of the release gets.
+const KERNEL: &str = "linux-image-amd64";
 
-        let usable = |release: &str| {
-            Path::new("/boot")
-                .join(format!("vmlinuz-{release}"))
-                .is_file()
-                && Path::new("/lib/modules")
-                    .join(release)
-                    .join("kernel")
-                    .is_dir()
-        };
+/// The package systemd's EFI stub is in, and where in it.
+const STUB: (&str, &str) = (
+    "systemd-boot-efi",
+    "usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+);
 
-        let release = if usable(&running) {
-            running
-        } else {
-            let mut candidates: Vec<String> = std::fs::read_dir("/boot")
-                .expect("/boot is readable")
-                .filter_map(Result::ok)
-                .filter_map(|entry| {
-                    let name = entry.file_name().into_string().ok()?;
-                    let release = name.strip_prefix("vmlinuz-")?.to_owned();
-                    usable(&release).then_some(release)
-                })
-                .collect();
-            candidates.sort();
-            candidates
-                .pop()
-                .unwrap_or_else(|| panic!("no kernel under /boot has its modules"))
-        };
-        let kernel = PathBuf::from(format!("/boot/vmlinuz-{release}"));
+/// The modules the guests load, below the kernel's `kernel/` directory: the
+/// only ones taken out of its package.
+const MODULES: [&str; 4] = [
+    "drivers/block/loop.ko.xz",
+    "drivers/block/virtio_blk.ko.xz",
+    "fs/overlayfs/overlay.ko.xz",
+    "fs/squashfs/squashfs.ko.xz",
+];
 
+/// The most a release file or an index is fetched at: the main suite's index
+/// is ten megabytes in its xz form.
+const FETCHED: u64 = 64 << 20;
+
+/// Where the parts are kept across runs: under the target directory, beside
+/// the downloads the other acceptance tests share.
+fn kept_in() -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("debian-parts")
+}
+
+impl Parts {
+    /// Debian's parts, kept or fetched, and the host's firmware -- or say
+    /// what is missing and which stage checks for it.
+    fn fetched() -> Self {
         let firmware = PathBuf::from(atomos_qemu::FIRMWARE);
         let variables = PathBuf::from(atomos_qemu::VARIABLES);
-        let stub = PathBuf::from("/usr/lib/systemd/boot/efi/linuxx64.efi.stub");
-        let busybox = PathBuf::from("/usr/bin/busybox");
-        for path in [&firmware, &variables, &stub, &busybox] {
+        for path in [&firmware, &variables] {
             assert!(
                 path.exists(),
                 "{} is missing; the effect stage checks for it and should have skipped",
@@ -106,14 +113,54 @@ impl Host {
             );
         }
 
+        let root = kept_in();
+        std::fs::create_dir_all(&root).expect("a place for the parts");
+        // One test at a time asks, fetches and unpacks; the others wait for
+        // it, and then find what it kept.
+        let lock = std::fs::File::create(root.join("lock")).expect("the parts' lock");
+        lock.lock().expect("the parts, to themselves");
+
+        let archive = Debian::asked(&root);
+        let image = archive
+            .newest(KERNEL)
+            .depends
+            .split(',')
+            .find(|name| name.starts_with("linux-image-"))
+            .unwrap_or_else(|| panic!("{KERNEL} depends on no kernel"))
+            .to_owned();
+        // Debian names a kernel's package for its release, and its files
+        // after it.
+        let release = image
+            .strip_prefix("linux-image-")
+            .unwrap_or_default()
+            .to_owned();
+        let mut wanted = vec![("vmlinuz".to_owned(), format!("boot/vmlinuz-{release}"))];
+        wanted.extend(MODULES.map(|relative| {
+            (
+                relative.to_owned(),
+                format!("usr/lib/modules/{release}/kernel/{relative}"),
+            )
+        }));
+        let mut modules = archive.files(&root, KERNEL, &image, &wanted);
+        let kernel = modules.remove("vmlinuz").unwrap_or_default();
+        let stub = archive
+            .files(
+                &root,
+                STUB.0,
+                STUB.0,
+                &[("stub".to_owned(), STUB.1.to_owned())],
+            )
+            .remove("stub")
+            .unwrap_or_default();
+
         Self {
-            modules: PathBuf::from("/lib/modules").join(&release).join("kernel"),
             kernel,
             release,
-            busybox,
+            modules,
+            busybox: archive.busybox(),
+            stub,
             firmware,
             variables,
-            stub,
         }
     }
 
@@ -127,9 +174,230 @@ impl Host {
     }
 
     fn module(&self, relative: &str) -> Vec<u8> {
-        let path = self.modules.join(relative);
-        std::fs::read(&path).unwrap_or_else(|_| panic!("{} is readable", path.display()))
+        self.modules
+            .get(relative)
+            .unwrap_or_else(|| {
+                panic!("{relative} is not among the MODULES taken out of the kernel")
+            })
+            .clone()
     }
+}
+
+/// Debian's archive, asked as a build asks it: the apt module says what to
+/// ask about an image of the release, the engine verifies the signed release
+/// files against Debian's keyring and reads the indexes they name.
+struct Debian {
+    client: Archive,
+    store: Cache,
+    catalogue: Catalogue,
+}
+
+impl Debian {
+    /// The archive as it is now, or -- where it cannot be asked -- as it was
+    /// when it last answered here, which is said.
+    fn asked(root: &Path) -> Self {
+        // Debian's keyring the engine keeps (§5d rule 7), never the build
+        // machine's own, which is whatever release it runs.
+        let keyring = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../atomos-engine/data/debian-archive-keyring.pgp"),
+        )
+        .expect("Debian's archive keyring");
+        let mut base = atomos_modulekit::rootfs::Rootfs::new();
+        base.write(
+            "/usr/lib/os-release",
+            format!("VERSION_CODENAME={}\n", atomos_config::debian::RELEASE).as_bytes(),
+            0o644,
+        )
+        .expect("the release, said");
+        base.write(
+            "/usr/share/keyrings/debian-archive-keyring.pgp",
+            &keyring,
+            0o644,
+        )
+        .expect("the keyring, in place");
+
+        let client = Archive::default();
+        let store = Cache::at(root.join("store")).expect("a store for what the archive said");
+        let fetch = |url: &str| client.fetch(url, FETCHED).map_err(Unfetched::from);
+        let heard = atomos_engine::upstream::ask(
+            &atomos_modules::registry().expect("the modules register"),
+            &base,
+            &store,
+            true,
+            &fetch,
+            std::time::SystemTime::now(),
+        );
+        match &heard.asked {
+            Asked::Remembered { why, .. } => println!(
+                "Debian's archive could not be asked ({why}): the parts booted are those of its \
+                 last answer here"
+            ),
+            Asked::Unknown { why, .. } => panic!(
+                "Debian's archive could not be asked ({why}), and has never answered here: there \
+                 are no parts to boot"
+            ),
+            Asked::Nothing | Asked::Answered { .. } | Asked::Recorded { .. } => {}
+        }
+        let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &store, &fetch)
+            .expect("the indexes the release files name");
+        Self {
+            client,
+            store,
+            catalogue,
+        }
+    }
+
+    /// The newest package of this name the indexes name for the machine.
+    fn newest(&self, name: &str) -> &Indexed {
+        self.catalogue
+            .newest(name, "amd64")
+            .unwrap_or_else(|| panic!("the indexes name no {name} for amd64"))
+            .1
+    }
+
+    /// Of the newest package `name`, the files `wanted` names -- each a name
+    /// to keep it as and its path in the package: kept under `role` by the
+    /// package's hash, or fetched, held to that hash, taken out and kept in
+    /// place of what was kept for an earlier version.
+    fn files(
+        &self,
+        root: &Path,
+        role: &str,
+        name: &str,
+        wanted: &[(String, String)],
+    ) -> BTreeMap<String, Vec<u8>> {
+        let package = self.newest(name);
+        let place = root.join(role).join(&package.sha256);
+        if !place.is_dir() {
+            let deb = self
+                .client
+                .fetch_package(&package.url, package.size)
+                .unwrap_or_else(|error| panic!("{}: {error}", package.url));
+            assert_eq!(
+                deb.len() as u64,
+                package.size,
+                "{} is not the size the index names",
+                package.url
+            );
+            let digest = Digest::read(&format!("sha256:{}", package.sha256))
+                .expect("the index names a digest");
+            let deb =
+                verified(&digest, deb).unwrap_or_else(|error| panic!("{}: {error}", package.url));
+            let mut taken = taken(&deb, wanted);
+            // Written beside where it goes and moved there whole, so a run
+            // that stopped halfway leaves nothing that reads as kept.
+            let partial = root.join(role).join(".partial");
+            let _ = std::fs::remove_dir_all(&partial);
+            for (kept, _) in wanted {
+                let path = partial.join(kept);
+                let bytes = taken
+                    .remove(kept)
+                    .unwrap_or_else(|| panic!("{} holds no {kept}", package.url));
+                std::fs::create_dir_all(path.parent().unwrap_or(&partial)).expect("a place for it");
+                std::fs::write(&path, bytes).expect("kept");
+            }
+            for earlier in std::fs::read_dir(root.join(role)).expect("what was kept") {
+                let earlier = earlier.expect("an entry").path();
+                if earlier != partial {
+                    std::fs::remove_dir_all(&earlier).expect("an earlier version, gone");
+                }
+            }
+            std::fs::rename(&partial, &place).expect("kept by its hash");
+        }
+        wanted
+            .iter()
+            .map(|(kept, _)| {
+                let bytes = std::fs::read(place.join(kept)).expect("what was kept, readable");
+                (kept.clone(), bytes)
+            })
+            .collect()
+    }
+
+    /// A static `busybox`: the newest `busybox-static`, kept in the store
+    /// by its hash, as a build takes its rescue shell.
+    fn busybox(&self) -> Vec<u8> {
+        let fetch = |url: &str| self.client.fetch(url, FETCHED).map_err(Unfetched::from);
+        atomos_engine::rescue::shell(&self.catalogue, &self.store, &fetch)
+            .expect("a static busybox")
+            .0
+            .program
+    }
+}
+
+/// The files `wanted` names, out of a package, by the names they are kept as.
+fn taken(deb: &[u8], wanted: &[(String, String)]) -> BTreeMap<String, Vec<u8>> {
+    let mut contents = atomos_engine::deb::contents(deb).expect("a package that reads");
+    let mut taken = BTreeMap::new();
+    while let Some(member) = contents.next_member().expect("contents that read") {
+        // `dpkg-deb` writes every name under `./`.
+        let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
+        if member.kind != atomos_oci::tar::Kind::Regular {
+            continue;
+        }
+        if let Some((kept, _)) = wanted.iter().find(|(_, path)| path.as_bytes() == name) {
+            let bytes = contents.contents(member.size).expect("a file that reads");
+            taken.insert(kept.clone(), bytes);
+        }
+    }
+    taken
+}
+
+#[test]
+fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() {
+    let parts = Parts::fetched();
+
+    // A kernel the stub can start: a PE image with the boot protocol's
+    // header, for the release its package is named for.
+    assert!(parts.kernel.starts_with(b"MZ"), "the kernel is no PE image");
+    assert_eq!(
+        parts.kernel.get(0x202..0x206),
+        Some(&b"HdrS"[..]),
+        "the kernel has no setup header"
+    );
+    assert!(
+        parts.release.ends_with("-amd64"),
+        "a release of no amd64 kernel: {}",
+        parts.release
+    );
+    // Each module compressed as Debian ships it, which the guests' busybox
+    // insmod reads.
+    for relative in MODULES {
+        assert!(
+            parts.module(relative).starts_with(b"\xfd7zXZ\0"),
+            "{relative} is not xz"
+        );
+    }
+    assert!(parts.stub.starts_with(b"MZ"), "the stub is no PE image");
+    assert!(
+        parts.busybox.starts_with(b"\x7fELF"),
+        "busybox is no program"
+    );
+
+    // Kept by the hash of the package each came out of, one version each,
+    // and the same bytes when asked again.
+    let root = kept_in();
+    for role in [KERNEL, STUB.0] {
+        let kept: Vec<String> = std::fs::read_dir(root.join(role))
+            .expect("what is kept")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert!(
+            kept.len() == 1
+                && kept[0].len() == 64
+                && kept[0].bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{role}: {kept:?}"
+        );
+    }
+    let again = Parts::fetched();
+    assert!(again.kernel == parts.kernel && again.modules == parts.modules);
+    assert!(again.stub == parts.stub && again.busybox == parts.busybox);
 }
 
 /// Noise that does not compress, so the block handling is exercised on its own
@@ -234,16 +502,14 @@ $B poweroff -f
 /// so that what these tests boot is the encoding that ships, not a variant of
 /// it.
 fn uki_of(
-    host: &Host,
+    parts: &Parts,
     archive: &Initramfs,
     last: (&str, u32, &[u8]),
     os_release: &[u8],
     cmdline: &[u8],
 ) -> Vec<u8> {
-    let kernel = std::fs::read(&host.kernel).expect("the kernel is readable");
-    let stub = std::fs::read(&host.stub).expect("the stub is readable");
     let (mut image, open) = uki::open(
-        &stub,
+        &parts.stub,
         &[
             Payload {
                 section: Section::OsRelease,
@@ -255,11 +521,11 @@ fn uki_of(
             },
             Payload {
                 section: Section::Uname,
-                data: host.release.as_bytes(),
+                data: parts.release.as_bytes(),
             },
             Payload {
                 section: Section::Linux,
-                data: &kernel,
+                data: &parts.kernel,
             },
         ],
         Section::Initrd,
@@ -275,16 +541,12 @@ fn uki_of(
 }
 
 /// Build the UKI and put it where the firmware will find it.
-fn build_image(host: &Host, at: &Path, squashfs: &[u8], reference: &[u8]) {
+fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(GUEST.as_bytes().to_vec()))
         .unwrap();
-    fs.add(
-        "bin/busybox",
-        0o755,
-        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
-    )
-    .unwrap();
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
     // The same bytes a second time, so the guest can compare what the kernel
     // reads out of the squashfs against what went in -- without either side
     // having to implement a hash to answer "are these the same bytes".
@@ -298,7 +560,7 @@ fn build_image(host: &Host, at: &Path, squashfs: &[u8], reference: &[u8]) {
         fs.add(
             &format!("modules/{name}"),
             0o644,
-            Entry::File(host.module(relative)),
+            Entry::File(parts.module(relative)),
         )
         .unwrap();
     }
@@ -306,7 +568,7 @@ fn build_image(host: &Host, at: &Path, squashfs: &[u8], reference: &[u8]) {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
     let image = uki_of(
-        host,
+        parts,
         &fs,
         ("rootfs.squashfs", 0o444, squashfs),
         b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
@@ -317,8 +579,8 @@ fn build_image(host: &Host, at: &Path, squashfs: &[u8], reference: &[u8]) {
 }
 
 /// Boot it and return everything the guest said on the serial line.
-fn boot(host: &Host, at: &Path) -> String {
-    let mut machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 2048);
+fn boot(parts: &Parts, at: &Path) -> String {
+    let mut machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), at, 2048);
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -339,12 +601,12 @@ fn reported(said: &str) -> std::collections::BTreeMap<&str, &str> {
 
 #[test]
 fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("boot");
     let big = noise(900_000);
-    build_image(&host, &at, &root_filesystem(&big), &big);
+    build_image(&parts, &at, &root_filesystem(&big), &big);
 
-    let said = boot(&host, &at);
+    let said = boot(&parts, &at);
     let probe = reported(&said);
 
     assert!(
@@ -473,8 +735,7 @@ fn add_with_its_libraries(fs: &mut Initramfs, path: &str, binary: Vec<u8>) {
 }
 
 /// A root filesystem with a shell and something to run.
-fn root_with_an_init(busybox: &Path) -> Vec<u8> {
-    let shell = std::fs::read(busybox).expect("busybox is readable");
+fn root_with_an_init(shell: &[u8]) -> Vec<u8> {
     let mut tree = Tree::new();
     let node = |mode, data: &'static [u8]| Node {
         mode,
@@ -503,7 +764,7 @@ fn root_with_an_init(busybox: &Path) -> Vec<u8> {
             gid: 0,
             mtime: 0,
             xattrs: Vec::new(),
-            content: Content::File(&shell),
+            content: Content::File(shell),
         },
     )
     .unwrap();
@@ -518,7 +779,7 @@ fn root_with_an_init(busybox: &Path) -> Vec<u8> {
 
 /// An image whose initramfs holds the init the way it ships and a root
 /// filesystem with a shell for an init, on the ESP of a workspace.
-fn image_with_the_shipped_init(host: &Host, at: &Path) {
+fn image_with_the_shipped_init(parts: &Parts, at: &Path) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     for (name, relative) in [
@@ -529,14 +790,14 @@ fn image_with_the_shipped_init(host: &Host, at: &Path) {
         fs.add(
             &format!("modules/{name}"),
             0o644,
-            Entry::File(host.module(relative)),
+            Entry::File(parts.module(relative)),
         )
         .unwrap();
     }
     let image = uki_of(
-        host,
+        parts,
         &fs,
-        ("rootfs.squashfs", 0o444, &root_with_an_init(&host.busybox)),
+        ("rootfs.squashfs", 0o444, &root_with_an_init(&parts.busybox)),
         b"ID=atomos
 ",
         b"console=ttyS0 panic=1 atomos.upper_size=50%",
@@ -546,12 +807,12 @@ fn image_with_the_shipped_init(host: &Host, at: &Path) {
 
 #[test]
 fn atomos_init_brings_up_the_overlay_and_hands_over() {
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("init");
 
-    image_with_the_shipped_init(&host, &at);
+    image_with_the_shipped_init(&parts, &at);
 
-    let said = boot(&host, &at);
+    let said = boot(&parts, &at);
     let probe = reported(&said);
 
     assert_eq!(
@@ -614,14 +875,14 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     // The failure path, which is the one nobody exercises until they need it.
     // The image is left out of the initramfs entirely, so PID 1 gets as far as
     // looking for a root filesystem and finds nothing.
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("failure");
-    build_initless_image(&host, &at, "console=ttyS0 panic=1");
+    build_initless_image(&parts, &at, "console=ttyS0 panic=1");
 
     // Waited for the machine to stop, not for the last line of the message: a
     // shell would come after that line, and a read that ended there would
     // make the negative assertion below true for the wrong reason.
-    let said = boot_expecting_failure(&host, &at, &["reboot: System halted"]);
+    let said = boot_expecting_failure(&parts, &at, &["reboot: System halted"]);
     assert_eq!(
         said.matches("cannot start this system").count(),
         1,
@@ -648,16 +909,16 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // Same broken boot, with atomos.rescue on the command line. The difference
     // has to be visible, because "there is no shell on purpose" is only true
     // if the parameter that opens one does something.
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("rescue");
-    build_initless_image(&host, &at, "console=ttyS0 panic=1 atomos.rescue");
+    build_initless_image(&parts, &at, "console=ttyS0 panic=1 atomos.rescue");
 
     // Waited for the shell itself, not for init saying it is starting one:
     // init says so before it hands over, and the line was there for years
     // while busybox, started under its own name, printed its help and ended
     // -- which, as PID 1, is a kernel panic. Its prompt ends no line, so it
     // is waited for at the end of what the machine said.
-    let machine = Machine::with_memory(&host.firmware(), &at.join("esp"), &at, 1024);
+    let machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), &at, 1024);
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
@@ -682,17 +943,13 @@ const SHELL_PROMPT: &str = "~ # ";
 
 /// An initramfs with our init and a shell, but no root filesystem for it to
 /// find.
-fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
+fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     let image = uki_of(
-        host,
+        parts,
         &fs,
-        (
-            "bin/busybox",
-            0o755,
-            &std::fs::read(&host.busybox).expect("busybox is readable"),
-        ),
+        ("bin/busybox", 0o755, &parts.busybox),
         b"ID=atomos\n",
         cmdline.as_bytes(),
     );
@@ -708,8 +965,8 @@ fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
 /// several lines and which one is last depends on how it failed. Returning on
 /// the first of them is a test that reads half a message and asserts something
 /// about the half it did not read.
-fn boot_expecting_failure(host: &Host, at: &Path, until: &[&str]) -> String {
-    let machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 1024);
+fn boot_expecting_failure(parts: &Parts, at: &Path, until: &[&str]) -> String {
+    let machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), at, 1024);
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
     plain(&machine.until_any(until, Timeout::Boot.duration()))
@@ -743,17 +1000,13 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     // ESP it names, our qcow2 around both -- read by OVMF and QEMU, which are
     // what a hypervisor would run it with. And a data partition behind the ESP,
     // which the kernel has to find where the table put it.
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("vm-disk");
 
     let uki = uki_of(
-        &host,
-        &disk_guest(&host, DISK_GUEST),
-        (
-            "bin/busybox",
-            0o755,
-            &std::fs::read(&host.busybox).expect("busybox is readable"),
-        ),
+        &parts,
+        &disk_guest(&parts, DISK_GUEST),
+        ("bin/busybox", 0o755, &parts.busybox),
         b"ID=atomos\n",
         b"console=ttyS0 panic=1",
     );
@@ -768,7 +1021,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         }],
     );
 
-    let mut machine = Machine::boot_disk(&host.firmware(), Disk::of(&disk), &at, 1024);
+    let mut machine = Machine::boot_disk(&parts.firmware(), Disk::of(&disk), &at, 1024);
     let said = plain(&machine.finished(Timeout::Boot.duration()));
     let probe = reported(&said);
 
@@ -792,14 +1045,14 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
 /// The archive of a guest that runs `script` as its `/init` off a disk: the
 /// disk's driver beside it, which nothing needed to start, since the root
 /// filesystem is inside the UKI.
-fn disk_guest(host: &Host, script: &str) -> Initramfs {
+fn disk_guest(parts: &Parts, script: &str) -> Initramfs {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(script.as_bytes().to_vec()))
         .unwrap();
     fs.add(
         "modules/virtio_blk.ko.xz",
         0o644,
-        Entry::File(host.module("drivers/block/virtio_blk.ko.xz")),
+        Entry::File(parts.module("drivers/block/virtio_blk.ko.xz")),
     )
     .unwrap();
     for directory in ["proc", "sys", "dev"] {
@@ -901,24 +1154,20 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
     // The whole way onto a block device, as root, with the binary that ships:
     // what no host test may do, since only root makes a device to write onto.
     // The guest is root and has a disk of its own, a file here.
-    let host = Host::find();
+    let parts = Parts::fetched();
     let at = workspace("write-image");
     let image = written_image();
 
-    let mut fs = disk_guest(&host, &write_guest());
-    fs.add(
-        "bin/busybox",
-        0o755,
-        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
-    )
-    .unwrap();
+    let mut fs = disk_guest(&parts, &write_guest());
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos",
         std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
     );
     let uki = uki_of(
-        &host,
+        &parts,
         &fs,
         ("gw.img", 0o644, &image),
         b"ID=atomos\n",
@@ -929,7 +1178,7 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
     std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
     let mut machine = Machine::boot_disk_beside(
-        &host.firmware(),
+        &parts.firmware(),
         Disk::of(&disk),
         &[Beside::Virtio(&device)],
         &at,
