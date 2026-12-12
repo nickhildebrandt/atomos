@@ -6,7 +6,7 @@ crates/atomos-cli/src/build.rs	236
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install.rs	277
 crates/atomos-cli/src/machine.rs	46
-crates/atomos-cli/src/main.rs	71
+crates/atomos-cli/src/main.rs	70
 crates/atomos-cli/src/material.rs	11
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
@@ -25,7 +25,7 @@ crates/atomos-cli/src/testing/report.rs	7
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	9
-crates/atomos-cli/src/vault.rs	41
+crates/atomos-cli/src/vault.rs	39
 crates/atomos-cli/src/write_image.rs	133
 crates/atomos-config/src/coherence/postgres.rs	7
 crates/atomos-config/src/expectations/wire.rs	26

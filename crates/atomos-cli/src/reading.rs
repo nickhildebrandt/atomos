@@ -154,10 +154,23 @@ enum Only {
 ///
 /// # Errors
 ///
+/// As [`located`].
+pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
+    located(named).map(|(places, _)| places)
+}
+
+/// [`places`], and what is to be said of the project's administrators' keys
+/// (Q-389): each that expires within a month, or expired and renews itself
+/// still -- the key of the person at the keyboard in a warning of its own --
+/// for the command to say with its other warnings, at its end ([`remind`]).
+///
+/// # Errors
+///
 /// Nothing that names a project or one of its machines; a configuration
 /// with no project beside it, which no machine is (Q-271); a project that
-/// does not read.
-pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
+/// does not read, or that lists an administrator's key past the days it
+/// renews itself on.
+pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)> {
     let project_in = |directory: &Path| {
         let file = directory.join(atomos_config::project::FILE);
         file.is_file().then_some(file)
@@ -176,7 +189,7 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
         }
         // An image built already is booted as it is, whatever is beside it.
         Some(named) if named.is_file() && !configuration(named)? => {
-            return Ok(vec![Place::File(named.to_owned())]);
+            return Ok((vec![Place::File(named.to_owned())], Vec::new()));
         }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
@@ -186,7 +199,7 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-                _ => return alone(named).map(|image| vec![image]),
+                _ => return alone(named).map(|image| (vec![image], Vec::new())),
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
@@ -207,12 +220,14 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
     let source = hand_written(&project)?;
     let (_, rendered) = resolved(&project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
-    // An administrator's key past its day signs nothing new (Q-389): said by
-    // every command that reads the project's machines, before any is built.
-    atomos_config::schema::administrators::current(
+    // An administrator's key near or past its day (Q-389): said by every
+    // command that reads the project's machines, and one past renewing
+    // itself refused before any is built.
+    let reminders = atomos_config::schema::administrators::reminders(
         &display,
         &read.administrators,
         atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+        own_public_key().as_ref(),
     )?;
     let directory = crate::directory_of(&project);
     let machines: Vec<Place> = read
@@ -246,7 +261,25 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
              are {}",
             listed(atomos_config::project::Entry::file)
         ),
-        _ => Ok(machines),
+        _ => Ok((machines, reminders)),
+    }
+}
+
+/// The public half of the administrator key of the person at the keyboard,
+/// beside the key as `<key>.pub`, where it is there and reads: whose
+/// reminders are said to them. Read without its passphrase, and nobody's
+/// where it is not there.
+pub(crate) fn own_public_key() -> Option<atomos_vault::administrator::PublicKey> {
+    let file = crate::admin::public_file(&crate::vault::key_file().ok()?);
+    let written = std::fs::read_to_string(file).ok()?;
+    atomos_vault::administrator::PublicKey::read(written.trim()).ok()
+}
+
+/// What [`located`] found to say of the project's administrators' keys, said
+/// as the command's other warnings are: at its end.
+pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
+    for reminder in reminders {
+        warn(output, reminder);
     }
 }
 

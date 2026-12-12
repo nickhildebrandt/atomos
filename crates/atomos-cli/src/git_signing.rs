@@ -79,6 +79,20 @@ pub(crate) fn config_of_project(project: &Path) -> Result<PathBuf> {
     })
 }
 
+/// The key the configuration file `config` tells its repository to sign
+/// with, where `atomos admin init --sign-commits` told it: the last
+/// `signingKey` after the last of its sections. Nothing where it did not, or
+/// the file cannot be read.
+pub(crate) fn configured_key(config: &Path) -> Option<PathBuf> {
+    let said = std::fs::read_to_string(config).ok()?;
+    let (_, section) = said.rsplit_once(MARK)?;
+    section
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("signingKey = "))
+        .next_back()
+        .map(PathBuf::from)
+}
+
 /// The repository whose configuration file is `config` told to sign with
 /// the key at `key`.
 ///
@@ -108,7 +122,7 @@ pub(crate) fn configure(config: &Path, key: &Path) -> Result<()> {
 mod tests {
     use std::path::Path;
 
-    use super::{MARK, config_of, config_of_project, configure};
+    use super::{MARK, config_of, config_of_project, configure, configured_key};
 
     fn directory() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -141,6 +155,19 @@ mod tests {
         assert_eq!(twice, once);
         assert_eq!(twice.matches(MARK).count(), 1);
         assert_eq!(
+            configured_key(&config),
+            Some(Path::new("/home/a/.ssh/id_atomos").to_owned())
+        );
+        // Told anew of another file, it signs with the last.
+        configure(&config, Path::new("/home/b/id_atomos")).expect("anew");
+        assert_eq!(
+            configured_key(&config),
+            Some(Path::new("/home/b/id_atomos").to_owned())
+        );
+        std::fs::write(&config, once.replace(MARK, "# something else")).expect("written");
+        assert_eq!(configured_key(&config), None);
+        std::fs::write(&config, &once).expect("written");
+        assert_eq!(
             config_of(&repository.join("sites")).expect("found"),
             repository.join(".git/config")
         );
@@ -156,6 +183,7 @@ mod tests {
         std::fs::remove_file(&config).expect("removed");
         std::fs::create_dir(&config).expect("a directory where it goes");
         assert!(configure(&config, Path::new("/k")).is_err());
+        assert_eq!(configured_key(&config), None);
     }
 
     #[test]

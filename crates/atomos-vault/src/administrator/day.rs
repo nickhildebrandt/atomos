@@ -47,6 +47,12 @@ impl Day {
         Self(days(year, month, day))
     }
 
+    /// The day `days` later: a day earlier for a negative count.
+    #[must_use]
+    pub fn days_later(self, days: i64) -> Self {
+        Self(self.0.saturating_add(days))
+    }
+
     /// The days since 1970-01-01 it is.
     #[must_use]
     pub fn number(self) -> i64 {
@@ -188,6 +194,14 @@ mod tests {
         assert_eq!(day("2024-02-29").years_later(1), day("2025-02-28"));
         assert_eq!(day("2024-02-29").years_later(4), day("2028-02-29"));
         assert_eq!(day("2026-01-31").years_later(1), day("2027-01-31"));
+    }
+
+    #[test]
+    fn days_later_count_over_a_month_s_and_a_year_s_end() {
+        assert_eq!(day("2027-12-12").days_later(30), day("2028-01-11"));
+        assert_eq!(day("2028-02-28").days_later(1), day("2028-02-29"));
+        assert_eq!(day("2026-01-01").days_later(-1), day("2025-12-31"));
+        assert_eq!(day("2026-12-12").days_later(0), day("2026-12-12"));
     }
 
     #[test]
