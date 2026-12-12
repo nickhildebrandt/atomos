@@ -222,13 +222,21 @@ pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)
     let read = atomos_config::project::read(&display, &rendered)?;
     // An administrator's key near or past its day (Q-389): said by every
     // command that reads the project's machines, and one past renewing
-    // itself refused before any is built.
-    let reminders = atomos_config::schema::administrators::reminders(
+    // itself refused before any is built. Every use of the recovery key no
+    // administrator acknowledged yet, said beside them (Q-384).
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let mut reminders = atomos_config::schema::administrators::reminders(
         &display,
         &read.administrators,
-        atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+        today,
         own_public_key().as_ref(),
     )?;
+    reminders.extend(atomos_config::schema::recovery::notices(
+        &display,
+        (read.recovery.as_ref(), &read.administrators),
+        today,
+    )?);
+    reminders.extend(crate::vault::unanchored(&project));
     let directory = crate::directory_of(&project);
     let machines: Vec<Place> = read
         .machines

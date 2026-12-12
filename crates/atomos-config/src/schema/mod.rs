@@ -26,6 +26,7 @@ pub mod networks;
 pub mod operator_tests;
 mod packages;
 pub mod postgres;
+pub mod recovery;
 pub mod services;
 mod ssh;
 pub mod storage;

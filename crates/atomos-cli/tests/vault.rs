@@ -2078,12 +2078,14 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     assert!(ok, "{said}");
 
     // The vault put back as it was before her: the file admits her, and the
-    // vault is not encrypted to her.
+    // vault neither keeps her nor is encrypted to her.
     let with_anna = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
     std::fs::write(at.join("atomos.project.vault"), &without_anna).expect("put back");
     let (ok, said) = run(&at, &["admin", "add", "bert", "--key", BERT], &[PHRASE]);
     assert!(
-        !ok && said.contains("the vault is not encrypted to: anna (") && said.contains(&anna_s),
+        !ok && said.contains(&format!(
+            "{anna_s}, whom the project's file admits and the vault does not"
+        )),
         "{said}"
     );
     std::fs::write(at.join("atomos.project.vault"), &with_anna).expect("as it is");
@@ -2114,7 +2116,9 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
     ] {
         let (ok, said) = run(&at, arguments, &[PHRASE]);
         assert!(
-            !ok && said.contains("the file does not list: ") && said.contains(&anna_s),
+            !ok && said.contains(&format!(
+                "{anna_s}, whom the vault admits and the project's file does not"
+            )),
             "{arguments:?}: {said}"
         );
         assert_eq!(

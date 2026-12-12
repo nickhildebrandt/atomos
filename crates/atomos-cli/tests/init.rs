@@ -59,6 +59,29 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
 }
 
 #[test]
+fn a_vault_there_already_is_refused_and_kept_as_it_is() {
+    // init takes back out what it made where it cannot finish; a vault of
+    // before is never what it made, so it does not start beside one.
+    let (_parent, at) = named_directory("lab");
+    let vault = at.join("atomos.project.vault");
+    std::fs::write(&vault, "a vault of before").expect("written");
+    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    assert!(
+        !ok && said.contains("holds a configuration already")
+            && said.contains("atomos.project.vault"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&vault).expect("still there"),
+        "a vault of before"
+    );
+    assert!(
+        !at.join("atomos.project.yaml").exists(),
+        "nothing made: {said}"
+    );
+}
+
+#[test]
 fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     let (_parent, at) = named_directory("lab");
     let (ok, said) = run(&at, &["--yes", "init"], &["lab", "lab"]);

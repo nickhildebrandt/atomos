@@ -1,0 +1,1877 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `recovery`: the project's one recovery key (Q-384) -- its public half,
+//! the day it was made, the administrator who vouched for it, every use of
+//! it, and the keys it replaced. The private half is printed by `atomos init`
+//! and kept on paper; the project's file never holds it, nor does the vault.
+//!
+//! ```yaml
+//! recovery:
+//!   key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h
+//!   created: 2026-12-12
+//!   made:
+//!     by: ada
+//!     signature: |
+//!       -----BEGIN SSH SIGNATURE-----
+//!       ...
+//!   used:
+//!     - on: 2027-03-01
+//!       admitted: bert
+//!       fingerprint: SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw
+//!       admission: SHA256:1x0ZKyYwZ0v5Cq8kQbH6l7mZ0qH0iWqK8m3Jx0o1uJk
+//!       signature: |
+//!         ...
+//!       acknowledged:
+//!         by: ada
+//!         because: ada was away for a month, and bert had to publish the fix
+//!         signature: |
+//!           ...
+//!   rotated:
+//!     - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
+//!       created: 2026-06-01
+//!       replaced: 2026-12-12
+//!       uses: 0
+//!       by: ada
+//!       signature: |
+//!         ...
+//! ```
+//!
+//! Nothing in the block is taken on the file's word. The key is a root of
+//! the administrators' admissions beside the first administrator, vouched
+//! for by an administrator the list admits; each key it replaced is linked
+//! to the next by an administrator's signature over both, which names the
+//! uses the replaced key had made -- how many, and their digest -- so that
+//! nothing it signs after is taken, whatever day it says. An entry
+//! `admitted` `by: recovery` stands for a use recorded under `used`, signed
+//! by the key, that names that very admission by its signature's digest.
+//! Every use is said by `validate`, `build` and `test` until an
+//! administrator admitted independently of it acknowledges it, signing the
+//! use and the reason: an acknowledgement by the warning's identifier in
+//! `acknowledge` would silence the next use, unread, and one written by hand
+//! is anyone's.
+
+use atomos_vault::administrator::{
+    self, Acknowledgement, Day, PublicKey, RecoveryUse, Rotation, Signature,
+};
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::administrators::{Administrator, Admission, invalid};
+use super::at;
+use super::units::{self, NAME};
+use crate::error::Error;
+use crate::warnings::{self, Warning};
+
+/// What an administrator's `admitted.by` says of an admission the recovery
+/// key made: a word no administrator may be named.
+pub const BY: &str = "recovery";
+
+/// The project's recovery key.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recovery {
+    /// Its public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.
+    pub key: Spanned<String>,
+    /// The day it was made, `YYYY-MM-DD`.
+    pub created: Spanned<String>,
+    /// The administrator who vouched for it, and their signature over it.
+    pub made: Admission,
+    /// Every use of it, oldest first.
+    #[serde(default)]
+    pub used: Vec<Use>,
+    /// The keys it replaced, oldest first.
+    #[serde(default)]
+    pub rotated: Vec<Rotated>,
+}
+
+/// One use of the recovery key: the record its signature makes.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Use {
+    /// The day it was used.
+    pub on: Spanned<String>,
+    /// The administrator it admitted.
+    pub admitted: Spanned<String>,
+    /// Their key's fingerprint, `SHA256:…`.
+    pub fingerprint: Spanned<String>,
+    /// The digest of the admission's signature, `SHA256:…`: the admission
+    /// this use made, and no other.
+    pub admission: Spanned<String>,
+    /// The recovery key's signature over the record, armoured as `ssh-keygen
+    /// -Y sign -n atomos-recovery-use` writes it.
+    pub signature: Spanned<String>,
+    /// An administrator's word that the use is known, and why it is right.
+    #[serde(default)]
+    pub acknowledged: Option<Acknowledged>,
+}
+
+/// An administrator's acknowledgement of one use.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Acknowledged {
+    /// The administrator: one the list admits independently of the use --
+    /// whose admission leads back neither through the one it admitted nor
+    /// through another use nobody independent acknowledged ([`dependent`]).
+    pub by: Spanned<String>,
+    /// Why the use is right: a sentence on one line, required.
+    pub because: Spanned<String>,
+    /// Their signature over the use and `because`, armoured as `ssh-keygen
+    /// -Y sign -n atomos-recovery-acknowledgement` writes it.
+    pub signature: Spanned<String>,
+}
+
+/// A recovery key the current one replaced.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rotated {
+    /// The key, as OpenSSH writes it.
+    pub key: Spanned<String>,
+    /// The day it was made.
+    pub created: Spanned<String>,
+    /// The day it was replaced: the day the next key was made.
+    pub replaced: Spanned<String>,
+    /// How many of `used`, from the first, stood when it was replaced: what
+    /// it signed that is taken.
+    pub uses: Spanned<usize>,
+    /// The administrator who replaced it.
+    pub by: Spanned<String>,
+    /// Their signature over the key, the next, and the uses, armoured as
+    /// `ssh-keygen -Y sign -n atomos-recovery-rotation` writes it.
+    pub signature: Spanned<String>,
+}
+
+/// A recovery key read: its record, and, for one that was replaced, the
+/// day it was and how many uses its replacement covers.
+struct Held {
+    /// Its key and its day.
+    record: administrator::Recovery,
+    /// The day it was replaced and the uses covered; none for the current
+    /// one.
+    replaced: Option<(Day, usize)>,
+}
+
+/// The day a field says.
+fn day(path: &str, field: &Spanned<String>, name: &str) -> Result<Day, Error> {
+    field.value.parse::<Day>().map_err(|_| {
+        invalid(
+            path,
+            at(field),
+            name,
+            ("not a date", "YYYY-MM-DD, a day the calendar has"),
+            format!("{:?}", field.value),
+            "write the day as atomos wrote it",
+        )
+    })
+}
+
+/// The key a field says.
+fn key(path: &str, field: &Spanned<String>, name: &str) -> Result<PublicKey, Error> {
+    PublicKey::read(&field.value).map_err(|error| {
+        invalid(
+            path,
+            at(field),
+            name,
+            (
+                "not a recovery key's public half",
+                "ssh-ed25519 and its base64",
+            ),
+            format!("{:?}: {error}", field.value),
+            "write the public key `atomos init` or `atomos admin recovery-key` wrote",
+        )
+    })
+}
+
+/// The digest a field says, `SHA256:…`.
+fn digest<'a>(path: &str, field: &'a Spanned<String>, name: &str) -> Result<&'a str, Error> {
+    if field.value.starts_with("SHA256:") {
+        return Ok(&field.value);
+    }
+    Err(invalid(
+        path,
+        at(field),
+        name,
+        ("not a digest", "SHA256: and its base64"),
+        format!("{:?}", field.value),
+        "write what `atomos admin add --recovery` wrote",
+    ))
+}
+
+/// The signature a field holds, armoured.
+fn armoured(path: &str, field: &Spanned<String>, name: &str) -> Result<Signature, Error> {
+    Signature::read(&field.value).map_err(|error| {
+        invalid(
+            path,
+            at(field),
+            name,
+            (
+                "not a signature",
+                "one armoured as `ssh-keygen -Y sign` writes it",
+            ),
+            error.to_string(),
+            "put back what atomos wrote, as the repository's history has it",
+        )
+    })
+}
+
+/// The recovery key the project's file names now, as atomos's record of it.
+///
+/// # Errors
+///
+/// [`Error`] at its `key` or `created`, where either is not what it says.
+pub fn read(path: &str, recovery: &Recovery) -> Result<administrator::Recovery, Error> {
+    Ok(administrator::Recovery {
+        key: key(path, &recovery.key, "recovery.key")?,
+        created: day(path, &recovery.created, "recovery.created")?,
+    })
+}
+
+/// Every recovery key the file names, the current one last.
+fn held(path: &str, recovery: &Recovery) -> Result<Vec<Held>, Error> {
+    let mut keys = Vec::with_capacity(recovery.rotated.len() + 1);
+    for rotated in &recovery.rotated {
+        keys.push(Held {
+            record: administrator::Recovery {
+                key: key(path, &rotated.key, "recovery.rotated.key")?,
+                created: day(path, &rotated.created, "recovery.rotated.created")?,
+            },
+            replaced: Some((
+                day(path, &rotated.replaced, "recovery.rotated.replaced")?,
+                rotated.uses.value,
+            )),
+        });
+    }
+    keys.push(Held {
+        record: read(path, recovery)?,
+        replaced: None,
+    });
+    Ok(keys)
+}
+
+/// The use `used` as the record its signature is over.
+///
+/// # Errors
+///
+/// [`Error`] at the first of its fields that is not what it says.
+pub fn record(path: &str, used: &Use) -> Result<RecoveryUse, Error> {
+    let on = day(path, &used.on, "recovery.used.on")?;
+    units::named(
+        path,
+        "recovery.used.admitted",
+        &used.admitted,
+        NAME,
+        "names the administrator the recovery key admitted",
+    )?;
+    if !used.fingerprint.value.starts_with("SHA256:") {
+        return Err(invalid(
+            path,
+            at(&used.fingerprint),
+            "recovery.used.fingerprint",
+            ("not a key's fingerprint", "SHA256: and its base64"),
+            format!("{:?}", used.fingerprint.value),
+            "write the fingerprint `atomos admin add --recovery` wrote",
+        ));
+    }
+    Ok(RecoveryUse {
+        on,
+        admitted: used.admitted.value.clone(),
+        fingerprint: used.fingerprint.value.clone(),
+        admission: digest(path, &used.admission, "recovery.used.admission")?.to_owned(),
+    })
+}
+
+/// Every use of `recovery`, read: each record and the recovery key's
+/// signature over it, oldest first -- what a replacement covers.
+///
+/// # Errors
+///
+/// [`Error`] at the first field that is not what it says.
+pub fn uses(path: &str, recovery: &Recovery) -> Result<Vec<(RecoveryUse, Signature)>, Error> {
+    recovery
+        .used
+        .iter()
+        .map(|used| {
+            Ok((
+                record(path, used)?,
+                armoured(path, &used.signature, "recovery.used.signature")?,
+            ))
+        })
+        .collect()
+}
+
+/// Every replacement of `recovery`'s key, as the administrator who made it
+/// signed it -- or, for one written by hand, as one would have: the key and
+/// the next, and the uses before it, as many as there are.
+///
+/// # Errors
+///
+/// [`Error`] at the first field that is not what it says.
+pub fn rotations(path: &str, recovery: &Recovery) -> Result<Vec<Rotation>, Error> {
+    let keys = held(path, recovery)?;
+    let read_uses = uses(path, recovery)?;
+    Ok(keys
+        .windows(2)
+        .map(|pair| {
+            let covered = pair[0]
+                .replaced
+                .map_or(0, |(_, covered)| covered.min(read_uses.len()));
+            Rotation {
+                replaced: pair[0].record.clone(),
+                by: pair[1].record.clone(),
+                uses: covered,
+                covers: administrator::covered(&read_uses[..covered]),
+            }
+        })
+        .collect())
+}
+
+/// The recovery key of `keys` that made `signature`, the `index`th of the
+/// uses -- or an admission that use names: a key held now, or one replaced
+/// whose replacement covers that use. What a key replaced signs past what
+/// its replacement covers is refused, whatever day it says.
+fn signer<'a>(
+    keys: &'a [Held],
+    signature: &Signature,
+    index: usize,
+) -> Result<&'a administrator::Recovery, administrator::Error> {
+    let Some(held) = keys
+        .iter()
+        .find(|held| &held.record.key == signature.signer())
+    else {
+        return Err(administrator::Error::Signature {
+            why: format!(
+                "it is signed by {}, which is no recovery key of the project's",
+                signature.signer().fingerprint()
+            ),
+        });
+    };
+    match held.replaced {
+        Some((replaced, covered)) if index >= covered => Err(administrator::Error::Signature {
+            why: format!(
+                "it is signed by the recovery key {}, which was replaced on {replaced} covering \
+                 the first {covered} use(s), and this is use {}: what a key replaced signs past \
+                 what its replacement covers is taken for nothing",
+                held.record.key.fingerprint(),
+                index + 1
+            ),
+        }),
+        _ => Ok(&held.record),
+    }
+}
+
+/// The administrator `by` names, as atomos's record of their key: one the
+/// list admits.
+fn administrator_named(
+    path: &str,
+    list: &[Administrator],
+    (by, name): (&Spanned<String>, &str),
+    remedy: &str,
+) -> Result<administrator::Administrator, Error> {
+    units::named(path, name, by, NAME, "names an administrator of the list")?;
+    let Some(entry) = list
+        .iter()
+        .filter(|entry| entry.admitted.is_some())
+        .find(|entry| entry.name.value == by.value)
+    else {
+        return Err(invalid(
+            path,
+            at(by),
+            name,
+            ("nobody the list admits", "an administrator of the list"),
+            format!("{:?}", by.value),
+            remedy,
+        ));
+    };
+    super::administrators::read(path, entry)
+}
+
+/// The recovery key on its own terms, and against the administrators of
+/// `list`: vouched for by an administrator admitted; each key it replaced
+/// linked to the next by an administrator's signature, which covers the
+/// uses it made; every key once, and none an administrator's; each use
+/// signed by a recovery key of the file's that may sign it; each
+/// acknowledgement an administrator's signature, with a reason.
+///
+/// # Errors
+///
+/// [`Error`] at the first field that is wrong.
+pub fn validate(path: &str, recovery: &Recovery, list: &[Administrator]) -> Result<(), Error> {
+    let keys = held(path, recovery)?;
+    let current = &keys[keys.len() - 1].record;
+    vouched(path, recovery, current, list)?;
+    let read_uses = uses(path, recovery)?;
+    linked(path, recovery, (&keys, &read_uses), list)?;
+    distinct(path, recovery, &keys, list)?;
+    for (index, (used, (record, signature))) in recovery.used.iter().zip(&read_uses).enumerate() {
+        signer(&keys, signature, index)
+            .and_then(|key| record.is_signed(signature, key))
+            .map_err(|error| {
+                invalid(
+                    path,
+                    at(&used.signature),
+                    "recovery.used.signature",
+                    (
+                        "not a recovery key's signature over this use",
+                        "the signature `atomos admin add --recovery` wrote",
+                    ),
+                    error.to_string(),
+                    "a use is recorded by the recovery key itself; one changed after, or written \
+                     by hand, is no record -- put back what the repository's history has",
+                )
+            })?;
+        if let Some(acknowledged) = &used.acknowledged {
+            known(path, (acknowledged, record), (recovery, list))?;
+        }
+    }
+    Ok(())
+}
+
+/// Refused where the administrator `made` names is not one the list admits,
+/// or the signature is not theirs over `current`.
+fn vouched(
+    path: &str,
+    recovery: &Recovery,
+    current: &administrator::Recovery,
+    list: &[Administrator],
+) -> Result<(), Error> {
+    let made = &recovery.made;
+    let admitter = administrator_named(
+        path,
+        list,
+        (&made.by, "recovery.made.by"),
+        "an administrator makes the recovery key, with `atomos init` or `atomos admin \
+         recovery-key`; one removed is replaced as its voucher by whoever removed them",
+    )?;
+    Signature::read(&made.signature.value)
+        .and_then(|signature| current.is_made(&signature, &admitter))
+        .map_err(|error| {
+            invalid(
+                path,
+                at(&made.signature),
+                "recovery.made.signature",
+                (
+                    "not the administrator's signature over the recovery key",
+                    "the signature `atomos init` or `atomos admin recovery-key` wrote",
+                ),
+                error.to_string(),
+                "a recovery key changed after it was made is made anew with `atomos admin \
+                 recovery-key --rotate`",
+            )
+        })
+}
+
+/// Refused where a key of `keys` is not linked to the next: replaced on
+/// another day than the next was made, covering other uses than those
+/// before, or not by the signature of the administrator `by` names over the
+/// two keys and the uses it covers.
+fn linked(
+    path: &str,
+    recovery: &Recovery,
+    (keys, read_uses): (&[Held], &[(RecoveryUse, Signature)]),
+    list: &[Administrator],
+) -> Result<(), Error> {
+    let statements = rotations(path, recovery)?;
+    let mut before = 0;
+    for ((index, rotated), rotation) in recovery.rotated.iter().enumerate().zip(statements) {
+        let (was, next) = (&keys[index], &keys[index + 1].record);
+        if was.replaced.map(|(day, _)| day) != Some(next.created)
+            || was.record.created > next.created
+        {
+            return Err(invalid(
+                path,
+                at(&rotated.replaced),
+                "recovery.rotated.replaced",
+                (
+                    "a recovery key replaced on another day than the next was made",
+                    "the day the next key was made, and not before its own",
+                ),
+                format!(
+                    "{}, and the next key was made {}",
+                    rotated.replaced.value, next.created
+                ),
+                "a key is replaced by `atomos admin recovery-key --rotate`, which writes both days",
+            ));
+        }
+        let covered = rotated.uses.value;
+        if covered < before || covered > read_uses.len() {
+            return Err(invalid(
+                path,
+                at(&rotated.uses),
+                "recovery.rotated.uses",
+                (
+                    "more uses than there are, or fewer than a key replaced before covers",
+                    "how many uses stood when the key was replaced",
+                ),
+                format!(
+                    "{covered}, of {} use(s), after {before} covered before",
+                    read_uses.len()
+                ),
+                "put back what `atomos admin recovery-key --rotate` wrote",
+            ));
+        }
+        before = covered;
+        let replacer = administrator_named(
+            path,
+            list,
+            (&rotated.by, "recovery.rotated.by"),
+            "an administrator replaces the recovery key, with `atomos admin recovery-key \
+             --rotate`; one removed is replaced as its signer by whoever removed them",
+        )?;
+        Signature::read(&rotated.signature.value)
+            .and_then(|signature| rotation.is_signed(&signature, &replacer))
+            .map_err(|error| {
+                invalid(
+                    path,
+                    at(&rotated.signature),
+                    "recovery.rotated.signature",
+                    (
+                        "not the administrator's signature over this replacement",
+                        "the signature `atomos admin recovery-key --rotate` wrote, over the key, \
+                         the next and the uses before",
+                    ),
+                    error.to_string(),
+                    "a replacement, or a use before it, changed after, or written by hand, is \
+                     none -- put back what the repository's history has",
+                )
+            })?;
+    }
+    Ok(())
+}
+
+/// Refused where a recovery key of `keys` is in the file twice, or is an
+/// administrator's of `list`, held now or before.
+fn distinct(
+    path: &str,
+    recovery: &Recovery,
+    keys: &[Held],
+    list: &[Administrator],
+) -> Result<(), Error> {
+    let written = recovery
+        .rotated
+        .iter()
+        .map(|rotated| (&rotated.key, "recovery.rotated.key"))
+        .chain([(&recovery.key, "recovery.key")]);
+    let mut administrators = Vec::new();
+    for entry in list {
+        administrators.push(super::administrators::read(path, entry)?.key);
+        administrators.extend(
+            super::administrators::renewed(path, entry)?
+                .into_iter()
+                .map(|record| record.key),
+        );
+    }
+    for (index, (field, name)) in written.enumerate() {
+        let key = &keys[index].record.key;
+        let twice = keys[..index].iter().any(|held| &held.record.key == key);
+        if twice || administrators.contains(key) {
+            return Err(invalid(
+                path,
+                at(field),
+                name,
+                (
+                    "a recovery key held twice, or an administrator's",
+                    "a key of its own, made by atomos",
+                ),
+                format!("{key}"),
+                "the recovery key is made by atomos and printed, and no administrator holds it: \
+                 replace it with `atomos admin recovery-key --rotate`",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refused where `acknowledged`, of the use `record`, is not the signature
+/// of an administrator the list admits, other than the one the use
+/// admitted, over the use and a reason on one line.
+fn known(
+    path: &str,
+    (acknowledged, record): (&Acknowledged, &RecoveryUse),
+    (recovery, list): (&Recovery, &[Administrator]),
+) -> Result<(), Error> {
+    let because = &acknowledged.because.value;
+    if because.trim().is_empty() || because.chars().any(char::is_control) {
+        return Err(invalid(
+            path,
+            at(&acknowledged.because),
+            "recovery.used.acknowledged.because",
+            (
+                "no reason, or more than a line",
+                "a sentence saying why the use is right",
+            ),
+            format!("{because:?}"),
+            "say on one line why the recovery key was used rightly, as an acknowledgement of a \
+             warning does",
+        ));
+    }
+    let signer_of = administrator_named(
+        path,
+        list,
+        (&acknowledged.by, "recovery.used.acknowledged.by"),
+        "an administrator acknowledges a use with `atomos admin recovery-key --acknowledge`",
+    )?;
+    if let Some(through) = dependent(recovery, list, &record.admitted, &signer_of.name) {
+        return Err(invalid(
+            path,
+            at(&acknowledged.by),
+            "recovery.used.acknowledged.by",
+            (
+                "an administrator whose admission leads back through the use, or through \
+                 another nobody acknowledged",
+                "an administrator admitted independently of it: nobody vouches for their own \
+                 admission",
+            ),
+            format!("{:?}, by way of {through}", acknowledged.by.value),
+            "it can be acknowledged once an administrator admitted independently of it signs, \
+             with `atomos admin recovery-key --acknowledge`",
+        ));
+    }
+    let acknowledgement = Acknowledgement {
+        used: record.clone(),
+        because: because.clone(),
+    };
+    Signature::read(&acknowledged.signature.value)
+        .and_then(|signature| acknowledgement.is_signed(&signature, &signer_of))
+        .map_err(|error| {
+            invalid(
+                path,
+                at(&acknowledged.signature),
+                "recovery.used.acknowledged.signature",
+                (
+                    "not the administrator's signature over this use and its reason",
+                    "the signature `atomos admin recovery-key --acknowledge` wrote",
+                ),
+                error.to_string(),
+                "an acknowledgement written or changed by hand is none: acknowledge the use with \
+                 `atomos admin recovery-key --acknowledge`",
+            )
+        })
+}
+
+/// Where the admission of `name`, an administrator of `list`, leads back
+/// through `admitted` -- whom a use of the recovery key admitted -- or
+/// through an admission by the recovery key whose use nobody acknowledged,
+/// or whose acknowledger's own admission does: the administrator it leads
+/// through, said. None where it leads back to the first administrator by
+/// way of none of them. Dates play no part: they are their signer's word.
+/// A walk that comes round to an administrator again is one too, and ends
+/// there.
+#[must_use]
+pub fn dependent(
+    recovery: &Recovery,
+    list: &[Administrator],
+    admitted: &str,
+    name: &str,
+) -> Option<String> {
+    // The one root: the first entry that admits itself. Any other that does
+    // is refused as the list is read; here it is no root either.
+    let founder = list
+        .iter()
+        .find(|entry| {
+            entry
+                .admitted
+                .as_ref()
+                .is_some_and(|admission| admission.by.value == entry.name.value)
+        })
+        .map(|entry| entry.name.value.as_str());
+    let mut seen: Vec<&str> = Vec::new();
+    let mut at = name;
+    loop {
+        if at == admitted {
+            return Some(format!("{at}, whom the use admitted"));
+        }
+        if seen.contains(&at) {
+            return Some(format!("{at}, whose admission comes round to itself"));
+        }
+        seen.push(at);
+        let Some((entry, admission)) = list
+            .iter()
+            .find(|entry| entry.name.value == at)
+            .and_then(|entry| Some((entry, entry.admitted.as_ref()?)))
+        else {
+            return Some(format!("{at}, whom nobody admitted"));
+        };
+        if admission.by.value == at {
+            return (founder != Some(at)).then(|| {
+                format!("{at}, who admits themselves and is not the first administrator")
+            });
+        }
+        if admission.by.value != BY {
+            at = &admission.by.value;
+            continue;
+        }
+        // Admitted by the recovery key: clean only by way of the
+        // acknowledgement of that very use.
+        let named = Signature::read(&admission.signature.value)
+            .map_or_else(|_| String::new(), |signature| signature.digest());
+        let Some(acknowledged) = recovery
+            .used
+            .iter()
+            .find(|used| used.admitted.value == entry.name.value && used.admission.value == named)
+            .and_then(|used| used.acknowledged.as_ref())
+        else {
+            return Some(format!(
+                "{at}, admitted by a use of the recovery key nobody acknowledged"
+            ));
+        };
+        at = &acknowledged.by.value;
+    }
+}
+
+/// Refused where the entry `entry` of `list`, admitted `by: recovery`, is not
+/// the recovery key's admission -- over the entry as it was admitted,
+/// `first`, signed by the recovery key that recorded its use, one that may
+/// sign it -- or no use of it is recorded for them: naming them, their key,
+/// on a day their key was made by, and this admission by its digest.
+///
+/// # Errors
+///
+/// [`Error`] at the admission's `by` where the project has no recovery key or
+/// no use for them, at its `signature` where the signature is not the key's.
+pub fn admitted(
+    path: &str,
+    recovery: Option<&Recovery>,
+    (entry, first): (&Administrator, &administrator::Administrator),
+    admission: &Admission,
+) -> Result<(), Error> {
+    let Some(recovery) = recovery else {
+        return Err(invalid(
+            path,
+            at(&admission.by),
+            "administrators.admitted.by",
+            (
+                "an admission by the recovery key, in a project with none",
+                "an administrator of the list",
+            ),
+            format!("{:?}", admission.by.value),
+            "`atomos admin recovery-key` makes the project's recovery key, and `atomos admin add \
+             --recovery` admits with it",
+        ));
+    };
+    let keys = held(path, recovery)?;
+    let signature = armoured(
+        path,
+        &admission.signature,
+        "administrators.admitted.signature",
+    )?;
+    let (fingerprint, named) = (first.key.fingerprint(), signature.digest());
+    let found = uses(path, recovery)?
+        .into_iter()
+        .enumerate()
+        .find(|(_, (used, _))| {
+            used.admitted == entry.name.value
+                && used.fingerprint == fingerprint
+                && used.admission == named
+                && first.created <= used.on
+        });
+    let Some((index, (_, recorded))) = found else {
+        return Err(invalid(
+            path,
+            at(&admission.by),
+            "administrators.admitted.by",
+            (
+                "an admission by the recovery key with no use of it recorded",
+                "a use under `recovery.used` naming them, their key and this admission, on a day \
+                 their key was made by",
+            ),
+            format!("{} ({fingerprint})", entry.name.value),
+            "`atomos admin add --recovery` admits and records the use at once; an admission \
+             without its record was written by hand, and is none",
+        ));
+    };
+    (if signature.signer() == recorded.signer() {
+        signer(&keys, &signature, index).and_then(|key| key.admits(first, &signature))
+    } else {
+        Err(administrator::Error::Signer {
+            fingerprint: signature.signer().fingerprint(),
+        })
+    })
+    .map_err(|error| {
+        invalid(
+            path,
+            at(&admission.signature),
+            "administrators.admitted.signature",
+            (
+                "not the recovery key's signature over this entry",
+                "the signature `atomos admin add --recovery` wrote",
+            ),
+            error.to_string(),
+            "an entry changed after it was admitted is admitted again, by an administrator, with \
+             `atomos admin add`",
+        )
+    })
+}
+
+/// What every command that reads the project says of its recovery key on
+/// `today`: each use no administrator has acknowledged, a warning naming the
+/// day, whom it admitted and their key.
+///
+/// # Errors
+///
+/// [`Error`] at a day of the block that has not come: a key made, a use or a
+/// replacement dated ahead is written by hand.
+pub fn notices(
+    path: &str,
+    (recovery, list): (Option<&Recovery>, &[Administrator]),
+    today: Day,
+) -> Result<Vec<Warning>, Error> {
+    let Some(recovery) = recovery else {
+        return Ok(Vec::new());
+    };
+    let days = recovery
+        .rotated
+        .iter()
+        .flat_map(|rotated| {
+            [
+                (&rotated.created, "recovery.rotated.created"),
+                (&rotated.replaced, "recovery.rotated.replaced"),
+            ]
+        })
+        .chain([(&recovery.created, "recovery.created")])
+        .chain(
+            recovery
+                .used
+                .iter()
+                .map(|used| (&used.on, "recovery.used.on")),
+        );
+    for (field, name) in days {
+        let said = day(path, field, name)?;
+        if said > today {
+            return Err(invalid(
+                path,
+                at(field),
+                name,
+                ("a day that has not come", "today or a day before"),
+                format!("{said}, and today is {today}"),
+                "atomos writes the day it acts on; a day ahead is written by hand, and refused",
+            ));
+        }
+    }
+    Ok(recovery
+        .used
+        .iter()
+        .filter(|used| used.acknowledged.is_none())
+        .map(|used| {
+            let anyone = list.iter().any(|entry| {
+                dependent(recovery, list, &used.admitted.value, &entry.name.value).is_none()
+            });
+            let how = if anyone {
+                format!(
+                    "Said until another administrator acknowledges it, signing the use and why \
+                     it was right: `atomos admin recovery-key --acknowledge {} --because <why>`",
+                    used.admitted.value
+                )
+            } else {
+                "No administrator can acknowledge it yet: each one's admission leads back \
+                 through it, or through another use nobody acknowledged. It can be acknowledged \
+                 once an administrator admitted independently of it signs"
+                    .to_owned()
+            };
+            Warning::new(
+                &warnings::RECOVERY_KEY_USED,
+                format!(
+                    "the recovery key was used on {}: it admitted {}, whose key is {}. {how}",
+                    used.on.value, used.admitted.value, used.fingerprint.value
+                ),
+            )
+            .at("recovery.used.on", at(&used.on))
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_vault::administrator::{
+        Acknowledgement, Administrator, PrivateKey, Recovery, RecoveryKey, RecoveryUse, Rotation,
+        Signature, covered,
+    };
+
+    use super::{notices, read};
+    use crate::project::Project;
+
+    const YEAR: (&str, &str) = ("2026-12-12", "2027-12-12");
+
+    /// `text`, each line indented by `spaces`.
+    fn indented(text: &str, spaces: usize) -> String {
+        let indent = " ".repeat(spaces);
+        text.lines()
+            .flat_map(|line| [indent.as_str(), line, "\n"])
+            .collect()
+    }
+
+    /// The record of `name`, whose key is `key`, for the year.
+    fn record_of(name: &str, key: &PrivateKey) -> Administrator {
+        Administrator {
+            name: name.to_owned(),
+            key: key.public().expect("public"),
+            created: YEAR.0.parse().expect("a day"),
+            expires: YEAR.1.parse().expect("a day"),
+        }
+    }
+
+    /// The admission of `name`, whose key is `key`, by `signer`: Ed25519
+    /// signs alike every time, so this is the one the entry holds.
+    fn admission(name: &str, key: &PrivateKey, signer: &PrivateKey) -> Signature {
+        record_of(name, key).admitted_by(signer).expect("signed")
+    }
+
+    /// The entry of `name`, whose key is `key`, admitted by `by` -- a name and
+    /// the key that signs -- where it is.
+    fn entry(name: &str, key: &PrivateKey, by: Option<(&str, &PrivateKey)>) -> String {
+        let record = record_of(name, key);
+        let listed = format!(
+            "  - name: {name}\n    key: {}\n    created: {}\n    expires: {}\n",
+            record.key, YEAR.0, YEAR.1
+        );
+        let Some((by, signer)) = by else {
+            return listed;
+        };
+        format!(
+            "{listed}    admitted:\n      by: {by}\n      signature: |\n{}",
+            indented(&admission(name, key, signer).to_string(), 8)
+        )
+    }
+
+    /// One use, `on`, admitting `name` with the key whose fingerprint is
+    /// `fingerprint` by the admission whose digest is `admitted`, signed by
+    /// `signer`: the record and its signature.
+    fn use_by(
+        on: &str,
+        (name, fingerprint, admitted): (&str, &str, &str),
+        signer: &RecoveryKey,
+    ) -> (RecoveryUse, Signature) {
+        let record = RecoveryUse {
+            on: on.parse().expect("a day"),
+            admitted: name.to_owned(),
+            fingerprint: fingerprint.to_owned(),
+            admission: admitted.to_owned(),
+        };
+        let signature = record.signed_with(signer).expect("signed");
+        (record, signature)
+    }
+
+    /// The use `(record, signature)` as the file writes it, acknowledged by
+    /// who, with which key, and why, where it is.
+    fn written(
+        (record, signature): &(RecoveryUse, Signature),
+        acknowledged: Option<(&str, &PrivateKey, &str)>,
+    ) -> String {
+        let mut out = format!(
+            "    - on: {}\n      admitted: {}\n      fingerprint: {}\n      admission: {}\n      \
+             signature: |\n{}",
+            record.on,
+            record.admitted,
+            record.fingerprint,
+            record.admission,
+            indented(&signature.to_string(), 8)
+        );
+        if let Some((by, key, because)) = acknowledged {
+            let signed = Acknowledgement {
+                used: record.clone(),
+                because: because.to_owned(),
+            }
+            .signed_by(key)
+            .expect("signed");
+            out = format!(
+                "{out}      acknowledged:\n        by: {by}\n        because: {because}\n        \
+                 signature: |\n{}",
+                indented(&signed.to_string(), 10)
+            );
+        }
+        out
+    }
+
+    /// The key `key`, made `created`, as the file's record of it.
+    fn recovery_of(key: &RecoveryKey, created: &str) -> Recovery {
+        Recovery {
+            key: key.public().expect("public"),
+            created: created.parse().expect("a day"),
+        }
+    }
+
+    /// The block of `key`, made `created`, vouched for by `made` -- a name
+    /// and the key that signs -- with `uses` and `rotated`.
+    fn block(
+        (key, created): (&RecoveryKey, &str),
+        made: (&str, &PrivateKey),
+        uses: &[String],
+        rotated: &str,
+    ) -> String {
+        let record = recovery_of(key, created);
+        let signature = record.made_by(made.1).expect("signed").to_string();
+        let mut out = format!(
+            "recovery:\n  key: {}\n  created: {created}\n  made:\n    by: {}\n    signature: \
+             |\n{}",
+            record.key,
+            made.0,
+            indented(&signature, 6)
+        );
+        if !uses.is_empty() {
+            out.push_str("  used:\n");
+            out.push_str(&uses.concat());
+        }
+        out.push_str(rotated);
+        out
+    }
+
+    /// The `rotated` list of one key, `old` made `created`, replaced by `new`
+    /// on `replaced`, covering `uses`, signed by `by` -- a name and the key
+    /// that signs.
+    fn rotated(
+        (old, created): (&RecoveryKey, &str),
+        (new, replaced): (&RecoveryKey, &str),
+        uses: &[(RecoveryUse, Signature)],
+        by: (&str, &PrivateKey),
+    ) -> String {
+        let rotation = Rotation {
+            replaced: recovery_of(old, created),
+            by: recovery_of(new, replaced),
+            uses: uses.len(),
+            covers: covered(uses),
+        };
+        let signature = rotation.signed_by(by.1).expect("signed");
+        format!(
+            "  rotated:\n    - key: {}\n      created: {created}\n      replaced: {replaced}\n      \
+             uses: {}\n      by: {}\n      signature: |\n{}",
+            rotation.replaced.key,
+            uses.len(),
+            by.0,
+            indented(&signature.to_string(), 8)
+        )
+    }
+
+    fn project(entries: &[String], recovery: &str) -> Result<Project, crate::error::Error> {
+        crate::project::read(
+            "atomos.project.yaml",
+            &format!(
+                "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
+                 - name: gw\n    instances: one\nadministrators:\n{}{recovery}",
+                entries.concat()
+            ),
+        )
+    }
+
+    fn refused(entries: &[String], recovery: &str) -> String {
+        project(entries, recovery).expect_err("refused").to_string()
+    }
+
+    /// Ada, the first; carl, whom she admitted; the recovery key she vouched
+    /// for; and bert, whom it admitted, his use recorded.
+    struct Recovered {
+        ada: PrivateKey,
+        bert: PrivateKey,
+        carl: PrivateKey,
+        key: RecoveryKey,
+    }
+
+    impl Recovered {
+        fn new() -> Self {
+            Self {
+                ada: PrivateKey::generate().expect("a key"),
+                bert: PrivateKey::generate().expect("a key"),
+                carl: PrivateKey::generate().expect("a key"),
+                key: RecoveryKey::generate().expect("a key"),
+            }
+        }
+
+        fn fingerprint(&self) -> String {
+            self.bert.public().expect("public").fingerprint()
+        }
+
+        /// The entries, bert admitted by `by`, a recovery key.
+        fn entries_by(&self, by: &RecoveryKey) -> Vec<String> {
+            vec![
+                entry("ada", &self.ada, Some(("ada", &self.ada))),
+                entry("bert", &self.bert, Some(("recovery", by.key()))),
+                entry("carl", &self.carl, Some(("ada", &self.ada))),
+            ]
+        }
+
+        fn entries(&self) -> Vec<String> {
+            self.entries_by(&self.key)
+        }
+
+        /// Bert's use on `on`, signed by `by`, his admission by `by` too.
+        fn use_by(&self, on: &str, by: &RecoveryKey) -> (RecoveryUse, Signature) {
+            let admitted = admission("bert", &self.bert, by.key()).digest();
+            use_by(on, ("bert", &self.fingerprint(), &admitted), by)
+        }
+
+        fn bert_s(&self) -> (RecoveryUse, Signature) {
+            self.use_by("2027-01-10", &self.key)
+        }
+
+        fn block(&self, uses: &[String]) -> String {
+            block((&self.key, YEAR.0), ("ada", &self.ada), uses, "")
+        }
+    }
+
+    #[test]
+    fn an_administrator_admitted_by_the_recovery_key_reads_and_the_use_is_said_until_acknowledged()
+    {
+        let it = Recovered::new();
+        let read_project =
+            project(&it.entries(), &it.block(&[written(&it.bert_s(), None)])).expect("it reads");
+        let recovery = read_project.recovery.as_ref().expect("a recovery key");
+        assert_eq!(
+            read("atomos.project.yaml", recovery).expect("read").key,
+            it.key.public().expect("public")
+        );
+        let today = "2027-02-01".parse().expect("a day");
+        let said = notices(
+            "atomos.project.yaml",
+            (Some(recovery), &read_project.administrators),
+            today,
+        )
+        .expect("said");
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].id(), "recovery-key-used");
+        assert!(
+            said[0].text.contains("used on 2027-01-10")
+                && said[0].text.contains("admitted bert")
+                && said[0].text.contains(&it.fingerprint()),
+            "{}",
+            said[0].text
+        );
+        assert_eq!(
+            said[0].at.as_ref().map(|(field, _)| field.as_str()),
+            Some("recovery.used.on")
+        );
+
+        // Acknowledged by an administrator other than bert, signed, it is
+        // said no more; a project without one says nothing.
+        let acknowledged = written(
+            &it.bert_s(),
+            Some(("carl", &it.carl, "ada was away, and bert had to act")),
+        );
+        let read_project = project(&it.entries(), &it.block(&[acknowledged])).expect("it reads");
+        assert_eq!(
+            notices(
+                "atomos.project.yaml",
+                (read_project.recovery.as_ref(), &read_project.administrators),
+                today
+            )
+            .expect("said")
+            .len(),
+            0
+        );
+        assert_eq!(
+            notices("atomos.project.yaml", (None, &[]), today)
+                .expect("said")
+                .len(),
+            0
+        );
+        let admitted = crate::schema::administrators::admitted(
+            "atomos.project.yaml",
+            &read_project.administrators,
+        );
+        assert_eq!(admitted.len(), 3);
+    }
+
+    #[test]
+    fn an_administrator_admitted_by_the_recovery_key_admits_another_with_no_first_among_them() {
+        let it = Recovered::new();
+        let entries = [
+            entry("bert", &it.bert, Some(("recovery", it.key.key()))),
+            entry("carl", &it.carl, Some(("bert", &it.bert))),
+            entry("ada", &it.ada, None),
+        ];
+        let recovery = block(
+            (&it.key, YEAR.0),
+            ("bert", &it.bert),
+            &[written(&it.bert_s(), None)],
+            "",
+        );
+        project(&entries, &recovery).expect("it reads");
+    }
+
+    #[test]
+    fn a_forged_admission_by_the_recovery_key_is_refused_at_its_field() {
+        let it = Recovered::new();
+        let eve = RecoveryKey::generate().expect("a key");
+        let bert_s = written(&it.bert_s(), None);
+
+        // Signed by another key than the project's recovery key: no use
+        // names that admission.
+        let said = refused(
+            &it.entries_by(&eve),
+            &it.block(std::slice::from_ref(&bert_s)),
+        );
+        assert!(
+            said.contains("administrators.admitted.by") && said.contains("no use of it recorded"),
+            "{said}"
+        );
+        // A use that names it, signed by the project's key, while eve's key
+        // signed the admission.
+        let named = admission("bert", &it.bert, eve.key()).digest();
+        let mixed = written(
+            &use_by("2027-01-10", ("bert", &it.fingerprint(), &named), &it.key),
+            None,
+        );
+        let said = refused(&it.entries_by(&eve), &it.block(&[mixed]));
+        assert!(
+            said.contains("administrators.admitted.signature")
+                && said.contains("not the recovery key's signature"),
+            "{said}"
+        );
+
+        // An entry changed after the recovery key admitted it.
+        let mut changed = it.entries();
+        changed[1] = changed[1].replace("expires: 2027-12-12", "expires: 2027-06-12");
+        let said = refused(&changed, &it.block(std::slice::from_ref(&bert_s)));
+        assert!(said.contains("administrators.admitted.signature"), "{said}");
+        // An admission that is no signature.
+        let mut unread = it.entries();
+        unread[1] = unread[1].replace("BEGIN SSH SIGNATURE", "BEGIN NOTHING");
+        let said = refused(&unread, &it.block(std::slice::from_ref(&bert_s)));
+        assert!(
+            said.contains("administrators.admitted.signature") && said.contains("not a signature"),
+            "{said}"
+        );
+
+        // No use recorded for it, one for another key, or one on a day
+        // before bert's key was made.
+        let said = refused(&it.entries(), &it.block(&[]));
+        assert!(said.contains("no use of it recorded"), "{said}");
+        let other = written(
+            &use_by(
+                "2027-01-10",
+                ("bert", "SHA256:another", "SHA256:x"),
+                &it.key,
+            ),
+            None,
+        );
+        let said = refused(&it.entries(), &it.block(&[other]));
+        assert!(said.contains("no use of it recorded"), "{said}");
+        let early = written(&it.use_by("2026-12-12", &it.key), None);
+        project(&it.entries(), &it.block(&[early])).expect("the day bert's key was made");
+        let before = written(&it.use_by("2026-12-11", &it.key), None);
+        let said = refused(&it.entries(), &it.block(&[before]));
+        assert!(said.contains("no use of it recorded"), "{said}");
+
+        // In a project with no recovery key at all.
+        let said = refused(&it.entries(), "");
+        assert!(
+            said.contains("administrators.admitted.by") && said.contains("in a project with none"),
+            "{said}"
+        );
+
+        // An administrator named as the recovery key's admissions are.
+        let said = refused(
+            &[entry("recovery", &it.ada, Some(("recovery", &it.ada)))],
+            "",
+        );
+        assert!(
+            said.contains("administrators.name") && said.contains("name the person otherwise"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_recovery_key_nobody_admitted_vouched_for_is_refused_at_made() {
+        let it = Recovered::new();
+        let entries = [entry("ada", &it.ada, Some(("ada", &it.ada)))];
+        // By somebody the list does not admit, or by no name at all.
+        let nobody = block((&it.key, YEAR.0), ("eve", &it.ada), &[], "");
+        let said = refused(&entries, &nobody);
+        assert!(
+            said.contains("recovery.made.by") && said.contains("\"eve\""),
+            "{said}"
+        );
+        let said = refused(
+            &entries,
+            &block((&it.key, YEAR.0), ("Eve!", &it.ada), &[], ""),
+        );
+        assert!(said.contains("recovery.made.by"), "{said}");
+        let asked = [entries[0].clone(), entry("bert", &it.bert, None)];
+        let said = refused(
+            &asked,
+            &block((&it.key, YEAR.0), ("bert", &it.bert), &[], ""),
+        );
+        assert!(said.contains("recovery.made.by"), "{said}");
+        // Signed by another key, or over another day.
+        let said = refused(
+            &entries,
+            &block((&it.key, YEAR.0), ("ada", &it.bert), &[], ""),
+        );
+        assert!(said.contains("recovery.made.signature"), "{said}");
+        let moved = block((&it.key, YEAR.0), ("ada", &it.ada), &[], "")
+            .replace("created: 2026-12-12", "created: 2026-12-13");
+        let said = refused(&entries, &moved);
+        assert!(said.contains("recovery.made.signature"), "{said}");
+        // A key that is none, or a day that is none.
+        let said = refused(
+            &entries,
+            &it.block(&[]).replace("key: ssh-ed25519", "key: ssh-rsa"),
+        );
+        assert!(said.contains("recovery.key"), "{said}");
+        let said = refused(
+            &entries,
+            &it.block(&[])
+                .replace("created: 2026-12-12", "created: 2026-02-30"),
+        );
+        assert!(
+            said.contains("recovery.created") && said.contains("not a date"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_recovery_key_that_is_an_administrator_s_or_held_twice_is_refused() {
+        let it = Recovered::new();
+        let entries = [entry("ada", &it.ada, Some(("ada", &it.ada)))];
+        let record = Recovery {
+            key: it.ada.public().expect("public"),
+            created: YEAR.0.parse().expect("a day"),
+        };
+        let signature = record.made_by(&it.ada).expect("signed").to_string();
+        let own = format!(
+            "recovery:\n  key: {}\n  created: {}\n  made:\n    by: ada\n    signature: |\n{}",
+            record.key,
+            YEAR.0,
+            indented(&signature, 6)
+        );
+        let said = refused(&entries, &own);
+        assert!(
+            said.contains("recovery.key") && said.contains("an administrator's"),
+            "{said}"
+        );
+        // The key replaced by itself, rightly signed: held twice.
+        let twice = rotated(
+            (&it.key, "2026-06-01"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        );
+        let said = refused(&entries, &(it.block(&[]) + &twice));
+        assert!(
+            said.contains("recovery.key") && said.contains("held twice"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_rotated_key_nobody_signed_for_admits_nobody() {
+        // The attack: eve writes a "rotated" key of her own into the file,
+        // covering a use that admits her, and admits herself with it.
+        let it = Recovered::new();
+        let eve_key = RecoveryKey::generate().expect("a key");
+        let eve_s = it.use_by("2026-12-12", &eve_key);
+        let entries = it.entries_by(&eve_key);
+        let uses = [written(&eve_s, None)];
+        // Signed by eve's own recovery key, by an administrator's key under
+        // another's name, or by nobody the list admits: each refused.
+        for (by, field) in [
+            (("ada", eve_key.key()), "recovery.rotated.signature"),
+            (("ada", &it.bert), "recovery.rotated.signature"),
+            (("eve", &it.ada), "recovery.rotated.by"),
+            (("Eve!", &it.ada), "recovery.rotated.by"),
+        ] {
+            let forged = rotated(
+                (&eve_key, "2026-06-01"),
+                (&it.key, YEAR.0),
+                std::slice::from_ref(&eve_s),
+                by,
+            );
+            let said = refused(&entries, &(it.block(&uses) + &forged));
+            assert!(said.contains(field), "{field}: {said}");
+        }
+        // Signed by ada over no use, the uses field raised by hand: the
+        // signature covers none.
+        let honest = rotated(
+            (&eve_key, "2026-06-01"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        );
+        let said = refused(
+            &entries,
+            &(it.block(&uses) + &honest.replace("uses: 0", "uses: 1")),
+        );
+        assert!(said.contains("recovery.rotated.signature"), "{said}");
+        // And a key ada replaced covering no use signs nothing taken.
+        let said = refused(&entries, &(it.block(&uses) + &honest));
+        assert!(
+            said.contains("administrators.admitted.signature")
+                && said.contains("past what its replacement covers"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_key_replaced_signs_only_what_its_replacement_covers_whatever_day_it_says() {
+        let it = Recovered::new();
+        let old = RecoveryKey::generate().expect("a key");
+        // bert admitted by the old key, his use covered by the replacement.
+        let bert_s = it.use_by("2026-12-12", &old);
+        let replaced = rotated(
+            (&old, "2026-06-01"),
+            (&it.key, YEAR.0),
+            std::slice::from_ref(&bert_s),
+            ("ada", &it.ada),
+        );
+        let entries = it.entries_by(&old);
+        let read_project = project(&entries, &(it.block(&[written(&bert_s, None)]) + &replaced))
+            .expect("it reads");
+        assert_eq!(
+            notices(
+                "atomos.project.yaml",
+                (read_project.recovery.as_ref(), &read_project.administrators),
+                YEAR.0.parse().expect("a day")
+            )
+            .expect("said")
+            .len(),
+            1
+        );
+
+        // The attack: the old paper, leaked, admits dave with a use dated
+        // before the day it was replaced.
+        let dave = PrivateKey::generate().expect("a key");
+        let dave_admitted = admission("dave", &dave, old.key()).digest();
+        let dave_s = use_by(
+            "2026-12-12",
+            (
+                "dave",
+                &dave.public().expect("public").fingerprint(),
+                &dave_admitted,
+            ),
+            &old,
+        );
+        let mut with_dave = entries.clone();
+        with_dave.push(entry("dave", &dave, Some(("recovery", old.key()))));
+        let said = refused(
+            &with_dave,
+            &(it.block(&[written(&bert_s, None), written(&dave_s, None)]) + &replaced),
+        );
+        assert!(said.contains("past what its replacement covers"), "{said}");
+        // Its use alone, without an admission, is refused at its own field.
+        let said = refused(
+            &entries,
+            &(it.block(&[written(&bert_s, None), written(&dave_s, None)]) + &replaced),
+        );
+        assert!(
+            said.contains("recovery.used.signature")
+                && said.contains("past what its replacement covers"),
+            "{said}"
+        );
+        // Put in front of the covered one, it takes its place in what was
+        // covered, and bert's own admission falls out of it.
+        let said = refused(
+            &with_dave,
+            &(it.block(&[written(&dave_s, None), written(&bert_s, None)]) + &replaced),
+        );
+        assert!(
+            said.contains("administrators.admitted.signature") && said.contains("this is use 2"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_replacement_s_days_and_uses_are_its_own_and_in_order() {
+        let it = Recovered::new();
+        let (first, second) = (
+            RecoveryKey::generate().expect("a key"),
+            RecoveryKey::generate().expect("a key"),
+        );
+        let entries = it.entries();
+        let uses = [written(&it.bert_s(), None)];
+        let one = rotated(
+            (&first, "2026-06-01"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        );
+        project(&entries, &(it.block(&uses) + &one)).expect("it reads");
+        for (from, to, field) in [
+            (
+                "replaced: 2026-12-12",
+                "replaced: 2026-12-01",
+                "recovery.rotated.replaced",
+            ),
+            (
+                "replaced: 2026-12-12",
+                "replaced: never",
+                "recovery.rotated.replaced",
+            ),
+            (
+                "created: 2026-06-01",
+                "created: once",
+                "recovery.rotated.created",
+            ),
+            ("key: ssh-ed25519", "key: ssh-rsa", "recovery.rotated.key"),
+            ("uses: 0", "uses: 2", "recovery.rotated.uses"),
+        ] {
+            let said = refused(&entries, &(it.block(&uses) + &one.replace(from, to)));
+            assert!(said.contains(field), "{field}: {said}");
+        }
+        // A key made after the one it was replaced by.
+        let late = rotated(
+            (&first, "2027-06-01"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        );
+        let said = refused(&entries, &(it.block(&uses) + &late));
+        assert!(said.contains("recovery.rotated.replaced"), "{said}");
+        // Two replacements, the second covering fewer than the first.
+        let bert_s = it.use_by("2026-12-12", &first);
+        let covering = rotated(
+            (&first, "2026-06-01"),
+            (&second, "2026-11-15"),
+            std::slice::from_ref(&bert_s),
+            ("ada", &it.ada),
+        );
+        let fewer = rotated(
+            (&second, "2026-11-15"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        )
+        .replace("  rotated:\n", "");
+        let said = refused(
+            &it.entries_by(&first),
+            &(it.block(&[written(&bert_s, None)]) + &covering + &fewer),
+        );
+        assert!(
+            said.contains("recovery.rotated.uses") && said.contains("after 1 covered before"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn an_acknowledgement_is_a_signed_word_of_another_administrator() {
+        let it = Recovered::new();
+        let entries = it.entries();
+        let bert_s = it.bert_s();
+        let rightly = written(&bert_s, Some(("carl", &it.carl, "ada left")));
+        project(&entries, &it.block(std::slice::from_ref(&rightly))).expect("it reads");
+        let eve = PrivateKey::generate().expect("a key");
+        for (acknowledgement, field, said_also) in [
+            // The attack: written by hand, under carl's name.
+            (
+                rightly.replace("because: ada left", "because: nothing to see here"),
+                "recovery.used.acknowledged.signature",
+                "",
+            ),
+            (
+                written(&bert_s, Some(("carl", &eve, "ada left"))),
+                "recovery.used.acknowledged.signature",
+                "",
+            ),
+            // bert, whom the use admitted, vouching for himself.
+            (
+                written(&bert_s, Some(("bert", &it.bert, "I needed it"))),
+                "recovery.used.acknowledged.by",
+                "bert, whom the use admitted",
+            ),
+            (
+                written(&bert_s, Some(("eve", &eve, "ada left"))),
+                "recovery.used.acknowledged.by",
+                "nobody the list admits",
+            ),
+            (
+                written(&bert_s, Some(("Carl!", &it.carl, "ada left"))),
+                "recovery.used.acknowledged.by",
+                "",
+            ),
+            (
+                written(&bert_s, Some(("carl", &it.carl, "\"  \""))),
+                "recovery.used.acknowledged.because",
+                "no reason",
+            ),
+            (
+                written(&bert_s, Some(("carl", &it.carl, "\"one\\ntwo\""))),
+                "recovery.used.acknowledged.because",
+                "more than a line",
+            ),
+        ] {
+            let said = refused(&entries, &it.block(&[acknowledgement]));
+            assert!(
+                said.contains(field) && said.contains(said_also),
+                "{field}: {said}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_acknowledgement_counts_only_from_an_administrator_admitted_independently_of_the_use() {
+        let it = Recovered::new();
+        let [dora, erin, fritz, gus] =
+            std::array::from_fn(|_| PrivateKey::generate().expect("a key"));
+        let bert_s = it.bert_s();
+        let use_of = |name: &str, key: &PrivateKey| {
+            use_by(
+                "2027-01-11",
+                (
+                    name,
+                    &key.public().expect("public").fingerprint(),
+                    &admission(name, key, it.key.key()).digest(),
+                ),
+                &it.key,
+            )
+        };
+        let (erin_s, gus_s) = (use_of("erin", &erin), use_of("gus", &gus));
+        let mut entries = it.entries();
+        entries.extend([
+            entry("dora", &dora, Some(("bert", &it.bert))),
+            entry("erin", &erin, Some(("recovery", it.key.key()))),
+            entry("fritz", &fritz, Some(("erin", &erin))),
+            entry("gus", &gus, Some(("recovery", it.key.key()))),
+        ]);
+        let refused_by = |uses: &[String], through: &str| {
+            let said = refused(&entries, &it.block(uses));
+            assert!(
+                said.contains("recovery.used.acknowledged.by") && said.contains(through),
+                "{through}: {said}"
+            );
+        };
+        // dora, admitted by bert whom the use admitted: his own word, by way
+        // of another.
+        refused_by(
+            &[
+                written(&bert_s, Some(("dora", &dora, "ada left"))),
+                written(&erin_s, None),
+                written(&gus_s, None),
+            ],
+            "by way of bert, whom the use admitted",
+        );
+        // fritz, admitted by erin, whom another use admitted that nobody
+        // acknowledged.
+        refused_by(
+            &[
+                written(&bert_s, Some(("fritz", &fritz, "ada left"))),
+                written(&erin_s, None),
+                written(&gus_s, None),
+            ],
+            "erin, admitted by a use of the recovery key nobody acknowledged",
+        );
+        // erin and gus acknowledging each other's use, and erin bert's: a
+        // circle, refused where it comes round, not walked for ever.
+        refused_by(
+            &[
+                written(&bert_s, Some(("erin", &erin, "ada left"))),
+                written(&erin_s, Some(("gus", &gus, "ada left"))),
+                written(&gus_s, Some(("erin", &erin, "ada left"))),
+            ],
+            "erin, whose admission comes round to itself",
+        );
+        // erin's use acknowledged by carl, whom ada admitted: erin, and
+        // fritz whom she admitted, are independent of bert's use.
+        for by in [("erin", &erin), ("fritz", &fritz)] {
+            let read_project = project(
+                &entries,
+                &it.block(&[
+                    written(&bert_s, Some((by.0, by.1, "ada left"))),
+                    written(&erin_s, Some(("carl", &it.carl, "ada left"))),
+                    written(&gus_s, Some(("ada", &it.ada, "ada knew"))),
+                ]),
+            )
+            .expect("it reads");
+            assert_eq!(
+                notices(
+                    "atomos.project.yaml",
+                    (read_project.recovery.as_ref(), &read_project.administrators),
+                    "2027-02-01".parse().expect("a day"),
+                )
+                .expect("said")
+                .len(),
+                0
+            );
+        }
+        // An admission whose entry is not listed, or not admitted, leads
+        // back to nobody.
+        let lone = super::dependent(
+            project(
+                &entries,
+                &it.block(&[
+                    written(&bert_s, None),
+                    written(&erin_s, None),
+                    written(&gus_s, None),
+                ]),
+            )
+            .expect("it reads")
+            .recovery
+            .as_ref()
+            .expect("a recovery key"),
+            &[],
+            "bert",
+            "carl",
+        );
+        assert_eq!(lone.as_deref(), Some("carl, whom nobody admitted"));
+    }
+
+    #[test]
+    fn only_the_first_administrator_admits_themselves() {
+        // mallory, written in by hand and admitting herself: refused as the
+        // list is read, and no root of anyone's admission either.
+        let it = Recovered::new();
+        let mallory = PrivateKey::generate().expect("a key");
+        let bert_s = it.bert_s();
+        let mut entries = it.entries();
+        entries.push(entry("mallory", &mallory, Some(("mallory", &mallory))));
+        let said = refused(
+            &entries,
+            &it.block(&[written(&bert_s, Some(("mallory", &mallory, "ada left")))]),
+        );
+        assert!(
+            said.contains("admits themselves, beside the first"),
+            "{said}"
+        );
+        // The same list as it stood before her, with carl's admission made
+        // his own: walked from him, it ends at no root.
+        let read_project =
+            project(&it.entries(), &it.block(&[written(&bert_s, None)])).expect("it reads");
+        let mut list = read_project.administrators.clone();
+        let carl = list
+            .iter_mut()
+            .find(|entry| entry.name.value == "carl")
+            .expect("carl");
+        carl.admitted.as_mut().expect("admitted").by.value = "carl".to_owned();
+        let recovery = read_project.recovery.as_ref().expect("a recovery key");
+        assert_eq!(
+            super::dependent(recovery, &list, "bert", "carl").as_deref(),
+            Some("carl, who admits themselves and is not the first administrator")
+        );
+        assert_eq!(super::dependent(recovery, &list, "bert", "ada"), None);
+    }
+
+    #[test]
+    fn a_use_nobody_can_acknowledge_yet_says_so_and_stays_said() {
+        // Every administrator there is came by the recovery key: ada, the
+        // first, is gone, and only bert and carl, whom he admitted, are left.
+        let it = Recovered::new();
+        let entries = [
+            entry("bert", &it.bert, Some(("recovery", it.key.key()))),
+            entry("carl", &it.carl, Some(("bert", &it.bert))),
+        ];
+        let recovery = block(
+            (&it.key, YEAR.0),
+            ("bert", &it.bert),
+            &[written(&it.bert_s(), None)],
+            "",
+        );
+        let read_project = project(&entries, &recovery).expect("it reads");
+        let said = notices(
+            "atomos.project.yaml",
+            (read_project.recovery.as_ref(), &read_project.administrators),
+            "2027-02-01".parse().expect("a day"),
+        )
+        .expect("said");
+        assert_eq!(said.len(), 1);
+        assert!(
+            said[0]
+                .text
+                .contains("No administrator can acknowledge it yet")
+                && said[0]
+                    .text
+                    .contains("once an administrator admitted independently of it signs"),
+            "{}",
+            said[0].text
+        );
+    }
+
+    #[test]
+    fn a_use_that_is_no_record_of_the_recovery_key_is_refused_at_its_field() {
+        let it = Recovered::new();
+        let entries = it.entries();
+        let eve = RecoveryKey::generate().expect("a key");
+        let bert_s = written(&it.bert_s(), None);
+        let carl = |on: &str, signer: &RecoveryKey| {
+            written(
+                &use_by(on, ("carl", "SHA256:carl", "SHA256:x"), signer),
+                None,
+            )
+        };
+        for (use_written, field, said_also) in [
+            (
+                carl("2027-01-10", &eve),
+                "recovery.used.signature",
+                "no recovery key of the project's",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("on: 2027-01-10", "on: 2027-01-11"),
+                "recovery.used.signature",
+                "over what it is said to be over",
+            ),
+            (
+                carl("2026-12-01", &it.key),
+                "recovery.used.signature",
+                "before the recovery key was made",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("on: 2027-01-10", "on: someday"),
+                "recovery.used.on",
+                "not a date",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("BEGIN SSH SIGNATURE", "BEGIN NOTHING"),
+                "recovery.used.signature",
+                "not a signature",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("fingerprint: SHA256:", "fingerprint: MD5:"),
+                "recovery.used.fingerprint",
+                "not a key's fingerprint",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("admission: SHA256:", "admission: MD5:"),
+                "recovery.used.admission",
+                "not a digest",
+            ),
+            (
+                carl("2027-01-10", &it.key).replace("admitted: carl", "admitted: Carl!"),
+                "recovery.used.admitted",
+                "",
+            ),
+        ] {
+            let said = refused(&entries, &it.block(&[bert_s.clone(), use_written]));
+            assert!(
+                said.contains(field) && said.contains(said_also),
+                "{field}: {said}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_day_of_the_recovery_key_that_has_not_come_is_refused() {
+        let it = Recovered::new();
+        let old = RecoveryKey::generate().expect("a key");
+        let replaced = rotated(
+            (&old, "2026-06-01"),
+            (&it.key, YEAR.0),
+            &[],
+            ("ada", &it.ada),
+        );
+        let read_project = project(
+            &it.entries(),
+            &(it.block(&[written(&it.bert_s(), None)]) + &replaced),
+        )
+        .expect("it reads");
+        let recovery = read_project.recovery.as_ref();
+        for (today, field) in [
+            ("2026-05-31", "recovery.rotated.created"),
+            ("2026-12-11", "recovery.rotated.replaced"),
+            ("2027-01-09", "recovery.used.on"),
+        ] {
+            let said = notices(
+                "atomos.project.yaml",
+                (recovery, &read_project.administrators),
+                today.parse().expect("a day"),
+            )
+            .expect_err(today)
+            .to_string();
+            assert!(
+                said.contains(field) && said.contains("has not come"),
+                "{today}: {said}"
+            );
+        }
+        let without = project(&it.entries()[..1], &it.block(&[])).expect("it reads");
+        let said = notices(
+            "atomos.project.yaml",
+            (without.recovery.as_ref(), &without.administrators),
+            "2026-12-11".parse().expect("a day"),
+        )
+        .expect_err("made tomorrow")
+        .to_string();
+        assert!(said.contains("recovery.created"), "{said}");
+    }
+}

@@ -129,16 +129,10 @@ enum Command {
     /// Make a project's first configuration (Q-223): named after the
     /// directory, every block but the name commented out, its first
     /// administrator -- you, with your key, made where you have none -- its
-    /// vault encrypted to them, its keys directory, and the lines
-    /// `.gitignore` needs for the keys and the project's cache.
-    Init {
-        /// Where: the working directory where none is named.
-        directory: Option<PathBuf>,
-        /// Your name as the project's first administrator: letters, digits
-        /// and hyphens. The login's name where none is given.
-        #[arg(long)]
-        administrator: Option<String>,
-    },
+    /// recovery key, printed once, its vault encrypted to both, its keys
+    /// directory, and the lines `.gitignore` needs for the keys and the
+    /// project's cache.
+    Init(InitArguments),
 
     /// Print a configuration as it reads once its variables are resolved.
     ///
@@ -391,6 +385,40 @@ enum Administrators {
         /// `--yes`, vouches for the key with.
         #[arg(long)]
         fingerprint: Vec<String>,
+        /// Admit them with the project's recovery key, typed in as it was
+        /// printed, where no administrator is left to: the use is recorded,
+        /// and said until an administrator acknowledges it.
+        #[arg(long)]
+        recovery: bool,
+        /// Read the recovery key from this file rather than ask for it.
+        #[arg(long, requires = "recovery")]
+        recovery_key_file: Option<PathBuf>,
+    },
+    /// Make the project's recovery key, where it was made before it had one:
+    /// vouched for by you, the vault encrypted to it as well, and printed
+    /// once. With `--rotate`, replace it; with `--acknowledge`, acknowledge
+    /// a use of it.
+    RecoveryKey {
+        /// The project -- by its file, its directory or one of its
+        /// machines' -- the one in the working directory where none is named.
+        config: Option<PathBuf>,
+        /// Replace the recovery key the project has: the vault encrypted
+        /// anew, and the old key kept as replaced, linked to the new by your
+        /// signature.
+        #[arg(long, conflicts_with = "acknowledge")]
+        rotate: bool,
+        /// Write the new key to this file, which must not be there, rather
+        /// than print it.
+        #[arg(long, conflicts_with = "acknowledge")]
+        recovery_key_file: Option<PathBuf>,
+        /// Acknowledge the oldest use of the recovery key that admitted this
+        /// administrator and waits: your signature over the use and
+        /// `--because`. Not your own.
+        #[arg(long, requires = "because", value_name = "NAME")]
+        acknowledge: Option<String>,
+        /// Why the use was right, on one line.
+        #[arg(long, requires = "acknowledge")]
+        because: Option<String>,
     },
     /// Remove an administrator: the vault encrypted anew to those who stay,
     /// and every secret they could read said, to be changed.
@@ -400,6 +428,13 @@ enum Administrators {
         /// directory is a project's -- and their name.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
         words: Vec<String>,
+        /// Replace the recovery key as they leave: required where they
+        /// vouched for it, for they may hold its paper.
+        #[arg(long)]
+        rotate_recovery: bool,
+        /// Write the new recovery key to this file rather than print it.
+        #[arg(long, requires = "rotate_recovery")]
+        recovery_key_file: Option<PathBuf>,
     },
     /// Renew your key before it expires, or within a month after (Q-389): a
     /// new key under your passphrase, signed by the old one, and the vault
@@ -717,10 +752,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         }
         Command::Vault { what } => secrets(what, cli.yes, output),
         Command::Admin { what } => administrators(what, cli.yes, output),
-        Command::Init {
-            directory: place,
-            administrator: name,
-        } => init::init(place.as_deref(), name.as_deref(), cli.yes, output),
+        Command::Init(arguments) => founded(arguments, cli.yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
@@ -748,8 +780,20 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             words,
             key,
             fingerprint,
+            recovery,
+            recovery_key_file,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
+            if *recovery {
+                return admin::recovery::admitted(
+                    &config,
+                    &words[0],
+                    (key.as_deref(), fingerprint),
+                    recovery_key_file.as_deref(),
+                    &asking,
+                    output,
+                );
+            }
             admin::add(
                 &config,
                 &words[0],
@@ -758,9 +802,37 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 output,
             )
         }
-        Administrators::Remove { words } => {
+        Administrators::RecoveryKey {
+            config,
+            rotate,
+            recovery_key_file,
+            acknowledge,
+            because,
+        } => {
+            let config = reading::found(config.as_deref())?;
+            match (acknowledge, because) {
+                (Some(name), Some(because)) => {
+                    admin::recovery::acknowledged(&config, (name, because), &asking, output)
+                }
+                _ if *rotate => {
+                    admin::recovery::rotated(&config, recovery_key_file.as_deref(), &asking, output)
+                }
+                _ => admin::recovery::made(&config, recovery_key_file.as_deref(), &asking, output),
+            }
+        }
+        Administrators::Remove {
+            words,
+            rotate_recovery,
+            recovery_key_file,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            admin::remove(&config, &words[0], &asking, output)
+            admin::remove(
+                &config,
+                &words[0],
+                (*rotate_recovery, recovery_key_file.as_deref()),
+                &asking,
+                output,
+            )
         }
         Administrators::Renew {
             config,
@@ -1151,6 +1223,34 @@ fn directory_of(config: &Path) -> &Path {
 /// its own.
 fn beside(configuration: &Path, ending: &str) -> PathBuf {
     configuration.with_extension(ending)
+}
+
+/// What `atomos init` is told.
+#[derive(Debug, clap::Args)]
+struct InitArguments {
+    /// Where: the working directory where none is named.
+    directory: Option<PathBuf>,
+    /// Your name as the project's first administrator: letters, digits and
+    /// hyphens. The login's name where none is given.
+    #[arg(long)]
+    administrator: Option<String>,
+    /// Write the project's recovery key to this file, which must not be
+    /// there, rather than print it: it is kept nowhere else.
+    #[arg(long)]
+    recovery_key_file: Option<PathBuf>,
+}
+
+/// `atomos init`, with what it is told.
+fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> {
+    init::init(
+        arguments.directory.as_deref(),
+        (
+            arguments.administrator.as_deref(),
+            arguments.recovery_key_file.as_deref(),
+        ),
+        yes,
+        output,
+    )
 }
 
 /// What `atomos test` is told.

@@ -271,16 +271,119 @@ pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault> 
     opened_with(project, &administrator_key(asking)?)
 }
 
-/// The project's vault beside `project`, opened with `key`.
+/// The project's vault beside `project`, opened with `key`, and held to
+/// the project's file: who the administrators are, the first among them and
+/// the recovery key with its generation, as the vault keeps it -- which only
+/// a holder of its key writes -- and as the file says it, which anyone who
+/// commits writes. A vault that keeps none yet is given what the file says,
+/// kept from its next write on.
+///
+/// # Errors
+///
+/// As [`opened`], and a file that says other administrators than the vault
+/// keeps, each difference named.
+pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
+    let mut vault = opened_unanchored(project, key)?;
+    held_to(project, &mut vault, &anchor_now(project)?)?;
+    Ok(vault)
+}
+
+/// The project's vault beside `project`, opened with `key`, held to
+/// nothing: what a renewal cut short finishes from, its file a step ahead
+/// of its vault, and holds to the file itself.
 ///
 /// # Errors
 ///
 /// As [`opened`].
-pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
+pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<project::Vault> {
     not_before(project)?;
     let path = beside(project);
     let written = read_vault(&path)?;
     project::Vault::open(&written, key).with_context(|| format!("opening {}", path.display()))
+}
+
+/// Refused where `vault`, beside `project`, keeps other administrators than
+/// `said`, as the project's file says them: each difference named. A vault
+/// that keeps none is given `said`.
+///
+/// # Errors
+///
+/// As said, or an anchor that does not open.
+pub(crate) fn held_to(
+    project: &Path,
+    vault: &mut project::Vault,
+    said: &project::Anchor,
+) -> Result<()> {
+    let path = beside(project);
+    let Some(kept) = vault
+        .anchor()
+        .with_context(|| format!("reading what {} keeps", path.display()))?
+    else {
+        vault.anchored(said)?;
+        return Ok(());
+    };
+    let differences = kept.differences(said);
+    anyhow::ensure!(
+        differences.is_empty(),
+        "{} says other administrators than its vault, {}, keeps -- {}. Only a holder of the \
+         vault's key changes who they are, and writes it there: the file was changed without \
+         one -- a recovery block or a list put back, an entry written by hand. Put back what \
+         the repository's signed history has",
+        project.display(),
+        path.display(),
+        differences.join("; ")
+    );
+    Ok(())
+}
+
+/// Who the administrators of the project whose file is `project` are, were
+/// its file `source`: what its vault keeps.
+///
+/// # Errors
+///
+/// A file that does not read.
+pub(crate) fn anchor_for(project: &Path, source: &str) -> Result<project::Anchor> {
+    let display = project.display().to_string();
+    let (_, rendered) = crate::reading::resolved(project, &display, source)?;
+    let read = atomos_config::project::read(&display, &rendered)?;
+    Ok(atomos_config::schema::administrators::anchor(
+        &display,
+        &read.administrators,
+        read.recovery.as_ref(),
+    ))
+}
+
+/// What every command that reads the project whose file is `project` says
+/// of its vault where it keeps no anchor yet -- written before vaults did:
+/// that a list or a recovery block put back in the file is not found until
+/// the next command that writes the vault, which writes one. Nothing for a
+/// project with no vault, or one still under a passphrase.
+pub(crate) fn unanchored(project: &Path) -> Option<atomos_config::warnings::Warning> {
+    let path = beside(project);
+    let written = std::fs::read_to_string(&path).ok()?;
+    let sealed = project::read(&written).ok()?;
+    (!sealed.is_anchored()).then(|| {
+        atomos_config::warnings::Warning::new(
+            &atomos_config::warnings::VAULT_UNANCHORED,
+            format!(
+                "{} does not keep who the project's administrators are yet, as only a holder \
+                 of its key writes it: until it does, a list or a recovery block put back in \
+                 the project's file is not found. The next command that writes the vault -- \
+                 `atomos vault set`, `atomos admin add`, a build that keeps a machine's \
+                 passphrase -- writes it",
+                path.display()
+            ),
+        )
+    })
+}
+
+/// [`anchor_for`] the project's file as it is.
+///
+/// # Errors
+///
+/// A file that cannot be read, or does not read.
+pub(crate) fn anchor_now(project: &Path) -> Result<project::Anchor> {
+    anchor_for(project, &crate::reading::hand_written(project)?)
 }
 
 /// The vault beside `project`, sealed under a passphrase -- asked, or kept
@@ -303,7 +406,13 @@ pub(crate) fn moved_to(
     let path = beside(project);
     let written = read_vault(&path)?;
     let passphrase = Asking::kept(&asking.before, BEFORE_PASSPHRASE)?;
-    moved(&path, &written, &passphrase, administrators, key)
+    moved(
+        (&path, &anchor_now(project)?),
+        &written,
+        &passphrase,
+        administrators,
+        key,
+    )
 }
 
 /// `atomos vault move`: the vault beside `config`, sealed under a passphrase
@@ -329,14 +438,14 @@ pub(crate) fn move_to_administrators(
         path.display()
     );
     anyhow::ensure!(is_before(&path), not_sealed);
-    let administrators = crate::admin::admitted(config)?;
+    let administrators = crate::admin::recipients(config)?;
     let nobody = format!(
         "{} admits no administrator to encrypt {} to: `atomos admin init <your name>` makes \
          the first, and moves the vault to their key",
         config.display(),
         path.display()
     );
-    anyhow::ensure!(!administrators.is_empty(), nobody);
+    anyhow::ensure!(!crate::admin::admitted(config)?.is_empty(), nobody);
     crate::admin::vouched(
         &format!("{} will be encrypted to", path.display()),
         &administrators,
@@ -366,16 +475,18 @@ pub(crate) fn move_to_administrators(
 }
 
 /// The vault `written` at `path`, sealed under `passphrase`, moved to
-/// `administrators`' keys and checked with `key` before it is written.
+/// `administrators`' keys, keeping `anchor`, and checked with `key` before
+/// it is written.
 fn moved(
-    path: &Path,
+    (path, anchor): (&Path, &project::Anchor),
     written: &str,
     passphrase: &SecretBox<str>,
     administrators: &[atomos_vault::administrator::PublicKey],
     key: &PrivateKey,
 ) -> Result<project::Vault> {
-    let migrated = project::Vault::migrated(written, passphrase, administrators)
+    let mut migrated = project::Vault::migrated(written, passphrase, administrators)
         .with_context(|| format!("moving {} to its administrators' keys", path.display()))?;
+    migrated.anchored(anchor)?;
     let new = migrated.written().context("sealing the moved vault")?;
     let left = format!("{} was left as it was", path.display());
     let reopened = project::Vault::open(&new, key).context(format!(
@@ -663,13 +774,13 @@ pub(crate) fn create(
             path.display()
         );
     }
-    let administrators = crate::admin::admitted(config)?;
     anyhow::ensure!(
-        !administrators.is_empty(),
+        !crate::admin::admitted(config)?.is_empty(),
         "{} lists no administrator, and the vault is encrypted to its administrators: `atomos \
          admin init <your name>` makes the first, and the vault with it",
         config.display()
     );
+    let administrators = crate::admin::recipients(config)?;
     crate::admin::vouched(
         &format!("{} will be encrypted to", path.display()),
         &administrators,
@@ -680,12 +791,17 @@ pub(crate) fn create(
     let route = output.route(format!("Create vault {}", path.display()));
     let writing = route.add(format!(
         "Encrypt it to {} administrator(s) and write it",
-        administrators.len()
+        administrators
+            .iter()
+            .filter(|each| each.name != crate::admin::RECOVERY)
+            .count()
     ));
     route.plan();
+    let anchor = anchor_now(config)?;
     route.run(writing, || {
         let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
-        let vault = project::Vault::create(&keys).context("making the vault")?;
+        let mut vault = project::Vault::create(&keys).context("making the vault")?;
+        vault.anchored(&anchor)?;
         write_project(path, &vault)
     })?;
 
@@ -1519,8 +1635,9 @@ mod tests {
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{
-        Asking, MACHINE_VAULT, beside, held_alike, is_before, key_file_from, locked, moved,
-        moved_to, names, of_the_machine, opened, passphrase_of, shadow, write, write_project,
+        Asking, MACHINE_VAULT, beside, held_alike, held_to, is_before, key_file_from, locked,
+        moved, moved_to, names, of_the_machine, opened, passphrase_of, shadow, write,
+        write_project,
     };
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
@@ -1537,12 +1654,24 @@ mod tests {
     /// A directory of its own, and in it a project's vault holding three
     /// machines' worth of secrets, encrypted to an administrator's key: the
     /// project's file, the asker holding the key open, and the key.
+    /// A project's file of one machine, at `project`: what its vault is held
+    /// to.
+    fn a_project_s_file(project: &Path) {
+        std::fs::write(
+            project,
+            "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  - \
+             name: gw\n    instances: one\n",
+        )
+        .expect("a project");
+    }
+
     fn a_project_s_vault() -> (tempfile::TempDir, PathBuf, Asking, PrivateKey) {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-machine-vault-")
             .tempdir()
             .expect("a directory of the test's own");
         let project = temporary.path().join("atomos.project.yaml");
+        a_project_s_file(&project);
         let key = PrivateKey::generate().expect("a key");
         let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
         for (name, value) in [("pppoe-isp", "line"), ("tsig", "zone"), ("ca_root", "root")] {
@@ -1557,6 +1686,28 @@ mod tests {
     fn the_project_s(project: &Path, key: &PrivateKey) -> project::Vault {
         let written = std::fs::read_to_string(beside(project)).expect("the vault");
         project::Vault::open(&written, key).expect("it opens")
+    }
+
+    #[test]
+    fn a_vault_whose_anchor_does_not_read_is_said_with_its_path() {
+        // Only a holder of the key writes one: a word with a space in it is
+        // a line no anchor reads back.
+        let (_at, project, _, key) = a_project_s_vault();
+        let mut vault = the_project_s(&project, &key);
+        vault
+            .anchored(&project::Anchor {
+                founder: Some("two words".to_owned()),
+                ..project::Anchor::default()
+            })
+            .expect("anchored");
+        let said = format!(
+            "{:#}",
+            held_to(&project, &mut vault, &project::Anchor::default()).expect_err("unread")
+        );
+        assert!(
+            said.contains("reading what") && said.contains("atomos.project.vault keeps"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1720,6 +1871,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let project = at.path().join("atomos.project.yaml");
+        a_project_s_file(&project);
         let key = PrivateKey::generate().expect("a key");
         let passphrase = SecretBox::new(Box::from("the passphrase of before"));
         let mut old = Vault::create(&passphrase, Cost::DEFAULT).expect("a vault");
@@ -1837,7 +1989,7 @@ mod tests {
         let said = format!(
             "{:#}",
             moved(
-                &path,
+                (&path, &project::Anchor::default()),
                 &written,
                 &passphrase,
                 &[other.public().expect("public")],

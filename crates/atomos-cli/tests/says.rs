@@ -262,6 +262,8 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["admin", "remove", "gw.atomos.yaml", "anna"],
         &["admin", "renew", "gw.atomos.yaml"],
         &["admin", "list", "gw.atomos.yaml"],
+        &["admin", "recovery-key", "gw.atomos.yaml"],
+        &["admin", "add", "gw.atomos.yaml", "anna", "--recovery"],
         &["vault", "check", "gw.atomos.yaml"],
         &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
         &["vault", "rotate", "gw.atomos.yaml", "vpn"],

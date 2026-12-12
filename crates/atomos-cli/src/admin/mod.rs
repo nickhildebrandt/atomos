@@ -20,6 +20,7 @@
 //! as it was; the file is read again before it is written, and nothing is
 //! written that does not read.
 
+pub(crate) mod recovery;
 pub(crate) mod renew;
 
 use std::path::{Path, PathBuf};
@@ -57,6 +58,62 @@ pub(crate) fn admitted(project: &Path) -> Result<Vec<Administrator>> {
         &project.display().to_string(),
         &read.administrators,
     ))
+}
+
+/// One the project's vault is encrypted to: an administrator, or the
+/// recovery key (Q-384) -- by the name a person is told it with, and its key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Recipient {
+    /// An administrator's name, or "the recovery key".
+    pub(crate) name: String,
+    /// The key the vault is encrypted to.
+    pub(crate) key: PublicKey,
+}
+
+impl From<&Administrator> for Recipient {
+    fn from(administrator: &Administrator) -> Self {
+        Self {
+            name: administrator.name.clone(),
+            key: administrator.key.clone(),
+        }
+    }
+}
+
+/// What the recovery key is called where it is said beside the
+/// administrators.
+pub(crate) const RECOVERY: &str = "the recovery key";
+
+/// Whom the vault of `read`, the project whose file is `project`, is
+/// encrypted to: every administrator it admits, and its recovery key where
+/// it has one.
+///
+/// # Errors
+///
+/// A recovery key that does not read.
+fn recipients_of(project: &Path, read: &atomos_config::project::Project) -> Result<Vec<Recipient>> {
+    let display = project.display().to_string();
+    let mut recipients: Vec<Recipient> =
+        atomos_config::schema::administrators::admitted(&display, &read.administrators)
+            .iter()
+            .map(Recipient::from)
+            .collect();
+    if let Some(recovery) = &read.recovery {
+        recipients.push(Recipient {
+            name: RECOVERY.to_owned(),
+            key: atomos_config::schema::recovery::read(&display, recovery)?.key,
+        });
+    }
+    Ok(recipients)
+}
+
+/// Whom the vault of the project whose file is `project` is encrypted to:
+/// every administrator it admits, and its recovery key where it has one.
+///
+/// # Errors
+///
+/// As [`read`].
+pub(crate) fn recipients(project: &Path) -> Result<Vec<Recipient>> {
+    recipients_of(project, &read(project)?)
 }
 
 /// Today, as the administrators' days are counted.
@@ -262,7 +319,8 @@ pub(crate) fn init(
 /// `atomos admin list`: every administrator the project whose file is
 /// `project` lists -- who admitted them, how often their key was renewed,
 /// its fingerprint and when it expires -- the person at the keyboard marked
-/// as themselves. Asks nothing: the list is in the clear.
+/// as themselves; and its recovery key, with how often it was used and how
+/// many uses nobody acknowledged. Asks nothing: the list is in the clear.
 ///
 /// # Errors
 ///
@@ -282,6 +340,9 @@ pub(crate) fn list(project: &Path, output: &Output) -> Result<()> {
     for entry in &read.administrators {
         let record = atomos_config::schema::administrators::read(&display, entry)?;
         let admitted = match &entry.admitted {
+            Some(admission) if admission.by.value == atomos_config::schema::recovery::BY => {
+                format!("admitted by {RECOVERY}")
+            }
             Some(admission) if admission.by.value == record.name => {
                 "the first, admitted by themselves".to_owned()
             }
@@ -301,6 +362,29 @@ pub(crate) fn list(project: &Path, output: &Output) -> Result<()> {
         summary.row([format!("{}{you}", record.name), expiry(&record, today)]);
         summary.row([String::new(), record.key.fingerprint()]);
         summary.row([String::new(), format!("{admitted}{renewed}")]);
+    }
+    if let Some(recovery) = &read.recovery {
+        let record = atomos_config::schema::recovery::read(&display, recovery)?;
+        let unacknowledged = recovery
+            .used
+            .iter()
+            .filter(|used| used.acknowledged.is_none())
+            .count();
+        summary.row([
+            RECOVERY.to_owned(),
+            format!(
+                "made {}, vouched for by {}",
+                record.created, recovery.made.by.value
+            ),
+        ]);
+        summary.row([String::new(), record.key.fingerprint()]);
+        summary.row([
+            String::new(),
+            format!(
+                "used {} time(s), {unacknowledged} not acknowledged",
+                recovery.used.len()
+            ),
+        ]);
     }
     output.summary(&summary);
     Ok(())
@@ -339,7 +423,9 @@ fn founded_vault(
         vault::moved_to(project, std::slice::from_ref(public), key, asking)?;
         return Ok(());
     }
-    let made = project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
+    let mut made =
+        project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
+    made.anchored(&vault::anchor_now(project)?)?;
     project::Vault::open(&made.written()?, key).context("opening the vault just made")?;
     vault::write_project(&path, &made)
 }
@@ -361,14 +447,67 @@ pub(crate) fn add(
     asking: &Asking,
     output: &Output,
 ) -> Result<()> {
-    let display = project.display().to_string();
     let before = read(project)?;
+    let original = crate::reading::hand_written(project)?;
+    let (entry, source) = admittee(
+        project,
+        (&before, &original),
+        name,
+        (key, fingerprints),
+        asking,
+        output,
+    )?;
+    asking.ready(&vault::opening_asks(project))?;
+    vault::asked_for_opening(project, asking)?;
+    let own = vault::administrator_key(asking)?;
+    let admitter = acting(project, &own)?;
+    let signature = entry.admitted_by(&own)?.to_string();
+    let changed = admitted_in(&source, name, &admitter.name, &signature)?;
+    let path = vault::beside(project);
+    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let mut opened = vault::opened(project, asking)?;
+    same_recipients(project, &opened, &recipients(project)?)?;
+    let anchor = vault::anchor_for(project, &changed)?;
+    checked_write(project, &original, &changed)?;
+    opened.admit(&entry.key)?;
+    opened.anchored(&anchor)?;
+    vault::write_project(&path, &opened)?;
+
+    let mut summary = Summary::new("Administrator admitted");
+    summary.row(["Name", name]);
+    summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    summary.row(["Admitted by", &admitter.name]);
+    summary.row([
+        "Vault",
+        &format!("{}, encrypted to their key as well", path.display()),
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The person `name` an admission is for, of the project whose file is
+/// `project` -- which reads as `before` and says `original` -- and the file
+/// with them listed: one who asked, their key vouched for first, or one
+/// whose public key `key` is given, listed now.
+///
+/// # Errors
+///
+/// Nobody of that name and no key, one admitted already, a key given for
+/// one listed, a key that is not one, or a fingerprint not vouched for.
+fn admittee(
+    project: &Path,
+    (before, original): (&atomos_config::project::Project, &str),
+    name: &str,
+    (key, fingerprints): (Option<&str>, &[String]),
+    asking: &Asking,
+    output: &Output,
+) -> Result<(Administrator, String)> {
+    let display = project.display().to_string();
     let listed_entry = before
         .administrators
         .iter()
         .find(|entry| entry.name.value == name);
-    let original = crate::reading::hand_written(project)?;
-    let (entry, source) = match (listed_entry, key) {
+    match (listed_entry, key) {
         (Some(_), Some(_)) => anyhow::bail!(
             "{display} lists {name:?} already, with their key: leave --key out to admit them"
         ),
@@ -383,12 +522,12 @@ pub(crate) fn add(
             let entry = atomos_config::schema::administrators::read(&display, listed)?;
             vouched(
                 &format!("{name} will be admitted with"),
-                std::slice::from_ref(&entry),
+                &[Recipient::from(&entry)],
                 fingerprints,
                 asking,
                 output,
             )?;
-            (entry, original.clone())
+            Ok((entry, original.to_owned()))
         }
         (None, Some(line)) => {
             let created = today();
@@ -398,38 +537,14 @@ pub(crate) fn add(
                 created,
                 expires: created.years_later(administrator::YEARS),
             };
-            let changed = listed(&original, &entry, None);
-            (entry, changed)
+            let changed = listed(original, &entry, None);
+            Ok((entry, changed))
         }
         (None, None) => anyhow::bail!(
             "{display} lists nobody called {name:?}: they run `atomos admin init {name}` on \
              their copy of the project, or their public key is given here with --key"
         ),
-    };
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
-    let own = vault::administrator_key(asking)?;
-    let admitter = acting(project, &own)?;
-    let signature = entry.admitted_by(&own)?.to_string();
-    let changed = admitted_in(&source, name, &admitter.name, &signature)?;
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
-    let mut opened = vault::opened(project, asking)?;
-    same_recipients(project, &opened, &admitted(project)?)?;
-    checked_write(project, &original, &changed)?;
-    opened.admit(&entry.key)?;
-    vault::write_project(&path, &opened)?;
-
-    let mut summary = Summary::new("Administrator admitted");
-    summary.row(["Name", name]);
-    summary.row(["Fingerprint", &entry.key.fingerprint()]);
-    summary.row(["Admitted by", &admitter.name]);
-    summary.row([
-        "Vault",
-        &format!("{}, encrypted to their key as well", path.display()),
-    ]);
-    output.summary(&summary);
-    Ok(())
+    }
 }
 
 /// The administrators `listed` vouched for by the person at the keyboard
@@ -446,7 +561,7 @@ pub(crate) fn add(
 /// given where nobody is asked, or no confirmation.
 pub(crate) fn vouched(
     act: &str,
-    listed: &[Administrator],
+    listed: &[Recipient],
     fingerprints: &[String],
     asking: &Asking,
     output: &Output,
@@ -498,11 +613,12 @@ fn confirmation(asked: Result<bool, atomos_tui::Error>, unattended: String) -> R
 }
 
 /// Refused where whom `vault`, the project's at `project`, is encrypted to
-/// differs from the administrators the project's file admits, `listed`: the
+/// differs from the administrators the project's file admits and its
+/// recovery key, `listed`: the
 /// vault's recipients are changed by a holder of its key alone, the file by
 /// anyone who can write to the repository -- a difference is a file changed
 /// behind the vault's back, or a vault behind the file's, and each is said.
-fn same_recipients(project: &Path, vault: &project::Vault, listed: &[Administrator]) -> Result<()> {
+fn same_recipients(project: &Path, vault: &project::Vault, listed: &[Recipient]) -> Result<()> {
     let recipients: Vec<&str> = vault.recipients().collect();
     let unencrypted: Vec<String> = listed
         .iter()
@@ -568,10 +684,16 @@ fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator> {
 /// An administrator who is none or whose key has expired, nobody of that
 /// name, the last administrator or oneself, one whose own admission was the
 /// removed one's, or a file that cannot be written.
-pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Output) -> Result<()> {
+pub(crate) fn remove(
+    project: &Path,
+    name: &str,
+    (rotate_recovery, recovery_key_file): (bool, Option<&Path>),
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
     let display = project.display().to_string();
-    let before = read(project)?;
-    let entries: Vec<(String, Administrator, Option<String>)> = before
+    let read_before = read(project)?;
+    let entries: Vec<(String, Administrator, Option<String>)> = read_before
         .administrators
         .iter()
         .filter_map(|entry| {
@@ -585,6 +707,20 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
     };
+    // Who vouched for the recovery key may hold its paper: it is replaced
+    // as they leave, or they stay.
+    let vouched = read_before
+        .recovery
+        .as_ref()
+        .is_some_and(|recovery| recovery.made.by.value == name);
+    anyhow::ensure!(
+        rotate_recovery || !vouched,
+        "{name} vouched for the recovery key, and may hold its paper: `--rotate-recovery` \
+         replaces it as they leave"
+    );
+    if rotate_recovery {
+        recovery::replaceable(project, recovery_key_file)?;
+    }
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
@@ -607,6 +743,10 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
         "{name} admitted you, and an administrator admitted otherwise removes them: your \
          admission would be nobody's"
     );
+    if rotate_recovery {
+        recovery::rotated_with(project, &own, recovery_key_file, output)?;
+    }
+    let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
     let mut source = removed_from(&original, name)?;
     if founder {
@@ -619,37 +759,59 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
             source = admitted_in(&source, each, &remover.name, &signature)?;
         }
     }
+    // What the one leaving signed of the recovery key, signed again by the
+    // remover; their acknowledgements withdrawn with them.
+    source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     let opened = vault::opened(project, asking)?;
-    same_recipients(project, &opened, &admitted(project)?)?;
+    let listed = recipients_of(project, &before)?;
+    same_recipients(project, &opened, &listed)?;
     // Those who stay are whom the vault is encrypted to, the one leaving
-    // aside: the vault says it, which only a holder of its key changes.
-    let recipients: Vec<&str> = opened.recipients().collect();
-    let staying: Vec<PublicKey> = entries
-        .iter()
-        .filter(|(each, entry, _)| {
-            each != name && recipients.contains(&entry.key.fingerprint().as_str())
-        })
-        .map(|(_, entry, _)| entry.key.clone())
+    // aside -- the recovery key among them: the vault says it, which only a
+    // holder of its key changes.
+    let staying: Vec<PublicKey> = listed
+        .into_iter()
+        .filter(|each| each.key != leaving.key)
+        .map(|each| each.key)
         .collect();
-    let rekeyed = opened.rekeyed(&staying)?;
-    let held: Vec<(String, bool)> = rekeyed
-        .names()
-        .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
-        .collect();
+    let mut rekeyed = opened.rekeyed(&staying)?;
+    rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     checked_write(project, &original, &source)?;
     vault::write_project(&path, &rekeyed)?;
+    removal_said(
+        (name, leaving),
+        (&path, &rekeyed, staying.len()),
+        (before.recovery.is_some(), rotate_recovery),
+        output,
+    );
+    Ok(())
+}
 
+/// What `atomos admin remove` says of `name`, whose key was `leaving`: the
+/// vault at `path`, `rekeyed` to the `staying`, and every entry to rotate --
+/// the recovery key among them, where there is one and it was not
+/// `replaced` as they left.
+fn removal_said(
+    (name, leaving): (&str, &Administrator),
+    (path, rekeyed, staying): (&Path, &atomos_vault::project::Vault, usize),
+    (recovered, replaced): (bool, bool),
+    output: &Output,
+) {
     let mut summary = Summary::new("Administrator removed");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &leaving.key.fingerprint()]);
     summary.row([
         "Vault",
         &format!(
-            "{}, encrypted anew to the {} who stay",
+            "{}, encrypted anew to the {} who stay{}",
             path.display(),
-            staying.len()
+            staying - usize::from(recovered),
+            if recovered {
+                ", and to the recovery key"
+            } else {
+                ""
+            }
         ),
     ]);
     summary.section("To rotate");
@@ -660,6 +822,19 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
              key still"
         ),
     ]);
+    if recovered && !replaced {
+        summary.row([
+            "Recovery key".to_owned(),
+            format!(
+                "where {name} ever saw its paper: `atomos admin recovery-key --rotate` replaces \
+                 it"
+            ),
+        ]);
+    }
+    let held: Vec<(String, bool)> = rekeyed
+        .names()
+        .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
+        .collect();
     if held.is_empty() {
         summary.row(["", "nothing: the vault holds no entry"]);
     }
@@ -667,7 +842,6 @@ pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Outpu
         summary.row([entry.clone(), rotation(&entry, generated)]);
     }
     output.summary(&summary);
-    Ok(())
 }
 
 /// How the entry `entry` of a project's vault is made anew: what atomos

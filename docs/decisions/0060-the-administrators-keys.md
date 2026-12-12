@@ -1,7 +1,8 @@
 # 0060 -- The administrators' keys, their signatures and the vault encrypted to them
 
 **Date:** 2026-12-12 · **Status:** accepted 2026-12-12, the builder's
-(M18.24, M18.25; the renewal M18.29, recorded at Q-389), as
+(M18.24, M18.25; the renewal M18.29, recorded at Q-389; the recovery key
+M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
 builder · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
@@ -63,8 +64,10 @@ administrator admits themselves; every other admission is signed by an
 administrator, on a day their key signed, and leads back to the first. An
 entry without an admission is a person asking. Removing an administrator
 re-signs, with the remover's key, every admission the removed one made;
-removing the first makes the remover the first. M18.27 extends this to the
-recovery key and to devices.
+removing the first makes the remover the first. The recovery key is a root
+beside the first (below): an entry `admitted` `by: recovery` is its
+admission, and stands only with its use recorded. M18.27 extends this to
+devices.
 
 **A key is renewed by the key before** (Q-389, M18.29). The entry takes
 the new key and its days; `renewed` keeps each key before, oldest first,
@@ -88,6 +91,51 @@ earlier than the key before and to one successor: a key is in the list once.
 A renewal's day remains the renewer's word where no Management Server's
 push hook judges it by its own clock (M9.21) -- the residual risk the
 administrators' page names, with its bounds.
+
+**The recovery key is an Ed25519 key too, printed in Bech32m** (Q-384,
+M18.28). Of the same kind as an administrator's, it signs as one does --
+an admission in `atomos-administrator`, its own record of each use in
+`atomos-recovery-use` -- and the vault is wrapped to it as to one; the
+administrator who makes it vouches for it in `atomos-recovery-key`, over
+`atomos recovery key`, its key and `created`. Its private half is never a
+file under a passphrase but its 32-byte seed, printed for paper in Bech32m
+(BIP-350): the human-readable part `atomos-recovery`, `1`, the seed's 52
+five-bit values and six of checksum, in upper case, then the 58 in groups
+of four, five groups to a line, which the reader takes back with any white
+space, in one case or the other. The checksum is a BCH code: every error of
+up to four characters is found for certain, and any other but with a chance
+of about one in a billion; Bech32m's constant closes Bech32's weakness
+against a `q` added or taken away before a final `p`; the alphabet leaves
+out `1`, `b`, `i` and `o`, which a hand and an eye take for others. The code
+is written here, as a format around cryptography may be (§4), to BIP-173 and
+BIP-350, held to the vectors of BIP-350 and fuzzed (`read_recovery_key`): no
+crate for it is in the workspace's sources, and the one the Bitcoin
+projects keep would be a dependency for sixty lines. The project's file
+keeps its public half under `recovery`, the uses under `recovery.used`, and
+each key it replaced under `recovery.rotated`.
+
+**Nothing of the recovery key is taken on the file's word.** Four statements
+are signed, each in a namespace of its own, one field a line:
+
+| Namespace | Signed by | Over |
+| --- | --- | --- |
+| `atomos-recovery-key` | the administrator who vouches for the key | `atomos recovery key`, the key, its `created` |
+| `atomos-recovery-use` | the recovery key | `atomos recovery use`, the day, whom it admitted, their key's fingerprint, and the digest of the admission's signature |
+| `atomos-recovery-rotation` | the administrator who replaces it | `atomos recovery rotation`, the key replaced and its day, the key after and its day, how many uses stood, and the digest of those uses -- each record and its signature, in order |
+| `atomos-recovery-acknowledgement` | an administrator admitted independently of the use: whose admission leads back neither through the one it admitted nor through another use nobody independent acknowledged | `atomos recovery acknowledgement`, the use's fields, and the reason |
+
+A digest is written as a fingerprint is, `SHA256:` and base64 without its
+padding, of the armoured signature, or of the uses one after another. The
+replacements link the first key to the current one, each by an
+administrator's signature, so that a key written under `rotated` by hand
+admits nobody; and what a replaced key signs is taken only where it is one
+of the uses its replacement covers, or the admission such a use names -- a
+day is its signer's word, a digest is not. Every signature an administrator
+made here is made again by whoever removes them, and by their key renewed,
+as `made` is -- but an acknowledgement, a person's word that a use was
+right, is withdrawn with them. The administrator who vouched for the current
+key is removed only with the key replaced (`--rotate-recovery`): they may
+hold its paper.
 
 **A key past its day signs nothing new**: `Commit::signer` and the
 admitter's own check refuse it, and every command that reads the project
@@ -132,6 +180,17 @@ before it is signed.
   the one who knows the key is theirs; asking a colleague each year would
   make the reminder everybody's chore, and a person alone in a project
   could not renew at all.
+- **The recovery key in BIP-39's words.** Twenty-four words of a list of
+  2048 are friendlier to read aloud, but the list is a file to carry with
+  its own licence, its checksum is eight bits -- one wrong word in 256 goes
+  through -- and a word half remembered is easier to mistype than a group of
+  four. Bech32m's checksum finds every mistake of four characters and is
+  the encoding `age` writes its keys in.
+- **The recovery key in base32 with a digest after it.** RFC 4648's
+  alphabet keeps `0`, `O`, `1` and `I` apart only by the reader's care, and
+  a truncated digest finds a mistake by chance, not for certain.
+- **The recovery key split among custodians (Shamir).** Rejected by the
+  owner (Q-384): one key, printed, in a safe.
 - **Moving on first opening, to the list the file says.** No step to
   remember, but the recipients would be taken unseen from a file anyone
   with write access can change: whoever holds the old passphrase would
@@ -155,5 +214,11 @@ before it is signed.
   judges renewals by its own clock and devices take only what it let in
   (M9.21, M18.27); a key believed stolen is removed and its holder admitted
   again, never renewed.
+- A project made by `atomos init` has a recovery key from its first commit;
+  one made before gets it by `atomos admin recovery-key`. Its paper is the
+  one copy: lost, it is replaced by an administrator with `--rotate`.
+- A use of the recovery key is dated by its user, as a renewal is, and a
+  paper copied before it was replaced opens the vault as it was then: the
+  residual risk R2 of the administrators' page.
 - TPM and FIDO2 holding the key, reads through a Management Server logged
   and devices' chain of trust (M18.27) are not built.

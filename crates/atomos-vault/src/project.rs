@@ -23,6 +23,14 @@
 //! administrator removed takes the key with them: the vault is sealed again
 //! under a new one, for those who stay -- and what the one who left could
 //! read before is what [`Vault::rekeyed`]'s caller lists for rotation.
+//!
+//! The vault also keeps an [`Anchor`], sealed with its key on a line of its
+//! own after the recipients (`anchor <sealed>`): the founder, the
+//! administrators admitted and the recovery key with its generation, as the
+//! project's file said when a holder of the key last wrote the vault. The
+//! project's file is anyone's who commits; the anchor is only a key holder's,
+//! so that a list or a recovery block put back or written by hand differs
+//! from it.
 
 use std::collections::BTreeMap;
 
@@ -38,6 +46,106 @@ pub const MAGIC: &str = "atomos project vault";
 
 /// What a recipient's line starts with.
 const RECIPIENT: &str = "recipient ";
+
+/// What the anchor's line starts with.
+const ANCHOR: &str = "anchor ";
+
+/// What the anchor is sealed bound to: no entry's name, which has no space.
+const ANCHORED: &[u8] = b"atomos project vault anchor";
+
+/// Who the project's administrators are, as the vault keeps it: the
+/// founder's key, every admitted administrator's, and the recovery key with
+/// its generation -- how many times it was replaced -- each by fingerprint.
+/// What the project's file says of them is held to it wherever the vault is
+/// opened.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Anchor {
+    /// The fingerprint of the first administrator's key, who admitted
+    /// themselves.
+    pub founder: Option<String>,
+    /// The fingerprints of every admitted administrator's key.
+    pub administrators: std::collections::BTreeSet<String>,
+    /// The recovery key's fingerprint, and its generation.
+    pub recovery: Option<(String, usize)>,
+}
+
+impl Anchor {
+    /// Its lines: `founder`, each `administrator`, and `recovery` with its
+    /// generation, a fingerprint a line.
+    fn lines(&self) -> String {
+        let founder = self.founder.iter().map(|key| format!("founder {key}\n"));
+        let administrators = self
+            .administrators
+            .iter()
+            .map(|key| format!("administrator {key}\n"));
+        let recovery = self
+            .recovery
+            .iter()
+            .map(|(key, generation)| format!("recovery {key} {generation}\n"));
+        founder.chain(administrators).chain(recovery).collect()
+    }
+
+    /// The anchor `lines` say.
+    fn read(lines: &str) -> Result<Self, Error> {
+        let damaged = |what: &str| Error::Damaged {
+            what: format!("the anchor's line {what:?} is none it writes"),
+        };
+        let mut anchor = Self::default();
+        for line in lines.lines() {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words.as_slice() {
+                ["founder", key] if anchor.founder.is_none() => {
+                    anchor.founder = Some((*key).to_owned());
+                }
+                ["administrator", key] if anchor.administrators.insert((*key).to_owned()) => {}
+                ["recovery", key, generation] if anchor.recovery.is_none() => {
+                    let generation = generation.parse().map_err(|_| damaged(line))?;
+                    anchor.recovery = Some(((*key).to_owned(), generation));
+                }
+                _ => return Err(damaged(line)),
+            }
+        }
+        Ok(anchor)
+    }
+
+    /// Where `said`, what the project's file says, differs from this, what
+    /// the vault keeps: each difference, said. None where they agree.
+    #[must_use]
+    pub fn differences(&self, said: &Self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.founder != said.founder {
+            out.push(format!(
+                "the first administrator: the vault keeps {}, the project's file says {}",
+                self.founder.as_deref().unwrap_or("none"),
+                said.founder.as_deref().unwrap_or("none")
+            ));
+        }
+        for key in said.administrators.difference(&self.administrators) {
+            out.push(format!(
+                "{key}, whom the project's file admits and the vault does not"
+            ));
+        }
+        for key in self.administrators.difference(&said.administrators) {
+            out.push(format!(
+                "{key}, whom the vault admits and the project's file does not"
+            ));
+        }
+        if self.recovery != said.recovery {
+            let told = |recovery: &Option<(String, usize)>| {
+                recovery.as_ref().map_or_else(
+                    || "none".to_owned(),
+                    |(key, generation)| format!("{key}, replaced {generation} time(s)"),
+                )
+            };
+            out.push(format!(
+                "the recovery key: the vault keeps {}, the project's file says {}",
+                told(&self.recovery),
+                told(&said.recovery)
+            ));
+        }
+        out
+    }
+}
 
 /// What an entry atomos made says after its value.
 const GENERATED: &str = "generated";
@@ -58,6 +166,8 @@ struct Entry {
 pub struct Sealed {
     /// The key, for each administrator by the fingerprint of their key.
     recipients: BTreeMap<String, Stanza>,
+    /// The anchor, sealed, where it has one.
+    anchor: Option<Vec<u8>>,
     /// The entries, by name.
     entries: BTreeMap<String, Entry>,
     /// The seal over the whole file, and what it was made over.
@@ -65,6 +175,13 @@ pub struct Sealed {
 }
 
 impl Sealed {
+    /// Whether it keeps an [`Anchor`]: a vault written before it did keeps
+    /// none until it is written again.
+    #[must_use]
+    pub fn is_anchored(&self) -> bool {
+        self.anchor.is_some()
+    }
+
     /// The fingerprints of the keys it is encrypted to, in order.
     pub fn recipients(&self) -> impl Iterator<Item = &str> {
         self.recipients.keys().map(String::as_str)
@@ -93,6 +210,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     let mut start = 0;
     let mut first = true;
     let mut recipients = BTreeMap::new();
+    let mut anchor = None;
     let mut entries = BTreeMap::new();
     let mut seal = None;
     for raw in written.split_inclusive('\n') {
@@ -117,10 +235,24 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             seal = Some((sealed, format::covered(&written[..at])));
             continue;
         }
-        if let Some(recipient) = line.strip_prefix(RECIPIENT) {
-            if !entries.is_empty() {
+        if let Some(sealed) = line.strip_prefix(ANCHOR) {
+            if !entries.is_empty() || anchor.is_some() {
                 return Err(damaged(
-                    "a recipient comes after an entry, and every recipient comes first".to_owned(),
+                    "the anchor is not once, between the recipients and the entries".to_owned(),
+                ));
+            }
+            anchor = Some(
+                format::base64::decode(sealed)
+                    .ok_or_else(|| damaged("the anchor is not base64".to_owned()))?,
+            );
+            continue;
+        }
+        if let Some(recipient) = line.strip_prefix(RECIPIENT) {
+            if !entries.is_empty() || anchor.is_some() {
+                return Err(damaged(
+                    "a recipient comes after an entry or the anchor, and every recipient comes \
+                     first"
+                        .to_owned(),
                 ));
             }
             let (fingerprint, stanza) = recipient_line(recipient)?;
@@ -131,7 +263,10 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             }
             continue;
         }
-        let (name, entry) = entry_line(line, recipients.len() + entries.len() + 2)?;
+        let (name, entry) = entry_line(
+            line,
+            recipients.len() + entries.len() + usize::from(anchor.is_some()) + 2,
+        )?;
         if entries.insert(name.clone(), entry).is_some() {
             return Err(damaged(format!("the entry {name:?} is in it twice")));
         }
@@ -153,6 +288,7 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
     }
     Ok(Sealed {
         recipients,
+        anchor,
         entries,
         seal,
     })
@@ -215,6 +351,8 @@ pub struct Vault {
     key: SecretBox<[u8; KEY]>,
     /// The key, for each administrator.
     recipients: BTreeMap<String, Stanza>,
+    /// The anchor, sealed, where it has one.
+    anchor: Option<Vec<u8>>,
     /// The entries, sealed.
     entries: BTreeMap<String, Entry>,
 }
@@ -241,6 +379,7 @@ impl Vault {
         let mut vault = Self {
             key: new_key()?,
             recipients: BTreeMap::new(),
+            anchor: None,
             entries: BTreeMap::new(),
         };
         vault.encrypted_to(administrators)?;
@@ -272,8 +411,39 @@ impl Vault {
         Ok(Self {
             key: opened,
             recipients: file.recipients,
+            anchor: file.anchor,
             entries: file.entries,
         })
+    }
+
+    /// The [`Anchor`] it keeps; none for a vault written before it kept one.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Damaged`] where it does not open with the vault's key, or
+    /// says what no anchor says.
+    pub fn anchor(&self) -> Result<Option<Anchor>, Error> {
+        let Some(sealed) = &self.anchor else {
+            return Ok(None);
+        };
+        let lines = seal::unseal(&self.key, sealed, ANCHORED).map_err(|()| Error::Damaged {
+            what: "the anchor does not open with this vault's key".to_owned(),
+        })?;
+        let lines =
+            String::from_utf8(lines.expose_secret().clone()).map_err(|_| Error::Damaged {
+                what: "the anchor is not text".to_owned(),
+            })?;
+        Anchor::read(&lines).map(Some)
+    }
+
+    /// Keep `anchor` in place of the one it kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce.
+    pub fn anchored(&mut self, anchor: &Anchor) -> Result<(), Error> {
+        self.anchor = Some(seal::seal(&self.key, anchor.lines().as_bytes(), ANCHORED)?);
+        Ok(())
     }
 
     /// The fingerprints of the keys it is encrypted to, in order.
@@ -376,10 +546,14 @@ impl Vault {
         let mut vault = Self {
             key: new_key()?,
             recipients: BTreeMap::new(),
+            anchor: None,
             entries: BTreeMap::new(),
         };
         for (name, entry) in &self.entries {
             vault.kept(name, &self.get(name)?, entry.generated)?;
+        }
+        if let Some(anchor) = self.anchor()? {
+            vault.anchored(&anchor)?;
         }
         vault.encrypted_to(administrators)?;
         Ok(vault)
@@ -434,6 +608,11 @@ impl Vault {
                 out.push_str(part);
             }
         }
+        if let Some(anchor) = &self.anchor {
+            out.push_str(ANCHOR);
+            out.push_str(&format::base64::encode(anchor));
+            out.push('\n');
+        }
         for (name, entry) in &self.entries {
             out.push_str(name);
             out.push(format::SEPARATOR);
@@ -485,7 +664,7 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 mod tests {
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{MAGIC, Vault, read, said};
+    use super::{Anchor, MAGIC, Vault, read, said};
     use crate::administrator::PrivateKey;
     use crate::{Cost, Error};
 
@@ -795,5 +974,155 @@ mod tests {
                 let _ = read(&lines.join("\n"));
             }
         }
+    }
+
+    fn anchor_of(keys: &[PrivateKey], recovery: &PrivateKey, generation: usize) -> Anchor {
+        let fingerprints: Vec<String> = keys
+            .iter()
+            .map(|key| key.public().expect("public").fingerprint())
+            .collect();
+        Anchor {
+            founder: Some(fingerprints[0].clone()),
+            administrators: fingerprints.into_iter().collect(),
+            recovery: Some((recovery.public().expect("public").fingerprint(), generation)),
+        }
+    }
+
+    #[test]
+    fn the_anchor_is_kept_sealed_through_a_rewrite_and_a_new_key() {
+        let held = keys(2);
+        let recovery = PrivateKey::generate().expect("a key");
+        let publics: Vec<_> = held
+            .iter()
+            .map(|key| key.public().expect("public"))
+            .collect();
+        let mut vault = Vault::create(&publics).expect("made");
+        vault.put("isp", &secret("hunter2")).expect("put");
+        // A vault written before it kept one keeps none.
+        let before = vault.written().expect("written");
+        assert!(!read(&before).expect("reads").is_anchored());
+        assert_eq!(
+            Vault::open(&before, &held[0])
+                .expect("opens")
+                .anchor()
+                .expect("reads"),
+            None
+        );
+        let anchor = anchor_of(&held, &recovery, 2);
+        vault.anchored(&anchor).expect("anchored");
+        let written = vault.written().expect("written");
+        assert!(read(&written).expect("reads").is_anchored());
+        assert!(
+            written
+                .lines()
+                .nth(3)
+                .expect("a line")
+                .starts_with("anchor "),
+            "{written}"
+        );
+        let opened = Vault::open(&written, &held[1]).expect("opens");
+        assert_eq!(opened.anchor().expect("reads"), Some(anchor.clone()));
+        assert_eq!(opened.get("isp").expect("held").expose_secret(), b"hunter2");
+        // Under a new key, for fewer, it is kept as it was.
+        let rekeyed = opened.rekeyed(&publics[..1]).expect("rekeyed");
+        let again = Vault::open(&rekeyed.written().expect("written"), &held[0]).expect("opens");
+        assert_eq!(again.anchor().expect("reads"), Some(anchor.clone()));
+        // Its line changed is a vault unsealed.
+        let changed = written.replacen("anchor ", "anchor A", 1);
+        assert!(matches!(
+            Vault::open(&changed, &held[0]),
+            Err(Error::Unsealed | Error::Damaged { .. })
+        ));
+        assert_eq!(anchor.differences(&anchor), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_anchor_out_of_its_place_or_twice_is_no_vault() {
+        let held = keys(1);
+        let public = held[0].public().expect("public");
+        let mut vault = Vault::create(std::slice::from_ref(&public)).expect("made");
+        vault.put("isp", &secret("hunter2")).expect("put");
+        vault.anchored(&Anchor::default()).expect("anchored");
+        let written = vault.written().expect("written");
+        let lines: Vec<&str> = written.lines().collect();
+        let (recipient, anchor, entry) = (lines[1], lines[2], lines[3]);
+        for (shuffled, said) in [
+            (
+                vec![MAGIC, anchor, recipient, entry],
+                "every recipient comes first",
+            ),
+            (
+                vec![MAGIC, recipient, entry, anchor],
+                "between the recipients",
+            ),
+            (
+                vec![MAGIC, recipient, anchor, anchor, entry],
+                "between the recipients",
+            ),
+            (vec![MAGIC, recipient, "anchor !!", entry], "not base64"),
+        ] {
+            let text = format!("{}\nsealed AAAA\n", shuffled.join("\n"));
+            let error = read(&text).expect_err("refused").to_string();
+            assert!(error.contains(said), "{said}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_anchor_reads_only_what_it_writes_and_says_each_difference() {
+        assert_eq!(
+            Anchor::read("founder a\nadministrator a\nadministrator b\nrecovery r 1\n")
+                .expect("reads"),
+            Anchor {
+                founder: Some("a".to_owned()),
+                administrators: ["a", "b"].map(str::to_owned).into_iter().collect(),
+                recovery: Some(("r".to_owned(), 1)),
+            }
+        );
+        for wrong in [
+            "founder a\nfounder b\n",
+            "administrator a\nadministrator a\n",
+            "recovery r one\n",
+            "recovery r 1\nrecovery r 2\n",
+            "somebody a\n",
+        ] {
+            assert!(Anchor::read(wrong).is_err(), "{wrong}");
+        }
+        let kept = Anchor::read("founder a\nadministrator a\nadministrator b\nrecovery r 1\n")
+            .expect("reads");
+        let said = Anchor::read("founder c\nadministrator a\nadministrator c\nrecovery r 0\n")
+            .expect("reads");
+        let differences = kept.differences(&said);
+        assert_eq!(differences.len(), 4, "{differences:?}");
+        assert!(
+            differences[0].contains("keeps a, the project's file says c")
+                && differences[1].contains("c, whom the project's file admits")
+                && differences[2].contains("b, whom the vault admits")
+                && differences[3].contains(
+                    "r, replaced 1 time(s), the project's file says r, \
+                                             replaced 0 time(s)"
+                ),
+            "{differences:?}"
+        );
+        let none = Anchor::default().differences(&kept);
+        assert!(
+            none[0].contains("keeps none") && none.last().expect("one").contains("keeps none"),
+            "{none:?}"
+        );
+    }
+
+    #[test]
+    fn an_anchor_that_does_not_open_or_is_no_text_is_damaged() {
+        let held = keys(1);
+        let public = held[0].public().expect("public");
+        let mut vault = Vault::create(std::slice::from_ref(&public)).expect("made");
+        vault.anchor = Some(vec![0; 40]);
+        assert!(matches!(vault.anchor(), Err(Error::Damaged { .. })));
+        vault.anchor =
+            Some(crate::seal::seal(&vault.key, &[0xff, 0xfe], super::ANCHORED).expect("sealed"));
+        let error = vault.anchor().expect_err("no text").to_string();
+        assert!(error.contains("not text"), "{error}");
+        vault.anchor =
+            Some(crate::seal::seal(&vault.key, b"nobody\n", super::ANCHORED).expect("sealed"));
+        assert!(vault.anchor().is_err());
     }
 }

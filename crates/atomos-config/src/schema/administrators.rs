@@ -120,8 +120,9 @@ pub struct Admission {
     pub signature: Spanned<String>,
 }
 
-/// A refusal of one field of an administrator's entry.
-fn invalid(
+/// A refusal of one field of an administrator's entry, or of the recovery
+/// key's.
+pub(super) fn invalid(
     path: &str,
     location: Location,
     field: &str,
@@ -274,7 +275,11 @@ impl Keys {
 /// # Errors
 ///
 /// [`Error`] at the first field that is wrong.
-pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
+pub fn validate(
+    path: &str,
+    list: &[Administrator],
+    recovery: Option<&super::recovery::Recovery>,
+) -> Result<(), Error> {
     let mut read_entries = Vec::with_capacity(list.len());
     for entry in list {
         units::named(
@@ -284,6 +289,20 @@ pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
             NAME,
             "names an administrator, and an admission names them by it",
         )?;
+        if entry.name.value == super::recovery::BY {
+            return Err(invalid(
+                path,
+                at(&entry.name),
+                "administrators.name",
+                (
+                    "the word an admission by the recovery key is written with",
+                    "a name of a person",
+                ),
+                format!("{:?}", entry.name.value),
+                "`admitted.by: recovery` says the recovery key admitted an entry: name the \
+                 person otherwise",
+            ));
+        }
         read_entries.push(Keys {
             current: read(path, entry)?,
             before: renewed(path, entry)?,
@@ -330,7 +349,7 @@ pub fn validate(path: &str, list: &[Administrator]) -> Result<(), Error> {
     for (entry, keys) in list.iter().zip(&read_entries) {
         renewals(path, entry, keys)?;
     }
-    admissions(path, list, &read_entries)
+    admissions(path, list, &read_entries, recovery)
 }
 
 /// Every renewal of `entry`, whose keys `keys` are, checked: each the key
@@ -373,14 +392,24 @@ fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error>
 
 /// Every admission in `list`, whose entries `read` are, checked: over the
 /// entry as it was admitted, by the admitter's key as it is now -- or, for
-/// the first administrator, by that entry's own.
-fn admissions(path: &str, list: &[Administrator], read: &[Keys]) -> Result<(), Error> {
+/// the first administrator, by that entry's own, and for one the recovery
+/// key admitted, by that key, with its use recorded.
+fn admissions(
+    path: &str,
+    list: &[Administrator],
+    read: &[Keys],
+    recovery: Option<&super::recovery::Recovery>,
+) -> Result<(), Error> {
     let mut founder: Option<&Spanned<String>> = None;
     for (entry, keys) in list.iter().zip(read) {
         let Some(admission) = &entry.admitted else {
             continue;
         };
         let record = keys.first();
+        if admission.by.value == super::recovery::BY {
+            super::recovery::admitted(path, recovery, (entry, record), admission)?;
+            continue;
+        }
         let admitter = if admission.by.value == entry.name.value {
             Some(record)
         } else {
@@ -437,9 +466,31 @@ fn admissions(path: &str, list: &[Administrator], read: &[Keys]) -> Result<(), E
             });
         signature?;
     }
-    // Each admission leads back to the first administrator: one whose admitter
-    // is admitted by nobody, or only by another such, is admitted by nobody.
+    led_back(path, list, founder)
+}
+
+/// Refused where an admission of `list` leads back neither to `founder`,
+/// the first administrator, nor to the recovery key: one whose admitter is
+/// admitted by nobody, or only by another such, is admitted by nobody.
+fn led_back(
+    path: &str,
+    list: &[Administrator],
+    founder: Option<&Spanned<String>>,
+) -> Result<(), Error> {
+    // Each admission leads back to the first administrator, or to the
+    // recovery key: one whose admitter is admitted by nobody, or only by
+    // another such, is admitted by nobody.
     let mut admitted: Vec<&str> = founder.iter().map(|name| name.value.as_str()).collect();
+    admitted.extend(
+        list.iter()
+            .filter(|entry| {
+                entry
+                    .admitted
+                    .as_ref()
+                    .is_some_and(|admission| admission.by.value == super::recovery::BY)
+            })
+            .map(|entry| entry.name.value.as_str()),
+    );
     loop {
         let more: Vec<&str> = list
             .iter()
@@ -486,6 +537,46 @@ pub fn admitted(path: &str, list: &[Administrator]) -> Vec<administrator::Admini
         .filter(|entry| entry.admitted.is_some())
         .filter_map(|entry| read(path, entry).ok())
         .collect()
+}
+
+/// Who the project's administrators are, as its vault keeps it ([`Anchor`]):
+/// the first administrator's key -- the one who admitted themselves -- every
+/// admitted administrator's key, and the recovery key with how many times
+/// it was replaced, each by fingerprint. Read from a list [`validate`]
+/// passed: what the vault is held to wherever it is opened, and what it is
+/// given wherever it is written.
+///
+/// [`Anchor`]: atomos_vault::project::Anchor
+#[must_use]
+pub fn anchor(
+    path: &str,
+    list: &[Administrator],
+    recovery: Option<&super::recovery::Recovery>,
+) -> atomos_vault::project::Anchor {
+    let admitted: Vec<(&Administrator, administrator::Administrator)> = list
+        .iter()
+        .filter(|entry| entry.admitted.is_some())
+        .filter_map(|entry| Some((entry, read(path, entry).ok()?)))
+        .collect();
+    atomos_vault::project::Anchor {
+        founder: admitted
+            .iter()
+            .find(|(entry, _)| {
+                entry
+                    .admitted
+                    .as_ref()
+                    .is_some_and(|admission| admission.by.value == entry.name.value)
+            })
+            .map(|(_, record)| record.key.fingerprint()),
+        administrators: admitted
+            .iter()
+            .map(|(_, record)| record.key.fingerprint())
+            .collect(),
+        recovery: recovery.and_then(|recovery| {
+            let key = super::recovery::read(path, recovery).ok()?.key;
+            Some((key.fingerprint(), recovery.rotated.len()))
+        }),
+    }
 }
 
 /// What every command that reads the project says of its administrators'
@@ -555,7 +646,8 @@ pub fn reminders(
                 &format!(
                     "another administrator admits a new key for {name} -- `atomos admin remove \
                      {name}`, then {name} asks with `atomos admin init {name}` and is admitted \
-                     with `atomos admin add {name}` -- or the recovery key does (M18.28)"
+                     with `atomos admin add {name}` -- or the recovery key does, with `atomos \
+                     admin add --recovery`"
                 ),
             ));
         }
@@ -741,7 +833,7 @@ mod tests {
             ["nick", "anna"]
         );
         assert_eq!(records[1], anna.record("2026-12-13", "2027-12-13"));
-        validate("atomos.project.yaml", &read.administrators).expect("valid");
+        validate("atomos.project.yaml", &read.administrators, None).expect("valid");
     }
 
     #[test]

@@ -2,7 +2,8 @@
 
 //! A project's vault as atomos reads it before any key opens it (decision
 //! 0057): its first line, each recipient's fingerprint and its wrapped key,
-//! each entry's name, sealed value and mark. The file is committed beside
+//! the anchor's sealed line where it keeps one, each entry's name, sealed
+//! value and mark. The file is committed beside
 //! the project and may be anyone's; the reading ends in what it holds, or
 //! in an error. Opening it needs an administrator's key, which the property
 //! tests of its crate hold.
@@ -15,6 +16,7 @@ fn exercise(data: &[u8]) {
         && let Ok(sealed) = project::read(text)
     {
         let _ = sealed.recipients().count();
+        let _ = sealed.is_anchored();
         for name in sealed.names() {
             let _ = sealed.is_generated(name);
         }

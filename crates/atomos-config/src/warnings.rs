@@ -184,6 +184,18 @@ entries! {
     /// expired (Q-389): the stronger notice, to the one who renews it.
     OWN_ADMINISTRATOR_KEY_EXPIRING = "own-administrator-key-expiring", Security, false, false,
         "Your own administrator key expires within a month, or has expired";
+    /// The project's recovery key was used, and no administrator has
+    /// acknowledged it yet (Q-384): said for each use, until one does in the
+    /// use's own record -- never by `acknowledge`, which would silence the
+    /// next use unread.
+    RECOVERY_KEY_USED = "recovery-key-used", Security, false, false,
+        "The recovery key was used, and no administrator has acknowledged it";
+    /// The project's vault keeps no anchor yet -- who the administrators
+    /// are, as only a holder of its key writes it -- so that a list or a
+    /// recovery block put back in the project's file is not found until the
+    /// next command that writes the vault writes one.
+    VAULT_UNANCHORED = "vault-unanchored", Security, false, false,
+        "The project's vault does not keep who its administrators are yet";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";

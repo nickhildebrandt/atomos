@@ -2,13 +2,16 @@
 
 //! A project's file: its machines, sites and networks, and its
 //! administrators -- each key, its days, the admission and every renewal,
-//! verified link by link back to the first administrator. A project's file
-//! is anyone's who commits to the repository, and the list of who is an
-//! administrator is in it.
+//! verified link by link back to the first administrator -- and its
+//! recovery key: vouched for, each replacement linked to the next by an
+//! administrator's signature over the uses it covers, each use and each
+//! acknowledgement signed. A project's file is anyone's who commits to the
+//! repository, and the list of who is an administrator is in it.
 //!
 //! Pure, as `read_config` is: no file, no clock, no network -- a crash is
-//! reproducible from the input alone. Its seeds are a project of one machine
-//! and one whose first administrator renewed her key.
+//! reproducible from the input alone. Its seeds are a project of one machine,
+//! one whose first administrator renewed her key, and one whose recovery key
+//! admitted an administrator, was replaced, and its use acknowledged.
 
 /// One run: the bytes as a project's file.
 fn exercise(data: &[u8]) {

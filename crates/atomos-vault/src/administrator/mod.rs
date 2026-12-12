@@ -12,19 +12,27 @@
 //! admits another with it -- [`Signature`] over the new entry's
 //! [`Administrator::statement`] -- and renews it with it: the key before signs
 //! the entry of the key after ([`Administrator::renewed_with`]). The
-//! project's vault is encrypted to it ([`crate::project`]). The formats are argued in
+//! project's vault is encrypted to it ([`crate::project`]). Beside the
+//! administrators stands the project's one recovery key, [`RecoveryKey`]
+//! (Q-384): printed rather than kept in a file, a recipient of the vault
+//! too, and an admitter -- every use of it recorded, [`RecoveryUse`]. The formats are argued in
 //! [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
 mod commit;
 mod day;
 mod key;
 pub(crate) mod recipient;
+mod recovery;
 mod signature;
 mod wire;
 
 pub use commit::Commit;
 pub use day::Day;
 pub use key::{PrivateKey, PublicKey};
+pub use recovery::{
+    Acknowledgement, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_USE,
+    Recovery, RecoveryKey, RecoveryUse, Rotation, covered,
+};
 pub use signature::Signature;
 
 /// The namespace an administrator's admission is signed for: no signature
@@ -45,7 +53,7 @@ pub const YEARS: i64 = 1;
 /// commonly has -- a holiday, an illness -- so that a reminder missed while
 /// away does not cost another administrator's admission, and no longer, as
 /// a stolen key could renew itself in that time as well. Past it, another
-/// administrator admits a new key, or the recovery key does (M18.28).
+/// administrator admits a new key, or the recovery key does (Q-384).
 pub const GRACE: i64 = 30;
 
 /// What is wrong with a key, a signature or a commit.
@@ -145,6 +153,13 @@ pub enum Error {
         created: Day,
         /// Today.
         today: Day,
+    },
+
+    /// Not a recovery key as atomos prints it.
+    #[error("this is not a recovery key as atomos printed it: {why}")]
+    Printed {
+        /// What about it.
+        why: String,
     },
 
     /// Not a date.

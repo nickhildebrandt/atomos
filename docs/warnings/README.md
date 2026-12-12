@@ -110,6 +110,8 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`administrator-key-expiring`](administrator-key-expiring.md) | security | An administrator's key expires within a month | no |
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | no |
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | no |
+| [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no administrator has acknowledged it | no |
+| [`vault-unanchored`](vault-unanchored.md) | security | The project's vault does not keep who its administrators are yet | no |
 | [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | yes |

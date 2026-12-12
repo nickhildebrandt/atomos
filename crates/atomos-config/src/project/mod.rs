@@ -82,6 +82,10 @@ pub struct Project {
     /// who is one (decision 0057).
     #[serde(default)]
     pub administrators: Vec<crate::schema::administrators::Administrator>,
+    /// The project's one recovery key (Q-384): its public half, who vouched
+    /// for it, and every use of it.
+    #[serde(default)]
+    pub recovery: Option<crate::schema::recovery::Recovery>,
 }
 
 /// A place machines are at.
@@ -350,7 +354,14 @@ impl Project {
         self.names_apart(path)?;
         self.check_links(path)?;
         crate::schema::backup::validate_targets(path, &self.backups)?;
-        crate::schema::administrators::validate(path, &self.administrators)?;
+        crate::schema::administrators::validate(
+            path,
+            &self.administrators,
+            self.recovery.as_ref(),
+        )?;
+        if let Some(recovery) = &self.recovery {
+            crate::schema::recovery::validate(path, recovery, &self.administrators)?;
+        }
         self.check_tests(path)
     }
 

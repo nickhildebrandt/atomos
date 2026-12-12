@@ -3,9 +3,10 @@
 //! `atomos init`: a project (Q-223, round 15) -- its file, named after the
 //! directory, with one site and one machine, and that machine's file, every
 //! block commented out; its first administrator, the person running it,
-//! with their key (decision 0057); the project's vault beside it, encrypted
-//! to that key; the keys directory, and the line `.gitignore` needs so that
-//! the keys are not.
+//! with their key (decision 0057); the project's one recovery key (Q-384),
+//! printed once -- or written to the file named -- and kept nowhere else; the
+//! project's vault beside it, encrypted to both; the keys directory, and the
+//! line `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -26,7 +27,7 @@ use atomos_output::{Output, Summary};
 /// cannot be written.
 pub(crate) fn init(
     directory: Option<&Path>,
-    administrator: Option<&str>,
+    (administrator, recovery_key_file): (Option<&str>, Option<&Path>),
     yes: bool,
     output: &Output,
 ) -> Result<()> {
@@ -34,11 +35,18 @@ pub(crate) fn init(
     let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
         .with_context(|| format!("finding {}", directory.display()))?;
+    // A configuration, or a project's vault without one: init makes the
+    // first of each and takes back out only what it made, so it never starts
+    // where a vault is. A keys directory made beforehand is kept and used.
+    let project = directory.join(atomos_config::project::FILE);
+    let vault = file_name(&crate::vault::beside(&project));
     let held: Vec<String> = std::fs::read_dir(directory)
         .with_context(|| format!("reading {}", directory.display()))?
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE)
+        .filter(|name| {
+            name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE || *name == vault
+        })
         .collect();
     if !held.is_empty() {
         anyhow::bail!(
@@ -49,18 +57,25 @@ pub(crate) fn init(
     }
     let name = named(&absolute)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
-    let project = directory.join(atomos_config::project::FILE);
+    crate::admin::recovery::free(recovery_key_file)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     std::fs::write(&project, project_file(&name))
         .with_context(|| format!("writing {}", project.display()))?;
     std::fs::write(&machine, machine_file(&name))
         .with_context(|| format!("writing {}", machine.display()))?;
-    // The first administrator, and the vault encrypted to their key; the
-    // files taken back out where it cannot be made, so that init can be run
-    // again.
-    if let Err(error) = crate::admin::init(&project, &administrator, false, asking, output) {
+    // The first administrator, and the vault encrypted to their key; then
+    // the project's recovery key (Q-384), which they vouch for and the vault
+    // is encrypted to as well. The files taken back out where either cannot
+    // be made, so that init can be run again.
+    let founded =
+        crate::admin::init(&project, &administrator, false, asking, output).and_then(|()| {
+            let own = crate::vault::administrator_key(asking)?;
+            crate::admin::recovery::made_with(&project, &own, recovery_key_file, output)
+        });
+    if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
         let _ = std::fs::remove_file(&machine);
+        let _ = std::fs::remove_file(crate::vault::beside(&project));
         return Err(error);
     }
     let keys = crate::material::beside(&project);

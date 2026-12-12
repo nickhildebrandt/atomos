@@ -138,6 +138,10 @@ name = "read_administrator_key"
 path = "targets/read_administrator_key.rs"
 
 [[bin]]
+name = "read_recovery_key"
+path = "targets/read_recovery_key.rs"
+
+[[bin]]
 name = "read_ssh_signature"
 path = "targets/read_ssh_signature.rs"
 

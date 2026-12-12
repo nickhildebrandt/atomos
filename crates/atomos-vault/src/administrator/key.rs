@@ -25,8 +25,8 @@ use super::{Error, unusable};
 /// The one kind of key an administrator holds.
 pub(super) const KIND: &str = "ssh-ed25519";
 
-/// How long an Ed25519 key and a signature are, in bytes.
-const ED25519: usize = 32;
+/// How long an Ed25519 key -- either half -- and a signature are, in bytes.
+pub(super) const ED25519: usize = 32;
 const ED25519_SIGNATURE: usize = 64;
 
 /// What scrypt costs to open the key with (RFC 7914): `N` 2^14 and `r` 8,
@@ -229,6 +229,32 @@ impl PrivateKey {
     pub fn generate() -> Result<Self, Error> {
         let key = PKey::generate_ed25519().map_err(unusable("no Ed25519 key could be made"))?;
         Ok(Self { key })
+    }
+
+    /// The key whose 32-byte seed is `seed` (RFC 8032, section 5.1.5): what
+    /// a recovery key's printed form holds.
+    pub(super) fn from_seed(seed: &[u8; ED25519]) -> Result<Self, Error> {
+        let key = PKey::private_key_from_raw_bytes(seed, Id::ED25519)
+            .map_err(unusable("no Ed25519 key could be made of the seed"))?;
+        Ok(Self { key })
+    }
+
+    /// Its 32-byte seed, in a box that wipes it: what a recovery key's
+    /// printed form writes.
+    pub(super) fn seed(&self) -> Result<SecretBox<[u8; ED25519]>, Error> {
+        let raw = SecretBox::new(Box::new(
+            self.key
+                .raw_private_key()
+                .map_err(unusable("the key's seed could not be read"))?,
+        ));
+        let held = <&[u8; ED25519]>::try_from(raw.expose_secret().as_slice())
+            .ok()
+            .ok_or(Error::Unusable {
+                what: "the key's seed is not an Ed25519 seed's length".to_owned(),
+            })?;
+        let mut seed = SecretBox::new(Box::new([0u8; ED25519]));
+        secrecy::ExposeSecretMut::expose_secret_mut(&mut seed).copy_from_slice(held);
+        Ok(seed)
     }
 
     /// The key in `written`, an encrypted PKCS#8 file, opened with

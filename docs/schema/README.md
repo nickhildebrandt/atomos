@@ -1745,6 +1745,81 @@ with the place it was first -- a renewal of an entry nobody admitted, and a rene
 signature is not the key before's over the next entry, made while it
 renewed.
 
+An entry may be admitted `by: recovery`: the project's recovery key admitted
+it (below), and the signature is that key's. `recovery` is therefore no name
+an administrator may have.
+
+### The project's recovery key
+
+`recovery` is the project's one recovery key (Q-384): its public half, which
+`atomos init` makes and prints the private half of once, to be kept on paper
+([the recovery key](../planning/administrators.md#the-recovery-key)). The
+vault is encrypted to it beside the administrators, so that it opens with
+every administrator gone, and it admits an administrator with `atomos admin
+add --recovery`. Every use is recorded here, signed by the key.
+
+```
+recovery:
+  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h
+  created: 2026-12-12
+  made:
+    by: ada
+    signature: |
+      -----BEGIN SSH SIGNATURE-----
+      ...
+      -----END SSH SIGNATURE-----
+  used:
+    - on: 2027-03-01
+      admitted: bert
+      fingerprint: SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw
+      admission: SHA256:nHG2sZscuzaBmOSetbvL+cogHHv8dZ/kz9eCkh4ZJbU
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        ...
+        -----END SSH SIGNATURE-----
+      acknowledged:
+        by: carl
+        because: 'ada left the company with her laptop wiped, and nobody else administered it'
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          ...
+          -----END SSH SIGNATURE-----
+  rotated:
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
+      created: 2026-06-01
+      replaced: 2026-12-12
+      uses: 0
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        ...
+        -----END SSH SIGNATURE-----
+```
+
+| Field | What it says |
+| --- | --- |
+| `key` | The recovery key's public half, `ssh-ed25519 <base64>`: an Ed25519 key that is no administrator's, held now or before, and not one of `rotated` |
+| `created` | The day it was made: today or a day before. It never expires: a key kept in a safe is not one a person renews |
+| `made` | The administrator who vouched for it, `by`, an administrator the list admits, and `signature`, their key's over the recovery key and its day, as `ssh-keygen -Y sign -n atomos-recovery-key` writes it. Where that administrator renews their key, the new key vouches for it again; they are removed only with the key replaced (`atomos admin remove --rotate-recovery`) |
+| `used` | Every use, oldest first, as `atomos admin add --recovery` writes it: `on`, the day; `admitted`, the administrator it admitted, whose entry says `by: recovery`; `fingerprint`, their key's; `admission`, the digest of the admission's signature; and `signature`, the recovery key's over the five, as `ssh-keygen -Y sign -n atomos-recovery-use` writes it -- by the current key, or by one of `rotated` whose replacement covers the use |
+| `used.acknowledged` | Another administrator's word that the use is known, as `atomos admin recovery-key --acknowledge` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent acknowledged; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-acknowledgement`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
+| `rotated` | The keys it replaced, oldest first, as `atomos admin recovery-key --rotate` writes them: each its `key`, `created`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
+
+Each is refused at its field: a key that is no Ed25519 key, or is an
+administrator's or in the block twice; a day the calendar does not have, or
+one to come; a `made`, a replacement or an acknowledgement by nobody the
+list admits, or not their signature over what it says; a replacement whose
+day is other than the next key's, or that covers fewer uses than the one
+before, or more than there are; a use not signed by a recovery key of the
+block, over another record, dated before the key was made, or signed by a
+key replaced past what its replacement covers; a `fingerprint` or an
+`admission` that is no digest; an acknowledgement without a reason, or by
+an administrator not independent of the use. An entry `admitted` `by: recovery` is
+refused where the project has no recovery key, where no use names it, its
+key and its admission's digest on a day its key was made by, and where the
+signature is not the key's that recorded the use, or is one a key replaced
+signs past what its replacement covers.
+
 ## Every field is a claim
 
 A declaration is not only an instruction to the builder. It is a claim about the

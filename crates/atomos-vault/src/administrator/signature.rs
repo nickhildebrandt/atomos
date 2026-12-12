@@ -151,6 +151,16 @@ impl Signature {
         &self.signer
     }
 
+    /// Its digest, as a fingerprint is written: `SHA256:` and the SHA-256 of
+    /// its armoured form in base64, the padding left off -- what a record
+    /// that names this very signature, and no other, holds.
+    #[must_use]
+    pub fn digest(&self) -> String {
+        let digest =
+            openssl::base64::encode_block(&openssl::sha::sha256(self.to_string().as_bytes()));
+        format!("SHA256:{}", digest.trim_end_matches('='))
+    }
+
     /// Whether it is its signer's signature over `message`, made for
     /// `namespace`.
     ///
