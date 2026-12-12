@@ -769,6 +769,33 @@ mod tests {
     }
 
     #[test]
+    fn a_line_one_display_wants_and_another_does_not_is_asked_of_the_one_logged_to() {
+        // tracing asks every display alive when a line is first logged, once
+        // per process: one that wants it and one that does not leave the
+        // answer open, and the display it is logged to is asked again. Both
+        // are held alive here, whatever other tests run beside it.
+        let (wanting, wanted) = Output::kept(true);
+        let wanting = tracing::Dispatch::new(
+            tracing_subscriber::registry().with(crate::log::Log::new(wanting)),
+        );
+        let text = heard(false, || {
+            tracing::info!(target: "elsewhere", "theirs, asked again");
+            tracing::warn!(target: "elsewhere", "theirs, warned of");
+        });
+        assert_eq!(text, "note: theirs, warned of\n");
+        assert_eq!(said(&wanted), "", "logged to the other display only");
+        drop(wanting);
+    }
+
+    #[test]
+    fn a_message_given_as_a_field_is_the_message() {
+        let text = heard(false, || {
+            tracing::error!(message = "given as a field", entry = "x");
+        });
+        assert_eq!(text, "error: given as a field entry=\"x\"\n");
+    }
+
+    #[test]
     fn a_line_logged_while_a_step_runs_is_what_it_does_now() {
         // Nothing is drawn here, so what the step shows is not to be seen; what
         // is checked is that saying it to a route, running or not, is harmless.

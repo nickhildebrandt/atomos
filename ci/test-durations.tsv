@@ -28,6 +28,7 @@ crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed 
 crates/atomos-engine/src/variables.rs	Duration::from_millis(300)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	a limit handed to the code under test, and the claim that a command past its own is stopped within it
 crates/atomos-engine/src/variables.rs	Duration::from_secs(30)	a limit handed to the code under test
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(100)	a grace handed to the code under test, and the claim that it was waited
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	the claim: the watchdog waited at least this
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a value the code under test answers
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
