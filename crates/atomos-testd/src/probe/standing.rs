@@ -14,7 +14,7 @@ use super::dhcp::{BOUND, leases};
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::postgres::certificates;
 use super::ssh::keys;
-use super::world::{Beyond, zone};
+use super::world::{Beyond, on_the_host_s_time, zone};
 use super::{
     ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, card, itself, port, run,
 };
@@ -93,6 +93,11 @@ impl Prober {
         for index in &wiring {
             prober.wired(*index)?;
         }
+        // The world's clock the host's before the machine is let boot and
+        // asks it: what the world's time servers serve.
+        if !beyond.clocks.is_empty() {
+            on_the_host_s_time("chronyc")?;
+        }
         println!("TESTD probing: on every wire, waiting for the machine");
         for index in order {
             prober.addressed(index, &bound)?;
@@ -108,17 +113,7 @@ impl Prober {
         prober.routed()?;
         prober.membered(claims)?;
         prober.listening(claims)?;
-        // The first port each crossing names, for each client it is asked as.
-        for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-            if let [from, to, written, member @ ..] = &claim.fields[..]
-                && port(written).is_some()
-            {
-                prober
-                    .narrowed
-                    .entry((from.clone(), to.clone(), member.first().cloned()))
-                    .or_insert_with(|| written.clone());
-            }
-        }
+        prober.narrowed = narrowed(claims);
         Ok(prober)
     }
 
@@ -450,5 +445,69 @@ impl Prober {
         // A listener that is not listening yet is a route that looks closed.
         std::thread::sleep(Duration::from_secs(1));
         Ok(())
+    }
+}
+
+/// The first port each crossing the claims name is let through on, by its two
+/// networks and the client it is asked as: the port a route narrowed to
+/// ports is crossed on.
+fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String, Option<String>), String> {
+    let mut out = BTreeMap::new();
+    for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+        if let [from, to, written, member @ ..] = &claim.fields[..]
+            && port(written).is_some()
+        {
+            out.entry((from.clone(), to.clone(), member.first().cloned()))
+                .or_insert_with(|| written.clone());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::claim::Claim;
+
+    fn claim(kind: &str, fields: &[&str]) -> Claim {
+        Claim {
+            id: format!("firewall:{kind}"),
+            origin: "firewall:-".to_owned(),
+            live: true,
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_route_narrowed_to_ports_is_crossed_on_the_first_its_claims_name() {
+        let narrowed = super::narrowed(&[
+            claim("forwards-port", &["lan", "wan", "tcp/443"]),
+            claim("forwards-port", &["lan", "wan", "tcp/22"]),
+            claim(
+                "forwards-port",
+                &["lan", "wan", "udp/53", "office", "10.0.0.9"],
+            ),
+            claim("forwards-port", &["lan", "dmz", "echo"]),
+            claim("forwards-port", &["lan"]),
+            claim("routes", &["lan", "dmz", "tcp/80"]),
+        ]);
+        assert_eq!(
+            narrowed.into_iter().collect::<Vec<_>>(),
+            [
+                (
+                    ("lan".to_owned(), "wan".to_owned(), None),
+                    "tcp/443".to_owned()
+                ),
+                (
+                    (
+                        "lan".to_owned(),
+                        "wan".to_owned(),
+                        Some("office".to_owned())
+                    ),
+                    "udp/53".to_owned()
+                ),
+            ],
+            "the first port each crossing names; nothing for one with no port, nor for a route"
+        );
     }
 }

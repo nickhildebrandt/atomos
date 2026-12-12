@@ -408,13 +408,21 @@ fn synchronised(config: &Config) -> Option<Expectation> {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 // And, where it follows none, what each source is to
-                // chrony -- its state, `?` unreachable and `M` too few
-                // answers among them -- and its reach, which answers came,
-                // in octal: short enough to be read whole in a report.
+                // chrony, in the order it lists them -- its state, `?`
+                // unreachable, `M` too few answers, `x` a falseticker and
+                // `d` too far among them; its reach, which answers came, in
+                // octal; the interval its offset lies in, in seconds; and
+                // the frequency and skew of its samples, in parts per
+                // million, where a source whose clock moved under it shows
+                // as one far from every other: why none agree, on one line.
                 format!(
                     "{chosen}{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
-                     reach %s\\n' \"$(printf '%s\\n' \"$said\" | cut -d, -f1 | tr -d '\\n')\" \
-                     \"$(chronyc -c -n sources | cut -d, -f6 | tr '\\n' ' ')\"; exit 1; }}"
+                     reach %s, intervals %s, frequencies %s, skews %s\\n' \
+                     \"$(printf '%s\\n' \"$said\" | cut -d, -f1 | tr -d '\\n')\" \
+                     \"$(chronyc -c -n sources | cut -d, -f6 | paste -s -d ' ')\" \
+                     \"$(printf '%s\\n' \"$said\" | cut -d, -f8,9 | tr , : | paste -s -d ' ')\" \
+                     \"$(chronyc -c -n sourcestats | cut -d, -f5 | paste -s -d ' ')\" \
+                     \"$(chronyc -c -n sourcestats | cut -d, -f6 | paste -s -d ' ')\"; exit 1; }}"
                 ),
             ],
         },

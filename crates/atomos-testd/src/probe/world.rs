@@ -7,9 +7,10 @@
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
-use crate::answer::start;
+use crate::answer::{output_within, start};
 use crate::asked::Service;
 use crate::claim::unescape;
 
@@ -157,6 +158,46 @@ pub(super) fn the_world_s_zone() -> Result<crate::dns::Zone, String> {
 /// one `zone` gives the name.
 pub(super) fn where_the_world_has(zone: &crate::dns::Zone, host: &str) -> Option<Ipv4Addr> {
     host.parse().ok().or_else(|| zone.address_of(host))
+}
+
+/// How long each wait for the prober's own chrony may run: more than it
+/// takes to read the hypervisor's clock for three samples of four seconds
+/// and select it, on a host busy with other machines.
+const FOLLOWING: Duration = Duration::from_mins(1);
+
+/// How many times `chronyc waitsync` asks, one each half second: 55 s, the
+/// last answer in before [`FOLLOWING`] is up.
+const TRIES: &str = "110";
+
+/// The prober's own clock on the host's, before the world's time servers
+/// serve it (`clocked`): they serve the clock of the kernel they run on.
+/// That clock starts from the emulated real-time clock, which counts whole
+/// seconds, so up to a second behind the host's; chrony, once it selects
+/// the hypervisor's clock, slews the rest at its fastest -- a twelfth of a
+/// second each second, for up to twelve seconds. A machine that asks the
+/// world meanwhile hears its servers run away from its own hypervisor's
+/// clock and from each other, and follows none of them. So chrony -- asked
+/// by `chronyc`, the program -- is waited for to follow the hypervisor's
+/// clock, told to step at once what is left to correct, and waited for
+/// again until less than a millisecond is.
+pub(super) fn on_the_host_s_time(chronyc: &str) -> Result<(), String> {
+    let asked = |argv: &[&str]| {
+        let ran = output_within(argv, FOLLOWING)?;
+        if ran.worked {
+            Ok(())
+        } else {
+            Err(format!(
+                "the prober's own clock, which the world's time servers serve, is not the \
+                 hypervisor's within {} s: {}: {}",
+                FOLLOWING.as_secs(),
+                argv.join(" "),
+                ran.said.trim()
+            ))
+        }
+    };
+    asked(&[chronyc, "waitsync", TRIES, "0", "0", "0.5"])?;
+    asked(&[chronyc, "makestep"])?;
+    asked(&[chronyc, "waitsync", TRIES, "0.001", "0", "0.5"])
 }
 
 /// `address` on the loopback of `namespace`: where a server the world
@@ -678,5 +719,23 @@ mod tests {
             super::world("vault\ttpm").is_err(),
             "a TPM is nothing a test hands"
         );
+    }
+
+    #[test]
+    fn the_world_s_clock_is_served_once_the_prober_s_own_is_the_host_s_and_never_before() {
+        // A chrony that answers each question: synchronised, stepped, and
+        // within a millisecond.
+        super::on_the_host_s_time("true").expect("the prober's clock is the host's");
+        // One that never follows the hypervisor's clock: said, and nothing
+        // served.
+        let refused = super::on_the_host_s_time("false").expect_err("a clock that follows nothing");
+        assert!(
+            refused.starts_with(
+                "the prober's own clock, which the world's time servers serve, is not the \
+                 hypervisor's within 60 s: false waitsync 110 0 0 0.5"
+            ),
+            "{refused}"
+        );
+        assert!(super::on_the_host_s_time("/nonexistent/chronyc").is_err());
     }
 }

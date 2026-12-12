@@ -140,7 +140,7 @@ crates/atomos-testd/src/probe/ports.rs	113
 crates/atomos-testd/src/probe/postgres.rs	111
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
-crates/atomos-testd/src/probe/standing.rs	334
+crates/atomos-testd/src/probe/standing.rs	330
 crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	83
 crates/atomos-testd/src/probe/tunnels.rs	179

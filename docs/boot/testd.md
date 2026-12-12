@@ -721,6 +721,21 @@ program on the machine's end too — answers for all of them with `local
 stratum 1`: the prober's clock, which is its host's, as the world's time. It
 sets none (`-x`).
 
+The prober's clock is its host's only once its own chrony has made it so. It
+starts from the emulated real-time clock, which counts whole seconds, up to a
+second behind the host; chrony selects the hypervisor's clock some twelve
+seconds after it starts and slews the rest at its fastest, a twelfth of a
+second each second. A machine that asks the world meanwhile hears every server
+run away from its own hypervisor's clock at 83,333 parts per million, and from
+each other: in one run the four served a clock that moved 0.49 s in the six
+seconds of the machine's first four requests, and the machine found the
+hypervisor's clock and one server falsetickers, the other three too far, and
+followed none. So before the prober lets the machine boot, where the world
+serves time, it waits for its chrony to follow the hypervisor's clock
+(`chronyc waitsync`), steps what is left to correct (`chronyc makestep`), and
+waits again until less than a millisecond is -- a minute at most for each,
+after which it stands on nothing and says why.
+
 It serves with a certificate `atomos test` makes for the run: every server's
 name, or its address as an IP address, signed by the test world's authority —
 Ed25519, from a seed in atomos's source as the zone's key is, and so the same
