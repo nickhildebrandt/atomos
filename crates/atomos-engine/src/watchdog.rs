@@ -144,9 +144,21 @@ pub fn within<T>(
     ends: Option<&Ends<'_>>,
     work: impl FnOnce(&dyn Progress) -> T,
 ) -> (T, Option<Overran>) {
+    held_to(bounds, (progress, sandbox), (ends, GRACE), work)
+}
+
+/// [`within`], a stage whose programs were ended given `grace` to end
+/// itself.
+fn held_to<T>(
+    bounds: &[Bound],
+    (progress, sandbox): (&dyn Progress, &dyn Sandbox),
+    (ends, grace): (Option<&Ends<'_>>, Duration),
+    work: impl FnOnce(&dyn Progress) -> T,
+) -> (T, Option<Overran>) {
     let watch = Watch {
         bounds,
         to: progress,
+        grace,
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
     };
@@ -165,6 +177,8 @@ pub fn within<T>(
 struct Watch<'a> {
     bounds: &'a [Bound],
     to: &'a dyn Progress,
+    /// How long a stage whose programs were ended has to end itself.
+    grace: Duration,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -263,7 +277,7 @@ impl Watch<'_> {
         // Its programs were ended: the stage fails, the work answers, and the
         // build says why. A stage that does not is stuck in this process.
         if ended {
-            let until = Instant::now() + GRACE;
+            let until = Instant::now() + self.grace;
             let mut held = self.state();
             while !held.done && held.deadlines.contains_key(&stage) {
                 let Some(left) = until.checked_duration_since(Instant::now()) else {
@@ -415,13 +429,15 @@ mod tests {
     use std::collections::BTreeMap;
     use std::process::{Command, Stdio};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_testkit::timeout::Timeout;
 
-    use super::{Bound, Overran, Running, script, within};
+    use super::{Bound, Overran, Running, end, found, held_to, script, within};
     use crate::progress::{Ended, Progress, Silent};
 
     /// A sandbox whose one run in progress is a child of this test: the
@@ -631,5 +647,192 @@ mod tests {
         assert_eq!(overran.running, Running::Itself);
         assert_eq!(told.lock().unwrap().as_ref(), Some(&overran));
         assert!(started.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[test]
+    fn the_report_names_a_program_by_its_command_line_and_process() {
+        let overran = Overran {
+            what: "stage \"Compress\"".to_owned(),
+            limit: Limit::seconds(30),
+            running: Running::Program {
+                command: "xz -9".to_owned(),
+                process: 42,
+            },
+        };
+        assert_eq!(
+            overran.to_string(),
+            "stage \"Compress\" exceeded its limit of 30 s: `xz -9` (process 42) was running, \
+             and was ended"
+        );
+    }
+
+    #[test]
+    fn a_stage_without_a_bound_is_passed_on_and_not_watched() {
+        let heard = Heard(Mutex::new(Vec::new()));
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let ((), overran) = within(&[], (&heard, &sandbox), None, |progress| {
+            progress.began(0);
+            progress.ended(0, Ended::Ran);
+        });
+        assert_eq!(overran, None);
+        assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
+    }
+
+    /// What `found` says of the programs under `helper` once `settled`
+    /// says it is what they are to be: they start in a process of their
+    /// own, and are looked at until they have.
+    fn once_settled(helper: u32, settled: impl Fn(&Running) -> bool) -> Running {
+        let started = Instant::now();
+        loop {
+            let running = found(&[helper]);
+            if settled(&running) {
+                return running;
+            }
+            assert!(
+                started.elapsed() < Timeout::Start.duration(),
+                "never settled: {running:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_program_is_named_by_its_command_line_shortened_and_ended() {
+        let name = format!("/usr/bin/{}", "x".repeat(250));
+        let mut helper = Command::new("sh")
+            .arg("-c")
+            .arg(r#"bash -c 'exec -a "$0" sleep 600' "$1"; echo ended"#)
+            .arg("sh")
+            .arg(&name)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let running = once_settled(
+            helper.id(),
+            |running| matches!(running, Running::Program { command, .. } if command.starts_with(&name[..20])),
+        );
+        let Running::Program { command, process } = running else {
+            unreachable!("settled on a program");
+        };
+        assert_eq!(command, format!("{}...", &name[..200]));
+        assert_eq!(super::parent_of(process), Some(helper.id()));
+        assert!(end(&[helper.id()]), "a run in progress, to end");
+        let status = helper.wait().unwrap();
+        assert!(status.success(), "the helper itself goes on: {status}");
+    }
+
+    #[test]
+    fn a_program_is_named_by_its_whole_command_line_when_short() {
+        let mut helper = Command::new("sh")
+            .arg("-c")
+            .arg("sleep 600; echo ended")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        // Forked, the shell's child is the shell until it starts `sleep`.
+        let running = once_settled(
+            helper.id(),
+            |running| matches!(running, Running::Program { command, .. } if command == "sleep 600"),
+        );
+        let Running::Program { process, .. } = running else {
+            unreachable!("settled on a program");
+        };
+        assert_eq!(super::parent_of(process), Some(helper.id()));
+        assert!(end(&[helper.id()]), "a run in progress, to end");
+        let status = helper.wait().unwrap();
+        assert!(status.success(), "the helper itself goes on: {status}");
+    }
+
+    #[test]
+    fn a_program_that_has_ended_and_is_not_yet_reaped_names_nothing() {
+        // The helper's child ends; the helper, `sleep` by then, never reaps
+        // it: it stays a process without a command line.
+        let mut helper = Command::new("sh")
+            .arg("-c")
+            .arg("true & exec sleep 600")
+            .spawn()
+            .unwrap();
+        let ended = |process: &u32| {
+            std::fs::read_to_string(format!("/proc/{process}/stat"))
+                .is_ok_and(|stat| stat.contains(") Z "))
+        };
+        let started = Instant::now();
+        while !super::children_of(helper.id()).iter().any(ended) {
+            assert!(started.elapsed() < Timeout::Start.duration(), "never ended");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(found(&[helper.id()]), Running::Itself);
+        helper.kill().unwrap();
+        helper.wait().unwrap();
+    }
+
+    #[test]
+    fn a_stage_still_running_a_while_after_its_programs_were_ended_is_ended_by_the_build() {
+        let bounds = [bound("stage \"Compress\"", 1)];
+        // A run in progress whose helper has ended already -- no process has
+        // this id, which is past the most the kernel gives (PID_MAX_LIMIT,
+        // 2^22): there is something to end, and the stage goes on in this
+        // process.
+        let sandbox = Helper(Mutex::new(vec![u32::MAX]));
+        let told = Mutex::new(None);
+        let ends = |overran: &Overran| *told.lock().unwrap() = Some(overran.clone());
+        let grace = Duration::from_millis(100);
+        let started = Instant::now();
+        let ((), overran) = held_to(
+            &bounds,
+            (&Silent, &sandbox),
+            (Some(&ends), grace),
+            |progress| {
+                progress.began(0);
+                // Stuck, until the build is told to end.
+                while told.lock().unwrap().is_none() {
+                    assert!(started.elapsed() < Timeout::Answer.duration());
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            },
+        );
+        let overran = overran.expect("past its limit");
+        assert_eq!(overran.running, Running::Itself);
+        assert_eq!(told.lock().unwrap().as_ref(), Some(&overran));
+        assert!(started.elapsed() >= Duration::from_secs(1) + grace);
+    }
+
+    /// A sandbox with no run in progress, which says when it was looked at.
+    struct Looked(AtomicBool);
+
+    impl Sandbox for Looked {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+
+        fn running(&self, with: &mut dyn FnMut(&[u32])) {
+            self.0.store(true, Ordering::SeqCst);
+            with(&[]);
+        }
+    }
+
+    #[test]
+    fn a_stage_past_its_limit_with_nothing_to_end_it_is_answered() {
+        let bounds = [bound("stage \"Compress\"", 1)];
+        let sandbox = Looked(AtomicBool::new(false));
+        let started = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.began(0);
+            // Over once what runs has been looked at.
+            while !sandbox.0.load(Ordering::SeqCst) {
+                assert!(started.elapsed() < Timeout::Answer.duration());
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let overran = overran.expect("past its limit");
+        assert_eq!(overran.running, Running::Itself);
+        assert_eq!(overran.what, "stage \"Compress\"");
     }
 }
