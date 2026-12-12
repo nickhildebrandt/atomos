@@ -1110,8 +1110,8 @@ struct TestArguments {
     /// where none is named.
     file: Option<PathBuf>,
 
-    /// The image's memory, in mebibytes. Defaults to three times its UKI's
-    /// size and a gibibyte.
+    /// The image's memory, in mebibytes. Defaults to 3.5 GiB and twice its
+    /// UKI's size.
     #[arg(long)]
     memory: Option<u64>,
 

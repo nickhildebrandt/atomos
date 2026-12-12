@@ -1242,3 +1242,217 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
         );
     }
 }
+
+// --- the memory a large UKI boots in -------------------------------------
+
+/// What PID 1 says once the kernel has started: where the initrd lay when
+/// the kernel took it, and the memory it was given -- and then it powers
+/// off. The kernel's console says the rest: the EFI stub's line when it
+/// could not place the initrd.
+const MEMORY_GUEST: &str = r"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B dmesg | $B grep -o 'RAMDISK: \[mem [^]]*\]' | $B sed 's/^/PROBE /'
+$B grep 'System RAM' /proc/iomem | $B sed 's/^/PROBE ram /'
+echo PROBE done
+$B poweroff -f
+";
+
+/// What is measured, unless the environment says otherwise: the UKIs, in
+/// bytes -- about the laptop's of 834 MB that failed on its second boot, the
+/// largest the firmware still loads, and one of 1.2 GB; QEMU's two PC
+/// machines, `atomos test`'s and the one with PCI Express; the memory each is
+/// given, in MiB, from 3 to 8 GiB; and how often each is booted, each time a
+/// QEMU of its own with fresh firmware variables (measurement 0089).
+/// `ATOMOS_MEASURED_UKIS`, `_MACHINES`, `_TOTALS` and `_BOOTS` name others,
+/// the lists separated by commas.
+struct Measured {
+    ukis: Vec<usize>,
+    machines: Vec<String>,
+    totals: Vec<u32>,
+    boots: usize,
+}
+
+impl Measured {
+    fn asked() -> Self {
+        let listed = |name: &str, otherwise: &str| {
+            std::env::var(format!("ATOMOS_MEASURED_{name}"))
+                .unwrap_or_else(|_| otherwise.to_owned())
+                .split(',')
+                .map(|one| one.trim().to_owned())
+                .collect::<Vec<String>>()
+        };
+        let numbers = |name: &str, otherwise: &str| {
+            listed(name, otherwise)
+                .iter()
+                .map(|one| {
+                    one.parse::<usize>()
+                        .unwrap_or_else(|_| panic!("ATOMOS_MEASURED_{name}: {one:?} is no number"))
+                })
+                .collect::<Vec<usize>>()
+        };
+        Self {
+            ukis: numbers("UKIS", "850000000,1000000000,1200000000"),
+            machines: listed("MACHINES", "pc,q35"),
+            totals: numbers("TOTALS", "3072,3584,4096,6144,8192")
+                .into_iter()
+                .map(|total| u32::try_from(total).expect("a total in MiB"))
+                .collect(),
+            boots: numbers("BOOTS", "5")[0],
+        }
+    }
+}
+
+/// Where 4 GiB is.
+const FOUR_GIB: u64 = 1 << 32;
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the memory a large UKI boots in is in question"]
+fn a_large_uki_boots_where_its_initrd_finds_room_and_says_where() {
+    // Every UKI on every machine and every total, booted as `atomos test`
+    // starts a machine -- QEMU's own arguments, the disk the `vm` target
+    // writes, a snapshot over it -- one machine at a time.
+    let measured = Measured::asked();
+    let parts = Parts::fetched();
+    let at = workspace("large-uki");
+    println!("uki\tmachine\tMiB\tboot\toutcome\tinitrd\tbelow 4 GiB");
+    for size in &measured.ukis {
+        let uki = large_uki(&parts, *size);
+        let disk = vm_disk(&at, &uki, Vec::new());
+        for machine in &measured.machines {
+            for total in &measured.totals {
+                for boot in 1..=measured.boots {
+                    let said = booted_once(&parts, &at, &disk, machine, *total);
+                    println!(
+                        "{}\t{machine}\t{total}\t{boot}\t{}",
+                        uki.len(),
+                        outcome(&said)
+                    );
+                }
+            }
+        }
+        std::fs::remove_file(&disk).expect("the disk, gone");
+    }
+}
+
+/// A UKI of about `size` bytes: [`MEMORY_GUEST`] and busybox, and zeros
+/// after them in the initrd -- which the kernel copies and unpacks as it
+/// would a root filesystem.
+fn large_uki(parts: &Parts, size: usize) -> Vec<u8> {
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Entry::File(MEMORY_GUEST.as_bytes().to_vec()))
+        .unwrap();
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    fs.add("proc", 0o755, Entry::Directory).unwrap();
+    let made = |padding: &[u8]| {
+        uki_of(
+            parts,
+            &fs,
+            ("padding", 0o444, padding),
+            b"ID=atomos\n",
+            b"console=ttyS0 panic=1",
+        )
+    };
+    let around = made(&[]).len();
+    made(&vec![0; size.saturating_sub(around)])
+}
+
+/// One boot of `disk` on the QEMU machine `machine` with `total` MiB,
+/// started as `atomos test` starts one, and everything it said once it
+/// said it was done, its initrd was refused, or its time was up.
+fn booted_once(parts: &Parts, at: &Path, disk: &Path, machine: &str, total: u32) -> String {
+    let variables = at.join("vars.fd");
+    std::fs::copy(&parts.variables, &variables).expect("the firmware's variables, copied");
+    let serial = at.join("serial.log");
+    let _ = std::fs::remove_file(&serial);
+    let mut guest = std::process::Command::new(atomos_qemu::QEMU)
+        .args(["-enable-kvm", "-cpu", "host", "-machine", machine])
+        .args(["-display", "none", "-nodefaults", "-no-user-config"])
+        .args(["-no-reboot", "-m", &total.to_string()])
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=0,readonly=on,file={}",
+            parts.firmware.display()
+        ))
+        .arg("-drive")
+        .arg(format!(
+            "if=pflash,format=raw,unit=1,file={}",
+            variables.display()
+        ))
+        .arg("-chardev")
+        .arg(format!("file,id=serial,path={}", serial.display()))
+        .args(["-serial", "chardev:serial", "-drive"])
+        .arg(format!(
+            "if=none,id=disk,format=qcow2,snapshot=on,file={}",
+            disk.display()
+        ))
+        .args(["-device", "virtio-blk-pci,drive=disk,addr=0x02"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("QEMU starts");
+    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
+    let said = loop {
+        let said = plain(&String::from_utf8_lossy(
+            &std::fs::read(&serial).unwrap_or_default(),
+        ));
+        let over = [
+            "PROBE done",
+            "Failed to load initrd",
+            "Error starting kernel",
+            "Shell>",
+        ]
+        .iter()
+        .any(|marker| said.contains(marker));
+        if over || std::time::Instant::now() > deadline || guest.try_wait().ok().flatten().is_some()
+        {
+            break said;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    };
+    let _ = guest.kill();
+    let _ = guest.wait();
+    said
+}
+
+/// What one boot came to, its initrd's place and the memory below 4 GiB
+/// the kernel was given, tab-separated: `boots`; `refused`, the EFI stub's
+/// status where it could not place the initrd; `unloaded`, the firmware's
+/// where it could not load the UKI; or `silent`.
+fn outcome(said: &str) -> String {
+    if said.contains("PROBE done") {
+        let initrd = said
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("PROBE RAMDISK: [mem "))
+            .and_then(|range| range.strip_suffix(']'))
+            .unwrap_or("?");
+        let below: u64 = said
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("PROBE ram "))
+            .filter_map(|line| line.split_once(' ')?.0.split_once('-'))
+            .filter_map(|(start, end)| {
+                Some((
+                    u64::from_str_radix(start, 16).ok()?,
+                    u64::from_str_radix(end, 16).ok()? + 1,
+                ))
+            })
+            .filter(|(start, _)| *start < FOUR_GIB)
+            .map(|(start, end)| end.min(FOUR_GIB) - start)
+            .sum();
+        format!("boots\t{initrd}\t{} MiB", below >> 20)
+    } else if let Some(status) = said
+        .lines()
+        .find_map(|line| line.split("Failed to load initrd: ").nth(1))
+    {
+        format!("refused\t{}\t", status.trim())
+    } else if let Some(status) = said
+        .lines()
+        .find_map(|line| line.split("BdsDxe: failed to load ").nth(1))
+        .and_then(|line| line.rsplit(": ").next())
+    {
+        format!("unloaded\t{}\t", status.trim())
+    } else {
+        "silent\t\t".to_owned()
+    }
+}
