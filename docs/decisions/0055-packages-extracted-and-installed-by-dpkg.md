@@ -1,9 +1,15 @@
 # 0055 -- Packages fetched by atomos, installed by dpkg under subordinate ids
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-372,
-Q-374, Q-375); not built (M15.20-M15.23) · **Supersedes:**
-[0050](0050-owners-as-data.md) · **Paragraphs:** §3, §12a, §13, §14 ("The
-build sandbox"), §15's fourth and fifth exceptions
+**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-374,
+Q-375; the daily check for security updates, Q-390); the nightly raise of
+the lock list within the pinned release (Q-372), the base image from the
+extractor and each build's own copy from the global cache the builder's,
+as implementation details; not built (M15.20-M15.23, M15.28) ·
+**Supersedes:** [0050](0050-owners-as-data.md), and in part
+[0034](0034-apt-reaches-no-network.md) (apt's path) and
+[0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
+**Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
+fifth exceptions
 
 ## Context
 
@@ -58,11 +64,31 @@ in a user namespace of subordinate ids.**
   Q-306 and Q-311 go with it; the kernel answers with real ids. The
   package audit against the verified .debs (Q-310) stays.
 - **A lock list replaces resolution at build time** (Q-372): package,
-  version, SHA-256 and the archive's state. Dependencies are resolved only
-  when the list is raised; a nightly run raises it as soon as
-  trixie-security has something new, and a build from a list behind the
-  security archive says so loudly. `SOURCE_DATE_EPOCH` stays the date of
-  trixie's `InRelease`, now at the list's archive state.
+  version, SHA-256 and the archive's state. A build takes exactly what the
+  list names -- **the packages are pinned**, and §13's "no snapshot
+  pinning" goes. Dependencies are resolved only when the list is raised.
+  Whether trixie-security has something new is checked **daily** (Q-390),
+  and the list is raised only then, never across the pinned Debian
+  release; the raise is a commit of the project's history, signed by the
+  scoped machine key where automatic updates are on (Q-381,
+  [0057](0057-the-administrators-trust-model.md)), and rolled out through
+  the update waves (Q-385). A build from a list behind the security
+  archive says so loudly. `SOURCE_DATE_EPOCH` stays the date of trixie's
+  `InRelease`, now at the list's archive state.
+- **The base image is the extractor's too.** No `debian:trixie-slim`, no
+  registry on the build path and no apt: the root filesystem is laid from
+  the lock list's essential and required packages and installed by dpkg
+  like every other package, so the base is pinned, verified and
+  reproducible as the rest. The one Debian of
+  [0044](0044-one-debian-trixie.md) stays; only where it comes from
+  changes.
+- **The global cache hands each build its own copy.** A package or any
+  other result a build takes from the cache shared by every project on the
+  machine is cloned where the filesystem can (ZFS block cloning, a
+  reflink) and copied where it cannot, **never hard-linked**: through a
+  hard link a maintainer script of one build could change the file a
+  concurrent build of another project installs. A test plays exactly that
+  attack.
 - **Debian stays the source** (Q-374).
 - **Building inside a container is not required**; a build runs on the
   build machine, where subordinate ids are set up as Debian, Ubuntu (with
@@ -72,6 +98,7 @@ in a user namespace of subordinate ids.**
 
 | | Why not |
 | --- | --- |
+| `debian:trixie-slim` as the base, as before | apt inside the image, a registry on the build path, and a base that is not pinned: what the tag means changes under every build |
 | Keep the emulation (0050) | The fragile layer the owner wants gone; it follows the kernel's semantics by hand and pays for every `stat` |
 | Translate maintainer scripts into declarations, dpkg as an oracle | atomos would answer for what every script means; Debian's next scripts are unknown, and a build must not break because Debian changed |
 | A throwaway build VM with real root | `/dev/kvm` on every build machine, a VM booted per build, an external program on the build path (§3) |
@@ -95,4 +122,8 @@ in a user namespace of subordinate ids.**
   example's today, path for path.
 - About 5,000 lines leave the engine; the extractor and the lock list come
   in. Builds lose the emulation's cost per call.
+- The registry client (`atomos-oci`) leaves the build path of an OS image;
+  it stays for container images. apt's indexes placed by the build and its
+  `--print-uris` question ([0034](0034-apt-reaches-no-network.md)) go with
+  apt; the programs' empty network namespace stays.
 - Reversing it means writing the emulation again.

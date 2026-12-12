@@ -21,6 +21,36 @@ the directories maintainer scripts made — and the tree's root, which is no pat
 of the image, is 0755 rather than whatever the builder's umask made it: under
 077, a script that dropped to its own account could not enter it.
 
+## What is changing
+
+Three things on this page are transitional, decided on 2026-12-12 and not
+built yet ([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
+roadmap M15.20-M15.23 and M15.28). This page describes what runs today, and
+says where each part goes:
+
+- **The ids.** Today the sandbox maps one id and keeps every other owner as
+  data, answering the programs' calls about owners itself (the owners
+  emulation, [decision 0050](../decisions/0050-owners-as-data.md)). It is
+  being removed. The target is a range of subordinate ids from `/etc/subuid`
+  and `/etc/subgid`, mapped through `newuidmap` and `newgidmap` (§15's
+  exception 4, granted again), so that dpkg and the maintainer scripts meet
+  real ids and the kernel answers for them. Where `no_new_privs` is set, no
+  package step will run, and a build there succeeds from cache hits alone.
+- **apt.** Today apt resolves and installs, from indexes and packages the
+  build fetched for it. atomos's own extractor replaces it: every package
+  the lock list names, fetched in parallel, verified, cached by content and
+  laid out for dpkg, which installs it for real; the base image comes from
+  the same list, so `debian:trixie-slim` goes too ([the base
+  image](base-image.md)).
+- **The shared package cache.** Today it is bound into the sandbox for apt.
+  It becomes the extractor's, and a build takes its own copy of what it
+  needs -- a clone where the filesystem can, a copy where it cannot, never a
+  hard link ([the cache](cache.md)).
+
+What stays: the overlay, the namespaces, no network, the `/dev`, `/sys`
+and `/proc` rules, one directory per build, and a program that fails
+changing nothing.
+
 ## What it does
 
 The tree a build writes into is [data](../decisions/0010-the-tree-is-data.md),
@@ -83,6 +113,9 @@ first package step, naming both.
 
 ## Two processes, and one id
 
+*Transitional: the one id gives way to a range of subordinate ids
+([above](#what-is-changing)); the two processes stay.*
+
 Being `root` inside a user namespace is free, and that is all the sandbox is
 given: **one id**, the person building, as root. Mapping a range of ids would
 need `CAP_SETUID` in the parent namespace, which only the set-user-ID
@@ -132,6 +165,11 @@ The person building is `root` inside, which is what lets the build read the
 result back afterwards: every file in the tree belongs to them on the host.
 
 ## Owners kept as data
+
+*Transitional, and being removed with M15.23: once the namespace maps a
+range of subordinate ids, the kernel keeps owners itself, and this section,
+the seccomp filter and the reviewed-kernel line go
+([above](#what-is-changing)).*
 
 A package gives files to `man`, `postgres`, `_apt`; a namespace with one id
 has nobody to give them to. So the owner is written down instead: in the
@@ -356,6 +394,11 @@ packages — are what builds are meant to share.
 
 ## Debian's packages are kept between builds
 
+*Transitional: apt and its directories leave the build with M15.21; the
+packages stay shared between builds, in the content-addressed pool, and each
+build takes its own copy, never a hard link
+([above](#what-is-changing)).*
+
 A directory beside the step cache — `<cache>/packages` — holds the archive's
 indexes and, in its pool, the packages by their hash, and every build on the
 machine shares it (§13, [the packages](packages.md)). The indexes are bound
@@ -437,6 +480,7 @@ about nine seconds of a fifty-second rebuild here, and a byte-identical image.
 
 - [What it protects, and from what](sandbox-security.md) — the security analysis: boundaries, residuals, and how each is handled
 - [decision 0034](../decisions/0034-apt-reaches-no-network.md) — why the programs reach no network, and what it costs
+- [decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) — the extractor, dpkg under subordinate ids, and the end of the owners emulation
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
 - [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) — what keeping it from run to run saves

@@ -49,6 +49,14 @@ preparation or compilation at build time.**
   builds the same module against the same kernel builds nothing. The key is
   content: a hit is never a wrong result, a miss only costs time. Unsigned
   results are cached; signing happens in every build, in milliseconds.
+  **Refined 2026-12-12 (the builder's):** the global cache shares at once
+  only what is checked by hash against a source someone else signed -- the
+  downloads. A result a build made stays in the project's cache, and enters
+  the global one only once stage 3 ([0059](0059-the-test-strategy.md)) has
+  built it again and found it the same, so that a faulty build of one
+  project is never signed under another project's key. Whatever a build
+  takes from the global cache is its own copy, never a hard link
+  ([0055](0055-packages-extracted-and-installed-by-dpkg.md)).
 - **Placement and optimisation are the builder's**: which work moves into
   the facility, its order and its parallelism, measured as the build engine
   is (Q-317).

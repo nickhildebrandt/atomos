@@ -83,6 +83,20 @@ cache nor go into it, and none of them can run: apt reaches no network
 ([decision 0034](../decisions/0034-apt-reaches-no-network.md)), and there is no
 verified index to fetch its packages from.
 
+**That is what runs today, and it changes with the lock list**
+([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
+Q-372, roadmap M15.21-M15.22). A build will no longer ask the archive what is
+current: the lock list names every package with its version, its SHA-256 and
+the archive's state, and that state is what the package steps are kept
+under. What is current is decided once a day, when atomos checks
+trixie-security and raises the list if something is new (Q-390) -- never
+during a build. apt leaves with it: atomos's own extractor fetches what the
+list names, and dpkg installs. And what a build takes from the shared
+package cache becomes its own copy -- a clone where the filesystem can make
+one, a copy where it cannot, **never a hard link**, since a maintainer
+script of one build could otherwise change a package file another
+project's build is installing at the same time.
+
 **What was read of the indexes is kept too**, under each index's hash: each
 package's name, version, architecture, checksum and file
 ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)) —

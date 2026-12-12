@@ -1,5 +1,12 @@
 # The base image
 
+*Transitional: what this page describes is what runs today. It is decided
+that the base comes from atomos's own extractor instead -- the lock list's
+essential and required packages, fetched, verified and installed by dpkg like
+every other package, with no registry and no apt on an OS image's build path
+([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
+roadmap M15.28). The registry client stays for container images.*
+
 Every build starts from a Debian root filesystem pulled from a registry, and
 **it is always `debian:trixie-slim`** ([§12c](../../CONTRIBUTING.md), round
 15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)): the one Debian
@@ -23,9 +30,12 @@ parts. A string that is passed around and re-split gets split differently in
 two places eventually.
 
 A **digest** pins content and a **tag** does not, which is why a build's
-manifest records the first. Nothing pins the base image between builds: what
-`trixie-slim` means is asked every time, because Debian rebuilding it is how
-security updates in the base arrive (§13).
+manifest records the first. Today nothing pins the base image between
+builds: what `trixie-slim` means is asked every time, because Debian
+rebuilding it is how security updates in the base arrive. That ends with the
+lock list (§13): the base becomes packages the list pins, raised when the
+daily check finds a security update, and a build takes exactly what the list
+names.
 
 Nor does a build wait for that. The image is rebuilt on its maintainers'
 schedule, the archive on Debian's, and a security update published between the

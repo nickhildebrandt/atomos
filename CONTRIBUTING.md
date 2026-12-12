@@ -159,8 +159,9 @@ build predictable, and it is why `mksquashfs` is not invoked even though it
 exists on most machines.
 
 A module whose **declared purpose is the controlled execution of foreign
-software** is a different thing. Installing Debian packages means running `apt`
-and `dpkg`, and running them means running the maintainer scripts the packages
+software** is a different thing. Installing Debian packages means running
+`dpkg` -- and, until atomos's own extractor replaces it (decision 0055), `apt`
+-- and running them means running the maintainer scripts the packages
 carry — `preinst`, `postinst`, `ldconfig`, `update-alternatives`, unit presets,
 the whole trigger mechanism. There is no version of that which does not run
 somebody else's program, short of reimplementing all of Debian. Wrapping those
@@ -185,7 +186,10 @@ There is now exactly one such second module, and it is argued in
 [§15.7](#15-exceptions): the resolution phase
 ([decision 0016](docs/decisions/0016-the-resolution-phase.md)) may run a command
 to fill a variable, **never through a shell**, because a template that could reach one
-would reopen this door from inside the operator's own configuration.
+would reopen this door from inside the operator's own configuration. A
+third is decided and not yet built: the build facility, which runs foreign
+build systems from verified sources ([§15.11](#15-exceptions),
+[decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
 Two things are unaffected. This governs our own code, not the software in the
 image: dnsmasq, PostgreSQL, systemd and the kernel are C and that is
@@ -1245,7 +1249,9 @@ Two rules govern them, and the second is the one that gets forgotten:
   gap, and a lying one is not.
 
 - **Fuzzing** at every parser boundary, with a committed corpus that grows over
-  time. The tools are **`afl.rs`** for coverage-guided fuzzing and
+  time, on the server around the clock and in none of the three stages
+  (§10); every input that ever crashed a target is replayed in stages 2 and 3
+  as an ordinary regression test. The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
   property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
   libFuzzer needs Rust's sanitizer flags, which have never been stabilised, and
@@ -1285,11 +1291,12 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **A mutant of the core that survives is a missing test** (round 14).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not
-  notice is code they run but do not check. The release tier's `mutation`
-  stage tries every mutant of what changed since the last release, and a
-  machine given to it tries every mutant of all the code, round after round;
-  one that survives is a test written before the next merge, or an entry in
-  `.cargo/mutants.toml` saying why no test can
+  notice is code they run but do not check. Mutation testing runs in none
+  of the three stages: the server given to it (§10) tries every mutant of
+  all the code, round after round, the crates changed since the last round
+  first ([decision 0059](docs/decisions/0059-the-test-strategy.md)); one
+  that survives is a task of the plan for its crate -- a test, or an entry
+  in `.cargo/mutants.toml` saying why no test can
   tell it from the code — a boundary nothing can stand on, a change in how
   long something takes rather than in what it does.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
@@ -1469,15 +1476,19 @@ as authors, a checkable format is the only way to keep the history legible.
 - **Never a `Co-Authored-By` naming a model or an assistant. Never a reference
   to AI authorship in a commit, a pull request, or the source. Without
   exception.**
-- **Every commit leaves the pipeline green.** There is no fixing it up in the
-  next commit; a red commit in the history is a commit nobody can bisect past.
-  "Green" here means the **commit tier** of §10 — the merge tier is what §7
-  means by no merge without a green pipeline.
+- **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing, so
+  a commit on a feature branch may hold unfinished code; what may not be
+  red is its form -- message, format, rules, dependencies, secrets, the
+  documentation's structure. Stage 2 is what §7 means by no merge without a
+  green pipeline: `develop` receives only what passed it. A cause is found
+  by bisecting a red stage-3 run, to the block and then to the commit, as
+  far as that commit builds ([decision
+  0059](docs/decisions/0059-the-test-strategy.md)).
 - **Three kinds of branch, one line of history** (the owner's decisions of
   2026-12-05 and 2026-12-08, F11). `main` is what is released: it only ever
-  moves forward, to a commit of `develop` whose release tier passed.
+  moves forward, to a commit of `develop` whose stage 3 passed.
   `develop` is where finished work meets: it moves forward to a finished
-  feature once the merge tier passed on its tip. The release tier names, as
+  feature once stage 2 passed on it. Stage 3 names, as
   skips, what it asks for and is not built yet (§10); whether `main` may move
   on such a run, which ends with exit 2, is the owner's to decide and open
   (Q-322) -- until then it does not. The work itself is done on
@@ -1521,7 +1532,7 @@ The pipeline runs at least:
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
 | Commit format | §9 |
-| Fuzzing | `afl.rs` on a schedule, `proptest` on every run, corpus committed |
+| Fuzzing | `afl.rs` on the server around the clock, `proptest` in stage 2, corpus committed |
 
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
@@ -1535,9 +1546,9 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 
 | | |
 | --- | --- |
-| `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure |
-| `ci/run-all.sh --tier merge` | the merge tier: every test, coverage, fuzz, the images booted |
-| `ci/run-all.sh --tier release` | the release tier, on the test laptop: the merge tier with nothing left out, ageing, the other distributions, the mutants of what changed |
+| `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure; stage 1 once reworked (below) |
+| `ci/run-all.sh --tier merge` | the merge tier: every test, coverage, fuzz, the images booted; stage 2 once reworked |
+| `ci/run-all.sh --tier release` | the release tier, on the test laptop: the merge tier with nothing left out, ageing, the other distributions, the mutants of what changed; stage 3 once reworked |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -1612,18 +1623,23 @@ atomos-cli/qemu -- --exact <name>`. So an acceptance test keeps to its own
 directory: a wire between two machines is a Unix socket in it, never a port on
 the loopback that a test beside it could take first.
 
-### Tiers
+### Three stages
 
-One list of stages, and exactly three tiers deciding which of them run (Q-326,
-the owner's decision of 2026-12-09, replacing F11's). Each tier only adds to
-the one below it; the cheap checks run first and stop the run early, so a
-failure is found as early as its cause is still plain.
+Every check runs in one of exactly three stages, at the moment it is most
+effective, and none is dropped ([decision
+0059](docs/decisions/0059-the-test-strategy.md), the owner's of 2026-12-12,
+replacing Q-326's tiers). A stage is a set of the script's stages, which the
+script calls a tier; each stage repeats the one below it over its own scope.
 
-| Tier | When | Stages |
+| Stage | When, and where | What |
 | --- | --- | --- |
-| **commit** | every commit, and what `ci/run-all.sh` runs by default; meant to take one to three minutes | `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`, and `affected`: the L1–L2 tests of every crate the commit touches and of every crate that depends on one, their oracles included. Every commit is tested, so a bisect stops where a test broke |
-| **merge** | a feature done, before `develop` moves to it (§9); no fixed limit on its time (F14) | the commit tier's checks, and every test of every crate (`mechanism`), the property tests, coverage, a run of a few minutes of each fuzz target, the goldens, the test kinds' gates, and the images booted in QEMU (`effect`): acceptance tests, claims, breakers, the cache gate, the package audit, the integrity checks, the build's time |
-| **release** | before `main` moves, on the test laptop, which is there for it alone; at night where that suits, at a cadence the builder sets | the merge tier's on the whole tree, with the acceptance tests leaving nothing out -- every disturbance, every claim, every pairwise variant, and ageing (P3): a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)), held to fixed bounds of growth against its first day; `distros`: atomos built and tested on Ubuntu, Fedora, Arch and openSUSE, each booted in a virtual machine (M15.8); `mutation` over what changed since the last release; the fuzz targets' regression run, which is the seed check: every input kept and every crash found once is a seed for good, and no release leaves a found crash open; and `outstanding`, which names as a skip each check the tier asks for and is not built yet |
+| **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, its tests on the server when the machine is loaded | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
+| **3, release** | continuously on the test laptop, against the newest `develop`; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `distros`; signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+
+Proposed and not decided: a block that changes behaviour in the image runs
+the acceptance tests of exactly those parts on the test laptop before it
+goes onto `develop`.
 
 `outstanding` names three: the update from the last release with its
 fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
@@ -1631,9 +1647,18 @@ beyond the claims. `main` moves on a release run whose only skips are these
 (Q-322); the list only shrinks, a skip added to it needs the owner's consent,
 and every release names its gaps in its release notes.
 
-`ci/run-all.sh --tier merge` runs the second and `--tier release` the third.
+**The script today.** `ci/run-all.sh` still has Q-326's three tiers, and is
+reworked to the stages above (roadmap M0.38). Until then its `commit` tier
+also runs `contract` and `affected` -- the tests of the crates a change
+touches and of their dependents -- and takes up to nine minutes where a
+change reaches every crate; its `merge` tier (`--tier merge`) runs every
+test, coverage, short fuzz runs and the images booted in QEMU; its
+`release` tier (`--tier release`) adds the acceptance tests with nothing
+left out, ageing, `distros` and the mutants of what changed. Where the
+script and this table disagree, the table is the rule and the script the
+debt.
 
-**What `affected` tests.** Everything since the last point that was tested:
+**What `affected` tests**, the scope of stage 2's tests. Everything since the last point that was tested:
 on a branch ahead of `develop`, since the two parted, so that a batch of
 commits run once is tested as a whole; on `develop`, the tree against `HEAD`
 where it has changes and the last commit otherwise. `ATOMOS_AFFECTED_BASE`
@@ -1651,14 +1676,14 @@ names another base. `ci/affected.py` decides which crates a change is:
   to `ci/` is checked all the same, by the next run of the pipeline, which is
   that change running.
 
-How much every commit is tested rests on that file, so it asks itself fixed
+How much a block is tested rests on that file, so it asks itself fixed
 cases before every answer and fails the stage where one comes out wrong. A
-commit tier past its three minutes is said and kept, not failed; the owner
+stage 1 past its three minutes is said and kept, not failed; the owner
 hears of it.
 
-**What the tiers set.** In the merge tier an acceptance test leaves out what
-the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets), the
-tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS` in both,
+**What the script's tiers set**, until the rework. In the merge tier an
+acceptance test leaves out what the release tier adds (`ATOMOS_TIER`,
+which the `effect` stage sets), the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS` in both,
 two minutes unless named. The `mutation` stage's scope is
 `ATOMOS_MUTATION_SCOPE`: `changed` in the release tier, against
 `ATOMOS_MUTATION_BASE` (`main`, which every release moves); `core` where the
@@ -1671,23 +1696,27 @@ tries only what the last run did not catch, for whoever wrote the tests for
 it. Its mutants run in a scope of the user's own, bounded to 24 GiB of memory
 (`ATOMOS_MUTATION_MEMORY`) and stopped with everything in it when the run is
 done: a mutant can make a loop that never ends, and a test a mutant hung can
-leave a sandbox behind. The split into tiers exists because booting QEMU
-images for every commit is slow enough that it stops being run, and a check
-nobody runs is a check that does not exist. §11a ranks that friction second
+leave a sandbox behind. The split into stages exists because booting QEMU
+images for every commit or every block is slow enough that it stops being
+run, and a check nobody runs is a check that does not exist. §11a ranks that friction second
 for a reason.
 
-**A development aid, not a tier.** While atomos is developed hard, a virtual
-machine of the owner's (Q-327) runs what no tier can finish: each fuzz target
-for hours at a time, round after round, and the mutants of all the code
-(`ci/run-all.sh fuzz` with a long `ATOMOS_FUZZ_SECONDS`, `ci/run-all.sh
-mutation` with `ATOMOS_MUTATION_SCOPE=all`). Its results are collected and
-weighed every day: a new input joins its corpus, a crash becomes a seed kept
-for good and a task, a surviving mutant a test or a named exception. It is
-removed once the code is well secured, and no rule of this file rests on it.
+**Fuzzing and mutation: the server, around the clock.** Neither runs in
+any of the three stages, not even briefly. A virtual machine of the owner's
+(the router's, Q-327) runs both for good -- it is permanent, not a
+development aid: each fuzz target in campaigns of hours with its corpus
+carried forward, rebuilt at a new state of `develop`, the changed crates
+first (`ci/run-all.sh fuzz` with a long `ATOMOS_FUZZ_SECONDS`); and the
+mutants of all the code, round after round (`ci/run-all.sh mutation` with
+`ATOMOS_MUTATION_SCOPE=all`). Its results are mirrored back and shown in
+the dashboard, and a new find counts as loudly as a red test: a new input
+joins its corpus, a crash becomes a regression test kept for good and the
+next task, a surviving mutant a task of its crate.
 
-The tier is **not** a way to postpone a failing stage. A commit-tier run that
-passes and a merge-tier run that does not is a broken commit; the merge tier is
-where that is caught, not where it is tolerated.
+A stage is **not** a way to postpone a failing check. A block whose stage 1
+passes and whose stage 2 does not is a broken block; stage 2 is where that
+is caught, not where it is tolerated. A red stage-3 run is the next task,
+and its cause is bisected by the release agent itself.
 
 There is no hosted CI configuration, and that is deliberate rather than
 pending: the pipeline needs QEMU with nested virtualisation, which hosted
@@ -2326,8 +2355,16 @@ This is a hard rule, not a preference.
 **Everything central comes from the official Debian archive** — drivers, kernel
 modules, firmware and software in general — including `non-free` and
 `non-free-firmware`. No third-party repository, no vendor installer, nothing
-fetched from the open internet for any of it. What a package is, `apt` can say;
-what a downloaded blob is, nobody can.
+fetched from the open internet for any of it. What a package is, the archive's
+signed index can say; what a downloaded blob is, nobody can.
+
+**OpenZFS is the one named exception for a kernel module** (Q-371,
+[decision 0054](docs/decisions/0054-zfs-the-one-filesystem.md)): upstream's
+signed release of the version atomos pins, its key carried by fingerprint,
+built in the build sandbox against the headers of Debian's kernel, signed
+under the operator's own Secure Boot keys and installed as a package. It
+adds a module beside Debian's kernel and changes nothing of it; no other
+module comes from anywhere but the archive.
 
 **A few userspace programs may come from another trusted source**, each one
 named and argued where it is added, never as a general door.
@@ -2340,9 +2377,12 @@ from decides; whether its source is open does not.
 
 **One atomos version builds on exactly one Debian version** (round 15's 3.5,
 [decision 0044](docs/decisions/0044-one-debian-trixie.md)): trixie, Debian 13,
-by its name in one place (`atomos_config::debian`), the base image
-`debian:trixie-slim`, and an image that says it is another refused, naming
-both. There is no field for another release, and its point releases are no
+by its name in one place (`atomos_config::debian`), and an image that says
+it is another refused, naming both. Its base is `debian:trixie-slim` today,
+and will be laid by atomos's own extractor from the lock list, with no apt
+and no registry ([decision
+0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md),
+roadmap M15.28). There is no field for another release, and its point releases are no
 other Debian. A new Debian is a **prepared port**: a branch of its own, the
 whole suite green on it, every measurement taken again, and then a new atomos
 -- the break accepted deliberately, and no code kept for the Debian before. A
@@ -2469,20 +2509,32 @@ and cert-manager are the ACME client once they are built
 
 ## §13 Reproducibility and cache
 
-**There is no snapshot pinning.** Builds run against fast Debian mirrors, with
-the packages that exist today. This is deliberate: security updates should flow
-in without anyone maintaining a pin file, and a pinned snapshot is a pinned
-vulnerability.
+**Packages are pinned, by a lock list, and the list moves every day there is
+a security update** (Q-372, Q-390, [decision
+0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)). The
+list names every package a build takes -- the base's included -- with its
+version, its SHA-256 and the archive's state, and a build takes exactly that.
+Dependencies are resolved only when the list is raised. atomos checks daily
+whether trixie-security has something new and raises the list only then,
+never past the pinned Debian release; the raise is a commit of the project,
+signed by the scoped machine key where automatic updates are on (Q-381), and
+rolled out through the waves (Q-385). A build from a list behind the security
+archive says so loudly. So a pin never becomes a pinned vulnerability: it is
+the record of what was taken, and it is moved by a rule rather than by
+somebody remembering to.
 
-**Packages are the first of two permanent exceptions to byte identity**, and it
-is named rather than discovered: what a mirror serves comes from outside and
-changes on somebody else's schedule, so two builds a week apart are not the same
-image and no amount of care here would make them one. Everything atomos itself
-produces — the plan, the units, the files, the squashfs, the UKI — stays
-byte-identical from identical inputs, with the one further exception named next.
+This replaces the rule that stood here before -- no pinning, builds against
+the packages a mirror serves today -- which made packages a permanent
+exception to byte identity. Until the lock list is built (M15.22) that is
+still what runs: a build takes what the archive's verified indexes name at
+the moment it asks, and two builds a week apart are not the same image.
+With the list, **packages are an input like any other**: the same list, the
+same packages. Everything atomos itself produces — the plan, the units, the
+files, the squashfs, the UKI — stays byte-identical from identical inputs,
+with the one exception named next.
 
-**Cryptographic material is the second exception, and it is there for the
-opposite reason.** A key two builds agree on is a key that was derived from
+**Cryptographic material is the exception, and it is there for a reason of
+its own.** A key two builds agree on is a key that was derived from
 something both builds had, and anything both builds had is in the repository or
 in the YAML — which makes it not a secret. So a pair `generate` makes, a self-signed
 certificate and the CA that signed it, a WireGuard server key: each is fresh
@@ -2531,16 +2583,16 @@ is generated on the target at first boot, never leaves it, and is not something
 a build hands to anybody.
 
 The price is that the same YAML can produce a different result on a different
-day. That is not hidden — it is documented and made manageable by **recording
-obligations**:
+day, because the list moved. That is not hidden — it is documented and made
+manageable by **recording obligations**:
 
 - Every installed package lands in the build's manifest —
   `<image>.manifest.json`, beside the image — and in the SBOM,
   `<image>.cdx.json` (CycloneDX 1.7), with its version
   and checksum.
 - The build timestamp is recorded.
-- Any shipped image is therefore explainable after the fact, even though it is
-  not bit-for-bit rebuildable.
+- Any shipped image is therefore explainable after the fact, and with its
+  lock list rebuildable byte for byte (Q-328, M2.7).
 
 ### Cache key
 
@@ -2614,10 +2666,16 @@ build on the machine**: one for the base image, one for Debian's packages. Both
 exist because fetching the same bytes twice is waste, and neither may ever be
 the reason a build uses something old:
 
-- **Each is checked for freshness every time.** The registry is asked which
-  image the tag means now; the mirror is asked what the current packages are.
-  What is newer is fetched at once, and what is cached is used only because it
-  *is* the current thing.
+- **Each is checked for freshness every time** -- today. The registry is asked
+  which image the tag means now; the mirror is asked what the current
+  packages are. What is newer is fetched at once, and what is cached is used
+  only because it *is* the current thing. With the lock list (above), what is
+  current is what the list names, and freshness is the daily check that
+  raises it; the base image becomes packages of the list, in the same cache.
+- **Each build gets its own copy.** What a build takes from a cache shared
+  with other projects is cloned where the filesystem can and copied where it
+  cannot, never hard-linked: through a hard link a maintainer script of one
+  build could change the file another project's build installs.
 - **What is cached is verified, not trusted**: a layer by its digest, a package
   by the hash the signed index names. A cache that hands over bytes nobody
   checked is a supply chain with a hole in it.
@@ -2639,29 +2697,35 @@ A signed file past its `Valid-Until` is refused like a forged one: the signature
 says who said it, `Valid-Until` says they still say it, and an answer that was
 true last month is how a security update is kept away from a machine.
 
-### apt's own cache, and apt's own idea of fresh
+### The extractor's cache, and the lock list's idea of fresh
 
-**We rely entirely on apt's own facilities for caching and freshness rather
-than rebuilding them**: an archive directory that persists across builds, and
-the state of its lists. apt knows from `InRelease` and `Packages` which version
-is current, and fetches a package only when it is missing or out of date.
+**atomos fetches, verifies and caches the packages itself, and dpkg installs
+them** ([decision
+0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375):
+the extractor fetches every package the lock list names, in parallel, holds
+each to the SHA-256 the signed index names, keeps it in the content-addressed
+cache (Q-307) and lays out what dpkg starts from; no apt runs, in the build or
+in the image. The list's archive state is an input of every step that
+installs packages, so exactly those steps run again when the list is raised
+and nothing else does.
 
-The division of labour is sharp. **atomos decides two things alone: whether apt
-runs, and whether a step refreshes apt's lists once a step of the same build
-has.** The digest of the signed `InRelease` files of the configured suites is an
-input of every step that installs packages, because the step cache sits outside
-apt and would otherwise skip it without a word — a pin nobody wrote down. A
-security update changes `InRelease`, so exactly the steps that install packages
-run again and nothing else does. The same digest says whether apt's lists are
-current: the first package step that runs in a build refreshes them, and a later
-one installs from them without refreshing as long as the `InRelease` files in
-them still hash to the state this build verified — the signed state found out
-once rather than at every step (Q-117). **Once apt runs, apt decides everything
-else**, and atomos does not interfere.
+**Until M15.21 lands, apt does that work, as follows.** atomos relies on apt's
+own facilities for caching and freshness: an archive directory that persists
+across builds, and the state of its lists. atomos decides two things alone:
+whether apt runs, and whether a step refreshes apt's lists once a step of the
+same build has. The digest of the signed `InRelease` files of the configured
+suites is an input of every step that installs packages, because the step
+cache sits outside apt and would otherwise skip it without a word. A security
+update changes `InRelease`, so exactly the steps that install packages run
+again; the first package step that runs in a build refreshes apt's lists,
+and a later one installs from them as long as they still hash to the state
+this build verified (Q-117). The build fetches every file apt names for it
+([decision 0034](docs/decisions/0034-apt-reaches-no-network.md)); once apt
+runs, it decides everything else.
 
 The two caches cover different holes, which is why both stay: the step cache the
 case "everything is the same", the package cache the case "a step runs after
-all, but little is new" — after the base image changed, or for one security
+all, but little is new" — after the list was raised, or for one security
 update.
 
 ### Performance is a standing job
@@ -2728,7 +2792,9 @@ chain is a stack trace; through an executor it is a puzzle.
 atomos's own HTTP is encapsulated: the base image in `atomos-oci`, and
 nothing else speaks HTTP without the same treatment — no async type crosses the
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
-is apt's, inside the sandbox, where apt decides.
+is Debian's packages, which the build fetches itself and the sandbox never
+does (decisions [0034](docs/decisions/0034-apt-reaches-no-network.md) and
+[0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)).
 
 On a running machine the keyring speaks D-Bus with NetworkManager — and with
 systemd, where its expiry watch restarts a unit — through Debian's libdbus,
@@ -2741,38 +2807,53 @@ measurement shows it pays, and then as its own, evidenced step.
 
 Linearly within one build. **Builds of different configurations run on one
 machine at once**, sharing the downloads — the base image and Debian's
-packages — and nothing else: each build's working area is its own, and the
-one thing that queues is apt in front of the shared package cache. Two builds
+packages — and nothing else: each build's working area is its own, and
+what a build takes from the shared caches is its own copy, never a hard
+link. While apt still runs, the one thing that queues is apt in front of the
+shared package cache. Two builds
 of the same configuration at once are not a case this has to serve.
 
 ### The build sandbox
 
-Namespaces are entered from inside the binary, and the sandbox maps exactly
-**one id** into its user namespace: the person building, as root. That needs
-no helper and no privilege, and works where `no_new_privs` is set -- in an
-agent's session, in a CI container with `no-new-privileges`, on a machine
-without `/etc/subuid`. Every other owner a package gives a file is kept as
-data, on the file itself, and the programs' own process answers the system
-calls that change or read an owner, or switch ids, as the kernel would have
-([decision 0050](docs/decisions/0050-owners-as-data.md), Q-302).
-`unshare(2)` is called directly; the shell-out to the `unshare` *command* that
-the design originally specified is gone with the rest.
+Namespaces are entered from inside the binary; `unshare(2)` is called
+directly, and the shell-out to the `unshare` *command* that the design
+originally specified is gone.
+
+**The target is a range of subordinate ids** ([decision
+0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375,
+roadmap M15.20-M15.23): the user namespace maps the range `/etc/subuid` and
+`/etc/subgid` give the person building, through `newuidmap` and `newgidmap`
+(§15's exception 4), so that dpkg and the maintainer scripts meet real ids
+and the kernel answers for them. A build checks at its start for what that
+needs and names what is missing; where `no_new_privs` is set, no package
+step runs, and a build there succeeds only from cache hits.
+
+**What exists today is transitional, and is being removed.** The sandbox
+maps exactly **one id** into its user namespace: the person building, as
+root. That needs no helper and no privilege, and works where `no_new_privs`
+is set. Every other owner a package gives a file is kept as data, on the
+file itself, and the programs' own process answers the system calls that
+change or read an owner, or switch ids, as the kernel would have
+([decision 0050](docs/decisions/0050-owners-as-data.md), Q-302, superseded).
+The owners emulation, its seccomp listener and every other root hack go
+with M15.23; until then, that is what runs.
 
 **A build composes; it runs nothing.** What runs in the sandbox is what
 installing a package runs -- its maintainer scripts -- and what a step that
 builds from source runs to compile. No service is started in a build, and no
 container. So nothing in a build needs a sandbox of its own inside this one --
 a container runtime, bwrap, `unshare`, a second seccomp listener -- and none
-is offered: the kernel takes one listener at a time,
-and what the sandbox answers for owners is its own namespace's. A step that
-would need one is designed another way.
+is offered: the kernel takes one listener at a time, and while the owners
+emulation exists, what the sandbox answers for owners is its own
+namespace's. A step that would need one is designed another way.
 
-The sandbox relies only on what Linux documents and keeps stable -- seccomp's
-user notification, pidfds, `openat2`, `statx`, the procfs files proc(5)
-describes -- and never on an error code or a behaviour no manual promises: the
-kernel changes those between releases, and a sandbox that depended on one
-would break with an update nobody here made. A call newer than the kernel the
-filter was reviewed against is refused (decision 0050).
+The sandbox relies only on what Linux documents and keeps stable -- pidfds,
+`openat2`, `statx`, the procfs files proc(5) describes, and, while the
+emulation exists, seccomp's user notification -- and never on an error code
+or a behaviour no manual promises: the kernel changes those between
+releases, and a sandbox that depended on one would break with an update
+nobody here made. While the emulation exists, a call newer than the kernel
+its filter was reviewed against is refused (decision 0050).
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
@@ -2867,9 +2948,11 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **nine** granted exceptions, and all nine are named here —
+There are exactly **ten** granted exceptions, and all ten are named here —
 under the numbers they were granted with, so that what cites one by its number
-still finds it; the eighth place is one withdrawn:
+still finds it; the eighth and the tenth places are withdrawn ones. The fourth
+was withdrawn and is granted again, the eleventh and twelfth are granted and
+not built yet, and the fifth narrows once apt leaves:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -2882,19 +2965,23 @@ still finds it; the eighth place is one withdrawn:
    carries it — Debian's `busybox-static`, fetched and verified like any
    package (Q-094) — and the command line that opens it is part of the signed
    UKI.
-4. **Withdrawn** ([decision 0050](docs/decisions/0050-owners-as-data.md),
-   Q-302, 2026-12-06). The build sandbox invoked
-   `newuidmap` and `newgidmap` to map a range of ids into its namespace. It
-   maps one id now -- the person building, as root -- and keeps every other
-   owner as data; nothing set-user-ID is started, and `no_new_privs` changes
-   nothing. The number stays, so that the exceptions after it keep theirs.
+4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
+   else, to map the person building's range of subordinate ids into its
+   namespace. Withdrawn on 2026-12-06 (Q-302, [decision
+   0050](docs/decisions/0050-owners-as-data.md)), **granted again on
+   2026-12-12** (Q-375, [decision
+   0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)),
+   improved by what the owners emulation taught; that emulation is being
+   removed (§14). Until M15.20 lands the sandbox still maps one id and starts
+   nothing set-user-ID.
 
 5. **The package module may invoke `apt` and `dpkg`** — and what they run,
    which is the maintainer scripts the packages carry — under the four
    conditions in [§3](#3-unsafe-and-the-no-c-policy): inside the build sandbox,
    from the image being built, with no network beyond the configured mirror —
    none of their own at all: the build fetches from it for them — and in an
-   environment the module fixes.
+   environment the module fixes. Once atomos's own extractor fetches and
+   lays out the packages (M15.21), the grant narrows to `dpkg` alone.
 
    The justification is that this module's declared work *is* the controlled
    execution of foreign software, and the only alternative is reimplementing
@@ -2974,6 +3061,23 @@ still finds it; the eighth place is one withdrawn:
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app
     any more. The number stays, so that the exceptions after it keep theirs.
+
+11. **The build facility may run foreign build systems** (Q-376, [decision
+    0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)): a
+    recipe's fixed commands over a verified source -- the OpenZFS module
+    first (§12c) -- in a sandbox of its own, its environment from the
+    verified archive state alone, no network, no private key inside, and
+    only its declared outputs leaving it; a configuration never supplies
+    the commands. Granted 2026-12-12; its conditions are written in full
+    when the facility is built (M15.24).
+
+12. **A machine creates its ZFS pools at its first start** (Q-370, [decision
+    0054](docs/decisions/0054-zfs-the-one-filesystem.md)), the one
+    boot-time action Q-119 otherwise rules out: only partitions the build
+    or the installer marked with atomos's own GPT type, only where every
+    member is present and none carries a ZFS label, with the machine's own
+    key, never with `-f`, never degraded, and safe against a crash in
+    between. Granted 2026-12-12; built with M19.5.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

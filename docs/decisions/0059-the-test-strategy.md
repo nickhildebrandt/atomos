@@ -1,0 +1,191 @@
+# 0059 -- The test strategy: three stages, and fuzzing and mutation on the server
+
+**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice: the three
+stages, their triggers and scope, the roles, fuzzing and mutation on the
+server alone; the refinements marked as the builder's are his process
+decisions; **targeted acceptance tests per block are a proposal, not
+decided**; the pipeline not yet reworked to it (M0.20, M0.38) ·
+**Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
+**Paragraphs:** §7, §9, §10
+
+## Context
+
+Q-326 had three tiers: a commit tier that ran the tests of every crate a
+commit touched and of its dependents -- 538 s measured where a change
+reaches every crate -- a merge tier per finished feature that booted the
+images in QEMU and ran short fuzz campaigns, and a release tier on the
+test laptop. Long fuzzing and the mutants of all the code ran on a virtual
+machine on the owner's router, "a development aid", to go once the code was
+well secured.
+
+The owner wants far more output without one check fewer, and decided the
+rule for good, also after 1.0: a commit costs about a minute -- the
+conventions, the format, nothing heavy; the full quality assurance runs
+when a feature is really finished; everything else -- virtual machines,
+long fuzzing, mutation, other distributions -- runs at integration and
+release, on the test laptop and the server. Not less checking: every check
+at the moment it is most effective, and no correcting the same thing five
+times.
+
+## Decision
+
+**Nothing is dropped; every check runs where it is most effective.** A
+commit need not hold working code and costs at most two to three minutes,
+under one the aim. A finished feature works and is checked in full. A
+release checks everything. Fuzzing and mutation run in no stage, only on
+the server, around the clock.
+
+### Stage 1 -- commit
+
+Every commit, on the development machine; under a minute the aim, three
+minutes the hard bound. It compiles nothing.
+
+- `commit`: the message by the convention, a subject of at most 72
+  characters, no AI attribution;
+- `format`, and `lint`: the order of imports, the project's rules for
+  structure and names;
+- `unsafe` only where it is allowed;
+- `deps`: licences, advisories, what is unused, pinned versions;
+- **a secrets scan** (new): no key, password or token in a commit, by
+  pattern and by entropy; vault files only encrypted;
+- `docs`, its structure: every link and every jump to a heading in every
+  Markdown file resolves; every module has its page with the nine
+  sections; every warning its page; every number -- Q-, M, decision --
+  unique. The documentation check stays in every commit and is built out
+  hard and comprehensively, so that no context, idea or plan is lost.
+
+### Stage 2 -- feature end
+
+A block of one to three days, finished, before it goes onto `develop`; on
+the development machine, its test parts movable to the server when the
+machine is loaded. Its scope is everything the block changed, and every
+crate that depends on what it changed.
+
+- stage 1 again over the block, without `commit`;
+- the changed code builds without a warning; `clippy`, pedantic, every
+  feature; `contract`;
+- the unit, integration and property tests of the changed crates and their
+  dependents;
+- **coverage**: new and changed code covered to 100 % by tests that assert,
+  but for a list of lines only a virtual machine reaches, each named --
+  which stage 3 measures and has to close;
+- **testability in the image** (new): every new module feature brings its
+  checks for `atomos test`, its claims and expectations;
+- `docs`, built: rustdoc without a warning, every YAML example checked by
+  atomos, every command output a page shows run again;
+- every input fuzzing ever found to crash, replayed as an ordinary
+  regression test -- a fixed test, not fuzzing.
+
+No virtual machines, no fuzzing, no mutation. Commits on a feature branch
+may be unfinished; `develop` receives only what passed stage 2.
+
+**Proposed, not decided:** where a block changes behaviour in the image --
+a module, init, the network, the installer -- the acceptance tests of
+exactly those parts run one by one on the test laptop before the block goes
+onto `develop`, chosen per block from a mapping of modules to tests. A
+change of code with no effect in the image would not need them.
+
+### Stage 3 -- release
+
+On the test laptop, continuously, against the newest state of `develop`:
+every green run is a release candidate, and only a green run is published.
+Its scope is the whole code and every image; it may take one to two days.
+
+- stages 1 and 2 again, over the whole code;
+- the acceptance tests in QEMU: real images, real networks, real services;
+- **image variety**: a large library of example projects -- from an
+  embedded device through a router pair, a workshop and a desktop to a
+  cluster over several sites -- every one built and started by every
+  release;
+- **`atomos test`'s full arsenal** against every image of that library:
+  function, the security analysis, penetration tests, the migration from
+  the release before, the restore from a backup -- exactly what a user
+  would run;
+- a walk through the new features as a user, by the release agent, who
+  records what strikes it;
+- **the command line end to end**: every option of every command, without
+  a person, once in full;
+- **the performance of atomos** -- build time cold and warm, by phase and
+  by module, the cache's hit rate, the algorithms' benchmarks, atomos's own
+  compile time -- and **of the images** -- start time, memory, size,
+  databases, web services, input and output, network -- each against its
+  baseline, measured as a comparison of the release before and the
+  candidate, alternating within the same run, repeated, and reported only
+  where the difference is significant; every measurement names the load of
+  the machine it ran on;
+- **reproducibility**: the same image built on two machines, the laptop
+  and the development machine, compared byte for byte;
+- `distros`: atomos built and run on the supported host systems;
+- **release artefacts**: binaries for every target, signed, with a bill
+  of materials and a record of provenance (SLSA);
+- the coverage the QEMU runs reach, which closes stage 2's list of lines
+  only a virtual machine reaches;
+- `outstanding`: what a release does not check yet, named.
+
+A red run is the next task. The release agent finds the cause itself:
+it repeats only the failed test on halved ranges of history, to the block
+and then to the commit, as far as that commit builds. A run tests what
+changed since the last green run first and everything else after it, so
+fresh work gets its answer in hours, and the run stays complete. A release
+candidate gets a tag; a green run moves `main`.
+
+### Fuzzing and mutation, on the server alone
+
+A virtual machine on the owner's router (6 vCPUs, 44 GiB) runs both around
+the clock, in none of the three stages, not even briefly. It is
+**permanent**, no longer a development aid that goes.
+
+- **Fuzzing**: every target, campaigns of two hours with a corpus carried
+  forward; the targets rebuilt at a new state of `develop`, at most every
+  six hours, the changed crates first. Every crash becomes a regression
+  test (stage 2 above) and the next task.
+- **Mutation**: the whole code in parts, round after round, the crates
+  changed since the last round first. Surviving mutants are listed per
+  crate and become tasks of the plan, closed in hardening blocks.
+- Results are mirrored back continuously and shown in the dashboard; a new
+  find counts as loudly as a red test.
+
+### Roles
+
+| Role | Where | What |
+| --- | --- | --- |
+| Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
+| QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
+| Release (stage 3) | the test laptop | pulls the newest `develop` again and again, runs stage 3 in full, reports what it finds as the next task |
+| Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock |
+
+When the development machine is loaded, stage 1 stays local, stage 2's
+tests run on the server and the block goes onto `develop` once they are
+green there; stage 3 runs on the laptop as always, and at night on the
+development machine too where nobody develops on it.
+
+A flaky test is a defect with priority: repeated once only to classify it,
+then the next task.
+
+### Existing code
+
+Every rule applies to the code that exists. Its deviations -- the coverage
+gaps, the surviving mutants, the missing checks for `atomos test` -- are
+hardening blocks of the plan.
+
+## Alternatives
+
+| | Why not |
+| --- | --- |
+| Q-326's tiers, the images in QEMU at every merge | Every finished block paid 40 to 50 minutes of acceptance tests, and every commit up to nine minutes of tests: the cost the owner refused, for checks a continuous release run does as well |
+| Short fuzz campaigns in a stage | Minutes find nothing hours do not; what fuzzing found is kept as regression tests instead |
+| Fuzzing and mutation as a development aid that goes | The code keeps changing after it is well secured; the server keeps up with it |
+| Every commit tested | A commit costs a minute; a cause is found by bisecting a red release run, to the block and then to the commit |
+
+## Consequences
+
+- A commit is cheap and may be unfinished; a bisect lands on a block
+  first, and on a commit only where that commit builds.
+- Stage 2 sees only what a block changed and its dependents; interactions
+  between blocks show in stage 3, which is why stage 3 runs continuously
+  and a red run is always the next task.
+- The laptop's time for stage 3 is not measured yet, and every restart of
+  the laptop still needs the owner at the boot menu, until its default
+  entry is fixed.
+- The checks marked new are to be built, each a row of the plan; until
+  then `ci/run-all.sh`'s tiers (§10) are what runs.

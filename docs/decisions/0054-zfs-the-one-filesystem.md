@@ -1,9 +1,11 @@
 # 0054 -- ZFS, the one filesystem
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-367
-to Q-371, Q-374); not built (M19) · **Supersedes:**
+**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice: Q-367,
+Q-369 and Q-374 first, Q-368, Q-371 and Q-373 in the read-back round of the
+same day, the version rule refined the same evening; Q-370 the builder's,
+as an implementation detail; not built (M19) · **Supersedes:**
 [0029](0029-a-btrfs-writer-of-our-own.md), and the rejection of ZFS of
-2026-12-06 · **Paragraphs:** §3, §12a, §13, §15
+2026-12-06 · **Paragraphs:** §3, §12a, §12c, §13, §15
 
 ## Context
 
@@ -27,15 +29,45 @@ costs: a module outside the kernel that every kernel update depends on,
 its licence (CDDL), and signing that module under Secure Boot with the
 operator's own keys and no shim (Q-323).
 
-The module question is answered by Debian's own kernel. Trixie's kernel
+The signing question is answered by Debian's own kernel. Trixie's kernel
 verifies a module that its built-in keys do not know against the platform
 keyring, which holds the UEFI db (Debian's patch "KEYS: Make use of platform
 keyring for module signature verify"); a module signed by a certificate in
-db loads under `lockdown=integrity` and `module.sig_enforce=1`. And Debian's
-`zfs-linux` source package has a target of its own, `binary-modules`, that
-builds `zfs-modules-<kernel>` against one kernel's headers, "you will most
-likely need to build your own zfs-modules" being its own advice for anyone
-not using DKMS on the machine.
+db loads under `lockdown=integrity` and `module.sig_enforce=1`.
+
+The owner's condition was the kernel: weeks without kernel security
+updates because ZFS lagged behind would end the idea. That was measured
+before the source was chosen (below).
+
+### The kernel lag, measured
+
+Every kernel upload of bookworm and trixie, security and point updates
+alike, was held against the `Linux-Maximum` the OpenZFS of the same suite
+declares in its `META` file, and the bug reports were read for the cases
+that declaration would miss (sources: Debian's `linux` and `zfs-linux`
+changelogs, the security tracker's DSA and DLA lists, snapshot.debian.org,
+OpenZFS's release tags and `META`, all 323 reports of Debian's bug tracker
+against `src:zfs-linux` and OpenZFS's issues; read 2026-12-12).
+
+| | |
+| --- | --- |
+| Kernel uploads, bookworm (6.1.x, May 2023 to December 2026) | 55 |
+| Kernel uploads, trixie (6.12.x, July 2025 to December 2026) | 30 |
+| Of those 85, outside the range the suite's ZFS declares | 0 |
+| Confirmed build failures of ZFS against a bookworm or trixie kernel | 0 |
+| Longest gap within a Debian stable release | 0 days -- no event |
+| The last event within one kernel series at all | Linux 4.19.38, May 2019; Debian shipped the fix to buster 76 days before the first affected buster kernel, a gap of 0 days |
+| OpenZFS, a new mainline series to its first supporting release (6.16 to 7.3) | median 28.5 days, at most 68 |
+| trixie-backports, a new backports kernel without a matching ZFS (6.16 to 7.3) | up to 21 days |
+
+Debian stable stays on one kernel series, and within a series the stable
+kernels almost never change an interface ZFS uses: the only bug filed
+against a stable kernel (6.1.69) was a damaged local installation. The lag
+is real only for a new series, which is what backports carry. One trap is
+known for a kernel built with another configuration: OpenZFS does not build
+on 6.12 with `CONFIG_FORTIFY_SOURCE` switched off (OpenZFS #19012, a
+one-line fix in its main branch since 2026-12-10, in no release yet);
+Debian's kernel has it on.
 
 ## Decision
 
@@ -45,28 +77,50 @@ a data filesystem. The system itself stays the squashfs in the signed UKI,
 loaded into memory: ZFS holds the pools and never the root, so the
 initramfs needs no ZFS and no key is unlocked early.
 
+- **The source is upstream OpenZFS**, its current stable release series
+  (Q-371), from the project's signed release tarball, whose key atomos
+  carries by fingerprint. It is **the named exception to §12c's rule that
+  kernel modules come from the Debian archive alone**: one module and its
+  userland, built from a verified source, signed by the operator, and
+  nothing else.
 - **The module is built at build time, never on the machine.** The build
-  sandbox ([0056](0056-the-build-sandbox-a-central-facility.md)) builds
-  Debian's `zfs-linux`, through its `binary-modules` target, against the
-  headers of exactly the kernel the image carries, whose ABI the verified
-  package index names before the first step. atomos signs `zfs.ko` and
-  `spl.ko` outside the sandbox, under the operator's own Secure Boot keys,
-  and the image installs the result as a package; the image carries no
-  compiler and no DKMS. Which certificate in db signs modules is settled by
-  the spike (M19.1).
-- **Debian's kernel stays** (Q-374). A kernel of atomos's own, built from
-  Debian's sources, is a later topic for embedded targets alone.
+  sandbox ([0056](0056-the-build-sandbox-a-central-facility.md)) builds it,
+  and the userland of the same release, against the headers of exactly the
+  kernel the image carries, whose ABI the verified package index names
+  before the first step; the result is cached per kernel, so a second build
+  against the same kernel builds nothing. atomos signs `zfs.ko` and `spl.ko`
+  outside the sandbox, under the operator's own Secure Boot keys, and the
+  image installs the result as a package; the image carries no compiler
+  and no DKMS. atomos itself never ships a prebuilt module. Which
+  certificate in db signs modules is settled by the spike (M19.1).
+- **The version is atomos's, never the user's.** Each atomos release
+  chooses and pins one OpenZFS version. A **patch release** of the same
+  series comes with an atomos update, automatically, once stage 3 of
+  [0059](0059-the-test-strategy.md) passed on it. A **change of series**
+  comes only with an atomos release that brings its migrations, announced
+  in advance and with a risk analysis. **New pool features are switched on
+  only by such a migration**, never silently, so that falling back to the
+  image before stays possible. atomos warns when a ZFS version in use is no
+  longer supported upstream, and refuses where the risk analysis says it
+  must; it keeps adopting what new releases bring, always by that route.
+  OpenZFS's own advisories are watched.
+- **Debian's kernel stays** (Q-374), its security updates within the
+  release going through at once (Q-368): every OpenZFS release of the
+  current series covers trixie's 6.12 with room to spare, as the
+  measurement shows. A new Debian is a new atomos anyway (§12c). No device
+  runs a backports kernel, not even a laptop (Q-373): the kernel must always
+  work with ZFS. A kernel of atomos's own, built from Debian's sources, is a
+  later topic for embedded targets alone.
 - **A kernel the module does not build for blocks the release**; the
-  images stay on the kernel before it. The nightly run builds against
-  trixie-security and trixie-proposed-updates, so that a break shows before
-  Debian publishes it. An operator's build in that case **holds the kernel
-  of its last successful build record**, from snapshot.debian.org, and warns
-  loudly, naming the kernel's security updates it lacks; without such a
-  record it stops (Q-368). There is never an image without the module.
-- **The source is Debian stable** (`zfs-linux` of trixie); trixie-backports
-  only per target, where one needs it or for an advisory, each a declared
-  deviation (Q-371). Debian's security team does not cover contrib, so
-  OpenZFS's own advisories are watched as well.
+  images stay on the kernel before it, which is a safety net the
+  measurement says has never been needed. **A nightly pre-build** of the
+  newest trixie kernel -- from trixie-security and trixie-proposed-updates
+  -- with the pinned OpenZFS warns before anything is rolled out, so a
+  break like 2019's or a configuration like #19012's shows before Debian
+  publishes it. An operator's build in that case holds the kernel of its
+  last successful build record and says loudly which kernel security
+  updates it lacks; without such a record it stops. There is never an image
+  without the module.
 - **Encryption is ZFS's own** (Q-369): `aes-256-gcm`, a key per pool
   derived from the vault (Q-131) and loaded as a credential once the TPM
   has opened it, never LUKS beneath -- which in a mirror would encrypt
@@ -84,7 +138,8 @@ initramfs needs no ZFS and no key is unlocked early.
   never with `-f`, never degraded, and safe against a crash in between. The
   images and the disks the build writes stay byte for byte the same. Every
   disk keeps its ESP in front (0003), ZFS taking a partition, not the whole
-  disk.
+  disk. Creating the pool is a boot-time action and therefore an exception
+  of §15 of its own.
 - **An image that needs no local pool gets no ZFS** (Q-344): one whose
   data is all on Ceph, or a stateless one.
 - **The risk analysis checks integrity and redundancy in every respect**:
@@ -97,12 +152,14 @@ initramfs needs no ZFS and no key is unlocked early.
 | | Why not |
 | --- | --- |
 | Keep Btrfs | A database or a VM disk under `nodatacow` has no checksums, which the owner does not accept |
+| Debian's `zfs-linux` of trixie, through its `binary-modules` target | The first plan of 2026-12-12. It ties the version to a contrib package Debian's security team does not cover and that moves only at point releases; atomos wants the current stable series and its fixes, under migrations of its own |
+| trixie-backports' ZFS or kernel, per target | A new series lags by up to 21 days in backports, and a backports kernel has no security support; rejected for every device (Q-373) |
 | The Proxmox VE kernel, with ZFS built in | Built on Ubuntu's kernel, not Debian's; redistributing its packages in images breaches its subscription agreement; a kernel of another vendor's security cycle |
 | Ubuntu as the source | Its signed ZFS module is its only advantage here; it brings snaps for browsers, systemd-boot and Unbound in universe, and Canonical's trademark rule |
 | A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)) |
 | An own kernel built now, ZFS in its tree | Every kernel security update becomes a kernel build; the platform keyring already solves the signing; postponed to embedded targets |
 | DKMS on the machine | A compiler in every image, and a key on the machine to sign with |
-| OpenZFS upstream, packaged by atomos | Drops Python from the image, but leaves Debian's tracking of the package for one we would carry alone |
+| A prebuilt module shipped with atomos | A module must match the image's kernel and carry the operator's signature |
 | LUKS under each disk | Every write encrypted twice in a mirror, no raw send |
 
 ## Consequences
@@ -112,12 +169,18 @@ initramfs needs no ZFS and no key is unlocked early.
 - The mirror gains a grown-up failure mode -- resilver, fault states,
   `zed` -- and raidz2 for larger servers; backups gain atomic snapshots
   and raw, encrypted sends.
+- atomos carries the OpenZFS version itself: watching its advisories, its
+  support window and its migrations is atomos's work, which Debian's
+  package would have done in part. The migrations of pool features join
+  the migration framework (M16), which has to be mature for exactly this.
 - atomos depends on Debian keeping its platform-keyring patch. The
   signed acceptance test in QEMU (module loaded, signer the project's,
   pool imported) fails the release the day it goes; the fallback would be a
   kernel of our own.
-- About 25 MB more per image that has a pool, Python included, which
-  `zfsutils-linux` requires and §12a forbids faking.
+- The module and the userland come from one release, so they never
+  disagree; whether the userland still needs Python in the image is
+  settled by the spike (M19.1), since §12a forbids faking a dependency of a
+  Debian package that remains.
 - `atomos_image::btrfs`, its oracle and fuzz target, `docs/output/btrfs.md`,
   `btrfs-progs`, the balance timer and the room estimate go; the `storage`
   module is rewritten (import units with a time limit, `mountpoint=legacy`
