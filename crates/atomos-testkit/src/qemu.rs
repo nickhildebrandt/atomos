@@ -868,6 +868,22 @@ fn with_a_screen(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
     medium
 }
 
+/// Wait for `program` to open its socket at `socket`, for at most
+/// `patience`: a test that cannot reach the program fails saying which.
+fn socket_opened(program: &str, socket: &Path, patience: Duration) {
+    let until = Instant::now() + patience;
+    while !socket.exists() {
+        // Asked again after a moment, and given up on only where it is still
+        // not there once the patience is spent.
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(
+            socket.exists() || Instant::now() < until,
+            "{program} did not open {} within {patience:?}",
+            socket.display()
+        );
+    }
+}
+
 /// A TPM 2.0 of a machine's own: `swtpm`, its state in `workspace`, on a
 /// socket QEMU connects to -- the emulator, and what QEMU is told of it, a
 /// TPM on the CRB interface, as a PC's firmware TPM is. It ends with the
@@ -888,15 +904,7 @@ fn tpm(workspace: &Path) -> (Child, Vec<String>) {
             "swtpm, every machine's TPM (decision 0063), starts: ci/host-setup.sh installs it, \
              and the mechanism, coverage and effect stages run what starts it",
         );
-    let until = Instant::now() + Duration::from_secs(10);
-    while !socket.exists() {
-        assert!(
-            Instant::now() < until,
-            "swtpm did not open {} within ten seconds",
-            socket.display()
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    socket_opened(SWTPM, &socket, Duration::from_secs(10));
     let attached = [
         "-chardev",
         &format!("socket,id=tpm,path={}", socket.display()),
@@ -1183,9 +1191,28 @@ fn credential(name: &str, value: &str) -> [String; 2] {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::{
-        Card, Disk, Firmware, heard, named_for, plain, stopped, tpm, whole_lines, with_a_screen,
+        Card, Disk, Firmware, heard, named_for, plain, socket_opened, stopped, tpm, whole_lines,
+        with_a_screen,
     };
+
+    #[test]
+    fn a_socket_already_there_is_waited_for_no_longer() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = temporary.path().join("tpm.sock");
+        std::fs::write(&socket, "").expect("a stand-in for the socket");
+        socket_opened("swtpm", &socket, Duration::ZERO);
+    }
+
+    #[test]
+    #[should_panic(expected = "swtpm did not open")]
+    fn a_socket_that_never_opens_fails_the_test_once_its_patience_is_spent() {
+        // No patience at all: asked once more after a moment, and refused.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        socket_opened("swtpm", &temporary.path().join("tpm.sock"), Duration::ZERO);
+    }
 
     #[test]
     fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
