@@ -244,6 +244,9 @@ pub(crate) enum Pseudo {
     /// `/dev`: device nodes are what it is for, so only no setuid; and access
     /// times kept exactly, as systemd keeps them.
     Devices,
+    /// `/run`: no setuid and no device nodes, access times kept exactly, and
+    /// the size and the count of files systemd gives it.
+    Run,
 }
 
 /// Mount a pseudo-filesystem with the flags it is given.
@@ -260,6 +263,10 @@ pub(crate) fn mount_pseudo(
     let (flags, data) = match pseudo {
         Pseudo::Inert => (libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, ""),
         Pseudo::Devices => (libc::MS_NOSUID | libc::MS_STRICTATIME, "mode=0755"),
+        Pseudo::Run => (
+            libc::MS_NOSUID | libc::MS_NODEV | libc::MS_STRICTATIME,
+            "mode=0755,size=20%,nr_inodes=800k",
+        ),
     };
     raw::mount(source, target, filesystem, flags, data)
 }

@@ -139,7 +139,7 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
     );
     assert!(
         said.contains(
-            "building from gw.manifest.json: not as recorded: the plan has 17 steps, and the \
+            "building from gw.manifest.json: not as recorded: the plan has 18 steps, and the \
              record's 0"
         ),
         "{said}"

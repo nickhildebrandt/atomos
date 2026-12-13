@@ -2,15 +2,20 @@
 
 One system, written in every format the configuration's `outputs` names (Q-085):
 the build lays the disk out once — the [partition table](gpt.md), the
-[ESP](fat.md) of 1 GiB with the [UKI](uki.md) on it, the system's two slots --
-system A holding the system image, verity A its hash tree and parity, system B
-and verity B `_empty` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) --
+[ESP](fat.md) of 1 GiB with systemd-boot at the fallback path and the
+[UKI](uki.md) under its version, `EFI/Linux/atomos_<version>.efi`, the
+system's two slots --
+system A holding the system image, named `atomos_<version>`, verity A its
+hash tree and parity, `atomos_<version>_verity`, system B and verity B
+`_empty` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) --
 and for a virtual machine a partition per pool, empty and marked as the
 pool's member, which the machine creates the pool on at its first start
 (Q-370) — and each format is another way of writing that one disk
 down. The system image and its verity partition are also written beside the
-disks, as `<name>.root.raw` and `<name>.root-verity.raw`: what an installer and
-an update write into a slot. The
+disks, as `<name>.root.raw` and `<name>.root-verity.raw`, with systemd-boot,
+signed, as `<name>.loader.efi`: what an installer and an update write. The
+version is the build's moment, UTC to the minute, in its record (Q-325); it is
+in the names on the disk, never in the bytes of the UKI or the system. The
 disk is described as the few pieces of it that hold anything, so no format ever
 holds its zeroes in memory, and most do not store them at all.
 
@@ -80,8 +85,10 @@ gigabytes to anybody who reads it.
 reads the claims out of the UKI on it (`atomos_image::read`): a `.efi` is the
 UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
 sees, wherever the format keeps each part of it -- then the partition table for
-the partition of the ESP's type, then FAT32 for `EFI/BOOT/BOOTX64.EFI`, which
-is what the firmware starts. A disk of gigabytes is opened, not loaded: the
+the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
+newest version's under `EFI/Linux/`, which systemd-boot at the fallback path
+starts, or, on a disk with no system in a slot, `EFI/BOOT/BOOTX64.EFI` itself,
+which is what the firmware starts. A disk of gigabytes is opened, not loaded: the
 reader reads the table, the directories and the file's clusters, and nothing
 else.
 

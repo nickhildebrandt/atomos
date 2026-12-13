@@ -58,6 +58,15 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
 }
 
+/// As a version is written in the names of its slot and its UKI (Q-325):
+/// the moment to the minute, `20261209T0130Z` -- ISO 8601's basic form,
+/// which sorts as it is written and is a version `systemd-sysupdate` and
+/// systemd-boot compare as one.
+pub(crate) fn versioned(moment: SystemTime) -> String {
+    let (year, month, day, hour, minute, _) = parts(moment);
+    format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}Z")
+}
+
 /// As snapshot.debian.org names an import of an archive:
 /// `20261121T093758Z`.
 pub(crate) fn stamped(moment: SystemTime) -> String {

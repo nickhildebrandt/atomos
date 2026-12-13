@@ -181,17 +181,16 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
         ),
     };
     crate::say(priority, &said);
-    if let Some(partition) = esp
-        && lower.join(esp::POOLS_PROGRAM).exists()
-    {
+    if let Some(partition) = esp {
         for_the_machine(root, &partition);
     }
 }
 
 /// The ESP at `partition`, the ID kept on it, mounted again under `root` at
 /// [`esp::RUNNING_AT`] for the running machine, which keeps the GUID of each
-/// pool it creates there (Q-370) -- one whose image carries `atomos-pools`,
-/// and no other -- and said. One that is not is said too, and is never a
+/// pool it creates there (Q-370), and where an update writes its UKI and
+/// `systemd-bless-boot` marks a counted one good (decision 0061) -- and
+/// said. One that is not is said too, and is never a
 /// reason to stop: a machine without it creates no pool and imports none,
 /// and says so then.
 fn for_the_machine(root: &Path, partition: &str) {

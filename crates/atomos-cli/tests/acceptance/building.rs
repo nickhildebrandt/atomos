@@ -219,8 +219,9 @@ pub(crate) fn listed_on(image: &Path) -> Vec<u8> {
 /// create its pools on (Q-370) -- written by the build's own disk writer;
 /// and, where the build wrote a UKI at `built` rather than a disk, the
 /// system it wrote beside it in slot A, which the machine reads its root
-/// from, as its command line names it (decision 0061). A disk the build
-/// wrote holds its own, and the machine finds it there.
+/// from, as its command line names it, under the version its record names
+/// and started by the boot loader beside it (decision 0061). A disk the
+/// build wrote holds its own, and the machine finds it there.
 pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], built: Option<&Path>) {
     use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
     use atomos_image::gpt::Guid;
@@ -234,19 +235,31 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], built: Option<&Path
             std::fs::read(built.with_extension(ending))
                 .unwrap_or_else(|why| panic!("the {ending} beside {}: {why}", built.display()))
         };
-        (read("root.raw"), read("root-verity.raw"))
+        let record = String::from_utf8(read("manifest.json")).expect("a record in UTF-8");
+        let version = atomos_engine::manifest::version(&record)
+            .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+        (
+            read("root.raw"),
+            read("root-verity.raw"),
+            read("loader.efi"),
+            version,
+        )
     });
     let cmdline = String::from_utf8_lossy(
         atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
             .expect("a command line"),
     )
     .into_owned();
-    let system = slot.as_ref().map(|(image, verity)| System {
-        image,
-        verity,
-        held: atomos_image::verity::named(&cmdline, verity)
-            .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
-    });
+    let system = slot
+        .as_ref()
+        .map(|(image, verity, loader, version)| System {
+            image,
+            verity,
+            held: atomos_image::verity::named(&cmdline, verity)
+                .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
+            version,
+            loader,
+        });
     write(
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),

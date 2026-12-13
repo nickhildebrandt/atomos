@@ -424,6 +424,26 @@ pub fn build(
 }
 
 /// [`build`], every stage held to its limit by whoever watches it.
+/// The build's moment, which is its version (Q-325), and with the version
+/// the boot loader that starts the system from its slot, signed as the UKI
+/// is (decision 0061).
+fn booting(
+    delivery: &Delivery<'_>,
+    ingredients: &deliver::Ingredients,
+) -> Result<(std::time::SystemTime, (String, Vec<u8>)), Error> {
+    let moment = std::time::SystemTime::now();
+    let loader = signed(delivery, ingredients.loader().to_vec())?;
+    Ok((moment, (crate::moment::versioned(moment), loader)))
+}
+
+/// `bytes` signed with the build's key, where it has one (Q-137).
+fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
+    match delivery.signer {
+        Some(signer) => signer.sign(bytes).map_err(Error::from),
+        None => Ok(bytes),
+    }
+}
+
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
@@ -476,8 +496,10 @@ fn held(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (root, system) =
-        progress::stage(watching, at.pack, || packed(config, &mut assembled, cache))?;
+    let (moment, booting) = booting(&delivery, &ingredients)?;
+    let (root, system) = progress::stage(watching, at.pack, || {
+        packed(config, &mut assembled, cache, booting)
+    })?;
     let carried = config.target_or_default() == Target::NetworkBoot;
     let bootable = progress::stage(watching, at.boot, || {
         let bootable = bootable(
@@ -490,10 +512,7 @@ fn held(
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it, or
         // the system itself where the UKI carries it (Q-137, decision 0061).
-        match delivery.signer {
-            Some(signer) => signer.sign(bootable).map_err(Error::from),
-            None => Ok(bootable),
-        }
+        signed(&delivery, bootable)
     })?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
@@ -530,7 +549,7 @@ fn held(
         carried.then_some(bootable.len() as u64),
     );
     let manifest = the_record(
-        config,
+        (config, moment, &system.version),
         &assembled,
         &said,
         &delivery,
@@ -567,13 +586,18 @@ fn what_was_written(files: &[manifest::Output]) -> String {
 }
 
 /// The system a build made, for its slot (decision 0061): the packed root
-/// filesystem, padded to whole verity blocks, and its verity partition.
+/// filesystem, padded to whole verity blocks, its verity partition, the
+/// version it is, and the boot loader that starts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct System {
     /// The system image.
     pub image: Vec<u8>,
     /// Its verity partition, and what it holds the image to.
     pub verity: atomos_image::verity::Written,
+    /// The version: the build's moment, to the minute (Q-325).
+    pub version: String,
+    /// systemd-boot, signed where the UKI is.
+    pub loader: Vec<u8>,
 }
 
 /// The file a machine boots as the record names it, and the root hash of
@@ -591,13 +615,14 @@ fn recorded_image(bootable: &[u8], files: &[manifest::Output], system: &System) 
 }
 
 impl System {
-    /// The system image and its verity partition as the record names them,
-    /// files the caller writes beside the image (decision 0061): each by its
-    /// partition's type.
-    fn recorded(&self) -> [manifest::Output; 2] {
+    /// The system image, its verity partition and its boot loader as the
+    /// record names them, files the caller writes beside the image (decision
+    /// 0061): the first two by their partition's type.
+    fn recorded(&self) -> [manifest::Output; 3] {
         [
             ("root", self.image.as_slice()),
             ("root-verity", self.verity.partition.as_slice()),
+            ("loader", self.loader.as_slice()),
         ]
         .map(|(format, bytes)| manifest::Output {
             format,
@@ -613,6 +638,8 @@ impl System {
             image: &self.image,
             verity: &self.verity.partition,
             held: self.verity.verity,
+            version: &self.version,
+            loader: &self.loader,
         }
     }
 }
@@ -628,6 +655,7 @@ fn packed(
     config: &Config,
     assembled: &mut Assembled,
     cache: &Cache,
+    booting: (String, Vec<u8>),
 ) -> Result<(u64, System), Error> {
     let tree = bootstrap::tree(&assembled.rootfs)?;
     // Every block found in the cache rather than compressed again when the
@@ -644,7 +672,7 @@ fn packed(
     }
     drop(tree);
     drop(std::mem::take(&mut assembled.rootfs));
-    Ok((root, slotted(config, image)?))
+    Ok((root, slotted(config, image, booting)?))
 }
 
 /// The file a machine starts from, unsigned: its kernel, its initramfs and
@@ -693,7 +721,11 @@ fn bootable(
 /// before the UKI is made, naming both sizes. The salt and the superblock's
 /// UUID are the configuration's, derived, never drawn: the same build is the
 /// same partition (§13).
-fn slotted(config: &Config, mut image: Vec<u8>) -> Result<System, Error> {
+fn slotted(
+    config: &Config,
+    mut image: Vec<u8>,
+    (version, loader): (String, Vec<u8>),
+) -> Result<System, Error> {
     use atomos_image::verity;
     image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
     let derived =
@@ -703,7 +735,12 @@ fn slotted(config: &Config, mut image: Vec<u8>) -> Result<System, Error> {
     let verity = verity::write(&image, derived("verity salt"), uuid)?;
     atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
         .map_err(Error::Slot)?;
-    Ok(System { image, verity })
+    Ok(System {
+        image,
+        verity,
+        version,
+        loader,
+    })
 }
 
 /// The record of a build (§13): what it was built from, every step and whether
@@ -713,7 +750,7 @@ fn slotted(config: &Config, mut image: Vec<u8>) -> Result<System, Error> {
     reason = "every part of the record, and what it was made from"
 )]
 fn the_record(
-    config: &Config,
+    (config, moment, version): (&Config, std::time::SystemTime, &str),
     assembled: &Assembled,
     said: &[Said],
     delivery: &Delivery<'_>,
@@ -726,7 +763,8 @@ fn the_record(
     Manifest {
         atomos: env!("CARGO_PKG_VERSION"),
         configuration: config.name.value.clone(),
-        built: manifest::now(),
+        version: version.to_owned(),
+        built: crate::moment::recorded(moment),
         image,
         outputs,
         release: release.to_owned(),

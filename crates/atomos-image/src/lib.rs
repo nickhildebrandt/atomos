@@ -21,6 +21,7 @@ pub mod esp;
 pub mod fat;
 pub mod gpt;
 pub mod initramfs;
+mod long_names;
 pub mod qcow2;
 pub mod raw;
 pub mod read;

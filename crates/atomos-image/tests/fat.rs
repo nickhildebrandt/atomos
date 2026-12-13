@@ -264,11 +264,13 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
 
 #[test]
 fn a_name_firmware_would_not_find_is_refused() {
+    let too_long = format!("EFI/{}", "a".repeat(256));
     for path in [
-        "efi/boot/bootx64.efi",
-        "EFI/BOOT/A-VERY-LONG-NAME.EFI",
-        "EFI/BOOT/BOOTX64.EFII",
-        "EFI/BOOT/BOOT.X64.EFI",
+        "EFI/BOOT/.EFI",
+        "EFI/BOOT/BOOTX64.",
+        "EFI/BOOT/BOOT X64.EFI",
+        "EFI/BOOT/BOOT:X64.EFI",
+        &too_long,
         "",
     ] {
         let Err(error) = write(
@@ -281,6 +283,80 @@ fn a_name_firmware_would_not_find_is_refused() {
             panic!("{path:?} is not a name this writer will produce");
         };
         assert!(matches!(error, Error::Name { .. }), "{path:?}: {error}");
+    }
+}
+
+#[test]
+fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
+    // FAT matches a name in any case.
+    for second in ["efi/boot/bootx64.efi", "EFI/Boot/OTHER.EFI"] {
+        let Err(error) = write(
+            &[
+                File {
+                    path: "EFI/BOOT/BOOTX64.EFI",
+                    contents: b"MZ",
+                },
+                File {
+                    path: second,
+                    contents: b"MZ",
+                },
+            ],
+            SECTORS,
+        ) else {
+            panic!("{second:?} is a name already there");
+        };
+        assert!(matches!(error, Error::Twice { .. }), "{second}: {error}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+fn mtools_reads_long_names_beside_their_aliases() {
+    // Decision 0061: each version's UKI under `EFI/Linux/`, which takes a
+    // long name, two of them sharing the first six letters of their alias,
+    // beside the fallback path's 8.3 one.
+    let first = b"MZ, the first version".to_vec();
+    let second = vec![0x44; 9000];
+    let image = write(
+        &[
+            File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: b"MZ, the boot loader",
+            },
+            File {
+                path: "EFI/Linux/atomos_20261209T0130Z.efi",
+                contents: &first,
+            },
+            File {
+                path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
+                contents: &second,
+            },
+        ],
+        SECTORS,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let at = image_file("long", &image);
+    let path = at.to_string_lossy().into_owned();
+    let listing = mtools(&["mdir", "-i", &path, "::/EFI/Linux"]);
+    for name in [
+        "atomos_20261209T0130Z.efi",
+        "atomos_20261210T0800Z+3-0.efi",
+        "ATOMOS~1 EFI",
+        "ATOMOS~2 EFI",
+    ] {
+        assert!(listing.contains(name), "{name}:\n{listing}");
+    }
+    for (name, contents) in [
+        ("atomos_20261209T0130Z.efi", &first),
+        ("atomos_20261210T0800Z+3-0.efi", &second),
+    ] {
+        let produced = Command::new("mtype")
+            .args(["-i", &path, &format!("::/EFI/Linux/{name}")])
+            .env("MTOOLS_SKIP_CHECK", "1")
+            .output()
+            .expect("mtype");
+        assert!(produced.status.success(), "{name}");
+        assert_eq!(&produced.stdout, contents, "{name}");
     }
 }
 

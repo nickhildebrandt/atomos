@@ -3,14 +3,18 @@
 //! A FAT32 filesystem, for the one thing this project puts on one.
 //!
 //! Firmware reads exactly one filesystem, and this is it: an EFI System
-//! Partition with `/EFI/BOOT/BOOTX64.EFI` on it. That is the whole requirement,
+//! Partition with `/EFI/BOOT/BOOTX64.EFI` on it, and the UKIs systemd-boot
+//! finds under `/EFI/Linux/` (decision 0061). That is the whole requirement,
 //! and it is what makes writing FAT32 a bounded piece of work rather than an
 //! adventure:
 //!
-//! - **No long names.** `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names, so the
-//!   half of FAT that exists to work around 8.3 is not needed at all. A name
-//!   that does not fit is refused rather than shortened — the firmware looks for
-//!   an exact path, and a silently truncated one is a machine that does not boot.
+//! - **Long names where a name needs one.** `EFI`, `BOOT` and `BOOTX64.EFI`
+//!   are 8.3 names and are written as they are; a version's UKI,
+//!   `atomos_20261209T0130Z.efi`, is not, and is written as a long name beside
+//!   an alias of its directory's own (`long_names`). A name of
+//!   neither kind is refused rather than shortened -- the firmware looks for
+//!   an exact path, and a silently truncated one is a machine that does not
+//!   boot.
 //! - **Written once, whole.** Nothing edits a filesystem this project made; it is
 //!   assembled in memory and handed on, like everything else here
 //!   ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)) — as
@@ -27,6 +31,8 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+use crate::long_names;
 
 /// What a sector is, everywhere firmware is concerned.
 const SECTOR: u32 = 512;
@@ -71,7 +77,8 @@ const END_OF_CHAIN: u32 = 0x0FFF_FFFF;
 /// A file to put on the filesystem.
 #[derive(Debug, Clone, Copy)]
 pub struct File<'a> {
-    /// Where it goes, in 8.3 components separated by `/` — `EFI/BOOT/BOOTX64.EFI`.
+    /// Where it goes, in components separated by `/` —
+    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/Linux/atomos_20261209T0130Z.efi`.
     pub path: &'a str,
     /// What is in it.
     pub contents: &'a [u8],
@@ -177,6 +184,17 @@ impl<'a> Directory<'a> {
         let twice = || Error::Twice {
             path: whole.to_owned(),
         };
+        // FAT matches a name in any case: two that differ only in theirs are
+        // one name.
+        let other = |taken: &str| taken != name && taken.eq_ignore_ascii_case(name);
+        if self
+            .directories
+            .keys()
+            .chain(self.files.keys())
+            .any(|taken| other(taken))
+        {
+            return Err(twice());
+        }
         match rest.split_first() {
             // The last component: the file itself.
             None => {
@@ -206,7 +224,7 @@ impl<'a> Directory<'a> {
     /// before a real one means *end of directory* to every reader, so the two
     /// slots cannot simply be left blank.
     fn clusters(&self, per_cluster: u32, root: bool) -> u32 {
-        let entries = usize::from(!root) * 2 + self.directories.len() + self.files.len();
+        let entries = usize::from(!root) * 2 + self.entries();
         let bytes = u32::try_from(entries)
             .unwrap_or(u32::MAX)
             .saturating_mul(32);
@@ -227,6 +245,39 @@ impl<'a> Directory<'a> {
             })
             .sum();
         own + below + files
+    }
+
+    /// How many entries its names take, their long names' pieces included.
+    fn entries(&self) -> usize {
+        self.directories
+            .keys()
+            .chain(self.files.keys())
+            .map(|name| long_names::entries(name))
+            .sum()
+    }
+
+    /// Each of its names as the entries that carry it, directories first and
+    /// then files, each in name order: the eleven characters of its own entry
+    /// -- the name itself, or the alias of a long one -- and the pieces of a
+    /// long name before it.
+    fn spelled(&self) -> Vec<([u8; 11], Vec<[u8; 32]>)> {
+        let names: Vec<&String> = self.directories.keys().chain(self.files.keys()).collect();
+        let mut taken: Vec<[u8; 11]> = names
+            .iter()
+            .filter_map(|name| long_names::short(name))
+            .collect();
+        names
+            .into_iter()
+            .map(|name| {
+                if let Some(short) = long_names::short(name) {
+                    (short, Vec::new())
+                } else {
+                    let alias = long_names::alias(name, |candidate| taken.contains(candidate));
+                    taken.push(alias);
+                    (alias, long_names::pieces(name, &alias))
+                }
+            })
+            .collect()
     }
 }
 
@@ -264,10 +315,20 @@ fn geometry(sectors: u32) -> (u32, u32) {
 /// for twice, [`Error::BelowFat32`] for a volume too small to be FAT32 at all,
 /// and [`Error::Full`] for one that cannot hold the contents.
 pub fn write<'a>(files: &[File<'a>], sectors: u32) -> Result<Volume<'a>, Error> {
+    written(files.iter().map(|file| (file.path, file.contents)), sectors)
+}
+
+/// [`write`], of each path and what is in it: a path that need not live as
+/// long as what the volume borrows -- a version's UKI's, made where the disk
+/// is laid out.
+pub(crate) fn written<'a, 'p>(
+    files: impl Iterator<Item = (&'p str, &'a [u8])>,
+    sectors: u32,
+) -> Result<Volume<'a>, Error> {
     let mut root = Directory::default();
-    for file in files {
-        let (first, rest) = components(file.path)?;
-        root.insert(file.path, &first, &rest, file.contents)?;
+    for (path, contents) in files {
+        let (first, rest) = components(path)?;
+        root.insert(path, &first, &rest, contents)?;
     }
 
     let per_cluster = SECTOR * SECTORS_PER_CLUSTER;
@@ -354,8 +415,7 @@ fn lay_out<'a>(
     per_cluster: u32,
 ) -> u32 {
     let first = *next;
-    let entries =
-        usize::from(parent != 0) * 2 + directory.directories.len() + directory.files.len();
+    let entries = usize::from(parent != 0) * 2 + directory.entries();
     let own = u32::try_from(entries * 32)
         .unwrap_or(u32::MAX)
         .div_ceil(per_cluster)
@@ -367,17 +427,20 @@ fn lay_out<'a>(
     // entries that point at them are written.
     let mut written: Vec<[u8; 32]> = Vec::with_capacity(entries);
     if parent != 0 {
-        written.push(entry(".", true, first, 0));
+        written.push(entry(b".          ", true, first, 0));
         // `..` of a directory in the root points at cluster zero, which is how
         // FAT spells "the root" -- not at the root's own cluster number.
-        written.push(entry("..", true, parent_for_dotdot(parent), 0));
+        written.push(entry(b"..         ", true, parent_for_dotdot(parent), 0));
     }
 
-    for (name, below) in &directory.directories {
+    // Spelled in the order laid out: the directories, then the files.
+    let mut spelled = directory.spelled().into_iter();
+    for (below, (short, before)) in directory.directories.values().zip(spelled.by_ref()) {
         let at = lay_out(below, next, first, table, pieces, data_start, per_cluster);
-        written.push(entry(name, true, at, 0));
+        written.extend(before);
+        written.push(entry(&short, true, at, 0));
     }
-    for (name, contents) in &directory.files {
+    for (contents, (short, before)) in directory.files.values().zip(spelled) {
         let clusters = u32::try_from(contents.len())
             .unwrap_or(u32::MAX)
             .div_ceil(per_cluster);
@@ -393,8 +456,9 @@ fn lay_out<'a>(
                 bytes: Cow::Borrowed(*contents),
             });
         }
+        written.extend(before);
         written.push(entry(
-            name,
+            &short,
             false,
             at,
             u32::try_from(contents.len()).unwrap_or(u32::MAX),
@@ -435,23 +499,12 @@ fn chain(table: &mut [u32], first: u32, count: u32) {
     }
 }
 
-/// One directory entry, in the only form this writer produces.
-fn entry(name: &str, directory: bool, cluster: u32, size: u32) -> [u8; 32] {
+/// One directory entry, in the only form this writer produces: its eleven
+/// characters as they are -- an 8.3 name's, a long name's alias, or `.` and
+/// `..` written literally, left-aligned and padded.
+fn entry(name: &[u8; 11], directory: bool, cluster: u32, size: u32) -> [u8; 32] {
     let mut out = [0u8; 32];
-    out[..11].fill(b' ');
-    if name == "." || name == ".." {
-        // The two that are not 8.3 names: `.` and `..` are written literally,
-        // left-aligned and padded, and splitting them on the dot the way every
-        // other name is split produces two entries with no name at all.
-        out[..name.len()].copy_from_slice(name.as_bytes());
-    } else {
-        let (stem, extension) = match name.split_once('.') {
-            Some((stem, extension)) => (stem, extension),
-            None => (name, ""),
-        };
-        out[..stem.len()].copy_from_slice(stem.as_bytes());
-        out[8..8 + extension.len()].copy_from_slice(extension.as_bytes());
-    }
+    out[..11].copy_from_slice(name);
     // A directory, and nothing else: no archive bit, no timestamps. A filesystem
     // written once has nothing to say about when.
     out[11] = if directory { 0x10 } else { 0x00 };
@@ -536,29 +589,11 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
     let rest: Vec<&str> = parts.collect();
 
     for part in std::iter::once(first).chain(rest.iter().copied()) {
-        let (stem, extension) = match part.split_once('.') {
-            Some((stem, extension)) => (stem, extension),
-            None => (part, ""),
-        };
-        // A second dot needs no case of its own: it lands in the extension, and a
-        // dot is not one of the characters an extension may hold.
-        let usable = |text: &str, limit: usize| {
-            !text.is_empty()
-                && text.len() <= limit
-                && text
-                    .bytes()
-                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-        };
-        if !usable(stem, 8) {
+        if long_names::short(part).is_none() && !long_names::usable(part) {
             return Err(named(
                 part,
-                "a name is one to eight characters of A-Z, 0-9 and underscore",
-            ));
-        }
-        if !extension.is_empty() && !usable(extension, 3) {
-            return Err(named(
-                part,
-                "an extension is one to three characters of A-Z, 0-9 and underscore",
+                "a name is one to 255 characters of letters, digits, `.`, `_`, `+` and `-`, \
+                 neither beginning nor ending with a dot",
             ));
         }
     }

@@ -34,6 +34,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_init::boot;
+use atomos_init::slot::Error as Untold;
 use atomos_journal::Priority;
 
 /// Where the read-only image is mounted.
@@ -219,8 +220,13 @@ fn run() -> Result<(), Failure> {
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;
-    mount_root(&cmdline, options.upper_size)?;
+    let slot = mount_root(&cmdline, options.upper_size)?;
     lay_over_a_test()?;
+    // Before systemd, which reads both first: what the running machine is
+    // told of the slot it booted from (decision 0061).
+    if let Some(slot) = slot {
+        told_of_the_slot(&slot);
+    }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
@@ -294,7 +300,9 @@ fn find_module(name: &str) -> Option<PathBuf> {
 /// verified root, as a machine booted over the network has it (Q-404), the
 /// initramfs's copy behind a loop device: as trusted, because it is inside
 /// the signed UKI itself. The line decides which, never the initramfs.
-fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<(), Failure> {
+///
+/// The slot's partition the system was read from, where it was.
+fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<Option<PathBuf>, Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
@@ -302,16 +310,20 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<(), Failure>
 
     let system = atomos_init::verity::system(cmdline, Path::new(boot::IMAGE).exists())
         .map_err(|problem| Failure::new("finding the system", problem))?;
-    let device = match system {
-        atomos_init::verity::System::Carried => {
+    let (device, slot) = match system {
+        atomos_init::verity::System::Carried => (
             sys::attach_loop(Path::new(boot::IMAGE)).map_err(|error| {
                 Failure::new(
                     format!("putting {} behind a loop device", boot::IMAGE),
                     error,
                 )
-            })?
+            })?,
+            None,
+        ),
+        atomos_init::verity::System::Verified(root) => {
+            let (device, data) = verified_root(&root)?;
+            (device, Some(data))
         }
-        atomos_init::verity::System::Verified(root) => verified_root(&root)?,
     };
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
         .map_err(|error| Failure::new("mounting the root filesystem", error))?;
@@ -338,15 +350,103 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<(), Failure>
         "overlay",
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
-    .map_err(|error| Failure::new("stacking the writable layer over the image", error))
+    .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
+    Ok(slot)
+}
+
+/// What the running machine is told of the slot it booted from, `slot` the
+/// partition the system was read from (decision 0061): its version in
+/// `/etc/os-release`, and the partition as `/run/systemd/volatile-root`, on
+/// a `/run` mounted here as systemd mounts it -- which then keeps it
+/// ([`atomos_init::slot`]). Never a reason to stop the boot: a machine that
+/// cannot say its version, or where its root came from, runs and cannot be
+/// updated, and says so.
+fn told_of_the_slot(slot: &Path) {
+    let block = slot.file_name().map_or_else(PathBuf::new, |name| {
+        Path::new("/sys/class/block").join(name)
+    });
+    match told_its_version(&block) {
+        Ok(version) => say(
+            Priority::Info,
+            &format!("atomos-init: the version is {version}, the name of its slot\n"),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the version of {} is not known, and an update cannot protect it: \
+                 {why}\n",
+                slot.display()
+            ),
+        ),
+    }
+    match told_its_disk(&block) {
+        Ok(target) => say(
+            Priority::Info,
+            &format!("atomos-init: the root was laid over {target}, as systemd is told\n"),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: systemd is not told the root was laid over {}, and an update \
+                 cannot find the disk: {why}\n",
+                slot.display()
+            ),
+        ),
+    }
+}
+
+/// The version of the slot whose partition the kernel shows at `block`,
+/// written into the new root's `/etc/os-release` -- in place of the link to
+/// the image's, which would otherwise be written through.
+fn told_its_version(block: &Path) -> Result<String, Untold> {
+    let merged = Path::new(MERGED);
+    let read =
+        |path: PathBuf| std::fs::read_to_string(&path).map_err(|why| Untold::Unread { path, why });
+    let uevent = read(block.join("uevent"))?;
+    let version = atomos_init::slot::version(&uevent)
+        .ok_or(Untold::Unnamed)?
+        .to_owned();
+    let image = read(merged.join("usr/lib/os-release"))?;
+    let path = merged.join("etc/os-release");
+    let _ = std::fs::remove_file(&path);
+    std::fs::write(&path, atomos_init::slot::os_release(&image, &version))
+        .map_err(|why| Untold::Unwritten { path, why })?;
+    Ok(version)
+}
+
+/// `/run` in the new root, mounted as systemd mounts it, and on it
+/// `/run/systemd/volatile-root` pointing at the partition the kernel shows
+/// at `block`; what it points at.
+fn told_its_disk(block: &Path) -> Result<String, Untold> {
+    let merged = Path::new(MERGED);
+    let path = block.join("dev");
+    let numbers = std::fs::read_to_string(&path).map_err(|why| Untold::Unread { path, why })?;
+    let target = atomos_init::slot::volatile_root(&numbers).ok_or_else(|| Untold::Unnumbered {
+        numbers: numbers.trim().to_owned(),
+    })?;
+    let run = merged.join("run");
+    std::fs::create_dir_all(&run).map_err(|why| Untold::Unwritten {
+        path: run.clone(),
+        why,
+    })?;
+    sys::mount_pseudo("tmpfs", &run, "tmpfs", sys::Pseudo::Run)
+        .map_err(|why| Untold::Unmounted { why })?;
+    let link = merged.join(atomos_init::slot::VOLATILE_ROOT);
+    let made = link
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::os::unix::fs::symlink(&target, &link));
+    made.map_err(|why| Untold::Unwritten { path: link, why })?;
+    Ok(target)
 }
 
 /// The system in its slot, as a device the kernel verifies every block of
 /// against the root hash on the signed command line, its parity repairing
 /// what it can (decision 0061): the drivers for the disk and for dm-verity
 /// loaded from the initramfs, both partitions found by the GUIDs the root
-/// hash names, and the table loaded with every number the line gives.
-fn verified_root(root: &atomos_init::verity::Root) -> Result<PathBuf, Failure> {
+/// hash names, and the table loaded with every number the line gives. The
+/// device, and the slot's partition it reads.
+fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf), Failure> {
     let drivers = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
     for module in atomos_init::verity::MODULES {
@@ -391,7 +491,9 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<PathBuf, Failure> {
             root.root_hash
         ),
     );
-    mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))
+    let device =
+        mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))?;
+    Ok((device, data))
 }
 
 /// The device the device-mapper made under `name`, as `/dev` shows it.

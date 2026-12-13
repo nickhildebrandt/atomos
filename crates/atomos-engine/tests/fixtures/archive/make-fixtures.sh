@@ -29,8 +29,8 @@
 #                      the accounts and the release this is
 #   init-system-helpers Essential: invoke-rc.d, which asks policy-rc.d
 #                      before it starts a service, as Debian's does
-#   atomos-test-boot   required: the kernel, the stub, the microcode a
-#                      build makes a bootable file of
+#   atomos-test-boot   required: the kernel, the stub, the boot loader and
+#                      the microcode a build makes a bootable file of
 #   greeting 2.0-1     a file, and a maintainer script that writes another
 #                      and asks invoke-rc.d to start its service: what a
 #                      step installs
@@ -111,7 +111,8 @@ chmod 755 "$tree/usr/sbin/invoke-rc.d"
 package init-system-helpers 1.69 main "$tree" $'Essential: yes\nPriority: required\nDepends: busybox'
 
 # What a build makes a bootable file of: the kernel, its settings, the stub,
-# the agent a vault's unit starts, and each vendor's microcode.
+# the boot loader a disk starts its UKI through, the agent a vault's unit
+# starts, and each vendor's microcode.
 tree="$work/atomos-test-boot"
 kernel=6.12.0-atomos-amd64
 mkdir -p "$tree/boot" "$tree/usr/lib/systemd/boot/efi" "$tree/usr/bin" \
@@ -141,6 +142,8 @@ pe[0x98 + 56:0x98 + 60] = struct.pack('<I', 0x1000)
 pe[0x98 + 60:0x98 + 64] = struct.pack('<I', 0x400)
 open(sys.argv[1], 'wb').write(bytes(pe))
 PY
+cp "$tree/usr/lib/systemd/boot/efi/linuxx64.efi.stub" \
+    "$tree/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
 package atomos-test-boot 1 main "$tree" 'Priority: required'
 
 mkdir -p "$work/greeting/usr/share/greeting"

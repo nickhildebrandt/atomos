@@ -755,12 +755,13 @@ fn placed_with_record(
 
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
-/// a slot (decision 0061); the record; and the bill of materials made from it.
+/// a slot, and the boot loader that starts it (decision 0061); the record;
+/// and the bill of materials made from it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
     system: &'a atomos_engine::build::System,
-) -> [(PathBuf, std::borrow::Cow<'a, [u8]>); 4] {
+) -> [(PathBuf, std::borrow::Cow<'a, [u8]>); 5] {
     use std::borrow::Cow;
     [
         (named.system(), Cow::Borrowed(system.image.as_slice())),
@@ -768,6 +769,7 @@ fn beside_the_images<'a>(
             named.verity(),
             Cow::Borrowed(system.verity.partition.as_slice()),
         ),
+        (named.loader(), Cow::Borrowed(system.loader.as_slice())),
         (named.record(), Cow::Owned(manifest.json().into_bytes())),
         (
             named.sbom(),
@@ -1046,6 +1048,11 @@ fn files_said(
             "verity".to_owned(),
             sized(built.system.verity.partition.len() as u64),
             named.verity().display().to_string(),
+        ],
+        [
+            "loader".to_owned(),
+            sized(built.system.loader.len() as u64),
+            named.loader().display().to_string(),
         ],
         [
             "record".to_owned(),
@@ -1388,6 +1395,8 @@ mod tests {
                     [0; 16],
                 )
                 .expect("one block"),
+                version: "20261211T1200Z".to_owned(),
+                loader: b"MZ".to_vec(),
             },
             bytes: 1,
             material: Material::default(),
@@ -1395,6 +1404,7 @@ mod tests {
                 atomos: "0.1.0",
                 configuration: "gw".to_owned(),
                 built: "2026-12-11T12:00:00Z".to_owned(),
+                version: "20261211T1200Z".to_owned(),
                 image: manifest::Image {
                     bytes: 1,
                     sha256: "ab".repeat(32),
@@ -1508,6 +1518,7 @@ mod tests {
                 ("raw", "out/gw.img"),
                 ("system", "out/gw.root.raw"),
                 ("verity", "out/gw.root-verity.raw"),
+                ("loader", "out/gw.loader.efi"),
                 ("record", "out/gw.manifest.json"),
                 ("sbom", "out/gw.cdx.json"),
             ]
@@ -1527,8 +1538,10 @@ mod tests {
         assert_eq!(&*beside[0].1, built.system.image.as_slice());
         assert_eq!(beside[1].0, named.verity());
         assert_eq!(&*beside[1].1, built.system.verity.partition.as_slice());
-        assert_eq!(&*beside[2].1, built.manifest.json().as_bytes());
-        assert_eq!(beside[3].0, named.sbom());
+        assert_eq!(beside[2].0, named.loader());
+        assert_eq!(&*beside[2].1, built.system.loader.as_slice());
+        assert_eq!(&*beside[3].1, built.manifest.json().as_bytes());
+        assert_eq!(beside[4].0, named.sbom());
     }
 
     #[test]

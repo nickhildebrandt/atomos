@@ -1,0 +1,68 @@
+== /etc/systemd/system/atomos-update.service  file, 0644, 0:0
+# Written by atomos: updates: the update taken from /var/lib/atomos/update.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Apply the update in /var/lib/atomos/update to the other slot
+ConditionDirectoryNotEmpty=/var/lib/atomos/update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/systemd-sysupdate --reboot update
+PrivateNetwork=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+== /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
+== /etc/sysupdate.d/50-system.transfer  file, 0644, 0:0
+# Written by atomos: updates: the system into the other slot.
+# Changes here are replaced on the next build; change the configuration instead.
+[Transfer]
+ProtectVersion=%A
+
+[Source]
+Type=regular-file
+Path=/var/lib/atomos/update
+MatchPattern=atomos_@v_@u.root.raw
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=atomos_@v
+MatchPartitionType=root
+InstancesMax=2
+== /etc/sysupdate.d/60-verity.transfer  file, 0644, 0:0
+# Written by atomos: updates: the system's verity partition into the other slot.
+# Changes here are replaced on the next build; change the configuration instead.
+[Transfer]
+ProtectVersion=%A
+
+[Source]
+Type=regular-file
+Path=/var/lib/atomos/update
+MatchPattern=atomos_@v_@u.root-verity.raw
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=atomos_@v_verity
+MatchPartitionType=root-verity
+InstancesMax=2
+== /etc/sysupdate.d/70-uki.transfer  file, 0644, 0:0
+# Written by atomos: updates: the UKI onto the ESP, its boots counted.
+# Changes here are replaced on the next build; change the configuration instead.
+[Transfer]
+ProtectVersion=%A
+
+[Source]
+Type=regular-file
+Path=/var/lib/atomos/update
+MatchPattern=atomos_@v.efi
+
+[Target]
+Type=regular-file
+Path=/EFI/Linux
+PathRelativeTo=esp
+MatchPattern=atomos_@v+@l-@d.efi atomos_@v+@l.efi atomos_@v.efi
+Mode=0444
+TriesLeft=3
+TriesDone=0
+InstancesMax=2

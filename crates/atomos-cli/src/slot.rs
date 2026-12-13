@@ -32,17 +32,21 @@ pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Option<Slot>)> {
 }
 
 /// A system image and its verity partition, as a build wrote them beside its
-/// UKI, and what the UKI's command line holds the one to with the other.
+/// UKI, what the UKI's command line holds the one to with the other, the
+/// version its record names, and the boot loader it wrote beside them.
 pub(crate) struct Slot {
     image: Vec<u8>,
     verity: Vec<u8>,
     held: atomos_image::verity::Verity,
+    version: String,
+    loader: Vec<u8>,
 }
 
 impl Slot {
     /// The system beside the UKI at `path` its command line `cmdline` names,
-    /// as `atomos build` writes it: `<name>.root.raw` and
-    /// `<name>.root-verity.raw`. Nothing for a line that names none.
+    /// as `atomos build` writes it: `<name>.root.raw`,
+    /// `<name>.root-verity.raw`, `<name>.loader.efi`, and its version in
+    /// `<name>.manifest.json`. Nothing for a line that names none.
     pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Option<Self>> {
         if !named(cmdline) {
             return Ok(None);
@@ -56,10 +60,20 @@ impl Slot {
                 )
             })
         };
-        let (image, verity) = (
+        let (image, verity, loader, record) = (
             read(path.with_extension("root.raw"))?,
             read(path.with_extension("root-verity.raw"))?,
+            read(path.with_extension("loader.efi"))?,
+            read(path.with_extension("manifest.json"))?,
         );
+        let version = atomos_engine::manifest::version(&String::from_utf8_lossy(&record))
+            .ok_or_else(|| {
+                anyhow!(
+                    "{}: the record beside it names no version, as a build of atomos writes one \
+                     (Q-325)",
+                    path.with_extension("manifest.json").display()
+                )
+            })?;
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
                 "{}: its command line does not say how its system is held, as a build of atomos \
@@ -71,6 +85,8 @@ impl Slot {
             image,
             verity,
             held,
+            version,
+            loader,
         }))
     }
 
@@ -80,6 +96,8 @@ impl Slot {
             image: &self.image,
             verity: &self.verity,
             held: self.held,
+            version: &self.version,
+            loader: &self.loader,
         }
     }
 }
@@ -147,6 +165,7 @@ pub(crate) mod tests {
             &written.partition,
         )
         .expect("written");
+        booted_beside(directory.path(), "gw");
         let (uki, system) = read(&path).expect("read");
         assert_eq!(uki, naming);
         assert_eq!(system.expect("a system").in_its_slot().held, written.verity);
@@ -180,11 +199,46 @@ pub(crate) mod tests {
             &written.partition,
         )
         .expect("written");
+        std::fs::write(directory.path().join("gw.loader.efi"), b"MZ").expect("written");
+        let missing = Slot::beside(&path, &line)
+            .err()
+            .expect("no record beside it");
+        assert!(
+            format!("{missing:#}").contains("gw.manifest.json"),
+            "{missing:#}"
+        );
+        for unversioned in [&b"{}"[..], b"not JSON", br#"{"version": "a b"}"#] {
+            std::fs::write(directory.path().join("gw.manifest.json"), unversioned)
+                .expect("written");
+            let unnamed = Slot::beside(&path, &line).err().expect("no version");
+            assert!(
+                format!("{unnamed:#}").contains("names no version"),
+                "{unnamed:#}"
+            );
+        }
+        booted_beside(directory.path(), "gw");
         let slot = Slot::beside(&path, &line).expect("read").expect("a system");
+        assert_eq!(slot.in_its_slot().version, "20261209T0130Z");
+        assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
         assert_eq!(slot.in_its_slot().held, written.verity);
         assert_eq!(slot.in_its_slot().image, image.as_slice());
         assert_eq!(slot.in_its_slot().verity, written.partition.as_slice());
         assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
+    }
+
+    /// What a build writes beside a UKI named `name` in `directory` besides
+    /// its system: the boot loader, and the record naming the version.
+    pub(crate) fn booted_beside(directory: &std::path::Path, name: &str) {
+        std::fs::write(
+            directory.join(format!("{name}.loader.efi")),
+            b"MZ, systemd-boot",
+        )
+        .expect("written");
+        std::fs::write(
+            directory.join(format!("{name}.manifest.json")),
+            br#"{"version": "20261209T0130Z"}"#,
+        )
+        .expect("written");
     }
 
     #[test]

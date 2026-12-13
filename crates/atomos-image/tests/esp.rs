@@ -3,11 +3,15 @@
 //! An ESP another system made, written in place (decision 0061): atomos's
 //! files put on it, and every other file on it read back as it was.
 
+mod common;
+
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
 use atomos_image::esp::{Error, Shared};
 use atomos_image::fat;
+
+use common::ran;
 
 /// Where the volume starts in the file that stands for the disk: a
 /// mebibyte in, as a partition does.
@@ -129,16 +133,76 @@ fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
         "\"BOOTX64.EFI\" on the EFI System Partition is a file, where atomos needs a directory"
     );
     for name in [
-        "EFI/ATOMOS/LONGER_THAN_EIGHT.EFI",
-        "EFI/ATOMOS/A.LONG",
         "EFI/ATOMOS/.EFI",
-        "EFI/ATOMOS/A-B",
+        "EFI/ATOMOS/TRAILING.",
+        "EFI/ATOMOS/A B",
+        "EFI/ATOMOS/A:B",
         "",
         "/",
     ] {
         let error = esp.put(name, b"x").expect_err("refused");
         assert!(matches!(error, Error::Name { .. }), "{name}");
     }
+}
+
+#[test]
+fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
+    // Decision 0061: a version's UKI under `EFI/Linux/`, which is no
+    // eight-and-three name, and two that would share an alias.
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let first = "EFI/Linux/atomos_20261209T0130Z+3-0.efi";
+    let second = "EFI/Linux/atomos_20261210T0800Z.efi";
+    esp.put(first, b"the first").expect("put");
+    esp.put(second, b"the second").expect("put");
+    // Replaced where it is, found by its long name in another case.
+    esp.put("efi/LINUX/ATOMOS_20261209t0130z+3-0.EFI", b"again")
+        .expect("replaced");
+    let again = Shared::open(&file, AT, BYTES).expect("FAT32");
+    assert_eq!(
+        again.file(first).expect("read").as_deref(),
+        Some(&b"again"[..])
+    );
+    assert_eq!(
+        again.file(second).expect("read").as_deref(),
+        Some(&b"the second"[..])
+    );
+    // Each under an alias of its own; the directory, which fits
+    // eight-and-three in upper case, as one.
+    for alias in [b"ATOMOS~1EFI", b"ATOMOS~2EFI", b"LINUX      "] {
+        entry_of(&file, alias);
+    }
+    // A long name that is not there is not found, though its alias's stem
+    // is another's.
+    assert_eq!(again.file("EFI/Linux/atomos.efi").expect("read"), None);
+}
+
+#[test]
+fn a_long_name_takes_a_run_of_free_entries_and_a_cluster_where_none_is_long_enough() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    // 126 short entries beside the two dot entries fill the first cluster;
+    // giving one back leaves a run of one, too short for a long name's
+    // three entries, which go into a cluster the directory grows by.
+    for number in 0..126 {
+        esp.put(&format!("EFI/MANY/F{number}"), b"x").expect("put");
+    }
+    let mut taken = [b' '; 11];
+    taken[..3].copy_from_slice(b"F60");
+    let at = entry_of(&file, &taken);
+    file.write_all_at(&[0xE5], at).expect("given back");
+    let long = "EFI/MANY/a-name-of-two-pieces.efi";
+    esp.put(long, b"long").expect("put");
+    let again = Shared::open(&file, AT, BYTES).expect("FAT32");
+    assert_eq!(
+        again.file(long).expect("read").as_deref(),
+        Some(&b"long"[..])
+    );
+    // The given-back entry is still free, and a short name takes it.
+    esp.put("EFI/MANY/G", b"g").expect("put");
+    let mut g = [b' '; 11];
+    g[0] = b'G';
+    assert_eq!(entry_of(&file, &g), at);
 }
 
 #[test]
@@ -261,22 +325,6 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
     );
 }
 
-/// A program run, its output said where it fails.
-fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
-    let produced = std::process::Command::new(program)
-        .args(arguments)
-        .env("MTOOLS_SKIP_CHECK", "1")
-        .output()
-        .unwrap_or_else(|error| panic!("{program} could not be run: {error}"));
-    assert!(
-        produced.status.success(),
-        "{program} {arguments:?}: {}{}",
-        String::from_utf8_lossy(&produced.stdout),
-        String::from_utf8_lossy(&produced.stderr)
-    );
-    produced.stdout
-}
-
 #[test]
 #[ignore = "an oracle: needs mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
 fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_whole() {
@@ -313,6 +361,14 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     esp.put("EFI/BOOT/BOOTX64.EFI", &uki).expect("put");
     esp.put("EFI/ATOMOS/ATOMOS.EFI", &uki[..1000])
         .expect("replaced");
+    // A long name, under a directory of one, and the other system's long
+    // name, as mtools wrote it, read back.
+    let version = "EFI/Linux/atomos_20261209T0130Z+3-0.efi";
+    esp.put(version, &uki[..5000]).expect("put");
+    assert_eq!(
+        esp.file("EFI/Microsoft/bootmgfw.efi").expect("read"),
+        Some(vec![0x33; 70_000])
+    );
     drop(file);
     ran("/usr/sbin/fsck.fat", &["-n", &path]);
     assert_eq!(
@@ -320,6 +376,16 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
         uki[..1000]
     );
     assert_eq!(ran("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]), uki);
+    assert_eq!(
+        ran("mtype", &["-i", &path, &format!("::/{version}")]),
+        uki[..5000]
+    );
+    let listing =
+        String::from_utf8_lossy(&ran("mdir", &["-i", &path, "::/EFI/Linux"])).into_owned();
+    assert!(
+        listing.contains("atomos_20261209T0130Z+3-0.efi"),
+        "{listing}"
+    );
     assert_eq!(
         ran("mtype", &["-i", &path, "::/EFI/Microsoft/bootmgfw.efi"]),
         vec![0x33; 70_000]

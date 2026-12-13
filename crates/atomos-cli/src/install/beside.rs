@@ -4,8 +4,10 @@
 //! holds another system (decision 0061, roadmap M8.15).
 //!
 //! What may happen there is closed: the disk's ESP of a gibibyte or more is
-//! shared, atomos writing only its own files under `EFI/atomos/` and the
-//! fallback path where atomos owns it already -- the UKI there before kept as
+//! shared, atomos writing only its own files -- systemd-boot under
+//! `EFI/atomos/`, the version's UKI under `EFI/Linux/`, which systemd-boot
+//! starts (decision 0061), the settings and the machine's ID -- and the
+//! fallback path where atomos owns it already, what was there before kept as
 //! `EFI/atomos/previous.efi`; the four partitions of the two slots go into
 //! the first free stretch that holds them, slot A holding the system under
 //! the UUIDs its root hash names and slot B `_empty`; and the table gains
@@ -40,8 +42,10 @@ const FRONT: usize = 34 * 512;
 const BACK: u64 = 33;
 
 /// Where atomos's own files go on a shared ESP: eight and three, as the
-/// firmware and `atomos-init` find them in whichever case.
-const UKI_ON_THE_ESP: &str = "EFI/ATOMOS/ATOMOS.EFI";
+/// firmware and `atomos-init` find them in whichever case -- systemd-boot,
+/// which starts the version's UKI under `EFI/Linux/`
+/// ([`disk::boot_image`]), and what the fallback path held before.
+const LOADER_ON_THE_ESP: &str = "EFI/ATOMOS/ATOMOS.EFI";
 const PREVIOUS_ON_THE_ESP: &str = "EFI/ATOMOS/PREVIOUS.EFI";
 const FALLBACK: &str = "EFI/BOOT/BOOTX64.EFI";
 
@@ -156,7 +160,7 @@ pub(super) fn finished(prepared: Prepared, built: &Path, yes: bool, output: &Out
         )
     })?;
     let ours = Ours::found(&file, &plan)?;
-    output.summary(&plan.said(&at, &ours));
+    output.summary(&plan.said(&at, &ours, slot.in_its_slot().version));
     if device && !yes {
         super::typed(
             &format!(
@@ -319,12 +323,16 @@ impl Plan {
     }
 
     /// The partitions the slots are, the system's in slot A.
-    fn partitions(&self, held: atomos_image::verity::Verity) -> Vec<gpt::Partition> {
-        disk::slot_partitions(self.found.guid(), Some(held), self.beside.slots)
+    fn partitions(&self, system: disk::System<'_>) -> Vec<gpt::Partition> {
+        disk::slot_partitions(
+            self.found.guid(),
+            Some((system.held, system.version)),
+            self.beside.slots,
+        )
     }
 
     /// What will be written, said before anything is.
-    fn said(&self, at: &Path, ours: &Ours) -> Summary {
+    fn said(&self, at: &Path, ours: &Ours, version: &str) -> Summary {
         let mut summary = Summary::new(format!("To be written on {}", at.display()));
         let (first, last) = (
             self.beside.slots[0].0,
@@ -339,12 +347,20 @@ impl Plan {
                 mebibyte(last)
             ),
         ]);
-        let mut written = vec!["EFI/atomos/atomos.efi", "settings.yml"];
+        let image = disk::boot_image(version);
+        let mut written = vec![
+            "EFI/atomos/atomos.efi (systemd-boot)",
+            &image,
+            "settings.yml",
+        ];
         if ours.id.is_none() {
             written.push("machine.id");
         }
         if ours.fallback.is_some() {
-            written.push("EFI/BOOT/BOOTX64.EFI, the one before kept as EFI/atomos/previous.efi");
+            written.push(
+                "EFI/BOOT/BOOTX64.EFI (systemd-boot), the one before kept as \
+                 EFI/atomos/previous.efi",
+            );
         }
         summary.row([
             "ESP".to_owned(),
@@ -375,7 +391,9 @@ impl Plan {
 }
 
 /// What atomos finds of its own on the shared ESP: the machine's ID, which
-/// is kept, and the UKI at the fallback path where it is atomos's.
+/// is kept, and what the fallback path holds where it is atomos's -- a UKI
+/// of an atomos before systemd-boot started it, or the systemd-boot an
+/// earlier installation put there and under `EFI/atomos/`.
 #[derive(Debug)]
 struct Ours {
     id: Option<Vec<u8>>,
@@ -388,17 +406,21 @@ impl Ours {
         let esp = Shared::open(file, plan.esp.0 * SECTOR, plan.esp.1 * SECTOR)?;
         let id = esp.file(super::ID_ON_THE_ESP)?;
         // A UKI of atomos's carries what its configuration claims, in a
-        // section no other boot image has.
-        let fallback = esp.file(FALLBACK)?.filter(|uki| {
-            atomos_image::uki::carried(uki, atomos_image::uki::Section::Claims).is_ok()
+        // section no other boot image has; the boot loader is the one under
+        // atomos's own directory.
+        let loader = esp.file(LOADER_ON_THE_ESP)?;
+        let fallback = esp.file(FALLBACK)?.filter(|found| {
+            atomos_image::uki::carried(found, atomos_image::uki::Section::Claims).is_ok()
+                || loader.as_ref() == Some(found)
         });
         Ok(Self { id, fallback })
     }
 }
 
 /// Everything written: slot A's two partitions, the table with the four
-/// entries added, and atomos's files on the ESP -- the UKI at the fallback
-/// path last, so that the firmware starts nothing before the rest is there.
+/// entries added, and atomos's files on the ESP -- the version's UKI before
+/// the boot loader that starts it, and the fallback path last, so that the
+/// firmware starts nothing before the rest is there.
 fn put(
     file: &File,
     plan: &Plan,
@@ -411,31 +433,32 @@ fn put(
         .context("writing slot A's system")?;
     file.write_all_at(system.verity, at(1))
         .context("writing slot A's verity partition")?;
-    let table = plan.found.with(&plan.partitions(system.held))?;
+    let table = plan.found.with(&plan.partitions(system))?;
     file.write_all_at(&table.front, 0)
         .context("writing the partition table")?;
     file.write_all_at(&table.back, (plan.sectors - BACK) * SECTOR)
         .context("writing the partition table's backup")?;
     let mut esp = Shared::open(file, plan.esp.0 * SECTOR, plan.esp.1 * SECTOR)?;
-    esp.put(UKI_ON_THE_ESP, uki)?;
+    esp.put(&disk::boot_image(system.version), uki)?;
     esp.put(super::SETTINGS_ON_THE_ESP, settings)?;
     if ours.id.is_none() {
         esp.put(super::ID_ON_THE_ESP, super::fresh_machine_id()?.as_bytes())?;
     }
+    esp.put(LOADER_ON_THE_ESP, system.loader)?;
     if let Some(previous) = &ours.fallback {
         esp.put(PREVIOUS_ON_THE_ESP, previous)?;
-        esp.put(FALLBACK, uki)?;
+        esp.put(FALLBACK, system.loader)?;
     }
     file.sync_all().context("making sure it reached the disk")
 }
 
 /// The disk read back: every entry the table held before as it was, the
-/// four added, slot A's bytes, and the UKI on the ESP.
+/// four added, slot A's bytes, and the UKI and the boot loader on the ESP.
 fn read_back(file: &File, plan: &Plan, system: disk::System<'_>, uki: &[u8]) -> Result<()> {
     let mut front = vec![0u8; FRONT];
     file.read_exact_at(&mut front, 0)?;
     let now = gpt::read(&front)?.held();
-    let added = plan.partitions(system.held);
+    let added = plan.partitions(system);
     if now[..plan.held.len()] != plan.held[..] || now.len() != plan.held.len() + added.len() {
         anyhow::bail!("the partition table read back is not the one written");
     }
@@ -447,8 +470,11 @@ fn read_back(file: &File, plan: &Plan, system: disk::System<'_>, uki: &[u8]) -> 
         }
     }
     let esp = Shared::open(file, plan.esp.0 * SECTOR, plan.esp.1 * SECTOR)?;
-    if esp.file(UKI_ON_THE_ESP)?.as_deref() != Some(uki) {
+    if esp.file(&disk::boot_image(system.version))?.as_deref() != Some(uki) {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
+    }
+    if esp.file(LOADER_ON_THE_ESP)?.as_deref() != Some(system.loader) {
+        anyhow::bail!("the boot loader read back from the ESP is not the one built");
     }
     Ok(())
 }
@@ -469,11 +495,11 @@ fn installed(machine: &str, ours: &Ours, at: &Path) -> Summary {
     summary.row([
         "Starts from",
         if ours.fallback.is_some() {
-            "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns; the UKI before is \
-             EFI/atomos/previous.efi"
+            "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns: systemd-boot; what was \
+             there before is EFI/atomos/previous.efi"
         } else {
-            "EFI/atomos/atomos.efi, which a boot entry has to name: the fallback path is \
-             another system's and stays as it was"
+            "EFI/atomos/atomos.efi, systemd-boot, which a boot entry has to name: the \
+             fallback path is another system's and stays as it was"
         },
     ]);
     summary
@@ -575,8 +601,9 @@ mod tests {
             .expect("written");
     }
 
-    /// A build's UKI at `directory/laptop.efi`, and its system beside it:
-    /// the UKI's bytes, the system image's and its verity partition's.
+    /// A build's UKI at `directory/laptop.efi`, and its system beside it,
+    /// with its boot loader and the record naming its version: the UKI's
+    /// bytes, the system image's and its verity partition's.
     fn built(directory: &Path) -> (PathBuf, Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
@@ -586,6 +613,7 @@ mod tests {
         std::fs::write(directory.join("laptop.root.raw"), &image).expect("written");
         std::fs::write(directory.join("laptop.root-verity.raw"), &written.partition)
             .expect("written");
+        crate::slot::tests::booted_beside(directory, "laptop");
         (path, uki, image, written)
     }
 
@@ -595,6 +623,31 @@ mod tests {
             settings: Some(settings),
             ..Where::default()
         }
+    }
+
+    /// The ESP of the disk `file` after an installation beside another
+    /// system: atomos's files under its own directories, the UKI `uki`
+    /// under its version, and the other system's fallback, `windows`, as it
+    /// was.
+    fn atomos_s_files_and_no_others(file: &File, uki: Vec<u8>, windows: Vec<u8>) {
+        let esp = Shared::open(file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
+        let read = |path: &str| esp.file(path).expect("read");
+        assert_eq!(
+            read("EFI/ATOMOS/ATOMOS.EFI"),
+            Some(b"MZ, systemd-boot".to_vec())
+        );
+        assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+        assert_eq!(
+            read("EFI/ATOMOS/SETTINGS.YML"),
+            Some(b"hostname: laptop\n".to_vec())
+        );
+        assert_eq!(read("EFI/ATOMOS/MACHINE.ID").expect("made").len(), 33);
+        assert_eq!(
+            read("EFI/BOOT/BOOTX64.EFI"),
+            Some(windows),
+            "not atomos's to write"
+        );
+        assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), None);
     }
 
     #[test]
@@ -627,6 +680,7 @@ mod tests {
                 id: None,
                 fallback: None,
             },
+            "20261209T0130Z",
         );
         finished(ready, &uki_at, true, &Output::new(false)).expect("installed");
 
@@ -654,8 +708,8 @@ mod tests {
             [
                 "EFI system partition",
                 "Basic data partition",
-                "atomos",
-                "atomos_verity",
+                "atomos_20261209T0130Z",
+                "atomos_20261209T0130Z_verity",
                 "_empty",
                 "_empty"
             ]
@@ -672,20 +726,7 @@ mod tests {
         file.read_exact_at(&mut slot, held[2].first * 512)
             .expect("read");
         assert_eq!(slot, image);
-        let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
-        let read = |path: &str| esp.file(path).expect("read");
-        assert_eq!(read("EFI/ATOMOS/ATOMOS.EFI"), Some(uki));
-        assert_eq!(
-            read("EFI/ATOMOS/SETTINGS.YML"),
-            Some(b"hostname: laptop\n".to_vec())
-        );
-        assert_eq!(read("EFI/ATOMOS/MACHINE.ID").expect("made").len(), 33);
-        assert_eq!(
-            read("EFI/BOOT/BOOTX64.EFI"),
-            Some(windows),
-            "not atomos's to write"
-        );
-        assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), None);
+        atomos_s_files_and_no_others(&file, uki, windows);
         let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
         said.row([
             "Slots",
@@ -694,7 +735,8 @@ mod tests {
         ])
         .row([
             "ESP",
-            "shared, at 1 MiB: EFI/atomos/atomos.efi, settings.yml, machine.id",
+            "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
+             EFI/Linux/atomos_20261209T0130Z.efi, settings.yml, machine.id",
         ])
         .row(["Untouched", "Basic data partition, 1.0 MiB at 1025 MiB"]);
         assert_eq!(plan_said, said);
@@ -730,14 +772,14 @@ mod tests {
         let (uki_at, uki, _, _) = built(directory.path());
         let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
         let ours = super::Ours::found(&ready.file, &ready.plan).expect("found");
-        let said = ready.plan.said(&disk, &ours);
+        let said = ready.plan.said(&disk, &ours, "20261209T0130Z");
         assert!(
             format!("{said:?}").contains("a partition with no name, 1.0 MiB at 1025 MiB"),
             "{said:?}"
         );
         assert!(
             format!("{said:?}")
-                .contains("EFI/BOOT/BOOTX64.EFI, the one before kept as EFI/atomos/previous.efi"),
+                .contains("EFI/BOOT/BOOTX64.EFI (systemd-boot), the one before kept as"),
             "{said:?}"
         );
         let mut expected = atomos_output::Summary::new("Installed");
@@ -747,20 +789,53 @@ mod tests {
             .row(["Machine ID", "kept, as the ESP held it"])
             .row([
                 "Starts from",
-                "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns; the UKI before is \
-                 EFI/atomos/previous.efi",
+                "EFI/BOOT/BOOTX64.EFI, the fallback path atomos owns: systemd-boot; what was \
+                 there before is EFI/atomos/previous.efi",
             ]);
         assert_eq!(installed("laptop", &ours, &disk), expected);
         finished(ready, &uki_at, true, &Output::new(false)).expect("installed");
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
         let read = |path: &str| esp.file(path).expect("read");
-        assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(uki));
+        assert_eq!(
+            read("EFI/BOOT/BOOTX64.EFI"),
+            Some(b"MZ, systemd-boot".to_vec())
+        );
+        assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
         assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(earlier));
         assert_eq!(
             read("EFI/ATOMOS/MACHINE.ID"),
             Some(b"0123456789abcdef0123456789abcdef\n".to_vec())
         );
+    }
+
+    #[test]
+    fn a_fallback_path_holding_the_boot_loader_atomos_put_beside_it_is_atomos_s() {
+        // An earlier installation's systemd-boot, at the fallback path and
+        // under atomos's own directory; and another system's, which is not.
+        let directory = tempfile::tempdir().expect("a directory");
+        let disk = directory.path().join("disk.raw");
+        for (under_atomos, ours) in [(&b"MZ, systemd-boot"[..], true), (b"MZ, other", false)] {
+            a_disk_beside_another_system(
+                &disk,
+                &[
+                    atomos_image::fat::File {
+                        path: "EFI/BOOT/BOOTX64.EFI",
+                        contents: b"MZ, systemd-boot",
+                    },
+                    atomos_image::fat::File {
+                        path: "EFI/ATOMOS/ATOMOS.EFI",
+                        contents: under_atomos,
+                    },
+                ],
+                "",
+            );
+            let file = File::open(&disk).expect("opened");
+            let plan = Plan::of(&file, SECTORS * 512).expect("a plan");
+            let found = super::Ours::found(&file, &plan).expect("found");
+            assert_eq!(found.fallback.is_some(), ours, "{under_atomos:?}");
+            std::fs::remove_file(&disk).expect("removed");
+        }
     }
 
     #[test]
@@ -779,6 +854,8 @@ mod tests {
             image: &image,
             verity: &written.partition,
             held: written.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
         };
         let table = read_back(&file, &plan, system, &uki).expect_err("nothing added yet");
         assert!(
@@ -790,6 +867,15 @@ mod tests {
         read_back(&file, &plan, system, &uki).expect("read back");
         let other = read_back(&file, &plan, system, b"another").expect_err("another UKI");
         assert!(other.to_string().contains("UKI read back"), "{other}");
+        let loader = atomos_image::disk::System {
+            loader: b"another",
+            ..system
+        };
+        let other = read_back(&file, &plan, loader, &uki).expect_err("another loader");
+        assert!(
+            other.to_string().contains("boot loader read back"),
+            "{other}"
+        );
         let mut changed = image.clone();
         changed[0] ^= 1;
         let slot = atomos_image::disk::System {

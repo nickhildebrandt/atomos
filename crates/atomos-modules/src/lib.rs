@@ -54,6 +54,7 @@ pub mod systemfile;
 pub mod time;
 pub mod timezone;
 pub mod trust;
+pub mod updates;
 pub mod users;
 pub mod wireguard;
 pub mod zfs;
@@ -116,6 +117,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
     registry.add(Box::new(zfs::Zfs))?;
+    registry.add(Box::new(updates::Updates))?;
     Ok(registry)
 }
 
@@ -207,6 +209,7 @@ mod tests {
             "systemd-unit",
             "timezone",
             "trust",
+            "updates",
             "users",
             "wireguard",
         ],

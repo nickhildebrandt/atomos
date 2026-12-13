@@ -5,6 +5,7 @@
 # written in its file, with why it is no timeout; a row that covers nothing
 # fails, so that the list only shrinks.
 # path	the literal	why it is no timeout
+crates/atomos-engine/src/manifest.rs	Duration::from_secs(1_796_779_859)	a moment, 2026-12-09T01:30:59Z, which a build is dated and versioned by
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/testing/building.rs	Duration::from_millis(300)	a window: the second is not to take the lock within it
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says

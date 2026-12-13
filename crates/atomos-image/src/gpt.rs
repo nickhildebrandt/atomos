@@ -207,6 +207,10 @@ pub enum Kind {
     /// The dm-verity data of a root filesystem for x86-64: a slot's verity
     /// partition, its hash tree and its parity.
     RootVerity,
+    /// A filesystem of Linux's, as the specification names one with no
+    /// place of its own: what another system keeps its data on, and what a
+    /// medium holding an update to atomos is (decision 0061).
+    LinuxData,
 }
 
 impl Kind {
@@ -218,6 +222,7 @@ impl Kind {
             Self::PoolMember => Guid::from_written("A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
             Self::Root => Guid::from_written("4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
             Self::RootVerity => Guid::from_written("2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
+            Self::LinuxData => Guid::from_written("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
         }
     }
 }

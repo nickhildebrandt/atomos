@@ -225,6 +225,16 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
     },
     Row {
+        id: "updates",
+        claims: Claimed::Ids(&["updates:"]),
+        oracle: Not(
+            "systemd-sysupdate and systemd-boot read what it writes on the running machine \
+             alone, which the scenarios update and start again",
+        ),
+        scenario: Tests(&["an_update_into_the_other_slot_starts_and_is_marked_good"]),
+        faults: Tests(&["an_update_that_never_starts_falls_back_to_the_version_before"]),
+    },
+    Row {
         id: "sleep",
         claims: Claimed::Ids(&["system:sleep/"]),
         oracle: Not(

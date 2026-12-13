@@ -8,7 +8,9 @@
 //! is on its disk, where the firmware finds it. So this reads each format the
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
 //! each part of it -- then the partition table for the ESP, then FAT32 for
-//! `EFI/BOOT/BOOTX64.EFI`.
+//! `EFI/BOOT/BOOTX64.EFI`: the UKI itself on a disk around a UKI that
+//! carries its system, systemd-boot on a disk whose system is in a slot,
+//! where the UKI is the newest version's under `EFI/Linux/` (decision 0061).
 //!
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not
 //! loaded. Each format is read as it is specified, not only as this project
@@ -242,7 +244,8 @@ pub struct Image {
     /// Its format.
     pub format: Format,
     /// The UKI: the file itself, or what the disk holds where the firmware
-    /// looks.
+    /// looks -- or, where that is systemd-boot, the newest version's it
+    /// starts.
     pub uki: Vec<u8>,
     /// The list of the partitions the machine may create its pools on, as
     /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
@@ -782,6 +785,9 @@ const FAT32_LAST: u32 = 0x0FFF_FFF6;
 const VOLUME_LABEL: u8 = 0x08;
 const DIRECTORY: u8 = 0x10;
 
+/// The first byte of an entry given back.
+const DELETED: u8 = 0xE5;
+
 /// The most a directory holds: 65 536 entries of 32 bytes, which FAT says and
 /// which bounds the chain of one that loops.
 const DIRECTORY_LARGEST: u64 = 65_536 * 32;
@@ -877,45 +883,90 @@ impl<'a> Fat<'a> {
         Ok(out)
     }
 
-    /// The entry named `name` -- in the eleven characters of an 8.3 name --
-    /// in the directory at `cluster`: its first cluster and its length.
+    /// Every entry of the directory at `cluster` -- not a piece of a long
+    /// name, not the volume's label, which is eleven characters too and may
+    /// say "EFI", not one given back -- with the long name the pieces before
+    /// it carry, where they do.
+    fn listed(&mut self, cluster: u32) -> Result<Vec<Listed>, Unreadable> {
+        let clusters = self.chain(cluster, DIRECTORY_LARGEST.div_ceil(self.cluster))?;
+        let entries = self.contents(&clusters, clusters.len() as u64 * self.cluster)?;
+        let mut reading = crate::long_names::Reading::default();
+        let mut listed = Vec::new();
+        for entry in entries
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .take_while(|entry| entry[0] != 0)
+        {
+            if entry[11] == crate::long_names::PIECE {
+                reading.piece(entry);
+                continue;
+            }
+            let short: [u8; 11] = field(entry, 0);
+            let long = reading.of(&short);
+            if entry[0] == DELETED || entry[11] & VOLUME_LABEL != 0 {
+                continue;
+            }
+            let high = u32::from(u16::from_le_bytes(field(entry, 20)));
+            let low = u32::from(u16::from_le_bytes(field(entry, 26)));
+            listed.push(Listed {
+                short,
+                long,
+                directory: entry[11] & DIRECTORY != 0,
+                first: (high << 16) | low,
+                length: u64::from(u32::from_le_bytes(field(entry, 28))),
+            });
+        }
+        Ok(listed)
+    }
+
+    /// The entry named `name` -- in the eleven characters of an 8.3 name, or
+    /// as its long name -- in the directory at `cluster`: its first cluster
+    /// and its length.
     fn find(
         &mut self,
         cluster: u32,
         name: &str,
         directory: bool,
     ) -> Result<(u32, u64), Unreadable> {
-        let clusters = self.chain(cluster, DIRECTORY_LARGEST.div_ceil(self.cluster))?;
-        let entries = self.contents(&clusters, clusters.len() as u64 * self.cluster)?;
-        entries
-            .as_chunks::<32>()
-            .0
-            .iter()
-            .take_while(|entry| entry[0] != 0)
-            // Not a piece of a long name or the volume's label -- which is
-            // eleven characters too, and may say "EFI". A deleted entry needs
-            // no test of its own: its first byte, 0xE5, begins no name asked.
-            .filter(|entry| entry[11] & VOLUME_LABEL == 0)
-            .find(|entry| {
-                entry[..11].eq_ignore_ascii_case(name.as_bytes())
-                    && (entry[11] & DIRECTORY != 0) == directory
-            })
-            .map(|entry| {
-                let high = u32::from(u16::from_le_bytes(field(entry, 20)));
-                let low = u32::from(u16::from_le_bytes(field(entry, 26)));
-                (
-                    (high << 16) | low,
-                    u64::from(u32::from_le_bytes(field(entry, 28))),
-                )
-            })
+        self.listed(cluster)?
+            .into_iter()
+            .find(|entry| entry.directory == directory && entry.named(name))
+            .map(|entry| (entry.first, entry.length))
             .ok_or(Unreadable::NoBootFile)
     }
 
-    /// The file the firmware starts.
+    /// The UKI the disk starts: the newest version's under `EFI/Linux/`,
+    /// which systemd-boot at the fallback path starts on a disk whose system
+    /// is in a slot (decision 0061); where there is none, the file at the
+    /// fallback path itself.
     fn boot_file(&mut self) -> Result<Vec<u8>, Unreadable> {
         let (efi, _) = self.find(self.root, "EFI        ", true)?;
+        let versions = match self.find(efi, "Linux", true) {
+            Ok((linux, _)) => self.listed(linux)?,
+            Err(_) => Vec::new(),
+        };
+        let newest = versions
+            .into_iter()
+            .filter(|entry| !entry.directory)
+            .filter_map(|entry| {
+                let long = entry.long.as_deref()?;
+                let stem = long.strip_suffix(".efi")?;
+                let version = stem.split_once('+').map_or(stem, |(version, _)| version);
+                crate::disk::version_of(version)?;
+                Some((version.to_owned(), entry.first, entry.length))
+            })
+            .max_by(|one, other| one.0.cmp(&other.0));
+        if let Some((_, first, length)) = newest {
+            return self.read_file(first, length);
+        }
         let (boot, _) = self.find(efi, "BOOT       ", true)?;
         let (first, length) = self.find(boot, "BOOTX64 EFI", false)?;
+        self.read_file(first, length)
+    }
+
+    /// The file of `length` bytes whose chain starts at `first`.
+    fn read_file(&mut self, first: u32, length: u64) -> Result<Vec<u8>, Unreadable> {
         let clusters = self.chain(first, length.div_ceil(self.cluster))?;
         self.contents(&clusters, length)
     }
@@ -932,8 +983,30 @@ impl<'a> Fat<'a> {
             Err(Unreadable::NoBootFile) => return Ok(None),
             Err(other) => return Err(other),
         };
-        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
-        self.contents(&clusters, length).map(Some)
+        self.read_file(first, length).map(Some)
+    }
+}
+
+/// An entry of a directory, as [`Fat::listed`] reads it.
+struct Listed {
+    /// Its eleven characters.
+    short: [u8; 11],
+    /// The long name the pieces before it carry, where they do.
+    long: Option<String>,
+    directory: bool,
+    first: u32,
+    length: u64,
+}
+
+impl Listed {
+    /// Whether it is named `name`, as FAT matches a name: its eleven
+    /// characters or its long name, in any case.
+    fn named(&self, name: &str) -> bool {
+        self.short.eq_ignore_ascii_case(name.as_bytes())
+            || self
+                .long
+                .as_deref()
+                .is_some_and(|long| long.eq_ignore_ascii_case(name))
     }
 }
 

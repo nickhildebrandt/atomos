@@ -135,7 +135,11 @@ the tests and the documentation move with every package.
 - **Since 2026-12-13** (Q-403, [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)):
   an update is a new system image written into the empty A/B slot by
   systemd-sysupdate, held by dm-verity, the new UKI boot-counted -- roadmap
-  M9.1.
+  M9.1. **Built 2026-12-13** (decision 0061, part 3): the transfers, the
+  versioned slots, systemd-boot's counting with `systemd-bless-boot` and the
+  fall back to the version before, from an interim local source
+  ([updates](../modules/updates.md)); where an update comes from for good,
+  and who checks its signature, is [Q-406](../QUESTIONS.md), open.
 
 ### V8 — The desktop
 

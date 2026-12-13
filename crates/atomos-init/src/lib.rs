@@ -15,4 +15,5 @@
 pub mod boot;
 pub mod esp;
 pub mod host;
+pub mod slot;
 pub mod verity;

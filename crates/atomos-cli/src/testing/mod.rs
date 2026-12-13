@@ -1203,6 +1203,7 @@ mod tests {
             &written.partition,
         )
         .expect("written");
+        crate::slot::tests::booted_beside(directory.path(), "gw");
         let slot = crate::slot::Slot::beside(&path, &line)
             .expect("read")
             .expect("a system");

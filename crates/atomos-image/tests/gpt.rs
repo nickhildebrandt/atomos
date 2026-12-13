@@ -14,7 +14,7 @@ mod common;
 use std::io::Write as _;
 use std::process::Command;
 
-use atomos_image::gpt::{self, Error, Kind, Partition, Table};
+use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
 
 use common::{guid, u32_at, u64_at};
 
@@ -184,6 +184,24 @@ fn an_entry_says_what_the_partition_is_where_it_is_and_what_it_is_called() {
     // And nothing beyond the two: an array with a stray entry in it is a disk
     // with a partition nobody declared.
     assert_eq!(&array[256..384], &[0u8; 128]);
+}
+
+#[test]
+fn each_kind_is_the_type_the_discoverable_partitions_specification_names() {
+    for (kind, written) in [
+        (Kind::EfiSystem, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+        (Kind::Root, "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
+        (Kind::RootVerity, "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
+        (Kind::LinuxData, "0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+    ] {
+        let mut uuid = [0u8; 16];
+        let digits = written.replace('-', "");
+        for (byte, pair) in uuid.iter_mut().zip(digits.as_bytes().chunks(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(pair).expect("ASCII"), 16)
+                .expect("hexadecimal");
+        }
+        assert_eq!(kind.guid(), Guid::from_uuid(uuid), "{kind:?}");
+    }
 }
 
 #[test]

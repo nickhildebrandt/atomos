@@ -44,6 +44,7 @@ mod storage;
 mod system;
 pub(crate) mod time;
 mod trust;
+mod updates;
 mod users;
 mod vault;
 pub mod wire;
@@ -1207,6 +1208,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(delivery::derive(config));
+    out.extend(updates::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
     out.extend(health::derive());

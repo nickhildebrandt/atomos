@@ -17,7 +17,7 @@ use atomos_image::disk::{self, BOOT_DISK, Data, ESP, Layout, SYSTEM, VERITY};
 use atomos_image::gpt::Kind;
 use atomos_image::verity;
 
-use common::guid;
+use common::{guid, ran};
 
 fn two_pools() -> Vec<Data> {
     vec![
@@ -344,6 +344,8 @@ fn slot_a_holds_the_system_where_the_table_says_named_by_its_root_hash() {
             image: &image,
             verity: &written.partition,
             held: written.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
         }),
         data: two_pools(),
         whole: None,
@@ -388,12 +390,95 @@ fn slot_a_holds_the_system_where_the_table_says_named_by_its_root_hash() {
     assert_eq!(
         (name(1), name(2), name(3), name(4)),
         (
-            "atomos".to_owned(),
-            "atomos_verity".to_owned(),
+            "atomos_20261209T0130Z".to_owned(),
+            "atomos_20261209T0130Z_verity".to_owned(),
             "_empty".to_owned(),
             "_empty".to_owned()
         )
     );
+}
+
+#[test]
+fn an_update_s_files_are_named_for_its_version_and_the_partitions_its_root_hash_names() {
+    let image = vec![3; 2 * atomos_image::verity::BLOCK];
+    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let update = disk::Update::of("20261210T0800Z", &held.verity);
+    let line = held.verity.cmdline();
+    let uuid = |name: &str, ending: &str| {
+        name.strip_prefix("atomos_20261210T0800Z_")
+            .and_then(|rest| rest.strip_suffix(ending))
+            .map(str::to_owned)
+            .expect("the version, then the UUID")
+    };
+    assert!(
+        line.contains(&format!(
+            "systemd.verity_root_data=PARTUUID={}",
+            uuid(&update.system, ".root.raw")
+        )),
+        "{line}"
+    );
+    assert!(
+        line.contains(&format!(
+            "systemd.verity_root_hash=PARTUUID={}",
+            uuid(&update.verity, ".root-verity.raw")
+        )),
+        "{line}"
+    );
+    assert_eq!(update.uki, "atomos_20261210T0800Z.efi");
+}
+
+#[test]
+fn a_version_names_its_slot_and_its_boot_image_and_is_read_back_from_the_slot() {
+    // Q-325: the build's moment, in the names alone.
+    assert_eq!(disk::system_name("20261209T0130Z"), "atomos_20261209T0130Z");
+    assert_eq!(
+        disk::verity_name("20261209T0130Z"),
+        "atomos_20261209T0130Z_verity"
+    );
+    assert_eq!(
+        disk::boot_image("20261209T0130Z"),
+        "EFI/Linux/atomos_20261209T0130Z.efi"
+    );
+    assert_eq!(
+        disk::version_of("atomos_20261209T0130Z"),
+        Some("20261209T0130Z")
+    );
+    for none in [
+        "_empty",
+        "atomos_",
+        "atomos_20261209T0130Z_verity",
+        "Microsoft basic data",
+    ] {
+        assert_eq!(disk::version_of(none), None, "{none}");
+    }
+}
+
+#[test]
+fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
+    // One a test lays out around a UKI that carries its system: no boot
+    // loader, and both slots empty.
+    let uki = vec![0xAB; 4096];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &[],
+        system: None,
+        data: Vec::new(),
+        whole: None,
+    };
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let extents = laid.extents();
+    assert!(extents.iter().any(|extent| extent.bytes == uki.as_slice()));
+    let back = extents.last().expect("the backup table");
+    for n in 1..=4 {
+        let units: Vec<u16> = back.bytes[n * 128 + 56..(n + 1) * 128]
+            .chunks(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .take_while(|unit| *unit != 0)
+            .collect();
+        assert_eq!(String::from_utf16(&units).expect("a name"), disk::EMPTY);
+    }
 }
 
 #[test]
@@ -440,6 +525,8 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
                 image: &image,
                 verity: &verity.partition,
                 held: verity.verity,
+                version: "20261209T0130Z",
+                loader: b"MZ, systemd-boot",
             }),
             data: two_pools(),
             whole: None,
@@ -449,18 +536,6 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     .expect("a disk");
     drop(file);
 
-    let ran = |program: &str, arguments: &[&str]| {
-        let out = Command::new(program)
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{program} runs: {error}"));
-        assert!(
-            out.status.success(),
-            "{program} refused: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        out.stdout
-    };
     let path = |p: &std::path::Path| p.display().to_string();
 
     ran("qemu-img", &["check", &path(&qcow2)]);
@@ -521,10 +596,19 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         "the verity partition"
     );
 
-    // The ESP: mtools, pointed at its offset, reads the UKI back byte for byte.
+    // The ESP: mtools, pointed at its offset, reads systemd-boot back at the
+    // fallback path and the version's UKI under `EFI/Linux/`, byte for byte.
     let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);
     let read = ran("mtype", &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"]);
-    assert_eq!(read, uki, "the firmware would start something else");
+    assert_eq!(
+        read, b"MZ, systemd-boot",
+        "the firmware would start something else"
+    );
+    let read = ran(
+        "mtype",
+        &["-i", &esp, "::EFI/Linux/atomos_20261209T0130Z.efi"],
+    );
+    assert_eq!(read, uki, "systemd-boot would start something else");
 }
 
 /// What `partx` says of a disk with a system in slot A: the ESP, the two
@@ -566,11 +650,15 @@ fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed, roo
     }
     assert_eq!(
         (lines[1][2], lines[1][3], lines[1][4]),
-        (system_type, uuid(root).as_str(), "atomos")
+        (system_type, uuid(root).as_str(), "atomos_20261209T0130Z")
     );
     assert_eq!(
         (lines[2][2], lines[2][3], lines[2][4]),
-        (verity_type, uuid(&root[32..]).as_str(), "atomos_verity")
+        (
+            verity_type,
+            uuid(&root[32..]).as_str(),
+            "atomos_20261209T0130Z_verity"
+        )
     );
     assert_eq!((lines[3][2], lines[3][4]), (system_type, "_empty"));
     assert_eq!((lines[4][2], lines[4][4]), (verity_type, "_empty"));

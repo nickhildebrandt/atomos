@@ -6,9 +6,9 @@
 //!
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
-//! | ESP | EFI System, FAT32 | [`ESP`]: the UKIs of both slots and the ESP's atomos files |
-//! | System A | Root (x86-64) | [`SYSTEM`]: the system image, read-only, compressed |
-//! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity |
+//! | ESP | EFI System, FAT32 | [`ESP`]: systemd-boot, the UKIs of both slots and the ESP's atomos files |
+//! | System A | Root (x86-64) | [`SYSTEM`]: the system image, read-only, compressed, named [`system_name`] |
+//! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity, named [`verity_name`] |
 //! | System B | Root (x86-64) | [`SYSTEM`], `_empty` until an update writes it |
 //! | Verity B | Root verity (x86-64) | [`VERITY`], `_empty` likewise |
 //! | A pool's member | [`Kind::PoolMember`], named [`member`]'s | What the configuration says for a virtual machine; the rest of the disk for an installed one |
@@ -18,7 +18,14 @@
 //! [`Kind::PoolMember`] and the name [`member`] gives it -- which the machine
 //! creates the pool on at its first start (Q-370): a pool is never written by
 //! a build. Firmware reads the table, finds the ESP, and starts
-//! `/EFI/BOOT/BOOTX64.EFI`.
+//! `/EFI/BOOT/BOOTX64.EFI`: systemd-boot, which starts the newest version's
+//! UKI under `/EFI/Linux/` ([`boot_image`]) and counts the boots of one an
+//! update wrote (decision 0061).
+//!
+//! **A version is its build's moment** (Q-325), UTC to the minute, written
+//! `20261209T0130Z`: the names of a slot's partitions and of its UKI carry it,
+//! never the bytes of the system or the UKI, which stay the same for the same
+//! inputs (§13).
 //!
 //! The types are the Discoverable Partitions Specification's, and so are the
 //! UUIDs of a slot that holds a system: the image's the first half of its
@@ -84,12 +91,80 @@ pub const VERITY: u64 = 256 << 20;
 pub const BOOT_DISK: u64 =
     (ALIGNMENT + (ESP + 2 * (SYSTEM + VERITY)) / SECTOR + ALIGNMENT) * SECTOR;
 
-/// What an empty slot is called, so that `systemd-sysupdate` finds it.
-const EMPTY: &str = "_empty";
+/// What an empty slot is called, so that an update finds it.
+pub const EMPTY: &str = "_empty";
 
-/// What a slot that holds a system is called, and its verity partition.
-const SYSTEM_NAME: &str = "atomos";
-const VERITY_NAME: &str = "atomos_verity";
+/// What every name of a slot and of a version's UKI begins with.
+const NAMED: &str = "atomos_";
+
+/// What a slot's partition holding the system of `version` is called:
+/// `atomos_20261209T0130Z`.
+#[must_use]
+pub fn system_name(version: &str) -> String {
+    format!("{NAMED}{version}")
+}
+
+/// What the verity partition of that slot is called:
+/// `atomos_20261209T0130Z_verity`.
+#[must_use]
+pub fn verity_name(version: &str) -> String {
+    format!("{NAMED}{version}_verity")
+}
+
+/// Where on the ESP the UKI of `version` lies, as the Boot Loader
+/// Specification's second type of entry, which systemd-boot finds by itself:
+/// `EFI/Linux/atomos_20261209T0130Z.efi`. One an update writes carries its
+/// boots to count as well (`+3-0`), until `systemd-bless-boot` takes them
+/// off.
+#[must_use]
+pub fn boot_image(version: &str) -> String {
+    format!("{BOOT_IMAGES}/{NAMED}{version}.efi")
+}
+
+/// Where the UKIs of the versions lie on the ESP.
+pub const BOOT_IMAGES: &str = "EFI/Linux";
+
+/// The names of the three files an update to the system of `version`, held
+/// as `held` says, is read from (decision 0061): what `systemd-sysupdate`'s
+/// transfers match -- the version, and each partition's UUID, which the
+/// root hash names -- in the directory an update is taken from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Update {
+    /// The system: `atomos_20261209T0130Z_<UUID>.root.raw`.
+    pub system: String,
+    /// Its verity partition: `atomos_20261209T0130Z_<UUID>.root-verity.raw`.
+    pub verity: String,
+    /// The UKI that starts it: `atomos_20261209T0130Z.efi`.
+    pub uki: String,
+}
+
+impl Update {
+    /// The files of an update to the system of `version`, held as `held`
+    /// says.
+    #[must_use]
+    pub fn of(version: &str, held: &Verity) -> Self {
+        let (data, hash) = held.partition_uuids();
+        Self {
+            system: format!("{NAMED}{version}_{}.root.raw", crate::verity::uuid(&data)),
+            verity: format!(
+                "{NAMED}{version}_{}.root-verity.raw",
+                crate::verity::uuid(&hash)
+            ),
+            uki: format!("{NAMED}{version}.efi"),
+        }
+    }
+}
+
+/// The version a slot's partition named `name` holds: what follows
+/// [`system_name`]'s beginning, letters and digits as a moment is written.
+/// Nothing for `_empty`, a verity partition's name, or a name of anybody
+/// else's.
+#[must_use]
+pub fn version_of(name: &str) -> Option<&str> {
+    name.strip_prefix(NAMED).filter(|version| {
+        !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
+}
 
 /// A disk too small to be a boot disk with a pool on it (Q-070): what it
 /// holds, and what it would have to -- each in bytes.
@@ -142,8 +217,10 @@ pub fn fits(bytes: u64, pool: u64) -> Result<(), TooSmall> {
     }
 }
 
-/// Where the firmware looks for the program it starts.
-const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
+/// Where the firmware looks for the program it starts: systemd-boot, on a
+/// disk whose system is in a slot; the UKI itself, on one a test lays out
+/// around a UKI that carries its system.
+pub const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 
 /// Where on the ESP the machine finds the partitions it may create its
 /// pools on (Q-370): `EFI/atomos/members.id`, in the eight-and-three name
@@ -251,7 +328,8 @@ pub struct Data {
 }
 
 /// The system a disk carries in its first slot: the image, its verity
-/// partition, and what the one holds the other to.
+/// partition, what the one holds the other to, the version they are, and
+/// the boot loader that starts the version's UKI.
 #[derive(Debug, Clone, Copy)]
 pub struct System<'a> {
     /// The system image, a whole number of verity blocks.
@@ -261,6 +339,11 @@ pub struct System<'a> {
     /// What the verity partition holds the image to: its root hash names the
     /// two partitions.
     pub held: Verity,
+    /// The version, its build's moment (Q-325): `20261209T0130Z`.
+    pub version: &'a str,
+    /// systemd-boot, signed as the UKI is, which the firmware starts at
+    /// [`BOOT_FILE`] and which counts the boots of an updated version.
+    pub loader: &'a [u8],
 }
 
 /// What goes on the disk.
@@ -270,7 +353,9 @@ pub struct Layout<'a> {
     pub guid: Guid,
     /// The ESP's identifier.
     pub esp: Guid,
-    /// The image the firmware starts.
+    /// The UKI: at [`boot_image`] beside the boot loader where the disk
+    /// carries a system in its slot, at [`BOOT_FILE`] itself where it does
+    /// not.
     pub uki: &'a [u8],
     /// What else is on the ESP: on an installed machine's disk, the copy of
     /// its settings, its machine ID and the list of its pools' members, which
@@ -433,14 +518,15 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     // it. A gibibyte is far below the two tebibytes a count of sectors stops
     // fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
-    let boot = File {
-        path: BOOT_FILE,
-        contents: layout.uki,
+    let named = layout.system.map(|system| boot_image(system.version));
+    let booting: Vec<(&str, &'a [u8])> = match (layout.system, &named) {
+        (Some(system), Some(named)) => vec![(BOOT_FILE, system.loader), (named, layout.uki)],
+        _ => vec![(BOOT_FILE, layout.uki)],
     };
-    let files: Vec<File<'a>> = std::iter::once(boot)
-        .chain(layout.beside.iter().copied())
-        .collect();
-    let esp = fat::write(&files, esp_sectors)?;
+    let files = booting
+        .into_iter()
+        .chain(layout.beside.iter().map(|file| (file.path, file.contents)));
+    let esp = fat::written(files, esp_sectors)?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,
@@ -451,7 +537,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     }];
     partitions.extend(slot_partitions(
         layout.guid,
-        layout.system.map(|system| system.held),
+        layout.system.map(|system| (system.held, system.version)),
         placed.slots,
     ));
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
@@ -477,33 +563,39 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
 }
 
 /// The four partitions of the two slots, at `placed`: A named for the
-/// system it holds, its UUIDs the root hash's (the Discoverable Partitions
-/// Specification's rule), or `_empty` with the empty slot's; B `_empty` --
-/// the empty slots' identifiers derived from the disk's, `disk`.
+/// version of the system it holds ([`system_name`], [`verity_name`]), its
+/// UUIDs the root hash's (the Discoverable Partitions Specification's rule),
+/// or `_empty` with the empty slot's; B `_empty` -- the empty slots'
+/// identifiers derived from the disk's, `disk`.
 #[must_use]
 pub fn slot_partitions(
     disk: Guid,
-    held: Option<Verity>,
+    held: Option<(Verity, &str)>,
     placed: [(u64, u64); 4],
 ) -> Vec<Partition> {
     let empty = |role: &str| derived(disk, role);
     let (a, a_verity, a_name, a_verity_name) = match held {
-        Some(held) => {
+        Some((held, version)) => {
             let (data, hash) = held.partition_uuids();
             (
                 Guid::from_uuid(data),
                 Guid::from_uuid(hash),
-                SYSTEM_NAME,
-                VERITY_NAME,
+                system_name(version),
+                verity_name(version),
             )
         }
-        None => (empty("system a"), empty("verity a"), EMPTY, EMPTY),
+        None => (
+            empty("system a"),
+            empty("verity a"),
+            EMPTY.to_owned(),
+            EMPTY.to_owned(),
+        ),
     };
     [
         (Kind::Root, a, a_name),
         (Kind::RootVerity, a_verity, a_verity_name),
-        (Kind::Root, empty("system b"), EMPTY),
-        (Kind::RootVerity, empty("verity b"), EMPTY),
+        (Kind::Root, empty("system b"), EMPTY.to_owned()),
+        (Kind::RootVerity, empty("verity b"), EMPTY.to_owned()),
     ]
     .into_iter()
     .zip(placed)
@@ -512,7 +604,7 @@ pub fn slot_partitions(
         guid,
         first,
         sectors,
-        name: name.to_owned(),
+        name,
     })
     .collect()
 }

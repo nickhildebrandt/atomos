@@ -214,15 +214,19 @@ atomos install <machine> --settings <file> --beside <disk> [--yes]
    the four entries in its free entries -- slot A under the UUIDs its root
    hash names, slot B `_empty` -- every entry it held byte for byte
    (`Found::with`), then atomos's files on the shared ESP
-   (`atomos_image::esp::Shared`, FAT32 written in place): the UKI as
-   `EFI/atomos/atomos.efi`, the settings, and a machine ID where the ESP
-   holds none -- one it holds is kept. The fallback path
+   (`atomos_image::esp::Shared`, FAT32 written in place, long names
+   beside aliases of their own): systemd-boot, signed, as
+   `EFI/atomos/atomos.efi`, the UKI under its version as
+   `EFI/Linux/atomos_<version>.efi`, where systemd-boot finds it and an
+   update puts the next (decision 0061), the settings, and a machine ID
+   where the ESP holds none -- one it holds is kept. The fallback path
    `EFI/BOOT/BOOTX64.EFI` is written only where atomos owns it already --
-   a UKI there carries atomos's `.claims` section -- and the UKI it held is
-   kept as `EFI/atomos/previous.efi`; another system's is left, and the
-   summary says a boot entry has to name `EFI/atomos/atomos.efi`.
+   a UKI there carries atomos's `.claims` section, or it is the systemd-boot
+   atomos put under its own directory -- and what it held is kept as
+   `EFI/atomos/previous.efi`; another system's is left, and the summary
+   says a boot entry has to name `EFI/atomos/atomos.efi`.
 4. **Read back**: the table, every partition it held as it was and the four
-   added; slot A byte for byte; the UKI on the ESP.
+   added; slot A byte for byte; the UKI and the boot loader on the ESP.
 
 The kernel learns of the four partitions at the next start: the disk's
 other partitions may be in use, so its table is not read again while it
@@ -230,9 +234,12 @@ runs. Its tests stand a file for the disk -- an ESP of another system's,
 a partition of its own whose bytes are compared before and after, free
 space -- and the oracles hold the edited table to `sfdisk --verify` and
 `sfdisk --dump`, and the written ESP to `fsck.fat` and `mtype`, on a table
-sfdisk wrote and an ESP mkfs.fat made. Still to come: room made at the end
-of a partition of atomos's own (online shrinking), and a UEFI boot entry
-written where atomos does not own the fallback path.
+sfdisk wrote and an ESP mkfs.fat made; the stage-3 acceptance test installs
+beside a disk holding another system's ESP and filesystem, compares that
+filesystem's bytes after the installation and after the machine started,
+and asks every claim of the machine (`acceptance::slots`). Still to come:
+room made at the end of a partition of atomos's own (online shrinking), and
+a UEFI boot entry written where atomos does not own the fallback path.
 
 **The test laptop, converted once** (roadmap M8.16, by QA, once the slots
 are mounted at boot). Windows is on `nvme0n1` and is not touched -- not its
@@ -257,9 +264,11 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    Specification's types, B named `_empty` -- slot A written from
    `<name>.root.raw` and `<name>.root-verity.raw` of the build, onto the
    partitions whose UUIDs the root hash names.
-5. On `sda1`, by the same command: the UKI as `EFI/atomos/atomos.efi`, and
-   the fallback `EFI/BOOT/BOOTX64.EFI` atomos already owns there written,
-   the UKI it held kept as `EFI/atomos/previous.efi`, the machine ID kept;
+5. On `sda1`, by the same command: systemd-boot as `EFI/atomos/atomos.efi`
+   and the UKI as `EFI/Linux/atomos_<version>.efi`, and the fallback
+   `EFI/BOOT/BOOTX64.EFI` atomos already owns there written with
+   systemd-boot, the UKI it held kept as `EFI/atomos/previous.efi`, the
+   machine ID kept;
    the USB boot entry (`Boot0003`) stays first.
 6. Reboot, so that the kernel reads the new table.
 7. Boot it; `atomos test` asks that the root is mounted through verity from
@@ -315,7 +324,9 @@ booted after: `atomos test` of what it wrote.
 
 ### 6. Update — and the rule that it changes nothing
 
-An image arrives, the UKI is replaced, every binding stays. This step is mostly
+An image arrives, written into the other slot and started under boot
+counting ([updates](../modules/updates.md), decision 0061), and every
+binding stays. This step is mostly
 a *refusal*: the update path must not touch the settings file, and the test
 that matters is a machine that comes back with the same ports, the same pool and
 the same vault after its image was replaced.

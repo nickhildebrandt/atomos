@@ -60,6 +60,12 @@ impl Named {
         self.ending("root-verity.raw")
     }
 
+    /// The boot loader that starts it from its slot: systemd-boot, signed as
+    /// the UKI is (decision 0061).
+    pub(crate) fn loader(&self) -> PathBuf {
+        self.ending("loader.efi")
+    }
+
     /// The record of the build.
     pub(crate) fn record(&self) -> PathBuf {
         self.ending("manifest.json")

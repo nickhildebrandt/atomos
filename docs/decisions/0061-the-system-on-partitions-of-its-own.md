@@ -239,11 +239,7 @@ the UKI is -- and each version's UKI lies under `EFI/Linux/` as
 is reached, and an entry with no tries left is started last. The UEFI boot
 manager's `BootNext`, which would count one try with no loader at all, needs
 a boot entry per version written by the running system, which a virtual
-machine's firmware forgets with its variables. Built with part 3: counting
-has something to fall back to only once an update writes slot B, and both
-need the ESP mounted on the running machine and files renamed on it. The
-claim that the booted slot was marked good comes with it -- derived today it
-would fail on every machine, since nothing marks anything yet.
+machine's firmware forgets with its variables. Built with part 3, below.
 
 Part 3, the installer beside other systems, 2026-12-13: `atomos install
 --beside <disk>` writes the slots into a disk's free space -- slot A the
@@ -260,9 +256,58 @@ size and the largest free stretch. Room made at the end of a partition of
 atomos's own, and a boot entry where the fallback path is another
 system's, are still to come.
 
-Part 3, still to come: sysupdate's transfer definitions, written by the
-build, and the versioned partition names; systemd-boot and the
-boot-counted UKIs with the claim above. Roadmap M9.1, M8.15, M8.16.
+Part 3, updates and boot counting, 2026-12-13:
+
+- **Versions.** A build's version is the moment its system was packed, UTC
+  to the minute, `20261209T0130Z` (Q-325): in its record (`version`), in
+  the names of slot A's partitions, `atomos_<version>` and
+  `atomos_<version>_verity`, and in its UKI's on the ESP,
+  `EFI/Linux/atomos_<version>.efi` -- never in the UKI's or the system's
+  bytes, which stay the same for the same inputs. FAT32 holds such a name as
+  a long name beside an alias of its own (`atomos_image::long_names`),
+  written by the build's ESP writer and by `--beside`'s in place, and read
+  back by both and by `atomos test`'s reader.
+- **systemd-boot at the fallback path**, Debian's `systemd-bootx64.efi`,
+  signed as the UKI is and written beside it by the build
+  (`<name>.loader.efi`, in the record); it starts the newest version under
+  `EFI/Linux/`. `install --beside` puts it under `EFI/atomos/atomos.efi`
+  and, where the fallback path is atomos's, there too.
+- **The running machine is told of its slot** by `atomos-init`
+  (`atomos_init::slot`): the slot's partition name, read from the kernel, as
+  `IMAGE_VERSION` in `/etc/os-release` -- what `ProtectVersion=%A` protects
+  -- and the slot's partition as `/run/systemd/volatile-root`, on a `/run`
+  mounted as systemd mounts it, so that every program of systemd's that
+  asks for the root's disk finds the slot's under the overlay. The ESP is
+  mounted at `/efi` on every machine booted from a disk; `systemd.gpt_auto=0`
+  keeps the partitions of a disk shared with another system unmounted.
+- **Updates** (`modules/updates`): `systemd-sysupdate`'s three transfers --
+  the system and its verity partition into the other slot, named for the
+  version and given the UUIDs its root hash names, the UKI under
+  `EFI/Linux/` with three tries -- the running version protected, two kept.
+  The source is interim, behind one seam until [Q-406](../QUESTIONS.md) is
+  answered: the files in `/var/lib/atomos/update` (`atomos_image::disk::Update`
+  names them), root's alone, put there by an administrator, who starts
+  `atomos-update.service`; it applies them and restarts. No source is
+  trusted for a version check until Q-406 is answered -- nothing checks an
+  update's signer or the TPM's minimum yet (Q-383), and Secure Boot and
+  dm-verity accept any version a build signed -- so no source anyone
+  without root could fill is offered: no medium mounted when it appears.
+  The stage-3 tests hand the update on a disk that their test images alone
+  mount there (`deliver::tested_handed_an_update`).
+- **Boot counting**: `systemd-bless-boot` and `systemd-boot-check-no-failures`,
+  required by `boot-complete.target`; a version whose three tries end
+  before it is started last, and the one before starts again. The claims
+  `updates:slot` and `updates:blessed`, each broken by what it reads moved
+  aside; the stage-3 tests of an update that starts and is marked good, of
+  one that never starts and falls back, and of an installation beside
+  another system whose partition stays the same bytes -- compiled here,
+  booted on the laptop.
+
+Still to come: the lasting source and its trust (Q-406), the version
+command, room made at the end of a partition of atomos's own, a boot entry
+where the fallback path is another system's, the TPM-anchored minimum
+version (M9.19), and updates and rollbacks in the ageing tests (M0.25).
+Roadmap M9.1, M8.15, M8.16.
 
 ## Alternatives
 

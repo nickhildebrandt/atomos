@@ -75,3 +75,21 @@ pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
         ),
     )
 }
+
+/// What `program` wrote to its standard output, run with `arguments` --
+/// mtools told not to second-guess the geometry of a volume it is pointed
+/// into; the test fails, saying what it said, where it refused.
+pub(crate) fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
+    let produced = Command::new(program)
+        .args(arguments)
+        .env("MTOOLS_SKIP_CHECK", "1")
+        .output()
+        .unwrap_or_else(|error| panic!("{program} could not be run: {error}"));
+    assert!(
+        produced.status.success(),
+        "{program} {arguments:?}: {}{}",
+        String::from_utf8_lossy(&produced.stdout),
+        String::from_utf8_lossy(&produced.stderr)
+    );
+    produced.stdout
+}

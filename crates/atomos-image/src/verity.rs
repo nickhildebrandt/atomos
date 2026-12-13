@@ -497,7 +497,7 @@ fn modulo(power: usize) -> usize {
 }
 
 /// Sixteen bytes as a UUID is written: `8-4-4-4-12`.
-fn uuid(bytes: &[u8; 16]) -> String {
+pub(crate) fn uuid(bytes: &[u8; 16]) -> String {
     let text = hex::encode(bytes);
     format!(
         "{}-{}-{}-{}-{}",

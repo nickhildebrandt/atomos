@@ -44,6 +44,7 @@ them.
 | [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `system.keyboard` |
 | [`sleep`](sleep.md) | Whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `system.sleep` |
 | [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `system.locale` |
+| [`updates`](updates.md) | A new version written into the other slot, its boots counted, the one before started again where it never completes a boot | Nothing — every machine on a disk |
 | [`users`](users.md) | An account from a name, its groups and its keys | `users` |
 | [`files`](files.md) | What the operator shipped beside the configuration, copied byte for byte | `files` |
 | [`apt`](apt.md) | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |

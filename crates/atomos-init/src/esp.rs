@@ -28,11 +28,13 @@ pub const MOUNTED_AT: &str = "/mnt/esp";
 /// Where the running machine finds the ESP it booted from, mounted again
 /// once the ID is kept: root's alone, nothing on it to execute. What the
 /// machine keeps of itself before a pool is imported is there, beside the
-/// ID -- the GUID of each pool it created, `atomos-pools`' record (Q-370).
+/// ID -- the GUID of each pool it created, `atomos-pools`' record (Q-370) --
+/// and the UKIs an update writes and `systemd-bless-boot` marks good, at the
+/// path the Boot Loader Specification names for the ESP (decision 0061).
 pub const RUNNING_AT: &str = "/efi";
 
 /// Where an image that creates pools carries `atomos-pools`, under its
-/// root: the ESP is mounted at [`RUNNING_AT`] for such a machine alone.
+/// root.
 pub const POOLS_PROGRAM: &str = "usr/lib/atomos/atomos-pools";
 
 /// The options the running machine's ESP is mounted with: its files root's

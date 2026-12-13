@@ -163,6 +163,49 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
 }
 
 #[test]
+fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
+    // Decision 0061: systemd-boot at the fallback path, each version's UKI
+    // under `EFI/Linux/`, one an update wrote with its boots counted.
+    let image = vec![5; 2 * atomos_image::verity::BLOCK];
+    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
+    let beside = [
+        atomos_image::fat::File {
+            path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
+            contents: &newer,
+        },
+        atomos_image::fat::File {
+            path: "EFI/Linux/another.efi",
+            contents: b"MZ, not atomos's",
+        },
+    ];
+    let mut layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &first,
+        beside: &[],
+        system: Some(disk::System {
+            image: &image,
+            verity: &held.partition,
+            held: held.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
+        }),
+        data: Vec::new(),
+        whole: None,
+    };
+    let place = place("versions");
+    let read_back = |layout: &Layout<'_>, name: &str| {
+        let path = place.path().join(name);
+        disk::write(layout, &mut File::create(&path).expect("a file")).expect("a disk");
+        read::image(&path).expect("read").uki
+    };
+    assert!(differs(&read_back(&layout, "one.qcow2"), &first).is_none());
+    layout.beside = &beside;
+    assert_eq!(read_back(&layout, "two.qcow2"), newer);
+}
+
+#[test]
 fn what_is_no_image_is_refused_by_what_it_lacks() {
     let temporary = place("nothing");
     let at = temporary.path();

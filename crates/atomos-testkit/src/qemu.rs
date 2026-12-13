@@ -824,7 +824,7 @@ impl Machine {
     /// were never going to come.
     #[must_use]
     pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
-        self.waiting(patience, |said| {
+        self.waiting_for(patience, |said| {
             markers.iter().any(|marker| said.contains(marker))
         })
     }
@@ -862,15 +862,18 @@ impl Machine {
     /// that never came has to be able to show that.
     #[must_use]
     pub fn until(&self, markers: &[&str], patience: Duration) -> String {
-        self.waiting(patience, |said| {
+        self.waiting_for(patience, |said| {
             markers.iter().all(|marker| said.contains(marker))
         })
     }
 
     /// Read the serial line until something is true of its whole lines, or
     /// the patience runs out -- and then all of it, the line it is in the
-    /// middle of included, which is where a machine that hangs stopped.
-    fn waiting(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
+    /// middle of included, which is where a machine that hangs stopped: for
+    /// what no list of markers says, such as a line said again by a machine
+    /// started more than once.
+    #[must_use]
+    pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();

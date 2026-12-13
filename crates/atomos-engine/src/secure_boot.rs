@@ -396,3 +396,23 @@ fn integer(value: &openssl::asn1::Asn1IntegerRef) -> Result<Vec<u8>, openssl::er
     contents.extend_from_slice(&bytes);
     Ok(der::tagged(0x02, &contents))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::integer;
+
+    #[test]
+    fn an_integer_whose_first_bit_is_set_or_that_is_zero_is_led_by_a_zero_byte() {
+        // Whatever serial a certificate was given at random: DER's INTEGER is
+        // signed, so a first bit set would read as a negative number.
+        for (value, written) in [
+            (0_u32, vec![0x02, 0x01, 0x00]),
+            (0x80, vec![0x02, 0x02, 0x00, 0x80]),
+            (0x7f, vec![0x02, 0x01, 0x7f]),
+        ] {
+            let number = openssl::bn::BigNum::from_u32(value).expect("a number");
+            let asn1 = number.to_asn1_integer().expect("an INTEGER");
+            assert_eq!(integer(&asn1).expect("written"), written, "{value}");
+        }
+    }
+}

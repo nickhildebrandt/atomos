@@ -71,6 +71,9 @@ use acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
+use acceptance::slots::{
+    after_the_last, installed_beside_another_system, read_at, updated, with_its_system_spoiled,
+};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
@@ -2232,39 +2235,6 @@ fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
 
 // --- the system in its slot, a bit flipped ----------------------------------
 
-/// A virtual machine of nothing else, written as a disk and as its UKI,
-/// whose system a test then puts into slot A as it chooses (decision 0061).
-const FLIPPED_CONFIGURATION: &str = include_str!("../data/machines/flipped.atomos.yaml");
-
-/// The test image of [`FLIPPED_CONFIGURATION`], built into `at`, and a disk
-/// around it whose slot A holds the system with `spoiled` done to it: the
-/// UKI's command line, signed as it shipped, names the system as built.
-fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> std::path::PathBuf {
-    let configuration = as_a_project(at, FLIPPED_CONFIGURATION);
-    built(at, &configuration.display().to_string(), false, None);
-    let fitted = atomos_engine::deliver::tested(
-        &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        atomos_engine::deliver::TestParts::default(),
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
-    let beside = at.join("spoiled");
-    std::fs::create_dir_all(&beside).expect("a directory for the spoiled system");
-    let uki = beside.join("image.efi");
-    std::fs::copy(output(at, "efi"), &uki).expect("the UKI");
-    std::fs::copy(
-        output(at, "root-verity.raw"),
-        uki.with_extension("root-verity.raw"),
-    )
-    .expect("the verity partition");
-    let mut system = std::fs::read(output(at, "root.raw")).expect("the system");
-    spoiled(&mut system);
-    std::fs::write(uki.with_extension("root.raw"), &system).expect("the spoiled system");
-    let disk = at.join("spoiled.qcow2");
-    around(&disk, &fitted, b"", Some(&uki));
-    disk
-}
-
 #[test]
 fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
     // Decision 0061, stage 3: one bit of the system's first block -- the
@@ -2319,6 +2289,128 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
             && said.contains("while: mounting the root filesystem"),
         "the init did not say what it could not do:\n{}",
         tail(&said)
+    );
+}
+
+#[test]
+fn an_update_into_the_other_slot_starts_and_is_marked_good() {
+    // Decision 0061, stage 3: a machine on a disk, an update on a medium
+    // beside it, which the test image mounts where an administrator would put
+    // one. The machine writes it into slot B and restarts; systemd-boot
+    // starts the newer version, its boots counted, and once the boot is
+    // complete with no unit failed it is marked good -- and the medium, left
+    // in, applies nothing again.
+    let at = workspace("slot-update");
+    let update = updated(&at, |_| {});
+    let machine = Machine::boot_disk_beside(
+        &Firmware::find(),
+        Disk::of(&update.disk),
+        &[Beside::Virtio(&update.medium)],
+        &at,
+        MEMORY,
+    );
+    let started = format!("atomos-init: the version is {}", update.after);
+    let said = plain(&machine.until(&[&started], Timeout::Scenario.duration()));
+    assert!(
+        said.contains(&format!("atomos-init: the version is {}", update.before)),
+        "the version before did not start first:
+{}",
+        tail(&said)
+    );
+    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
+        after_the_last(&plain(said), &started).contains("TESTD summary")
+    });
+    let booted = after_the_last(&plain(&said), &started).to_owned();
+    for claim in ["updates:slot", "updates:blessed", "target:root/slot"] {
+        assert!(
+            reported(&booted)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} did not hold on the version after:
+{}",
+            tail(&booted)
+        );
+    }
+    assert!(
+        !booted.contains("reboot: Restarting system"),
+        "{}",
+        tail(&booted)
+    );
+}
+
+#[test]
+fn an_update_that_never_starts_falls_back_to_the_version_before() {
+    // Decision 0061, stage 3: the update's system spoiled past its parity.
+    // Each start of it stops in the init, and the test restarts the machine,
+    // as a watchdog or a person would; after its third, systemd-boot sorts
+    // it last and starts the version before, which is still good.
+    let at = workspace("slot-fallback");
+    let update = updated(&at, |system| {
+        for byte in system.iter_mut() {
+            *byte ^= 0xff;
+        }
+    });
+    let machine = Machine::boot_disk_beside(
+        &Firmware::find(),
+        Disk::of(&update.disk),
+        &[Beside::Virtio(&update.medium)],
+        &at,
+        MEMORY,
+    );
+    for tries in 1..=3 {
+        let said = machine.waiting_for(Timeout::Scenario.duration(), |said| {
+            plain(said).matches("A rescue shell was asked for").count() >= tries
+        });
+        assert!(said.contains("is corrupted"), "{}", tail(&plain(&said)));
+        machine.reset().expect("restarted");
+    }
+    let stopped = "A rescue shell was asked for";
+    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
+        after_the_last(&plain(said), stopped).contains("TESTD summary")
+    });
+    let booted = after_the_last(&plain(&said), stopped).to_owned();
+    assert!(
+        booted.contains(&format!("atomos-init: the version is {}", update.before)),
+        "the version before did not start again:\n{}",
+        tail(&booted)
+    );
+    assert!(
+        reported(&booted)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "{}",
+        tail(&booted)
+    );
+}
+
+#[test]
+fn atomos_install_beside_another_system_leaves_its_partition_as_it_was_and_starts() {
+    // Decision 0061, stage 3: a disk holding another system -- its ESP, its
+    // own filesystem -- and atomos installed beside it, a machine without a
+    // pool: the other system's partition is the same bytes after, and the
+    // disk starts atomos, every claim holding.
+    let at = workspace("atomos-install-beside");
+    let (disk, theirs, theirs_at) = installed_beside_another_system(&at);
+    assert!(
+        read_at(&disk, theirs_at, &theirs) == theirs,
+        "their partition changed"
+    );
+    let (said, passed) = atomos_test_told(
+        &disk,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+        ],
+        &[],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(
+        read_at(&disk, theirs_at, &theirs) == theirs,
+        "their partition changed"
     );
 }
 

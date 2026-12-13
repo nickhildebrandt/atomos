@@ -103,6 +103,9 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
             .expect("a root hash");
         assert_eq!(root, expected.root_hash(), "{cmdline}");
         assert!(cmdline.contains(&expected.cmdline()), "{cmdline}");
+        // A disk it may share with another system: none of that system's
+        // partitions mounted for this one's (decision 0061).
+        assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
         assert_ne!(root, held(b"another system").verity.root_hash());
     }
 }
@@ -128,6 +131,13 @@ fn bootable(settings: &str) -> Rootfs {
             0o644,
         )
         .expect("the stub");
+    image
+        .write(
+            "/usr/lib/systemd/boot/efi/systemd-bootx64.efi",
+            b"MZ, systemd-boot",
+            0o644,
+        )
+        .expect("the boot loader");
     image
         .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
         .expect("what it says it is");
@@ -240,6 +250,7 @@ fn a_machine_booted_over_the_network_carries_its_system_and_names_no_slot() {
     .expect("text");
     assert!(!cmdline.contains("roothash="), "{cmdline}");
     assert!(!cmdline.contains("systemd.verity_root"), "{cmdline}");
+    assert!(!cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
     assert!(cmdline.contains("atomos.upper_size=50%"), "{cmdline}");
 }
 
@@ -498,6 +509,56 @@ fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
             || panic!("no {path} in the test's layer"),
             |(_, content)| String::from_utf8_lossy(content).into_owned(),
         )
+}
+
+#[test]
+fn an_update_is_taken_from_a_medium_in_a_test_alone_where_it_hands_one() {
+    // Decision 0061: no image that ships takes an update from a medium, as
+    // nothing checks a version's signature yet (Q-406); a test image the
+    // test hands one mounts it where an administrator would put the files,
+    // and applies them once it is there.
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let layer = |update| {
+        let parts = deliver::TestParts::default();
+        let tested = if update {
+            deliver::tested_handed_an_update(&shipped, b"a daemon", parts)
+        } else {
+            deliver::tested(&shipped, b"a daemon", parts)
+        }
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+    };
+    let handed = layer(true);
+    let mount = laid_at(&handed, "/etc/systemd/system/var-lib-atomos-update.mount");
+    assert!(
+        mount.contains(&format!("\nWhere={}\n", deliver::UPDATE_FROM)),
+        "{mount}"
+    );
+    assert!(
+        mount.contains(&format!(
+            "\nWhat=/dev/disk/by-partlabel/{}\n",
+            deliver::UPDATE_MEDIUM
+        )),
+        "{mount}"
+    );
+    assert!(
+        laid_at(
+            &handed,
+            "/etc/systemd/system/atomos-update.service.d/atomos-test.conf"
+        )
+        .contains("After=var-lib-atomos-update.mount")
+    );
+    let named = |entries: &[(String, Vec<u8>)]| {
+        entries
+            .iter()
+            .filter(|(name, _)| name.contains("atomos-update"))
+            .count()
+    };
+    // The mount, the links to it and from it, and the order: with the
+    // directories they are in.
+    assert_eq!(named(&handed), 6);
+    assert_eq!(named(&layer(false)), 0, "no medium where none is handed");
 }
 
 #[test]
@@ -1018,6 +1079,21 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     };
     let said = error.to_string();
     assert!(said.contains("linuxx64.efi.stub"), "{said}");
+    assert!(said.contains("systemd-boot-efi"), "{said}");
+}
+
+#[test]
+fn an_image_missing_the_boot_loader_says_which_file_and_what_installs_it() {
+    let mut image = bootable(CAPABLE);
+    image
+        .remove("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
+        .expect("taking it out");
+
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+        panic!("a disk whose system is in a slot starts its UKI through it");
+    };
+    let said = error.to_string();
+    assert!(said.contains("systemd-bootx64.efi"), "{said}");
     assert!(said.contains("systemd-boot-efi"), "{said}");
 }
 

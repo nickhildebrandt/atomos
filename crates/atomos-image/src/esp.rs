@@ -8,8 +8,11 @@
 //! writing only under `EFI/atomos/` and the fallback path where atomos owns
 //! it. So this is the one place a FAT volume is changed rather than written
 //! whole ([`crate::fat`]): FAT32 alone -- what an ESP of a gibibyte or more
-//! is, whoever made it -- and 8.3 names alone, matched as FAT matches them,
-//! whatever case the long name beside one says.
+//! is, whoever made it. A name that fits eight-and-three is written as one,
+//! in upper case; any other -- a version's UKI under `EFI/Linux/` -- as a long
+//! name beside an alias the directory has no other of (`long_names`).
+//! Both are matched as FAT matches them, in any case, a long name by the
+//! pieces before its entry where they are whole and its.
 //!
 //! The order is what keeps a cut power harmless: a file's new clusters are
 //! written and chained first, its entry is pointed at them next, and only
@@ -21,6 +24,8 @@
 
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
+
+use crate::long_names;
 
 /// The highest cluster number a chain goes on through: FAT32's entries are 28
 /// bits, and what is above this ends a chain or marks a bad cluster.
@@ -49,8 +54,11 @@ pub enum Error {
     /// Not FAT32.
     #[error("the EFI System Partition is not FAT32, the one filesystem atomos writes into")]
     NotFat32,
-    /// A name FAT cannot hold as an eight-and-three name.
-    #[error("{name:?} is no eight-and-three name, the only names atomos writes on an ESP")]
+    /// A name atomos does not write on an ESP.
+    #[error(
+        "{name:?} is no name atomos writes on an ESP: one to 255 of letters, digits, `.`, `_`, \
+         `+` and `-`, neither beginning nor ending with a dot"
+    )]
     Name {
         /// The name.
         name: String,
@@ -181,7 +189,7 @@ impl<'f> Shared<'f> {
     ///
     /// # Errors
     ///
-    /// [`Error`]: a name no 8.3 one, a damaged chain, or the disk.
+    /// [`Error`]: a name atomos does not write, a damaged chain, or the disk.
     pub fn file(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
         let (directories, name) = split(path)?;
         let mut directory = self.root;
@@ -213,8 +221,8 @@ impl<'f> Shared<'f> {
     ///
     /// # Errors
     ///
-    /// [`Error`]: a name no 8.3 one, a file where a directory has to be, no
-    /// room, a damaged chain, or the disk.
+    /// [`Error`]: a name atomos does not write, a file where a directory has
+    /// to be, no room, a damaged chain, or the disk.
     pub fn put(&mut self, path: &str, contents: &[u8]) -> Result<(), Error> {
         let (directories, name) = split(path)?;
         let mut directory = self.root;
@@ -222,18 +230,14 @@ impl<'f> Shared<'f> {
             directory = match self.find(directory, part)? {
                 Some(found) if found.directory => found.cluster,
                 Some(_) => {
-                    return Err(Error::NotADirectory {
-                        name: part_said(part),
-                    });
+                    return Err(Error::NotADirectory { name: part.clone() });
                 }
                 None => self.made_directory(directory, part)?,
             };
         }
         let existing = self.find(directory, &name)?;
         if existing.as_ref().is_some_and(|found| found.directory) {
-            return Err(Error::NotADirectory {
-                name: part_said(&name),
-            });
+            return Err(Error::NotADirectory { name });
         }
         let length = u32::try_from(contents.len()).map_err(|_| Error::TooLarge)?;
         let cluster_bytes = usize::try_from(self.cluster).unwrap_or(usize::MAX);
@@ -245,26 +249,26 @@ impl<'f> Shared<'f> {
         }
         self.flushed()?;
         let first = clusters.first().copied().unwrap_or(0);
-        match existing {
-            Some(found) => {
-                let mut entry = found.entry;
-                set_cluster(&mut entry, first);
-                entry[28..32].copy_from_slice(&length.to_le_bytes());
-                self.write(found.at, &entry)?;
-                let old = self.chain(found.cluster)?;
-                for number in old {
-                    self.set(number, 0);
-                }
-                self.flushed()?;
+        if let Some(found) = existing {
+            let mut entry = found.entry;
+            set_cluster(&mut entry, first);
+            entry[28..32].copy_from_slice(&length.to_le_bytes());
+            self.write(found.at, &entry)?;
+            let old = self.chain(found.cluster)?;
+            for number in old {
+                self.set(number, 0);
             }
-            None => self.added(directory, &entry(&name, false, first, length))?,
+            self.flushed()?;
+        } else {
+            let new = self.spelled(directory, &name, (false, first, length))?;
+            self.added(directory, &new)?;
         }
         Ok(())
     }
 
     /// A new directory `name` in `parent`, a cluster of its own holding `.`
     /// and `..`: its cluster.
-    fn made_directory(&mut self, parent: u32, name: &[u8; 11]) -> Result<u32, Error> {
+    fn made_directory(&mut self, parent: u32, name: &str) -> Result<u32, Error> {
         // As many as asked, or an error: one.
         let cluster = self.allocated(1)?[0];
         let mut contents = vec![0u8; usize::try_from(self.cluster).unwrap_or(usize::MAX)];
@@ -276,13 +280,48 @@ impl<'f> Shared<'f> {
         contents[32..64].copy_from_slice(&entry(&dot, true, up, 0));
         self.write(self.cluster_at(cluster), &contents)?;
         self.flushed()?;
-        self.added(parent, &entry(name, true, cluster, 0))?;
+        let new = self.spelled(parent, name, (true, cluster, 0))?;
+        self.added(parent, &new)?;
         Ok(cluster)
     }
 
-    /// `new` in the first free entry of the directory at `directory`, which
-    /// grows by a cluster where it has none.
-    fn added(&mut self, directory: u32, new: &[u8; 32]) -> Result<(), Error> {
+    /// The entries that carry `name` in the directory at `directory`, for a
+    /// file or a directory at `cluster` of `size` bytes: its own, and the
+    /// pieces of a long name before it, under an alias no other entry of the
+    /// directory has.
+    fn spelled(
+        &self,
+        directory: u32,
+        name: &str,
+        (is_directory, cluster, size): (bool, u32, u32),
+    ) -> Result<Vec<[u8; 32]>, Error> {
+        if let Some(short) = short(name) {
+            return Ok(vec![entry(&short, is_directory, cluster, size)]);
+        }
+        let contents = self.contents(&self.chain(directory)?)?;
+        let taken: Vec<[u8; 11]> = contents
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .take_while(|entry| entry[0] != 0)
+            .filter(|entry| entry[0] != DELETED && entry[11] != long_names::PIECE)
+            .map(|entry| {
+                let mut short = [0u8; 11];
+                short.copy_from_slice(&entry[..11]);
+                short.make_ascii_uppercase();
+                short
+            })
+            .collect();
+        let alias = long_names::alias(name, |candidate| taken.contains(candidate));
+        let mut out = long_names::pieces(name, &alias);
+        out.push(entry(&alias, is_directory, cluster, size));
+        Ok(out)
+    }
+
+    /// `new`, one name's entries, in the first run of as many free entries of
+    /// the directory at `directory`; where it has none, in a cluster it grows
+    /// by.
+    fn added(&mut self, directory: u32, new: &[[u8; 32]]) -> Result<(), Error> {
         let chain = self.chain(directory)?;
         let Some(&last) = chain.last() else {
             return Err(Error::Damaged {
@@ -291,20 +330,32 @@ impl<'f> Shared<'f> {
         };
         let contents = self.contents(&chain)?;
         let entries = contents.as_chunks::<32>().0;
-        if let Some(index) = entries
+        let free = |entry: &[u8; 32]| entry[0] == 0 || entry[0] == DELETED;
+        // Past an entry that began with nought every entry is free, whatever
+        // it holds.
+        let end = entries
             .iter()
-            .position(|entry| entry[0] == 0 || entry[0] == DELETED)
-        {
+            .position(|entry| entry[0] == 0)
+            .unwrap_or(entries.len());
+        let fits = |index: usize| {
+            index + new.len() <= entries.len()
+                && (index..index + new.len()).all(|at| at >= end || free(&entries[at]))
+        };
+        if let Some(index) = (0..entries.len()).find(|index| fits(*index)) {
             // An entry that began with nought said the rest are free: the one
-            // after it says so now.
-            if entries[index][0] == 0 && index + 1 < entries.len() {
-                self.write(self.entry_at(&chain, index + 1), &[0])?;
+            // after the run says so now.
+            let after = index + new.len();
+            if after > end && after < entries.len() {
+                self.write(self.entry_at(&chain, after), &[0])?;
             }
-            return self.write(self.entry_at(&chain, index), new);
+            for (offset, one) in new.iter().enumerate() {
+                self.write(self.entry_at(&chain, index + offset), one)?;
+            }
+            return Ok(());
         }
         let grown = self.allocated(1)?[0];
         let mut contents = vec![0u8; usize::try_from(self.cluster).unwrap_or(usize::MAX)];
-        contents[..32].copy_from_slice(new);
+        contents[..32 * new.len()].copy_from_slice(new.as_flattened());
         self.write(self.cluster_at(grown), &contents)?;
         self.set(last, grown);
         self.flushed()
@@ -394,11 +445,14 @@ impl<'f> Shared<'f> {
     }
 
     /// The entry named `name` in the directory at `directory`, as FAT
-    /// matches a name: its eleven characters in any case; a long name's
-    /// pieces, the volume's label and what was given back passed over.
-    fn find(&self, directory: u32, name: &[u8; 11]) -> Result<Option<Found>, Error> {
+    /// matches a name, in any case: by its eleven characters where `name` is
+    /// an eight-and-three one, and by the long name the pieces before it
+    /// carry; the volume's label and what was given back passed over.
+    fn find(&self, directory: u32, name: &str) -> Result<Option<Found>, Error> {
         let chain = self.chain(directory)?;
         let contents = self.contents(&chain)?;
+        let wanted = short(name);
+        let mut reading = long_names::Reading::default();
         Ok(contents
             .as_chunks::<32>()
             .0
@@ -406,9 +460,20 @@ impl<'f> Shared<'f> {
             .enumerate()
             .take_while(|(_, entry)| entry[0] != 0)
             .find(|(_, entry)| {
-                entry[0] != DELETED
-                    && entry[11] & VOLUME_LABEL == 0
-                    && entry[..11].eq_ignore_ascii_case(name)
+                if entry[0] == DELETED {
+                    reading = long_names::Reading::default();
+                    return false;
+                }
+                if entry[11] == long_names::PIECE {
+                    reading.piece(entry);
+                    return false;
+                }
+                let mut own = [0u8; 11];
+                own.copy_from_slice(&entry[..11]);
+                let long = reading.of(&own);
+                entry[11] & VOLUME_LABEL == 0
+                    && (wanted.is_some_and(|wanted| own.eq_ignore_ascii_case(&wanted))
+                        || long.is_some_and(|long| long.eq_ignore_ascii_case(name)))
             })
             .map(|(index, entry)| Found {
                 at: self.entry_at(&chain, index),
@@ -451,51 +516,28 @@ struct Found {
     size: u32,
 }
 
-/// A path's directories and its file, each as the eleven characters of an
-/// 8.3 name.
-fn split(path: &str) -> Result<(Vec<[u8; 11]>, [u8; 11]), Error> {
-    let mut parts = path
-        .split('/')
-        .filter(|part| !part.is_empty())
-        .map(short)
-        .collect::<Result<Vec<_>, _>>()?;
+/// A path's directories and its file, each a name atomos writes: one that
+/// fits eight-and-three in any case, or a long one.
+fn split(path: &str) -> Result<(Vec<String>, String), Error> {
+    let mut parts = Vec::new();
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        if short(part).is_none() && !long_names::usable(part) {
+            return Err(Error::Name {
+                name: part.to_owned(),
+            });
+        }
+        parts.push(part.to_owned());
+    }
     let name = parts.pop().ok_or_else(|| Error::Name {
         name: path.to_owned(),
     })?;
     Ok((parts, name))
 }
 
-/// A name as the eleven characters of an 8.3 one, in upper case: a stem of
-/// one to eight of A-Z, 0-9 and underscore, and an extension of up to three.
-fn short(name: &str) -> Result<[u8; 11], Error> {
-    let refused = || Error::Name {
-        name: name.to_owned(),
-    };
-    let (stem, extension) = name.split_once('.').unwrap_or((name, ""));
-    let usable = |text: &str, most: usize| {
-        text.len() <= most
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-    };
-    if stem.is_empty() || !usable(stem, 8) || !usable(extension, 3) {
-        return Err(refused());
-    }
-    let mut out = [b' '; 11];
-    out[..stem.len()].copy_from_slice(stem.to_ascii_uppercase().as_bytes());
-    out[8..8 + extension.len()].copy_from_slice(extension.to_ascii_uppercase().as_bytes());
-    Ok(out)
-}
-
-/// An 8.3 name's eleven characters as it is written with its dot.
-fn part_said(name: &[u8; 11]) -> String {
-    let stem = String::from_utf8_lossy(&name[..8]).trim_end().to_owned();
-    let extension = String::from_utf8_lossy(&name[8..]).trim_end().to_owned();
-    if extension.is_empty() {
-        stem
-    } else {
-        format!("{stem}.{extension}")
-    }
+/// A name as the eleven characters of an 8.3 one, in upper case, where it
+/// fits one in any case: `atomos` is `ATOMOS`, which FAT matches it by.
+fn short(name: &str) -> Option<[u8; 11]> {
+    long_names::short(&name.to_ascii_uppercase())
 }
 
 /// A directory entry: no timestamps and no attribute but a directory's, as

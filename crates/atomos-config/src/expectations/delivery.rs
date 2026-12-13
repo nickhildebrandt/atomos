@@ -104,7 +104,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// What every claim of the root's reads the signed command line with, in
 /// `bash`: `word <prefix>`, the value of the first word that starts with it,
 /// and `option <name>`, one of `systemd.verity_root_options=`.
-const THE_COMMAND_LINE: &str = "line=$(cat /proc/cmdline); \
+pub(super) const THE_COMMAND_LINE: &str = "line=$(cat /proc/cmdline); \
      word() { for w in $line; do case $w in \"$1\"*) printf '%s' \"${w#\"$1\"}\"; \
      return 0;; esac; done; return 1; }; \
      option() { word systemd.verity_root_options= | tr , '\\n' | sed -n \"s/^$1=//p\"; }; \

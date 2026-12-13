@@ -16,7 +16,6 @@
 //! plain JSON, which carries no version (§13a).
 
 use std::io::Write;
-use std::time::SystemTime;
 
 use atomos_modulekit::rootfs::Rootfs;
 use openssl::sha::Sha256;
@@ -34,8 +33,11 @@ pub struct Manifest {
     pub atomos: &'static str,
     /// The configuration's `name`.
     pub configuration: String,
-    /// When the build finished, RFC 3339 in UTC.
+    /// The build's moment, RFC 3339 in UTC: when its system was packed.
     pub built: String,
+    /// The version that moment is, to the minute, as the names of a slot
+    /// and of a UKI carry it (Q-325): `20261209T0130Z`.
+    pub version: String,
     /// The UKI: the system itself, which every output carries.
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
@@ -250,10 +252,15 @@ impl Archive {
     }
 }
 
-/// When a build finished, as the record keeps it.
+/// The version the record `record` names (Q-325), as the names of a slot
+/// and of a UKI carry it: what `atomos install` and `atomos test` name the
+/// system they write into slot A with. Nothing where the text is no record,
+/// or names no version a slot's name can carry.
 #[must_use]
-pub(crate) fn now() -> String {
-    crate::moment::recorded(SystemTime::now())
+pub fn version(record: &str) -> Option<String> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let version = record["version"].as_str()?;
+    atomos_image::disk::version_of(&atomos_image::disk::system_name(version)).map(str::to_owned)
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -376,7 +383,7 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 mod tests {
     use std::io::Write as _;
 
-    use super::{Hashing, TOGETHER, digest, now};
+    use super::{Hashing, TOGETHER, digest};
 
     #[test]
     fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
@@ -397,15 +404,27 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_in_utc() {
+    fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_and_versioned_in_utc() {
         // FIPS 180-2's first example.
         assert_eq!(
             digest(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        let built = now();
-        assert_eq!(built.len(), "2026-12-07T21:30:00Z".len(), "{built}");
-        assert!(built.ends_with('Z'), "{built}");
-        assert!(crate::moment::of_day(&built[..10]).is_some(), "{built}");
+        let moment = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_779_859);
+        assert_eq!(crate::moment::recorded(moment), "2026-12-09T01:30:59Z");
+        // Q-325: the version is the same moment to the minute.
+        assert_eq!(crate::moment::versioned(moment), "20261209T0130Z");
+        assert_eq!(
+            super::version(r#"{"version": "20261209T0130Z"}"#).as_deref(),
+            Some("20261209T0130Z")
+        );
+        for unversioned in [
+            "{}",
+            "not JSON",
+            r#"{"version": "a b"}"#,
+            r#"{"version": 1}"#,
+        ] {
+            assert_eq!(super::version(unversioned), None, "{unversioned}");
+        }
     }
 }

@@ -505,6 +505,8 @@ mod tests {
             image,
             verity: &written.partition,
             held: written.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ",
         }
     }
 

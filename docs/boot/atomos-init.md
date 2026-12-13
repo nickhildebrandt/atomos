@@ -26,7 +26,9 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)).
+   ([below](#the-machines-host-id)); and, booted from a disk, its ESP
+   mounted at `/efi`, and the version and the slot it booted from told the
+   running machine ([below](#the-slot-it-booted-from)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach. They
@@ -87,6 +89,34 @@ read through dm-verity or not at all. An initramfs carrying an image beside
 a line that names a root -- which no build makes -- stops the boot, as one
 with no image and a line naming none does, saying which
 (`while: finding the system`).
+
+## The slot it booted from
+
+A machine started from a slot is told two things of it before systemd starts
+(`atomos_init::slot`), as [updates](../modules/updates.md) need them:
+
+- **Its version**: the slot's partition is named `atomos_<version>` (Q-325),
+  which the kernel shows as its `PARTNAME`. The image's own `os-release`,
+  with `IMAGE_ID=atomos` and `IMAGE_VERSION=<version>` in place of anything
+  it said of either, is written to `/etc/os-release` in the writable layer:
+  what `hostnamectl` shows, and what an update protects (`%A`).
+- **The disk the root was laid over**: the root is an overlay over the system
+  read through dm-verity, which no program can trace to a disk. A `/run` is
+  mounted in the new root as systemd mounts it -- systemd keeps one it finds
+  -- and `/run/systemd/volatile-root` points at the slot's partition by its
+  numbers, `/dev/block/8:2`, as `systemd-volatile-root` writes it for a root
+  it lays over itself.
+
+Neither stops the boot: a machine that cannot say its version, or where its
+root came from, runs and cannot be updated, and says so as a warning. The
+command line of a system in a slot carries `systemd.gpt_auto=0`: systemd
+mounts nothing of the root's disk by its partitions' types, where another
+system may keep its swap and its home -- the ESP is mounted here.
+
+```
+atomos-init: the version is 20261209T0130Z, the name of its slot
+atomos-init: the root was laid over /dev/block/253:2, as systemd is told
+```
 
 ## The machine's ID
 
