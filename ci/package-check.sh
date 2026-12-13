@@ -92,7 +92,10 @@ debian_version="${version/-/\~}-1"
 name="atomos_${debian_version}_amd64.deb"
 commit="$(git rev-parse HEAD)"
 built_from="    built from commit $commit."
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+# git diff, not git status: status writes the index back when it refreshes
+# it, and the programs' identity watches the index (decision 0068), so cargo
+# would then build them anew and the check below refuse the package.
+if ! git diff --quiet HEAD --; then
     built_from="    built from commit $commit,"$'\n'"    with changes to it not committed."
 fi
 # One date for both packages and for the check: the caller's, or the

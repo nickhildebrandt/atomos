@@ -84,7 +84,9 @@ dpkg --validate-version "$debian_version" 2>/dev/null || {
 commit="$(git rev-parse HEAD)"
 # Within the 80 columns a changelog's line has (lintian).
 built_from="    built from commit $commit."
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+# git diff, not git status: status writes the index back when it refreshes
+# it, and the programs' identity watches the index (decision 0068).
+if ! git diff --quiet HEAD --; then
     built_from="    built from commit $commit,"$'\n'"    with changes to it not committed."
 fi
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
