@@ -20,6 +20,7 @@ product (CONTRIBUTING.md §8).
 | --- | --- |
 | [requirements.md](requirements.md) | What a machine needs to run atomos: the one machine type -- an x86-64 PC with UEFI, Secure Boot under the project's keys, TPM 2.0 and every boot disk at least 20 GB. |
 | [cli.md](cli.md) | The command line: every verb, what it prints, and what it does when it fails. |
+| [releases.md](releases.md) | What a release of atomos holds, the hybrid release key and its fingerprints, how to check a release before using it, and what is checked before one is published. |
 | [downloads.md](downloads.md) | Everything atomos fetches over the network: what, from where, how it is checked and where it is kept. |
 | [settings.md](settings.md) | The settings file: which machine an image is running on — the name, the wiring, the disks — written when it is installed and kept across every update. |
 | [test-kinds.md](test-kinds.md) | Which kinds of test each crate has -- unit, integration, property, fuzz -- and why none of a kind where it has none; the contract stage holds it to the tree. |
