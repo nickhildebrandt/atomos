@@ -2,6 +2,12 @@
 
 26 September 2026 · decomposition, not a decision
 
+> **Changed 2026-12-13** (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): there is no live
+> medium of another kind. The installer image is built like any atomos
+> system -- slots, verity, TPM, Secure Boot -- with the installer role on
+> top, and it is a boot disk like any other, 20 GB at least with its payload
+> beside it.
+
 > **Since decided:** the payload is on a partition beside the live system's
 > ESP (Q-292 a); the live installer is the project's, made at any time and
 > carrying every installable image of the project in its newest build -- an

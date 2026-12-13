@@ -2,6 +2,12 @@
 
 11 October 2026 · decomposition, not a decision
 
+> **Changed 2026-12-13** (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): the vault opens by
+> the TPM on every machine, a virtual machine's through its vTPM. The
+> `hypervisor` way goes, and the passphrase stays only as the recovery path
+> (the recovery key, M18.28), never as the regular way a machine starts
+> (roadmap M20.4).
+
 The owner has decided how a machine opens its vault (Q-115), how the keyring
 speaks to NetworkManager and how a virtual machine opens unattended
 (Q-120), and what the configuration says about it (Q-123, whose configuration

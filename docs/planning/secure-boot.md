@@ -1,5 +1,13 @@
 # Secure Boot — how it is built
 
+> **Changed 2026-12-13** (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): Secure Boot always.
+> Every project has its keys and no path boots without them: no unsigned
+> build (Q-164 superseded), no plain OVMF in `atomos test`, and a machine
+> whose firmware takes no key of the operator's is not supported rather
+> than started with Secure Boot off (roadmap M20.5, M0.47). The system's
+> root is now held by dm-verity under the signed command line (decision
+> 0061).
+
 What the owner decided (Q-137, Q-323): the operator's own keys alone, on every
 machine and every medium, with Microsoft's beside them so that Windows and
 option ROMs still start -- no shim and no machine owner key (Q-323 supersedes

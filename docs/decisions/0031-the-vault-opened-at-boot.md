@@ -3,6 +3,13 @@
 **Date:** 2026-10-11 · **Status:** accepted · **Questions:** Q-115, Q-120,
 Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 1
 
+> **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
+> Q-405): the vault opens by the TPM, on every machine and every virtual
+> machine through its vTPM. The `hypervisor` way goes, and the `passphrase`
+> way stays only as the recovery path -- the recovery key (Q-384, M18.28) --
+> never as the regular way a machine starts; the QEMU tests below move to
+> swtpm (roadmap M20.4). The unit, its confinement and the halt stand.
+
 ## Context
 
 The owner decided how a machine opens its vault (Q-115): an early unit of

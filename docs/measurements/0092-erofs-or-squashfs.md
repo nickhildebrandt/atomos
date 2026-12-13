@@ -319,10 +319,14 @@ With EROFS it would be 5 to 8 % more with zstd, 32 to 54 % more with lz4hc:
    page-cache miss 30 times cheaper for the CPU (4 against 130 microseconds) at a
    third to a half more disk; that pays on a slow CPU with a fast disk and
    much random reading, which no atomos machine so far is.
+   **F3 answered by the owner, by voice, 2026-12-13: squashfs stays, and
+   EROFS is not pursued** ([decision
+   0061](../decisions/0061-the-system-on-partitions-of-its-own.md), roadmap
+   M15.12).
 2. **The writer stays behind the boundary that names no filesystem**: the
    slot, its partition type, the verity tree, the UKI's command line and
    `atomos-init`'s mount do not name it (the kernel detects it).
-   **Migration path**, if it is ever wanted: an EROFS writer in
+   **Migration path**, recorded and not pursued (F3): an EROFS writer in
    `atomos-image` (lz4hc, 4 or 16 KiB clusters, tail packing) beside the
    squashfs one; oracles against `fsck.erofs` and `mkfs.erofs`; a stage-3
    boot from a slot; a decision for all images or the configuration's word;
@@ -347,3 +351,7 @@ With EROFS it would be 5 to 8 % more with zstd, 32 to 54 % more with lz4hc:
 6. **A boot disk: 17.5 GiB** -- 17,922 MiB with the partition table at
    either end -- and **18,050 MiB with the smallest pool** (128 MiB). A
    16 GB stick cannot be one; a 32 GB disk leaves a pool of about 12 GiB.
+   The slot and the verity partition confirmed by the owner, the ESP kept
+   at 1 GiB as the builder's call (2026-12-13); the requirement stated as
+   every boot disk at least 20 GB, 17.5 GiB fixed for the system and the
+   rest for data ([the requirements](../requirements.md)).

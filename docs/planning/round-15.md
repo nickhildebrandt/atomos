@@ -175,7 +175,8 @@ the tests and the documentation move with every package.
   its own included where asked, at a set time; clients download over HTTPS
   with a checksum; "breaking" judged against the machine's bindings and
   carried in the update artifact; PXE by dnsmasq and UEFI HTTP boot through
-  Caddy.
+  Caddy. *(PXE and UEFI HTTP boot dropped 2026-12-13: no network boot at
+  all, Q-404, [decision 0063](../decisions/0063-one-machine-type.md).)*
 
 ### V12 — WireGuard between sites, and data that outlives versions
 

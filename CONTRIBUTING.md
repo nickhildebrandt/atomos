@@ -2898,6 +2898,13 @@ around:
 | `network_boot` | Arriving over the network with no local state: first-boot work every time, nothing that assumes a disk |
 | `vm` | A hypervisor: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs |
 
+> **Decided 2026-12-13, not built** (Q-404, Q-405, [decision
+> 0062](docs/decisions/0062-one-machine-type.md)): atomos supports one
+> machine type, an x86-64 PC booting by UEFI from its disks, with TPM 2.0
+> and Secure Boot under the project's keys always. `network_boot` goes --
+> there is no network boot -- and `vm` is that PC with a vTPM, only its
+> delivery a disk image; roadmap M20 removes the rest.
+
 The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
 follows from it is decided in one place (§11b).
@@ -2922,7 +2929,9 @@ anything is built, so that an update never meets a slot too small. A system
 image larger than its slot is refused when it is made, naming both sizes. A
 disk that already holds another system keeps its ESP and gives the slots
 only free space or the end of a partition of atomos's own; a foreign
-partition is never touched.
+partition is never touched. The requirement stated for every boot disk is
+**20 GB at least** ([the requirements](docs/requirements.md)): 17.5 GiB
+fixed for the system, the rest for data.
 
 **Enforcement:** the constants `atomos_image::disk::ESP`, `SYSTEM` and
 `VERITY`, used by everything that lays out a disk; a test that a full slot's

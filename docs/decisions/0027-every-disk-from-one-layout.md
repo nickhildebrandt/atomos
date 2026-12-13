@@ -57,4 +57,6 @@ four.
 ## Consequences
 
 `live_installer` is in the list and not built: it is said, as everything not yet
-built is. `atomos write-image` puts a `raw` disk onto a device (Q-085).
+built is. *(Since dropped as a format by Q-324; the installer medium is an
+atomos system of its own, slots, verity, TPM and Secure Boot --
+[decision 0063](0063-one-machine-type.md).)* `atomos write-image` puts a `raw` disk onto a device (Q-085).

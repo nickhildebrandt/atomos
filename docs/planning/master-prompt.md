@@ -1302,6 +1302,12 @@ sets the Secure Boot entries for the concrete machine (section 18).
 
 ## 18. Installer, live system, network boot
 
+> **Changed 2026-12-13** (Q-404, Q-405, [decision
+> 0063](../decisions/0063-one-machine-type.md)): one machine type, an x86-64
+> PC booting by UEFI from its disks with TPM and Secure Boot always. Network
+> boot is gone, the VM image is that PC with a vTPM, and the installer medium
+> is an atomos system like any other, with the installer role on top.
+
 ### The four delivery routes
 
 | Route | Description |

@@ -2,6 +2,13 @@
 
 25 September 2026 · decomposition, not a decision
 
+> **Changed 2026-12-13** (Q-404, Q-405, [decision
+> 0063](../decisions/0063-one-machine-type.md)): the installer image is built
+> like any atomos system -- slots, verity, TPM, Secure Boot -- with the
+> installer role on top, and no machine boots over the network, so the
+> PXE-booted case below is gone. Every boot disk is 20 GB at least
+> ([the requirements](../requirements.md)).
+
 The owner's answer to [Q-038](../QUESTIONS.md) asks for an installer that can
 do three things nothing here can do yet: **assign hardware**, **reconfigure a
 machine that already exists**, and **take over a data pool that is already

@@ -18,6 +18,7 @@ product (CONTRIBUTING.md §8).
 
 | Section | What lives there |
 | --- | --- |
+| [requirements.md](requirements.md) | What a machine needs to run atomos: the one machine type -- an x86-64 PC with UEFI, Secure Boot under the project's keys, TPM 2.0 and every boot disk at least 20 GB. |
 | [cli.md](cli.md) | The command line: every verb, what it prints, and what it does when it fails. |
 | [downloads.md](downloads.md) | Everything atomos fetches over the network: what, from where, how it is checked and where it is kept. |
 | [settings.md](settings.md) | The settings file: which machine an image is running on — the name, the wiring, the disks — written when it is installed and kept across every update. |

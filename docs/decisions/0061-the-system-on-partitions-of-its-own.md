@@ -5,7 +5,18 @@ the sizes, the parity and the shared disk the builder's, from the numbers
 below; built in part (see *What is built*) · **Supersedes:**
 [0002](0002-efi-size-limit.md) -- the UKI no longer carries the system, so
 FAT32's largest file no longer bounds it -- and Q-138's ESP of five gibibytes
-and more · **Paragraphs:** §6, §13, §14a, §15.12
+and more · **Amended:** by [0063](0063-one-machine-type.md) (2026-12-13):
+no machine without a slot -- `network_boot` goes (Q-404) -- and every boot
+disk at least 20 GB, the stated minimum · **Paragraphs:** §6, §13, §14a,
+§15.12
+
+> **Confirmed 2026-12-13**, by voice: the slot of 8 GiB and the verity
+> partition of 256 MiB are the owner's; the ESP stays at 1 GiB, the
+> builder's call (see *The sizes are fixed*). **The minimum requirement is
+> stated as every boot disk at least 20 GB** -- 17.5 GiB fixed for the
+> system, the rest for data ([the requirements](../requirements.md), Q-405).
+> F3 is answered: squashfs stays, and EROFS is not pursued
+> ([measurement 0092](../measurements/0092-erofs-or-squashfs.md)).
 
 ## Context
 
@@ -76,8 +87,9 @@ slot too small. The numbers ([measurement 0092](../measurements/0092-erofs-or-sq
   to image of the five measured images, the runner's 0.58, 6.5 GiB.
 - **The slot: 8 GiB.** 62 % of it for the largest system atomos installs,
   and the pessimistic and the recommended estimates fit too: the margin is
-  what Debian's next releases add, or EROFS's cost over squashfs if it is
-  ever chosen (5 to 8 % with zstd, 32 % with lz4hc at 64 KiB clusters).
+  what Debian's next releases add. (EROFS would have cost 5 to 8 % more with
+  zstd, 32 % with lz4hc at 64 KiB clusters; F3 is answered, squashfs stays
+  and EROFS is not pursued, 2026-12-13.)
 - **The verity partition: 256 MiB.** For a full slot, 2,097,152 blocks of
   4 KiB: the tree is 16,513 blocks (64.5 MiB) and the superblock one; the
   parity at two roots covers image and tree, 8,355 rounds of 253 blocks,
@@ -89,7 +101,9 @@ slot too small. The numbers ([measurement 0092](../measurements/0092-erofs-or-sq
   the initramfs); an update holds three for a moment, 450 MB, and the ESP's
   atomos files -- machine ID, settings, the db certificate (M8.10) -- are
   under a megabyte. FAT32 itself needs 256 MiB at 4 KiB clusters. 1 GiB
-  holds the worst case twice.
+  holds the worst case twice; 512 MiB would leave about 60 MB beside the
+  three UKIs of an update at their worst. The builder's call, kept when the
+  owner confirmed the slot and the verity partition (2026-12-13).
 
 A system image larger than its slot, or its verity partition larger than
 its own, is refused when it is made, before the UKI is, naming both sizes
@@ -194,12 +208,14 @@ Part 2, 2026-12-13:
   (`target:root/verified`, `hash`, `parity`, `slot`, in `expectations::delivery`); and the stage-3 tests of a flipped bit, one
   repaired by the parity and too many refused.
 
-**A machine booted over the network** (`target: network_boot`) has no disk,
+**A machine booted over the network** (`target: network_boot`) -- *built as
+Q-404's interim answer, and going: there is no network boot at all
+([decision 0063](0063-one-machine-type.md), roadmap M20.1-M20.3)* -- has no disk,
 and so no slot: its UKI still carries the system in its initramfs, its
 command line names no verified root, `atomos-init` mounts that copy behind a
 loop device, and `large-boot-image` and 0089's memory rule stand for it alone
 (`deliver::Root::Carried`). How such a machine should get its system is
-[Q-404](../QUESTIONS.md), open.
+[Q-404](../QUESTIONS.md#settled), answered 2026-12-13: no network boot.
 
 **The hermetic QEMU tests of the test kit** -- kernel, busybox and stub from
 trixie's packages -- keep their own small images in the initrd: they test the
@@ -208,6 +224,8 @@ slot's drivers need the `modules.dep` only `depmod` in a built image writes,
 which a test would otherwise have to write by hand -- a second truth about
 Debian's kernel. The initrd's path is a network-booted machine's; the slot's
 is booted by every acceptance test of a built image, the production way.
+*(With network boot gone, the initrd's path goes from `atomos-init`, and
+these tests boot from a slot too -- roadmap M20.1.)*
 
 **Boot counting.** Part 1's ESP has no boot loader: the firmware starts the
 UKI at the fallback path, `EFI/BOOT/BOOTX64.EFI`, and nothing counts a boot
@@ -247,8 +265,11 @@ M9.1, M8.15, M8.16.
 
 ## Consequences
 
-- A boot disk is 17.5 GiB at least; a 16 GB stick cannot be one.
+- A boot disk is 17.5 GiB at least; a 16 GB stick cannot be one. The
+  requirement is stated as **every boot disk at least 20 GB**: 17.5 GiB
+  fixed for the system, the rest for data ([the requirements](../requirements.md)).
 - A virtual machine's disk grows by 16.5 GiB of address space and not a byte
   more on the host: qcow2, VMDK and the raw disk store only what is written.
 - The UKI is about forty megabytes, a hundred and fifty at the plausible
-  worst, but for a machine booted over the network (Q-404).
+  worst -- on every machine, since none boots over the network (Q-404,
+  decision 0063).

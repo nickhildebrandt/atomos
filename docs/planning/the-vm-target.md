@@ -2,6 +2,12 @@
 
 27 September 2026 · decomposition, and the three questions it needs
 
+> **Changed 2026-12-13** (Q-404, Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): `network_boot`
+> and PXE are gone, and a virtual machine is the same PC as every other: a
+> vTPM, firmware enrolling the project's keys, slots and verity, the vault
+> opened by its TPM. Only its delivery differs, a disk image instead of the
+> installer.
+
 A third way an image reaches its machine, beside `installation` and
 `network_boot`: **`vm`**, for a machine whose hardware is known before the build
 starts. Its first purpose is a runner for a pipeline — something a CI job boots,

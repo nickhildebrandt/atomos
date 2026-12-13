@@ -24,6 +24,10 @@ format in a machine's `output:` list (Q-324); `write-image` becomes the one
 command that writes a target, a live image or the live installer onto a
 medium, building first what is not built or has changed (Q-323, Q-324).
 
+**Changed again (2026-12-13):** no live image of another kind; the installer
+image is built like any atomos system, slots, verity, TPM and Secure Boot,
+with the installer role on top (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)).
+
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.
 
@@ -90,6 +94,10 @@ All four points as recommended. In what order they can be built:
 The entries below were answered 2026-10-11.
 
 ## Q-123 — The vault block, and what a VM's credential holds
+
+**Superseded (2026-12-13):** the vault opens by the TPM on every target, a
+virtual machine's through its vTPM; `hypervisor` goes, and the passphrase
+stays only as the recovery path (Q-405, [decision 0063](../decisions/0063-one-machine-type.md)).
 
 **Built:** the configuration's half — the `vault` block, its checks, the summary
 row, the settings file's `vault.unlock` gone ([the schema](../schema/README.md#how-the-vault-opens)) —
@@ -660,6 +668,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **Secure Boot keys are made with OpenSSL** (Q-163) by `atomos keys
   secure-boot` alone (Q-164); the signing is OpenSSL's too since Q-204. An
   image built without them is unsigned and warns loudly at every build.
+  **Superseded 2026-12-13** (Q-405): every project has its keys, and no
+  build is unsigned.
 - **Every key and artifact a build makes is tested on the user's side**, and a
   test prefers the user's own keys and artifacts to keys of its own (Q-159,
   Q-170): the generated WireGuard files, the CA's certificates, the SSH keys.
@@ -1658,7 +1668,8 @@ set time.
 - **PXE without a server of its own**: dnsmasq does discovery and the DHCP
   options; the image comes by **UEFI HTTP boot through Caddy** — faster than
   TFTP, no new protocol. Secure Boot again is the security: a foreign image
-  on the network would not start.
+  on the network would not start. **Dropped 2026-12-13** (Q-404): no network
+  boot at all, [decision 0063](../decisions/0063-one-machine-type.md).
 
 ### WireGuard between sites
 

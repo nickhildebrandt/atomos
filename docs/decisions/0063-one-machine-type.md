@@ -1,0 +1,113 @@
+# 0063 -- One machine type
+
+**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-404,
+Q-405); not built (roadmap M20) · **Supersedes:** Q-404's interim carried
+system, Q-016, Q-049 and Q-164; `network_boot` in §14a; the `passphrase`
+and `hypervisor` ways of [0031](0031-the-vault-opened-at-boot.md) and Q-123
+· **Amends:** [0061](0061-the-system-on-partitions-of-its-own.md) (no
+machine without a slot; the boot disk's stated minimum),
+[0054](0054-zfs-the-one-filesystem.md) (the early key sealed by the TPM
+alone), [0027](0027-every-disk-from-one-layout.md), Q-014, Q-034, Q-093,
+Q-323, Q-324 and [measurement 0089](../measurements/0089-the-memory-a-large-uki-boots-in.md)
+· **Paragraphs:** §14a
+
+## Context
+
+With the system on partitions of its own (decision 0061), every machine that
+boots from a disk reads it from a verified slot. What was left beside that
+path were special paths for other kinds of machine, each with its own
+failure modes and its own tests:
+
+- **`network_boot`**: a UKI fetched by UEFI HTTP boot, which has no disk and
+  so no slot, and still carries its system in its initramfs (Q-404's interim
+  answer, `deliver::Root::Carried`) -- with the firmware's load limit and
+  measurement 0089's memory rule, the `large-boot-image` warning, a loop
+  device in `atomos-init` and an HTTP boot server in the test kit. PXE with
+  Kea and UEFI HTTP boot was planned for it (roadmap M9.12, round 15's V11).
+- **The `hypervisor` unlock**: a virtual machine's vault opened by a
+  passphrase its hypervisor passes as a credential (decision 0031, Q-123),
+  and the passphrase typed at every start for the rest.
+- **Projects without Secure Boot keys**: an unsigned build, warned (Q-164),
+  and `atomos test` booting Debian's plain OVMF for it (roadmap M0.47).
+- **A live medium** beside the installer, and a live system under the
+  installer that is no atomos system of its own (Q-323, Q-324).
+
+Q-343 had already made TPM 2.0, UEFI and Secure Boot prerequisites of every
+device. These paths were what still did without them.
+
+## Decision
+
+**atomos supports exactly one machine type: an x86-64 PC that boots by UEFI
+from one or more disks.** Several disks are for parity and availability; its
+storage is ZFS, Ceph or neither, as the machine needs (decision 0054,
+Q-344). There is no second kind of machine and no second boot path.
+
+- **TPM always**, a hard requirement (Q-343). A virtual machine has a vTPM;
+  QEMU gets one through swtpm, in `atomos test` and in the acceptance tests
+  alike.
+- **Secure Boot always.** Every project has its keys, made by
+  `atomos keys secure-boot` (M8.5), and no path boots without them: no
+  unsigned build, no plain firmware in a test. A machine whose firmware takes
+  no key of the operator's is not supported -- it is not started with Secure
+  Boot off.
+- **The `vm` target stays.** VM images are still built, but a virtual
+  machine is the same PC: a vTPM, firmware that enrols the project's keys,
+  slots and verity, the vault opened by its TPM. Only the delivery differs:
+  a disk image instead of the installer.
+- **The vault opens by the TPM.** The `hypervisor` unlock goes. The
+  passphrase stays only as the recovery path -- the recovery key (Q-384,
+  M18.28) -- never as the regular way a machine starts.
+- **No network boot at all** (Q-404): no `network_boot` delivery, no UEFI
+  HTTP boot, no PXE. A machine needs its disk and its slot anyway, so a
+  network boot would only add risk and a second boot path.
+- **The installer image is built like any atomos system** -- slots,
+  verity, TPM, Secure Boot -- with the installer role on top; there is no
+  live system of another kind under it, and no live medium beside it.
+- **Every special path for other machine kinds goes**, in the code, the
+  tests and the documentation (roadmap M20).
+
+### What a machine needs
+
+Stated once, in [the requirements](../requirements.md): an x86-64 PC, UEFI,
+Secure Boot under the project's keys, TPM 2.0, and **every boot disk at
+least 20 GB** -- 17.5 GiB fixed for the system (decision 0061's ESP of 1
+GiB and two slots of 8 GiB with 256 MiB of verity each), the rest for data.
+
+### What goes, and where
+
+| What | Roadmap |
+| --- | --- |
+| `target: network_boot`, its checks and derived decisions, and `deliver::Root::Carried`; `atomos-init`'s loop-device path for a carried system | M20.1 |
+| `large-boot-image` and measurement 0089's memory rule | M20.2 |
+| The test kit's HTTP boot server and QEMU's network-boot arguments | M20.3 |
+| `vault.unlock: hypervisor` and the regular passphrase at boot; the vault's QEMU tests on swtpm | M20.4 |
+| A build without Secure Boot keys, its warning and the plain OVMF of `atomos test` | M20.5, M0.47 |
+| The kiosk example booted over the network, made an installed machine | M20.6 |
+| PXE: Kea and UEFI HTTP boot | M9.12, dropped |
+| A KubeVirt guest started from its UKI as a containerDisk | M11.5, dropped |
+
+## Alternatives
+
+- **Q-404's options for a machine without a disk**: (a) the system carried
+  in the UKI, as built in the interim; (b) a disk image fetched by UEFI HTTP
+  boot into a RAM disk; (c) `atomos-init` fetching the system over HTTPS.
+  Each keeps a second boot path to build, test and secure for machines that
+  need a disk and a slot anyway.
+- **The `hypervisor` unlock kept for virtual machines.** A passphrase in a
+  credential whoever runs the hypervisor reads, and a vault path no physical
+  machine has; a vTPM gives a virtual machine the physical one's.
+- **Unsigned builds kept for trying atomos out.** A path that boots without
+  the keys is the path an attacker takes; a project's keys cost one command.
+
+## Consequences
+
+- One boot path to test and to harden: firmware, signed UKI, verified slot,
+  TPM-sealed vault, on every machine and every virtual machine.
+- A machine without a disk of 20 GB, a TPM or Secure Boot under the
+  operator's keys does not run atomos. A diskless thin client is no atomos
+  machine; a kiosk is an installed one.
+- The installer medium is a boot disk like any other, so it is 20 GB at
+  least, with its payload beside it: a 32 GB stick, not a 16 GB one.
+- Every test machine gets swtpm and firmware enrolling the project's keys;
+  the vault's tests no longer type a passphrase or pass a credential.
+- Reversing it would mean building each removed path again, with its tests.

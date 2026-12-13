@@ -12,6 +12,11 @@
 > system from its slot gets what it needs, as Q-289 had it: the boot image
 > three times and a gibibyte to run in (`testing::plan::memory`). The
 > measurement stands as it was taken.
+>
+> **Changed again 2026-12-13** (Q-404, [decision
+> 0063](../decisions/0063-one-machine-type.md)): there is no network boot,
+> so no UKI carries its system; the memory rule and `large-boot-image` go
+> with it (roadmap M20.2).
 **Question:** `atomos test` gave an image three times its UKI and a
 gibibyte. A laptop's UKI of 834 MB got 3584 MiB, where QEMU's PC puts 3 GiB
 below 4 GiB and half of one above; it booted once and, on the breaking run's

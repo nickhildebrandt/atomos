@@ -1,5 +1,9 @@
 # large-boot-image
 
+> **Going** (Q-404, [decision 0063](../decisions/0063-one-machine-type.md),
+> roadmap M20.2): there is no network boot, so no UKI carries its system,
+> and this warning is removed with the carried path.
+
 **The boot image is large enough that a machine may not start it.** ·
 Category: configuration sense · Acknowledgeable: Yes, with a reason —
 [acknowledging a warning](README.md#acknowledging-a-warning).
