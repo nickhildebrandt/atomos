@@ -14,6 +14,7 @@ mod booting;
 mod breaking;
 mod building;
 mod disturbing;
+pub(crate) mod enrolling;
 mod failing_over;
 mod handing;
 mod leaving;
@@ -181,6 +182,8 @@ pub(crate) struct Neighbour {
     /// Whether it is another device of the class under test, which that one
     /// is to be told apart from.
     another: bool,
+    /// The firmware that trusts its db key, and the run's own key.
+    enrolled: enrolling::Enrolled,
 }
 
 /// The prober's configuration, compiled into this program: the machine at
@@ -546,6 +549,7 @@ impl Built {
                 .as_ref()
                 .map(|(_, passphrase)| SecretBox::new(Box::from(passphrase.expose_secret()))),
             another: false,
+            enrolled: enrolling::enrolled(Some(&self.keys), &self.file.display().to_string())?,
         })
     }
 }
@@ -728,6 +732,8 @@ struct Boot<'a> {
     prober: Option<&'a (PathBuf, Vec<u8>)>,
     /// What the prober is handed from the keys directory.
     keys: Beside<'a>,
+    /// The firmware that trusts its db key, and the run's own key.
+    enrolled: &'a enrolling::Enrolled,
     memory: Option<u64>,
     /// What is done to the machine once every claim held, in the first boot.
     disturbing: &'a [Disturbance],
@@ -961,6 +967,63 @@ mod tests {
     use super::{
         Report, a_configuration, artefact, prober_doubts_itself, qemu_format, summary, testable,
     };
+
+    /// An image that carries `networks` and `claims` and is wired by
+    /// `wires`, and nothing else: a UKI of no bytes.
+    pub(super) fn wired(
+        networks: &str,
+        claims: &str,
+        wires: Vec<super::plan::Wire>,
+    ) -> super::Carried {
+        super::Carried {
+            image: atomos_image::read::Image {
+                format: atomos_image::read::Format::Uki,
+                uki: Vec::new(),
+                members: None,
+            },
+            system: None,
+            memory: super::plan::memory(0, false),
+            claims: claims.to_owned(),
+            networks: networks.to_owned(),
+            world: String::new(),
+            fitted: false,
+            vault: None,
+            providers: Vec::new(),
+            clocks: Vec::new(),
+            pages: Vec::new(),
+            mounts: Vec::new(),
+            members: Vec::new(),
+            keeper: None,
+            backup: None,
+            tunnels: Vec::new(),
+            names: Vec::new(),
+            radios: Vec::new(),
+            wires,
+        }
+    }
+
+    /// A wire whose prober's card is `prober`, carrying `network` untagged.
+    pub(super) fn wire(prober: &str, network: &str) -> super::plan::Wire {
+        super::plan::Wire {
+            placed: super::plan::Placed::Anywhere,
+            card: "52:54:00:00:00:01".to_owned(),
+            prober: prober.to_owned(),
+            carries: vec![(network.to_owned(), false)],
+        }
+    }
+
+    #[test]
+    fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() {
+        // Alone, every network it joins is the world's: the prober leases
+        // it an address on the one it joins by DHCP and is wired to, and
+        // resolves for it -- and on one it is not wired to, nothing.
+        let networks = "wan\tconsumer\tdhcp\t-\texposed\nlan\tprovider\t10.0.0.1/24\n";
+        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]).world_beside(&[]);
+        assert!(world.leases && world.resolves, "{world:?}");
+        assert!(!world.dials && !world.aired && !world.ways_out, "{world:?}");
+        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "lan")]).world_beside(&[]);
+        assert!(!world.leases && !world.resolves, "{world:?}");
+    }
 
     #[test]
     fn a_disk_is_handed_to_qemu_in_the_format_it_is_and_ids_a_line_each() {

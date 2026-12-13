@@ -665,8 +665,8 @@ come up: the tests that daemon said are asked elsewhere, one at a time.
 
 **The world's names are one zone at the root, signed for the run** (Q-151):
 `atomos test` signs the names the claims ask about with the test world's
-Ed25519 key — a key from a seed in atomos's source, as the Secure Boot tests'
-snakeoil key is, whose anchor only a test image carries (Q-169): every
+Ed25519 key — a key from a seed in atomos's source, which everybody has,
+whose anchor only a test image carries (Q-169): every
 dnsmasq a test image may run is told it, in a file of the test's layer —
 their addresses, the zone's own SOA, NS and key, and an NSEC chain over every
 name — and hands the prober the records, a line each (`<owner> <type> <ttl>

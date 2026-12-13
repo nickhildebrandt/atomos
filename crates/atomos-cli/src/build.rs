@@ -311,6 +311,18 @@ fn members_key(
     Ok(Some(atomos_engine::outputs::MembersKey::new(key)))
 }
 
+/// What a build for a test needs, here rather than after minutes of
+/// building: the daemon the test lays over the image, which it reads again
+/// then, and the db key -- every machine is tested under Secure Boot
+/// (M0.47).
+fn testable(wanted: Wanted<'_>, kept_in: &Path, display: &str) -> Result<()> {
+    if let Wanted::ATest(named) = wanted {
+        crate::shipped_program(named, crate::TESTD)?;
+        crate::testing::enrolling::held(kept_in, display)?;
+    }
+    Ok(())
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -379,11 +391,7 @@ fn ready(
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
             let pools = pools_program(config, asked.pools)?;
-            // Here, rather than after minutes of building: the test reads it
-            // again when it lays it over the image.
-            if let Wanted::ATest(named) = wanted {
-                crate::shipped_program(named, crate::TESTD)?;
-            }
+            testable(wanted, &kept_in, &display)?;
             let vaulted = opens
                 .zip(programs)
                 .map(|(way, programs)| Carried::of(way, own, place, programs))
@@ -1134,8 +1142,40 @@ mod tests {
 
     use super::{
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, why_ran,
+        sized, testable, why_ran,
     };
+
+    #[test]
+    fn a_build_for_a_test_needs_its_daemon_and_its_db_key_before_it_builds() {
+        use crate::Wanted;
+        let keys = tempfile::Builder::new()
+            .prefix("atomos-testable-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        // What ships needs neither.
+        assert!(testable(Wanted::WhatShips, keys.path(), "gw.atomos.yaml").is_ok());
+        // A test's build, its daemon not there.
+        let missing = keys.path().join("atomos-testd");
+        let said = format!(
+            "{:#}",
+            testable(Wanted::ATest(Some(&missing)), keys.path(), "gw.atomos.yaml")
+                .expect_err("no daemon")
+        );
+        assert!(said.starts_with("cannot read atomos-testd at "), "{said}");
+        // Its daemon there -- any ELF program stands for it here -- and no
+        // db key: every machine is tested under Secure Boot.
+        let daemon = std::env::current_exe().expect("this test's own program");
+        let said = format!(
+            "{:#}",
+            testable(Wanted::ATest(Some(&daemon)), keys.path(), "gw.atomos.yaml")
+                .expect_err("no db key")
+        );
+        assert!(
+            said.starts_with("gw.atomos.yaml: no Secure Boot db key in ")
+                && said.ends_with("`secure-boot-db.crt` belong there (Q-137)"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_virtual_machine_s_members_are_derived_from_its_vault_or_else_its_material() {

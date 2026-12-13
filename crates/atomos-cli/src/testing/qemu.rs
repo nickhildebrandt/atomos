@@ -24,7 +24,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use atomos_qemu::{FIRMWARE, QEMU, VARIABLES, monitor};
+use atomos_qemu::{QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// Where KVM is.
@@ -32,15 +32,13 @@ const KVM: &str = "/dev/kvm";
 
 /// How every machine is started: with KVM and the processor of the machine
 /// running it, because everything atomos compiles assumes x86-64-v3, which
-/// QEMU's default processor does not have; on QEMU's PC, whose first bus the
-/// image's bindings name slots of; with nothing QEMU would add by itself and
-/// no configuration of the host's own.
-const MACHINE: [&str; 10] = [
+/// QEMU's default processor does not have; with nothing QEMU would add by
+/// itself and no configuration of the host's own. The machine QEMU emulates
+/// is its firmware's to say ([`Firmware`]).
+const MACHINE: [&str; 8] = [
     "-enable-kvm",
     "-cpu",
     "host",
-    "-machine",
-    "pc",
     "-display",
     "none",
     "-nodefaults",
@@ -114,6 +112,34 @@ impl Clock {
     }
 }
 
+/// The firmware every machine of a run starts in -- Secure Boot always,
+/// enforced (owner, 2026-12-13): Debian's OVMF built for Secure Boot,
+/// starting from these variables, which enrol a project's db certificate
+/// ([`super::enrolling`]); on QEMU's Q35, with the system management mode
+/// it keeps its variables in and its flash secure, as that build needs. Its
+/// first bus is the one the image's bindings name slots of, the same slots
+/// on every machine.
+#[derive(Debug)]
+pub(crate) struct Firmware {
+    /// The variable store it starts from.
+    pub(crate) variables: Vec<u8>,
+}
+
+impl Firmware {
+    /// What QEMU is told of the machine and its firmware's code, read-only.
+    fn arguments() -> [String; 6] {
+        [
+            "-machine",
+            "q35,smm=on",
+            "-global",
+            "driver=cfi.pflash01,property=secure,value=on",
+            "-drive",
+            &format!("if=pflash,format=raw,unit=0,readonly=on,file={SECURE_FIRMWARE}"),
+        ]
+        .map(str::to_owned)
+    }
+}
+
 /// What is missing for a machine to be started here, in one sentence each;
 /// nothing when everything is there.
 pub(crate) fn missing() -> Vec<String> {
@@ -130,7 +156,7 @@ pub(crate) fn missing() -> Vec<String> {
             "{QEMU} is not there: Debian's qemu-system-x86 installs it"
         ));
     }
-    for firmware in [FIRMWARE, VARIABLES] {
+    for firmware in [SECURE_FIRMWARE, VARIABLES] {
         if !Path::new(firmware).is_file() {
             missing.push(format!(
                 "{firmware} is not there: Debian's ovmf installs it"
@@ -189,6 +215,8 @@ pub(crate) struct Machine<'a> {
     pub(crate) memory: u64,
     /// The clock it keeps.
     pub(crate) clock: Clock,
+    /// The firmware it starts in.
+    pub(crate) firmware: &'a Firmware,
     pub(crate) cards: Vec<Card>,
     /// Files handed to it through QEMU's firmware configuration device, by
     /// the name it finds each under `opt/org.atomos/`.
@@ -287,11 +315,11 @@ impl Machine<'_> {
     ///
     /// # Errors
     ///
-    /// The firmware's variables could not be copied, or QEMU not started.
+    /// The firmware's variables could not be written, or QEMU not started.
     pub(crate) fn start(&self, at: &Path) -> Result<Running> {
         let variables = at.join(format!("{}.vars.fd", self.name));
-        std::fs::copy(VARIABLES, &variables)
-            .with_context(|| format!("copying the firmware's variables to {}", at.display()))?;
+        std::fs::write(&variables, &self.firmware.variables)
+            .with_context(|| format!("writing the firmware's variables to {}", at.display()))?;
         let serial = at.join(format!("{}.serial.log", self.name));
         let socket = at.join(format!("{}.serial.sock", self.name));
         let asked = at.join(format!("{}.asked.sock", self.name));
@@ -345,15 +373,14 @@ impl Machine<'_> {
             ),
             Some(Opened::Credential(_)) | None => format!("file,id=serial,path={}", quoted(serial)),
         };
-        let mut arguments = vec![
+        let mut arguments = Vec::from(Firmware::arguments());
+        arguments.extend([
             "-m".to_owned(),
             self.memory.to_string(),
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
             "-qmp".to_owned(),
             format!("unix:{},server=on,wait=off", quoted(qmp)),
-            "-drive".to_owned(),
-            format!("if=pflash,format=raw,unit=0,readonly=on,file={FIRMWARE}"),
             "-drive".to_owned(),
             format!("if=pflash,format=raw,unit=1,file={}", quoted(variables)),
             "-chardev".to_owned(),
@@ -368,7 +395,7 @@ impl Machine<'_> {
             ),
             "-device".to_owned(),
             format!("virtio-blk-pci,drive=disk,addr={:#04x}", self.disk_slot),
-        ];
+        ]);
         // First in the firmware's order of what to start from, whatever its
         // slot.
         if let Some(start) = self.started_from {
@@ -684,6 +711,11 @@ mod tests {
         assert_eq!(Clock::Real.slower(), 1);
     }
 
+    /// The firmware the tests' machines start in.
+    static FIRMWARE: super::Firmware = super::Firmware {
+        variables: Vec::new(),
+    };
+
     #[test]
     fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {
         let machine = Machine {
@@ -693,6 +725,7 @@ mod tests {
             disk_slot: 0x02,
             memory: 1536,
             clock: super::Clock::Real,
+            firmware: &FIRMWARE,
             cards: vec![
                 Card {
                     address: "52:54:00:00:30:01".to_owned(),
@@ -710,12 +743,12 @@ mod tests {
             handed: vec![("claims", PathBuf::from("/run/claims"))],
             started_from: Some(Start {
                 disk: Path::new("/run/test.qcow2"),
-                slot: 0x1f,
+                slot: 0x1e,
             }),
             vault: None,
             credentials: Vec::new(),
             stood_in: vec![PathBuf::from("/run/standin0.raw")],
-            asked: Some(0x1e),
+            asked: Some(0x1d),
         };
         let arguments = machine
             .arguments(
@@ -745,7 +778,7 @@ mod tests {
             arguments.contains("if=none,id=start,format=qcow2,snapshot=on,file=/run/test.qcow2"),
             "{arguments}"
         );
-        assert!(arguments.contains("virtio-blk-pci,drive=start,bootindex=0,addr=0x1f"));
+        assert!(arguments.contains("virtio-blk-pci,drive=start,bootindex=0,addr=0x1e"));
         let bound = arguments
             .find("mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10")
             .expect("the bound card");
@@ -778,16 +811,28 @@ mod tests {
         );
         assert!(!arguments.contains("id=dump1"), "{arguments}");
         assert!(arguments.contains("-m 1536"));
+        // On its firmware, its variables its own.
+        assert!(arguments.starts_with(&super::Firmware::arguments().join(" ")));
+        assert!(arguments.contains("-drive if=pflash,format=raw,unit=1,file=/run/gw.vars.fd"));
         assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
         assert!(!arguments.contains("-smbios"));
         // A line to its daemon, in the slot it was given.
         assert!(
             arguments.contains(
                 "-chardev socket,id=asked,path=/run/gw.asked.sock,server=on,wait=off -device \
-                 virtio-serial-pci,addr=0x1e -device \
+                 virtio-serial-pci,addr=0x1d -device \
                  virtserialport,chardev=asked,name=org.atomos.testd"
             ),
             "{arguments}"
+        );
+    }
+
+    #[test]
+    fn every_machine_starts_on_ovmf_built_for_secure_boot_on_q35() {
+        assert_eq!(
+            super::Firmware::arguments().join(" "),
+            "-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -drive \
+             if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
         );
     }
 
@@ -800,6 +845,7 @@ mod tests {
             disk_slot: 0x02,
             memory: 1536,
             clock: super::Clock::Real,
+            firmware: &FIRMWARE,
             cards: Vec::new(),
             handed: Vec::new(),
             started_from: None,

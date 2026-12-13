@@ -126,6 +126,7 @@ dependencies = [
  "atomos-oci",
  "atomos-pools",
  "atomos-pppoe",
+ "atomos-qemu",
  "atomos-settings",
  "atomos-template",
  "atomos-vault",
@@ -215,6 +216,13 @@ version = "0.1.0"
 dependencies = [
  "openssl",
  "secrecy",
+]
+
+[[package]]
+name = "atomos-qemu"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]

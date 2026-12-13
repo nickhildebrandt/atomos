@@ -79,6 +79,26 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
     assert!(why.contains("CERTIFICATE block"), "{why}");
 }
 
+#[test]
+fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
+    // Roadmap M0.47: what `atomos test` makes of an image is signed with a
+    // key of the run's own, never the db key -- a key made for it, which no
+    // other run has.
+    let first = Signer::of_a_test_run().expect("a key of the run's own");
+    let second = Signer::of_a_test_run().expect("another");
+    assert_ne!(first.certificate(), second.certificate());
+    let certificate = openssl::x509::X509::from_der(first.certificate()).expect("X.509 in DER");
+    let subject = certificate
+        .subject_name()
+        .entries()
+        .map(|entry| entry.data().to_string().expect("text"))
+        .collect::<Vec<_>>();
+    assert_eq!(subject, ["atomos test run"]);
+    let image = pe32_plus();
+    let signed = first.sign(image.clone()).expect("signed");
+    assert!(signed.len() > image.len(), "a signature hangs from it");
+}
+
 // --- held to sbverify ------------------------------------------------------
 
 /// A directory of its own, gone again afterwards.

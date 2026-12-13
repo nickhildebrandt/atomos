@@ -5,7 +5,7 @@
 //! break, and the breaking run after it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::warnings::{self, Warning};
@@ -18,8 +18,8 @@ use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, postgres_clients, stood_for};
 use super::report::{Answer, Broken};
 use super::{
-    Asked, Beside, Boot, Carried, LeftOut, Report, disturbing, leaving, plan, prober_doubts_itself,
-    report, stand_in, summary, traffic,
+    Asked, Beside, Boot, Carried, LeftOut, Report, disturbing, enrolling, leaving, plan,
+    prober_doubts_itself, report, stand_in, summary, traffic,
 };
 
 /// Boot the image at `path` beside the prober and ask every claim it
@@ -76,6 +76,7 @@ pub(super) fn tested(
     let display = display.to_owned();
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
+    let enrolled = enrolling::told(asked.building.keys.map(PathBuf::as_path), &display, output)?;
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
@@ -115,6 +116,7 @@ pub(super) fn tested(
             ..Beside::default()
         },
         unbroken: &unbroken,
+        enrolled: &enrolled,
         memory: asked.memory,
         disturbing: &disturbing,
         capture,
@@ -308,4 +310,32 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{wire, wired};
+
+    #[test]
+    fn an_end_of_a_link_is_tested_only_with_its_project() {
+        // The other end of the link answers what it carries: tested alone,
+        // it is refused, naming the link; beside its project, it is not.
+        let end = wired(
+            "",
+            "links:carries/berlin-hamburg\tlan\n",
+            vec![wire("52:54:00:00:00:02", "lan")],
+        );
+        let said = format!(
+            "{:#}",
+            super::can_be_tested("gw.atomos.yaml", &end, true).expect_err("alone")
+        );
+        assert_eq!(
+            said,
+            "gw.atomos.yaml is an end of the link \"berlin-hamburg\", whose other end only its \
+             project's test boots beside it: test the machine as a machine of its project"
+        );
+        assert!(super::can_be_tested("gw.atomos.yaml", &end, false).is_ok());
+        let alone = wired("", "base:hostname\tgw\n", Vec::new());
+        assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
+    }
 }

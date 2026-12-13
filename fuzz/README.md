@@ -33,6 +33,7 @@ parser boundary):
 | `read_commit` | A Git commit object: its headers, the committer's time, the `gpgsig` header taken out of what was signed | Whoever pushes |
 | `read_project_vault` | A project's vault up to where a key is needed: its first line, each recipient's fingerprint and wrapped key, the anchor's sealed line, each entry's name, sealed value and mark | Whoever commits the project, or hands one over |
 | `read_project` | A project's file: its machines, sites and networks, and its administrators -- each key and its days, the admission and every renewal, verified link by link back to the first administrator -- and its recovery key: each replacement linked by an administrator's signature over the uses it covers, each use and acknowledgement signed | Whoever commits to the project |
+| `read_variables` | OVMF's variable store: the firmware volume's header, its map of blocks and checksum, the store's header, each variable's header, name and padding, the erased flash after the last; a store read written back as it was, and enrolled, read again | Debian's `ovmf`, whose empty store `atomos test` enrols a project's certificate in |
 
 The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers
 — the claims file and the JSON it is asked in and reads `nft` with — which run

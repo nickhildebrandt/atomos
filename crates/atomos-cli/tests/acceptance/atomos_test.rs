@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_pppoe::Concentrator;
 
 use super::booted::{reported, tail};
-use super::building::shipped;
+use super::building::{a_db_key, shipped};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -129,6 +129,49 @@ pub(crate) fn atomos_test_told(
     atomos_test_run(image, at, (&arguments, typed), "real")
 }
 
+/// `arguments`, with every machine `atomos test` of `image` boots given a
+/// db key of the test's own where its keys hold none: every machine is
+/// tested under Secure Boot (M0.47). The keys named, where they are; each
+/// machine's of a project, by its file -- the project named, or the one
+/// beside the machine named; and for an image, which names none, a keys
+/// directory of the test's own in `at`, named.
+fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
+    let mut keyed: Vec<String> = arguments.iter().map(|&word| word.to_owned()).collect();
+    if let Some(keys) = arguments
+        .iter()
+        .position(|&word| word == "--keys")
+        .and_then(|at| arguments.get(at + 1))
+    {
+        a_db_key(Path::new(keys));
+        return keyed;
+    }
+    let project = if image.is_dir() {
+        Some(image)
+    } else if image.extension().is_some_and(|ending| ending == "yaml") {
+        image.parent()
+    } else {
+        None
+    };
+    let Some(project) = project else {
+        let keys = at.join("db-keys");
+        a_db_key(&keys);
+        keyed.extend(["--keys".to_owned(), keys.display().to_string()]);
+        return keyed;
+    };
+    let keys = project.join(Path::new(atomos_config::project::FILE).with_extension("keys"));
+    for entry in std::fs::read_dir(project).expect("the project's directory") {
+        let file = entry.expect("an entry").file_name();
+        if let Some(machine) = file
+            .to_str()
+            .filter(|&name| name != atomos_config::project::FILE)
+            .and_then(|name| name.strip_suffix(".atomos.yaml"))
+        {
+            a_db_key(&keys.join(machine));
+        }
+    }
+    keyed
+}
+
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`
@@ -141,6 +184,7 @@ pub(crate) fn atomos_test_run(
 ) -> (String, bool) {
     use std::io::Write as _;
     shared_with_every_test(&at.join("cache"));
+    let arguments = keyed(image, arguments, at);
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)

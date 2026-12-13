@@ -65,6 +65,36 @@ pub enum Error {
     /// The image could not be read or signed.
     #[error(transparent)]
     Image(#[from] atomos_image::authenticode::Error),
+
+    /// A test run's key could not be made.
+    #[error("secure boot: a key of a test run's own could not be made")]
+    Unmade(#[from] openssl::error::ErrorStack),
+}
+
+/// A key of a test run's own and its certificate: RSA-2048, self-signed,
+/// for a day, its serial drawn at random.
+fn made_for_a_test_run() -> Result<(PKey<Private>, X509), openssl::error::ErrorStack> {
+    let key = PKey::from_rsa(openssl::rsa::Rsa::generate(2048)?)?;
+    let mut name = openssl::x509::X509NameBuilder::new()?;
+    name.append_entry_by_text("CN", "atomos test run")?;
+    let name = name.build();
+    let mut serial = openssl::bn::BigNum::new()?;
+    serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false)?;
+    let mut certificate = openssl::x509::X509Builder::new()?;
+    certificate.set_version(2)?;
+    let serial = serial.to_asn1_integer()?;
+    certificate.set_serial_number(&serial)?;
+    certificate.set_subject_name(&name)?;
+    certificate.set_issuer_name(&name)?;
+    certificate.set_pubkey(&key)?;
+    let (from, until) = (
+        openssl::asn1::Asn1Time::days_from_now(0)?,
+        openssl::asn1::Asn1Time::days_from_now(1)?,
+    );
+    certificate.set_not_before(&from)?;
+    certificate.set_not_after(&until)?;
+    certificate.sign(&key, MessageDigest::sha256())?;
+    Ok((key, certificate.build()))
 }
 
 /// The db key and its certificate, ready to sign with.
@@ -120,6 +150,28 @@ impl Signer {
         let certificate = X509::from_pem(certificate.as_bytes()).map_err(|error| {
             unusable("the db certificate", format!("not X.509 in PEM: {error}"))
         })?;
+        Self::of(key, &certificate)
+    }
+
+    /// A key of a test run's own, which nothing but the firmware of that
+    /// run trusts (roadmap M0.47): RSA-2048, as every Secure Boot key here
+    /// is (Q-202), its certificate self-signed, both held in memory alone
+    /// and gone with the run. What a test makes of an image is signed with
+    /// it and never with the db key: a test image carries a rescue shell and
+    /// a daemon that runs what it is asked, and every machine that trusts
+    /// the db key would start one signed with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL could not make it.
+    pub fn of_a_test_run() -> Result<Self, Error> {
+        let (key, certificate) = made_for_a_test_run()?;
+        Self::of(key, &certificate)
+    }
+
+    /// The db key and its certificate, checked against each other.
+    fn of(key: PKey<Private>, certificate: &X509) -> Result<Self, Error> {
+        let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
         let public = certificate.public_key().map_err(|error| {
             unusable(
                 "the db certificate",
@@ -147,6 +199,13 @@ impl Signer {
             certificate: der("the db certificate", certificate.to_der())?,
             key,
         })
+    }
+
+    /// Its certificate, in DER: what a firmware's db enrols to believe what
+    /// this signs (roadmap M0.47).
+    #[must_use]
+    pub fn certificate(&self) -> &[u8] {
+        &self.certificate
     }
 
     /// `image`, signed.

@@ -22,6 +22,7 @@ atomos-mounts = { path = "../crates/atomos-mounts" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
+atomos-qemu = { path = "../crates/atomos-qemu" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
 atomos-vault = { path = "../crates/atomos-vault" }
@@ -165,6 +166,10 @@ path = "targets/read_project_vault.rs"
 [[bin]]
 name = "read_project"
 path = "targets/read_project.rs"
+
+[[bin]]
+name = "read_variables"
+path = "targets/read_variables.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

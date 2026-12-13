@@ -7,11 +7,10 @@
 //! Signed here, on the machine that runs the test, because signing is
 //! cryptography and the prober's daemon links nothing: it serves the records
 //! it is handed and holds no key. The key is the test world's, Ed25519
-//! (algorithm 15, RFC 8080), from a seed written below -- as the Secure Boot
-//! tests' snakeoil key is a key everybody has. A test image is made once and
-//! kept, so the key it trusts has to be the same at every run, and nothing
-//! else trusts it: only a test image carries its anchor, never one that ships
-//! (Q-169).
+//! (algorithm 15, RFC 8080), from a seed written below: a key everybody
+//! has. A test image is made once and kept, so the key it trusts has to be
+//! the same at every run, and nothing else trusts it: only a test image
+//! carries its anchor, never one that ships (Q-169).
 //!
 //! Everything a validator asks of a zone is here: the names' addresses, the
 //! zone's own SOA, NS and DNSKEY, and an NSEC chain over every name, so that a
