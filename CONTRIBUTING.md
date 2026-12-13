@@ -1177,6 +1177,8 @@ asking is mandatory:
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 | The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
 | A GUID partition table | `partx --show` — the partitions are where the table says |
+| A table another system's tool wrote, with the slots added (decision 0061) | `sfdisk --verify`, and `sfdisk --dump` saying every partition it held as it did before |
+| An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
 | A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |

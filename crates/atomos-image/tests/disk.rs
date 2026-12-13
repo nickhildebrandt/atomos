@@ -844,8 +844,22 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
     assert_eq!(
         disk::beside(&present, sectors),
         Err(disk::NoRoom::Slots {
-            needs: 2 * (SYSTEM + VERITY)
+            needs: 2 * (SYSTEM + VERITY),
+            free: 0
         })
+    );
+    // With a stretch free that is too short, it says how short.
+    let short = disk::Present {
+        sectors: present[1].sectors - 10 * GIB / 512,
+        ..present[1].clone()
+    };
+    let refused = disk::beside(&[present[0].clone(), short], sectors).expect_err("too short");
+    assert!(
+        refused.to_string().starts_with(
+            "the slots need 16896 MiB in one piece, and the disk's largest free stretch is 10239 \
+             MiB"
+        ),
+        "{refused}"
     );
     // atomos's own, but so full that the slots would leave it less than it
     // holds and its margin.

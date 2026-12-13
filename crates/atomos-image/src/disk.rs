@@ -449,7 +449,11 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         sectors: placed.esp.1,
         name: "EFI System".to_owned(),
     }];
-    partitions.extend(slots(layout, &placed));
+    partitions.extend(slot_partitions(
+        layout.guid,
+        layout.system.map(|system| system.held),
+        placed.slots,
+    ));
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
         partitions.push(Partition {
             kind: Kind::PoolMember,
@@ -472,14 +476,20 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     })
 }
 
-/// The four partitions of the two slots: A named for the system it holds,
-/// its UUIDs the root hash's (the Discoverable Partitions Specification's
-/// rule), or `_empty` with the empty slot's; B `_empty`.
-fn slots(layout: &Layout<'_>, placed: &Placed) -> Vec<Partition> {
-    let empty = |role: &str| derived(layout.guid, role);
-    let (a, a_verity, a_name, a_verity_name) = match layout.system {
-        Some(system) => {
-            let (data, hash) = system.held.partition_uuids();
+/// The four partitions of the two slots, at `placed`: A named for the
+/// system it holds, its UUIDs the root hash's (the Discoverable Partitions
+/// Specification's rule), or `_empty` with the empty slot's; B `_empty` --
+/// the empty slots' identifiers derived from the disk's, `disk`.
+#[must_use]
+pub fn slot_partitions(
+    disk: Guid,
+    held: Option<Verity>,
+    placed: [(u64, u64); 4],
+) -> Vec<Partition> {
+    let empty = |role: &str| derived(disk, role);
+    let (a, a_verity, a_name, a_verity_name) = match held {
+        Some(held) => {
+            let (data, hash) = held.partition_uuids();
             (
                 Guid::from_uuid(data),
                 Guid::from_uuid(hash),
@@ -496,7 +506,7 @@ fn slots(layout: &Layout<'_>, placed: &Placed) -> Vec<Partition> {
         (Kind::RootVerity, empty("verity b"), EMPTY),
     ]
     .into_iter()
-    .zip(placed.slots)
+    .zip(placed)
     .map(|((kind, guid, name), (first, sectors))| Partition {
         kind,
         guid,
@@ -639,14 +649,17 @@ pub enum NoRoom {
     Esp,
     /// Neither free space nor a partition of atomos's own that can spare it.
     #[error(
-        "the slots need {} MiB in one piece, and the disk has neither that much free nor a \
-         partition of atomos's own that can give it up at its end and keep what it holds and \
-         a margin: a partition of another system is never shrunk",
-        .needs.div_ceil(1 << 20)
+        "the slots need {} MiB in one piece, and the disk's largest free stretch is {} MiB, \
+         with no partition of atomos's own that can give the room up at its end and keep what \
+         it holds and a margin: a partition of another system is never shrunk",
+        .needs.div_ceil(1 << 20),
+        .free / (1 << 20)
     )]
     Slots {
         /// What the slots need, in bytes.
         needs: u64,
+        /// The largest free stretch the disk has, on a mebibyte, in bytes.
+        free: u64,
     },
 }
 
@@ -695,8 +708,10 @@ pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
     taken.sort_unstable();
     let last_usable = sectors.saturating_sub(gpt::Written::reserved_at_the_end());
     let mut from = ALIGNMENT;
+    let mut free = 0;
     for (start, end) in taken.iter().copied().chain([(last_usable, last_usable)]) {
         let first = from.next_multiple_of(ALIGNMENT);
+        free = free.max(start.saturating_sub(first));
         if start >= first + needs {
             return Ok(Beside {
                 esp,
@@ -731,5 +746,6 @@ pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
     }
     Err(NoRoom::Slots {
         needs: needs * SECTOR,
+        free: free * SECTOR,
     })
 }

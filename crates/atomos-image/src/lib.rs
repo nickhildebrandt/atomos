@@ -2,7 +2,9 @@
 
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
 //! for a disk the FAT filesystem, the GPT and the qcow2 file -- and the one
-//! reader, [`read`], that finds the UKI again in whatever a build wrote.
+//! reader, [`read`], that finds the UKI again in whatever a build wrote. A
+//! disk that holds another system is the one written in place: its table
+//! read and added to ([`gpt::read`]) and its ESP shared ([`esp`]).
 //!
 //! squashfs is written here rather than shelled out to `mksquashfs`, and its
 //! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
@@ -15,6 +17,7 @@ pub mod authenticode;
 pub mod btrfs;
 pub mod disk;
 pub mod elf;
+pub mod esp;
 pub mod fat;
 pub mod gpt;
 pub mod initramfs;

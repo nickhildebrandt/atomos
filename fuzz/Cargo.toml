@@ -91,6 +91,10 @@ name = "read_esp"
 path = "targets/read_esp.rs"
 
 [[bin]]
+name = "read_partition_table"
+path = "targets/read_partition_table.rs"
+
+[[bin]]
 name = "verify_signed"
 path = "targets/verify_signed.rs"
 

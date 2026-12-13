@@ -3,9 +3,13 @@
 //! A GUID partition table, for the disk images this project writes.
 //!
 //! One function from a list of partitions to the bytes a disk begins and ends
-//! with. Nothing here reads a disk, resizes a partition or edits a table: a
-//! table is written once, whole, like everything else in this crate
-//! ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
+//! with. A table of atomos's own is written once, whole, like everything else
+//! in this crate ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
+//! The one table edited is another system's disk's, which the slots go
+//! beside ([decision 0061](../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md)):
+//! [`read`] takes it as it is, and [`Found::with`] adds partitions in its
+//! free entries, every entry it held kept byte for byte. Nothing here
+//! resizes or moves a partition.
 //!
 //! ## What a GPT actually is
 //!
@@ -575,6 +579,250 @@ fn crc32(bytes: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+/// Why a disk's table is not one atomos edits ([`read`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// No GPT where one begins.
+    #[error("the disk has no GUID partition table at its second sector")]
+    Unpartitioned,
+    /// A header or an entry array whose checksum does not hold.
+    #[error("the partition table's {what} fails its checksum")]
+    Checksum {
+        /// Which: the header, or the entry array.
+        what: &'static str,
+    },
+    /// A table laid out as no common tool lays one out.
+    #[error(
+        "the partition table is laid out as no common tool lays one out -- {why} -- and atomos \
+         edits only the usual one, rather than one it might misread"
+    )]
+    Unusual {
+        /// What is unusual about it.
+        why: &'static str,
+    },
+}
+
+/// A disk's table as it was found, for partitions to be added to it beside
+/// those it holds, which stay byte for byte as they were (decision 0061).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    mbr: Vec<u8>,
+    header: Vec<u8>,
+    entries: Vec<u8>,
+}
+
+/// A partition a found table holds, as its entry says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    /// Its type.
+    pub kind: Guid,
+    /// Its own identifier.
+    pub guid: Guid,
+    /// Its first sector.
+    pub first: u64,
+    /// How many sectors it holds.
+    pub sectors: u64,
+    /// Its name.
+    pub name: String,
+}
+
+/// The table at the front of a disk -- its first 34 sectors: the protective
+/// MBR, the primary header and the entry array -- as every common tool
+/// writes one: 128 entries of 128 bytes from the third sector, both
+/// checksums holding.
+///
+/// # Errors
+///
+/// [`Malformed`], naming what is not as it should be.
+pub fn read(front: &[u8]) -> Result<Found, Malformed> {
+    let (Some(mbr), Some(header), Some(entries)) = (
+        front.get(..SECTOR),
+        front.get(SECTOR..SECTOR + HEADER as usize),
+        front.get(2 * SECTOR..FRONT),
+    ) else {
+        return Err(Malformed::Unpartitioned);
+    };
+    if header[..8] != *SIGNATURE {
+        return Err(Malformed::Unpartitioned);
+    }
+    let number = |at: usize| u64::from_le_bytes(header[at..at + 8].try_into().unwrap_or([0; 8]));
+    let small = |at: usize| u32::from_le_bytes(header[at..at + 4].try_into().unwrap_or([0; 4]));
+    let mut zeroed = header.to_vec();
+    zeroed[16..20].fill(0);
+    if crc32(&zeroed) != small(16) || small(12) != HEADER {
+        return Err(Malformed::Checksum { what: "header" });
+    }
+    if number(24) != 1 || number(72) != 2 {
+        return Err(Malformed::Unusual {
+            why: "its header or its entries not where they begin",
+        });
+    }
+    if small(80) as usize != ENTRIES || small(84) as usize != ENTRY {
+        return Err(Malformed::Unusual {
+            why: "not 128 entries of 128 bytes",
+        });
+    }
+    if crc32(entries) != small(88) {
+        return Err(Malformed::Checksum {
+            what: "entry array",
+        });
+    }
+    Ok(Found {
+        mbr: mbr.to_vec(),
+        header: header.to_vec(),
+        entries: entries.to_vec(),
+    })
+}
+
+impl Found {
+    fn number(&self, at: usize) -> u64 {
+        u64::from_le_bytes(self.header[at..at + 8].try_into().unwrap_or([0; 8]))
+    }
+
+    /// The disk's own identifier.
+    #[must_use]
+    pub fn guid(&self) -> Guid {
+        let mut bytes = [0; 16];
+        bytes.copy_from_slice(&self.header[56..72]);
+        Guid(bytes)
+    }
+
+    /// The sector its backup header says it is at: the disk's last, where
+    /// the table was written for the disk it is on.
+    #[must_use]
+    pub fn backup(&self) -> u64 {
+        self.number(32)
+    }
+
+    /// The last sector a partition may end on.
+    #[must_use]
+    pub fn last_usable(&self) -> u64 {
+        self.number(48)
+    }
+
+    /// Every partition it holds, in the order of its entries.
+    #[must_use]
+    pub fn held(&self) -> Vec<Held> {
+        self.entries
+            .as_chunks::<ENTRY>()
+            .0
+            .iter()
+            .filter(|entry| entry[..16] != [0; 16])
+            .map(|entry| {
+                let field =
+                    |at: usize| u64::from_le_bytes(entry[at..at + 8].try_into().unwrap_or([0; 8]));
+                let units: Vec<u16> = entry[56..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|unit| u16::from_le_bytes(*unit))
+                    .take_while(|unit| *unit != 0)
+                    .collect();
+                let mut kind = [0; 16];
+                kind.copy_from_slice(&entry[..16]);
+                let mut guid = [0; 16];
+                guid.copy_from_slice(&entry[16..32]);
+                Held {
+                    kind: Guid(kind),
+                    guid: Guid(guid),
+                    first: field(32),
+                    sectors: (field(40) + 1).saturating_sub(field(32)),
+                    name: String::from_utf16_lossy(&units),
+                }
+            })
+            .collect()
+    }
+
+    /// Whether the backup at the disk's end, its last 33 sectors, is this
+    /// table's: the same entries, and a header that says so.
+    #[must_use]
+    pub fn backed_by(&self, back: &[u8]) -> bool {
+        back.len() == FRONT - SECTOR
+            && back[..ENTRIES * ENTRY] == self.entries
+            && back[ENTRIES * ENTRY..ENTRIES * ENTRY + HEADER as usize]
+                == self.backup_header(&self.entries)[..HEADER as usize]
+    }
+
+    /// The table with `added` in its first free entries, every entry it held
+    /// as it was: the front of the disk and its end, to be written in place
+    /// of what [`read`] was given and the backup that [`Found::backed_by`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: a partition outside what the table may use, on a sector
+    /// another holds, a name too long, or no free entry left.
+    pub fn with(&self, added: &[Partition]) -> Result<Written, Error> {
+        let held = self.held();
+        let mut all: Vec<Partition> = held
+            .iter()
+            .map(|held| Partition {
+                kind: Kind::EfiSystem,
+                guid: held.guid,
+                first: held.first,
+                sectors: held.sectors,
+                name: held.name.clone(),
+            })
+            .collect();
+        all.extend(added.iter().cloned());
+        if all.len() > ENTRIES {
+            return Err(Error::TooMany { asked: all.len() });
+        }
+        checked(
+            &Table {
+                guid: Guid([0; 16]),
+                sectors: 0,
+                partitions: all,
+            },
+            self.last_usable(),
+        )?;
+        let written = entry_array(added)?;
+        let mut entries = self.entries.clone();
+        let free = entries
+            .as_chunks_mut::<ENTRY>()
+            .0
+            .iter_mut()
+            .filter(|entry| entry[..16] == [0; 16]);
+        for (entry, new) in free.zip(written.as_chunks::<ENTRY>().0) {
+            entry.copy_from_slice(new);
+        }
+        let mut front = self.mbr.clone();
+        front.extend_from_slice(&self.primary_header(&entries));
+        front.extend_from_slice(&entries);
+        let mut back = entries.clone();
+        back.extend_from_slice(&self.backup_header(&entries));
+        Ok(Written { front, back })
+    }
+
+    /// The primary header, over `entries`.
+    fn primary_header(&self, entries: &[u8]) -> Vec<u8> {
+        let mut sector = vec![0u8; SECTOR];
+        sector[..HEADER as usize].copy_from_slice(&self.header);
+        sealed(sector, entries)
+    }
+
+    /// The backup header, over `entries`: the primary with where it is and
+    /// where the other is swapped, and its entries just before it.
+    fn backup_header(&self, entries: &[u8]) -> Vec<u8> {
+        let mut sector = vec![0u8; SECTOR];
+        sector[..HEADER as usize].copy_from_slice(&self.header);
+        let at = self.backup();
+        sector[24..32].copy_from_slice(&at.to_le_bytes());
+        sector[32..40].copy_from_slice(&1u64.to_le_bytes());
+        let array = at.saturating_sub(FIRST_USABLE - 2);
+        sector[72..80].copy_from_slice(&array.to_le_bytes());
+        sealed(sector, entries)
+    }
+}
+
+/// A header with both its checksums taken anew: the entries', then its own.
+fn sealed(mut sector: Vec<u8>, entries: &[u8]) -> Vec<u8> {
+    sector[88..92].copy_from_slice(&crc32(entries).to_le_bytes());
+    sector[16..20].fill(0);
+    let crc = crc32(&sector[..HEADER as usize]);
+    sector[16..20].copy_from_slice(&crc.to_le_bytes());
+    sector
 }
 
 #[cfg(test)]

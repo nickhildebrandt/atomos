@@ -245,10 +245,24 @@ need the ESP mounted on the running machine and files renamed on it. The
 claim that the booted slot was marked good comes with it -- derived today it
 would fail on every machine, since nothing marks anything yet.
 
-Part 3: sysupdate's transfer definitions, written by the build, and the
-versioned partition names; systemd-boot and the boot-counted UKIs with the
-claim above; the installer writing the slots beside other systems. Roadmap
-M9.1, M8.15, M8.16.
+Part 3, the installer beside other systems, 2026-12-13: `atomos install
+--beside <disk>` writes the slots into a disk's free space -- slot A the
+system under its root hash's UUIDs, slot B `_empty` -- adding their four
+entries to the table it finds, every entry it held kept byte for byte
+(`atomos_image::gpt::read`, `Found::with`), and atomos's files onto the ESP
+it shares, FAT32 written in place (`atomos_image::esp`): the UKI as
+`EFI/atomos/atomos.efi`, the settings, the machine ID where there is none;
+the fallback path only where a UKI of atomos's is there already, which is
+kept as `EFI/atomos/previous.efi`. A configuration with a pool is refused
+there -- its members are disks of its own -- and so is a mounted ESP, a
+table whose backup disagrees and a disk without room, naming the slots'
+size and the largest free stretch. Room made at the end of a partition of
+atomos's own, and a boot entry where the fallback path is another
+system's, are still to come.
+
+Part 3, still to come: sysupdate's transfer definitions, written by the
+build, and the versioned partition names; systemd-boot and the
+boot-counted UKIs with the claim above. Roadmap M9.1, M8.15, M8.16.
 
 ## Alternatives
 

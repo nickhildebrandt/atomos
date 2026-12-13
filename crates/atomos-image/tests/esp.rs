@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An ESP another system made, written in place (decision 0061): atomos's
+//! files put on it, and every other file on it read back as it was.
+
+use std::fs::File;
+use std::os::unix::fs::FileExt as _;
+
+use atomos_image::esp::{Error, Shared};
+use atomos_image::fat;
+
+/// Where the volume starts in the file that stands for the disk: a
+/// mebibyte in, as a partition does.
+const AT: u64 = 1 << 20;
+
+/// The volume's size: an ESP of a gibibyte, as atomos's own.
+const BYTES: u64 = 1 << 30;
+
+/// A disk of one FAT32 volume at [`AT`] holding another system's files.
+fn a_disk_with_another_system_s_esp() -> (tempfile::TempDir, File) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("disk.raw");
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .expect("made");
+    file.set_len(AT + BYTES).expect("sized");
+    let theirs = vec![0x5A; 9000];
+    let volume = fat::write(
+        &[
+            fat::File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: &theirs,
+            },
+            fat::File {
+                path: "EFI/MICROSOF/BOOT/BOOTMGFW.EFI",
+                contents: b"windows boot manager",
+            },
+        ],
+        u32::try_from(BYTES / 512).expect("sectors"),
+    )
+    .expect("a volume");
+    for piece in &volume.pieces {
+        file.write_all_at(&piece.bytes, AT + piece.at)
+            .expect("written");
+    }
+    (directory, file)
+}
+
+/// Where the entry of the eleven characters `name` first is on the disk.
+fn entry_of(file: &File, name: &[u8; 11]) -> u64 {
+    let mut head = vec![0u8; 64 << 20];
+    file.read_exact_at(&mut head, AT).expect("read");
+    let found = head
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .position(|entry| &entry[..11] == name)
+        .expect("the entry is there");
+    AT + found as u64 * 32
+}
+
+#[test]
+fn a_file_put_on_a_shared_esp_reads_back_and_every_other_file_stays_as_it_was() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let uki: Vec<u8> = (0..10_000u32).map(|byte| byte.to_le_bytes()[0]).collect();
+    esp.put("EFI/ATOMOS/ATOMOS.EFI", &uki).expect("put");
+    esp.put("EFI/ATOMOS/MACHINE.ID", b"0123\n").expect("put");
+    esp.put("EFI/ATOMOS/EMPTY", b"").expect("put");
+    // Read again from the disk, not from what this one holds.
+    let again = Shared::open(&file, AT, BYTES).expect("FAT32");
+    assert_eq!(
+        again.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"),
+        Some(uki.clone())
+    );
+    assert_eq!(
+        again.file("efi/atomos/machine.id").expect("read"),
+        Some(b"0123\n".to_vec()),
+        "found in whichever case, as FAT finds a name"
+    );
+    assert_eq!(
+        again.file("EFI/ATOMOS/EMPTY").expect("read"),
+        Some(Vec::new())
+    );
+    assert_eq!(
+        again.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+        Some(vec![0x5A; 9000])
+    );
+    assert_eq!(
+        again.file("EFI/MICROSOF/BOOT/BOOTMGFW.EFI").expect("read"),
+        Some(b"windows boot manager".to_vec())
+    );
+    // A file replaced by a shorter one, its old clusters given back.
+    let mut esp = again;
+    esp.put("EFI/ATOMOS/ATOMOS.EFI", b"shorter").expect("put");
+    assert_eq!(
+        esp.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"),
+        Some(b"shorter".to_vec())
+    );
+    // The free count said unknown, for every reader to count again.
+    let mut information = [0u8; 512];
+    file.read_exact_at(&mut information, AT + 512)
+        .expect("read");
+    assert_eq!(information[488..496], [0xFF; 8]);
+}
+
+#[test]
+fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    for missing in [
+        "EFI/ATOMOS/MACHINE.ID",
+        "EFI/BOOT/BOOTX64.EFI/MORE",
+        "EFI/BOOT",
+    ] {
+        assert_eq!(esp.file(missing).expect("read"), None, "{missing}");
+    }
+    for refused in ["EFI/BOOT/BOOTX64.EFI/MORE", "EFI/BOOT"] {
+        let error = esp.put(refused, b"x").expect_err("refused");
+        assert!(matches!(error, Error::NotADirectory { .. }), "{refused}");
+    }
+    assert_eq!(
+        esp.put("EFI/BOOT/BOOTX64.EFI/MORE", b"x")
+            .expect_err("refused")
+            .to_string(),
+        "\"BOOTX64.EFI\" on the EFI System Partition is a file, where atomos needs a directory"
+    );
+    for name in [
+        "EFI/ATOMOS/LONGER_THAN_EIGHT.EFI",
+        "EFI/ATOMOS/A.LONG",
+        "EFI/ATOMOS/.EFI",
+        "EFI/ATOMOS/A-B",
+        "",
+        "/",
+    ] {
+        let error = esp.put(name, b"x").expect_err("refused");
+        assert!(matches!(error, Error::Name { .. }), "{name}");
+    }
+}
+
+#[test]
+fn a_directory_grows_by_a_cluster_when_its_entries_are_taken_and_a_given_back_one_is_used() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    // A cluster of four kibibytes holds 128 entries; the dot entries take
+    // two of the first.
+    for number in 0..200 {
+        esp.put(&format!("EFI/MANY/F{number}.BIN"), &[1; 10])
+            .expect("put");
+    }
+    let again = Shared::open(&file, AT, BYTES).expect("FAT32");
+    for number in [0, 125, 126, 199] {
+        assert_eq!(
+            again
+                .file(&format!("EFI/MANY/F{number}.BIN"))
+                .expect("read"),
+            Some(vec![1; 10]),
+            "{number}"
+        );
+    }
+    // An entry given back is where the next one goes.
+    let given_back = entry_of(&file, b"F7      BIN");
+    file.write_all_at(&[0xE5], given_back).expect("written");
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    assert_eq!(esp.file("EFI/MANY/F7.BIN").expect("read"), None);
+    esp.put("EFI/MANY/NEW.BIN", b"new").expect("put");
+    assert_eq!(entry_of(&file, b"NEW     BIN"), given_back);
+}
+
+#[test]
+fn a_volume_with_no_free_cluster_is_refused_naming_what_it_needs() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    // Every entry of both tables taken, each the end of a chain of one, as a
+    // full volume's are.
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let table_at = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+    let table = u64::from(u32::from_le_bytes([boot[36], boot[37], boot[38], boot[39]])) * 512;
+    let taken: Vec<u8> = std::iter::repeat_n(
+        [0xFF, 0xFF, 0xFF, 0x0F],
+        usize::try_from(table / 2).expect("small"),
+    )
+    .flatten()
+    .collect();
+    file.write_all_at(&taken, AT + table_at).expect("written");
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let refused = esp.put("A.BIN", b"x").expect_err("full");
+    assert_eq!(
+        refused.to_string(),
+        "the EFI System Partition has 0 free clusters of 4096 bytes, and what atomos writes on \
+         it needs 1"
+    );
+}
+
+#[test]
+fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_written() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let opened = |boot: &[u8; 512]| {
+        file.write_all_at(boot, AT).expect("written");
+        Shared::open(&file, AT, BYTES).map(|_| ())
+    };
+    let mut unsigned = boot;
+    unsigned[510] = 0;
+    assert!(matches!(opened(&unsigned), Err(Error::NotFat32)));
+    let mut odd = boot;
+    odd[11..13].copy_from_slice(&1000u16.to_le_bytes());
+    assert!(matches!(opened(&odd), Err(Error::Damaged { .. })));
+    let mut short = boot;
+    short[36..40].copy_from_slice(&1u32.to_le_bytes());
+    let error = opened(&short).expect_err("a table too short");
+    assert_eq!(
+        error.to_string(),
+        "the EFI System Partition is damaged: its table does not cover its clusters; nothing \
+         is written to it"
+    );
+    opened(&boot).expect("as it was");
+    assert!(matches!(
+        Shared::open(&file, AT + BYTES, BYTES),
+        Err(Error::Io(_))
+    ));
+}
+
+#[test]
+fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refused() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let entry = entry_of(&file, b"BOOTX64 EFI");
+    let mut original = [0u8; 32];
+    file.read_exact_at(&mut original, entry).expect("read");
+    let read = |changed: &[u8; 32]| {
+        file.write_all_at(changed, entry).expect("written");
+        Shared::open(&file, AT, BYTES)
+            .expect("FAT32")
+            .file("EFI/BOOT/BOOTX64.EFI")
+    };
+    let mut past = original;
+    past[20..22].copy_from_slice(&0x0FFFu16.to_le_bytes());
+    assert!(matches!(read(&past), Err(Error::Damaged { .. })));
+    let mut longer = original;
+    longer[28..32].copy_from_slice(&u32::MAX.to_le_bytes());
+    let error = read(&longer).expect_err("longer than its chain");
+    assert!(
+        error.to_string().contains("longer than its chain"),
+        "{error}"
+    );
+    // Its first cluster made to point at itself.
+    let first = u32::from(u16::from_le_bytes([original[26], original[27]]));
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let table_at = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+    file.write_all_at(&first.to_le_bytes(), AT + table_at + u64::from(first) * 4)
+        .expect("written");
+    let error = read(&original).expect_err("a loop");
+    assert!(
+        error.to_string().contains("comes back on itself"),
+        "{error}"
+    );
+}
+
+/// A program run, its output said where it fails.
+fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
+    let produced = std::process::Command::new(program)
+        .args(arguments)
+        .env("MTOOLS_SKIP_CHECK", "1")
+        .output()
+        .unwrap_or_else(|error| panic!("{program} could not be run: {error}"));
+    assert!(
+        produced.status.success(),
+        "{program} {arguments:?}: {}{}",
+        String::from_utf8_lossy(&produced.stdout),
+        String::from_utf8_lossy(&produced.stderr)
+    );
+    produced.stdout
+}
+
+#[test]
+#[ignore = "an oracle: needs mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
+fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_whole() {
+    // An ESP as another system's installer makes one -- mkfs.fat's, with a
+    // directory of a long name and a file of the other system's -- and
+    // atomos's files put on it: fsck.fat finds nothing wrong, mtools reads
+    // what was put and the other system's file as it was.
+    let directory = tempfile::tempdir().expect("a directory");
+    let image = directory.path().join("esp.img");
+    let path = image.to_string_lossy().into_owned();
+    let file = File::create(&image).expect("made");
+    file.set_len(BYTES).expect("sized");
+    drop(file);
+    ran("/usr/sbin/mkfs.fat", &["-F", "32", "-n", "ESP", &path]);
+    let theirs = directory.path().join("theirs.efi");
+    std::fs::write(&theirs, vec![0x33; 70_000]).expect("written");
+    let theirs = theirs.to_string_lossy().into_owned();
+    ran(
+        "mmd",
+        &["-i", &path, "::/EFI", "::/EFI/atomos", "::/EFI/Microsoft"],
+    );
+    ran(
+        "mcopy",
+        &["-i", &path, &theirs, "::/EFI/Microsoft/bootmgfw.efi"],
+    );
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&image)
+        .expect("opened");
+    let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+    let uki: Vec<u8> = (0..300_000u32).map(|byte| byte.to_le_bytes()[1]).collect();
+    esp.put("EFI/ATOMOS/ATOMOS.EFI", &uki).expect("put");
+    esp.put("EFI/BOOT/BOOTX64.EFI", &uki).expect("put");
+    esp.put("EFI/ATOMOS/ATOMOS.EFI", &uki[..1000])
+        .expect("replaced");
+    drop(file);
+    ran("/usr/sbin/fsck.fat", &["-n", &path]);
+    assert_eq!(
+        ran("mtype", &["-i", &path, "::/EFI/atomos/atomos.efi"]),
+        uki[..1000]
+    );
+    assert_eq!(ran("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]), uki);
+    assert_eq!(
+        ran("mtype", &["-i", &path, "::/EFI/Microsoft/bootmgfw.efi"]),
+        vec![0x33; 70_000]
+    );
+}
+
+#[test]
+fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_one_is_left() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    // The information sector's signature spoiled: it is no information
+    // sector, and nothing is written into it.
+    let mut information = [0u8; 512];
+    file.read_exact_at(&mut information, AT + 512)
+        .expect("read");
+    information[0] = b'X';
+    file.write_all_at(&information, AT + 512).expect("written");
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    esp.put("EFI/A.BIN", b"a").expect("put");
+    let mut after = [0u8; 512];
+    file.read_exact_at(&mut after, AT + 512).expect("read");
+    assert_eq!(after, information);
+    // A boot sector that names none: nothing is looked for.
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    boot[48..50].fill(0);
+    file.write_all_at(&boot, AT).expect("written");
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    esp.put("EFI/B.BIN", b"b").expect("put");
+    assert_eq!(esp.file("EFI/B.BIN").expect("read"), Some(b"b".to_vec()));
+    // A directory whose entry names no cluster.
+    let entry = entry_of(&file, b"EFI        ");
+    file.write_all_at(&[0; 2], entry + 20).expect("written");
+    file.write_all_at(&[0; 2], entry + 26).expect("written");
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let error = esp.put("EFI/C.BIN", b"c").expect_err("no cluster");
+    assert!(error.to_string().contains("names no cluster"), "{error}");
+}

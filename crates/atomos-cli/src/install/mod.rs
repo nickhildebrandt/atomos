@@ -22,6 +22,8 @@ use atomos_pools::Machine;
 
 use crate::{Wanted, Where, build, reading, vault};
 
+mod beside;
+
 /// Where the disks are named by their serials.
 const BY_ID: &str = "/dev/disk/by-id";
 
@@ -63,6 +65,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         pools,
         cache,
         keys,
+        beside,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
@@ -83,23 +86,41 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
             |stem| stem.to_string_lossy().into_owned(),
         ),
     };
-    let built = written_beside(cache.as_ref())?.join(name);
-    install(
+    let into = written_beside(cache.as_ref())?.join(name);
+    let asked = Where {
+        output: Some(&into),
+        init: init.as_ref(),
+        keyring: keyring.as_ref(),
+        dyndns: dyndns.as_ref(),
+        pools: pools.as_ref(),
+        cache: cache.as_ref(),
+        keys: keys.as_ref(),
+        settings: Some(settings),
+        ..Where::default()
+    };
+    match beside {
+        Some(disk) => {
+            let prepared = self::beside::prepared(place, &asked, disk, yes)?;
+            let built = image(place, &asked, yes, output)?;
+            self::beside::finished(prepared, &built, yes, output)
+        }
+        None => install(place, &asked, (disks, yes), output),
+    }
+}
+
+/// The image built for an installation: the file of the first format the
+/// configuration names.
+fn image(place: &reading::Place, asked: &Where<'_>, yes: bool, output: &Output) -> Result<PathBuf> {
+    let made = build::build(
         place,
-        &Where {
-            output: Some(&built),
-            init: init.as_ref(),
-            keyring: keyring.as_ref(),
-            dyndns: dyndns.as_ref(),
-            pools: pools.as_ref(),
-            cache: cache.as_ref(),
-            keys: keys.as_ref(),
-            settings: Some(settings),
-            ..Where::default()
-        },
-        (disks, yes),
-        output,
-    )
+        asked,
+        crate::Inputs::NOW,
+        Wanted::WhatShips,
+        (output, &vault::Asking::new(yes)),
+        build::Afterwards::Told,
+    )?;
+    made.first
+        .context("the build placed no file to install from")
 }
 
 /// Install the machine `place` describes, bound by the settings at
@@ -140,17 +161,7 @@ pub(crate) fn install(
         ))
         .into());
     }
-    let made = build::build(
-        place,
-        asked,
-        crate::Inputs::NOW,
-        Wanted::WhatShips,
-        (output, &vault::Asking::new(yes)),
-        build::Afterwards::Told,
-    )?;
-    let built = made
-        .first
-        .context("the build placed no file to install from")?;
+    let built = image(place, asked, yes, output)?;
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061).
     let (uki, slot) = crate::slot::read(&built)?;
@@ -482,12 +493,16 @@ fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<()> 
         })
         .collect::<Vec<_>>()
         .join("; ");
-    let confirmed = output.suspended(|| {
-        atomos_tui::confirm(
-            &format!("Everything on {disks} will be overwritten to install {hostname}."),
-            hostname,
-        )
-    })?;
+    typed(
+        &format!("Everything on {disks} will be overwritten to install {hostname}."),
+        hostname,
+        output,
+    )
+}
+
+/// `question` asked, and confirmed by typing the machine's name, `hostname`.
+fn typed(question: &str, hostname: &str, output: &Output) -> Result<()> {
+    let confirmed = output.suspended(|| atomos_tui::confirm(question, hostname))?;
     if !confirmed {
         anyhow::bail!("not confirmed, and nothing has been written");
     }
@@ -756,6 +771,7 @@ mod tests {
             pools: None,
             cache: Some(at.join("cache")),
             keys: None,
+            beside: None,
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
             .expect_err("no machine");
@@ -771,6 +787,73 @@ mod tests {
             shell: crate::ShellName::Bash,
         };
         assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());
+    }
+
+    #[test]
+    fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let uki = vec![0xAB; 4096];
+        let layout = atomos_image::disk::Layout {
+            guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
+            uki: &uki,
+            beside: &[],
+            system: None,
+            data: Vec::new(),
+            whole: None,
+        };
+        let bytes = atomos_image::disk::lay_out(&layout)
+            .expect("laid out")
+            .sectors()
+            * 512;
+        let target = Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: atomos_image::gpt::Guid::from_bytes([3; 16]),
+            serial: "S1".to_owned(),
+            path: directory.path().join("disk.raw"),
+            bytes,
+            device: false,
+        };
+        let output = atomos_output::Output::new(false);
+        super::written(&target, &layout, directory.path(), &output).expect("written");
+        let targets = [target];
+        super::read_back(&targets, &uki, "gw", &output).expect("the UKI built");
+        let other = super::read_back(&targets, b"another", "gw", &output).expect_err("another");
+        assert!(
+            other.to_string().contains("does not start what was built"),
+            "{other}"
+        );
+    }
+
+    #[test]
+    fn an_installation_beside_another_system_is_refused_before_its_build_where_its_disk_is_not_there()
+     {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+        std::fs::write(at.join("gw.atomos.yaml"), "users:\n  - name: nick\n").expect("a machine");
+        std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("settings");
+        let asked = crate::Command::Install {
+            config: Some(at.join("gw.atomos.yaml")),
+            settings: at.join("gw.settings.yaml"),
+            disks: Vec::new(),
+            init: None,
+            keyring: None,
+            dyndns: None,
+            pools: None,
+            cache: Some(at.join("cache")),
+            keys: None,
+            beside: Some(at.join("missing.raw")),
+        };
+        let refused =
+            super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
+        assert!(refused.to_string().contains("is not there"), "{refused}");
     }
 
     #[test]
