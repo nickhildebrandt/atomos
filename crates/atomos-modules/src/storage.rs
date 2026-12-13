@@ -1221,9 +1221,27 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
+
+    /// How a unit's script calls the stand-in program at `path`: through
+    /// `/bin/sh`, which reads the file. A file just written cannot be
+    /// executed while another test thread's child, between its fork and its
+    /// exec, still holds it open for writing (ETXTBSY); read, it always can.
+    fn by_sh(path: &Path) -> String {
+        format!("/bin/sh {}", path.display())
+    }
+
+    /// `sleep` in `bin`, which waits for nothing: a link to `true`, so that
+    /// no program written by a test is executed through `PATH`.
+    fn sleeps_none(bin: &Path) {
+        match std::os::unix::fs::symlink("/bin/true", bin.join("sleep")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("linked: {error}")
+            }
+            _ => {}
+        }
+    }
 
     /// A stand-in for `zpool` that answers as the environment says -- and
     /// only where it is told the one device `atomos-pools` said, never asked
@@ -1256,22 +1274,16 @@ mod tests {
         for (name, script) in [
             ("zpool", ZPOOL),
             ("atomos-pools", "#!/bin/sh\necho 'recorded 2 /dev/vdb1'\n"),
-            ("sleep", "#!/bin/sh\n"),
             ("zfs", "#!/bin/sh\n"),
         ] {
-            let path = at.join(name);
-            std::fs::write(&path, script).expect("written");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
+            std::fs::write(at.join(name), script).expect("written");
         }
+        sleeps_none(at);
         let calls = at.join("calls");
         let script = super::import(("data", false), &[])
-            .replace(super::ZPOOL, &at.join("zpool").display().to_string())
-            .replace(super::ZFS, &at.join("zfs").display().to_string())
-            .replace(
-                super::CHECKER,
-                &at.join("atomos-pools").display().to_string(),
-            );
+            .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
+            .replace(super::ZFS, &by_sh(&at.join("zfs")))
+            .replace(super::CHECKER, &by_sh(&at.join("atomos-pools")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
@@ -1307,10 +1319,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
 ",
             ),
         ] {
-            let path = at.join(name);
-            std::fs::write(&path, script).expect("written");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
+            std::fs::write(at.join(name), script).expect("written");
         }
         let script = super::reserve(
             "data",
@@ -1319,8 +1328,8 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 ("data/atomos-keyring", Some(67_108_864)),
             ],
         )
-        .replace(super::ZPOOL, &at.join("zpool").display().to_string())
-        .replace(super::ZFS, &at.join("zfs").display().to_string());
+        .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
+        .replace(super::ZFS, &by_sh(&at.join("zfs")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("SIZE", size)
@@ -1398,19 +1407,13 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n[ \"$1\" = list ] && exit 1\nexit 0\n",
             ),
             ("atomos-pools", "#!/bin/sh\necho 'recorded 2'\n"),
-            ("sleep", "#!/bin/sh\n"),
         ] {
-            let path = at.join(name);
-            std::fs::write(&path, script).expect("written");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
+            std::fs::write(at.join(name), script).expect("written");
         }
+        sleeps_none(at);
         let script = super::import(("data", false), &[])
-            .replace(super::ZPOOL, &at.join("zpool").display().to_string())
-            .replace(
-                super::CHECKER,
-                &at.join("atomos-pools").display().to_string(),
-            );
+            .replace(super::ZPOOL, &by_sh(&at.join("zpool")))
+            .replace(super::CHECKER, &by_sh(&at.join("atomos-pools")));
         let output = Command::new("sh")
             .args(["-c", &script])
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
@@ -1605,13 +1608,10 @@ esac
             std::fs::create_dir_all(state.join(directory)).expect("made");
         }
         std::fs::create_dir_all(&bin).expect("made");
-        for name in ["zpool", "zfs", "atomos-pools", "sleep"] {
-            let path = bin.join(name);
-            std::fs::write(&path, MACHINE).expect("written");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
+        for name in ["zpool", "zfs", "atomos-pools"] {
+            std::fs::write(bin.join(name), MACHINE).expect("written");
         }
-        std::fs::write(bin.join("sleep"), "#!/bin/sh\n").expect("written");
+        sleeps_none(&bin);
     }
 
     /// A unit's `script` run on the machine of [`booted`] at `at`, given
@@ -1619,12 +1619,9 @@ esac
     fn ran(at: &Path, script: &str, credentials: Option<&Path>, crash_at: Option<u32>) -> Output {
         let bin = at.join("bin");
         let script = script
-            .replace(super::ZPOOL, &bin.join("zpool").display().to_string())
-            .replace(super::ZFS, &bin.join("zfs").display().to_string())
-            .replace(
-                super::CHECKER,
-                &bin.join("atomos-pools").display().to_string(),
-            );
+            .replace(super::ZPOOL, &by_sh(&bin.join("zpool")))
+            .replace(super::ZFS, &by_sh(&bin.join("zfs")))
+            .replace(super::CHECKER, &by_sh(&bin.join("atomos-pools")));
         let mut command = Command::new("sh");
         command
             .args(["-c", &script])
@@ -1837,10 +1834,6 @@ esac
             "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n[ \"$1\" = get ] && echo 17\nexit 0\n",
         )
         .expect("written");
-        for path in [&checker, &zpool] {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
-        }
         let script = super::create(&super::Declared {
             name: "data",
             encrypted: false,
@@ -1848,8 +1841,8 @@ esac
             mirrored: false,
             external: false,
         })
-        .replace(super::ZPOOL, &zpool.display().to_string())
-        .replace(super::CHECKER, &checker.display().to_string());
+        .replace(super::ZPOOL, &by_sh(&zpool))
+        .replace(super::CHECKER, &by_sh(&checker));
         let output = Command::new("sh")
             .args(["-c", &script])
             .output()
@@ -1882,10 +1875,6 @@ esac
         let zpool = at.join("zpool");
         std::fs::write(&zpool, "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\nexit 1\n")
             .expect("written");
-        for path in [&checker, &zpool] {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
-        }
         let script = super::create(&super::Declared {
             name: "data",
             encrypted: false,
@@ -1901,8 +1890,8 @@ esac
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &zpool.display().to_string())
-                    .replace(super::CHECKER, &checker.display().to_string()),
+                    .replace(super::ZPOOL, &by_sh(&zpool))
+                    .replace(super::CHECKER, &by_sh(&checker)),
             ])
             .output()
             .expect("sh runs");
@@ -1915,8 +1904,8 @@ esac
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &zpool.display().to_string())
-                    .replace(super::CHECKER, &checker.display().to_string()),
+                    .replace(super::ZPOOL, &by_sh(&zpool))
+                    .replace(super::CHECKER, &by_sh(&checker)),
             ])
             .output()
             .expect("sh runs");
@@ -1933,8 +1922,8 @@ esac
             .args([
                 "-c",
                 &script
-                    .replace(super::ZPOOL, &zpool.display().to_string())
-                    .replace(super::CHECKER, &checker.display().to_string()),
+                    .replace(super::ZPOOL, &by_sh(&zpool))
+                    .replace(super::CHECKER, &by_sh(&checker)),
             ])
             .output()
             .expect("sh runs");
