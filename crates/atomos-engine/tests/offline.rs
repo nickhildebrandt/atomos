@@ -269,6 +269,9 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let written = work.join("written");
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
+    // The machine's key of its members' GUIDs, as a build has it from the
+    // vault or the material (Q-370).
+    let members = atomos_engine::outputs::MembersKey::new(zeroize::Zeroizing::new([7; 32]));
     let built = build::build(
         (&config, &registry, &sources),
         &sandbox,
@@ -282,6 +285,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
                 dyndns: None,
                 vault,
             }),
+            members: Some(&members),
             variables: &[site()],
             progress: &watching,
             signer: None,

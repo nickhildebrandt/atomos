@@ -19,7 +19,10 @@ What counts as a secret, three ways:
   under a project's key directory (`atomos.project.keys/`), which is where a
   project's vault and its passphrase live and which no repository carries.
   A vault file must open with its magic line (decision 0012): every entry of
-  one is encrypted, so a file that does is one whose secrets are sealed.
+  one is encrypted, so a file that does is one whose secrets are sealed;
+- the key a machine's pools' members' GUIDs are derived with (Q-370), a file
+  named `pool-members.key`: sixty-four hexadecimal digits, which a digest
+  also is, so found by its name, wherever it is.
 
 A test needs keys of its own -- a fixture's private key, a known passphrase.
 Each such file is named in ci/secrets-allowed.tsv with why it holds one; a
@@ -94,6 +97,7 @@ ARMOURED = re.compile(
 )
 
 KEY_DIRECTORY = "atomos.project.keys/"
+MEMBERS_KEY = "pool-members.key"
 VAULT_MAGIC = ("atomos vault", "atomos runtime vault", "atomos project vault")
 
 
@@ -156,6 +160,8 @@ def scan_text(path, text, not_text=False):
         first = text.split("\n", 1)[0]
         if first not in VAULT_MAGIC:
             found.append((1, "a vault file that does not open with a vault's magic line, so not sealed"))
+    if name == MEMBERS_KEY:
+        found.append((1, "the key a machine's pools' members' GUIDs are derived with"))
     for match in ARMOURED.finditer(text):
         found.append((text.count("\n", 0, match.start()) + 1, "a private key"))
     for match in RECOVERY.finditer(text):
@@ -229,6 +235,11 @@ FIXED = [
     ("notes.md", "atomos-recovery1" + BECH32 + BECH32[:26], []),
     ("key.rs", "".join("//! " + line + "\n" for line in _PRINTED.splitlines()), ["a project's recovery key"]),
     ("x.vault", "atomos project vault\nrecipient SHA256:AAAA AAAA AAAA\n", []),
+    # The key of the pools' members by its name, and a digest of its shape
+    # in any other file passed over.
+    ("gw.keys/pool-members.key", "0123456789abcdef" * 4 + "\n",
+     ["the key a machine's pools' members' GUIDs are derived with"]),
+    ("SHA256SUMS", "0123456789abcdef" * 4 + "  gw.qcow2\n", []),
 ]
 
 # The same, in files that are not text: a NUL among the bytes, or UTF-16.

@@ -150,20 +150,49 @@ const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 /// atomos's FAT writer writes, beside the machine's ID.
 pub const MEMBERS_FILE: &str = "EFI/ATOMOS/MEMBERS.ID";
 
-/// The list of `members` -- each a partition's name, [`member`]'s, and its
-/// identifier -- as the machine reads it from [`MEMBERS_FILE`]: a line each,
-/// `<pool>:<n> <partition GUID>`, the GUID written as the kernel says it.
-/// Whoever marks a member lists it -- the `vm` target as it writes its disk,
-/// `atomos install` every disk's, `atomos test` the disks it stands in --
-/// and the machine creates a pool on listed partitions alone, never on one
-/// merely marked: a mark is what anybody can write on a disk they put in.
+/// What carries a member's disk, as whoever marks it sees it (Q-370): the
+/// machine takes a listed member only where what carries it now is what the
+/// list says, so a copy of a member's GUID on a stick is no member of a pool
+/// listed on a disk fixed in the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    /// Fixed in the machine: ATA, NVM Express, SCSI, `virtio` -- on no bus anybody
+    /// can put a disk on or take it off.
+    Internal,
+    /// One anybody can put in or take out: on USB, an MMC or SD card,
+    /// Thunderbolt, IEEE 1394, behind a port the firmware calls external,
+    /// or removable.
+    External,
+}
+
+impl Transport {
+    /// The word the list says it by.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Internal => "internal",
+            Self::External => "external",
+        }
+    }
+}
+
+/// The list of `members` -- each a partition's name, [`member`]'s, its
+/// identifier, and what carries its disk -- as the machine reads it from
+/// [`MEMBERS_FILE`]: a line each, `<pool>:<n> <partition GUID> <transport>`,
+/// the GUID written as the kernel says it. Whoever marks a member lists it
+/// -- the `vm` target as it writes its disk, `atomos install` every disk's,
+/// `atomos test` the disks it stands in -- and the machine creates a pool on
+/// listed partitions alone, never on one merely marked: a mark is what
+/// anybody can write on a disk they put in.
 #[must_use]
-pub fn members_list(members: &[(&str, Guid)]) -> String {
+pub fn members_list(members: &[(&str, Guid, Transport)]) -> String {
     let mut out = String::new();
-    for (name, guid) in members {
+    for (name, guid, transport) in members {
         out.push_str(name);
         out.push(' ');
         out.push_str(&guid.written());
+        out.push(' ');
+        out.push_str(transport.word());
         out.push('\n');
     }
     out

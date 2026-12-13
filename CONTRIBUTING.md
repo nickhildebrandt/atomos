@@ -317,7 +317,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image |
-| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on the machine's own disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
+| `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -3140,8 +3140,13 @@ not built yet, and the fifth narrowed to dpkg when apt left:
     signature refuses the pool, naming the format where it is one. No
     other program is run (§3). A mark says where a pool may be created,
     never which pool is the machine's: a member is a partition whose GUID
-    whoever marked it listed on the ESP, of the type and name listed, and a
-    partition on a removable disk of any bus is never one; a pool counts
+    whoever marked it listed on the ESP, of the type and name listed --
+    a GUID nobody foresees, derived from the machine's own key or drawn at
+    random -- carried as listed, internal or external, one external taken
+    only for a pool whose configuration, signed in the image, says
+    `external: true`, and said at the journal's notice level, and its GUID
+    on no other partition, at the
+    creation and the import alike; a pool counts
     as made only of its name and this machine's host ID; and the GUID it
     was created with is kept on the ESP before it is imported, the import
     taking that GUID alone -- a pool whose GUID is kept is never created

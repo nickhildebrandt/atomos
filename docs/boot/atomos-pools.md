@@ -3,10 +3,14 @@
 The check the unit that creates a pool at the machine's first start asks
 before it creates anything (Q-370,
 [`storage`](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
-`atomos-pools <pool> <disks> mirrored|single`; and the keeper of the GUID
-each pool was created with, which binds the pool to the machine — given
-after the creation as `atomos-pools <pool> <disks> mirrored|single <guid>`,
-asked by the import as `atomos-pools <pool>`. An image with a pool carries
+`atomos-pools <pool> <disks> mirrored|single internal|external`; and the
+keeper of the GUID each pool was created with, which binds the pool to the
+machine — given after the creation as `atomos-pools <pool> <disks>
+mirrored|single internal|external <guid>`, asked by the import as
+`atomos-pools <pool> internal|external`. The last word is the pool's
+configuration's, `external: true` or not, which the unit carries in the
+signed image: whether the pool's members may be on disks anybody can take
+out. An image with a pool carries
 it as `/usr/lib/atomos/atomos-pools`, root's alone, linked against the image's
 own libraries — the C library and OpenSSL's libcrypto, which OpenZFS's own
 programs link on the same machine — which the build checks. It creates
@@ -26,10 +30,12 @@ would say of a member, it says itself, from a table of signatures of its own.
 ## What it reads
 
 The list of the members on the ESP, `/efi/EFI/atomos/members.id`, a line per
-member, `<pool>:<n> <partition GUID>`, written by whoever marked them — the
-`vm` target, `atomos install`, `atomos test`, the installer. None there — an
-image built before atomos wrote one — and it creates nothing, and says so; a
-line that is not a member and its GUID, or one listed twice, and the same.
+member, `<pool>:<n> <partition GUID> <internal|external>`, written by
+whoever marked them — the `vm` target, `atomos install`, `atomos test`, the
+installer. None there — an image built before atomos wrote one — and it
+creates nothing, and says so; a line that is not a member, its GUID and what
+carried its disk, or one listed twice, and the same; and so does a list
+written before atomos wrote what carries each disk.
 
 Then every disk's partition table, through sysfs — each partition's number,
 size and disk, the disk's table off its device. A member is a partition
@@ -37,12 +43,36 @@ size and disk, the disk's table off its device. A member is a partition
 (`a9bfc33b-a71f-4296-b2bf-445dbabb14dc`) and named `<pool>:<n>` for that
 number. One marked as the pool's and not listed is passed over unread, and
 named at the journal's warning level; one listed and of another type or name
-refuses the pool. And behind the list, **a partition on a disk anybody can
-put in** is never a member: the disk's `removable` is 1; a device among those
-it hangs off in sysfs is of the subsystem `usb`, `mmc`, `thunderbolt`,
-`firewire` or `ieee1394`; or one says it is `removable`, as the kernel says of
-a PCI device behind a port the firmware calls external. It is passed over
-unread and named. Of each member it reads the four places ZFS writes a label —
+refuses the pool. A listed member is **carried as the list says**, or the
+pool is refused, both named, the partition never read: `external` where the
+disk's `removable` is 1, a device among those it hangs off in sysfs is of the
+subsystem `usb`, `mmc`, `thunderbolt`, `firewire` or `ieee1394`, or one says
+it is `removable`, as the kernel says of a PCI device behind a port the
+firmware calls external — and `internal` otherwise. One found `external` of
+a pool whose unit says `internal` is refused, whatever the list says of it,
+the reason named and the partition never read: the list is on the ESP, which
+nothing signs, and whoever can write it can list their own stick as
+`external`; whether a pool's members may be there at all is the
+configuration's, signed with the image. One listed and found `external` of a
+pool that says `external` is taken, and said once at the journal's notice
+level, naming what carries it. And a listed GUID **on more than one
+partition** refuses the pool, every partition named: one is a copy, and none
+is picked. The import, `atomos-pools <pool> internal|external`, asks every
+look of the creation's too, and one more: the four labels of **every other
+partition**, and of every disk without one, read, and the import refused,
+naming it, where one carries the pool's labels of the GUID kept — a member
+copied onto a stick under another partition GUID, which ZFS, looking at every
+device, would take into the pool; one that cannot be read refuses it as well,
+never taken for one that holds none. Then it says `recorded <guid>` and the
+devices of the members it took, `/dev/<name>` each, which the import names to
+`zpool import -d` one by one, so that ZFS looks at nothing else.
+The GUIDs
+on the list are ones nobody foresees — the build derives them from a key of
+the machine's own, the installer and `atomos test` draw them at random
+([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded))
+— though no secret against whoever holds the disk, which is what binding the
+carrier and refusing copies are for. Of each member it reads the four places
+ZFS writes a label —
 two at the front, two at the end of the size aligned to 256 KiB — and finds
 it:
 
@@ -120,10 +150,15 @@ Against a machine of files — a sysfs and a `/dev` of the test's own — in
 `crates/atomos-pools/src/lib.rs`: labels written as `zpool create` writes
 them, with their checksums, cut short, committed, moved, changed by a byte,
 and beside a RAID member's superblock; of another machine's host ID, of none
-and of another name, refused and never cleared; a member on USB, an SD
-card, Thunderbolt, FireWire, behind an external port and on a removable disk
-passed over and named; one marked and not listed passed over, one listed of
-another type refused, no list refused; a GUID kept, asked for, never
+and of another name, refused and never cleared; a member listed as external
+on USB, an SD card, Thunderbolt, FireWire under both its names, behind an
+external port and on a removable disk taken and said at the notice level, and
+one listed as internal and fixed in the machine taken unsaid; one listed as
+internal and found on USB, or as external and found fixed, refused unread;
+one listed GUID on two partitions refused at the creation and the import,
+both named; one marked and not listed passed over, one listed of another type
+refused, no list and a list without the transport refused; a GUID kept,
+asked for, never
 kept over, and a pool whose GUID is kept never created again, its disks
 there or not. Each signature of the table found on its own, in
 `crates/atomos-pools/src/signatures.rs`; a configuration's pairs read, and

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use atomos_output::{Output, Summary};
+use atomos_pools::Machine;
 
 use crate::{Wanted, Where, build, reading, vault};
 
@@ -31,10 +32,14 @@ const ID_ON_THE_ESP: &str = "EFI/ATOMOS/MACHINE.ID";
 const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
 
 /// One disk to install: the pool it is of and which member of it, counted
-/// from one, its serial, where it is, and how large.
+/// from one, the GUID of that member's partition, its serial, where it is,
+/// and how large.
 struct Target {
     pool: String,
     member: u32,
+    /// Drawn at random (Q-370): the machine takes the partition as a member
+    /// by the GUID its ESP lists, which nobody may foresee.
+    partition: atomos_image::gpt::Guid,
     serial: String,
     path: PathBuf,
     bytes: u64,
@@ -153,7 +158,7 @@ pub(crate) fn install(
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
-    let listed = listed(&config, &targets, &machine)?;
+    let listed = listed(&config, (&targets, &Machine::this()), &machine)?;
     let beside = [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -183,18 +188,54 @@ pub(crate) fn install(
 }
 
 /// The partitions the machine may create its pools on, every disk's, as
-/// every disk's ESP lists them (Q-370): `targets` laid out for their GUIDs,
-/// which are derived from the machine and the disk, not from what the ESP
-/// holds.
+/// every disk's ESP lists them (Q-370): `targets` laid out, each with the
+/// GUID drawn for it, on what carries its disk as `machine` finds it -- and
+/// a disk anybody can take out refused for a pool whose configuration does
+/// not say `external`, which the machine would refuse.
 fn listed(
     config: &atomos_config::schema::Config,
-    targets: &[Target],
+    (targets, machine): (&[Target], &Machine),
     hostname: &str,
 ) -> Result<String> {
-    Ok(laid_out(config, (&[], &[]), targets, hostname)?
-        .iter()
-        .map(atomos_engine::outputs::listed)
-        .collect())
+    let layouts = laid_out(config, (&[], &[]), targets, hostname)?;
+    let mut out = String::new();
+    for (layout, target) in layouts.iter().zip(targets) {
+        let carried = transport_of(machine, &target.path, target.device);
+        let external = config
+            .storage
+            .iter()
+            .flat_map(|storage| &storage.pools)
+            .any(|pool| pool.name.value == target.pool && pool.is_external());
+        if carried == atomos_image::disk::Transport::External && !external {
+            anyhow::bail!(
+                "{} is a disk anybody can take out, and the configuration of the pool {} keeps \
+                 its members on the machine's own disks, as the machine would hold it to: \
+                 install it on a disk fixed in the machine, or say external: true of the pool",
+                target.path.display(),
+                target.pool
+            );
+        }
+        out.push_str(&atomos_engine::outputs::listed(layout, carried));
+    }
+    Ok(out)
+}
+
+/// What carries the disk at `path` (Q-370), as the check of a pool's
+/// members reads it on `machine` when the machine takes the disk's member:
+/// for a device, what the kernel says of it; for a file -- an image written
+/// onto a disk later -- one fixed in the machine. A disk the list says is
+/// carried otherwise than the machine finds it is refused there, never
+/// taken.
+fn transport_of(machine: &Machine, path: &Path, device: bool) -> atomos_image::disk::Transport {
+    let name = device
+        .then(|| path.canonicalize().ok())
+        .flatten()
+        .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()));
+    match name.and_then(|name| atomos_pools::transport(machine, &machine.block.join(&name), &name))
+    {
+        Some(_) => atomos_image::disk::Transport::External,
+        None => atomos_image::disk::Transport::Internal,
+    }
 }
 
 /// Each of `targets` laid out, every one held to what it must hold before
@@ -227,7 +268,7 @@ fn laid_out<'a>(
             atomos_engine::outputs::installed_disk(
                 config,
                 (uki, beside),
-                (&target.pool, target.member, target.bytes),
+                (&target.pool, target.member, target.bytes, target.partition),
                 (hostname, &target.serial),
             )
             .with_context(|| {
@@ -342,6 +383,7 @@ fn disks_of(
             targets.push(Target {
                 pool: pool.pool.clone(),
                 member,
+                partition: atomos_image::gpt::Guid::from_bytes(drawn()?),
                 serial: serial.clone(),
                 path,
                 bytes,
@@ -517,15 +559,21 @@ fn written(
 /// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
 /// version 4 UUID's, in lowercase hexadecimal, and a line break.
 fn fresh_machine_id() -> Result<String> {
-    let mut bytes = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .context("the machine's ID: reading /dev/urandom")?;
+    let mut bytes = drawn().context("the machine's ID")?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let mut id = hex::encode(bytes);
     id.push('\n');
     Ok(id)
+}
+
+/// Sixteen bytes of the system's randomness.
+fn drawn() -> Result<[u8; 16]> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut random| random.read_exact(&mut bytes))
+        .context("reading /dev/urandom")?;
+    Ok(bytes)
 }
 
 /// A size, in gibibytes with a decimal.
@@ -536,7 +584,7 @@ fn gibibytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Target, fresh_machine_id, laid_out, named_disks, raw_at};
+    use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
 
     #[test]
     fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
@@ -551,6 +599,7 @@ mod tests {
         let target = |member: u32| Target {
             pool: "data".to_owned(),
             member,
+            partition: atomos_image::gpt::Guid::from_bytes(super::drawn().expect("drawn")),
             serial: format!("S{member}"),
             path: std::path::PathBuf::from(format!("/srv/images/{member}.raw")),
             // Room for the ESP, both slots and a pool (decision 0061).
@@ -564,13 +613,18 @@ mod tests {
             .map(|layout| layout.data[0].name.as_str())
             .collect();
         assert_eq!(names, ["data:1", "data:2"]);
+        // Each member's partition of the GUID drawn for it, none the same:
+        // nobody foresees them (Q-370).
+        assert_eq!(layouts[0].data[0].guid, two[0].partition);
+        assert_eq!(layouts[1].data[0].guid, two[1].partition);
+        assert_ne!(two[0].partition, two[1].partition);
         // Every member listed for every disk's ESP, with the GUID its
         // partition is laid out with whatever the ESP holds beside the UKI.
         let guid = |layout: &atomos_image::disk::Layout<'_>| layout.data[0].guid.written();
         assert_eq!(
-            super::listed(&config, &two, "gw").expect("listed"),
+            super::listed(&config, (&two, &Machine::this()), "gw").expect("listed"),
             format!(
-                "data:1 {}\ndata:2 {}\n",
+                "data:1 {} internal\ndata:2 {} internal\n",
                 guid(&layouts[0]),
                 guid(&layouts[1])
             )
@@ -585,10 +639,78 @@ mod tests {
     }
 
     #[test]
+    fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
+        // Q-370: a device as the kernel says it is carried -- removable,
+        // here, or fixed -- and a file, an image written onto a disk later,
+        // as one fixed in the machine.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine {
+            block: directory.path().join("sys"),
+            dev: directory.path().join("dev"),
+            hostid: directory.path().join("hostid"),
+            record: directory.path().join("pools.id"),
+            members: directory.path().join("members.id"),
+        };
+        for (disk, removable) in [("sdz", "1\n"), ("nvme9n1", "0\n")] {
+            std::fs::create_dir_all(machine.block.join(disk)).expect("made");
+            std::fs::write(machine.block.join(disk).join("removable"), removable).expect("written");
+            std::fs::create_dir_all(&machine.dev).expect("made");
+            std::fs::write(machine.dev.join(disk), b"").expect("written");
+        }
+        let carried = |disk: &str, device: bool| {
+            super::transport_of(&machine, &machine.dev.join(disk), device).word()
+        };
+        assert_eq!(carried("sdz", true), "external");
+        assert_eq!(carried("nvme9n1", true), "internal");
+        assert_eq!(carried("sdz", false), "internal");
+        // Listed external only for a pool whose configuration says so: any
+        // other refused before anything is written, as the machine would
+        // refuse the member.
+        let target = || Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: atomos_image::gpt::Guid::from_bytes([7; 16]),
+            serial: "S1".to_owned(),
+            path: machine.dev.join("sdz"),
+            bytes: 64 << 30,
+            device: true,
+        };
+        let config = |external: &str| {
+            atomos_config::read(
+                "gw.yaml",
+                &format!(
+                    "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                     mirrored: false\n{external}      subvolumes:\n        - name: srv\n          \
+                     path: /srv\n"
+                ),
+            )
+            .expect("parses")
+        };
+        let refused =
+            super::listed(&config(""), (&[target()], &machine), "gw").expect_err("refused");
+        assert!(
+            refused.to_string().ends_with(
+                "sdz is a disk anybody can take out, and the configuration of the pool data \
+                 keeps its members on the machine's own disks, as the machine would hold it to: \
+                 install it on a disk fixed in the machine, or say external: true of the pool"
+            ),
+            "{refused}"
+        );
+        let listed = super::listed(
+            &config("      external: true\n"),
+            (&[target()], &machine),
+            "gw",
+        )
+        .expect("listed");
+        assert!(listed.ends_with(" external\n"), "{listed}");
+    }
+
+    #[test]
     fn an_installation_says_the_machine_its_id_and_each_pool_s_disk() {
         let target = |member: u32, bytes: u64| Target {
             pool: "data".to_owned(),
             member,
+            partition: atomos_image::gpt::Guid::from_bytes([0; 16]),
             serial: format!("S{member}"),
             path: std::path::PathBuf::from(format!("/dev/disk{member}")),
             bytes,

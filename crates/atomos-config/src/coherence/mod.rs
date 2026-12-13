@@ -1314,8 +1314,37 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> 
     if config.target_or_default() == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
         every_vm_pool_is_one_the_build_can_make(path, config)?;
+        no_vm_pool_is_external(path, config)?;
     }
     Ok(())
+}
+
+/// A virtual machine's pool is on the disk the build makes, which the
+/// hypervisor attaches as one of the machine's own, and the build lists its
+/// member `internal` (Q-370): `external: true` there says what the image
+/// never does.
+fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(external) = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .find_map(|pool| pool.external.as_ref().filter(|external| external.value))
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: location(external),
+        field: "storage.pools.external".to_owned(),
+        problem: "a virtual machine's pool is on the disk the build makes, which the hypervisor \
+                  attaches as one of the machine's own"
+            .to_owned(),
+        expected: "false, or nothing".to_owned(),
+        found: "true".to_owned(),
+        remedy: "drop external: a virtual machine's pool is never on a disk anybody can take out"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The most subvolumes a virtual machine's pool has: what one leaf of each of

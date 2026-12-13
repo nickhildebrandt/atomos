@@ -56,6 +56,18 @@ pub enum Error {
     #[error("the configuration declares no pool called {0}")]
     NoPool(String),
 
+    /// A virtual machine's disk marks its pools' members, and the build was
+    /// handed no key to derive their GUIDs with (Q-370).
+    #[error(
+        "the disk marks the members of the machine's pools, and the build was handed no key to \
+         derive their GUIDs with"
+    )]
+    NoMembersKey,
+
+    /// A member's GUID could not be derived.
+    #[error("deriving the GUID of a member of a pool")]
+    Derived(#[source] openssl::error::ErrorStack),
+
     /// One format could not be written.
     #[error("writing the {format} image")]
     Format {
@@ -78,7 +90,7 @@ pub enum Error {
 /// [`Error`], naming the format that failed.
 pub fn write(
     config: &Config,
-    (uki, system): (&[u8], disk::System<'_>),
+    (uki, system, members): (&[u8], disk::System<'_>, Option<&MembersKey>),
     outputs: &mut dyn Outputs,
     progress: &dyn Progress,
 ) -> Result<Vec<manifest::Output>, Error> {
@@ -97,13 +109,16 @@ pub fn write(
     }
 
     let mut layout = if artefacts.iter().any(|artefact| artefact.is_disk()) {
-        Some(layout(config, uki, system))
+        Some(layout(config, uki, system, members)?)
     } else {
         None
     };
     // The partitions the machine may create its pools on, listed on its ESP
     // by the build that marked them (Q-370).
-    let listed = layout.as_ref().map_or_default(listed);
+    // A virtual machine's disk is a hypervisor's, fixed in the machine.
+    let listed = layout
+        .as_ref()
+        .map_or_default(|layout| listed(layout, disk::Transport::Internal));
     let beside = [atomos_image::fat::File {
         path: disk::MEMBERS_FILE,
         contents: listed.as_bytes(),
@@ -262,12 +277,25 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 /// is not virtual gets the ESP and the slots alone: its pools are its real disks, which the
 /// installer lays out (Q-085) -- [`installed_disk`].
 ///
-/// The identifiers are **derived from the configuration**, never random: a
-/// fresh GUID per build would make two builds of one machine two different
-/// disks (§13). The name of the build and what the identifier is for go into a
-/// digest, and a partition keeps its identifier for as long as its pool keeps
-/// its name.
-fn layout<'a>(config: &Config, uki: &'a [u8], system: disk::System<'a>) -> disk::Layout<'a> {
+/// The disk's and the ESP's identifiers are **derived from the
+/// configuration**, never random: a fresh GUID per build would make two
+/// builds of one machine two different disks (§13). The name of the build
+/// and what the identifier is for go into a digest. A member's partition's
+/// is derived as well, and with `members`, the key of the machine's own
+/// ([`MembersKey`]): the machine takes a partition as a member by the GUID
+/// the list on its ESP names, and one anybody could work out from the
+/// configuration is one anybody could put on a disk.
+///
+/// # Errors
+///
+/// [`Error::NoMembersKey`] for a disk that marks a member and no key, or
+/// [`Error::Derived`].
+fn layout<'a>(
+    config: &Config,
+    uki: &'a [u8],
+    system: disk::System<'a>,
+    members: Option<&MembersKey>,
+) -> Result<disk::Layout<'a>, Error> {
     let named = Named(config.name.value.clone());
     let sizes = config.vm.as_ref().map(|vm| &vm.value);
     let mut data = Vec::new();
@@ -278,10 +306,12 @@ fn layout<'a>(config: &Config, uki: &'a [u8], system: disk::System<'a>) -> disk:
                 .map_or(atomos_config::schema::vm::MINIMUM_POOL, |size| {
                     size.value.bytes()
                 });
-            data.push(member_partition(&pool.name.value, 1, bytes, &named));
+            let key = members.ok_or(Error::NoMembersKey)?;
+            let guid = key.guid(&config.name.value, &pool.name.value, 1)?;
+            data.push(member_partition(&pool.name.value, 1, bytes, guid));
         }
     }
-    disk::Layout {
+    Ok(disk::Layout {
         guid: named.guid("disk"),
         esp: named.guid("esp"),
         uki,
@@ -289,17 +319,73 @@ fn layout<'a>(config: &Config, uki: &'a [u8], system: disk::System<'a>) -> disk:
         system: Some(system),
         data,
         whole: None,
+    })
+}
+
+/// The key the GUIDs of a virtual machine's members are derived with
+/// (Q-370): the machine's own, which its vault gives -- or, for a machine
+/// without one the build opens, kept in its project's keys -- and nobody
+/// else has. Never printed, and wiped when it goes.
+pub struct MembersKey(zeroize::Zeroizing<[u8; 32]>);
+
+impl std::fmt::Debug for MembersKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("MembersKey")
+    }
+}
+
+impl MembersKey {
+    /// The key of thirty-two bytes `key`.
+    #[must_use]
+    pub fn new(key: zeroize::Zeroizing<[u8; 32]>) -> Self {
+        Self(key)
+    }
+
+    /// The GUID of the partition that is the `number`th member of the pool
+    /// `pool` of the machine `machine`: HKDF-SHA256 (RFC 5869) from this
+    /// key, for the machine's and the member's names -- the same for the
+    /// same key, machine and member at every build, and for anybody without
+    /// the key a number they cannot foresee.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Derived`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn guid(
+        &self,
+        machine: &str,
+        pool: &str,
+        number: u32,
+    ) -> Result<atomos_image::gpt::Guid, Error> {
+        let member = disk::member(pool, number);
+        let mut info = machine.as_bytes().to_vec();
+        info.push(0);
+        info.extend_from_slice(member.as_bytes());
+        let mut bytes = [0u8; 16];
+        openssl::kdf::hkdf(
+            openssl::md::Md::sha256(),
+            self.0.as_slice(),
+            None,
+            Some(&info),
+            openssl::kdf::HkdfMode::ExtractAndExpand,
+            None,
+            &mut bytes,
+        )
+        .map_err(Error::Derived)?;
+        Ok(atomos_image::gpt::Guid::from_bytes(bytes))
     }
 }
 
 /// The list of the members `layout` marks, as the machine reads it from
-/// its ESP (Q-370): every data partition, by its name and its GUID.
+/// its ESP (Q-370): every data partition, by its name and its GUID, on a
+/// disk `transport` carries -- a virtual machine's, a hypervisor's virtio
+/// disk, fixed in the machine.
 #[must_use]
-pub fn listed(layout: &disk::Layout<'_>) -> String {
-    let members: Vec<(&str, atomos_image::gpt::Guid)> = layout
+pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
+    let members: Vec<(&str, atomos_image::gpt::Guid, disk::Transport)> = layout
         .data
         .iter()
-        .map(|data| (data.name.as_str(), data.guid))
+        .map(|data| (data.name.as_str(), data.guid, transport))
         .collect();
     disk::members_list(&members)
 }
@@ -309,14 +395,17 @@ pub fn listed(layout: &disk::Layout<'_>) -> String {
 /// machine's ID and the copy of its settings (Q-130) -- both slots, and the
 /// partition of the pool called `pool` the disk is the `member`th member of,
 /// counted from one: the rest of the disk, empty and marked, which the
-/// machine creates the pool on at its first start (Q-370). A disk of `bytes`
-/// that does not hold that, with the least a pool is, is refused (Q-070). Its
-/// slots are empty until the installer writes the system into them (roadmap
-/// M8.15): the system still travels in the UKI.
+/// machine creates the pool on at its first start (Q-370), its GUID
+/// `partition`. A disk of `bytes` that does not hold that, with the least a
+/// pool is, is refused (Q-070). Its slots are empty until the installer
+/// writes the system into them (roadmap M8.15): the system still travels in
+/// the UKI.
 ///
-/// Its identifiers are derived as a virtual machine's disk's are, from the
-/// machine -- its name, `machine` -- and the disk's `serial`: never random,
-/// and another for every disk of every machine.
+/// The disk's and its ESP's identifiers are derived as a virtual machine's
+/// disk's are, from the machine -- its name, `machine` -- and the disk's
+/// `serial`: never random, and another for every disk of every machine. The
+/// member's is the installer's to draw, at random: the machine takes it by
+/// the GUID its ESP lists, which nobody may foresee.
 ///
 /// # Errors
 ///
@@ -324,7 +413,7 @@ pub fn listed(layout: &disk::Layout<'_>) -> String {
 pub fn installed_disk<'a>(
     config: &Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
-    (pool, member, bytes): (&str, u32, u64),
+    (pool, member, bytes, partition): (&str, u32, u64, atomos_image::gpt::Guid),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
     let declared = config
@@ -340,7 +429,12 @@ pub fn installed_disk<'a>(
     let around = disk::fits(0, 0).err().map_or(0, |none| none.needs);
     let rest = (bytes / 512 * 512 - around) / (1 << 20) * (1 << 20);
     let named = Named(format!("{machine}:{serial}"));
-    let data = vec![member_partition(&declared.name.value, member, rest, &named)];
+    let data = vec![member_partition(
+        &declared.name.value,
+        member,
+        rest,
+        partition,
+    )];
     Ok(disk::Layout {
         guid: named.guid("disk"),
         esp: named.guid("esp"),
@@ -372,13 +466,17 @@ impl Named {
 }
 
 /// The partition of `bytes` that is the `number`th member of the pool
-/// `pool`: empty, marked by its type and its name (Q-370), its identifier
-/// derived as the disk's are.
-fn member_partition(pool: &str, number: u32, bytes: u64, named: &Named) -> disk::Data {
+/// `pool`: empty, marked by its type and its name (Q-370), its GUID `guid`.
+fn member_partition(
+    pool: &str,
+    number: u32,
+    bytes: u64,
+    guid: atomos_image::gpt::Guid,
+) -> disk::Data {
     disk::Data {
         name: disk::member(pool, number),
         bytes,
-        guid: named.guid(&format!("pool:{pool}")),
+        guid,
     }
 }
 
@@ -390,7 +488,7 @@ mod tests {
     use atomos_config::schema::Artefact;
     use atomos_image::sparse::{Disk, Sink};
 
-    use super::{Error, Identity, digest, installed_disk, layout, one};
+    use super::{Error, Identity, MembersKey, Named, digest, installed_disk, one};
 
     /// A system of one block, and its verity partition, for a layout to put
     /// in slot A.
@@ -411,6 +509,26 @@ mod tests {
 
     fn config(source: &str) -> atomos_config::schema::Config {
         atomos_config::read("vm.yaml", source).expect("the fixture parses")
+    }
+
+    /// A machine's key of its members' GUIDs, of the bytes `byte`.
+    fn key(byte: u8) -> MembersKey {
+        MembersKey::new(zeroize::Zeroizing::new([byte; 32]))
+    }
+
+    /// The disk of `config` with `system` in slot A, its members' GUIDs
+    /// derived with [`key`] `7`.
+    fn layout<'a>(
+        config: &atomos_config::schema::Config,
+        uki: &'a [u8],
+        system: atomos_image::disk::System<'a>,
+    ) -> atomos_image::disk::Layout<'a> {
+        super::layout(config, uki, system, Some(&key(7))).expect("laid out")
+    }
+
+    /// A GUID of the bytes `byte`, for a member the installer drew.
+    fn drawn(byte: u8) -> atomos_image::gpt::Guid {
+        atomos_image::gpt::Guid::from_bytes([byte; 16])
     }
 
     const TWO_POOLS: &str = "\
@@ -459,12 +577,13 @@ storage:
         let disk = installed_disk(
             &config,
             (b"a uki", &beside),
-            ("data", 1, bytes),
+            ("data", 1, bytes, drawn(1)),
             ("gw", "S1"),
         )
         .expect("laid out");
         assert_eq!(disk.data.len(), 1);
         assert_eq!(disk.data[0].name, "data:1");
+        assert_eq!(disk.data[0].guid, drawn(1), "the member's GUID, as drawn");
         let pool = disk.data[0].bytes;
         assert_eq!(pool % (1 << 20), 0, "{pool}");
         assert!(pool <= bytes - atomos_image::disk::BOOT_DISK, "{pool}");
@@ -478,7 +597,7 @@ storage:
         let other = installed_disk(
             &config,
             (b"a uki", &beside),
-            ("data", 2, bytes),
+            ("data", 2, bytes, drawn(2)),
             ("gw", "S2"),
         )
         .expect("laid out");
@@ -490,7 +609,7 @@ storage:
             installed_disk(
                 &config,
                 (b"a uki", &beside),
-                ("data", 1, 16 << 30),
+                ("data", 1, 16 << 30, drawn(1)),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
@@ -499,7 +618,7 @@ storage:
             installed_disk(
                 &config,
                 (b"a uki", &beside),
-                ("cache", 1, bytes),
+                ("cache", 1, bytes, drawn(1)),
                 ("gw", "S1")
             ),
             Err(Error::NoPool(name)) if name == "cache"
@@ -517,12 +636,12 @@ storage:
         );
         assert_eq!(layout.data[0].bytes, 8 << 30);
         assert_eq!(layout.data[1].bytes, 1 << 30);
-        // Each listed for the ESP, by its name and its partition's GUID
-        // (Q-370).
+        // Each listed for the ESP, by its name and its partition's GUID, on a
+        // disk fixed in the machine (Q-370).
         assert_eq!(
-            super::listed(&layout),
+            super::listed(&layout, atomos_image::disk::Transport::Internal),
             format!(
-                "data:1 {}\ncache:1 {}\n",
+                "data:1 {} internal\ncache:1 {} internal\n",
                 layout.data[0].guid.written(),
                 layout.data[1].guid.written()
             )
@@ -549,18 +668,17 @@ storage:
         for (source, expected) in [
             (
                 TWO_POOLS,
-                Some(super::listed(&layout(
-                    &config(TWO_POOLS),
-                    b"MZ uki",
-                    system(),
-                ))),
+                Some(super::listed(
+                    &layout(&config(TWO_POOLS), b"MZ uki", system()),
+                    atomos_image::disk::Transport::Internal,
+                )),
             ),
             ("name: runner\ntarget: vm\n", None),
         ] {
             let config = config(source);
             let written = super::write(
                 &config,
-                (b"MZ uki", system()),
+                (b"MZ uki", system(), Some(&key(7))),
                 &mut Files(directory.path().to_owned()),
                 &crate::progress::Silent,
             )
@@ -620,6 +738,49 @@ storage:
             once.data[0].guid, once.data[1].guid,
             "and each partition has its own"
         );
+    }
+
+    #[test]
+    fn a_member_s_guid_is_the_machine_s_key_s_and_nobody_works_it_out_from_its_name() {
+        // Q-370: the machine takes a member by the GUID its ESP lists, so a
+        // GUID anybody could derive from the configuration is a disk anybody
+        // could forge. Derived from the machine's key: the same for the same
+        // key and machine at every build, another for another key or another
+        // machine, and none the one the pool's name alone once gave.
+        let config = config(TWO_POOLS);
+        let members = |key: &MembersKey, config: &atomos_config::schema::Config| {
+            let laid = super::layout(config, b"a uki", system(), Some(key)).expect("laid out");
+            laid.data.iter().map(|data| data.guid).collect::<Vec<_>>()
+        };
+        let once = members(&key(7), &config);
+        assert_eq!(members(&key(7), &config), once);
+        assert_ne!(members(&key(8), &config), once);
+        let other = TWO_POOLS.replace("name: runner", "name: other");
+        assert_ne!(members(&key(7), &super::tests::config(&other)), once);
+        let by_name = Named("runner".to_owned());
+        assert_ne!(once[0], by_name.guid("pool:data"));
+        assert_ne!(once[1], by_name.guid("pool:cache"));
+        assert_eq!(
+            Some(once[0]),
+            key(7).guid("runner", "data", 1).ok(),
+            "the machine's name, the pool's and the member's number"
+        );
+        assert_ne!(key(7).guid("runner", "data", 2).ok(), Some(once[0]));
+        // Without a key, a disk that marks members is not laid out; one that
+        // marks none needs none.
+        let refused = super::layout(&config, b"a uki", system(), None).expect_err("no key");
+        assert!(matches!(refused, Error::NoMembersKey), "{refused:?}");
+        assert!(
+            atomos_journal::said(&refused).contains("handed no key to derive their GUIDs with")
+        );
+        let stateless = super::tests::config("name: runner\ntarget: vm\n");
+        assert!(
+            super::layout(&stateless, b"a uki", system(), None)
+                .expect("laid out")
+                .data
+                .is_empty()
+        );
+        assert_eq!(format!("{:?}", key(7)), "MembersKey");
     }
 
     #[test]

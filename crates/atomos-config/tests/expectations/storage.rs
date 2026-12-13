@@ -65,6 +65,45 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
 }
 
 #[test]
+fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
+    // Q-370: atomos-pools asked as the import asks it, with the pool's
+    // `external` -- the pool kept answered, a refusal or anything else not.
+    let decided = |source: &str, word: &str, answer: &str| {
+        let claims = derive(&config(source));
+        let carried = claim(&claims, "storage:carried/data");
+        let Check::CommandSucceeds { argv } = inside(&carried.check) else {
+            panic!("a yes or no: {:?}", carried.check);
+        };
+        let asked = format!("{} 'data' {word})", atomos_config::schema::storage::CHECKER);
+        assert!(argv[2].contains(&asked), "{argv:?}");
+        assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
+        let stood_in = Check::CommandSucceeds {
+            argv: vec![
+                argv[0].clone(),
+                argv[1].clone(),
+                argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
+            ],
+        };
+        (
+            carried.origin.line,
+            decides(&stood_in, "atomos-pools", answer),
+        )
+    };
+    assert_eq!(decided(MIRRORED, "internal", "recorded 17"), (None, true));
+    assert_eq!(
+        decided(MIRRORED, "internal", "create /dev/sda1"),
+        (None, false)
+    );
+    assert_eq!(decided(MIRRORED, "internal", ""), (None, false));
+    let external = MIRRORED.replace("disks: 2\n", "disks: 2\n      external: true\n");
+    assert_eq!(
+        decided(&external, "external", "recorded 17"),
+        (Some(6), true)
+    );
+    assert_eq!(decided(&external, "external", "made 17"), (Some(6), false));
+}
+
+#[test]
 fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     let claims = derive(&config(MIRRORED));
     let imported = claim(&claims, "storage:imported/data");

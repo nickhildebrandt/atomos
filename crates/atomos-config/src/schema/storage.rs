@@ -65,6 +65,16 @@ pub struct Pool {
     #[serde(default)]
     pub encrypted: Option<Spanned<bool>>,
 
+    /// Whether the pool's members may be on a disk anybody can take out --
+    /// USB, an SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked
+    /// for: the image carries the answer, signed with it, and the machine
+    /// refuses a member found on such a disk of a pool that does not say
+    /// so, whatever the list on the ESP says of it. Kept with where it was
+    /// written, for the warning it raises; read it through
+    /// [`Pool::is_external`].
+    #[serde(default)]
+    pub external: Option<Spanned<bool>>,
+
     /// What is mounted from this pool, and where.
     #[serde(default)]
     pub subvolumes: Vec<Subvolume>,
@@ -77,6 +87,15 @@ impl Pool {
         self.encrypted
             .as_ref()
             .is_some_and(|encrypted| encrypted.value)
+    }
+
+    /// Whether the pool's members may be on a disk anybody can take out,
+    /// written or defaulted.
+    #[must_use]
+    pub fn is_external(&self) -> bool {
+        self.external
+            .as_ref()
+            .is_some_and(|external| external.value)
     }
 }
 

@@ -41,8 +41,8 @@ struct Ready {
     display: String,
     read: Read,
     init: Vec<u8>,
-    /// `atomos-pools`, for a machine with a pool (Q-370).
-    pools: Option<Vec<u8>>,
+    /// What the machine's pools take (Q-370).
+    pools: Pooled,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     /// What the project derives that this build made, the vault lacking it.
@@ -64,6 +64,14 @@ struct Ready {
     prepared: atomos_engine::build::Prepared,
     /// The project's lock list, as this build takes it.
     taking: Option<crate::lock::Taking>,
+}
+
+/// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
+/// for a machine with a pool; and the key a virtual machine's disk derives
+/// the GUIDs of their members with, for a disk that marks any.
+struct Pooled {
+    program: Option<Vec<u8>>,
+    members: Option<atomos_engine::outputs::MembersKey>,
 }
 
 /// The vault an image carries, and the keyring that opens it at boot (Q-115) --
@@ -253,6 +261,56 @@ fn own_vault(
     Ok((opens, Some(own)))
 }
 
+/// The key a virtual machine's disk derives the GUIDs of its pools' members
+/// with (Q-370), for a disk that marks any: the machine's own vault's, where
+/// the build holds it open -- a machine of a project's whose vault opens at
+/// boot -- or else the one kept in the machine's directory of its project's
+/// keys, `atomos.project.keys/<machine>/`, made the first time: never beside
+/// a configuration, in a working tree one `git add` from a commit, and never
+/// where `--keys` points, which may be anywhere. A file of its own, which is
+/// no project's machine, has no such directory and is refused.
+fn members_key(
+    config: &atomos_config::schema::Config,
+    own: Option<&crate::vault::MachineVault>,
+    place: &Place,
+    route: &Route,
+) -> Result<Option<atomos_engine::outputs::MembersKey>> {
+    use secrecy::ExposeSecret as _;
+    // A virtual machine is built as its disk, always.
+    let marks = config.target_or_default() == atomos_config::schema::Target::Vm
+        && config
+            .storage
+            .iter()
+            .any(|storage| !storage.pools.is_empty());
+    if !marks {
+        return Ok(None);
+    }
+    if let Some(own) = own {
+        return Ok(Some(atomos_engine::outputs::MembersKey::new(
+            zeroize::Zeroizing::new(*own.members.expose_secret()),
+        )));
+    }
+    let Place::Machine { .. } = place else {
+        anyhow::bail!(
+            "{} marks the members of its pools on its disk, whose GUIDs are derived from a key \
+             kept in its project's keys, and it is no project's machine",
+            place.file().display()
+        );
+    };
+    let kept_in = place.keys();
+    let key = route.step(
+        format!(
+            "Load the key of the pools' members from {}",
+            kept_in.display()
+        ),
+        || {
+            material::members_key(&kept_in)
+                .with_context(|| format!("keeping the material in {}", kept_in.display()))
+        },
+    )?;
+    Ok(Some(atomos_engine::outputs::MembersKey::new(key)))
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -316,6 +374,7 @@ fn ready(
     bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
+    let members = members_key(config, own.as_ref(), place, route)?;
     let (init, pools, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
@@ -364,7 +423,10 @@ fn ready(
         display,
         read,
         init,
-        pools,
+        pools: Pooled {
+            program: pools,
+            members,
+        },
         vaulted,
         derived,
         named,
@@ -511,8 +573,9 @@ pub(crate) fn build(
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
             init: &init,
-            pools: pools.as_deref(),
+            pools: pools.program.as_deref(),
             vault: vaulted.as_ref().map(Carried::delivered),
+            members: pools.members.as_ref(),
             variables: &read.variables.how,
             progress: &leg,
             signer: signer.as_ref(),
@@ -1073,6 +1136,101 @@ mod tests {
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
         sized, why_ran,
     };
+
+    #[test]
+    fn a_virtual_machine_s_members_are_derived_from_its_vault_or_else_its_material() {
+        // Q-370: the key the members' GUIDs are derived with -- the machine
+        // vault's, where the build holds it open; else the one kept in the
+        // project's keys, made once; and none for a disk that marks no
+        // member.
+        use secrecy::SecretBox;
+        let vm = atomos_config::read(
+            "runner.yaml",
+            "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+             mirrored: false\n      subvolumes: [{ name: work, path: /srv/work }]\nvm:\n  pools:\n    \
+             - pool: data\n      size: 1GiB\n",
+        )
+        .expect("parses");
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = |project: &std::path::Path| crate::reading::Place::Machine {
+            project: project.join("atomos.project.yaml"),
+            name: "runner".to_owned(),
+            file: project.join("runner.atomos.yaml"),
+        };
+        let place = machine(directory.path());
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Build runner");
+        let guid = |key: Option<atomos_engine::outputs::MembersKey>| {
+            key.expect("a key")
+                .guid("runner", "data", 1)
+                .expect("derived")
+        };
+        // Without a vault the build opens: made once in the machine's
+        // directory of the project's keys, the builder's alone, and the same
+        // GUIDs at the next build.
+        let kept = guid(super::members_key(&vm, None, &place, &route).expect("made"));
+        let file = directory
+            .path()
+            .join("atomos.project.keys/runner")
+            .join(crate::material::MEMBERS_KEY);
+        let mode = |path: &std::path::Path| {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(file.parent().expect("a directory")), 0o700);
+        assert_eq!(
+            guid(super::members_key(&vm, None, &place, &route).expect("read")),
+            kept
+        );
+        // Nowhere to keep one: said, naming where; and a file that is no
+        // project's machine has nowhere at all.
+        let blocked = directory.path().join("a-file");
+        std::fs::write(&blocked, b"").expect("written");
+        let refused =
+            super::members_key(&vm, None, &machine(&blocked), &route).expect_err("no directory");
+        assert!(
+            refused.to_string().starts_with("keeping the material in "),
+            "{refused}"
+        );
+        let alone = crate::reading::Place::File(directory.path().join("runner.atomos.yaml"));
+        let refused = super::members_key(&vm, None, &alone, &route).expect_err("no project");
+        assert!(
+            refused
+                .to_string()
+                .ends_with("and it is no project's machine"),
+            "{refused}"
+        );
+        let own = crate::vault::MachineVault {
+            path: directory.path().join("vault"),
+            written: String::new(),
+            passphrase: SecretBox::new(Box::from("a passphrase")),
+            holds: Vec::new(),
+            made: false,
+            members: SecretBox::new(Box::new([9; 32])),
+        };
+        let vaulted = guid(super::members_key(&vm, Some(&own), &alone, &route).expect("given"));
+        assert_ne!(vaulted, kept);
+        assert_eq!(
+            Some(vaulted),
+            atomos_engine::outputs::MembersKey::new(zeroize::Zeroizing::new([9; 32]))
+                .guid("runner", "data", 1)
+                .ok()
+        );
+        for none in [
+            "name: runner\ntarget: vm\n",
+            "name: runner\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
+             disks: 1\n      mirrored: false\n      subvolumes: [{ name: work, path: /srv/work }]\n",
+        ] {
+            let config = atomos_config::read("runner.yaml", none).expect("parses");
+            assert!(
+                super::members_key(&config, None, &place, &route)
+                    .expect("none")
+                    .is_none(),
+                "{none}"
+            );
+        }
+    }
 
     #[test]
     fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {

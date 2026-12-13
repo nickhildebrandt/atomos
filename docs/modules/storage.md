@@ -44,7 +44,8 @@ is installed for it, because the kernel finds the filesystem's type itself.
 ## Parameters
 
 None of its own. It reads [the `storage` block](../schema/README.md#storage-says-how-many-disks-never-which):
-each pool's `name` and `encrypted`, and each subvolume's `name` and `path`,
+each pool's `name`, `disks`, `mirrored`, `encrypted` and `external`, and each
+subvolume's `name` and `path`,
 and a service's `subvolume`, whose mount point is that service's state
 directory. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
 each one's `path`, its `uuid` or `label`, and its `subvolume`.
@@ -103,29 +104,128 @@ entry.
 disk they put in, on any bus — USB, an SD card, Thunderbolt, FireWire, a SATA
 disk plugged in while the machine runs. So whoever marks a member also
 **lists** it, by its partition's GUID, on the ESP the machine boots from:
-`EFI/atomos/members.id`, a line per member, `<pool>:<n> <partition GUID>` —
-the `vm` target as it writes its disk, `atomos install` on every disk's ESP,
-`atomos test` for the disks it stands in, and the installer (M8.6). A member
-is a partition whose GUID is listed for its pool and number **and** whose
-type and name are what the list says; anything else is never one:
+`EFI/atomos/members.id`, a line per member, `<pool>:<n> <partition GUID>
+<transport>` — the `vm` target as it writes its disk, `atomos install` on every
+disk's ESP, `atomos test` for the disks it stands in, and the installer
+(M8.6). A member is a partition whose GUID is listed for its pool and number
+**and** whose type and name are what the list says, carried as the list says,
+its GUID on no other partition; anything else is never one:
 
 - a partition marked as one of the pool's and not listed is passed over —
   never read, never written — and named at the journal's warning level;
 - a listed partition of another type or name refuses the pool, naming it: which
   is meant is a person's to say;
+- a listed partition carried otherwise than the list says refuses the pool,
+  naming it with both, and is never read (below);
+- a listed GUID on more than one partition refuses the pool — at its first
+  start and at every import — naming every partition it is on: one of them is
+  a copy, and none is picked;
 - a list that names no member of a number the pool has refuses it at once; a
   listed member missing is waited for its minute, and then refuses it, as
   ever;
-- **an image without the list** — built before atomos wrote one — creates no
-  pool, and says so: nothing is guessed.
+- **an image without the list**, or with one written before atomos wrote the
+  transport, creates no pool, and says so: nothing is guessed.
 
-Behind the list, a second check, cheap and independent of it: a partition on
-a disk that sysfs says is `removable`, that hangs off a device of USB's,
-MMC's, Thunderbolt's or FireWire's (`ieee1394` or `firewire`), or whose PCI
-device the kernel calls `removable` — behind a port the firmware says is
-external, as an NVMe disk in a Thunderbolt enclosure is — is never a member
-either, listed or not: passed over unread, and named. Nothing else is ever a
-member: not a disk by its path, not one that holds anything.
+**GUIDs nobody foresees.** The list is only as good as the GUIDs on it: one
+anybody could work out is one anybody could write on a stick. So no member's
+GUID is derived from what is public — the configuration, the pool's name:
+
+- the `vm` target derives each with HKDF-SHA256 from a key of the machine's
+  own, for the machine's name and `<pool>:<n>` — the key its vault's master
+  key gives under the label `atomos pool member guid v1`, where the build
+  holds the machine's vault open (a machine of a project whose vault opens at
+  boot), and otherwise `pool-members.key`, made once from the system's
+  randomness and kept at 0600 in the machine's directory of the project's
+  keys, `atomos.project.keys/<machine>/`, which the project's `.gitignore`
+  keeps out of its repository (§13's exception for cryptographic material) —
+  never beside a configuration, in a working tree. A rebuild gives
+  the same GUIDs to whoever holds the vault or the material, and nobody else
+  can foresee them;
+- `atomos install` and `atomos test` draw each at random from the system's
+  randomness, as the installer will (M8.6): what they mark they list there and
+  then, and nothing is rebuilt from them.
+
+The disk's and the ESP's own GUIDs stay derived from the configuration: no list
+names them.
+
+**Carried as it was marked** (Q-370). A GUID nobody foresees is still no
+secret against whoever holds the disk: it is in the disk's table and on the
+ESP, to read and copy onto a stick. So the list says, for each member, what
+carried its disk as it was marked — `internal`, fixed in the machine (ATA,
+NVMe, SCSI, virtio: on no bus anybody can put a disk on or take it off), or
+`external` (USB, an MMC or SD card, Thunderbolt, FireWire, a disk sysfs calls
+`removable`, or one whose PCI device the kernel calls `removable`, behind a
+port the firmware says is external, as an NVMe disk in a Thunderbolt enclosure
+is). The `vm` target writes `internal`, a hypervisor's virtio disk; `atomos
+test`'s stand-ins are QEMU's virtio disks, `internal`; `atomos install` writes
+what the kernel says of each device it writes — a file, an image written onto
+a disk later, `internal` — and so will the installer (M8.6); and `external`
+only for a pool whose configuration allows it (below), refusing to write a
+disk it finds external for any other. The machine takes a listed member only
+where it finds it carried so: one listed `internal` and found on USB is a
+copy, refused with both named and never read.
+
+**External by the configuration, never by the list** (Q-370). The list is on
+the ESP, which nothing signs: whoever can write it could list their own stick
+as `external` and put it in. So whether a pool's members may be on a disk
+anybody can take out at all is the pool's own field, which the image carries
+signed with the rest of it:
+
+```yaml
+# appliance.atomos.yaml
+storage:
+  pools:
+    - name: data
+      disks: 1
+      mirrored: false
+      external: true        # default false: the machine's own disks alone
+      subvolumes:
+        - name: srv
+          path: /srv
+acknowledge:
+  - warning: pool-without-integrity
+    because: the appliance has one disk, an SD card, and a backup keeps its data
+  - warning: pool-on-external-disks
+    because: the appliance stands in a locked rack, its one disk an SD card
+```
+
+A pool that does not say `external: true` refuses a member found on such a
+disk — at its first start and at every import, whatever the list says of it
+— the reason named at the journal's error level and the partition never read.
+One that does takes it, as the list names it, and says so once at the
+journal's notice level, naming what carries it: a machine started from a USB
+stick, or a mini PC whose one disk is an SD card, keeps its pool there.
+Refusing every external disk — atomos's first answer — cost exactly those
+machines every pool; taking any the list names — its second — let the ESP
+decide what only the configuration should. A configuration that allows it is
+told what it allows, [`pool-on-external-disks`](../warnings/pool-on-external-disks.md):
+whoever reaches the machine's ports can carry a member away, and whoever can
+write its ESP as well can put a copy in its place — a build error until it is
+acknowledged where the pool is not encrypted, and a warning where it is. A
+virtual machine's pool is never external: its disk is the build's, which the
+hypervisor attaches as one of the machine's own, and `atomos validate` refuses
+the field there.
+
+**What is left** (Q-370), outside what this defends, as any write to a disk
+before or around the machine is:
+
+- `members.id` is on the ESP, which nothing signs: whoever can write the ESP
+  can list their own disk — as whoever can write any unencrypted disk of the
+  machine can change what it holds. Of a pool that does not say `external`,
+  only a disk fixed in the machine, which takes opening it; of one that does,
+  a stick. On an **encrypted** pool a pool put in its place lacks the key the
+  vault derives for it, and opens nothing.
+- The moment between `atomos-pools`' look and `zpool import`: a member
+  pulled and a copy put in under the same kernel name within it is imported.
+  A copy beside the members, under any partition GUID, is refused (above).
+- A copy carried as the original was — a disk cloned onto another of the same
+  kind — that **replaces** the real one before the machine's first start,
+  with no original left beside it to show two partitions with one GUID, is
+  taken: a substitution of the hardware before the first boot, as any such
+  substitution is, out of scope.
+
+Nothing else is ever a member: not a disk by its path, not one that holds
+anything.
 
 **Bound by its GUID** (Q-370). A mark is a GPT type and a name — anybody can
 write both on a stick — so a mark says where a pool may be created, never
@@ -146,7 +246,8 @@ as never written; any other line binds no pool, and fails the units.
 `atomos-pool-create-<pool>` runs before the pool's import, which requires it,
 early, as a user of the moment with what the import holds:
 
-1. it asks **`atomos-pools <pool> <disks> mirrored|single`**
+1. it asks **`atomos-pools <pool> <disks> mirrored|single
+   internal|external`** — the last the pool's `external`
    ([atomos-pools](../boot/atomos-pools.md)), which answers `recorded
    <guid>` where the pool's GUID is kept — every start after the first:
    nothing is looked at, and **nothing is ever created again**, whether its
@@ -175,7 +276,7 @@ early, as a user of the moment with what the import holds:
    canmount=off <pool> <vdevs>` — **never `-f`** — and a creation that fails
    fails the unit, said at `<3>`, and the import and every mount with it;
 4. the pool's GUID, `zpool get guid`, given to **`atomos-pools <pool> <disks>
-   mirrored|single <guid>`** to keep, synced to the ESP before the import
+   mirrored|single internal|external <guid>`** to keep, synced to the ESP before the import
    runs; a GUID not kept lets the pool go again (`zpool export`) and fails the
    unit — the next start finds it `made`, and keeps it.
 
@@ -213,20 +314,29 @@ what the next completes — a test cuts one short at every change it makes
 `atomos-pool-import-<pool>` runs before the local filesystems are mounted
 (`DefaultDependencies=no`), after `systemd-modules-load` and udev's trigger:
 
-1. it asks **`atomos-pools <pool>`** for the GUID kept; none kept — a pool
-   this machine never created — fails the unit, said at the journal's error
-   level;
+1. it asks **`atomos-pools <pool> internal|external`** for the GUID kept
+   and the devices to take it from — `recorded <guid> /dev/<member>...`, each
+   a listed member every look of the creation's takes: none kept — a pool
+   this machine never created — anything the creation would refuse, or **any
+   other partition, or disk without one, that carries the pool's labels of
+   that GUID** — a member copied onto a stick under another partition GUID —
+   fails the unit, said at the journal's error level, naming it; one whose
+   labels cannot be read fails it too, never taken for one that holds none;
 2. a pool imported already — the one its creation just made — is not
    imported again, and **fails the unit where its GUID is another**;
-3. otherwise `zpool import` is asked what it finds, once a second, and only
-   the pool of that name **and that GUID** counts: seen whole (`ONLINE`), it
+3. otherwise `atomos-pools` is asked again, and `zpool import -d <member>
+   ...` what it finds on those devices alone, once a second — **ZFS never
+   looks at any other device**, as it would at every one without `-d`, and
+   with no member there yet it is not asked at all — and only the pool of
+   that name **and that GUID** counts: seen whole (`ONLINE`), it
    is imported at once; seen with a disk missing, it is waited for ten seconds
    more, then imported as it is;
 4. a pool not seen within a minute fails the unit, said at the journal's
    error level — and a pool of its name with another GUID, there instead, is
    said too, and never imported. Its GUID kept, **it is never created
    again**: a machine whose pool is gone says so at every start;
-5. the import is `zpool import -N -o cachefile=none <guid>` — by the GUID,
+5. the import is `zpool import -N -o cachefile=none -d <member>... <guid>`
+   — from the members alone, by the GUID,
    **never by the name, never `-f`**, nothing mounted by ZFS, and no cache
    file, which a root in memory would not keep — and a pool that another host
    ID imported last is refused by ZFS and fails the unit, said the same way;
@@ -444,8 +554,8 @@ What was decided:
 | Assertion | Why it is there |
 | --- | --- |
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
-| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot, its ARC's `install` line at 50 %, and at 35 % beside PostgreSQL's 30 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
 | An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, keeping the sealed key before it makes a dataset, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
@@ -601,12 +711,21 @@ marked: a person adds its line to `EFI/atomos/members.id`, or the installer
 writes it again. An image built before the list existed creates no pool until
 it is built and written again.
 
-**A removable disk is never a member**, listed or not — USB, an SD card,
-Thunderbolt, FireWire, or behind a port the firmware calls external: a pool on
-such disks is not created, and the machine says which partition it passed
-over. A machine whose only disks hang off USB — a single-board computer
-booted from a USB disk — has no pool, by design: anybody can put in a disk
-there.
+**A member listed as external is a member on a disk anybody can take out** —
+USB, an SD card, Thunderbolt, FireWire, or behind a port the firmware calls
+external. The machine says so at the notice level and creates or imports the
+pool; whether a pool belongs on such a disk is the operator's to decide, and
+the journal is where they see it. A disk moved from one kind of carrier to
+the other — an internal disk put in an enclosure — is refused until a person
+says so on its line of `EFI/atomos/members.id`.
+
+**The member key is material.** `pool-members.key`, in the project's keys
+for a machine whose vault the build does not open, is what a rebuild derives
+the same members' GUIDs from: lost, the next build of a `vm` disk lists other
+GUIDs — which matters only for a disk written anew, whose pools are new as
+well — and copied to somebody else, it lets them foresee them. It is kept as a
+private key is, the builder's alone, and the secrets scan names a file of
+that name anywhere in a repository.
 
 ## Example
 

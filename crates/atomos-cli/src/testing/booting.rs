@@ -390,7 +390,7 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        image.stood_in = stand_in::made(at, &carried.mounts, &carried.pools)
+        image.stood_in = stand_in::made(at, &carried.mounts, &carried.members)
             .with_context(|| format!("{}: the disks of its mounts and pools", self.display))?;
         let dialled: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
             .providers

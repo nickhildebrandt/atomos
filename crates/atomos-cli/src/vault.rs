@@ -598,6 +598,9 @@ pub(crate) struct MachineVault {
     pub(crate) holds: Vec<(String, Vec<String>)>,
     /// Whether its passphrase was made by this build.
     pub(crate) made: bool,
+    /// The key its master key gives the GUIDs of the machine's pools'
+    /// members (Q-370).
+    pub(crate) members: SecretBox<[u8; atomos_vault::POOL_KEY]>,
 }
 
 impl MachineVault {
@@ -732,7 +735,11 @@ pub(crate) fn of_the_machine(
             std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?
         }
     };
+    let members = vault
+        .members_key()
+        .context("the key of the pools' members")?;
     Ok(MachineVault {
+        members,
         written,
         path,
         passphrase: own,

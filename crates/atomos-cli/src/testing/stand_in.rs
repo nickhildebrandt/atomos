@@ -22,7 +22,9 @@
 //! And the disks of the pools of a machine that is not virtual ([`members`]):
 //! each a table with one partition, marked as the installer marks a member
 //! (Q-370), and nothing else, which the machine creates the pool on at its
-//! first start -- a real pool, its claims asked of it.
+//! first start -- a real pool, its claims asked of it. Their GUIDs are drawn
+//! at random once a test ([`drawn`]), as the installer draws them, and
+//! listed for the ESP the machine starts from at every boot of the test.
 
 use std::collections::BTreeMap;
 use std::io::{Seek as _, SeekFrom, Write as _};
@@ -109,14 +111,10 @@ pub(crate) fn unasked(mounts: &[StandIn], claims: &str) -> BTreeMap<String, Stri
 }
 
 /// A blank disk for each file system `mounts` find, in `run` -- and after
-/// them, a disk for each member of each of `pools` ([`members`]).
-pub(crate) fn made(
-    run: &Path,
-    mounts: &[StandIn],
-    pools: &[(String, u32)],
-) -> Result<Vec<PathBuf>> {
+/// them, a disk for each of the pools' `members` ([`members`]).
+pub(crate) fn made(run: &Path, mounts: &[StandIn], members: &[Member]) -> Result<Vec<PathBuf>> {
     let mut made = blank(run, mounts)?;
-    made.extend(members(run, pools)?);
+    made.extend(self::members(run, members)?);
     Ok(made)
 }
 
@@ -145,62 +143,96 @@ fn blank(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
 /// keeps only what is written.
 const MEMBER_SIZE: u64 = 1 << 30;
 
-/// The identifier of the disk that is the `number`th member of `pool`, for
-/// `role` -- its table's, its partition's: derived from the pool's name and
-/// the member's number, the same at every run.
-fn member_guid(pool: &str, number: u32, role: &str) -> atomos_image::gpt::Guid {
-    atomos_image::gpt::Guid::from_bytes(derived(
-        &Disk {
-            by_uuid: false,
-            name: pool,
-            subvolumes: Vec::new(),
-        },
-        &format!("member {number} {role}"),
-    ))
+/// A member of a pool the test stands a disk in for: `<pool>:<n>`, and the
+/// GUIDs of its disk's table and its one partition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Member {
+    pool: String,
+    number: u32,
+    table: atomos_image::gpt::Guid,
+    partition: atomos_image::gpt::Guid,
 }
 
-/// The list of the members of `pools` the test stands disks in for, as the
-/// machine reads it from the ESP it boots from (Q-370): each by its name and
-/// its partition's GUID, as the installer lists what it marks.
-pub(crate) fn listed(pools: &[(String, u32)]) -> String {
-    let named: Vec<(String, atomos_image::gpt::Guid)> = pools
+/// The members of `pools`, by name and how many disks each is, each disk's
+/// GUIDs drawn from the system's randomness, as the installer draws them
+/// (Q-370): the machine takes a member by the GUID its ESP lists, which
+/// nobody may foresee.
+///
+/// # Errors
+///
+/// No randomness to draw from.
+pub(crate) fn drawn(pools: &[(String, u32)]) -> Result<Vec<Member>> {
+    use std::io::Read as _;
+    let mut random = std::fs::File::open("/dev/urandom")
+        .context("the GUIDs of the pools' members: opening /dev/urandom")?;
+    let mut guid = || -> Result<atomos_image::gpt::Guid> {
+        let mut bytes = [0u8; 16];
+        random
+            .read_exact(&mut bytes)
+            .context("the GUIDs of the pools' members: reading /dev/urandom")?;
+        Ok(atomos_image::gpt::Guid::from_bytes(bytes))
+    };
+    let mut out = Vec::new();
+    for (pool, disks) in pools {
+        for number in 1..=*disks {
+            out.push(Member {
+                pool: pool.clone(),
+                number,
+                table: guid()?,
+                partition: guid()?,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The list of the `members` the test stands disks in for, as the machine
+/// reads it from the ESP it boots from (Q-370): each by its name and its
+/// partition's GUID, as the installer lists what it marks -- and on a disk
+/// fixed in the machine, as QEMU gives it, a virtio disk on PCI.
+pub(crate) fn listed(members: &[Member]) -> String {
+    let named: Vec<(String, atomos_image::gpt::Guid)> = members
         .iter()
-        .flat_map(|(pool, disks)| {
-            (1..=*disks).map(move |number| {
-                (
-                    atomos_image::disk::member(pool, number),
-                    member_guid(pool, number, "partition"),
-                )
-            })
+        .map(|member| {
+            (
+                atomos_image::disk::member(&member.pool, member.number),
+                member.partition,
+            )
         })
         .collect();
-    let members: Vec<(&str, atomos_image::gpt::Guid)> = named
+    let members: Vec<(&str, atomos_image::gpt::Guid, atomos_image::disk::Transport)> = named
         .iter()
-        .map(|(name, guid)| (name.as_str(), *guid))
+        .map(|(name, guid)| {
+            (
+                name.as_str(),
+                *guid,
+                atomos_image::disk::Transport::Internal,
+            )
+        })
         .collect();
     atomos_image::disk::members_list(&members)
 }
 
-/// A disk for each member of each of `pools`, in `run`: by its name and how
-/// many disks it is, the `n`th marked `<pool>:<n>` (Q-370), its identifiers
-/// derived from the pool's name and the member's number -- the same disk at
-/// every run -- and [`listed`].
-fn members(run: &Path, pools: &[(String, u32)]) -> Result<Vec<PathBuf>> {
+/// A disk for each of `members`, in `run`: the `n`th of a pool marked
+/// `<pool>:<n>` (Q-370), of the GUIDs drawn for it -- and [`listed`].
+fn members(run: &Path, members: &[Member]) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
-    for (pool, disks) in pools {
-        for number in 1..=*disks {
-            let named = |role: &str| member_guid(pool, number, role);
-            let written = atomos_image::disk::member_disk(
-                (named("table"), named("partition")),
-                (pool, number),
-                MEMBER_SIZE / 512,
-            )
-            .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
-            let path = run.join(format!("member-{pool}-{number}.raw"));
-            member_placed(&path, &written)
-                .with_context(|| format!("writing {}", path.display()))?;
-            out.push(path);
-        }
+    for Member {
+        pool,
+        number,
+        table,
+        partition,
+    } in members
+    {
+        let written = atomos_image::disk::member_disk(
+            (*table, *partition),
+            (pool, *number),
+            MEMBER_SIZE / 512,
+        )
+        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        let path = run.join(format!("member-{pool}-{number}.raw"));
+        member_placed(&path, &written).with_context(|| format!("writing {}", path.display()))?;
+        out.push(path);
     }
     Ok(out)
 }
@@ -387,7 +419,7 @@ mod tests {
                 stand_in(false, "atomos-work", Some("home"), "/home"),
                 stand_in(true, UUID, None, "/srv/spare"),
             ],
-            &[("data".to_owned(), 1)],
+            &super::drawn(&[("data".to_owned(), 1)]).expect("drawn"),
         )
         .expect("the disks made");
         // And after them, a pool's member (Q-370).
@@ -456,13 +488,14 @@ mod tests {
     }
 
     #[test]
-    fn a_pool_s_disks_are_each_one_marked_member_the_same_at_every_run() {
+    fn a_pool_s_disks_are_each_one_marked_member_of_guids_nobody_foresees() {
         // Q-370: what atomos-init looks for -- the type and `<pool>:<n>` --
         // read back by atomos-init's own reader.
         let scratch = scratch("members");
         let at = scratch.path();
         let pools = [("data".to_owned(), 2), ("logs".to_owned(), 1)];
-        let disks = members(at, &pools).expect("made");
+        let drawn = super::drawn(&pools).expect("drawn");
+        let disks = members(at, &drawn).expect("made");
         assert_eq!(
             disks,
             [
@@ -473,7 +506,7 @@ mod tests {
         );
         // Each listed for the ESP the machine starts from, as atomos-pools
         // reads the list: its pool, its number, its partition's GUID.
-        let listed = atomos_pools::members::read(&super::listed(&pools)).expect("a list");
+        let listed = atomos_pools::members::read(&super::listed(&drawn)).expect("a list");
         assert_eq!(listed.len(), 3);
         let mut seen = Vec::new();
         for ((disk, (pool, number)), on_the_list) in disks
@@ -501,15 +534,25 @@ mod tests {
             seen.push(bytes[..2048].to_vec());
         }
         assert_ne!(seen[0], seen[1], "two members, two disks");
-        let again = members(at, &pools[..1]).expect("again");
+        // The same members are the same disks at every boot of a test; a
+        // test of its own draws others -- none the same as another's, and
+        // none anybody works out from the pool's name.
+        let again = members(at, &drawn[..1]).expect("again");
         assert_eq!(std::fs::read(&again[0]).expect("read")[..2048], seen[0][..]);
+        let other = super::drawn(&pools).expect("drawn");
+        for (one, another) in drawn.iter().zip(&other) {
+            assert_ne!(one.partition, another.partition);
+            assert_ne!(one.table, another.table);
+        }
+        assert_ne!(drawn[0].partition, drawn[1].partition);
         // A pool whose name is too long for an entry is said.
-        let refused = members(at, &[("p".repeat(40), 1)]).expect_err("too long");
+        let long = super::drawn(&[("p".repeat(40), 1)]).expect("drawn");
+        let refused = members(at, &long).expect_err("too long");
         assert!(
             refused.to_string().starts_with("the disk 1 of the pool"),
             "{refused}"
         );
-        let unmade = members(&at.join("absent"), &pools).expect_err("no directory");
+        let unmade = members(&at.join("absent"), &drawn).expect_err("no directory");
         assert!(unmade.to_string().starts_with("writing"), "{unmade}");
     }
 }

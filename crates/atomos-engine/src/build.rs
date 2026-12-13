@@ -264,6 +264,9 @@ pub struct Delivery<'a> {
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
+    /// The key a virtual machine's disk derives the GUIDs of its pools'
+    /// members with (Q-370), for a disk that marks any.
+    pub members: Option<&'a crate::outputs::MembersKey>,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
     /// Whoever is watching the build happen ([`crate::progress`]).
@@ -288,6 +291,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 &format_args!("{} bytes", self.pools.map_or(0, <[u8]>::len)),
             )
             .field("vault", &self.vault)
+            .field("members", &self.members)
             .field("variables", &self.variables)
             .field("signed", &self.signer.is_some())
             .finish_non_exhaustive()
@@ -496,7 +500,7 @@ fn held(
     let written = std::time::Instant::now();
     let mut files = crate::outputs::write(
         config,
-        (&bootable, system.in_its_slot()),
+        (&bootable, system.in_its_slot(), delivery.members),
         outputs,
         &Shifted {
             first: at.outputs,

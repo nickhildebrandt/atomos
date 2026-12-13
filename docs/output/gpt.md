@@ -44,6 +44,10 @@ this project is built to avoid.
 So a GUID arrives at the encoder as **data**. Deriving it is the caller's
 business: it comes from the configuration, which makes it stable across builds of
 one machine and different between two machines. The encoder's job is the bytes.
+The one exception is the partition of a pool's member, which the machine takes
+by the GUID its ESP lists: derived from a key of the machine's own instead, or
+drawn at random by the installer, so nobody foresees it
+([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
 
 ## The three traps
 
