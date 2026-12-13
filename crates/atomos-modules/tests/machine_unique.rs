@@ -151,12 +151,15 @@ fn what_the_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<(Stri
             "the unit that makes the machine's own pair at its start is there, and enabled"
                 .to_owned(),
             unit.contains("ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key\n")
-                && unit.contains("/usr/sbin/make-ssl-cert generate-default-snakeoil")
+                && unit.contains("ExecStartPre=/bin/sh -c ")
                 && image.entry(ENABLED).is_some(),
         ),
         (
-            "and what it runs is ssl-cert's own program, in the image".to_owned(),
-            image.exists("/usr/sbin/make-ssl-cert"),
+            // make-ssl-cert sources debconf, which no finished image
+            // carries (Q-402): what the unit runs is in the image, and needs
+            // none of it.
+            "and what it runs is OpenSSL, in the image, and not make-ssl-cert".to_owned(),
+            image.exists("/usr/bin/openssl") && !unit.contains("make-ssl-cert"),
         ),
     ]
 }

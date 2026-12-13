@@ -52,7 +52,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and `/etc/modprobe.d/atomos-zfs.conf`; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf` and the ARC's share, `/etc/atomos/zfs-arc-share`; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
@@ -422,10 +422,20 @@ derived (`Config::arc_share`), said as the `arc` decision with its reason:
 | PostgreSQL, its buffers a share | half of what its buffers leave |
 | PostgreSQL, its buffers a size | a quarter |
 
-The image does not know the machine's memory: `/etc/modprobe.d/atomos-zfs.conf`
-works it out as the module loads, from `/proc/meminfo`, in an `install`
-command — and `/etc/modules-load.d/atomos-zfs.conf` loads the module early, so
-that it is loaded so before anything imports a pool.
+The image does not know the machine's memory, so it carries the share,
+`/etc/atomos/zfs-arc-share`, and [atomos-init](../boot/atomos-init.md) works
+it out in bytes from `/proc/meminfo`'s `MemTotal` before systemd starts,
+writing `/etc/modprobe.d/atomos-zfs.conf` as one `options zfs
+zfs_arc_max=<bytes>` line — and `/etc/modules-load.d/atomos-zfs.conf` loads
+the module early, so that it is loaded so before anything imports a pool.
+What the kernel's command line gives the module is given after it.
+
+No `modprobe.d` file atomos writes holds a shell's expression: kmod reads a
+backslash there as an escape and drops it, and an `install` command that
+worked the share out in `sed` and `$(( ))` lost its backslashes so, and
+ZFS no longer loaded (stage 3, 2026-12-13). `modprobe --showconfig` says
+back every line of every such file as it was written
+(`atomos-modules/tests/modprobe.rs`).
 
 ### Looked after
 

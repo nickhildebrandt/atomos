@@ -278,23 +278,41 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
 
 #[test]
 fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
+    // What atomos-init reads it with, on a machine of 2 GiB less the
+    // kernel's own.
+    let meminfo = "MemTotal:        2014412 kB\nMemFree:         1622932 kB\n";
+    let most = |image: &atomos_modulekit::rootfs::Rootfs| {
+        atomos_init::arc::arc(&text(image, "/etc/atomos/zfs-arc-share"), meminfo)
+            .map(|arc| (arc.share, arc.options()))
+    };
     let image = build(INSTALLED, &Recording::default());
     assert!(text(&image, "/etc/modules-load.d/atomos-zfs.conf").ends_with("\nzfs\n"));
-    let options = text(&image, "/etc/modprobe.d/atomos-zfs.conf");
+    let (share, options) = most(&image).expect("a share atomos-init reads");
+    assert_eq!(share, 50);
+    // $(( 2014412 * 1024 * 50 / 100 )), what the claim storage:arc works out.
     assert!(
-        options.contains(
-            "install zfs /sbin/modprobe --ignore-install zfs zfs_arc_max=$(( $(sed -n \
-             's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * 50 / 100 )) \
-             $CMDLINE_OPTS\n"
-        ),
+        options.ends_with("\noptions zfs zfs_arc_max=1031378944\n"),
         "{options}"
+    );
+    // kmod's file is the machine's, and the image carries none: nothing a
+    // shell would work out, which kmod's escapes would garble (stage 3,
+    // 2026-12-13).
+    assert!(
+        !image
+            .entries()
+            .contains_key("etc/modprobe.d/atomos-zfs.conf"),
+        "the image carries kmod's file"
+    );
+    assert_eq!(
+        format!("/{}", atomos_init::arc::SHARE),
+        atomos_modules::storage::ARC_SHARE
     );
     // Beside PostgreSQL, half of what its buffers leave.
     let image = build(
         &format!("{INSTALLED}postgres:\n  databases:\n    - name: notes\n  memory: 30%\n"),
         &Recording::default(),
     );
-    assert!(text(&image, "/etc/modprobe.d/atomos-zfs.conf").contains("* 1024 * 35 / 100"),);
+    assert_eq!(most(&image).map(|(share, _)| share), Ok(35));
 }
 
 /// An encrypted pool beside the first: its datasets mounted once its key is

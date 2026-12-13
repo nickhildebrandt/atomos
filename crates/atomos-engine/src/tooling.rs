@@ -45,6 +45,9 @@
 //! A program that stays keeps the interpreter its first line names, as a
 //! dependency would: Debian lets a package use what is Essential without
 //! declaring it, so its relations do not name every user of `perl-base`.
+//! And a program a unit runs keeps itself and every file it sources by its
+//! path: `make-ssl-cert` sources debconf's `confmodule`, and a unit that ran
+//! it would stop at its first line on a machine without debconf.
 //!
 //! What stays is listed for the running machine at [`PACKAGE_LIST`], from
 //! the record.
@@ -275,7 +278,8 @@ pub fn take_out(
     // What a step asked for stays, and so does what a program that stays
     // runs: Debian lets a package use what is Essential without naming it,
     // so its relations do not say every user of Perl -- the program's first
-    // line does. Asked again until nothing more is needed.
+    // line does -- and a program a unit runs needs what it sources, as
+    // make-ssl-cert needs debconf. Asked again until nothing more is needed.
     let mut wanted: Wanted = asked
         .iter()
         .map(|name| {
@@ -287,7 +291,7 @@ pub fn take_out(
         .collect();
     let decided = loop {
         let decided = decide(&packages, &wanted);
-        let needed: Wanted = interpreters_needed(image, &decided.removed, &lists)
+        let needed: Wanted = needed(image, &decided.removed, &lists)
             .into_iter()
             .filter(|(package, _)| !wanted.contains_key(package))
             .collect();
@@ -868,16 +872,15 @@ fn triggered(
     }
 }
 
-/// The packages among `removed` that ship the interpreter a program that
-/// stays runs -- by its path, or by a name `env` would find nowhere else --
-/// each with the first such program and its first line.
-fn interpreters_needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
+/// The paths that go with `removed`, as the image keys them, each with its
+/// package: none a package that stays ships too.
+fn going<'l>(removed: &BTreeSet<String>, lists: &'l Lists) -> BTreeMap<&'l str, &'l str> {
     let staying: BTreeSet<&str> = lists
         .iter()
         .filter(|(package, _)| !removed.contains(*package))
         .flat_map(|(_, paths)| paths.iter().map(|(key, _)| key.as_str()))
         .collect();
-    let going: BTreeMap<&str, &str> = lists
+    lists
         .iter()
         .filter(|(package, _)| removed.contains(*package))
         .flat_map(|(package, paths)| {
@@ -886,7 +889,127 @@ fn interpreters_needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists
                 .map(move |(key, _)| (key.as_str(), package.as_str()))
         })
         .filter(|(key, _)| !staying.contains(key))
-        .collect();
+        .collect()
+}
+
+/// The packages among `removed` that a program that stays needs: what
+/// ships the interpreter it runs ([`interpreters_needed`]), and, for a
+/// program a unit runs, the program itself and every file it sources
+/// ([`run_by_units`]).
+fn needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
+    let going = going(removed, lists);
+    let mut needed = run_by_units(image, &going);
+    for (package, because) in interpreters_needed(image, &going) {
+        needed.entry(package).or_insert(because);
+    }
+    needed
+}
+
+/// Where systemd finds the units a machine runs: the administrator's, which
+/// are atomos's, and the packages'.
+const UNITS: &[&str] = &["etc/systemd/system/", "usr/lib/systemd/system/"];
+
+/// The packages among those `going` that a unit's command needs at run
+/// time, each with the first such unit and what it needs: the program it
+/// runs, or a file that program, a script, sources -- `. /path` or `source
+/// /path` -- as `make-ssl-cert` sources debconf's `confmodule`. A unit
+/// whose own file goes is not asked.
+fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
+    let mut needed = Wanted::new();
+    let units = image.entries().iter().filter(|(path, _)| {
+        UNITS.iter().any(|directory| path.starts_with(directory))
+            && !going.contains_key(path.as_str())
+    });
+    for (unit, entry) in units {
+        let Content::File(contents) = &entry.content else {
+            continue;
+        };
+        let contents = String::from_utf8_lossy(contents);
+        for program in contents.lines().filter_map(executed) {
+            let key = followed(image, program);
+            if let Some(package) = going.get(key.as_str()) {
+                needed
+                    .entry((*package).to_owned())
+                    .or_insert_with(|| format!("/{unit} runs {program}"));
+                continue;
+            }
+            let Some(Content::File(script)) = image.entries().get(&key).map(|entry| &entry.content)
+            else {
+                continue;
+            };
+            if !script.starts_with(b"#!") {
+                continue;
+            }
+            for sourced in String::from_utf8_lossy(script).lines().filter_map(sourced) {
+                if let Some(package) = going.get(followed(image, sourced).as_str()) {
+                    needed.entry((*package).to_owned()).or_insert_with(|| {
+                        format!("{program}, which /{unit} runs, sources {sourced}")
+                    });
+                }
+            }
+        }
+    }
+    needed
+}
+
+/// The directives of a unit whose value is a command, systemd.service(5)'s.
+const COMMANDS: &[&str] = &[
+    "ExecCondition",
+    "ExecStartPre",
+    "ExecStart",
+    "ExecStartPost",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPost",
+];
+
+/// The program a unit's line runs by its path, where it is a command
+/// ([`COMMANDS`]), its prefixes taken off.
+fn executed(line: &str) -> Option<&str> {
+    let (directive, command) = line.trim().split_once('=')?;
+    if !COMMANDS.contains(&directive.trim_end()) {
+        return None;
+    }
+    command
+        .trim_start()
+        .trim_start_matches(['@', '-', ':', '+', '!', '|'])
+        .split_whitespace()
+        .next()
+        .filter(|program| program.starts_with('/'))
+}
+
+/// The file a line of a shell script sources by its path: `. /path` or
+/// `source /path`.
+fn sourced(line: &str) -> Option<&str> {
+    let mut words = line.split_whitespace();
+    matches!(words.next(), Some("." | "source"))
+        .then(|| words.next())
+        .flatten()
+        .filter(|path| path.starts_with('/'))
+}
+
+/// `path` as the image keys it, every link followed, its last part too.
+fn followed(image: &Rootfs, path: &str) -> String {
+    let mut key = resolved(image, path);
+    for _ in 0..40 {
+        let Some(Content::Symlink(target)) = image.entries().get(&key).map(|entry| &entry.content)
+        else {
+            break;
+        };
+        let above = key.rsplit_once('/').map_or("", |(above, _)| above);
+        key = if target.starts_with('/') {
+            resolved(image, target)
+        } else {
+            resolved(image, &format!("/{above}/{target}"))
+        };
+    }
+    key
+}
+
+/// The packages among those `going` that ship the interpreter a program
+/// that stays runs -- by its path, or by a name `env` would find nowhere
+/// else -- each with the first such program and its first line.
+fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
     let mut needed = Wanted::new();
     for (path, entry) in image.entries() {
         let Content::File(contents) = &entry.content else {
@@ -1328,6 +1451,195 @@ mod tests {
         let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
         assert_eq!(kept(&taken), []);
         assert!(taken.packages.contains(&"perl-base".to_owned()));
+    }
+
+    /// [`debian`] with ssl-cert, whose `make-ssl-cert` sources debconf's
+    /// `confmodule` at its first line, and a link to adduser.
+    fn with_ssl_cert() -> Rootfs {
+        let mut stanzas = debian();
+        stanzas.push(stanza(
+            "ssl-cert",
+            "Priority: optional\nDepends: debconf (>= 0.5) | debconf-2.0, adduser\n",
+        ));
+        let mut lists = debian_lists();
+        lists.push(("ssl-cert", &["/usr/sbin/make-ssl-cert"]));
+        lists.retain(|(stem, _)| *stem != "debconf");
+        lists.push((
+            "debconf",
+            &["/usr/bin/debconf", "/usr/share/debconf/confmodule"],
+        ));
+        let mut image = root(&stanzas, &lists);
+        image
+            .write(
+                "/usr/sbin/make-ssl-cert",
+                b"#!/bin/bash -e\n# . /usr/share/debconf/not-sourced\n. ./relative\n\
+                  . /usr/share/debconf/confmodule\ndb_version 2.0\n",
+                0o755,
+            )
+            .expect("written");
+        image.link("/usr/sbin/add", "adduser").expect("linked");
+        image
+    }
+
+    /// `unit`, written into `image` with `text`.
+    fn unit(image: &mut Rootfs, unit: &str, text: &str) {
+        image.write(unit, text.as_bytes(), 0o644).expect("written");
+    }
+
+    #[test]
+    fn what_no_unit_runs_keeps_nothing_it_sources() {
+        // make-ssl-cert stays, as ssl-cert ships it, and nothing runs it:
+        // debconf goes, as ssl-cert's dependency on it is its scripts'.
+        let mut image = with_ssl_cert();
+        unit(
+            &mut image,
+            "/etc/systemd/system/other.service",
+            "Description=/usr/sbin/make-ssl-cert\n\
+             ExecSearchPath=/usr/sbin/adduser\nExecStart=relative\nExecStart=\n\
+             ExecStart=/usr/bin/tar -c\nExecStartPre=/usr/bin/nothing-here\n",
+        );
+        image
+            .directory("/etc/systemd/system/other.service.d", 0o755, Owner::ROOT)
+            .expect("a directory");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(kept(&taken), []);
+        assert!(taken.packages.contains(&"debconf".to_owned()));
+        assert!(image.entries().contains_key("usr/sbin/make-ssl-cert"));
+    }
+
+    #[test]
+    fn a_program_a_unit_runs_keeps_what_it_sources_and_is() {
+        // A unit runs make-ssl-cert, which sources debconf's confmodule:
+        // debconf stays, and with it, the tooling being one, all of it.
+        let mut image = with_ssl_cert();
+        unit(
+            &mut image,
+            "/etc/systemd/system/atomos-snakeoil.service",
+            "ExecStartPre=-/usr/sbin/make-ssl-cert generate-default-snakeoil\n",
+        );
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        let because = "/usr/sbin/make-ssl-cert, which /etc/systemd/system/atomos-snakeoil.service \
+                       runs, sources /usr/share/debconf/confmodule";
+        assert!(
+            kept(&taken).contains(&("debconf", because)),
+            "{:?}",
+            kept(&taken)
+        );
+        assert_eq!(taken.packages, Vec::<String>::new());
+        // A program of the tooling a unit runs, by a link to it, and a drop-in.
+        let mut image = with_ssl_cert();
+        unit(
+            &mut image,
+            "/usr/lib/systemd/system/users.service.d/10-add.conf",
+            "ExecStart = @/usr/sbin/add add\n",
+        );
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert!(
+            kept(&taken).contains(&(
+                "adduser",
+                "/usr/lib/systemd/system/users.service.d/10-add.conf runs /usr/sbin/add"
+            )),
+            "{:?}",
+            kept(&taken)
+        );
+        // Perl run by a unit stays, and the rest of the tooling goes.
+        let mut image = with_ssl_cert();
+        unit(
+            &mut image,
+            "/etc/systemd/system/perl.service",
+            "ExecStart=/bin/perl -e 1\n",
+        );
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(
+            kept(&taken),
+            [(
+                "perl-base",
+                "/etc/systemd/system/perl.service runs /bin/perl"
+            )]
+        );
+        assert!(taken.packages.contains(&"debconf".to_owned()));
+        // A unit of a package that goes asks for nothing.
+        let mut lists = debian_lists();
+        lists.retain(|(stem, _)| *stem != "apt");
+        lists.push((
+            "apt",
+            &[
+                "/usr/bin/apt-get",
+                "/usr/lib/systemd/system/apt-daily.service",
+            ],
+        ));
+        let mut image = root(&debian(), &lists);
+        unit(
+            &mut image,
+            "/usr/lib/systemd/system/apt-daily.service",
+            "ExecStart=/usr/bin/apt-get update\n",
+        );
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert!(
+            taken.packages.contains(&"apt".to_owned()),
+            "{:?}",
+            taken.packages
+        );
+    }
+
+    #[test]
+    fn what_stays_keeps_the_owner_and_mode_scripts_and_overrides_gave_it() {
+        // What a maintainer script set -- ssl-cert's `chgrp ssl-cert` and
+        // `chmod 710` -- and what dpkg-statoverride recorded -- D-Bus's
+        // helper, set-user-ID for messagebus -- and the groups they name:
+        // dpkg's record of the overrides goes with dpkg, and every file it
+        // set holds as it was set.
+        use atomos_modulekit::rootfs::Entry;
+        let mut image = with_ssl_cert();
+        let given = [
+            (
+                "/etc/ssl/private",
+                Entry::directory(0o710).owned_by(Owner { uid: 0, gid: 111 }),
+            ),
+            (
+                "/etc/ssl/private/ssl-cert-snakeoil.key",
+                Entry::file("key", 0o640).owned_by(Owner { uid: 0, gid: 111 }),
+            ),
+            (
+                "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+                Entry::file("helper", 0o4754).owned_by(Owner { uid: 0, gid: 101 }),
+            ),
+            (
+                "/etc/group",
+                Entry::file("root:x:0:\nmessagebus:x:101:\nssl-cert:x:111:\n", 0o644),
+            ),
+        ];
+        for (path, entry) in &given {
+            image.restore(path, entry.clone()).expect("restored");
+        }
+        image
+            .write(
+                "/var/lib/dpkg/statoverride",
+                b"root messagebus 4754 /usr/lib/dbus-1.0/dbus-daemon-launch-helper\n",
+                0o644,
+            )
+            .expect("written");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert!(taken.packages.contains(&"dpkg".to_owned()));
+        assert!(!image.exists("/var/lib/dpkg/statoverride"));
+        for (path, entry) in &given {
+            assert_eq!(image.entry(path), Some(entry), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_program_is_found_through_every_link_to_it() {
+        let mut image = Rootfs::new();
+        image.write("/usr/bin/real", b"", 0o755).expect("written");
+        image.link("/usr/bin/near", "real").expect("linked");
+        image
+            .link("/usr/sbin/far", "/usr/bin/near")
+            .expect("linked");
+        image.link("/usr/sbin/round", "round").expect("linked");
+        assert_eq!(super::followed(&image, "/usr/sbin/far"), "usr/bin/real");
+        assert_eq!(super::followed(&image, "/usr/bin/near"), "usr/bin/real");
+        // A link to itself is taken as it is, after forty turns.
+        assert_eq!(super::followed(&image, "/usr/sbin/round"), "usr/sbin/round");
     }
 
     #[test]

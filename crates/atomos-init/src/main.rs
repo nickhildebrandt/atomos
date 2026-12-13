@@ -234,6 +234,9 @@ fn run() -> Result<(), Failure> {
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
     machine_id::hostid(Path::new(MERGED));
+    // And the most ZFS's cache holds, before anything loads ZFS (decision
+    // 0054).
+    arc_most(Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it
@@ -611,6 +614,39 @@ fn free_the_initramfs() {
                 ),
             );
         }
+    }
+}
+
+/// The most ZFS's cache holds on this machine, written under `root` for
+/// kmod where the image carries the ARC's share ([`atomos_init::arc`]): a
+/// machine without a pool carries none, and nothing is written. One that
+/// cannot be worked out is said, and the module loads with OpenZFS's own
+/// most -- the claim `storage:arc` fails there.
+fn arc_most(root: &Path) {
+    use atomos_init::arc;
+    let Ok(written) = std::fs::read_to_string(root.join(arc::SHARE)) else {
+        return;
+    };
+    let worked = std::fs::read_to_string("/proc/meminfo")
+        .map_err(|error| format!("/proc/meminfo: {error}"))
+        .and_then(|meminfo| arc::arc(&written, &meminfo).map_err(|error| error.to_string()));
+    let options = root.join(arc::OPTIONS);
+    match worked.and_then(|most| {
+        std::fs::write(&options, most.options())
+            .map(|()| most)
+            .map_err(|error| format!("{}: {error}", options.display()))
+    }) {
+        Ok(most) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the ARC holds {} bytes at most, {} % of the memory\n",
+                most.most, most.share
+            ),
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!("atomos-init: the ARC's most is OpenZFS's own, as {why}\n"),
+        ),
     }
 }
 

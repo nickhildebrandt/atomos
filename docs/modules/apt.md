@@ -260,16 +260,23 @@ a step's install made it, this module writes `atomos-snakeoil.service`: a unit
 of atomos's own ([systemd-unit](systemd-unit.md)), under the baseline,
 `ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key`, ordered before
 `network-pre.target` -- before the network is set up, and so before every
-daemon that waits for it -- which runs ssl-cert's own `make-ssl-cert
-generate-default-snakeoil`. It runs as a user systemd makes up for it, never
-as root ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)),
+daemon that waits for it -- which makes the pair as ssl-cert's own
+`make-ssl-cert generate-default-snakeoil` makes it: the machine's fully
+qualified name, or the kernel's, a self-signed RSA key of 2048 bits and a
+SHA-256 certificate for ten years, not a CA's, the key `0640` and readable by
+`ssl-cert`, and a link naming the certificate by its hash. It runs as a user
+systemd makes up for it, never as root
+([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)),
 with the two powers making root's files takes -- `CAP_DAC_OVERRIDE` to write
 in `/etc/ssl/private`, `CAP_CHOWN` to give what it made to root -- and
 `/etc/ssl` alone to write in; the certificate and its link are given to root
-after the program. The program asks debconf, which keeps its answers in
-`/var/cache/debconf`, emptied in every image and read-only to the unit, so it
-is pointed at `/etc/atomos/debconf-in-memory.conf`, which keeps them in
-memory: in this mode it asks nothing.
+after the key. It does not run `make-ssl-cert` itself, which sources
+debconf's `confmodule` at its first line: debconf is package tooling, which
+no finished image carries
+([§12a](../../CONTRIBUTING.md#the-package-tooling-is-not-part-of-a-finished-image)),
+and a machine with ssl-cert made no pair at all once the tooling left
+(stage 3, 2026-12-13). The program stays in the image as ssl-cert shipped
+it.
 
 The root file system an atomos machine runs on is the image under a writable
 layer in memory ([atomos-init](../boot/atomos-init.md)): `/etc` is writable at

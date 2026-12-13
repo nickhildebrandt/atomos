@@ -332,6 +332,16 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
    kernel's hooks of `linux-base` and `init-system-helpers`' scripts keep
    `perl-base` in every image that has them, which is every image: Perl
    goes only where nothing that stays runs it.
+8. **A program a unit runs keeps what it needs.** A unit's command --
+   `ExecStart=` and its siblings, in atomos's units and in the packages' --
+   needs its program, through every link to it, and a script needs every
+   file it sources by its path (`. /path`, `source /path`): the package
+   that ships either stays, as a dependency would, and the record names the
+   unit. ssl-cert's `make-ssl-cert` sources debconf's `confmodule` at its
+   first line; a unit that ran it would keep debconf, and with it the
+   tooling whole (5 above). No unit of atomos's runs it: the machine makes
+   its snakeoil pair with OpenSSL ([apt](../modules/apt.md)), and a machine
+   with ssl-cert made none at all once debconf left (stage 3, 2026-12-13).
 
 The record and the bill of materials still name every package dpkg
 installed, the tooling among them: the record is the build's lock list, and

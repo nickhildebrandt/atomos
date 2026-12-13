@@ -79,6 +79,10 @@ tracing = { workspace = true }
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
+# The program that reads the ARC's share the storage module carries, whose
+# own reader reads what the module writes: the two held together, as the
+# dyndns module's are.
+atomos-init = { workspace = true }
 # An error said with every cause under it, as a build says one; and a
 # failure to accept a connection, waited out, in the page the kiosk's oracle
 # serves.

@@ -66,6 +66,13 @@ do as dpkg would, it refuses, naming why, rather than working around:
    whose `#!` names `/usr/bin/perl` depends on `perl-base` whatever its
    package's relations say: the package that ships the interpreter stays,
    as for any dependency, and the record names the program that kept it.
+8. **A program a unit runs keeps what it needs**: the program itself and
+   every file it sources by its path, as `make-ssl-cert` sources debconf's
+   `confmodule` -- the owner's "whatever is really needed stays" applied to
+   what the machine runs. Found by stage 3 (2026-12-13): the snakeoil unit
+   ran `make-ssl-cert`, which stopped at its first line once debconf was
+   gone; the unit now makes the pair with OpenSSL, and runs nothing of the
+   tooling.
 
 **The keymap is compiled once, at build time** (M15.31). The `keyboard`
 module's drop-in has `console-setup.service` run the cached script the

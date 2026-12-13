@@ -1178,6 +1178,7 @@ asking is mandatory:
 | A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 | The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
+| Every `modprobe.d` file atomos writes, and the one atomos-init writes of the ARC's share | `modprobe --showconfig` with the file — every line is said back as written: kmod drops a backslash, which garbled a shell's expression once |
 | A GUID partition table | `partx --show` — the partitions are where the table says |
 | A table another system's tool wrote, with the slots added (decision 0061) | `sfdisk --verify`, and `sfdisk --dump` saying every partition it held as it did before |
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |

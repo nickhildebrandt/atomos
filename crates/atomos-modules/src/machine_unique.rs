@@ -45,7 +45,6 @@ use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 use crate::systemd::{self, Capability, Kind, Network, Restart, Service};
-use crate::systemfile::{self, SystemFile};
 
 /// One kind of material a maintainer script makes for one machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,8 +154,10 @@ pub enum Instead {
 }
 
 /// A unit that makes a machine's own material where a package's programs
-/// expect it, at every start that finds none: the package's own program, run
-/// as atomos runs its units ([`crate::systemd`]).
+/// expect it, at every start that finds none: made as the package's own
+/// program makes it, by programs a finished image carries -- never by one
+/// that needs the package tooling (Q-402) -- run as atomos runs its units
+/// ([`crate::systemd`]).
 ///
 /// It runs as a user systemd makes up for it, never as root (§12b), given
 /// the two powers making root's files takes -- writing where only root may,
@@ -170,18 +171,13 @@ pub struct Remaking {
     pub description: &'static str,
     /// The file whose absence starts it.
     pub missing: &'static str,
-    /// What runs first, in order, each to its end: the package's program
+    /// What runs first, in order, each to its end: what makes the material
     /// among them.
     pub before: &'static [&'static [&'static str]],
     /// What runs last: the unit's start.
     pub start: &'static [&'static str],
     /// Where it writes.
     pub writes: &'static [&'static str],
-    /// What it is started with.
-    pub environment: &'static [(&'static str, &'static str)],
-    /// A file of configuration the program reads, which the image carries
-    /// beside the unit: its path, its contents and why it is there.
-    pub configuration: Option<(&'static str, &'static str, &'static str)>,
 }
 
 impl Remaking {
@@ -200,11 +196,6 @@ impl Remaking {
         service.network = Network::Unix;
         service.capabilities = vec![Capability::OverridePermissions, Capability::ChangeOwner];
         service.writable = self.writes.iter().map(|path| (*path).to_owned()).collect();
-        service.environment = self
-            .environment
-            .iter()
-            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-            .collect();
         service.conditions = vec![(
             "ConditionPathExists".to_owned(),
             format!("!{}", self.missing),
@@ -216,18 +207,8 @@ impl Remaking {
         service.wanted_by("multi-user.target")
     }
 
-    /// Write the unit, and the configuration it reads.
+    /// Write the unit.
     fn install(&self, image: &mut Rootfs) -> Result<(), Error> {
-        if let Some((path, contents, because)) = self.configuration {
-            systemfile::install(
-                image,
-                &SystemFile {
-                    path: path.to_owned(),
-                    contents: contents.to_owned(),
-                    because: because.to_owned(),
-                },
-            )?;
-        }
         systemd::install(image, &self.service())
     }
 }
@@ -244,24 +225,47 @@ const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 const CERTIFICATES: &str = "/etc/ssl/certs";
 const SNAKEOIL: &str = "ssl-cert-snakeoil.pem";
 
-/// Where `make-ssl-cert` is told debconf keeps its answers.
-const IN_MEMORY: &str = "/etc/atomos/debconf-in-memory.conf";
-
-/// ssl-cert's snakeoil pair, made again on the machine by ssl-cert's own
-/// `make-ssl-cert generate-default-snakeoil`, for its name.
+/// How the snakeoil pair is made, as `sh` runs it: what ssl-cert's
+/// `make-ssl-cert generate-default-snakeoil` makes, made as it makes it --
+/// the machine's fully qualified name, or the kernel's where it has none or
+/// one too long for a common name, a self-signed RSA key of 2048 bits and a
+/// SHA-256 certificate for ten years, not a CA's, named for that name; the
+/// key root's and readable by `ssl-cert`, the certificate readable by all,
+/// and a link that names it by its hash beside the others.
 ///
-/// The program asks debconf, which keeps its answers under
-/// `/var/cache/debconf` -- emptied in every image ([`crate::apt`]) and
-/// read-only to the unit -- so it is told to keep them in memory instead:
-/// it asks nothing in this mode, and nothing is kept. It makes the key
-/// root's, readable by `ssl-cert`; the certificate and the link that names
-/// it by its hash are given to root afterwards.
+/// `make-ssl-cert` itself sources debconf's `confmodule` at its first
+/// line, and debconf is package tooling, which no finished image carries
+/// (Q-402): the program stays in the image as ssl-cert shipped it, and the
+/// machine makes the pair without it.
+const SNAKEOIL_MADE: &str = "set -e; \
+     name=$(hostname --fqdn 2>/dev/null) || name=$(cat /proc/sys/kernel/hostname); \
+     common=$name; \
+     [ ${#common} -le 64 ] || common=$(cat /proc/sys/kernel/hostname); \
+     umask 077; \
+     openssl req -config /dev/null -new -x509 -days 3650 -nodes -sha256 -quiet \
+     -newkey rsa:2048 -subj \"/CN=$common\" -addext \"subjectAltName=DNS:$name\" \
+     -addext basicConstraints=CA:FALSE \
+     -out /etc/ssl/certs/ssl-cert-snakeoil.pem -keyout /etc/ssl/private/ssl-cert-snakeoil.key; \
+     chmod 644 /etc/ssl/certs/ssl-cert-snakeoil.pem; \
+     chmod 640 /etc/ssl/private/ssl-cert-snakeoil.key; \
+     chown root:ssl-cert /etc/ssl/private/ssl-cert-snakeoil.key; \
+     hash=$(openssl x509 -hash -noout -in /etc/ssl/certs/ssl-cert-snakeoil.pem); \
+     at=0; \
+     while [ -L \"/etc/ssl/certs/$hash.$at\" ] && \
+     [ \"$(readlink \"/etc/ssl/certs/$hash.$at\")\" != ssl-cert-snakeoil.pem ]; do at=$((at + 1)); done; \
+     ln -sf ssl-cert-snakeoil.pem \"/etc/ssl/certs/$hash.$at\"";
+
+/// ssl-cert's snakeoil pair, made again on the machine as ssl-cert's own
+/// program makes it (`SNAKEOIL_MADE`), for its name.
+///
+/// It makes the key root's, readable by `ssl-cert`; the certificate and the
+/// link that names it by its hash are given to root afterwards.
 pub const SNAKEOIL_PAIR: Remaking = Remaking {
     unit: "atomos-snakeoil",
     description: "Make this machine's snakeoil key and certificate, which ssl-cert's users read",
     missing: SNAKEOIL_KEY,
     before: &[
-        &["/usr/sbin/make-ssl-cert", "generate-default-snakeoil"],
+        &["/bin/sh", "-c", SNAKEOIL_MADE],
         &["/usr/bin/chown", "root:root", SNAKEOIL_CERTIFICATE],
     ],
     start: &[
@@ -279,26 +283,6 @@ pub const SNAKEOIL_PAIR: Remaking = Remaking {
         "+",
     ],
     writes: &["/etc/ssl"],
-    environment: &[
-        ("DEBIAN_FRONTEND", "noninteractive"),
-        ("DEBCONF_SYSTEMRC", IN_MEMORY),
-    ],
-    configuration: Some((
-        IN_MEMORY,
-        "Config: config\n\
-         Templates: templates\n\
-         \n\
-         Name: config\n\
-         Driver: Pipe\n\
-         InFd: none\n\
-         OutFd: none\n\
-         \n\
-         Name: templates\n\
-         Driver: Pipe\n\
-         InFd: none\n\
-         OutFd: none\n",
-        "debconf's answers in memory, for make-ssl-cert at the machine's start",
-    )),
 };
 
 /// Every kind of material a maintainer script makes for one machine that
@@ -536,14 +520,13 @@ mod tests {
             "ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key\n",
             "Before=network-pre.target\n",
             "Wants=network-pre.target\n",
-            "ExecStartPre=/usr/sbin/make-ssl-cert generate-default-snakeoil\n",
+            "ExecStartPre=/bin/sh -c ",
             "ExecStartPre=/usr/bin/chown root:root /etc/ssl/certs/ssl-cert-snakeoil.pem\n",
             "ExecStart=/usr/bin/find /etc/ssl/certs -maxdepth 1 -lname ssl-cert-snakeoil.pem \
              -exec /usr/bin/chown --no-dereference root:root {} +\n",
             "Type=oneshot\n",
             "DynamicUser=yes\n",
             "ReadWritePaths=/etc/ssl\n",
-            "Environment=DEBCONF_SYSTEMRC=/etc/atomos/debconf-in-memory.conf\n",
         ] {
             assert!(unit.contains(line), "{line:?} in:\n{unit}");
         }
@@ -551,30 +534,40 @@ mod tests {
             unit.contains("CAP_CHOWN") && unit.contains("CAP_DAC_OVERRIDE"),
             "{unit}"
         );
+        // Made without make-ssl-cert, which needs debconf: package tooling,
+        // which no finished image carries (Q-402).
+        assert!(
+            !unit.contains("make-ssl-cert") && !unit.contains("DEBCONF"),
+            "{unit}"
+        );
+        assert!(!image.exists("/etc/atomos/debconf-in-memory.conf"));
         assert_eq!(
             image
                 .entry("/etc/systemd/system/multi-user.target.wants/atomos-snakeoil.service")
                 .map(|entry| &entry.content),
             Some(&Content::Symlink("../atomos-snakeoil.service".to_owned()))
         );
-        // debconf, in memory: it reads its first stanza for where the two
-        // databases are, and neither is a file.
-        let debconf = String::from_utf8_lossy(
-            image
-                .read("/etc/atomos/debconf-in-memory.conf")
-                .expect("debconf's configuration"),
-        )
-        .into_owned();
-        assert!(
-            debconf.contains("Config: config\nTemplates: templates\n"),
-            "{debconf}"
-        );
-        assert_eq!(
-            debconf
-                .matches("Driver: Pipe\nInFd: none\nOutFd: none\n")
-                .count(),
-            2
-        );
+    }
+
+    #[test]
+    fn the_pair_is_made_where_ssl_cert_s_program_makes_it_and_given_as_it_gives_it() {
+        let made = super::SNAKEOIL_MADE;
+        for said in [
+            super::SNAKEOIL_KEY,
+            super::SNAKEOIL_CERTIFICATE,
+            "openssl req -config /dev/null -new -x509 -days 3650 -nodes -sha256",
+            "-newkey rsa:2048",
+            "-addext basicConstraints=CA:FALSE",
+            "chmod 644 /etc/ssl/certs/ssl-cert-snakeoil.pem",
+            "chmod 640 /etc/ssl/private/ssl-cert-snakeoil.key",
+            "chown root:ssl-cert /etc/ssl/private/ssl-cert-snakeoil.key",
+            "ln -sf ssl-cert-snakeoil.pem",
+        ] {
+            assert!(made.contains(said), "{said:?} in {made}");
+        }
+        // Its modes set while it is the unit's own, before it is given away.
+        let at = |said: &str| made.find(said).unwrap_or(usize::MAX);
+        assert!(at("chmod 640") < at("chown root:ssl-cert"), "{made}");
     }
 
     #[test]
@@ -585,7 +578,6 @@ mod tests {
             .expect("written");
         forget(&mut image).expect("forgotten");
         assert!(!image.exists("/etc/systemd/system/atomos-snakeoil.service"));
-        assert!(!image.exists("/etc/atomos/debconf-in-memory.conf"));
         // And the identity is the machine's all the same, whoever made the
         // one there.
         assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
@@ -654,21 +646,10 @@ mod tests {
         let service = super::Remaking {
             before: &[],
             start: &["/usr/bin/true"],
-            configuration: None,
             ..SNAKEOIL_PAIR
         }
         .service();
         assert_eq!(service.start, ["/usr/bin/true"]);
         assert_eq!(service.start_before, Vec::<Vec<String>>::new());
-        // Without a file of configuration, only the unit is written.
-        let mut image = Rootfs::new();
-        super::Remaking {
-            configuration: None,
-            ..SNAKEOIL_PAIR
-        }
-        .install(&mut image)
-        .expect("installed");
-        assert!(image.exists("/etc/systemd/system/atomos-snakeoil.service"));
-        assert!(!image.exists("/etc/atomos/debconf-in-memory.conf"));
     }
 }

@@ -319,6 +319,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-init",
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",

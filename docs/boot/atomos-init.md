@@ -26,7 +26,11 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)); and, booted from a disk, its ESP
+   ([below](#the-machines-host-id)); where the image carries the ZFS ARC's
+   share of the memory, `/etc/atomos/zfs-arc-share`, the most the ARC holds
+   in bytes, of `/proc/meminfo`'s `MemTotal`, written to
+   `/etc/modprobe.d/atomos-zfs.conf` as a plain `options` line before
+   anything loads ZFS ([storage](../modules/storage.md)); and, booted from a disk, its ESP
    mounted at `/efi`, and the version and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting

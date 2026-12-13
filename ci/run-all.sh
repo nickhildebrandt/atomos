@@ -4674,6 +4674,12 @@ oracle_tests() {
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
+        # And every modprobe.d file atomos writes, line by line as written:
+        # kmod drops a backslash, which garbled the ARC's (stage 3).
+        "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"
+        # The snakeoil pair as a machine makes it at its start, read back by
+        # OpenSSL: made without make-ssl-cert, which needs debconf (Q-402).
+        "atomos-modules:sh openssl:openssl_makes_and_reads_the_pair"
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
