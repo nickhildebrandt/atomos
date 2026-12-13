@@ -73,24 +73,9 @@ for line in sys.stdin:
 ' "$target"
 }
 
-# A port on the loopback nobody listens on now.
-free_port() {
-    python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
-}
-
-# A directory of this user's alone, made so: the images and every machine's
-# disk, keys and seed are in it, and /var/tmp is everybody's. One that is
-# there already is made private if it is this user's, and refused if it is
-# anybody else's -- what is checked against its pin there stays what is
-# booted.
-private_directory() {
-    install -d -m 700 "$1"
-    if [ "$(stat -c %u "$1")" != "$(id -u)" ] || [ -n "$(find "$1" -maxdepth 0 -perm /022)" ]; then
-        printf 'distros: %s is not this user'"'"'s alone (owner %s, mode %s)\n' \
-            "$1" "$(stat -c %U "$1")" "$(stat -c %a "$1")" >&2
-        exit 2
-    fi
-}
+# The machines themselves, and the private directories they live in.
+# shellcheck source=ci/cloud-machine.sh
+. "$REPO_ROOT/ci/cloud-machine.sh"
 
 # One machine, from boot to the end of its tests.
 machine() {
@@ -102,68 +87,11 @@ machine() {
         say "  -> curl -fLo '$base' '$url' && echo '$sum  $base' | sha256sum --check"
         return
     fi
-    if [ -d "$dir" ]; then
-        rm -rf -- "${WORK:?}/${name:?}"
-    fi
-    mkdir -p "$dir/seed"
-    ssh-keygen -q -t ed25519 -N '' -C "atomos-distros" -f "$dir/key"
-    # The machine's own host key, made here too and handed to it in the
-    # seed: ssh then knows whom it should meet on the forwarded port, and
-    # anything else answering there is refused. The machine keeps the name
-    # its image gives it: setting one is all cloud-init fails at on Fedora
-    # 43, and `cloud-init status` is held to having failed at nothing.
-    ssh-keygen -q -t ed25519 -N '' -C "atomos-distros-host" -f "$dir/host"
-    cat >"$dir/seed/user-data" <<EOF
-#cloud-config
-users:
-  - name: t
-    shell: /bin/bash
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    ssh_authorized_keys:
-      - $(cat "$dir/key.pub")
-preserve_hostname: true
-ssh_deletekeys: true
-ssh_keys:
-  ed25519_private: |
-$(sed 's/^/    /' "$dir/host")
-  ed25519_public: $(cat "$dir/host.pub")
-EOF
-    printf 'instance-id: atomos-%s\n' "$name" >"$dir/seed/meta-data"
-    xorriso -as mkisofs -quiet -o "$dir/seed.iso" -V cidata -J -r "$dir/seed" 2>/dev/null
-    local format
-    format="$(qemu-img info --output=json "$base" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["format"])')"
-    qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" 40G
-    local port
-    port="$(free_port)"
-    printf '[127.0.0.1]:%s %s\n' "$port" "$(cut -d' ' -f1-2 "$dir/host.pub")" >"$dir/known_hosts"
-    timeout "$MACHINE_WITHIN" qemu-system-x86_64 \
-        -machine q35,accel=kvm -cpu host -m 8G -smp 4 \
-        -display none -monitor none -serial "file:$dir/serial.log" \
-        -drive "file=$dir/disk.qcow2,if=virtio" \
-        -drive "file=$dir/seed.iso,media=cdrom,readonly=on" \
-        -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" \
-        -device virtio-net-pci,netdev=net >"$dir/qemu.out" 2>&1 &
-    local qemu=$!
-    local ssh=(ssh -q -i "$dir/key" -p "$port" -o BatchMode=yes -o ConnectTimeout=5
-        -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" t@127.0.0.1)
-    local scp=(scp -q -i "$dir/key" -P "$port" -o BatchMode=yes
-        -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts")
-
-    local deadline=$((SECONDS + BOOTED_WITHIN)) up=0
-    while [ "$SECONDS" -lt "$deadline" ] && kill -0 "$qemu" 2>/dev/null; do
-        if "${ssh[@]}" true 2>/dev/null; then
-            up=1
-            break
-        fi
-        sleep 5
-    done
-    if [ "$up" -eq 0 ] \
-        || ! "${ssh[@]}" "timeout $BOOTED_WITHIN cloud-init status --wait" >"$dir/cloud-init.out" 2>&1; then
+    if ! cloud_machine_boot "$name" "$base" "$dir" "$MACHINE_WITHIN" "$BOOTED_WITHIN"; then
         failed "$name: not up and set up within $BOOTED_WITHIN s (see $dir/serial.log)"
-        kill "$qemu" 2>/dev/null || true
-        wait "$qemu" 2>/dev/null || true
         return
     fi
+    local ssh=("${CLOUD_SSH[@]}") scp=("${CLOUD_SCP[@]}")
     "${scp[@]}" "$SANDBOX" "t@127.0.0.1:sandbox"
     "${scp[@]}" "$APT" "t@127.0.0.1:apt"
     "${scp[@]}" "$REPO_ROOT/packaging/apparmor/atomos" "t@127.0.0.1:apparmor"
@@ -213,13 +141,7 @@ EOF
             failed "$name: the $test test failed (see $dir/$test.out)"
         fi
     done
-    "${ssh[@]}" "sudo poweroff" 2>/dev/null || true
-    local stopped=$((SECONDS + 60))
-    while [ "$SECONDS" -lt "$stopped" ] && kill -0 "$qemu" 2>/dev/null; do
-        sleep 2
-    done
-    kill "$qemu" 2>/dev/null || true
-    wait "$qemu" 2>/dev/null || true
+    cloud_machine_stop
 }
 
 for tool in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen python3 sha256sum file; do

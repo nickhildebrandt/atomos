@@ -5610,9 +5610,14 @@ stage_effect() {
     # atomos-dyndns, which one that keeps its domain carries beside it, and
     # atomos-pools, which one with a pool creates it with. And atomos itself,
     # which a guest runs to write an image onto a disk as root, where a loop
-    # device is its own (§5d rule 33).
+    # device is its own (§5d rule 33). Built as a release ships them, with
+    # ci/release-flags.sh: the release step takes these very bytes.
+    local release_config=()
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    mapfile -t release_config < <(release_build_config "$REPO_ROOT")
     if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools and atomos, the way they ship" cargo \
-         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
+         cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
          -p atomos-pools -p atomos-cli --release; then
         return
     fi

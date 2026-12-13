@@ -73,3 +73,12 @@ which is the one the project's signed checksum list gives. In the machines
 it boots, the package test fetches Debian's packages as a build does;
 Debian's static busybox, which the sandbox's tests run, is copied in from
 the build machine.
+
+The release step on the test laptop installs each release as a user would,
+on a new machine booted from Debian 13's generic cloud image from
+`cloud.debian.org` (`ci/release-install.sh`). It fetches that image no more
+than `distros` fetches its own: it is put in place by hand, with the command
+the script names, and held to the SHA-256 pinned there, taken from the
+image checked against the SHA-512 Debian publishes beside it. In the
+machine, the commands of the release's `INSTALL.txt` fetch the Debian
+packages it names, as a user's machine does.
