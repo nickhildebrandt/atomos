@@ -6,12 +6,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_testkit::qemu::{Beside, Firmware, Machine, plain};
+use atomos_testkit::qemu::{Beside, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
 use super::booted::tail;
-use super::building::{around, listed_on, shipped, tested};
+use super::building::{around, enrolled_firmware, listed_on, shipped, signed_as_built, tested};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -178,24 +178,32 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
     let breaking = at.join("breaking.qcow2");
     around(
         &breaking,
-        &atomos_engine::deliver::tested(
-            &atomos_image::read::image(file)
-                .unwrap_or_else(|why| panic!("the disk: {why}"))
-                .uki,
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            atomos_engine::deliver::TestParts {
-                shadow: None,
-                breaking: true,
-                short: false,
-                aired: &[],
-            },
-        )
-        .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
+        &signed_as_built(
+            at,
+            atomos_engine::deliver::tested(
+                &atomos_image::read::image(file)
+                    .unwrap_or_else(|why| panic!("the disk: {why}"))
+                    .uki,
+                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                atomos_engine::deliver::TestParts {
+                    shadow: None,
+                    breaking: true,
+                    short: false,
+                    aired: &[],
+                },
+            )
+            .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
+        ),
         &listed_on(file),
         None,
     );
-    let machine =
-        Machine::boot_disk_on_a_bench(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
+    let machine = Machine::boot_disk_on_a_bench(
+        &enrolled_firmware(&at.join("keys"), at),
+        tested(file, &breaking),
+        beside,
+        at,
+        2048,
+    );
     broke_as_it_should(&plain(
         &machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()),
     ));

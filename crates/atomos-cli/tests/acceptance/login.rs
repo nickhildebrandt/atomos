@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Card, Firmware, Machine, plain};
+use atomos_testkit::qemu::{Card, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
-use super::building::{build_from, started_from, tested};
+use super::building::{build_from, enrolled_firmware, started_from, tested};
 use super::kept::a_free_port;
 use super::vm::as_a_project;
 
@@ -85,7 +85,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     // and the machine claims it was told one.
     let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
     let machine = Machine::boot_disk_wired(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("keys"), at),
         tested(&file, &started_from(at)).asked(at),
         at,
         1024,

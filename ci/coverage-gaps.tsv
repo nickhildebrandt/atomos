@@ -135,7 +135,7 @@ crates/atomos-testd/src/tls.rs	133
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/project.rs	3
-crates/atomos-testkit/src/qemu.rs	370
+crates/atomos-testkit/src/qemu.rs	358
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-testkit/src/variants.rs	2

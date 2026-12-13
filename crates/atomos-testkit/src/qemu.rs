@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use atomos_qemu::{FIRMWARE, QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_qemu::{QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
 
 /// Why a machine could not be stopped by its power button.
 #[derive(Debug, thiserror::Error)]
@@ -32,17 +32,14 @@ pub enum Unstopped {
     },
 }
 
-/// The firmware a machine starts in.
+/// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
+/// its variables enrolling a db certificate -- the only firmware a machine
+/// here starts in (decision 0063): there is no plain OVMF, and no store
+/// that enrols nothing. Made by [`Self::enrolled`] alone.
 #[derive(Debug, Clone)]
 pub struct Firmware {
-    /// The firmware itself, read-only.
-    pub code: PathBuf,
     /// Its variables, which it writes — so each machine gets a copy.
-    pub variables: PathBuf,
-    /// Whether it enforces Secure Boot: a build that keeps its variables
-    /// where the operating system cannot write them, which needs the
-    /// processor's system management mode and a machine that has one.
-    pub secure: bool,
+    variables: PathBuf,
 }
 
 /// How every test machine is started.
@@ -55,31 +52,21 @@ pub struct Firmware {
 const MACHINE: [&str; 5] = ["-enable-kvm", "-cpu", "host", "-nographic", "-nodefaults"];
 
 impl Firmware {
-    /// Where a Debian machine keeps OVMF, as `atomos-qemu` names it for
-    /// `atomos test` too.
-    ///
-    /// The `effect` stage checks for these and skips with a name when they are
-    /// missing, so a test that gets here and finds nothing says which stage
-    /// should have stopped it.
-    ///
-    /// # Panics
-    ///
-    /// If either file is absent, naming it and the stage that should have
-    /// caught it.
-    #[must_use]
-    pub fn find() -> Self {
-        Self::at(Path::new(FIRMWARE), Path::new(VARIABLES), false)
-    }
-
     /// Debian's OVMF built for Secure Boot, starting from a store that
     /// enrols `certificate`, an X.509 certificate in DER, in PK, KEK and db
     /// -- written by atomos's own writer into `workspace`, as `atomos test`
     /// starts a machine whose keys hold a db key (roadmap M0.47) -- so that
     /// it enforces Secure Boot and trusts what that certificate's key signs.
     ///
+    /// The `effect` stage checks for Debian's files and skips with a name
+    /// when they are missing, so a test that gets here and finds nothing
+    /// says which stage should have stopped it.
+    ///
     /// # Panics
     ///
-    /// As [`Self::find`], and where the store cannot be enrolled or written.
+    /// If the firmware or Debian's empty store is absent, naming it and the
+    /// stage that should have caught it; or where the store cannot be
+    /// enrolled or written.
     #[must_use]
     pub fn enrolled(certificate: &[u8], workspace: &Path) -> Self {
         let blank = std::fs::read(VARIABLES).unwrap_or_else(|why| {
@@ -92,23 +79,11 @@ impl Firmware {
                 .expect("Debian's empty store has room for a certificate"),
         )
         .expect("a writable workspace");
-        Self::at(Path::new(SECURE_FIRMWARE), &variables, true)
-    }
-
-    fn at(code: &Path, variables: &Path, secure: bool) -> Self {
-        let firmware = Self {
-            code: code.to_owned(),
-            variables: variables.to_owned(),
-            secure,
-        };
-        for path in [&firmware.code, &firmware.variables] {
-            assert!(
-                path.exists(),
-                "{} is missing; the effect stage checks for it and should have skipped",
-                path.display()
-            );
-        }
-        firmware
+        assert!(
+            Path::new(SECURE_FIRMWARE).exists(),
+            "{SECURE_FIRMWARE} is missing; the effect stage checks for it and should have skipped"
+        );
+        Self { variables }
     }
 }
 
@@ -362,7 +337,9 @@ const ASKED: &str = "asked.sock";
 /// The port's name, which the daemon looks for (docs/boot/testd.md).
 const ASKED_PORT: &str = "org.atomos.testd";
 
-/// A running machine. Stopping it is [`Drop`]'s business.
+/// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
+/// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
+/// 0063). Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
     guest: Child,
@@ -377,8 +354,8 @@ pub struct Machine {
     asked: Option<std::os::unix::net::UnixStream>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
-    /// The emulator its TPM is, where it has one: stopped with it.
-    tpm: Option<Child>,
+    /// The emulator its TPM is: stopped with it.
+    tpm: Child,
 }
 
 impl Machine {
@@ -391,8 +368,10 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// If the firmware variables cannot be copied, or QEMU is not installed —
-    /// both of which the `effect` stage checks for before it runs anything.
+    /// If the firmware variables cannot be copied, QEMU is not installed, or
+    /// `swtpm` -- every machine's TPM (decision 0063) -- does not open its
+    /// socket within ten seconds: all of which the `effect` stage checks for
+    /// before it runs anything.
     #[must_use]
     pub fn with_memory(firmware: &Firmware, esp: &Path, workspace: &Path, megabytes: u32) -> Self {
         Self::start(
@@ -559,15 +538,12 @@ impl Machine {
     }
 
     /// Start a machine from a disk image as [`Self::boot_disk_wired`] does,
-    /// as an installed PC with a screen is (decision 0063): a TPM -- `swtpm`,
-    /// its state in `workspace` -- and a VGA card, whose picture
+    /// with a screen, as a kiosk has: a VGA card, whose picture
     /// [`Self::screen`] takes.
     ///
     /// # Panics
     ///
-    /// As [`Self::with_memory`]; and where `swtpm` does not start or open
-    /// its socket within ten seconds -- the `effect` stage checks that it is
-    /// installed.
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_with_a_screen(
         firmware: &Firmware,
@@ -576,11 +552,7 @@ impl Machine {
         megabytes: u32,
         cards: &[Card<'_>],
     ) -> Self {
-        let (tpm, attached) = tpm(workspace);
-        let medium = with_a_screen(disk, cards, attached);
-        let mut machine = Self::start(firmware, workspace, megabytes, &medium);
-        machine.tpm = Some(tpm);
-        machine
+        Self::start(firmware, workspace, megabytes, &with_a_screen(disk, cards))
     }
 
     /// Start a machine on the firmware, with what it boots from.
@@ -601,22 +573,13 @@ impl Machine {
         // somebody. The line itself is a socket a test can type on; with
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
-        // Secure Boot's variables are written in system management mode
-        // alone, which the default machine does not have.
-        let secure: &[&str] = if firmware.secure {
-            &[
-                "-machine",
-                "q35,smm=on",
-                "-global",
-                "driver=cfi.pflash01,property=secure,value=on",
-            ]
-        } else {
-            &[]
-        };
+        // Every machine on firmware that enforces Secure Boot, and with a
+        // TPM (decision 0063).
+        let (tpm, attached) = tpm(workspace);
         // By its absolute path, as `atomos test` starts it: never along PATH.
         let guest = Command::new(QEMU)
             .args(MACHINE)
-            .args(secure)
+            .args(atomos_qemu::firmware())
             .args(["-m", &megabytes.to_string()])
             .arg("-chardev")
             .arg(format!(
@@ -627,14 +590,10 @@ impl Machine {
             .args(["-serial", "chardev:serial"])
             .arg("-drive")
             .arg(format!(
-                "if=pflash,format=raw,unit=0,readonly=on,file={}",
-                firmware.code.display()
-            ))
-            .arg("-drive")
-            .arg(format!(
                 "if=pflash,format=raw,unit=1,file={}",
                 variables.display()
             ))
+            .args(&attached)
             .args(medium)
             .arg("-qmp")
             .arg(format!("unix:{},server=on,wait=off", qmp.display()))
@@ -667,7 +626,7 @@ impl Machine {
             qmp,
             asked,
             picture: workspace.join("screen.ppm"),
-            tpm: None,
+            tpm,
         }
     }
 
@@ -799,8 +758,13 @@ impl Machine {
     pub fn finished(&mut self, patience: Duration) -> String {
         let deadline = Instant::now() + patience;
         loop {
-            let stopped = matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_));
-            if stopped || Instant::now() > deadline {
+            let ended = matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_));
+            if ended {
+                // Its TPM with it, so that the next machine of the same
+                // workspace finds the TPM's state unlocked.
+                stopped(&mut self.tpm);
+            }
+            if ended || Instant::now() > deadline {
                 return self.said();
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -885,7 +849,7 @@ impl Drop for Machine {
         // Including through a panic in an assertion: a guest left running
         // holds a gigabyte of somebody's memory until they notice.
         stopped(&mut self.guest);
-        self.tpm.as_mut().map(stopped);
+        stopped(&mut self.tpm);
     }
 }
 
@@ -896,11 +860,9 @@ fn stopped(child: &mut Child) {
 }
 
 /// What QEMU is told of a machine with a screen ([`Machine::boot_disk_with_a_screen`]):
-/// its disk and cards, its TPM as `attached` says it, a VGA card, and the
-/// disk it starts from.
-fn with_a_screen(disk: Disk<'_>, cards: &[Card<'_>], attached: Vec<String>) -> Vec<String> {
+/// its disk and cards, a VGA card, and the disk it starts from.
+fn with_a_screen(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
     let mut medium = wired(disk, cards);
-    medium.extend(attached);
     medium.extend(["-device".to_owned(), "VGA".to_owned()]);
     medium.extend(disk.start());
     medium
@@ -1258,7 +1220,7 @@ mod tests {
             "gone once stopped"
         );
 
-        // A machine with a screen: its disk, its card, the TPM, a VGA card.
+        // A machine with a screen: its disk, its card, a VGA card.
         let image = at.join("disk.qcow2");
         let medium = with_a_screen(
             Disk::of(&image),
@@ -1267,7 +1229,6 @@ mod tests {
                 netdev: "user",
                 slot: None,
             }],
-            attached,
         );
         let joined = medium.join(" ");
         assert!(
@@ -1277,11 +1238,7 @@ mod tests {
             )),
             "{joined}"
         );
-        for part in [
-            "-netdev user,id=card0",
-            "mac=52:54:00:12:34:56",
-            "-device tpm-crb,tpmdev=tpm0",
-        ] {
+        for part in ["-netdev user,id=card0", "mac=52:54:00:12:34:56"] {
             assert!(joined.contains(part), "{part}: {joined}");
         }
         assert!(joined.ends_with("-device VGA"), "{joined}");
@@ -1295,11 +1252,6 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let firmware = Firmware::enrolled(b"a certificate, in DER", temporary.path());
-        assert!(firmware.secure, "on the machine Secure Boot needs");
-        assert_eq!(
-            firmware.code,
-            std::path::Path::new(atomos_qemu::SECURE_FIRMWARE)
-        );
         assert_eq!(
             firmware.variables,
             temporary.path().join("enrolled.vars.fd")
@@ -1307,7 +1259,6 @@ mod tests {
         let store = read(&std::fs::read(&firmware.variables).expect("written")).expect("a store");
         let db = store.find("db", IMAGE_SECURITY_DATABASE).expect("a db");
         assert!(db.data.ends_with(b"a certificate, in DER"));
-        assert!(!Firmware::find().secure);
     }
 
     #[test]

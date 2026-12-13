@@ -5544,13 +5544,15 @@ stage_effect() {
     # The hypervisor and its firmware where atomos-qemu says they are, the
     # one place their paths are written: the product and the harness start a
     # machine by those paths and never along PATH, so one found on PATH
-    # elsewhere is not one they can run.
+    # elsewhere is not one they can run. The firmware is OVMF built for
+    # Secure Boot, whose empty store atomos's own writer enrols a db key in
+    # (roadmap M0.47): no machine starts on any other (decision 0063).
     local qemu_lib="$REPO_ROOT/crates/atomos-qemu/src/lib.rs" hypervisor=() constant value entry
-    for constant in "QEMU:QEMU" "FIRMWARE:UEFI firmware" "VARIABLES:UEFI variables"; do
+    for constant in "QEMU:QEMU" "SECURE_FIRMWARE:OVMF built for Secure Boot" "VARIABLES:OVMF's empty variables, to enrol a db key in"; do
         value="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "$qemu_lib" 2>/dev/null)"
         if [ -z "$value" ]; then
             fail "L3-L4 tests: $(rel "$qemu_lib") names no path ${constant%%:*}, which the effect stage checks"
-            action "keep each of QEMU, FIRMWARE and VARIABLES a \`pub const NAME: &str = \"/path\";\` line, or change this check with it"
+            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES a \`pub const NAME: &str = \"/path\";\` line, or change this check with it"
             return
         fi
         hypervisor+=("$value:${constant#*:}")
@@ -5588,13 +5590,8 @@ stage_effect() {
         "/usr/bin/ssh-keyscan:openssh-client's ssh-keyscan, to ask a machine its host key"
         # An origin a kiosk may go to whose certificate nobody vouches for.
         "/usr/bin/openssl:openssl, to serve a page over TLS with a certificate of its own"
-        # Firmware that enforces Secure Boot where its variables enrol a key:
-        # Debian's OVMF built for it, whose empty store atomos's own writer
-        # enrols a test's db key in (roadmap M0.47).
-        "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd:OVMF built for Secure Boot"
-        "/usr/share/OVMF/OVMF_VARS_4M.fd:OVMF's empty variables, to enrol a test's key in"
-        # A machine's TPM: every PC atomos runs on has one, and a virtual
-        # machine's is swtpm (decision 0063).
+        # A machine's TPM: every PC atomos runs on has one, and every machine
+        # a test starts has swtpm for one (decision 0063).
         "/usr/bin/swtpm:swtpm, a TPM for a virtual machine"
     )
     local entry

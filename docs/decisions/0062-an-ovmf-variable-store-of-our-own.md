@@ -1,7 +1,9 @@
 # 0062 -- An OVMF variable store of our own, and a test run's own key
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13 · **Paragraphs:** §3,
-§5, §7, §15.9 · roadmap M0.47
+**Date:** 2026-12-13 · **Status:** accepted 2026-12-13 · **Amended:** by
+[0063](0063-one-machine-type.md) (2026-12-13): no machine starts on plain
+OVMF, the harness's own boots included · **Paragraphs:** §3, §5, §7, §15.9 ·
+roadmap M0.47
 
 ## Context
 
@@ -64,9 +66,11 @@ so it is never signed with the db key ([the UKI](../output/uki.md)).
 - **The acceptance tests** give every machine they hand `atomos test` a db
   key of the test's own, and the harness's own Secure Boot boots enrol it
   with the same writer (`atomos_testkit::qemu::Firmware::enrolled`); Debian's
-  snakeoil store and key are no longer used. The harness's other boots of
-  small images it makes itself stay on plain OVMF (`Firmware::find`): they
-  are the harness's internals, not a machine `atomos test` starts.
+  snakeoil store and key are no longer used. *(Amended 2026-12-13,
+  decision 0063:)* every boot of the harness is such a boot -- the small
+  images it makes itself are signed with a run's own key, which their
+  firmware enrols -- and each machine has a TPM, swtpm. `Firmware` has no
+  other constructor, and `atomos-qemu` names no plain OVMF.
 
 ## Alternatives
 

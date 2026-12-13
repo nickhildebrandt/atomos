@@ -125,21 +125,6 @@ pub(crate) struct Firmware {
     pub(crate) variables: Vec<u8>,
 }
 
-impl Firmware {
-    /// What QEMU is told of the machine and its firmware's code, read-only.
-    fn arguments() -> [String; 6] {
-        [
-            "-machine",
-            "q35,smm=on",
-            "-global",
-            "driver=cfi.pflash01,property=secure,value=on",
-            "-drive",
-            &format!("if=pflash,format=raw,unit=0,readonly=on,file={SECURE_FIRMWARE}"),
-        ]
-        .map(str::to_owned)
-    }
-}
-
 /// What is missing for a machine to be started here, in one sentence each;
 /// nothing when everything is there.
 pub(crate) fn missing() -> Vec<String> {
@@ -373,7 +358,7 @@ impl Machine<'_> {
             ),
             Some(Opened::Credential(_)) | None => format!("file,id=serial,path={}", quoted(serial)),
         };
-        let mut arguments = Vec::from(Firmware::arguments());
+        let mut arguments = Vec::from(atomos_qemu::firmware());
         arguments.extend([
             "-m".to_owned(),
             self.memory.to_string(),
@@ -812,7 +797,7 @@ mod tests {
         assert!(!arguments.contains("id=dump1"), "{arguments}");
         assert!(arguments.contains("-m 1536"));
         // On its firmware, its variables its own.
-        assert!(arguments.starts_with(&super::Firmware::arguments().join(" ")));
+        assert!(arguments.starts_with(&atomos_qemu::firmware().join(" ")));
         assert!(arguments.contains("-drive if=pflash,format=raw,unit=1,file=/run/gw.vars.fd"));
         assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
         assert!(!arguments.contains("-smbios"));
@@ -824,15 +809,6 @@ mod tests {
                  virtserialport,chardev=asked,name=org.atomos.testd"
             ),
             "{arguments}"
-        );
-    }
-
-    #[test]
-    fn every_machine_starts_on_ovmf_built_for_secure_boot_on_q35() {
-        assert_eq!(
-            super::Firmware::arguments().join(" "),
-            "-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on -drive \
-             if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
         );
     }
 

@@ -21,9 +21,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_pppoe::Proof;
-use atomos_testkit::qemu::{
-    Beside, Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, plain, workspace,
-};
+use atomos_testkit::qemu::{Beside, Card, Disk, MEMORY, Machine, NETWORK_CARD, plain, workspace};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -44,7 +42,7 @@ use acceptance::booted::{
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, a_db_key, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, enrolled_firmware, listed_on, output, shipped,
-    started_from, tested, wire,
+    signed_as_built, started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -424,7 +422,6 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // What its hypervisor hands the router to open its vault by.
     let own = router_and_client_built(&router_at, &client_at);
 
-    let firmware = Firmware::find();
     // Its two claims about the real world fail every round: not waited for.
     // The bond's agreement, which fails only before the client is up, is --
     // though its first round waits out the settling time for it: what the
@@ -434,7 +431,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let in_the_real_world = named(IN_THE_REAL_WORLD);
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
     let mut router = Machine::boot_disk_credited(
-        &firmware,
+        &enrolled_firmware(&router_at.join("keys"), &router_at),
         tested(&output(&router_at, "qcow2"), &started_from(&router_at))
             .asked(&router_at)
             .failing(&in_the_real_world),
@@ -467,7 +464,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // router's and not a timeout's.
     let connecting: Vec<String> = (0..2).map(|index| wire(&router_at, index, false)).collect();
     let client = Machine::boot_disk_wired(
-        &firmware,
+        &enrolled_firmware(&client_at.join("keys"), &client_at),
         tested(&output(&client_at, "qcow2"), &started_from(&client_at)),
         &client_at,
         2048,
@@ -751,7 +748,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let mut machine = Machine::boot_disk_credited(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
@@ -804,7 +801,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let wrong = at.join("wrong");
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
     let machine = Machine::boot_disk_credited(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("keys"), &wrong),
         tested(&file, &started_from(&at)),
         &wrong,
         2048,
@@ -1085,7 +1082,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let machine = Machine::boot_disk_credited(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
@@ -1262,7 +1259,6 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let connecting: Vec<String> = (0..GATEWAY_WIRES.len())
         .map(|index| wire(&prober_at, index, false))
         .collect();
-    let firmware = Firmware::find();
     let prober_cards: Vec<Card<'_>> = GATEWAY_WIRES
         .iter()
         .zip(&listening)
@@ -1273,7 +1269,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         })
         .collect();
     let prober = Machine::boot_disk_handed(
-        &firmware,
+        &enrolled_firmware(&prober_at.join("keys"), &prober_at),
         tested(&output(&prober_at, "qcow2"), &started_from(&prober_at)),
         &prober_at,
         1536,
@@ -1311,7 +1307,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .collect();
     let own = vault_secret(&gateway_at, "passphrase_gateway");
     let gateway = Machine::boot_disk_credited(
-        &firmware,
+        &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         tested(&output(&gateway_at, "qcow2"), &started_from(&gateway_at)),
         &gateway_at,
         2048,
@@ -2053,7 +2049,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
 
     let provider = its_provider(&at, Proof::Chap);
     let _machine = Machine::boot_disk_credited(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)),
         &at,
         2048,
@@ -2232,7 +2228,12 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
     // machine starts, and every claim holds, the root's among them.
     let at = workspace("flipped-bit");
     let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
-    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
+    let machine = Machine::boot_disk(
+        &enrolled_firmware(&at.join("keys"), &at),
+        Disk::of(&disk),
+        &at,
+        MEMORY,
+    );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     assert!(
@@ -2257,7 +2258,12 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
             *byte ^= 0xff;
         }
     });
-    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
+    let machine = Machine::boot_disk(
+        &enrolled_firmware(&at.join("keys"), &at),
+        Disk::of(&disk),
+        &at,
+        MEMORY,
+    );
     let said = plain(&machine.until_any(
         &["A rescue shell was asked for", "TESTD summary"],
         Timeout::Boot.duration(),
@@ -2291,7 +2297,7 @@ fn an_update_into_the_other_slot_starts_and_is_marked_good() {
     let at = workspace("slot-update");
     let update = updated(&at, |_| {});
     let machine = Machine::boot_disk_beside(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("first/keys"), &at),
         Disk::of(&update.disk),
         &[Beside::Virtio(&update.medium)],
         &at,
@@ -2339,7 +2345,7 @@ fn an_update_that_never_starts_falls_back_to_the_version_before() {
         }
     });
     let machine = Machine::boot_disk_beside(
-        &Firmware::find(),
+        &enrolled_firmware(&at.join("first/keys"), &at),
         Disk::of(&update.disk),
         &[Beside::Virtio(&update.medium)],
         &at,
@@ -2411,21 +2417,29 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     // module says is unbreakable says why.
     let at = workspace("breaking");
     build_the_image(&at);
-    let fitted = atomos_engine::deliver::tested(
-        &std::fs::read(output(&at, "efi")).expect("the UKI"),
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        atomos_engine::deliver::TestParts {
-            shadow: None,
-            breaking: true,
-            short: false,
-            aired: &[],
-        },
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let fitted = signed_as_built(
+        &at,
+        atomos_engine::deliver::tested(
+            &std::fs::read(output(&at, "efi")).expect("the UKI"),
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            atomos_engine::deliver::TestParts {
+                shadow: None,
+                breaking: true,
+                short: false,
+                aired: &[],
+            },
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
     // On a disk around it, the system in its slot (decision 0061).
     let disk = at.join("breaking.qcow2");
     around(&disk, &fitted, b"", Some(&output(&at, "efi")));
-    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
+    let machine = Machine::boot_disk(
+        &enrolled_firmware(&at.join("keys"), &at),
+        Disk::of(&disk),
+        &at,
+        MEMORY,
+    );
     let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
     broke_as_it_should(&said);
 }

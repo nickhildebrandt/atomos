@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 
 use super::atomos_test::shared_with_every_test;
-use super::building::{around, built, output, shipped};
+use super::building::{around, built, output, shipped, signed_as_built};
 use super::vaulted::atomos_typed;
 use super::vm::as_a_project;
 
@@ -54,7 +54,8 @@ pub(crate) struct Updated {
 }
 
 /// The test image of `configuration`, built into `at` -- handed an update
-/// on a medium where `update` says so -- and the version its record names.
+/// on a medium where `update` says so -- signed with the build's db key, and
+/// the version its record names.
 fn version_built(at: &Path, configuration: &str, update: bool) -> (Vec<u8>, String) {
     let project = as_a_project(at, configuration);
     built(at, &project.display().to_string(), false, None);
@@ -63,12 +64,15 @@ fn version_built(at: &Path, configuration: &str, update: bool) -> (Vec<u8>, Stri
     } else {
         atomos_engine::deliver::tested
     };
-    let fitted = fitting(
-        &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        atomos_engine::deliver::TestParts::default(),
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let fitted = signed_as_built(
+        at,
+        fitting(
+            &std::fs::read(output(at, "efi")).expect("the UKI"),
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            atomos_engine::deliver::TestParts::default(),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
@@ -96,12 +100,14 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
     disk
 }
 
-/// Two builds of one machine in `at`: the first on a disk, its system in
-/// slot A; the second an update on a medium -- its system with `spoiled`
-/// done to it, the UKI that starts it signed as it shipped.
+/// Two builds of one machine in `at`, by one project's db key -- the
+/// first's, in `first/keys`, which the firmware enrols: the first on a disk,
+/// its system in slot A; the second an update on a medium -- its system with
+/// `spoiled` done to it, the UKI that starts it signed as it shipped.
 pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let (fitted, before) = version_built(&first, SLOTTED, true);
+    the_keys_of(&first, &second);
     let (update, after) = version_built(&second, &format!("{SLOTTED}{AFTER}"), true);
     assert!(
         after > before,
@@ -136,6 +142,22 @@ pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
         medium,
         before,
         after,
+    }
+}
+
+/// The db key of the build in `first` for the build in `second`, as one
+/// project keeps one: a directory of the builder's alone, each file its own.
+fn the_keys_of(first: &Path, second: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let keys = second.join("keys");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&keys)
+        .expect("a keys directory");
+    for name in ["secure-boot-db.key", "secure-boot-db.crt"] {
+        // A copy keeps the file's mode: the key stays the builder's alone.
+        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
     }
 }
 

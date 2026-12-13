@@ -182,7 +182,7 @@ pub(crate) fn built_answering(
 /// with -- [`a_db_key`]'s, which [`enrolled_firmware`] trusts: the image made
 /// for a test is another UKI than the one the build signed, and Secure Boot
 /// starts neither unsigned.
-fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
+pub(crate) fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
     let key = at.join("keys/secure-boot-db.key");
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the db key"),

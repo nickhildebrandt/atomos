@@ -560,7 +560,7 @@ fn debian_s_own_variable_stores_read_and_write_back_unchanged() {
     assert_eq!(
         atomos_qemu::VARIABLES,
         "/usr/share/OVMF/OVMF_VARS_4M.fd",
-        "the store read here is the one machines start with"
+        "the store read here is the one every machine's store is enrolled from"
     );
     let store = read(&blank).expect("Debian's empty store");
     assert!(store.variables().is_empty(), "it enrols nothing");

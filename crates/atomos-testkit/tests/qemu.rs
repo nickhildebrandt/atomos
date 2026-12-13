@@ -29,11 +29,13 @@
 //! later run needs no network; one that cannot reach the archive boots what it
 //! last heard of and says so.
 //!
-//! The host gives OVMF, which the `effect` stage checks for and skips without,
-//! and the loader and libraries of the `atomos-init` built here, which are the
-//! ones it was linked against. None of it is a *build* dependency — §3 is about
-//! what an operator's build reaches for, and this reaches for nothing on that
-//! path.
+//! The host gives OVMF built for Secure Boot and swtpm, which the `effect`
+//! stage checks for and skips without: every guest here starts under Secure
+//! Boot, its UKI and its boot loader signed with a key of the run's own that
+//! its firmware enrols, and with a TPM (decision 0063). It gives the loader
+//! and libraries of the `atomos-init` built here, which are the ones it was
+//! linked against. None of it is a *build* dependency — §3 is about what an
+//! operator's build reaches for, and this reaches for nothing on that path.
 //!
 //! ## Its own small image, in a slot
 //!
@@ -83,8 +85,6 @@ struct Parts {
     stub: Vec<u8>,
     loader: Vec<u8>,
     fsck_fat: Vec<u8>,
-    firmware: PathBuf,
-    variables: PathBuf,
 }
 
 /// The package whose dependency is the kernel an image of the release gets.
@@ -144,19 +144,8 @@ fn kept_in() -> PathBuf {
 }
 
 impl Parts {
-    /// Debian's parts, kept or fetched, and the host's firmware -- or say
-    /// what is missing and which stage checks for it.
+    /// Debian's parts, kept or fetched.
     fn fetched() -> Self {
-        let firmware = PathBuf::from(atomos_qemu::FIRMWARE);
-        let variables = PathBuf::from(atomos_qemu::VARIABLES);
-        for path in [&firmware, &variables] {
-            assert!(
-                path.exists(),
-                "{} is missing; the effect stage checks for it and should have skipped",
-                path.display()
-            );
-        }
-
         let root = kept_in();
         std::fs::create_dir_all(&root).expect("a place for the parts");
         // One test at a time asks, fetches and unpacks; the others wait for
@@ -212,17 +201,6 @@ impl Parts {
             stub: boot.remove("stub").unwrap_or_default(),
             loader: boot.remove("loader").unwrap_or_default(),
             fsck_fat,
-            firmware,
-            variables,
-        }
-    }
-
-    /// The firmware, as the driver wants it.
-    fn firmware(&self) -> Firmware {
-        Firmware {
-            code: self.firmware.clone(),
-            variables: self.variables.clone(),
-            secure: false,
         }
     }
 
@@ -584,10 +562,32 @@ echo PROBE done
 $B poweroff -f
 "#;
 
+/// The key every UKI and boot loader here is signed with: a key of the
+/// run's own, which only the firmware of [`firmware`] trusts -- every
+/// machine starts under Secure Boot (decision 0063).
+fn signer() -> &'static atomos_engine::secure_boot::Signer {
+    static SIGNER: std::sync::OnceLock<atomos_engine::secure_boot::Signer> =
+        std::sync::OnceLock::new();
+    SIGNER.get_or_init(|| {
+        atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own")
+    })
+}
+
+/// `image`, signed with [`signer`]'s key.
+fn signed(image: Vec<u8>) -> Vec<u8> {
+    signer().sign(image).expect("a PE image a signature covers")
+}
+
+/// The firmware a machine here starts in, its store in `workspace`: Debian's
+/// OVMF built for Secure Boot, enrolling [`signer`]'s certificate.
+fn firmware(workspace: &Path) -> Firmware {
+    Firmware::enrolled(signer().certificate(), workspace)
+}
+
 /// A UKI made the way a build makes one: the archive uncompressed and
 /// written whole as its last section, and the image finished around it --
 /// so that what these tests boot is the encoding that ships, not a variant
-/// of it.
+/// of it -- and signed, as a build signs it, with [`signer`]'s key.
 fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8]) -> Vec<u8> {
     let (mut image, open) = uki::open(
         &parts.stub,
@@ -613,7 +613,7 @@ fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8])
     )
     .expect("a usable stub");
     archive.write(&mut image).expect("a writable archive");
-    open.close(image).expect("an image that ends")
+    signed(open.close(image).expect("an image that ends"))
 }
 
 /// The version the system in a disk's slot A is named for (Q-325).
@@ -652,7 +652,7 @@ fn slot_disk(
                 verity: &written.partition,
                 held: written.verity,
                 version: VERSION,
-                loader: &parts.loader,
+                loader: &signed(parts.loader.clone()),
             }),
             data: Vec::new(),
             whole: None,
@@ -701,8 +701,8 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) -> P
 }
 
 /// Boot the disk and return everything the guest said on the serial line.
-fn boot(parts: &Parts, at: &Path, disk: &Path) -> String {
-    let mut machine = Machine::boot_disk(&parts.firmware(), Disk::of(disk), at, 2048);
+fn boot(at: &Path, disk: &Path) -> String {
+    let mut machine = Machine::boot_disk(&firmware(at), Disk::of(disk), at, 2048);
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -849,7 +849,7 @@ fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
     let big = noise(900_000);
     let disk = build_image(&parts, &at, &root_filesystem(&big), &big);
 
-    let said = boot(&parts, &at, &disk);
+    let said = boot(&at, &disk);
     let probe = reported(&said);
 
     assert!(
@@ -1084,7 +1084,7 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
 
     let disk = image_with_the_shipped_init(&parts, &at);
 
-    let said = boot(&parts, &at, &disk);
+    let said = boot(&at, &disk);
     let probe = reported(&said);
 
     // Read from its slot through dm-verity, as the signed command line named
@@ -1161,7 +1161,7 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     // Waited for the machine to stop, not for the last line of the message: a
     // shell would come after that line, and a read that ended there would
     // make the negative assertion below true for the wrong reason.
-    let said = boot_expecting_failure(&parts, &at, &["reboot: System halted"]);
+    let said = boot_expecting_failure(&at, &["reboot: System halted"]);
     assert_eq!(
         said.matches("cannot start this system").count(),
         1,
@@ -1202,7 +1202,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // while busybox, started under its own name, printed its help and ended
     // -- which, as PID 1, is a kernel panic. Its prompt ends no line, so it
     // is waited for at the end of what the machine said.
-    let machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), &at, 1024);
+    let machine = Machine::with_memory(&firmware(&at), &at.join("esp"), &at, 1024);
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
@@ -1245,8 +1245,8 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
 /// several lines and which one is last depends on how it failed. Returning on
 /// the first of them is a test that reads half a message and asserts something
 /// about the half it did not read.
-fn boot_expecting_failure(parts: &Parts, at: &Path, until: &[&str]) -> String {
-    let machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), at, 1024);
+fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
+    let machine = Machine::with_memory(&firmware(at), &at.join("esp"), at, 1024);
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
     plain(&machine.until_any(until, Timeout::Boot.duration()))
@@ -1297,7 +1297,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         }],
     );
 
-    let mut machine = Machine::boot_disk(&parts.firmware(), Disk::of(&disk), &at, 1024);
+    let mut machine = Machine::boot_disk(&firmware(&at), Disk::of(&disk), &at, 1024);
     let said = plain(&machine.finished(Timeout::Boot.duration()));
     let probe = reported(&said);
 
@@ -1450,7 +1450,7 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
     std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
     let mut machine = Machine::boot_disk_beside(
-        &parts.firmware(),
+        &firmware(&at),
         Disk::of(&disk),
         &[Beside::Virtio(&device)],
         &at,
@@ -1755,7 +1755,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     let theirs = another_system_s_disk(&disk);
 
     let mut machine = Machine::boot_disk_beside(
-        &parts.firmware(),
+        &firmware(&at),
         Disk::of(&booted),
         &[Beside::Virtio(&disk)],
         &at,

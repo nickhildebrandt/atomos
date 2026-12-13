@@ -77,7 +77,7 @@ it for a test (Q-184), and no build makes one (Q-185).
 
 ## Exception
 
-QEMU (`qemu-system-x86_64`) and the firmware (`OVMF_CODE_4M.fd`,
+QEMU (`qemu-system-x86_64`) and the firmware (`OVMF_CODE_4M.secboot.fd`,
 `OVMF_VARS_4M.fd`, from Debian's `ovmf`) are programs and files on the build
 machine that these two commands use, and no other: §15 gets a ninth entry, as
 narrow as the sandbox's, and the preflight check says what is missing — and

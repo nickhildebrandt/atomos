@@ -25,11 +25,6 @@ pub mod variables;
 /// QEMU, where Debian's `qemu-system-x86` installs it.
 pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
 
-/// The firmware, read-only: Debian's `ovmf`, without Secure Boot enforced
-/// -- which no machine `atomos test` starts is (decision 0062); the
-/// acceptance tests' harness boots the small images it makes itself on it.
-pub const FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.fd";
-
 /// The firmware built for Secure Boot, read-only: Debian's `ovmf` with no
 /// shell, keeping its variables where only its system management mode
 /// writes them -- so on QEMU's Q35 machine with that mode, and with its
@@ -37,7 +32,26 @@ pub const FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.fd";
 /// the store [`variables::enrolled`] writes.
 pub const SECURE_FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd";
 
-/// The variables of both firmwares as Debian ships them: an empty store,
-/// which enrols nothing -- a machine writes its own copy of it, or of what
-/// [`variables::enrolled`] makes of it.
+/// The variables of the firmware as Debian ships them: an empty store,
+/// which enrols nothing -- and which no machine starts on: each starts on
+/// what [`variables::enrolled`] makes of it (decision 0063).
 pub const VARIABLES: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";
+
+/// What QEMU is told of every machine's firmware, in `atomos test` and in
+/// the harness alike -- the one place either chooses one, so that no
+/// machine starts on any other (decision 0063): [`SECURE_FIRMWARE`],
+/// read-only, on Q35 with the system management mode it keeps its variables
+/// in and its flash secure. Its variables, the store
+/// [`variables::enrolled`] wrote, are the caller's second flash.
+#[must_use]
+pub fn firmware() -> [String; 6] {
+    [
+        "-machine",
+        "q35,smm=on",
+        "-global",
+        "driver=cfi.pflash01,property=secure,value=on",
+        "-drive",
+        &format!("if=pflash,format=raw,unit=0,readonly=on,file={SECURE_FIRMWARE}"),
+    ]
+    .map(str::to_owned)
+}

@@ -3112,7 +3112,8 @@ not built yet, and the fifth narrowed to dpkg when apt left:
    and needs no exception.
 
 9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
-   `qemu-system-x86_64`, on Debian's OVMF firmware, from the paths Debian
+   `qemu-system-x86_64`, on Debian's OVMF firmware built for Secure Boot
+   (decision 0063: no machine starts on any other), from the paths Debian
    installs them at and never along `PATH` -- and nothing else, from one file
    (Q-144).
 

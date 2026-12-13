@@ -22,8 +22,8 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # dumpcap stays root's, iperf3 runs no daemon. OVMF's variable stores are
 # read by the tests of atomos's own writer of them (roadmap M0.47). restic
 # reads a machine's backup back on the host, as its acceptance tests check
-# what the machine backed up (roadmap M19.6). swtpm is the TPM of a machine
-# the acceptance tests start (decision 0063).
+# what the machine backed up (roadmap M19.6). swtpm is the TPM of every machine
+# the tests start (decision 0063).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \

@@ -44,12 +44,16 @@ storage is ZFS, Ceph or neither, as the machine needs (decision 0054,
 Q-344). There is no second kind of machine and no second boot path.
 
 - **TPM always**, a hard requirement (Q-343). A virtual machine has a vTPM;
-  QEMU gets one through swtpm, in `atomos test` and in the acceptance tests
-  alike.
+  QEMU gets one through swtpm, in `atomos test` and in every machine the
+  tests start alike.
 - **Secure Boot always.** Every project has its keys -- the db key and
   its certificate made by `atomos init`, PK and KEK with the enrolment
   (M8.5) -- and no path boots without them: no
-  unsigned build, no plain firmware in a test. A machine whose firmware takes
+  unsigned build, no plain firmware in a test. Every machine a test starts
+  -- `atomos test`'s, the acceptance tests', the harness's own small images
+  -- starts on OVMF built for Secure Boot, its store enrolling the project's
+  db certificate or a run's own (decision 0062); `atomos-qemu` names no
+  other firmware. A machine whose firmware takes
   no key of the operator's is not supported -- it is not started with Secure
   Boot off.
 - **The `vm` target stays.** VM images are still built, but a virtual
@@ -83,7 +87,7 @@ GiB and two slots of 8 GiB with 256 MiB of verity each), the rest for data.
 | `large-boot-image` and measurement 0089's memory rule | M20.2 |
 | The test kit's HTTP boot server and QEMU's network-boot arguments | M20.3 |
 | `vault.unlock: hypervisor` and the regular passphrase at boot; the vault's QEMU tests on swtpm | M20.4 |
-| A build without Secure Boot keys, its warning and the plain OVMF of `atomos test` | M20.5, M0.47 |
+| A build without Secure Boot keys, its warning, and plain OVMF in `atomos test`, the acceptance tests and the test kit | M20.5, M0.47 |
 | The kiosk example booted over the network, made an installed machine | M20.6 |
 | PXE: Kea and UEFI HTTP boot | M9.12, dropped |
 | A KubeVirt guest started from its UKI as a containerDisk | M11.5, dropped |

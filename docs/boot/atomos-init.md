@@ -362,7 +362,9 @@ The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
 the way it ships — a release build, linked against Debian's C library, built by
 the `effect` stage before the test runs — puts it in an initramfs with its
 loader and libraries and a
-squashfs that has a real `/sbin/init` in it, and boots the result under OVMF.
+squashfs that has a real `/sbin/init` in it, and boots the result, signed
+with a key of the run's own, under OVMF enforcing Secure Boot with that key
+enrolled, and with a TPM.
 It then asks the guest: is the handover process PID 1, is the root the one from
 the image, is it an overlay, is it writable, and did `/proc` and `/dev` come
 across. Breaking any step of the sequence fails that test.
