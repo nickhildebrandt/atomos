@@ -920,7 +920,7 @@ impl<'a> Fat<'a> {
         Ok(listed)
     }
 
-    /// The entry named `name` -- in the eleven characters of an 8.3 name, or
+    /// The entry named `name` -- as an eight-and-three name in any case, or
     /// as its long name -- in the directory at `cluster`: its first cluster
     /// and its length.
     fn find(
@@ -936,12 +936,29 @@ impl<'a> Fat<'a> {
             .ok_or(Unreadable::NoBootFile)
     }
 
+    /// The file at `path`, its directories and its name each found as
+    /// [`Self::find`] finds one: nothing where any of them is not there.
+    fn file(&mut self, path: &str) -> Result<Option<Vec<u8>>, Unreadable> {
+        let (directories, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let mut directory = self.root;
+        for part in directories.split('/').filter(|part| !part.is_empty()) {
+            match found(self.find(directory, part, true))? {
+                Some((cluster, _)) => directory = cluster,
+                None => return Ok(None),
+            }
+        }
+        match found(self.find(directory, name, false))? {
+            Some((first, length)) => self.read_file(first, length).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// The UKI the disk starts: the newest version's under `EFI/Linux/`,
     /// which systemd-boot at the fallback path starts on a disk whose system
     /// is in a slot (decision 0061); where there is none, the file at the
     /// fallback path itself.
     fn boot_file(&mut self) -> Result<Vec<u8>, Unreadable> {
-        let (efi, _) = self.find(self.root, "EFI        ", true)?;
+        let (efi, _) = self.find(self.root, "EFI", true)?;
         let versions = match self.find(efi, "Linux", true) {
             Ok((linux, _)) => self.listed(linux)?,
             Err(_) => Vec::new(),
@@ -960,9 +977,8 @@ impl<'a> Fat<'a> {
         if let Some((_, first, length)) = newest {
             return self.read_file(first, length);
         }
-        let (boot, _) = self.find(efi, "BOOT       ", true)?;
-        let (first, length) = self.find(boot, "BOOTX64 EFI", false)?;
-        self.read_file(first, length)
+        self.file(crate::disk::BOOT_FILE)?
+            .ok_or(Unreadable::NoBootFile)
     }
 
     /// The file of `length` bytes whose chain starts at `first`.
@@ -974,16 +990,17 @@ impl<'a> Fat<'a> {
     /// The list of the pools' members, `EFI/ATOMOS/MEMBERS.ID`: nothing
     /// where the ESP holds none.
     fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
-        let (efi, _) = self.find(self.root, "EFI        ", true)?;
-        let found = self
-            .find(efi, "ATOMOS     ", true)
-            .and_then(|(atomos, _)| self.find(atomos, "MEMBERS ID ", false));
-        let (first, length) = match found {
-            Ok(found) => found,
-            Err(Unreadable::NoBootFile) => return Ok(None),
-            Err(other) => return Err(other),
-        };
-        self.read_file(first, length).map(Some)
+        self.file(crate::disk::MEMBERS_FILE)
+    }
+}
+
+/// What [`Fat::find`] found, as something there or not: nothing where it
+/// found no entry of the name.
+fn found(found: Result<(u32, u64), Unreadable>) -> Result<Option<(u32, u64)>, Unreadable> {
+    match found {
+        Ok(found) => Ok(Some(found)),
+        Err(Unreadable::NoBootFile) => Ok(None),
+        Err(other) => Err(other),
     }
 }
 
@@ -1000,9 +1017,12 @@ struct Listed {
 
 impl Listed {
     /// Whether it is named `name`, as FAT matches a name: its eleven
-    /// characters or its long name, in any case.
+    /// characters as an eight-and-three `name` is written -- `Linux` is
+    /// `LINUX`, which atomos's writer of another system's ESP writes with no
+    /// long name ([`crate::esp`]) -- or its long name, in any case.
     fn named(&self, name: &str) -> bool {
-        self.short.eq_ignore_ascii_case(name.as_bytes())
+        crate::long_names::short(&name.to_ascii_uppercase())
+            .is_some_and(|short| self.short.eq_ignore_ascii_case(&short))
             || self
                 .long
                 .as_deref()

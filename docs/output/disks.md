@@ -88,9 +88,10 @@ sees, wherever the format keeps each part of it -- then the partition table for
 the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
 newest version's under `EFI/Linux/`, which systemd-boot at the fallback path
 starts, or, on a disk with no system in a slot, `EFI/BOOT/BOOTX64.EFI` itself,
-which is what the firmware starts. A disk of gigabytes is opened, not loaded: the
-reader reads the table, the directories and the file's clusters, and nothing
-else.
+which is what the firmware starts. Beside another system, `EFI/Linux` is the
+eight-and-three `LINUX` the installer writes; names are matched as FAT matches
+them, in any case. A disk of gigabytes is opened, not loaded: the reader reads
+the table, the directories and the file's clusters, and nothing else.
 
 Each format is read as it is specified, not only as this project writes it, so
 a disk converted by `qemu-img` reads the same: a qcow2 of version 2 or 3 laid

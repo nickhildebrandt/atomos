@@ -206,6 +206,31 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
 }
 
 #[test]
+fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
+    // Decision 0061, stage 3: `atomos install --beside` writes `EFI/Linux`
+    // as the eight-and-three `LINUX`, with no long name -- the fallback path
+    // stays the other system's. Their loader is no UKI; the version's is
+    // what the disk starts, by atomos's systemd-boot.
+    let temporary = place("beside");
+    let theirs = b"MZ, the other system's boot loader";
+    let path = disk_file(temporary.path(), Format::Raw, theirs);
+    let (esp, sectors) = disk::place(&[]).esp;
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .expect("the disk");
+    let mut shared =
+        atomos_image::esp::Shared::open(&file, esp * 512, sectors * 512).expect("their ESP");
+    let ours = uki();
+    shared
+        .put(&disk::boot_image("20261209T0130Z"), &ours)
+        .expect("the version's UKI");
+    let read = read::image(&path).expect("read");
+    assert_eq!(differs(&read.uki, &ours), None, "their loader was read");
+}
+
+#[test]
 fn what_is_no_image_is_refused_by_what_it_lacks() {
     let temporary = place("nothing");
     let at = temporary.path();
