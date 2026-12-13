@@ -396,7 +396,11 @@ vault:
 The warning is then said as acknowledged, with the reason, and the build's
 record keeps both. What is about one build rather than the configuration —
 the archive's answer, the cache — cannot be acknowledged, and an
-acknowledgement nothing answers is a warning of its own (Q-225).
+acknowledgement nothing answers is a warning of its own (Q-225). The
+project's file acknowledges what is raised at its own lines, for every
+machine of the project: `clients: isolated` on the project's network, once,
+rather than in each provider's file
+([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)).
 
 ## Why the output block sits last
 
@@ -522,7 +526,7 @@ it is refused.
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
 
-Three example projects hold the part of this that is implemented today, and a
+Four example projects hold the part of this that is implemented today, and a
 test asserts each of their machines validates. They grow as the schema does, so the examples and the
 code cannot drift.
 
@@ -531,11 +535,39 @@ code cannot drift.
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
+| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml), a [database](../../examples/studio/db.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
 
 Several rather than one because the interesting rules are the ones that apply to
 only some machines -- a virtual machine's disk partitions, a machine with no
 pool that remembers nothing of a start -- and those are only exercised by a
 configuration that would want them.
+
+### The reference: every field, once
+
+[`reference/`](reference/atomos.project.yaml) is a project whose files write
+every field the configuration has, each with a comment saying what it means
+and its default: the place a field is looked up, not a design to copy. Its
+[`reference.atomos.yaml`](reference/reference.atomos.yaml) is one machine
+with every field one machine can have; what excludes one of those -- a
+virtual machine's disk, a program on a kiosk in place of a page, DynDNS by
+DNS UPDATE, a way out chosen among several -- is on
+[`branch.atomos.yaml`](reference/branch.atomos.yaml) and
+[`desk.atomos.yaml`](reference/desk.atomos.yaml), and the project's own
+fields, the administrators' signed list among them, in its project file.
+
+A test walks the schema's types as the reader reads a file -- through serde,
+never from a list kept by hand, into every block, list and variant that
+carries something -- and fails on a field the reference does not write in a
+file of its kind: a machine's field in a machine's file, the project's in
+the project's, so that a field is added there in the commit that adds it to
+the schema. The fields the types read and a file may not write -- a former
+spelling, what is the project's in a machine's file -- are each shown to be
+translated or refused by a file of that kind
+([`reference.rs`](../../crates/atomos-config/tests/reference.rs)). The
+reference passes the check with every example; the administrators' keys are
+a year's (Q-389), a test fails a month before their day, and
+[`make-administrators.sh`](reference/make-administrators.sh) writes them anew
+with the commands that write them in every project.
 
 ## A kiosk shows one thing
 
@@ -1632,7 +1664,7 @@ vault:
 | `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `network` -- on `from` where `network` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
-| `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
+| `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one |
 | `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts. Turned round, it is served one the root does not trust; a port that serves none fails either way |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, or a run of addresses `first-last`, as a network's `dhcp` is written. Turned round, it is handed none within it |

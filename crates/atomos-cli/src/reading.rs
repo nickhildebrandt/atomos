@@ -156,7 +156,40 @@ enum Only {
 ///
 /// As [`located`].
 pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
-    located(named).map(|(places, _)| places)
+    located(named).map(|located| located.places)
+}
+
+/// What [`located`] found.
+pub(crate) struct Located {
+    /// The machines the command is about.
+    pub(crate) places: Vec<Place>,
+    /// What is to be said of the project's administrators' keys and of its
+    /// recovery key, at the command's end ([`remind`]).
+    pub(crate) reminders: Vec<Warning>,
+    /// The project's acknowledgements, where the places are every machine of
+    /// it, and none where they are a part: what none of the machines raises
+    /// can be said of all of them alone.
+    pub(crate) acknowledged: Acknowledged,
+}
+
+/// The project's acknowledgements, and the file they are written in.
+#[derive(Default)]
+pub(crate) struct Acknowledged {
+    /// The project's file, as the command names it.
+    pub(crate) file: String,
+    /// Its `acknowledge`.
+    pub(crate) acknowledge: Vec<atomos_config::schema::acknowledge::Acknowledgement>,
+}
+
+impl Located {
+    /// A file that is no project's machine: an image, or atomos's own.
+    fn alone(place: Place) -> Self {
+        Self {
+            places: vec![place],
+            reminders: Vec::new(),
+            acknowledged: Acknowledged::default(),
+        }
+    }
 }
 
 /// [`places`], and what is to be said of the project's administrators' keys
@@ -170,7 +203,7 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
 /// with no project beside it, which no machine is (Q-271); a project that
 /// does not read, or that lists an administrator's key past the days it
 /// renews itself on.
-pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)> {
+pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
     let project_in = |directory: &Path| {
         let file = directory.join(atomos_config::project::FILE);
         file.is_file().then_some(file)
@@ -189,7 +222,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)
         }
         // An image built already is booted as it is, whatever is beside it.
         Some(named) if named.is_file() && !configuration(named)? => {
-            return Ok((vec![Place::File(named.to_owned())], Vec::new()));
+            return Ok(Located::alone(Place::File(named.to_owned())));
         }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
@@ -199,7 +232,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-                _ => return alone(named).map(|image| (vec![image], Vec::new())),
+                _ => return alone(named).map(Located::alone),
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
@@ -220,23 +253,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)
     let source = hand_written(&project)?;
     let (_, rendered) = resolved(&project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
-    // An administrator's key near or past its day (Q-389): said by every
-    // command that reads the project's machines, and one past renewing
-    // itself refused before any is built. Every use of the recovery key no
-    // administrator acknowledged yet, said beside them (Q-384).
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
-    let mut reminders = atomos_config::schema::administrators::reminders(
-        &display,
-        &read.administrators,
-        today,
-        own_public_key().as_ref(),
-    )?;
-    reminders.extend(atomos_config::schema::recovery::notices(
-        &display,
-        (read.recovery.as_ref(), &read.administrators),
-        today,
-    )?);
-    reminders.extend(crate::vault::unanchored(&project));
+    let reminders = reminded(&project, &display, &read)?;
     let directory = crate::directory_of(&project);
     let machines: Vec<Place> = read
         .machines
@@ -269,8 +286,46 @@ pub(crate) fn located(named: Option<&Path>) -> Result<(Vec<Place>, Vec<Warning>)
              are {}",
             listed(atomos_config::project::Entry::file)
         ),
-        _ => Ok((machines, reminders)),
+        Only::Every => Ok(Located {
+            places: machines,
+            reminders,
+            acknowledged: Acknowledged {
+                file: display,
+                acknowledge: read.acknowledge,
+            },
+        }),
+        Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
+            places: machines,
+            reminders,
+            acknowledged: Acknowledged::default(),
+        }),
     }
+}
+
+/// What is said of the project at `project`, read as `read`, by every
+/// command that reads its machines: an administrator's key near or past its
+/// day (Q-389) -- one past renewing itself refused before any is built --
+/// every use of the recovery key no administrator acknowledged yet (Q-384),
+/// and a vault that keeps no anchor yet.
+fn reminded(
+    project: &Path,
+    display: &str,
+    read: &atomos_config::project::Project,
+) -> Result<Vec<Warning>> {
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let mut reminders = atomos_config::schema::administrators::reminders(
+        display,
+        &read.administrators,
+        today,
+        own_public_key().as_ref(),
+    )?;
+    reminders.extend(atomos_config::schema::recovery::notices(
+        display,
+        (read.recovery.as_ref(), &read.administrators),
+        today,
+    )?);
+    reminders.extend(crate::vault::unanchored(project));
+    Ok(reminders)
 }
 
 /// The public half of the administrator key of the person at the keyboard,

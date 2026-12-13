@@ -64,7 +64,9 @@ pub struct Project {
     pub networks: Vec<ProjectNetwork>,
     /// Every machine: its name, file, site and how many there are.
     pub machines: Vec<Entry>,
-    /// What the project knows it is warned of.
+    /// What the project knows it is warned of: each a warning raised at a
+    /// line of this file, for any of its machines -- what a machine's own
+    /// lines raise is acknowledged in its file.
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
     /// Tests of its machines, each saying which with `on` (round 15).
@@ -362,6 +364,7 @@ impl Project {
         if let Some(recovery) = &self.recovery {
             crate::schema::recovery::validate(path, recovery, &self.administrators)?;
         }
+        crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
         self.check_tests(path)
     }
 
@@ -961,6 +964,7 @@ fn assemble_one(
         target: machine.target,
         vm: machine.vm,
         acknowledge: machine.acknowledge,
+        project_acknowledge: project.acknowledge.clone(),
         outputs: machine.outputs,
         machine: machine.machine,
         from_the_project: Vec::new(),

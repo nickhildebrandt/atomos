@@ -306,31 +306,63 @@ pub struct Said {
     pub because: Option<String>,
 }
 
+/// Whether `warning` is raised at a line of the project's file: at a value a
+/// machine of a project takes from it ([`crate::project::FromTheProject`]).
+#[must_use]
+pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool {
+    warning.at.as_ref().is_some_and(|(field, location)| {
+        config
+            .from_the_project
+            .iter()
+            .any(|owned| owned.at == *location && field.starts_with(owned.field))
+    })
+}
+
+/// The acknowledgement that answers `warning`: the machine's own, by its
+/// identifier, or -- where it is raised at a line of the project's file --
+/// the project's; none for a warning nobody may acknowledge.
+fn acknowledgement<'a>(
+    config: &'a crate::schema::Config,
+    warning: &Warning,
+) -> Option<&'a crate::schema::acknowledge::Acknowledgement> {
+    let by_id = |acknowledge: &'a [crate::schema::acknowledge::Acknowledgement]| {
+        acknowledge
+            .iter()
+            .find(|acknowledged| acknowledged.warning.value == warning.id())
+    };
+    if !warning.entry.acknowledgeable {
+        return None;
+    }
+    by_id(&config.acknowledge).or_else(|| {
+        of_the_project(config, warning)
+            .then(|| by_id(&config.project_acknowledge))
+            .flatten()
+    })
+}
+
 /// The warnings `raised`, each with the reason the configuration
-/// acknowledged it with, if it did -- and, where `raised` is every warning
-/// the build raised, each acknowledgement nothing answered, as a warning of
-/// its own: a reason that answers nothing would silence the warning unread
-/// the day the configuration raises it again.
+/// acknowledged it with, if it did -- the machine's file, or the project's
+/// for what is raised at its lines -- and, where `raised` is every warning
+/// the build raised, each acknowledgement of the machine's that nothing
+/// answered, as a warning of its own: a reason that answers nothing would
+/// silence the warning unread the day the configuration raises it again.
+/// The project's are answered by all its machines together
+/// ([`unanswered_by_the_project`]).
 #[must_use]
 pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -> Vec<Said> {
     let reason = |warning: &Warning| {
-        config
-            .acknowledge
-            .iter()
-            .find(|acknowledged| acknowledged.warning.value == warning.id())
-            .filter(|_| warning.entry.acknowledgeable)
-            .map(|acknowledged| {
-                // Carried where the weighing no longer asks for it, and said
-                // so: the file shows which exceptions are still deliberate.
-                if warning.required == Some(false) && warning.entry.weakens {
-                    format!(
-                        "{} -- acknowledged, but not required at this risk",
-                        acknowledged.because.value
-                    )
-                } else {
-                    acknowledged.because.value.clone()
-                }
-            })
+        acknowledgement(config, warning).map(|acknowledged| {
+            // Carried where the weighing no longer asks for it, and said
+            // so: the file shows which exceptions are still deliberate.
+            if warning.required == Some(false) && warning.entry.weakens {
+                format!(
+                    "{} -- acknowledged, but not required at this risk",
+                    acknowledged.because.value
+                )
+            } else {
+                acknowledged.because.value.clone()
+            }
+        })
     };
     let unanswered: Vec<Warning> = if every {
         config
@@ -366,6 +398,56 @@ pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -
         .collect()
 }
 
+/// The identifiers of the project's acknowledgements a warning of `raised`
+/// answers: one raised at a line of the project's file, which a machine of
+/// it may acknowledge too.
+#[must_use]
+pub fn answered_by_the_project<'a>(
+    config: &crate::schema::Config,
+    raised: impl IntoIterator<Item = &'a Warning>,
+) -> std::collections::BTreeSet<&'static str> {
+    raised
+        .into_iter()
+        .filter(|warning| warning.entry.acknowledgeable && of_the_project(config, warning))
+        .map(Warning::id)
+        .filter(|id| {
+            config
+                .project_acknowledge
+                .iter()
+                .any(|acknowledged| acknowledged.warning.value == *id)
+        })
+        .collect()
+}
+
+/// Each of the project's acknowledgements, in the file at `path`, that no
+/// warning of its machines answered -- `answered`, every machine's
+/// [`answered_by_the_project`] together -- as a warning of its own; said
+/// only of every machine of the project, as a part cannot say what the rest
+/// raises.
+#[must_use]
+pub fn unanswered_by_the_project(
+    path: &str,
+    acknowledge: &[crate::schema::acknowledge::Acknowledgement],
+    answered: &std::collections::BTreeSet<&str>,
+) -> Vec<Warning> {
+    acknowledge
+        .iter()
+        .filter(|acknowledged| !answered.contains(acknowledged.warning.value.as_str()))
+        .map(|acknowledged| {
+            Warning::new(
+                &ACKNOWLEDGED_BUT_NOT_RAISED,
+                format!(
+                    "{:?} is acknowledged ({path}: acknowledge, line {}), and no machine of the \
+                     project raises it at a line of that file: take the acknowledgement out -- \
+                     what a machine's own lines raise is acknowledged in its file",
+                    acknowledged.warning.value,
+                    acknowledged.warning.defined.line()
+                ),
+            )
+        })
+        .collect()
+}
+
 /// One entry, by its identifier.
 #[must_use]
 pub fn entry(id: &str) -> Option<&'static Entry> {
@@ -390,17 +472,11 @@ pub const REMOVED: &[(&str, &str)] = &[(
 ///
 /// [`crate::error::Error::Invalid`] at the first such setting.
 pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
-    let acknowledged = |id: &str| {
-        config
-            .acknowledge
-            .iter()
-            .any(|acknowledged| acknowledged.warning.value == id)
-    };
     // Every such warning is raised at its setting, which is where it is
     // refused: a test holds each of them to it.
     let Some(((field, location), warning)) = crate::caveats::derive(config)
         .into_iter()
-        .filter(|warning| warning.weakens() && !acknowledged(warning.id()))
+        .filter(|warning| warning.weakens() && acknowledgement(config, warning).is_none())
         .find_map(|warning| Some((warning.at.clone()?, warning)))
     else {
         return Ok(());

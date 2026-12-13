@@ -18,9 +18,11 @@
 //! reads it (docs/planning/projects.md#the-documentations-project). One whose
 //! first line is `# atomos.project.yaml` is a project's file, read as one.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
-mod common;
+use common::refusals::refused_at;
 
 /// The first line of a block that shows a project's file.
 const PROJECT_FILE: &str = "# atomos.project.yaml\n";
@@ -122,15 +124,4 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// The field a configuration was refused at: the one the error names first.
-fn refused_at(error: &atomos_config::error::Error) -> String {
-    match error {
-        atomos_config::error::Error::Parse { .. } => "syntax".to_owned(),
-        atomos_config::error::Error::Invalid(invalid) => invalid.field.clone(),
-        atomos_config::error::Error::Contradiction(contradiction) => {
-            contradiction.primary.field.clone()
-        }
-    }
 }

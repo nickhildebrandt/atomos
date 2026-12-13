@@ -21,16 +21,19 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             && clients.value == crate::schema::networks::Clients::Isolated
             && !config.is_tunnel(network)
         {
-            out.push(Warning::new(
-                &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
-                format!(
-                    "the clients of {:?} are isolated (networks.clients, line {}), and this \
+            out.push(
+                Warning::new(
+                    &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
+                    format!(
+                        "the clients of {:?} are isolated (networks.clients, line {}), and this \
                      machine keeps apart only what passes through it: the hosts on its wire \
                      reach each other through the switch, unless the switch keeps them apart",
-                    network.name.value,
-                    clients.defined.line()
-                ),
-            ));
+                        network.name.value,
+                        clients.defined.line()
+                    ),
+                )
+                .at("networks.clients", crate::schema::at(clients)),
+            );
         }
     }
     // A former spelling, read as its successor (Q-331): said until the file

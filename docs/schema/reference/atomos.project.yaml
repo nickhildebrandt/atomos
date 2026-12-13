@@ -1,0 +1,314 @@
+# The reference project: every field the configuration has, each written
+# once and each with what it means and its default (roadmap M3.8). It is not
+# a design to copy -- one machine of it does what three would -- but the
+# place to look a field up; the rules every field follows are in
+# docs/schema/rules.md and each block's page in docs/schema/README.md.
+#
+# A project because there is no machine outside one (Q-271): this file says
+# what the machines share, and each machine's file what is its own. Fields
+# that exclude each other on one machine -- a virtual machine's disk and an
+# installed one's pools, a page and a program on a kiosk, the two kinds of
+# DynDNS -- are on different machines. crates/atomos-config/tests/reference.rs
+# walks the schema's own types and fails on a field no file here writes.
+
+# The project's name. Required; no default.
+name: reference
+
+# For a human reader. Default: none.
+description: "Every field of the configuration, edition {{ edition }} of {{ generated }}, kept by {{ maintainer }}; questions to {{ contacts.desk }}"
+
+# Values looked up once, before the file is read, each used in this file as
+# its name in double braces; the project's are this file's alone. Default: none.
+variables:
+  edition:
+    # The value itself: any YAML value, but null. One of value, file or command.
+    value: 2026.12
+  maintainer:
+    # A file on the build machine, relative to this file, read as text.
+    file: maintainer.txt
+  generated:
+    # A program by its absolute path and its arguments, run on the build machine.
+    command: [/usr/bin/printf, "%s", "2026-12-13"]
+    # Where the program runs. Default: this file's own directory.
+    working_directory: .
+    # How long the program has, a duration, or `unlimited`. Default: 60s.
+    timeout: 10s
+  contacts:
+    file: contacts.yaml
+    # `yaml`: the output read as YAML, a table or a list. Default: text.
+    parse: yaml
+
+# The one name the instance answers to, inside and out; required wherever a
+# machine serves a network (Q-278). Default: none.
+domain: reference.example.com
+
+# The places the machines are. Required: one at least.
+sites:
+  # The site's name, a name by the rules. Required.
+  - name: berlin
+    # The clock of every machine at the site, an IANA zone. Required.
+    timezone: Europe/Berlin
+  - name: vaduz
+    timezone: Europe/Zurich
+    # The ISO 3166 country, in capitals, where the zone does not settle it.
+    # Default: derived from the timezone, then the locale, then 00.
+    country: LI
+
+# Every network once, with what is the network's own. Default: none.
+networks:
+  # The network's name, at most 15 characters: its interface's. Required.
+  - name: lan
+    # Its addresses, its first address and prefix length. Default: none,
+    # where somebody else runs it and hands out an address on it.
+    range: 192.168.10.0/24
+    # Its VLAN id, 1 to 4094; required where a machine of the project
+    # provides it with a wire. Default: none.
+    vlan: 10
+    # Its names below the domain, one DNS label. Default: none.
+    subdomain: lan
+    # The run of addresses its provider hands out, `first-last`. Default:
+    # none, and nothing handed out.
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    # `together` or `isolated`: whether its clients reach each other through
+    # its provider. Default: together.
+    clients: isolated
+    dhcp: 192.168.20.100-192.168.20.250
+  - name: fibre
+    # `none`, `outbound` (the internet behind it, not reaching in) or
+    # `exposed` (the internet reaching in). Default: none.
+    internet: exposed
+    vlan: 7
+  - name: lte
+    internet: exposed
+  - name: shopfloor
+    # A wireless network machines join, never one a machine provides.
+    # Default: none.
+    wifi:
+      # The network's name as it is broadcast, 1 to 32 bytes. Required.
+      ssid: Shop Floor 5GHz
+      # Its passphrase, a vault reference. Required.
+      passphrase: vault:shopfloor-wifi
+  - name: vpn
+    range: 10.99.0.0/24
+    # The devices that reach the network through a tunnel, its provider their
+    # end; with no vlan, the network is the tunnel's own. Default: none.
+    wireguard:
+      # The UDP port the provider answers on. Default: 51820.
+      port: 51821
+      # The devices that may join. Required.
+      peers:
+        # The device's name, never a person's. Required.
+        - name: sensor-hall
+          # Its address on the network, outside the run handed out. Required.
+          address: 10.99.0.2
+          # Its public key as `wg pubkey` prints it, or `generate`. Required.
+          key: generate
+          # `split`, the network alone through the tunnel, or `full`,
+          # everything. Default: split.
+          tunnel: full
+  - name: vaduz-lan
+    range: 192.168.30.0/24
+    vlan: 30
+    dhcp: 192.168.30.100-192.168.30.200
+  - name: vaduz-uplink
+    internet: exposed
+
+# Every machine, once. Required: one at least.
+machines:
+  # Its name: a single machine's host name, a class's name. Required.
+  - name: gateway
+    # Its file, relative to this one. Default: <name>.atomos.yaml.
+    file: reference.atomos.yaml
+    # Its site. Default: the project's one; required where it has several.
+    site: berlin
+    # `one`, a single machine, or `many`, a class. Required; no default.
+    instances: one
+  - name: branch
+    site: vaduz
+    instances: one
+  - name: desk
+    site: berlin
+    instances: many
+
+# WireGuard between two sites' machines, each the provider of its site's
+# networks and on an exposed network. Default: none.
+links:
+  # The link's name, which is a network's on both ends. Required.
+  - name: berlin-vaduz
+    # The two single machines it joins. Required.
+    between: [gateway, branch]
+    # The UDP port its ends answer on. Default: 51820.
+    port: 51822
+
+# Where the machines back up, each target once; a machine's `backup.to`
+# names one. Default: none.
+backups:
+  # The target's name. Required.
+  - name: offsite
+    # Its SFTP address, `sftp://user@host/path`. Required.
+    to: sftp://backup@backup.example.net/srv/repositories
+    # Its SSH host key, as `ssh-keyscan` prints it. Required.
+    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ
+
+# Tests between machines: each a machine's own kind, with the machine it is
+# a test of or the machine that asks it. Default: none.
+tests:
+  - name: gateway-closes-telnet
+    # The single machine the test is of, asked as its own file would ask it.
+    on: gateway
+    port: tcp/23
+    from: lan
+    holds: false
+  - name: desks-reach-the-gateway
+    on: gateway
+    port: tcp/22
+    # The machine that asks, as any client of the network asks.
+    machine: desk
+
+# Warnings raised at this file's lines, for any machine of the project, each
+# with why it is right anyway: the gateway provides `guests`, isolated here,
+# on a wire. What a machine's own lines raise its file acknowledges.
+# Default: none.
+acknowledge:
+  # The warning's identifier. Required.
+  - warning: clients-isolated-on-a-wire
+    # Why the configuration is right anyway, a sentence. Required.
+    because: the switch keeps every port of the guests' VLAN apart
+
+# The project's administrators, each with a key of their own (decision
+# 0057), and its one recovery key (Q-384). Default: none. Written by
+# `atomos admin` and never by hand -- here by make-administrators.sh -- and
+# signed, so the keys below are real and their private halves gone:
+#
+# administrators.name              the administrator's name in the project
+# administrators.key               their Ed25519 public key, as OpenSSH writes it
+# administrators.created           the day the key was made, today or before
+# administrators.expires           the day it stops signing: a year after created at most
+# administrators.admitted.by       who admitted them: an administrator, or `recovery`
+# administrators.admitted.signature  the admitter's signature over the entry
+# administrators.renewed.key       a key held before, oldest first
+# administrators.renewed.created   the day that key was made
+# administrators.renewed.expires   the day it stopped signing
+# administrators.renewed.signature that key's signature over the next entry
+# recovery.key                     the recovery key's public half
+# recovery.created                 the day it was made; it never expires
+# recovery.made.by                 the administrator who vouched for it
+# recovery.made.signature          their signature over the key and its day
+# recovery.used.on                 the day of a use
+# recovery.used.admitted           the administrator the use admitted
+# recovery.used.fingerprint        their key's fingerprint
+# recovery.used.admission          the digest of the admission's signature
+# recovery.used.signature          the recovery key's signature over the use
+# recovery.used.acknowledged.by    an administrator independent of the use
+# recovery.used.acknowledged.because  why the use was right, on one line
+# recovery.used.acknowledged.signature  their signature over the use and the reason
+# recovery.rotated.key             a recovery key replaced, oldest first
+# recovery.rotated.created         the day it was made
+# recovery.rotated.replaced        the day the next was made
+# recovery.rotated.uses            how many uses stood then
+# recovery.rotated.by              the administrator who replaced it
+# recovery.rotated.signature       their signature over the key, the next and those uses
+#
+# Written by make-administrators.sh from here to the end of the file.
+administrators:
+  - name: ada
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMob4GKc5riFDAGj1iuaEHEIYzTGVNowRg6g/5OCYKFs
+    created: 2026-12-13
+    expires: 2027-12-13
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgsWWqqB6oB5b4dbrIOPjb8e7aaV
+        94DS8eS2gxa8PAx6AAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAwsfl8uWt9gFQNWyuRtIYuu0KpHsME5svGlgBfdv4Sx
+        dmhpLTLlwlLkWT7OpAyNTYvbyDom3Cse2i7QyvnxnyCQ==
+        -----END SSH SIGNATURE-----
+    renewed:
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILFlqqgeqAeW+HW6yDj42/Hu2mlfeA0vHktoMWvDwMeg
+        created: 2026-12-13
+        expires: 2027-12-13
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgsWWqqB6oB5b4dbrIOPjb8e7aaV
+          94DS8eS2gxa8PAx6AAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEAAjwuASWpbpRE1xhJ2oo0x/BP5uU91q1
+          uhrLHrDm7kLlA/BFARTk/+OV7DGq/MB30j1xc/GpIQ1YceR2wmzkwG
+          -----END SSH SIGNATURE-----
+  - name: bert
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEnfLOgfpoJDz/aA/TbRlNoaEdrUvdpBmalF74LX7bfg
+    created: 2026-12-13
+    expires: 2027-12-13
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgyhvgYpzmuIUMAaPWK5oQcQhjNM
+        ZU2jBGDqD/k4JgoWwAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAF8K/1Nq1pJyXR0XBeKepZDgAtslmMxMeYA5vsfv3yT
+        P5IX1bH0dK9rT3C6kmIslBR1d+7H+9XdLbqwz2/0pGAw==
+        -----END SSH SIGNATURE-----
+  - name: carl
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICW2E4XiHhkwcHZ12a3TmF6sz6WzNI6JeRPeHs2PKUx+
+    created: 2026-12-13
+    expires: 2027-12-13
+    admitted:
+      by: recovery
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgu1brlvjRk7T5ikKh8ZwFjHutf3
+        wSI+PyRNKboEm7c/sAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAEYl2GUoaUsymUX7iYWq0YYkdVk8+lByOOoJKeMwAjd
+        VPoRShMYKQaCX65KqQjSPQehFcTEkEfqPPEkGPWlRRBA==
+        -----END SSH SIGNATURE-----
+
+recovery:
+  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDBUn4W9ClD2zeIf2N7/jwg5aDsSwrGQW+HV9pz2j/29
+  created: 2026-12-13
+  made:
+    by: ada
+    signature: |
+      -----BEGIN SSH SIGNATURE-----
+      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgyhvgYpzmuIUMAaPWK5oQcQhjNM
+      ZU2jBGDqD/k4JgoWwAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
+      UwAAAAtzc2gtZWQyNTUxOQAAAEAVfH4mgtAUuG+7hjlMr4KnSSnqJwfspH9QeIV7TnaL5h
+      eKeclmirLTfPLyT4bO2buLXsZ/sWwhOw3KYT8POeUI
+      -----END SSH SIGNATURE-----
+  used:
+    - on: 2026-12-13
+      admitted: carl
+      fingerprint: SHA256:pfJooM2gBGG4BF2TLglW5e3uzrEDNekXGTQjlzu51kI
+      admission: SHA256:nJttLdYKlDbo6Y6VNX5vrkLKQutYFOERuBuSQbgOsHs
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgu1brlvjRk7T5ikKh8ZwFjHutf3
+        wSI+PyRNKboEm7c/sAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
+        UwAAAAtzc2gtZWQyNTUxOQAAAEAjAn8mY/Y/Zgp28lHNvTT+x/ewe3NPAEjXTFfItY59lV
+        FYw1p5X8Ll+GiSeYUUnE5WpINcxo3G3jOf+mYvI5cB
+        -----END SSH SIGNATURE-----
+      acknowledged:
+        by: bert
+        because: 'ada was away for a month, and nobody else could admit carl in time'
+        signature: |
+          -----BEGIN SSH SIGNATURE-----
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgSd8s6B+mgkPP9oD9NtGU2hoR2t
+          S92kGZqUXvgtftt+AAAAAfYXRvbW9zLXJlY292ZXJ5LWFja25vd2xlZGdlbWVudAAAAAAA
+          AAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEC6krQ6gNLpMWOqe1ZzzB8dZAd4gn
+          68/CXwmOkGEdTEPK50t/Jb55P3Ert07a3tgMp1OkQyL8mNvmmk5a0tttsM
+          -----END SSH SIGNATURE-----
+  rotated:
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtW65b40ZO0+YpCofGcBYx7rX98EiPj8kTSm6BJu3P7
+      created: 2026-12-13
+      replaced: 2026-12-13
+      uses: 1
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgyhvgYpzmuIUMAaPWK5oQcQhjNM
+        ZU2jBGDqD/k4JgoWwAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQK7inN95Bn3jqPhvCavS4WIaonkd44x2cf21Mk
+        x8Xz72mZs96MIxUqRte245LMaRRZNGTbwznW2KkYzA1NUsAwU=
+        -----END SSH SIGNATURE-----

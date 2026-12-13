@@ -16,6 +16,7 @@ canonicalize	std::fs::canonicalize
 serialize	serde's Serialize
 deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any
 deserializer	serde's Deserializer, and the parameter a deserialize function takes by that name
+byte_buf	serde's Deserializer::deserialize_byte_buf, which every deserializer writes
 zeroize	the zeroize crate's Zeroize
 zeroizing	the zeroize crate's Zeroizing
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)

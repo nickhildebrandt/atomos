@@ -16,13 +16,16 @@ pub(crate) mod refusals;
 
 use std::path::{Path, PathBuf};
 
-/// Every configuration there is to read: each example, each the acceptance
-/// tests boot, the prober's, and each block a module's page shows.
+/// Every configuration there is to read: each example, the reference, each
+/// the acceptance tests boot, the prober's, and each block a module's page
+/// shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     // Each by its path, which ci/affected.py reads to test this crate
     // again when one of them changes (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = projects(&here.join("../../examples"));
+    // The reference project, which writes every field (M3.8).
+    found.extend(projects(&here.join("../../docs/schema")));
     found.extend(projects(
         &here.join("../../crates/atomos-cli/data/machines"),
     ));

@@ -760,7 +760,9 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             locked,
             new_pcr_policy_key,
         } => {
-            let (places, reminders) = reading::located(config.as_deref())?;
+            let reading::Located {
+                places, reminders, ..
+            } = reading::located(config.as_deref())?;
             one_machine_where_asked(
                 places.len(),
                 named.is_some(),
@@ -1054,7 +1056,9 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
              leaves the run out: give one or the other"
         );
     }
-    let (places, reminders) = reading::located(file.as_deref())?;
+    let reading::Located {
+        places, reminders, ..
+    } = reading::located(file.as_deref())?;
     let tested = tested(&places, arguments, &asking, output);
     reading::remind(output, &reminders);
     tested

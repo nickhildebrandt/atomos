@@ -1,0 +1,38 @@
+# The studio's file server: the projects' drawings on a mirrored pool,
+# reached over SFTP. Its address on `servers` is derived from its name, and
+# the router answers files.srv.studio.example.com with it.
+
+description: The studio's file server
+
+networks:
+  - network: servers
+    role: consumer
+
+users:
+  - name: lena
+
+storage:
+  pools:
+    - name: projects
+      disks: 2
+      subvolumes:
+        - name: projects
+          path: /srv/projects
+
+# SFTP comes with SSH. It answers on `servers`; the desks and the laptops
+# reach it through the router, which routes them there.
+ssh:
+  reachable_from: [servers]
+  users:
+    - user: lena
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk
+
+# The project's target, by its name.
+backup:
+  to: offsite
+  key: vault:files-backup-key
+  repository: vault:files-backup-repository
+
+vault:
+  unlock: tpm

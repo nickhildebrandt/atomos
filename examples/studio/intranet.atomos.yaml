@@ -1,0 +1,33 @@
+# The studio's intranet: a page of its own, served by Debian's nginx as a
+# service of the operator's, confined as every service is -- its
+# configuration, intranet.conf, writes nothing but the runtime directory the
+# unit gives it. It keeps nothing: the page is in the image.
+#
+# Plain HTTP, on `servers` alone, which the desks and the laptops reach
+# through the router: what a configuration exposes is encrypted by default
+# (CONTRIBUTING, "What is exposed is encrypted"), and a service of the
+# operator's has no certificate of the internal CA to serve HTTPS with until
+# host service certificates are built (roadmap M18.12). Never reachable from
+# the internet like this.
+
+description: The studio's intranet
+
+networks:
+  - network: servers
+    role: consumer
+
+files:
+  - from: ./intranet
+    to: /srv/intranet
+    recursive: true
+    dot_files: false
+  - from: ./intranet.conf
+    to: /etc/intranet/nginx.conf
+
+services:
+  - name: intranet
+    package: nginx
+    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
+    ports: [tcp/80]
+    reachable_from: [servers]
+    reads: [/srv/intranet]

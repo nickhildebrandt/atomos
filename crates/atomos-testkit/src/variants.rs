@@ -544,6 +544,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("acknowledge", "said beside each level that warns"),
     (
+        "project_acknowledge",
+        "taken from the project's acknowledgements as it is assembled, never written",
+    ),
+    (
         "backup",
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),

@@ -1,0 +1,112 @@
+# An architecture studio in Hamburg: twelve people, their desks, a router,
+# and three servers -- files, a database and the intranet -- on a network of
+# their own. The example of how a project's machines refer to each other
+# (docs/planning/projects.md): every reference is a name, said once, and what
+# one machine needs of another is derived and printed by `atomos validate`.
+#
+# - A network is the project's, here, by its name; each machine says only
+#   that it is on it, and in which role. The router provides four of them,
+#   so its DHCP, resolver and clock are every other machine's there.
+# - A single machine on a network the router provides is given an address
+#   derived from its name, and the router's resolver answers that name:
+#   db.srv.studio.example.com is the database, wherever its address falls.
+# - What one network may reach of another is the router's to route: the
+#   desks reach the file server and the intranet through it, and nothing
+#   else does.
+# - A machine's backup names a target declared here, by its name.
+# - A test of one machine is asked by another, named here.
+
+name: studio
+description: An architecture studio of twelve in Hamburg
+
+# One name, inside and out: the networks' names are below it.
+domain: studio.example.com
+
+sites:
+  - name: hamburg
+    timezone: Europe/Berlin
+
+networks:
+  # The desks, handed their addresses by the router.
+  - name: staff
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: staff
+    dhcp: 192.168.10.100-192.168.10.199
+
+  # The servers: no addresses handed out, as each server's is derived from
+  # its name, outside any run.
+  - name: servers
+    range: 192.168.20.0/24
+    vlan: 20
+    subdomain: srv
+
+  # Visitors' telephones and laptops: the web, and nothing of the studio's.
+  - name: guests
+    range: 192.168.30.0/24
+    vlan: 30
+    clients: isolated
+    dhcp: 192.168.30.100-192.168.30.250
+
+  # The provider's DSL line, on the VLAN it asks for.
+  - name: uplink
+    internet: exposed
+    vlan: 7
+
+  # The two laptops that go out to building sites, through a tunnel whose
+  # end is the router, as it provides the network. Devices, never people.
+  - name: remote
+    range: 10.20.0.0/24
+    wireguard:
+      peers:
+        - name: laptop-drafting
+          address: 10.20.0.11
+          key: generate
+        - name: laptop-site-visits
+          address: 10.20.0.12
+          key: generate
+
+# What this file's lines raise, acknowledged here: the router provides
+# `guests`, isolated above, on a wire, where only the switch keeps the
+# visitors apart.
+acknowledge:
+  - warning: clients-isolated-on-a-wire
+    because: the switch keeps every port of the guests' VLAN apart
+
+# Each machine once; its name is its host name. The desks are a class: any
+# number of PCs alike, given this image and told apart when they are
+# enrolled (Q-357) -- a class provides nothing and is named by nothing.
+machines:
+  - name: router
+    instances: one
+  - name: files
+    instances: one
+  - name: db
+    instances: one
+  - name: intranet
+    instances: one
+  - name: desk
+    instances: many
+
+# Where the servers back up: a storage provider's SFTP account, declared
+# once; each server's `backup.to` names it, and each backs up to a
+# repository of its own there.
+backups:
+  - name: offsite
+    to: sftp://studio@backup.example.net/repositories
+    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ
+
+# Tests between machines. A desk reaches the intranet's page, by its name,
+# through the router -- asked on a desk, as any desk asks.
+tests:
+  - name: desks-reach-the-intranet
+    on: intranet
+    port: tcp/80
+    machine: desk
+  # And what the router keeps from them: nothing of the guests' reaches a
+  # server through it.
+  - name: guests-reach-no-server
+    on: router
+    route: servers
+    from: guests
+    holds: false

@@ -338,6 +338,9 @@ acknowledge:
   what is about one build rather than the file — the archive's answer, the
   cache.
 - **An acknowledgement nothing raises** is a warning of its own.
+- **Each file acknowledges what is raised at its own lines**: the project's
+  `acknowledge` answers a warning raised at a line of the project's file,
+  for every machine of it, and a machine's file what its build raises.
 
 ## Derived, and said
 

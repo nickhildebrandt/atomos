@@ -1,0 +1,76 @@
+# The reference project's branch, in Vaduz: the other end of the link, and
+# every field that excludes one gateway writes in reference.atomos.yaml --
+# a virtual machine's disk, a program on the kiosk and DynDNS by DNS UPDATE.
+# Each field's meaning and default are said where it is first written, in
+# reference.atomos.yaml; what is said here is the alternative.
+
+# A virtual machine, built as its disk. Default: installation.
+target: vm
+
+networks:
+  - network: vaduz-lan
+    role: provider
+  - network: vaduz-uplink
+    role: consumer
+    address: dhcp
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: vaduz-lan
+      to: vaduz-uplink
+
+users:
+  - name: display
+    service: true
+
+packages: [foot]
+
+kiosk:
+  user: display
+  # A program by its absolute path, in place of `url`.
+  command: [/usr/bin/foot, --fullscreen]
+  # No display server: the program alone on the first console.
+  display: console
+
+dyndns:
+  # A DNS UPDATE to the zone's primary server, signed with TSIG.
+  rfc2136: ns1.example.net
+  # The TSIG key's name. Required with rfc2136.
+  key_name: vaduz-update
+  # The TSIG key, a vault reference. Required with rfc2136.
+  key: vault:vaduz-tsig
+  # An HTTPS URL that answers with the public address, behind somebody
+  # else's NAT. Default: the exposed network's own address.
+  address_from: https://checkip.example.net
+  # How often it is asked, with address_from alone. Default: 5min.
+  every: 10min
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      mirrored: false
+      subvolumes:
+        - name: srv
+          path: /srv
+
+# What only a virtual machine's image says. Only with `target: vm`.
+vm:
+  # Each pool's partition on the disk. Default: none, and a disk of the ESP alone.
+  pools:
+    # A pool `storage` declares. Required.
+    - pool: data
+      # Its size, a binary unit, 512MiB at least. Required.
+      size: 8GiB
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
+
+outputs: [qcow2, vmdk, vhd]

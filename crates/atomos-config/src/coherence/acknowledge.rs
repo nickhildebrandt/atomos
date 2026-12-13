@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `acknowledge` against the catalogue (Q-225): a warning there is, one a
-//! configuration may acknowledge, once, with a reason.
+//! configuration may acknowledge, once, with a reason -- a machine's file's
+//! and the project file's alike.
 
 use super::{Anchor, Contradiction, Error, location};
-use crate::schema::Config;
+use crate::schema::acknowledge::Acknowledgement;
 use crate::warnings;
 
 /// The fewest words a reason is.
 const A_SENTENCE: usize = 3;
 
-/// Check each acknowledgement.
+/// Check each acknowledgement the file at `path` writes.
 ///
 /// # Errors
 ///
 /// Returns the first [`Error::Contradiction`] found.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
+pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::new();
-    for acknowledgement in &config.acknowledge {
+    for acknowledgement in acknowledge {
         let id = acknowledgement.warning.value.as_str();
         let at = anchor(
             location(&acknowledgement.warning),

@@ -89,6 +89,17 @@ raises is a warning of its own,
 [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md). An error is
 never a warning, and cannot be acknowledged.
 
+**Each file acknowledges what is raised at its own lines.** The project's
+file has an `acknowledge` of its own, held to the same rules: it answers a
+warning raised at one of its lines -- `clients-isolated-on-a-wire` at a
+network's `clients`, for every machine that provides the network on a wire
+-- and nothing a machine's own lines raise, which that machine's file
+acknowledges. A machine's file may acknowledge for itself what the project's
+lines raise in its build. A machine's acknowledgement that answers nothing is
+said by the build, which knows every warning of the machine; the project's,
+by `atomos validate` of the whole project, which knows every machine's -- one
+machine of it cannot say what the others raise.
+
 A warning that went with what it warned of is **raised no more**, and an
 acknowledgement of it is refused saying why, so that the line is taken out
 rather than left to answer nothing:

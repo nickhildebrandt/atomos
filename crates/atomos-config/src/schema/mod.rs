@@ -216,6 +216,14 @@ pub struct Config<N = Network> {
     #[serde(default)]
     pub acknowledge: Vec<acknowledge::Acknowledgement>,
 
+    /// The project's acknowledgements, for a machine of a project: never in
+    /// a machine's file, taken from the project's as the machine is
+    /// assembled ([`crate::project::assemble`]), and answering what is
+    /// raised at a line of the project's file alone
+    /// ([`crate::warnings::said`]).
+    #[serde(skip)]
+    pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
+
     /// What a build run produces. Defaults to the UKI alone, and sits last in
     /// the file because it is the last thing worth knowing.
     #[serde(default)]

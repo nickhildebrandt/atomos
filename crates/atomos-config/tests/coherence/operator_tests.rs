@@ -75,3 +75,37 @@ fn a_query_asks_a_database_the_machine_has() {
     );
     assert!(nothing.problem.contains("runs none"), "{nothing:?}");
 }
+
+#[test]
+fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() {
+    let with = |dnssec: &str| {
+        format!(
+            "name: gw\ndomain: home.arpa\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+             address: dhcp\n    internet: exposed\n  - name: lan\n    role: provider\n    vlan: \
+             10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\n{dnssec}acknowledge:\n  - warning: dns-without-dnssec\n    \
+             because: the plant's names are unsigned anyway\nvault:\n  unlock: \
+             passphrase\ntests:\n  - name: debian-found\n    resolves: deb.debian.org\n    \
+             dnssec: true\n    from: lan\n"
+        )
+    };
+    let refused = expect_contradiction(&with("  dnssec: false\n"));
+    assert_eq!(refused.primary.field, "tests.dnssec");
+    assert_eq!(refused.related[0].field, "dns.dnssec");
+    assert_eq!(refused.primary.location.line, 23, "{refused:?}");
+    assert_eq!(refused.related[0].location.line, 14, "{refused:?}");
+    assert!(
+        refused.problem.contains("\"debian-found\"") && refused.problem.contains("checks no"),
+        "{refused:?}"
+    );
+    // Checked, by default or said so, the test is the resolver's to pass.
+    let checked = |dnssec: &str| {
+        with(dnssec).replace(
+            "acknowledge:\n  - warning: dns-without-dnssec\n    because: the plant's names are \
+         unsigned anyway\n",
+            "",
+        )
+    };
+    accepts(&checked(""));
+    accepts(&checked("  dnssec: true\n"));
+}

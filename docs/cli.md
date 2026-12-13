@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        e1bb9649d89b  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        83dfb86c9e0a  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        3f5566742330  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   e5f4ef6f0927  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     03bf44791ebf  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        81a21e691d57  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   c1c293424948  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     2676ad43c423  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -502,6 +502,39 @@ an hour, which their limits' type holds when it compiles.
 A claim marked `(default)` instead of a line number was derived from a default
 the file does not contain. That distinction is deliberate: pointing at a line
 the user never wrote is worse than saying there is no line.
+
+### A project, its machines told of each other
+
+Given a project, `validate` reads every machine of it together, and each is
+told what the others are to it before it is checked: the
+[studio](../examples/studio/atomos.project.yaml) names no address of a
+server anywhere, and its router answers each server's name with the address
+that name leads to, which the server takes as its own. Each says so among
+its decisions, with what it was derived from.
+
+```
+$ atomos validate examples/studio
+Validate examples/studio/router.atomos.yaml · 6 steps
+...
+│ names        on servers: files as            because this machine runs servers, and the          │
+│              192.168.20.14; db as            project's other machines on it are asked for there, │
+│              192.168.20.67; intranet as      by their names                                      │
+│              192.168.20.150                                                                      │
+...
+Validate examples/studio/files.atomos.yaml · 6 steps
+...
+│ address      192.168.20.14 on servers, from  because files writes no address on servers, which   │
+│              its name                        router provides: one is derived from its name,      │
+│                                              among the range's hosts outside the run handed out, │
+│                                              and its provider's resolver answers the name with   │
+│                                              it                                                  │
+...
+Validate examples/studio/desk.atomos.yaml · 6 steps
+...
+┌─ What the internet reaches, across the project ──────────────────────────────────────────────────┐
+│ router  WireGuard into remote on udp/51820, and nothing else                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## `atomos vault <verb> [config]`
 

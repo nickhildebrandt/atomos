@@ -3,7 +3,8 @@
 //! The operator's tests against the rest of the file (Q-186): a test asked
 //! from outside names networks the file declares, and ones the prober can
 //! stand on -- a wire's, and not a `WireGuard` network of its own, which it
-//! joins only as a device.
+//! joins only as a device; and an answer asked to be authenticated of a
+//! resolver that checks none.
 
 use super::Anchor;
 use crate::Spanned;
@@ -25,8 +26,51 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
                 on_a_wire(path, config, field, network)?;
             }
         }
+        authenticated_where_checked(path, config, test)?;
     }
     Ok(())
+}
+
+/// A name asked to be answered authenticated, of the machine's resolver:
+/// one that checks no signature -- `dns.dnssec: false` -- marks no answer
+/// so, and the test could never hold.
+fn authenticated_where_checked(
+    path: &str,
+    config: &Config,
+    test: &crate::schema::operator_tests::Test,
+) -> Result<(), Error> {
+    let (Some(asked), Some(unchecked)) = (
+        test.dnssec.as_ref().filter(|asked| asked.value),
+        config
+            .dns
+            .as_ref()
+            .and_then(|dns| dns.value.dnssec.as_ref())
+            .filter(|dnssec| !dnssec.value),
+    ) else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the test {:?} asks for an answer the resolver authenticated, and this machine's \
+             resolver checks no signature",
+            test.name.value
+        ),
+        primary: Anchor {
+            location: location(asked),
+            field: "tests.dnssec".to_owned(),
+            note: "asks for an authenticated answer".to_owned(),
+        },
+        related: vec![Anchor {
+            location: location(unchecked),
+            field: "dns.dnssec".to_owned(),
+            note: "passes answers on unchecked, and marks none authenticated".to_owned(),
+        }],
+        remedy: "take `dnssec: true` out of the test, or let the resolver check the signatures: \
+                 `dns.dnssec` is true by default"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A network a test names: declared, and carried by a wire.

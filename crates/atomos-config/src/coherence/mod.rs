@@ -18,7 +18,7 @@
 //! added, that question is asked again — the list below is not meant to be
 //! stable, it is meant to be complete for the schema as it stands.
 
-mod acknowledge;
+pub(crate) mod acknowledge;
 mod dyndns;
 mod firewall;
 mod kiosk;
@@ -45,7 +45,7 @@ use crate::schema::{Artefact, Config, Target, at as location};
 ///
 /// Returns the first [`Error::Contradiction`] found.
 pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
-    acknowledge::validate(path, config)?;
+    acknowledge::validate(path, &config.acknowledge)?;
     networks::validate(path, config)?;
     firewall::validate(path, config)?;
     wireguard::validate(path, config)?;

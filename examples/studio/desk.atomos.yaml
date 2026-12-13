@@ -1,0 +1,15 @@
+# A desk: the image every PC of the class is enrolled with. It names no
+# server: the router hands it its address, its resolver and its clock on
+# `staff`, and the servers are found by their names under the domain. Its
+# desktop is roadmap M12.1's.
+
+description: A desk in the studio
+
+networks:
+  - network: staff
+    role: consumer
+    address: dhcp
+
+drivers: [intel_graphics, audio]
+
+packages: [firefox-esr]

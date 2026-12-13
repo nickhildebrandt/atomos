@@ -31,35 +31,59 @@ fn long_limits<'a>(
 }
 
 /// Check every machine `config` names -- one, or a project's -- and, for
-/// more than one, what the internet reaches of them all, in one place.
+/// more than one, what the internet reaches of them all, in one place; and,
+/// for every machine of a project, each of the project's acknowledgements
+/// none of them answered.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
 ) -> Result<()> {
-    let (places, reminders) = crate::reading::located(config)?;
+    let crate::reading::Located {
+        places,
+        reminders,
+        acknowledged,
+    } = crate::reading::located(config)?;
     let mut public = Vec::new();
+    let mut answered = std::collections::BTreeSet::new();
     for place in &places {
-        public.extend(validate(place, show_expectations, show_plan, output)?);
+        let validated = validate(place, show_expectations, show_plan, output)?;
+        public.extend(validated.exposure);
+        answered.extend(validated.answered);
     }
     if places.len() > 1 {
         output.summary(&across(&public));
+    }
+    for unanswered in atomos_config::warnings::unanswered_by_the_project(
+        &acknowledged.file,
+        &acknowledged.acknowledge,
+        &answered,
+    ) {
+        crate::reading::warn(output, &unanswered);
     }
     crate::reading::remind(output, &reminders);
     Ok(())
 }
 
+/// What [`validate`] found of one machine that is said of the project.
+pub(crate) struct Validated {
+    /// The machine's name and what the internet reaches of it (Q-336), for
+    /// the project's list: its `exposure` decision, where it has an internet.
+    pub(crate) exposure: Option<(String, String)>,
+    /// The project's acknowledgements a warning of the machine answered.
+    pub(crate) answered: std::collections::BTreeSet<&'static str>,
+}
+
 /// Check a configuration, and say what it is and what a build of it would do.
 ///
-/// Answers the machine's name and what the internet reaches of it (Q-336),
-/// for the project's list: its `exposure` decision, where it has an internet.
+/// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
     place: &Place,
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
-) -> Result<Option<(String, String)>> {
+) -> Result<Validated> {
     let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
     let gathering = route.add("Gather the files and values the build reads");
@@ -152,23 +176,17 @@ pub(crate) fn validate(
     }
 
     if show_expectations {
-        summary.section("Expectations");
-        for claim in &claims {
-            let origin = match claim.origin.line {
-                Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-                None => format!("{} (default)", claim.origin.field),
-            };
-            summary.row([
-                claim.id.clone(),
-                format!("level {:?}", claim.level),
-                format!("from {origin}"),
-            ]);
-        }
+        listed(&mut summary, &claims);
     }
     output.summary(&summary);
 
     read.noted(place.home(), output);
-    crate::reading::warned(output, &read.warnings());
+    let warnings = read.warnings();
+    crate::reading::warned(output, &warnings);
+    let answered = atomos_config::warnings::answered_by_the_project(
+        config,
+        warnings.iter().map(|said| &said.warning),
+    );
     // Never an error, and never silent: whether a resolver answers depends on
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the
@@ -183,10 +201,30 @@ pub(crate) fn validate(
             advisory.noticed, advisory.because
         ));
     }
-    Ok(atomos_config::decisions::derive(config)
-        .into_iter()
-        .find(|decision| decision.about == "exposure")
-        .map(|decision| (config.name.value.clone(), decision.decided)))
+    Ok(Validated {
+        exposure: atomos_config::decisions::derive(config)
+            .into_iter()
+            .find(|decision| decision.about == "exposure")
+            .map(|decision| (config.name.value.clone(), decision.decided)),
+        answered,
+    })
+}
+
+/// Each claim the image carries, with its level and the line it is derived
+/// from -- or the default, where the file writes none.
+fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
+    summary.section("Expectations");
+    for claim in claims {
+        let origin = match claim.origin.line {
+            Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
+            None => format!("{} (default)", claim.origin.field),
+        };
+        summary.row([
+            claim.id.clone(),
+            format!("level {:?}", claim.level),
+            format!("from {origin}"),
+        ]);
+    }
 }
 
 /// What the machine risks (M5.16): its level, why, and what it recommends

@@ -23,3 +23,13 @@ pub(crate) fn expect_contradiction(source: &str) -> Contradiction {
         Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
     }
 }
+
+/// The field a configuration was refused at: the one the error names first,
+/// `syntax` for one the parser refuses.
+pub(crate) fn refused_at(error: &Error) -> String {
+    match error {
+        Error::Parse { .. } => "syntax".to_owned(),
+        Error::Invalid(invalid) => invalid.field.clone(),
+        Error::Contradiction(contradiction) => contradiction.primary.field.clone(),
+    }
+}

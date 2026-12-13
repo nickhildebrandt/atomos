@@ -62,6 +62,8 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
     configurations(&here.join("../../examples"), &mut found);
+    // The reference project, every field written (M3.8).
+    configurations(&here.join("../../docs/schema/reference"), &mut found);
     for crate_directory in std::fs::read_dir(here.join("../../crates"))
         .expect("the crates are there")
         .flatten()
@@ -76,7 +78,7 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
             .iter()
             .filter(|path| path.ends_with(atomos_config::project::FILE))
             .count()
-            >= 3
+            >= 4
             && found.len() >= 10,
         "the examples and fixtures are found: {found:?}"
     );

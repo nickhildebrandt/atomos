@@ -357,3 +357,195 @@ fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
         []
     );
 }
+
+/// A project whose `lan` keeps its clients apart, with `acknowledge` as
+/// given: its router provides `lan` on a wire, and so raises
+/// `clients-isolated-on-a-wire` at the project file's line.
+fn isolated_in_a_project(acknowledge: &str) -> String {
+    format!(
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+         range: 192.168.10.0/24\n    vlan: 10\n    clients: isolated\nmachines:\n  - name: gw\n    \
+         instances: one\n{acknowledge}"
+    )
+}
+
+/// The project's router, with `more` in its file -- after its resolvers,
+/// which a line indented by two continues.
+fn isolating_router(project: &str, more: &str) -> Result<atomos_config::schema::Config, Error> {
+    common::projects::machine(
+        project,
+        "gw",
+        &format!(
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
+             consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\n{more}"
+        ),
+    )
+}
+
+const SWITCH: &str = "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the \
+                      switch keeps every port of the VLAN apart\n";
+
+#[test]
+fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
+    let config = isolating_router(&isolated_in_a_project(SWITCH), "").expect("assembled");
+    let raised = atomos_config::caveats::derive(&config);
+    let clients = raised
+        .iter()
+        .find(|warning| warning.id() == "clients-isolated-on-a-wire")
+        .expect("raised");
+    assert!(warnings::of_the_project(&config, clients), "{clients:?}");
+    assert_eq!(
+        warnings::answered_by_the_project(&config, &raised),
+        std::collections::BTreeSet::from(["clients-isolated-on-a-wire"])
+    );
+    let said = warnings::said(&config, raised, true);
+    assert_eq!(
+        said.iter()
+            .find(|said| said.warning.id() == "clients-isolated-on-a-wire")
+            .and_then(|said| said.because.as_deref()),
+        Some("the switch keeps every port of the VLAN apart")
+    );
+    // The project's acknowledgement is not the machine's: nothing is said of
+    // it as unanswered by one machine's build, which knows only its own.
+    assert!(
+        said.iter()
+            .all(|said| said.warning.id() != "acknowledged-but-not-raised"),
+        "{said:?}"
+    );
+    // Without it, the same warning, said as one.
+    let config = isolating_router(&isolated_in_a_project(""), "").expect("assembled");
+    let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    assert!(said.iter().all(|said| said.because.is_none()), "{said:?}");
+}
+
+#[test]
+fn the_project_does_not_acknowledge_what_a_machine_s_own_lines_raise() {
+    // `dns.dnssec: false` is the router's line: the project's acknowledgement
+    // answers nothing of it, so it weakens the machine unacknowledged.
+    let project = isolated_in_a_project(
+        "acknowledge:\n  - warning: dns-without-dnssec\n    because: the plant's resolver signs \
+         nothing at all\n",
+    );
+    let config = isolating_router(
+        &project,
+        "  dnssec: false\nacknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: \
+         the switch keeps them apart\n",
+    )
+    .expect("assembled");
+    let raised = atomos_config::caveats::derive(&config);
+    let dnssec = raised
+        .iter()
+        .find(|warning| warning.id() == "dns-without-dnssec")
+        .expect("raised");
+    assert!(!warnings::of_the_project(&config, dnssec), "{dnssec:?}");
+    assert!(warnings::answered_by_the_project(&config, &raised).is_empty());
+    let said = warnings::said(&config, raised, false);
+    assert_eq!(
+        said.iter()
+            .find(|said| said.warning.id() == "dns-without-dnssec")
+            .map(|said| said.because.as_deref()),
+        Some(None),
+        "{said:?}"
+    );
+    // And so it is unanswered, said with the project's file and its line.
+    let unanswered = warnings::unanswered_by_the_project(
+        "atomos.project.yaml",
+        &config.project_acknowledge,
+        &std::collections::BTreeSet::new(),
+    );
+    assert_eq!(unanswered.len(), 1, "{unanswered:?}");
+    assert_eq!(unanswered[0].id(), "acknowledged-but-not-raised");
+    for part in [
+        "\"dns-without-dnssec\"",
+        "atomos.project.yaml: acknowledge, line 17",
+        "acknowledged in its file",
+    ] {
+        assert!(
+            unanswered[0].text.contains(part),
+            "{part}: {}",
+            unanswered[0].text
+        );
+    }
+    // Answered by a machine of the project, it is said no more.
+    assert_eq!(
+        warnings::unanswered_by_the_project(
+            "atomos.project.yaml",
+            &config.project_acknowledge,
+            &std::collections::BTreeSet::from(["dns-without-dnssec"]),
+        ),
+        Vec::new()
+    );
+}
+
+#[test]
+fn a_machine_s_acknowledgement_answers_its_build_s_warnings_wherever_they_were_raised() {
+    // A provider on a wire may answer for itself what the project raises.
+    let config = isolating_router(
+        &isolated_in_a_project(""),
+        "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: this router's \
+         switch keeps them apart\n",
+    )
+    .expect("assembled");
+    let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    assert_eq!(
+        said[0].because.as_deref(),
+        Some("this router's switch keeps them apart")
+    );
+}
+
+#[test]
+fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
+    let refused = |acknowledge: &str| {
+        let error = atomos_config::project::read(
+            "atomos.project.yaml",
+            &isolated_in_a_project(acknowledge),
+        )
+        .expect_err("refused");
+        assert!(
+            error.to_string().starts_with("atomos.project.yaml:"),
+            "{error}"
+        );
+        (common::refusals::refused_at(&error), error.to_string())
+    };
+    for (acknowledge, field, part) in [
+        (
+            "acknowledge:\n  - warning: clients-isolated\n    because: the switch keeps them apart\n",
+            "acknowledge.warning",
+            "is no warning atomos raises",
+        ),
+        (
+            "acknowledge:\n  - warning: archive-not-asked\n    because: the mirror is often down\n",
+            "acknowledge.warning",
+            "cannot be acknowledged",
+        ),
+        (
+            "acknowledge:\n  - warning: package-unit-disabled\n    because: the server runs by \
+             hand\n",
+            "acknowledge.warning",
+            "it is a notice",
+        ),
+        (
+            "acknowledge:\n  - warning: large-boot-image\n    because: it has much memory\n",
+            "acknowledge.warning",
+            "is raised no more",
+        ),
+        (
+            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: it is\n",
+            "acknowledge.because",
+            "without a reason",
+        ),
+        (
+            &format!(
+                "{SWITCH}  - warning: clients-isolated-on-a-wire\n    because: and the other reason\n"
+            ),
+            "acknowledge.warning",
+            "acknowledged twice",
+        ),
+    ] {
+        let (at, said) = refused(acknowledge);
+        assert_eq!(at, field, "{said}");
+        assert!(said.contains(part), "{part}: {said}");
+    }
+}

@@ -64,6 +64,39 @@ fn the_worked_example_validates() {
 }
 
 #[test]
+fn the_studio_validates_each_machine_told_of_the_others() {
+    // The example of machines referring to each other (M3.8): five machines
+    // read together, the router told of the servers by the addresses their
+    // names lead to, and what the internet reaches said once for all.
+    let out = atomos()
+        .args(["validate", "../../examples/studio"])
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for machine in ["router", "files", "db", "intranet", "desk"] {
+        assert!(
+            stdout.contains(&format!("examples/studio/{machine}.atomos.yaml")),
+            "{machine}: {stdout}"
+        );
+    }
+    assert_eq!(stdout.matches("Configuration valid").count(), 5, "{stdout}");
+    for named in [
+        "on servers: files as",
+        "192.168.20.14; db as",
+        "192.168.20.67; intranet as",
+        "192.168.20.150",
+        "\u{2502} router  WireGuard into remote on udp/51820, and nothing else",
+    ] {
+        assert!(stdout.contains(named), "{named}: {stdout}");
+    }
+}
+
+#[test]
 fn a_missing_file_says_which_file() {
     let out = atomos()
         .args(["validate", "nowhere/absent.yaml"])
@@ -624,4 +657,66 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
             && said.contains("from system.timezone"),
         "{said}"
     );
+}
+
+#[test]
+fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_is_said() {
+    // `lan` keeps its clients apart, which the router raises at the
+    // project's line and the project acknowledges; its DNSSEC is the
+    // router's line, which the project cannot answer for.
+    let temporary = office_project("acknowledged");
+    let at = temporary.path();
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "{}acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
+             keeps every port of the VLAN apart\n  - warning: dns-without-dnssec\n    because: \
+             the provider's resolvers are trusted here\n",
+            project.replace("    vlan: 10\n", "    vlan: 10\n    clients: isolated\n")
+        ),
+    )
+    .expect("written");
+    let validated = |named: &[&str]| {
+        let out = atomos()
+            .arg("validate")
+            .args(named)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{said}");
+        said
+    };
+    let every = validated(&[]);
+    assert!(
+        every.contains("warning[clients-isolated-on-a-wire] acknowledged:"),
+        "{every}"
+    );
+    assert!(
+        every.contains("keeps every port of the VLAN apart"),
+        "{every}"
+    );
+    assert_eq!(
+        every
+            .matches("warning[acknowledged-but-not-raised]")
+            .count(),
+        1,
+        "{every}"
+    );
+    assert!(
+        every.contains("\"dns-without-dnssec\" is acknowledged (") && every.contains("line 21"),
+        "{every}"
+    );
+    // One machine cannot say what the others raise.
+    let one = validated(&["gw"]);
+    assert!(
+        one.contains("warning[clients-isolated-on-a-wire] acknowledged:"),
+        "{one}"
+    );
+    assert!(!one.contains("acknowledged-but-not-raised"), "{one}");
 }
