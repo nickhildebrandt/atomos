@@ -183,3 +183,39 @@ fn the_first_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
     );
     assert_eq!(reserved(""), Vec::new());
 }
+
+#[test]
+fn a_pool_s_members_are_on_the_machine_s_own_disks_unless_it_says_external() {
+    // Q-370: the signed image carries whether a pool may be on a disk
+    // anybody can take out -- off unless written, read with its line, and
+    // nothing else than true or false.
+    let pool = |more: &str| {
+        with_preamble(&format!(
+            "storage:\n  pools:\n    - name: data\n      disks: 2\n{more}      subvolumes:\n        \
+             - name: srv\n          path: /srv\n"
+        ))
+    };
+    let read = |source: &str| {
+        let config = super::read("t.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        let pool = &config.storage.as_ref().expect("storage").pools[0];
+        (
+            pool.is_external(),
+            pool.external
+                .as_ref()
+                .map(|external| (external.value, external.defined.line())),
+        )
+    };
+    assert_eq!(read(&pool("")), (false, None));
+    assert_eq!(
+        read(&pool("      external: true\n")),
+        (true, Some((true, 6)))
+    );
+    assert_eq!(
+        read(&pool("      external: false\n")),
+        (false, Some((false, 6)))
+    );
+    assert!(matches!(
+        super::read("t.yaml", &pool("      external: usb\n")),
+        Err(atomos_config::error::Error::Parse { .. })
+    ));
+}

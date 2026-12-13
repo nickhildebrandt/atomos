@@ -225,8 +225,7 @@ initramfs needs no ZFS and no key is unlocked early.
   anybody can write on a stick, and a pool's name is what anybody can give
   theirs; the import by name took whatever pool of that name a disk put in
   carried, and the creation took a foreign pool of the name as made. So:
-  a partition on a removable disk or one on USB is never a member, passed
-  over unread and named at the warning level; a member's pool counts as made
+  a member is what the list on the ESP names (below); a member's pool counts as made
   only where its labels say the pool's name and the host ID `atomos-init`
   writes for this machine, every member one GUID -- anything else is refused,
   named, never imported and never written; and the GUID `zpool create` drew
@@ -252,10 +251,77 @@ initramfs needs no ZFS and no key is unlocked early.
   -- and `atomos-pools` takes a partition only where it is listed and its
   type and name are what the list says. Marked and not listed: passed over,
   named, never read. Listed and unlike its line: refused. No list -- an image
-  built before -- creates no pool. The second check names MMC's, Thunderbolt's
-  and FireWire's buses beside USB's, and a PCI device behind a port the
-  firmware calls external. What it costs: a disk added by hand is a member
-  only once a person lists it.
+  built before -- creates no pool. What it costs: a disk added by hand is a
+  member only once a person lists it.
+- **Its GUID is one nobody foresees** (Q-370, 2026-12-13, the owner's
+  decision on a security review). A member's GUID derived from the pool's
+  name was one anybody knowing the name could write on a disk of their own.
+  So the `vm` target derives it with HKDF-SHA256 from a key of the machine's
+  own -- its vault's master key under `atomos pool member guid v1`, where the
+  build holds the vault open, or else `pool-members.key`, random, at 0600 in
+  the machine's directory of the project's keys,
+  `atomos.project.keys/<machine>/` -- never beside a configuration, one `git
+  add` from a commit -- for the machine's name and the member's; `atomos
+  install`, `atomos test` and the installer draw it at random. Reproducible
+  for whoever holds the vault or the material, unforeseeable for anybody
+  else.
+- **Carried as it was marked, and on one partition alone** (Q-370,
+  2026-12-13, the owner's decision on a second review, and QA's). A GUID is
+  in the disk's table and on the ESP, no secret against whoever holds the
+  disk: copied onto a stick, it would be taken once the refusal of external
+  buses was gone. So the list records, for each member, what carried its disk
+  as it was marked -- `internal` (ATA, NVMe, SCSI, virtio) or `external`
+  (USB, MMC, Thunderbolt, IEEE 1394, removable, behind an external PCI port);
+  the `vm` target and `atomos test` write `internal`, `atomos install` and
+  the installer what they detect -- and a member is taken only where it is
+  carried as recorded: otherwise the pool is refused, both named, the
+  partition never read. A list without the field is refused as no list is.
+  And a listed GUID on more than one partition is a copy: the pool is
+  neither created nor imported, every partition named, none picked. The
+  refusal of every external disk, the denylist before, is gone: it cost the
+  machines it fits least -- one started from a USB stick, a mini PC whose one
+  disk is an SD card or in an enclosure -- every pool.
+- **External by the signed configuration, never by the list** (Q-370,
+  2026-12-13, the owner's decision on a third review). With the list
+  deciding, whoever could write the ESP could flip a member to `external`
+  and put in a stick. So policy comes from the signed image and identity
+  from the ESP: a pool's members may be on a disk anybody can take out only
+  where its configuration says `external: true`, a field of the pool, off by
+  default, which the image carries in the pool's units under the UKI's
+  signature. `atomos-pools` refuses a member found external of any other
+  pool, at its creation and at every import, whatever `members.id` says --
+  the reason named at the journal's error level, the partition never read;
+  one that says it takes the member and says so at the notice level. The
+  `vm` target refuses the field, its disk the build's; `atomos install` and
+  the installer write `external` only for a pool that says it, and refuse to
+  install such a disk for any other. A configuration that says it raises
+  `pool-on-external-disks`, weighed (Q-338): the pool's data two, one less
+  where it is encrypted -- required, so acknowledged with a reason, where it
+  is not.
+  What is left, out of scope as any physical write is: `members.id` lives on
+  the ESP, which nothing signs, so whoever can write the ESP can list a disk
+  of their own -- one fixed in the machine, for a pool that does not say
+  `external`, which takes opening the machine; a stick, for one that does --
+  as whoever can write an unencrypted disk can change what it holds; an
+  encrypted pool put in another's place lacks the key the vault derives for
+  it. And a copy carried as the original was that replaces the real disk
+  before the first start, with no original beside it, is taken -- a
+  substitution of hardware before the first boot.
+- **Imported from its members alone** (Q-370, 2026-12-13, the owner's
+  decision on a fourth review). The import's check looked at the listed
+  partitions, and `zpool import` then looked at every device: a partition
+  under another partition GUID whose labels carry the pool's GUID -- a
+  member copied onto a stick -- could be taken into the pool unseen. So
+  `atomos-pools` says, with the GUID kept, the devices it took, each a
+  member every look of the creation's takes, and the import names them to
+  `zpool import -d` one by one, which OpenZFS 2.4 then searches alone: no
+  member there, no search. And it reads the four labels of every other
+  partition, and of every disk without one, and refuses the import, naming
+  it, where one carries the pool's GUID -- read-only, and failing closed
+  on one it cannot read. The creation names its verified members to
+  `zpool create` already. Left: the moment between the look and the
+  import, in which a member pulled and a copy put in under the same kernel
+  name is taken.
 - **The early key** (Q-399, decided by the builder, 2026-12-12): the two
   datasets an encrypted first pool needs before the vault is open -- the
   runtime vault's, which the keyring opens the vault with, and the

@@ -382,7 +382,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  237                                                                                │
+│ Expectations  238                                                                                │
 │ Build steps   29                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -473,11 +473,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        7092ba406aa7  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        5a75924229f3  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        361d79c5fada  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   8405321bd659  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     5627a0706c25  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        0a9b4f90e167  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   e8e2ff672a98  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     18cc0eb76e99  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -944,6 +944,19 @@ how to fix it, because a key somebody else could have put there is a key the
 image would let in. So does the public half of a key whose private half is gone,
 and so does a key file that appears while a build is making that key: the
 image would trust a key nobody has, and is not put in place.
+
+A virtual machine whose disk marks members of its pools derives their
+partitions' GUIDs from a key of its own, as the machine takes a member only
+by the GUID its ESP lists (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
+its vault's, where the build opens the machine's vault — a machine of a
+project whose vault opens at boot — and otherwise **`pool-members.key`** in
+the machine's directory of the project's keys, `atomos.project.keys/<machine>/`
+whatever `--keys` says, sixty-four hexadecimal digits at 0600, made from the
+system's randomness by the first build that needs it and read, trusted as
+every private key there is, by every build after: never beside a
+configuration, in a working tree, and the secrets scan names a file of that
+name wherever else it is. A rebuild lists the same GUIDs; nobody without the
+key foresees them.
 
 `validate` makes no key, which is why it can be run on a machine that is not
 allowed to hold one.
@@ -1652,8 +1665,14 @@ atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA1234
 - **The machine's ID is made here**, the same on every disk's ESP, as the
   firmware may start any of them ([Q-130](planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
 - **Every pool's member is listed** on every disk's ESP, `EFI/atomos/members.id`,
-  by its partition's GUID: the machine creates a pool on listed partitions
-  alone, never on one merely marked (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+  by its partition's GUID, drawn at random for it, and with what carries the
+  disk as the kernel says it — `external` for one on USB, an SD card,
+  Thunderbolt, FireWire or removable, `internal` otherwise and for a file:
+  the machine creates a pool on listed partitions alone, never on one merely
+  marked, nobody foresees which, and one it finds carried otherwise is
+  refused. A disk anybody can take out is installed only for a pool whose
+  configuration says `external: true`, and refused for any other before
+  anything is written, as the machine would refuse its member (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
 - **Every disk is read back**: the UKI its ESP holds, where the firmware
   looks, the one built.
 - **A pool of several disks is not installed yet**: how a mirror is made is

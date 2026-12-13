@@ -332,6 +332,14 @@ pub mod weights {
         data.saturating_sub(u8::from(backed_up))
     }
 
+    /// Members on disks anybody can take out: the data, and less where the
+    /// pool is encrypted -- a disk carried away, or a copy put in its place,
+    /// holds nothing the vault's key does not open.
+    #[must_use]
+    pub fn on_external_disks(data: u8, encrypted: bool) -> u8 {
+        data.saturating_sub(u8::from(encrypted))
+    }
+
     /// What has no business on the internet, reached from it: the reach
     /// itself, and the data behind it.
     #[must_use]
@@ -412,6 +420,28 @@ pub fn without_integrity(config: &Config) -> Weighed {
                     "a backup keeps another copy, which counts one less".to_owned()
                 } else {
                     "nothing backs it up".to_owned()
+                },
+            ),
+        ])
+    }
+}
+
+/// A pool whose members may be on disks anybody can take out
+/// (`pool-on-external-disks`), weighed: a pool is data, two, and one less
+/// where it is encrypted.
+#[must_use]
+pub fn on_external_disks(pool: &crate::schema::storage::Pool) -> Weighed {
+    let encrypted = pool.is_encrypted();
+    Weighed {
+        weight: weights::on_external_disks(2, encrypted),
+        ..Weighed::of(vec![
+            (2, "the pool holds the machine's data".to_owned()),
+            (
+                0,
+                if encrypted {
+                    "it is encrypted, which counts one less".to_owned()
+                } else {
+                    "it is not encrypted".to_owned()
                 },
             ),
         ])
@@ -556,9 +586,11 @@ mod tests {
         #[test]
         fn a_heavier_factor_never_makes_a_warning_lighter(
             reach in 0u8..3, data in 0u8..3, traffic in 0u8..3, more in 0u8..3, backed_up: bool,
+            encrypted: bool,
         ) {
             use super::weights::{
-                reached_from_the_internet, root_over_ssh, without_dnssec, without_integrity,
+                on_external_disks, reached_from_the_internet, root_over_ssh, without_dnssec,
+                without_integrity,
             };
             proptest::prop_assert!(root_over_ssh(reach + more, data) >= root_over_ssh(reach, data));
             proptest::prop_assert!(root_over_ssh(reach, data + more) >= root_over_ssh(reach, data));
@@ -573,6 +605,10 @@ mod tests {
             );
             proptest::prop_assert!(without_integrity(data, true) <= without_integrity(data, false));
             proptest::prop_assert!(
+                on_external_disks(data + more, encrypted) >= on_external_disks(data, encrypted)
+            );
+            proptest::prop_assert!(on_external_disks(data, true) <= on_external_disks(data, false));
+            proptest::prop_assert!(
                 reached_from_the_internet(data + more) >= reached_from_the_internet(data)
             );
         }
@@ -582,7 +618,8 @@ mod tests {
     fn each_warning_is_required_where_its_own_factors_weigh_two() {
         use super::REQUIRED;
         use super::weights::{
-            reached_from_the_internet, root_over_ssh, without_dnssec, without_integrity,
+            on_external_disks, reached_from_the_internet, root_over_ssh, without_dnssec,
+            without_integrity,
         };
         // Root over SSH: from the LAN, or through WireGuard with no data, a
         // warning; from the internet, or through WireGuard to data, required.
@@ -598,6 +635,9 @@ mod tests {
         // A pool unrepaired: required, unless a backup keeps another copy.
         assert!(without_integrity(2, false) >= REQUIRED);
         assert!(without_integrity(2, true) < REQUIRED);
+        // A pool on disks anybody can take out: required, unless encrypted.
+        assert!(on_external_disks(2, false) >= REQUIRED);
+        assert!(on_external_disks(2, true) < REQUIRED);
         // Reached from the internet: a warning, required with data behind.
         assert!(reached_from_the_internet(0) < REQUIRED);
         assert!(reached_from_the_internet(1) >= REQUIRED);

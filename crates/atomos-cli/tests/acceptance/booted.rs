@@ -241,10 +241,16 @@ pub(crate) fn pool_listed(pool: &str, disks: u32) -> String {
     let named: Vec<String> = (1..=disks)
         .map(|number| atomos_image::disk::member(pool, number))
         .collect();
-    let members: Vec<(&str, atomos_image::gpt::Guid)> = named
+    let members: Vec<(&str, atomos_image::gpt::Guid, atomos_image::disk::Transport)> = named
         .iter()
         .zip(1..=disks)
-        .map(|(name, number)| (name.as_str(), pool_guid(number, 2)))
+        .map(|(name, number)| {
+            (
+                name.as_str(),
+                pool_guid(number, 2),
+                atomos_image::disk::Transport::Internal,
+            )
+        })
         .collect();
     atomos_image::disk::members_list(&members)
 }

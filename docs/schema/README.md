@@ -62,7 +62,7 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
-| `storage` | map | `pools` of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `subvolumes` — each a dataset: a `name` and the `path` it is mounted at |
+| `storage` | map | `pools` of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `subvolumes` — each a dataset: a `name` and the `path` it is mounted at |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
@@ -845,6 +845,16 @@ a name that begins with one, `log`, or `c` and a digit — which `zpool create`
 refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
 and loaded at boot, written nowhere, so a pool that says it needs a vault and
 a way it opens ([`storage`](../modules/storage.md)).
+
+`external: true` lets a pool's members be on disks anybody can take out —
+USB, an SD card, Thunderbolt, FireWire — as a machine started from a stick,
+or one whose one disk is an SD card, needs. Off, the default, the machine
+refuses a member it finds on such a disk, whatever the list of members on its
+ESP says: the field is in the image, signed with it, and the list is not
+([`storage`](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+On it raises [`pool-on-external-disks`](../warnings/pool-on-external-disks.md),
+which an unencrypted pool acknowledges before it builds; a virtual machine's
+pool is never external.
 
 ### A filesystem that exists already is mounted by what it is
 

@@ -94,7 +94,9 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: &str = "storage";
 
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
-/// how many disks it has, and `mirrored` or `single`, apart by spaces.
+/// how many disks it has, `mirrored` or `single`, and `internal` or
+/// `external` -- the disks its members may be on ([`carried`]) -- apart by
+/// spaces.
 const POOL: &str = "pool:";
 
 /// The input the runtime vault's dataset is under, where a plain pool keeps
@@ -318,7 +320,7 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
         .with(
             format!("{POOL}{name}"),
             format!(
-                "{} {} {}",
+                "{} {} {} {}",
                 if pool.is_encrypted() {
                     "encrypted"
                 } else {
@@ -329,7 +331,8 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
                     "mirrored"
                 } else {
                     "single"
-                }
+                },
+                carried(pool.is_external())
             ),
         )
         .writes(unit(&format!("local-fs.target.wants/{import}")))
@@ -514,6 +517,14 @@ struct Declared<'a> {
     disks: &'a str,
     /// Whether every block is kept twice.
     mirrored: bool,
+    /// Whether its members may be on disks anybody can take out.
+    external: bool,
+}
+
+/// The disks a pool's members may be on, as the input and `atomos-pools`
+/// say it (Q-370): `external`, any, or `internal`, the machine's own alone.
+fn carried(external: bool) -> &'static str {
+    if external { "external" } else { "internal" }
 }
 
 /// The pools the step carries, or what is wrong with one.
@@ -528,11 +539,13 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                     kind @ ("encrypted" | "plain"),
                     disks,
                     layout @ ("mirrored" | "single"),
+                    on @ ("internal" | "external"),
                 ] if disks.parse::<u32>().is_ok() => Ok(Declared {
                     name,
                     encrypted: kind == "encrypted",
                     disks,
                     mirrored: layout == "mirrored",
+                    external: on == "external",
                 }),
                 _ => Err(unplanned(&format!("the pool {name} said as {value:?}"))),
             }
@@ -575,7 +588,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map(|one| dataset(pool, one.name))
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .collect();
-        imported(build.image, pool, &plain)?;
+        imported(build.image, (pool, declared.external), &plain)?;
         let keyed: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
@@ -740,7 +753,7 @@ fn flagged(flag: &str, properties: &[(&str, &str)]) -> String {
 fn create(declared: &Declared<'_>) -> String {
     let pool = declared.name;
     format!(
-        "said=$({CHECKER} {pool} {disks} {layout}) || exit 1; \
+        "said=$({CHECKER} {pool} {disks} {layout} {carried}) || exit 1; \
          case \"$said\" in \
            'recorded '*|'made '*) exit 0 ;; \
            'create '*) ;; \
@@ -750,7 +763,7 @@ fn create(declared: &Declared<'_>) -> String {
          if ! {ZPOOL} create {pool_properties} {root_properties} {pool} ${{said#create }}; then \
            echo \"<3>the pool {pool} is not created: nothing kept on it is mounted\"; exit 1; \
          fi; \
-         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {layout} \"$guid\" >/dev/null || \
+         guid=$({ZPOOL} get -H -o value guid {pool}) && {CHECKER} {pool} {disks} {layout} {carried} \"$guid\" >/dev/null || \
          {{ {ZPOOL} export {pool}; \
            echo \"<3>the pool {pool} is created, and let go: its GUID is not kept, which the \
          next start keeps\"; exit 1; }}",
@@ -760,6 +773,7 @@ fn create(declared: &Declared<'_>) -> String {
         } else {
             "single"
         },
+        carried = carried(declared.external),
         pool_properties = flagged("o", POOL_PROPERTIES),
         root_properties = flagged("O", ROOT_PROPERTIES),
     )
@@ -767,8 +781,11 @@ fn create(declared: &Declared<'_>) -> String {
 
 /// A pool imported by a unit of its own, before the local filesystems are
 /// mounted, by the GUID `atomos-pools` says the machine created it with
-/// (Q-370) and by nothing else: its disks waited for, the pool of that name
-/// and that GUID imported once they are -- or once one has been missing for
+/// (Q-370) and by nothing else, from the devices it says alone -- the
+/// members it took, each given to `zpool import -d`, so that ZFS looks at
+/// no other device, as it would at every one without: its disks waited for,
+/// asked of `atomos-pools` again each time, the pool of that name and that
+/// GUID imported once they are -- or once one has been missing for
 /// [`MISSING_PATIENCE`] seconds, said at the journal's error level -- and
 /// not at all, failing the unit, where it is not seen within
 /// [`UNSEEN_PATIENCE`] seconds or another machine has it. A pool there of
@@ -785,8 +802,12 @@ fn create(declared: &Declared<'_>) -> String {
 /// -- made where it is not there yet. Run as a user of the moment holding
 /// what an import takes, the right to administer and to open the disks,
 /// with `/dev/zfs` and the disks alone of the devices.
-fn imported(image: &mut Rootfs, pool: &str, plain: &[String]) -> Result<(), Error> {
-    let script = import(pool, plain);
+fn imported(
+    image: &mut Rootfs,
+    (pool, external): (&str, bool),
+    plain: &[String],
+) -> Result<(), Error> {
+    let script = import((pool, external), plain);
     let mut service = Service::new(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
@@ -811,14 +832,15 @@ fn imported(image: &mut Rootfs, pool: &str, plain: &[String]) -> Result<(), Erro
 
 /// What imports `pool` and makes its datasets `plain`, as `sh` runs it: see
 /// [`imported`].
-fn import(pool: &str, plain: &[String]) -> String {
+fn import((pool, external): (&str, bool), plain: &[String]) -> String {
     let properties: Vec<String> = ROOT_PROPERTIES
         .iter()
         .map(|(property, value)| format!("{property}={value}"))
         .collect();
     format!(
         "pool={pool}; \
-         said=$({CHECKER} \"$pool\") || exit 1; guid=${{said#recorded }}; \
+         said=$({CHECKER} \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
+         guid=${{said%% *}}; \
          if {ZPOOL} list -H -o name \"$pool\" >/dev/null 2>&1; then \
            if [ \"$({ZPOOL} get -H -o value guid \"$pool\")\" != \"$guid\" ]; then \
              echo \"<3>the pool $pool imported is not the one this machine created, $guid: \
@@ -827,7 +849,9 @@ fn import(pool: &str, plain: &[String]) -> String {
          else \
          waited=0; seen=; \
          while :; do \
-           listed=$({ZPOOL} import 2>/dev/null); \
+           said=$({CHECKER} \"$pool\" {carried}) || exit 1; said=${{said#recorded }}; \
+           from=; for device in ${{said#\"$guid\"}}; do from=\"$from -d $device\"; done; \
+           listed=; [ -z \"$from\" ] || listed=$({ZPOOL} import $from 2>/dev/null); \
            state=$(printf '%s\\n' \"$listed\" | sed -n \"/^ *pool: $pool\\$/{{n;/^ *id: $guid\\$/{{n;s/^ *state: //p;}};}}\"); \
            [ \"$state\" = ONLINE ] && break; \
            if [ -n \"$state\" ]; then \
@@ -843,7 +867,7 @@ fn import(pool: &str, plain: &[String]) -> String {
            fi; \
            sleep 1; waited=$((waited + 1)); \
          done; \
-         if ! {ZPOOL} import -N -o cachefile=none \"$guid\"; then \
+         if ! {ZPOOL} import -N -o cachefile=none $from \"$guid\"; then \
            echo \"<3>the pool $pool is not imported: nothing kept on it is mounted\"; exit 1; \
          fi; \
          fi; \
@@ -859,6 +883,7 @@ fn import(pool: &str, plain: &[String]) -> String {
          done",
         properties = properties.join(" "),
         plain = plain.join(" "),
+        carried = carried(external),
     )
 }
 
@@ -1200,17 +1225,18 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Output};
 
-    /// A stand-in for `zpool` that answers as the environment says, one for
-    /// `atomos-pools` that says the pool was created with the GUID 2, and
-    /// one for `sleep` that does not wait: what the import decides, in no
-    /// time.
+    /// A stand-in for `zpool` that answers as the environment says -- and
+    /// only where it is told the one device `atomos-pools` said, never asked
+    /// to look at every device -- one for `atomos-pools` that says the pool
+    /// was created with the GUID 2 and is taken from `/dev/vdb1`, and one for
+    /// `sleep` that does not wait: what the import decides, in no time.
     const ZPOOL: &str = "#!/bin/sh\n\
         case \"$*\" in\n\
         'list -H -o name data') [ -n \"$IMPORTED\" ] && echo data ;;\n\
         'list -H -o health data') echo \"$HEALTH\" ;;\n\
         'get -H -o value guid data') echo 2 ;;\n\
-        'import') printf '%b' \"$LISTED\" ;;\n\
-        'import -N -o cachefile=none 2') echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
+        'import -d /dev/vdb1') printf '%b' \"$LISTED\" ;;\n\
+        'import -N -o cachefile=none -d /dev/vdb1 2') echo imported >> \"$CALLS\"; exit \"$REFUSES\" ;;\n\
         *) echo \"asked $*\" >&2; exit 2 ;;\n\
         esac\n";
 
@@ -1229,7 +1255,7 @@ mod tests {
         let at = directory.path();
         for (name, script) in [
             ("zpool", ZPOOL),
-            ("atomos-pools", "#!/bin/sh\necho 'recorded 2'\n"),
+            ("atomos-pools", "#!/bin/sh\necho 'recorded 2 /dev/vdb1'\n"),
             ("sleep", "#!/bin/sh\n"),
             ("zfs", "#!/bin/sh\n"),
         ] {
@@ -1239,7 +1265,7 @@ mod tests {
                 .expect("executable");
         }
         let calls = at.join("calls");
-        let script = super::import("data", &[])
+        let script = super::import(("data", false), &[])
             .replace(super::ZPOOL, &at.join("zpool").display().to_string())
             .replace(super::ZFS, &at.join("zfs").display().to_string())
             .replace(
@@ -1339,13 +1365,64 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
 
     #[test]
     fn a_pool_seen_whole_is_imported_once_and_one_imported_already_is_left_alone() {
+        // Looked for, and imported, on the device atomos-pools said alone --
+        // `-d /dev/vdb1`, which the stand-in answers and nothing else: ZFS is
+        // never let look at every device (Q-370).
         let (output, called) = run(false, &listed("ONLINE"), false, "ONLINE");
         assert!(output.status.success(), "{output:?}");
         assert!(called);
         assert!(output.stdout.is_empty(), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        let script = super::import(("data", false), &[]);
+        assert!(
+            script.contains("from=\"$from -d $device\"")
+                && script.contains("import $from 2>/dev/null")
+                && script.contains("import -N -o cachefile=none $from \"$guid\""),
+            "{script}"
+        );
         let (output, called) = run(true, "", false, "ONLINE");
         assert!(output.status.success(), "{output:?}");
         assert!(!called, "imported again");
+    }
+
+    #[test]
+    fn where_atomos_pools_names_no_member_zfs_is_never_asked_to_look_anywhere() {
+        // Q-370: no member there yet, no device to look at -- waited for,
+        // and the pool said to be on no disk; `zpool import` is never run
+        // without `-d`, which would look at every device.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        for (name, script) in [
+            (
+                "zpool",
+                "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\n[ \"$1\" = list ] && exit 1\nexit 0\n",
+            ),
+            ("atomos-pools", "#!/bin/sh\necho 'recorded 2'\n"),
+            ("sleep", "#!/bin/sh\n"),
+        ] {
+            let path = at.join(name);
+            std::fs::write(&path, script).expect("written");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("executable");
+        }
+        let script = super::import(("data", false), &[])
+            .replace(super::ZPOOL, &at.join("zpool").display().to_string())
+            .replace(
+                super::CHECKER,
+                &at.join("atomos-pools").display().to_string(),
+            );
+        let output = Command::new("sh")
+            .args(["-c", &script])
+            .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+            .output()
+            .expect("sh runs");
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("<3>the pool data, 2, is on no disk"),
+            "{output:?}"
+        );
+        let calls = std::fs::read_to_string(at.join("zpool.calls")).expect("asked");
+        assert_eq!(calls, "list -H -o name data\n");
     }
 
     #[test]
@@ -1396,10 +1473,10 @@ last() { for one; do :; done; echo \"$one\"; }
 case \"${0##*/} $*\" in
   'zpool list -H -o name data') [ -e \"$S/imported\" ] ;;
   'zpool list -H -o health data') echo ONLINE ;;
-  'zpool import') [ -e \"$S/pool\" ] && [ ! -e \"$S/imported\" ] && \
+  'zpool import -d /dev/vda2') [ -e \"$S/pool\" ] && [ ! -e \"$S/imported\" ] && \
     printf '   pool: data\\n     id: %s\\n  state: ONLINE\\n' \"$(cat \"$S/guid\")\" ; true ;;
-  'zpool import -N -o cachefile=none '*)
-    [ -e \"$S/pool\" ] && [ \"$5\" = \"$(cat \"$S/guid\")\" ] && : > \"$S/imported\" ;;
+  'zpool import -N -o cachefile=none -d /dev/vda2 '*)
+    [ -e \"$S/pool\" ] && [ \"$7\" = \"$(cat \"$S/guid\")\" ] && : > \"$S/imported\" ;;
   'zpool get -H -o value guid data') [ -e \"$S/imported\" ] && cat \"$S/guid\" ;;
   'zpool export data') rm \"$S/imported\" ;;
   'zpool get -Hp -o value size data') echo 10737418240 ;;
@@ -1410,18 +1487,18 @@ case \"${0##*/} $*\" in
     rm -f \"$S/labels\"; : > \"$S/pool\"; : > \"$S/imported\"; echo \"$*\" > \"$S/created\"
     echo 4242 > \"$S/guid\"
     changed || exit 137 ;;
-  'atomos-pools data')
+  'atomos-pools data internal')
     [ -e \"$S/record\" ] || { echo '<3>never created' >&2; exit 1; }
-    echo \"recorded $(cat \"$S/record\")\" ;;
-  'atomos-pools data 1 single')
+    echo \"recorded $(cat \"$S/record\") /dev/vda2\" ;;
+  'atomos-pools data 1 single internal')
     if [ -e \"$S/record\" ]; then echo \"recorded $(cat \"$S/record\")\"; exit 0; fi
     if [ -e \"$S/pool\" ]; then
       changed || exit 137; cp \"$S/guid\" \"$S/record\"; echo \"made $(cat \"$S/guid\")\"; exit 0
     fi
     if [ -e \"$S/labels\" ]; then changed || exit 137; rm \"$S/labels\"; fi
     echo 'create /dev/vda2' ;;
-  'atomos-pools data 1 single '*)
-    changed || exit 137; echo \"$4\" > \"$S/record\"; echo \"recorded $4\" ;;
+  'atomos-pools data 1 single internal '*)
+    changed || exit 137; echo \"$5\" > \"$S/record\"; echo \"recorded $5\" ;;
   'zfs set '*)
     changed || exit 137
     shift; target=$(last \"$@\"); for one; do [ \"$one\" = \"$target\" ] || \
@@ -1482,6 +1559,7 @@ esac
             encrypted: !datasets.keyed.is_empty(),
             disks: "1",
             mirrored: false,
+            external: false,
         };
         let loading = |datasets: &[String], early: bool| {
             super::load(&super::Loading {
@@ -1495,7 +1573,7 @@ esac
         };
         let mut units = vec![
             (super::create(&declared), None),
-            (super::import("data", &datasets.plain), None),
+            (super::import(("data", false), &datasets.plain), None),
         ];
         if !datasets.early.is_empty() {
             units.push((loading(&datasets.early, true), Some(&early)));
@@ -1691,8 +1769,9 @@ esac
             encrypted: false,
             disks: "1",
             mirrored: false,
+            external: false,
         });
-        let import = super::import("data", &[]);
+        let import = super::import(("data", false), &[]);
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         stood_in(at);
@@ -1749,7 +1828,7 @@ esac
         let checker = at.join("atomos-pools");
         std::fs::write(
             &checker,
-            "#!/bin/sh\ncase $# in 3) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
+            "#!/bin/sh\ncase $# in 4) echo 'create /dev/vda2' ;; *) exit 1 ;; esac\n",
         )
         .expect("written");
         let zpool = at.join("zpool");
@@ -1767,6 +1846,7 @@ esac
             encrypted: false,
             disks: "1",
             mirrored: false,
+            external: false,
         })
         .replace(super::ZPOOL, &zpool.display().to_string())
         .replace(super::CHECKER, &checker.display().to_string());
@@ -1811,8 +1891,12 @@ esac
             encrypted: false,
             disks: "2",
             mirrored: true,
+            external: true,
         });
-        assert!(script.contains("atomos-pools data 2 mirrored)"), "{script}");
+        assert!(
+            script.contains("atomos-pools data 2 mirrored external)"),
+            "{script}"
+        );
         let output = Command::new("sh")
             .args([
                 "-c",

@@ -183,6 +183,14 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             6,
         ),
         (
+            "pool-on-external-disks",
+            "storage:\n  pools:\n    - name: data\n      disks: 2\n      external: true\n      \
+             subvolumes:\n        - name: srv\n          path: /srv\n"
+                .to_owned(),
+            "storage.pools.external",
+            6,
+        ),
+        (
             "dns-without-dnssec",
             format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n{PUBLIC}"),
             "dns.dnssec",
@@ -293,4 +301,41 @@ fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
         );
         assert!(page.lines().any(|line| line == row), "no row {row}");
     }
+}
+
+#[test]
+fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
+    // Q-370, Q-338: a disk carried away, or a copy put in its place, holds
+    // nothing the vault's key does not open -- so an encrypted pool's is a
+    // warning, not required; a pool that says nothing raises none.
+    let pool = |more: &str| {
+        format!(
+            "name: gw\nvault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
+             disks: 2\n{more}      subvolumes:\n        - name: srv\n          path: /srv\n"
+        )
+    };
+    let raised = |source: &str| {
+        let config = read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{error}"));
+        atomos_config::caveats::derive(&config)
+            .into_iter()
+            .filter(|warning| warning.id() == "pool-on-external-disks")
+            .collect::<Vec<_>>()
+    };
+    let encrypted = raised(&pool("      encrypted: true\n      external: true\n"));
+    assert_eq!(encrypted.len(), 1, "{encrypted:?}");
+    assert!(!encrypted[0].weakens());
+    assert!(
+        encrypted[0].text.contains("carry a member away")
+            && encrypted[0]
+                .text
+                .contains("it is encrypted, which counts one less"),
+        "{}",
+        encrypted[0].text
+    );
+    assert_eq!(raised(&pool("      encrypted: true\n")), []);
+    assert_eq!(
+        raised(&pool("      encrypted: true\n      external: false\n")),
+        []
+    );
 }

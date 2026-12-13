@@ -526,6 +526,29 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
     assert!(data.iter().any(|byte| *byte != 0));
 }
 
+#[test]
+fn the_key_of_the_pools_members_is_the_vault_s_own_and_no_pool_s() {
+    // Q-370: the same for one vault however it was opened -- a rebuild
+    // gives its disks the same GUIDs -- another for another vault, and
+    // neither the runtime vault's nor any pool's.
+    use secrecy::ExposeSecret as _;
+    let (vault, written) = two_entries();
+    let key = |vault: &Vault| *vault.members_key().expect("a key").expose_secret();
+    let members = key(&vault);
+    let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    assert_eq!(key(&reopened), members);
+    let other = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
+    assert_ne!(key(&other), members);
+    for pool in ["data", "member", "member guid v1"] {
+        assert_ne!(
+            *vault.pool_key(pool).expect("a key").expose_secret(),
+            members,
+            "{pool}"
+        );
+    }
+    assert!(members.iter().any(|byte| *byte != 0));
+}
+
 /// What the vaults in `fixtures/` were written with.
 const PASSPHRASE: &str = "the passphrase of a vault written with RustCrypto";
 

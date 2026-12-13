@@ -158,9 +158,10 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     let mut data = two_pools();
     data[0].name = disk::member("data", 1);
     data[1].name = disk::member("logs", 1);
-    let members: Vec<(&str, atomos_image::gpt::Guid)> = data
+    let members: Vec<(&str, atomos_image::gpt::Guid, disk::Transport)> = data
         .iter()
-        .map(|one| (one.name.as_str(), one.guid))
+        .zip([disk::Transport::Internal, disk::Transport::External])
+        .map(|(one, transport)| (one.name.as_str(), one.guid, transport))
         .collect();
     let listed = disk::members_list(&members);
     let beside = [atomos_image::fat::File {
@@ -187,15 +188,20 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     assert_eq!(read.uki, uki);
     let text = String::from_utf8(read.members.expect("a list")).expect("text");
     let listed = atomos_pools::members::read(&text).expect("as the machine reads it");
-    let read: Vec<(String, u32, [u8; 16])> = listed
+    let read: Vec<(String, u32, [u8; 16], &str)> = listed
         .into_iter()
-        .map(|one| (one.pool, one.number, one.partition))
+        .map(|one| (one.pool, one.number, one.partition, one.transport.word()))
         .collect();
     assert_eq!(
         read,
         [
-            ("data".to_owned(), 1, guid(2).bytes()),
-            ("logs".to_owned(), 1, layout.data[1].guid.bytes()),
+            ("data".to_owned(), 1, guid(2).bytes(), "internal"),
+            (
+                "logs".to_owned(),
+                1,
+                layout.data[1].guid.bytes(),
+                "external"
+            ),
         ]
     );
     // A GUID as the kernel writes it, and none on a disk without members.

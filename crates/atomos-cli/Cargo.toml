@@ -28,6 +28,10 @@ atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
 atomos-output = { workspace = true }
+# What carries a disk `atomos install` writes, read as the machine reads it
+# again when it takes the disk's member (Q-370): one reading of sysfs on
+# both sides.
+atomos-pools = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-pppoe = { workspace = true }
@@ -47,9 +51,6 @@ secrecy = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-# What reads the pools' members a stand-in disk is marked as (Q-370): the
-# disk read back by the machine's own reader.
-atomos-pools = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants: a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }

@@ -45,6 +45,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out.extend(pools_without_integrity(config));
+    out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
@@ -163,6 +164,37 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
             )
             .at("storage.pools.mirrored", crate::schema::at(&pool.mirrored))
             .weighed(&crate::risk::without_integrity(config))
+        })
+        .collect()
+}
+
+/// A pool whose members may be on disks anybody can take out (Q-370): the
+/// machine takes them, and whoever reaches its ports can carry one away, or
+/// put a copy in its place.
+fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
+    config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .filter_map(|pool| {
+            Some((
+                pool,
+                pool.external.as_ref().filter(|external| external.value)?,
+            ))
+        })
+        .map(|(pool, external)| {
+            Warning::new(
+                &warnings::POOL_ON_EXTERNAL_DISKS,
+                format!(
+                    "the pool {:?} may be on disks anybody can take out (storage.pools.external, \
+                     line {}): whoever reaches the machine's ports can carry a member away, and \
+                     whoever can write its ESP as well can put a copy in its place",
+                    pool.name.value,
+                    external.defined.line()
+                ),
+            )
+            .at("storage.pools.external", crate::schema::at(external))
+            .weighed(&crate::risk::on_external_disks(pool))
         })
         .collect()
 }

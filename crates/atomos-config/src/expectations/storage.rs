@@ -36,8 +36,8 @@ use super::{
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Mounted, Pool, RECORD, dataset, key_unit,
-    reserve_unit,
+    CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Mounted, Pool, RECORD, dataset,
+    key_unit, reserve_unit,
 };
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
 
@@ -168,6 +168,44 @@ fn integrity(pool: &Pool) -> Expectation {
     }
 }
 
+/// Whether the pool's members are on the disks its configuration allows
+/// (Q-370): `atomos-pools`, asked as the import asks it -- `internal`, or
+/// `external` where the pool says so -- answers that the pool kept is the
+/// machine's, which it refuses where a member of a pool that does not say
+/// `external` is on a disk anybody can take out, or a member's GUID is on
+/// two partitions.
+fn carried(pool: &Pool) -> Expectation {
+    let name = &pool.name.value;
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "a member on a disk anybody can take out is hardware put in; atomos-pools's own \
+             tests show the refusal, on disks it is shown",
+        ),
+        id: format!("storage:carried/{name}"),
+        level: Level::Three,
+        origin: Origin::written(
+            "storage.pools.external",
+            pool.external.as_ref().map(|written| written.defined.line()),
+        ),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "case \"$({CHECKER} {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                    quoted(name),
+                    if pool.is_external() {
+                        "external"
+                    } else {
+                        "internal"
+                    }
+                ),
+            ],
+        },
+    }
+}
+
 /// That the pool `name` is imported, and is the one the machine created:
 /// its GUID the one kept for it in [`RECORD`] (Q-370).
 fn imported(name: &str) -> Check {
@@ -226,6 +264,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             },
         },
         integrity(pool),
+        carried(pool),
     ];
     if datasets.is_empty() {
         return out;

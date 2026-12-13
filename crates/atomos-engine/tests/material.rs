@@ -280,6 +280,9 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         init: &[0u8; 4096],
         pools: None,
         vault: None,
+        members: Some(&atomos_engine::outputs::MembersKey::new(
+            zeroize::Zeroizing::new([7; 32]),
+        )),
         variables: &[],
         progress: &atomos_engine::progress::Silent,
         signer: None,
@@ -288,6 +291,9 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     let printed = format!("{delivery:?}");
     assert!(printed.contains("4096 bytes"), "{printed}");
     assert!(!printed.contains("0, 0, 0"), "{printed}");
+    // And the key of the members' GUIDs by its name alone.
+    assert!(printed.contains("members: Some(MembersKey)"), "{printed}");
+    assert!(!printed.contains("7, 7"), "{printed}");
 }
 
 // --- a WireGuard peer's ------------------------------------------------

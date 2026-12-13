@@ -107,6 +107,12 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             VM.replace("      subvolumes:\n", &seventeen),
             "more subvolumes than a virtual machine's pool",
         ),
+        // Its disk is the build's, attached as one of the machine's own: it
+        // is never on one anybody can take out (Q-370).
+        (
+            VM.replace("disks: 1", "disks: 1\n      external: true"),
+            "the hypervisor attaches as one of the machine's own",
+        ),
         (format!("{VM}outputs: [uki]\n"), "asked for no disk"),
         (
             format!("{VM}outputs: [qcow2, live_installer]\n"),

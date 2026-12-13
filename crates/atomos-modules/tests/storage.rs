@@ -135,11 +135,15 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     // the machine created it with, which atomos-pools says, and by nothing
     // else (Q-370).
     assert!(
-        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\") || exit 1"),
+        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" internal) || exit 1"),
         "{import}"
     );
+    // From the devices atomos-pools took alone, each named to ZFS with
+    // `-d`: it looks at no other.
     assert!(
-        import.contains("import -N -o cachefile=none \\\"$$guid\\\""),
+        import.contains("import -N -o cachefile=none $$from \\\"$$guid\\\"")
+            && import.contains("from=\\\"$$from -d $$device\\\"")
+            && import.contains("listed=$$(/usr/sbin/zpool import $$from 2>/dev/null)"),
         "{import}"
     );
     assert!(
@@ -171,6 +175,34 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
 }
 
 #[test]
+fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_taken_out() {
+    // Q-370: the configuration's field, carried by the units the image signs
+    // to atomos-pools, which refuses a member on such a disk of any pool
+    // whose units say internal.
+    let image = build(
+        &INSTALLED.replace("disks: 2\n", "disks: 2\n      external: true\n"),
+        &Recording::default(),
+    );
+    let create = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-create-system.service",
+    );
+    assert!(
+        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored external)")
+            && create.contains("atomos-pools system 2 mirrored external \\\"$$guid\\\""),
+        "{create}"
+    );
+    let import = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-import-system.service",
+    );
+    assert!(
+        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" external) || exit 1"),
+        "{import}"
+    );
+}
+
+#[test]
 fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() {
     // Q-370: on the members atomos-pools found there and empty, with every
     // pool's properties and its root's, within a time limit.
@@ -198,7 +230,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         assert!(create.contains(line), "{line:?} in:\n{create}");
     }
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored)"),
+        create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored internal)"),
         "{create}"
     );
     // Its GUID given to keep, once it is created; and nothing created where
@@ -206,7 +238,7 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(
         create.contains(
             "guid=$$(/usr/sbin/zpool get -H -o value guid system) && \
-             /usr/lib/atomos/atomos-pools system 2 mirrored \\\"$$guid\\\" >/dev/null"
+             /usr/lib/atomos/atomos-pools system 2 mirrored internal \\\"$$guid\\\" >/dev/null"
         ),
         "{create}"
     );
@@ -631,7 +663,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
     for (inputs, why) in [
         (&[][..], "no pool"),
         (
-            &[("pool:data", "plain 1 single")][..],
+            &[("pool:data", "plain 1 single internal")][..],
             "no share of the memory",
         ),
         // A pool not said with its disks and its layout.
@@ -644,17 +676,17 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             "the pool data said as",
         ),
         (
-            &[("pool:data", "plain 1 single"), ("arc", "0")][..],
+            &[("pool:data", "plain 1 single internal"), ("arc", "0")][..],
             "no share",
         ),
         (
-            &[("pool:data", "plain 1 single"), ("arc", "many")][..],
+            &[("pool:data", "plain 1 single internal"), ("arc", "many")][..],
             "no share",
         ),
         (&[("arc", "50")][..], "no pool"),
         (
             &[
-                ("pool:data", "plain 1 single"),
+                ("pool:data", "plain 1 single internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\nyes\n0\nwhy"),
             ][..],
@@ -662,7 +694,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain 1 single"),
+                ("pool:data", "plain 1 single internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data"),
             ][..],
@@ -671,7 +703,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // Room said as no number, or without its dataset (Q-287).
         (
             &[
-                ("pool:data", "plain 1 single"),
+                ("pool:data", "plain 1 single internal"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal many"),
             ][..],
@@ -679,7 +711,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         ),
         (
             &[
-                ("pool:data", "plain 1 single"),
+                ("pool:data", "plain 1 single internal"),
                 ("arc", "50"),
                 ("reserve:data", "data/atomos-journal"),
             ][..],
@@ -688,7 +720,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         // A key no dataset is encrypted with (Q-399).
         (
             &[
-                ("pool:data", "encrypted 1 single"),
+                ("pool:data", "encrypted 1 single internal"),
                 ("arc", "50"),
                 ("mount:/srv", "data\nsrv\n0\nvault\nwhy"),
             ][..],
@@ -707,11 +739,11 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         );
     }
     // And a pool with nothing mounted from it is a pool still.
-    pools_set_up(&[("pool:data", "plain 1 single"), ("arc", "50")]).expect("set up");
+    pools_set_up(&[("pool:data", "plain 1 single internal"), ("arc", "50")]).expect("set up");
     // Each key a dataset can have is read as the planner writes it.
     for key in ["plain", "pool", "early"] {
         pools_set_up(&[
-            ("pool:data", "encrypted 1 single"),
+            ("pool:data", "encrypted 1 single internal"),
             ("arc", "50"),
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])

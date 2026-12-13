@@ -8,9 +8,11 @@
 fn arguments_that_ask_about_no_pool_are_said_and_fail() {
     for arguments in [
         &[][..],
-        &["da:ta"][..],
-        &["data", "2", "raidz"][..],
-        &["data", "2", "single", "017"][..],
+        &["da:ta", "internal"][..],
+        &["data"][..],
+        &["data", "2", "raidz", "internal"][..],
+        &["data", "2", "single", "usb"][..],
+        &["data", "2", "single", "internal", "017"][..],
     ] {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_atomos-pools"))
             .args(arguments)

@@ -229,9 +229,10 @@ struct Carried {
     /// The file systems it mounts by their label or their UUID, each of
     /// which the test stands for with a blank disk of its own (M3.24).
     mounts: Vec<atomos_config::expectations::wire::StandIn>,
-    /// The pools of a machine that is not virtual, by name, and how many
-    /// disks each is: the test stands a marked disk in for each (Q-370).
-    pools: Vec<(String, u32)>,
+    /// The members of the pools of a machine that is not virtual, each of
+    /// which the test stands a marked disk in for (Q-370): their GUIDs drawn
+    /// once a test.
+    members: Vec<stand_in::Member>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
@@ -258,7 +259,7 @@ impl Carried {
     /// installer lists them.
     fn around(&self, run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
         let mut listed = self.image.members.clone().unwrap_or_default();
-        listed.extend(stand_in::listed(&self.pools).into_bytes());
+        listed.extend(stand_in::listed(&self.members).into_bytes());
         building::around(run, machine, uki, &listed)
     }
 
@@ -812,7 +813,7 @@ fn carried(path: &Path) -> Result<Carried> {
         clocks: stood_in.clocks,
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
         mounts: stood_in.mounts,
-        pools: stood_in.pools,
+        members: stand_in::drawn(&stood_in.pools)?,
         keeper: stood_in.keeper,
         backup: stood_in.backup,
         tunnels: stood_in.tunnels,
@@ -1066,9 +1067,19 @@ mod tests {
         let carried = super::carried(&path).expect("carried");
         assert_eq!(carried.claims, "storage:imported/data\n");
         assert_eq!(carried.world, world);
+        let members: Vec<(String, u32)> =
+            atomos_pools::members::read(&super::stand_in::listed(&carried.members))
+                .expect("a list")
+                .into_iter()
+                .map(|listed| (listed.pool, listed.number))
+                .collect();
         assert_eq!(
-            carried.pools,
-            [("data".to_owned(), 2), ("tank".to_owned(), 1)]
+            members,
+            [
+                ("data".to_owned(), 1),
+                ("data".to_owned(), 2),
+                ("tank".to_owned(), 1)
+            ]
         );
         assert!(carried.mounts.is_empty() && carried.radios.is_empty());
         // The disk it starts from lists the disks the test stands in for
@@ -1080,7 +1091,7 @@ mod tests {
         assert_eq!(read.uki, uki);
         assert_eq!(
             read.members.map(String::from_utf8),
-            Some(Ok(super::stand_in::listed(&carried.pools)))
+            Some(Ok(super::stand_in::listed(&carried.members)))
         );
         let prober =
             super::building::around(directory.path(), "prober", &uki, &[]).expect("written");

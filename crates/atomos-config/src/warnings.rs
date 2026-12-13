@@ -207,6 +207,10 @@ entries! {
     /// repaired (§12, round 15's rule 3.1).
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,
         "A pool finds its checksum errors and does not repair them";
+    /// `external: true`: a pool whose members may be on a disk anybody can
+    /// take out, carry away, or put a copy in place of (Q-370).
+    POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, true, true,
+        "A pool's disks may be ones anybody can take out";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
