@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use atomos_qemu::{FIRMWARE, QEMU, VARIABLES, monitor};
+use atomos_qemu::{FIRMWARE, QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
 
 /// Why a machine could not be stopped by its power button.
 #[derive(Debug, thiserror::Error)]
@@ -68,30 +68,37 @@ impl Firmware {
     /// caught it.
     #[must_use]
     pub fn find() -> Self {
-        Self::at(FIRMWARE, VARIABLES, false)
+        Self::at(Path::new(FIRMWARE), Path::new(VARIABLES), false)
     }
 
-    /// Debian's OVMF with Secure Boot enforced, trusting its "snakeoil" key
-    /// alone -- in PK, KEK and db -- whose private half the package ships
-    /// beside it, at [`SNAKEOIL_KEY`], so that a test can sign what it boots
-    /// (Q-137).
+    /// Debian's OVMF built for Secure Boot, starting from a store that
+    /// enrols `certificate`, an X.509 certificate in DER, in PK, KEK and db
+    /// -- written by atomos's own writer into `workspace`, as `atomos test`
+    /// starts a machine whose keys hold a db key (roadmap M0.47) -- so that
+    /// it enforces Secure Boot and trusts what that certificate's key signs.
     ///
     /// # Panics
     ///
-    /// As [`Self::find`].
+    /// As [`Self::find`], and where the store cannot be enrolled or written.
     #[must_use]
-    pub fn snakeoil() -> Self {
-        Self::at(
-            "/usr/share/OVMF/OVMF_CODE_4M.snakeoil.fd",
-            "/usr/share/OVMF/OVMF_VARS_4M.snakeoil.fd",
-            true,
+    pub fn enrolled(certificate: &[u8], workspace: &Path) -> Self {
+        let blank = std::fs::read(VARIABLES).unwrap_or_else(|why| {
+            panic!("{VARIABLES}: {why}; the effect stage checks for it and should have skipped")
+        });
+        let variables = workspace.join("enrolled.vars.fd");
+        std::fs::write(
+            &variables,
+            atomos_qemu::variables::enrolled(&blank, certificate, &[])
+                .expect("Debian's empty store has room for a certificate"),
         )
+        .expect("a writable workspace");
+        Self::at(Path::new(SECURE_FIRMWARE), &variables, true)
     }
 
-    fn at(code: &str, variables: &str, secure: bool) -> Self {
+    fn at(code: &Path, variables: &Path, secure: bool) -> Self {
         let firmware = Self {
-            code: PathBuf::from(code),
-            variables: PathBuf::from(variables),
+            code: code.to_owned(),
+            variables: variables.to_owned(),
             secure,
         };
         for path in [&firmware.code, &firmware.variables] {
@@ -104,16 +111,6 @@ impl Firmware {
         firmware
     }
 }
-
-/// The private half of the key [`Firmware::snakeoil`] trusts, encrypted
-/// with the passphrase [`SNAKEOIL_PASSPHRASE`], and its certificate.
-pub const SNAKEOIL_KEY: &str = "/usr/share/ovmf/PkKek-1-snakeoil.key";
-
-/// The certificate of [`SNAKEOIL_KEY`].
-pub const SNAKEOIL_CERTIFICATE: &str = "/usr/share/ovmf/PkKek-1-snakeoil.pem";
-
-/// What [`SNAKEOIL_KEY`] is encrypted with, as Debian's OVMF documents it.
-pub const SNAKEOIL_PASSPHRASE: &str = "snakeoil";
 
 /// How much memory a machine gets when nobody says, in megabytes.
 ///
@@ -1171,7 +1168,30 @@ fn credential(name: &str, value: &str) -> [String; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{heard, named_for, plain, whole_lines};
+    use super::{Firmware, heard, named_for, plain, whole_lines};
+
+    #[test]
+    fn enrolled_firmware_starts_from_a_store_holding_the_certificate_given() {
+        use atomos_qemu::variables::{IMAGE_SECURITY_DATABASE, read};
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-enrolled-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let firmware = Firmware::enrolled(b"a certificate, in DER", temporary.path());
+        assert!(firmware.secure, "on the machine Secure Boot needs");
+        assert_eq!(
+            firmware.code,
+            std::path::Path::new(atomos_qemu::SECURE_FIRMWARE)
+        );
+        assert_eq!(
+            firmware.variables,
+            temporary.path().join("enrolled.vars.fd")
+        );
+        let store = read(&std::fs::read(&firmware.variables).expect("written")).expect("a store");
+        let db = store.find("db", IMAGE_SECURITY_DATABASE).expect("a db");
+        assert!(db.data.ends_with(b"a certificate, in DER"));
+        assert!(!Firmware::find().secure);
+    }
 
     #[test]
     fn a_workspace_an_earlier_run_left_closed_is_emptied_all_the_same() {

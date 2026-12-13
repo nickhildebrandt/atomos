@@ -1557,7 +1557,7 @@ that is removed.
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the merge tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
-| `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
+| `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
 | `--keyring`, `--dyndns`, `--pools`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
@@ -1570,14 +1570,25 @@ expects is refused before anything starts, naming the network: one bound to no
 socket, whose card the image would not know; one bound to a slot that is not on
 the first bus; one on a bond; two that both arrive untagged on one socket.
 
-**A known limit: the firmware is plain OVMF.** It enforces no Secure Boot
-and its db holds no key, so an image whose kernel enforces module
-signatures (`module.sig_enforce=1`) cannot load an out-of-tree module signed
-with the project's db key there: a ZFS image does not load `zfs.ko` under
-`atomos test`, and what its pools would do is not asked. A project without
-keys loses nothing by it. Firmware that enrols the project's own db
-certificate needs a writer of OVMF's variable store, which atomos does not
-have yet ([roadmap M0.47](planning/roadmap.md#m0----foundation-gates-tests-process)).
+**Under Secure Boot, always** (roadmap M0.47, [decision
+0062](decisions/0062-an-ovmf-variable-store-of-our-own.md); owner,
+2026-12-13). Every machine a test starts -- the one under test, each of its
+project's machines beside it, and the prober -- starts on Debian's OVMF built
+for Secure Boot, enforced, on QEMU's Q35, from variables atomos writes
+itself: the machine's [db certificate](#signed-for-secure-boot) in PK, KEK
+and db. So it starts as on hardware that trusts its project's key, and its
+kernel, which enforces module signatures (`module.sig_enforce=1`), loads the
+out-of-tree modules its build signed -- a ZFS image loads `zfs.ko`, and what
+its pools do is asked. The test says so before it boots. **A machine whose
+keys hold no db key is refused**, before anything is built, saying that
+`secure-boot-db.key` and `secure-boot-db.crt` belong there; an image tested
+without `--keys` is refused too. What the test makes of an image is **never signed with the db
+key**: it carries a rescue shell and a daemon that runs what it is asked, and
+every machine that trusts the key would start it. It is signed with a key of
+the run's own, made in memory and gone with the run, which the firmware's db
+holds beside the db certificate and nothing else trusts; the prober is signed
+with it too. An image made for a test already is booted as it is, and boots
+only where its build signed it.
 
 ## `atomos write-image <source> <destination>`
 

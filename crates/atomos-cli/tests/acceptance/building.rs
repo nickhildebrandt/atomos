@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_testkit::qemu::Disk;
+use atomos_testkit::qemu::{Disk, Firmware};
 
 use super::atomos_test::shared_with_every_test;
 use super::record::{
@@ -179,11 +179,10 @@ pub(crate) fn built_answering(
 }
 
 /// The test image `fitted`, signed with the db key the build in `at` signed
-/// with, where it had one -- [`a_db_key`]'s, which
-/// [`atomos_testkit::qemu::Firmware::snakeoil`] trusts: the image made for a
-/// test is another UKI than the one the build signed, and Secure Boot starts
-/// neither unsigned. Unsigned where the build had none, as the build left its
-/// own.
+/// with, where it had one -- [`a_db_key`]'s, which [`enrolled_firmware`]
+/// trusts: the image made for a test is another UKI than the one the build
+/// signed, and Secure Boot starts neither unsigned. Unsigned where the build
+/// had none, as the build left its own.
 fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
     let key = at.join("keys/secure-boot-db.key");
     if !key.exists() {
@@ -314,35 +313,60 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     build
 }
 
-/// The snakeoil key as the db key in `keys`, its passphrase taken off as a
-/// build reads one, and its certificate beside it -- unless a db key is there
-/// already. What Debian's Secure Boot firmware for QEMU trusts, and nothing
-/// else does.
+/// A db key of the test's own in `keys`, as an operator makes one (Q-163):
+/// RSA, its certificate self-signed beside it, the key PKCS #8 and the
+/// builder's alone -- unless a db key is there already. Nothing trusts it but
+/// the firmware [`enrolled_firmware`] enrols it in.
 pub(crate) fn a_db_key(keys: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
-    use atomos_testkit::qemu::{SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY, SNAKEOIL_PASSPHRASE};
     let key = keys.join("secure-boot-db.key");
     if key.exists() {
         return;
     }
-    std::fs::create_dir_all(keys).expect("a keys directory");
-    let unwrapped = Command::new("openssl")
-        .args(["pkey", "-in", SNAKEOIL_KEY, "-passin"])
-        .arg(format!("pass:{SNAKEOIL_PASSPHRASE}"))
-        .arg("-out")
-        .arg(&key)
-        .output()
-        .expect("openssl runs");
-    assert!(
-        unwrapped.status.success(),
-        "{}",
-        String::from_utf8_lossy(&unwrapped.stderr)
-    );
-    for (path, mode) in [(keys, 0o700), (key.as_path(), 0o600)] {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its own");
-    }
-    std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
+    let rsa = openssl::rsa::Rsa::generate(2048).expect("a key");
+    let pair = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
+    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+    name.append_entry_by_text("CN", "atomos test db")
+        .expect("a name");
+    let name = name.build();
+    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
+    certificate.set_subject_name(&name).expect("named");
+    certificate.set_issuer_name(&name).expect("named");
+    certificate.set_pubkey(&pair).expect("its key");
+    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
+    certificate.set_not_before(&days(0)).expect("from now");
+    certificate.set_not_after(&days(30)).expect("for a month");
+    certificate
+        .sign(&pair, openssl::hash::MessageDigest::sha256())
+        .expect("signed");
+    // The builder's alone, as `atomos init` makes a project's keys, every
+    // directory it makes on the way.
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(keys)
+        .expect("a keys directory");
+    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    std::fs::write(&key, pair.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("the key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    std::fs::write(
+        keys.join("secure-boot-db.crt"),
+        certificate.build().to_pem().expect("PEM"),
+    )
+    .expect("the certificate");
+}
+
+/// Debian's OVMF built for Secure Boot, starting from variables that enrol
+/// the db certificate in `keys` -- [`a_db_key`]'s -- in PK, KEK and db, as
+/// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
+/// store written into `workspace`.
+pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
+    let certificate = openssl::x509::X509::from_pem(
+        &std::fs::read(keys.join("secure-boot-db.crt")).expect("the db certificate"),
+    )
+    .expect("a certificate in PEM");
+    Firmware::enrolled(&certificate.to_der().expect("DER"), workspace)
 }
 
 /// A virtual machine with nothing else to it, written as a disk and as its

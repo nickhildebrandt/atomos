@@ -27,7 +27,9 @@ without them does (Q-164, built as its a).
    and `atomos-engine` (the signature, [decision 0037](../decisions/0037-authenticode.md)).
    No signing time, so that the same image signed twice is the same bytes
    (§13). Held to `sbverify`, and in QEMU to Debian's OVMF with Secure Boot
-   enforced and its snakeoil key enrolled: the signed image boots — the kernel
+   enforced and the test's own db key enrolled by atomos's writer of its
+   variables ([decision 0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md)):
+   the signed image boots — the kernel
    finds Secure Boot on — and the same UKI with one byte of its root
    filesystem changed is refused ("Access Denied").
 2. **The keys** — `atomos keys secure-boot`, PK, KEK and db into the keys

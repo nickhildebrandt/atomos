@@ -330,7 +330,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
@@ -377,8 +377,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   dials, and nothing it does reaches into what it tests.
 - `atomos-qemu` depends on nothing of this project. It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
-  installs them, and QMP, which a machine's buttons and cables are worked
-  over -- and two sides start one: `atomos test` (§15.9) and the harness.
+  installs them, the variables that firmware starts with, a project's db
+  certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
+  buttons and cables are worked over -- and two sides start one: `atomos
+  test` (§15.9) and the harness.
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-journal` and `atomos-mounts` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d

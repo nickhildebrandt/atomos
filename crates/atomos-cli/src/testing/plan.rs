@@ -539,12 +539,14 @@ pub(crate) fn memory_said(uki: u64, config: &atomos_config::schema::Config) -> S
     }
 }
 
-/// The first slot of the first bus that is free: QEMU's machine has its host
+/// The first slot of the first bus that is free: QEMU's PC has its host
 /// bridge in the first and its ISA bridge in the second.
 const FIRST_SLOT: u8 = 0x02;
 
-/// The last there is: thirty-two devices on a bus.
-const LAST_SLOT: u8 = 0x1f;
+/// The last that is free on both machines a test starts: of thirty-two
+/// devices on a bus, the last is the ISA bridge of QEMU's Q35, which a
+/// machine on enrolled firmware runs on (roadmap M0.47).
+const LAST_SLOT: u8 = 0x1e;
 
 /// A hardware address as the settings write one: six lowercase hex pairs.
 fn hardware(socket: &str) -> bool {
@@ -876,6 +878,8 @@ mod tests {
             "pci-0000:00:10.1",
             "pci-0001:00:10.0",
             "pci-0000:00:01.0",
+            // Q35's ISA bridge, where a machine on enrolled firmware has it.
+            "pci-0000:00:1f.0",
             "pci-0000:00:1g.0",
         ] {
             let why = refused(&[bound("lan", Some(socket), false)]);
@@ -936,14 +940,14 @@ mod tests {
     fn the_disk_a_test_starts_from_goes_after_the_image_s_own() {
         // The kernel names disks in the order of their slots: the image's own
         // is first, and `vda`, as it is when it is alone.
-        assert_eq!(start_slot(&[], 0x02), Ok(0x1f));
+        assert_eq!(start_slot(&[], 0x02), Ok(0x1e));
         let wired = wires(&[
-            bound("a", Some("pci-0000:00:1f.0"), false),
-            bound("b", Some("pci-0000:00:1e.0"), false),
+            bound("a", Some("pci-0000:00:1e.0"), false),
+            bound("b", Some("pci-0000:00:1d.0"), false),
         ])
         .expect("wired");
-        assert_eq!(start_slot(&wired, 0x02), Ok(0x1d));
-        assert!(start_slot(&wired, 0x1d).is_err());
+        assert_eq!(start_slot(&wired, 0x02), Ok(0x1c));
+        assert!(start_slot(&wired, 0x1c).is_err());
     }
 
     /// A machine named `gw`, and `rest`.

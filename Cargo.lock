@@ -146,6 +146,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "hex",
+ "openssl",
  "rustix",
  "secrecy",
  "serde_json",
@@ -401,6 +402,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "thiserror",
 ]
 

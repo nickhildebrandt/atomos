@@ -5576,11 +5576,11 @@ stage_effect() {
         "/usr/bin/ssh-keyscan:openssh-client's ssh-keyscan, to ask a machine its host key"
         # An origin a kiosk may go to whose certificate nobody vouches for.
         "/usr/bin/openssl:openssl, to serve a page over TLS with a certificate of its own"
-        # Firmware that enforces Secure Boot and trusts a key a test can sign
-        # with: Debian's OVMF "snakeoil" build, its variables and its key.
-        "/usr/share/OVMF/OVMF_CODE_4M.snakeoil.fd:OVMF with Secure Boot enforced"
-        "/usr/share/OVMF/OVMF_VARS_4M.snakeoil.fd:OVMF's variables with the snakeoil key enrolled"
-        "/usr/share/ovmf/PkKek-1-snakeoil.key:the snakeoil key, to sign a UKI the firmware trusts"
+        # Firmware that enforces Secure Boot where its variables enrol a key:
+        # Debian's OVMF built for it, whose empty store atomos's own writer
+        # enrols a test's db key in (roadmap M0.47).
+        "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd:OVMF built for Secure Boot"
+        "/usr/share/OVMF/OVMF_VARS_4M.fd:OVMF's empty variables, to enrol a test's key in"
     )
     local entry
     for entry in "${needs[@]}"; do

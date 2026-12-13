@@ -312,7 +312,9 @@ impl Boot<'_> {
                 self.testd,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
-        };
+        }
+        .map(|uki| self.enrolled.signed(uki))
+        .transpose()?;
         // The test image's UKI, wrapped in a disk of its own -- and, for an
         // image that is a disk, that disk beside it, with its pools.
         // Its members listed beside it (Q-370).
@@ -326,7 +328,10 @@ impl Boot<'_> {
         // test image's UKI.
         let prober = self
             .prober
-            .map(|(disk, fitted)| anyhow::Ok((disk, around(at, "prober", fitted, (&[], None))?)))
+            .map(|(disk, fitted)| {
+                let signed = self.enrolled.signed(fitted.clone())?;
+                anyhow::Ok((disk, around(at, "prober", &signed, (&[], None))?))
+            })
             .transpose()?;
         let credential = at.join("vault.credential");
         let opened = self
@@ -368,7 +373,7 @@ impl Boot<'_> {
             .unwrap_or_default();
         let (mut image, prober) = machines(
             carried,
-            at,
+            (at, self.enrolled.firmware()),
             (&disk, started_from.as_deref(), opened, credentials),
             prober.as_ref().map(|(disk, started_from)| {
                 (
@@ -432,7 +437,11 @@ impl Boot<'_> {
             let fitted = if carried.fitted {
                 carried.image.uki.clone()
             } else {
-                fitted_for_a_test(self.root, &carried.image.uki, self.testd)?
+                neighbour.enrolled.signed(fitted_for_a_test(
+                    self.root,
+                    &carried.image.uki,
+                    self.testd,
+                )?)?
             };
             let disk_slot = plan::disk_slot(wires).map_err(|why| anyhow!(why))?;
             let (disk, started_from) = match carried.image.format {
@@ -480,6 +489,7 @@ impl Boot<'_> {
                 disk_slot,
                 memory: carried.memory,
                 clock: qemu::Clock::under_test(),
+                firmware: neighbour.enrolled.firmware(),
                 cards: cards.clone(),
                 handed: Vec::new(),
                 started_from: started_from
@@ -596,10 +606,11 @@ fn probers_cards(
 /// the prober booted from its own, with a card on the other end of each and
 /// the image's claims, networks, world and wires handed to it -- each
 /// started from the disk beside its own, where it has one; the image handed
-/// what opens its vault, where it opens one.
+/// what opens its vault, where it opens one. Both start in `firmware`, their
+/// files in `run`.
 fn machines<'a>(
     carried: &'a Carried,
-    run: &Path,
+    (run, firmware): (&Path, &'a qemu::Firmware),
     (disk, started_from, vault, credentials): (
         &'a Path,
         Option<&'a Path>,
@@ -642,6 +653,7 @@ fn machines<'a>(
         disk_slot,
         memory: memory.unwrap_or(carried.memory),
         clock: qemu::Clock::under_test(),
+        firmware,
         cards: carried
             .wires
             .iter()
@@ -689,6 +701,7 @@ fn machines<'a>(
             disk_slot: PROBER_DISK_SLOT,
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
+            firmware,
             cards: probers_cards(
                 carried,
                 &Wiring {
@@ -838,6 +851,63 @@ pub(super) fn asked_by_both(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+
+    use super::super::tests::{wire, wired};
+
+    #[test]
+    fn the_prober_has_a_card_on_each_of_the_image_s_wires_and_beyond_them() {
+        // On each wire, the prober's card at the address the wire names: on
+        // the wire's own socket, listening -- or, where another machine
+        // shares the wire, the switch's port its override names -- and
+        // after them the cards beyond the image's wires, as they are.
+        let carried = wired(
+            "",
+            "",
+            vec![
+                wire("52:54:00:00:00:02", "wan"),
+                wire("52:54:00:00:00:04", "lan"),
+            ],
+        );
+        let overrides = BTreeMap::from([(1, ("ours".to_owned(), "theirs".to_owned()))]);
+        let beyond = [super::qemu::Card {
+            address: "52:54:00:00:00:06".to_owned(),
+            slot: None,
+            network: "beyond".to_owned(),
+            dump: None,
+        }];
+        let cards = super::probers_cards(
+            &carried,
+            &super::Wiring {
+                providers: &[],
+                overrides: &overrides,
+                beyond: &beyond,
+            },
+            &|index| PathBuf::from(format!("/run/wire{index}.sock")),
+        );
+        let seen: Vec<(&str, &str)> = cards
+            .iter()
+            .map(|card| (card.address.as_str(), card.network.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (
+                    "52:54:00:00:00:02",
+                    super::qemu::wire(Path::new("/run/wire0.sock"), true).as_str()
+                ),
+                ("52:54:00:00:00:04", "theirs"),
+                ("52:54:00:00:00:06", "beyond"),
+            ]
+        );
+        assert!(
+            cards
+                .iter()
+                .all(|card| card.slot.is_none() && card.dump.is_none())
+        );
+    }
+
     #[test]
     fn a_neighbour_s_way_out_is_a_network_the_internet_is_behind_that_it_joins() {
         let networks = "lan\tprovider\t192.168.42.1/24\t42\t-\t-\t52:54:00:00:42:03\ttagged\t-\t-\n\

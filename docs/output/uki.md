@@ -92,7 +92,10 @@ start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
 **Unsigned**: a test image is no machine's, and a signature covers bytes it no
 longer has. Signing one with the db key would make an image with a rescue shell
 on its command line and a daemon that runs what it is asked, which every
-machine that trusts the key would start.
+machine that trusts the key would start. `atomos test` starts every machine
+under Secure Boot, and signs the test image with a key of the run's own, which
+only that run's firmware trusts ([decision
+0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md)).
 
 ## Why we write the PE ourselves
 

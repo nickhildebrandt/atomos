@@ -54,6 +54,9 @@ zeroize = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants: a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# A db key and its certificate, made for the test of the firmware that
+# enrols it, as an operator makes them (Q-163).
+openssl = { workspace = true }
 # The acceptance test reads the record a build writes, as anything reading it
 # would. Already in the build through atomos-engine.
 serde_json = { workspace = true }

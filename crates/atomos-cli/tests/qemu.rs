@@ -22,8 +22,7 @@ use std::time::Duration;
 
 use atomos_pppoe::Proof;
 use atomos_testkit::qemu::{
-    Beside, Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE,
-    SNAKEOIL_KEY, SNAKEOIL_PASSPHRASE, plain, workspace,
+    Beside, Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, plain, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -44,8 +43,8 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, a_db_key, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, listed_on, output, shipped, started_from, tested,
-    wire,
+    build_the_image, built, built_answering, enrolled_firmware, listed_on, output, shipped,
+    started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -89,8 +88,8 @@ use acceptance::vm::{
 fn a_configuration_becomes_a_machine_that_starts() {
     let at = workspace("built-image");
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with the db key Secure Boot's firmware trusts, and
-    // started there.
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
     a_db_key(&at.join("keys"));
     let image = build_the_image(&at);
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
@@ -108,8 +107,13 @@ fn a_configuration_becomes_a_machine_that_starts() {
         pool_listed("system", 2).as_bytes(),
         Some(&output(&at, "efi")),
     );
-    let machine =
-        Machine::boot_disk_beside(&Firmware::snakeoil(), Disk::of(&disk), &beside, &at, MEMORY);
+    let machine = Machine::boot_disk_beside(
+        &enrolled_firmware(&at.join("keys"), &at),
+        Disk::of(&disk),
+        &beside,
+        &at,
+        MEMORY,
+    );
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish; short enough that a hang is a
     // failed test rather than a stopped pipeline.
@@ -198,8 +202,8 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         ],
     );
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with the db key Secure Boot's firmware trusts, and
-    // started there.
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
     a_db_key(&at.join("keys"));
     let disk = build_from(&at, &configuration.display().to_string());
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
@@ -233,7 +237,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // On a bench, which systemd takes for hardware: what runs on real
     // hardware alone runs, and is asked (V5).
     let mut machine = Machine::boot_disk_on_a_bench(
-        &Firmware::snakeoil(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)),
         &beside,
         &at,
@@ -667,8 +671,8 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     )
     .expect("the machine's file");
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with the db key Secure Boot's firmware trusts, and
-    // started there.
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
     a_db_key(&at.join("keys"));
     the_keeper_s_vault(&at, &target);
     let disk = built_answering(
@@ -682,7 +686,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     std::fs::write(&file, &disk).expect("a writable disk file");
 
     let machine = Machine::boot_disk_credited(
-        &Firmware::snakeoil(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)),
         &at,
         2048,
@@ -861,8 +865,8 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // hypervisor is handed, and which the project's vault keeps.
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with the db key Secure Boot's firmware trusts, and
-    // started there.
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
     let at = workspace("built-kept");
     let configuration = kept_in_its_project(&at, |fixture| fixture);
     a_db_key(&at.join("keys"));
@@ -883,7 +887,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         let port = a_free_port();
         let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
         let mut machine = Machine::boot_disk_credited(
-            &Firmware::snakeoil(),
+            &enrolled_firmware(&at.join("keys"), &at),
             tested(&file, &started_from(&at)),
             &workspace,
             2048,
@@ -978,8 +982,8 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // the early key's holds, and every other.
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with the db key Secure Boot's firmware trusts, and
-    // started there.
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
     let at = workspace("built-early");
     let configuration = kept_in_its_project(&at, |fixture| {
         fixture.replace(
@@ -1004,7 +1008,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         let port = a_free_port();
         let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
         let mut machine = Machine::boot_disk_credited(
-            &Firmware::snakeoil(),
+            &enrolled_firmware(&at.join("keys"), &at),
             tested(&file, &started_from(&at)),
             &workspace,
             2048,
@@ -1338,33 +1342,15 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
 #[test]
 fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // Q-137 end to end: the build signs the UKI with the db key it finds
-    // beside the configuration's other keys -- here the snakeoil key, the one
-    // Debian's OVMF trusts -- and firmware that enforces Secure Boot starts
-    // it. The same UKI with one byte of its root filesystem changed is refused
-    // before a byte of it runs: which is why there is no dm-verity.
+    // beside the configuration's other keys -- here one of the test's own --
+    // and firmware that enforces Secure Boot, its variables enrolling the
+    // key's certificate (M0.47), starts it. The same UKI with one byte of its
+    // root filesystem changed is refused before a byte of it runs: which is
+    // why there is no dm-verity.
     let at = workspace("built-signed");
     let keys = at.join("keys");
-    std::fs::create_dir_all(&keys).expect("a keys directory");
+    a_db_key(&keys);
     let key = keys.join("secure-boot-db.key");
-    let unwrapped = Command::new("openssl")
-        .args(["pkey", "-in", SNAKEOIL_KEY, "-passin"])
-        .arg(format!("pass:{SNAKEOIL_PASSPHRASE}"))
-        .arg("-out")
-        .arg(&key)
-        .output()
-        .expect("openssl runs");
-    assert!(
-        unwrapped.status.success(),
-        "{}",
-        String::from_utf8_lossy(&unwrapped.stderr)
-    );
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        for (path, mode) in [(&keys, 0o700), (&key, 0o600)] {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its own");
-        }
-    }
-    std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
     let configuration = as_a_project(&at, SIGNED_CONFIGURATION);
     built(&at, &configuration.display().to_string(), false, None);
 
@@ -1372,7 +1358,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let shipped_at = at.join("shipped-machine");
     std::fs::create_dir_all(&shipped_at).expect("a directory for the machine");
     let machine = Machine::boot_disk(
-        &Firmware::snakeoil(),
+        &enrolled_firmware(&at.join("keys"), &at),
         Disk::of(&output(&at, "qcow2")),
         &shipped_at,
         2048,
@@ -1394,7 +1380,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // puts it in: from the image made from it for a test, signed here with
     // the same key. A build never signs a test image -- one with a rescue
     // shell on its command line and a daemon that runs what it is asked
-    // would start on every machine that trusts the key -- and the snakeoil
+    // would start on every machine that trusts the key -- and the test's
     // key is trusted by nothing but this firmware.
     let fitted = atomos_engine::deliver::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
@@ -1404,9 +1390,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the key"),
-        &std::fs::read_to_string(SNAKEOIL_CERTIFICATE).expect("the certificate"),
+        &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("the certificate"),
     )
-    .unwrap_or_else(|why| panic!("the snakeoil key: {why}"));
+    .unwrap_or_else(|why| panic!("the test's db key: {why}"));
     around(
         &started_from(&at),
         &signer.sign(fitted).expect("the test image, signed"),
@@ -1416,7 +1402,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
     let machine = Machine::boot_disk(
-        &Firmware::snakeoil(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&output(&at, "qcow2"), &started_from(&at)),
         &tested_at,
         2048,
@@ -1444,7 +1430,12 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     std::fs::write(esp.join("EFI/BOOT/BOOTX64.EFI"), &uki).expect("the changed UKI");
     let changed_at = at.join("changed-machine");
     std::fs::create_dir_all(&changed_at).expect("a directory for the second machine");
-    let machine = Machine::with_memory(&Firmware::snakeoil(), &esp, &changed_at, 2048);
+    let machine = Machine::with_memory(
+        &enrolled_firmware(&at.join("keys"), &at),
+        &esp,
+        &changed_at,
+        2048,
+    );
     let said = plain(&machine.until_any(
         &["Linux version", "Access Denied"],
         Timeout::Boot.duration(),
@@ -1494,7 +1485,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     let port = a_free_port();
     let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
     let machine = Machine::boot_disk_credited(
-        &Firmware::snakeoil(),
+        &enrolled_firmware(&at.join("keys"), &at),
         tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
         &at,
         2048,
@@ -1540,7 +1531,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     assert_eq!(line("enforced"), "Y", "{answered}");
     assert_eq!(
         line("signer"),
-        common_name(SNAKEOIL_CERTIFICATE),
+        common_name(&at.join("keys/secure-boot-db.crt").display().to_string()),
         "signed by the db key"
     );
     // TAINT_UNSIGNED_MODULE, `E`: a module that loaded without a signature
@@ -1718,6 +1709,9 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // it, placing nothing beside the configuration.
     let at = workspace("build-and-test");
     let configuration = as_a_project(&at, TESTED_CONFIGURATION);
+    // Every machine is tested under Secure Boot (M0.47): the build's keys
+    // hold a db key.
+    a_db_key(&at.join("keys"));
     let report = at.join("report.xml");
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .arg("--test")
@@ -1883,6 +1877,7 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
+    zfs_loaded_under_secure_boot(&said);
     for claim in [
         "backup:ran/data",
         "backup:restorable/data",
@@ -1896,6 +1891,24 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim} did not hold:\n{said}"
+        );
+    }
+}
+
+/// That `atomos test` said it started the machine under Secure Boot, on
+/// firmware enrolling its db certificate (M0.47) -- a key of the test's own,
+/// which [`atomos_test_run`] makes -- and that OpenZFS's module, its build
+/// signed it with, loaded there under `module.sig_enforce=1`: the ARC is
+/// what it was loaded with, and the pool is imported.
+fn zfs_loaded_under_secure_boot(said: &str) {
+    assert!(
+        said.contains("starts under Secure Boot"),
+        "not started under Secure Boot:\n{said}"
+    );
+    for claim in ["storage:arc", "storage:imported/data"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold, so zfs.ko did not load:\n{said}"
         );
     }
 }
@@ -1940,6 +1953,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
         assert!(said.contains("Breaking passed"), "{unlock}: {said}");
+        zfs_loaded_under_secure_boot(&said);
         if unlock == "hypervisor" {
             assert!(said.contains("Disturbing passed"), "{said}");
             assert!(said.contains("its reset button pressed"), "{said}");
