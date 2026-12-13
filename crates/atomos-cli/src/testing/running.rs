@@ -5,7 +5,7 @@
 //! break, and the breaking run after it.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::warnings::{self, Warning};
@@ -76,7 +76,7 @@ pub(super) fn tested(
     let display = display.to_owned();
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
-    let enrolled = enrolling::told(asked.building.keys.map(PathBuf::as_path), &display, output)?;
+    let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));

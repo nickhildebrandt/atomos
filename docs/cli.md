@@ -1639,8 +1639,11 @@ out-of-tree modules its build signed -- a ZFS image loads `zfs.ko`, and what
 its pools do is asked. The test says so before it boots. **A machine whose
 keys hold no db key is refused**, before anything is built, saying that
 `secure-boot-db.key` and `secure-boot-db.crt` belong there; an image tested
-without `--keys` is refused too. What the test makes of an image is **never signed with the db
-key**: it carries a rescue shell and a daemon that runs what it is asked, and
+without `--keys`, or without the db certificate in them, is refused too. The
+test reads that certificate alone, never the key, and holds the boot loader
+the image starts by to it before anything boots: one another key signed,
+which the firmware would never start, is refused saying so. What the test
+makes of an image is **never signed with the db key**: it carries a rescue shell and a daemon that runs what it is asked, and
 every machine that trusts the key would start it. It is signed with a key of
 the run's own, made in memory and gone with the run, which the firmware's db
 holds beside the db certificate and nothing else trusts; the prober is signed

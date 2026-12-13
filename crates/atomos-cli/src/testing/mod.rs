@@ -283,6 +283,22 @@ impl Carried {
         building::around(run, machine, uki, (&listed, starting))
     }
 
+    /// The boot loader the image is started by, which the firmware has to
+    /// trust: the one its build wrote beside a UKI, or the one a disk's ESP
+    /// starts its version by; nothing for an image the firmware starts
+    /// itself.
+    fn loader(&self) -> Option<&[u8]> {
+        self.system.as_ref().map_or_else(
+            || {
+                self.image
+                    .started
+                    .as_ref()
+                    .map(|started| started.loader.as_slice())
+            },
+            |system| Some(system.loader()),
+        )
+    }
+
     /// What of the world the test stands up the image depends on, with
     /// `neighbours` beside it: the networks one of them runs are theirs.
     fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
@@ -1248,6 +1264,12 @@ mod tests {
         .expect("written");
         let read = atomos_image::read::image(&disk).expect("read");
         assert_eq!(read.uki, b"MZ uki");
+        // The boot loader the firmware has to trust: the one beside the UKI,
+        // and for an image the firmware starts itself, none.
+        let mut carried = wired("", "", Vec::new());
+        assert_eq!(carried.loader(), None);
+        carried.system = Some(slot);
+        assert_eq!(carried.loader(), Some(b"MZ, systemd-boot".as_slice()));
     }
 
     #[test]

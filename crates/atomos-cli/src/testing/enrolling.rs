@@ -8,7 +8,9 @@
 //! starts as it would on hardware that trusts its project's key, and loads
 //! the modules its build signed under `module.sig_enforce=1`, OpenZFS's among
 //! them. Every project has its keys; a machine whose keys hold no db key is
-//! refused before anything is built.
+//! refused before anything is built. The test reads the db certificate
+//! alone, never the key, and holds the image's boot loader to it before
+//! anything boots.
 //!
 //! **What the test makes of an image is never signed with the db key**
 //! ([the UKI](../../../../docs/output/uki.md)): it carries a rescue shell and
@@ -22,9 +24,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
-use atomos_engine::secure_boot::Signer;
+use atomos_engine::secure_boot::{Signer, Vouching};
 use atomos_output::Output;
 
+use super::Carried;
 use super::qemu::Firmware;
 
 /// The firmware that trusts a machine's db certificate, and the key of the
@@ -35,6 +38,8 @@ pub(crate) struct Enrolled {
     firmware: Firmware,
     /// The keys directory the key is in, which what is said names.
     keys: PathBuf,
+    /// The db certificate the firmware enrols.
+    project: Vouching,
 }
 
 impl Enrolled {
@@ -60,21 +65,30 @@ impl Enrolled {
 ///
 /// # Errors
 ///
-/// No keys directory named, or no db key in it (as
-/// [`crate::material::secure_boot`] refuses one); a db key that is not its
-/// certificate's; a run's key OpenSSL could not make; or Debian's empty
-/// store that cannot be read or enrolled.
+/// No keys directory named, or no db certificate in it; one that is no
+/// certificate of a key firmware verifies; a run's key OpenSSL could not
+/// make; or Debian's empty store that cannot be read or enrolled.
 pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
+    use crate::material::SECURE_BOOT_CERTIFICATE;
     let keys = keys.ok_or_else(|| {
         anyhow!(
             "{display}: every machine is tested under Secure Boot, on firmware that trusts its \
              project's key: name its keys directory with --keys"
         )
     })?;
-    let (key, certificate) =
-        crate::material::secure_boot(keys).with_context(|| display.to_owned())?;
-    let project = Signer::new(&key, &certificate)
-        .with_context(|| format!("the db key in {}", keys.display()))?;
+    // The certificate alone: testing signs nothing with the db key, and
+    // never reads it.
+    let path = keys.join(SECURE_BOOT_CERTIFICATE);
+    let certificate = std::fs::read_to_string(&path).with_context(|| {
+        format!(
+            "{display}: no Secure Boot db certificate in {} ({SECURE_BOOT_CERTIFICATE}): every \
+             machine is tested under Secure Boot, on firmware that trusts its project's key -- \
+             name the keys directory it was built with",
+            keys.display()
+        )
+    })?;
+    let project = Vouching::new(&certificate)
+        .with_context(|| format!("the db certificate in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
@@ -85,17 +99,35 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
         signer,
         firmware: Firmware { variables },
         keys: keys.to_owned(),
+        project,
     })
 }
 
-/// As [`enrolled`], and said: what the test derives from the keys
-/// directory, it says out loud (§6a).
+/// As [`enrolled`], for the image `carried`, and said: what the test
+/// derives from the keys directory, it says out loud (§6a). The boot loader
+/// the image is started by is held to the db certificate before anything
+/// boots: firmware that trusts another key would refuse it, which a boot
+/// would say only by never starting.
 ///
 /// # Errors
 ///
-/// As [`enrolled`].
-pub(crate) fn told(keys: Option<&Path>, display: &str, output: &Output) -> Result<Enrolled> {
-    let enrolled = enrolled(keys, display)?;
+/// As [`enrolled`]; and a boot loader the db certificate's key did not sign.
+pub(super) fn told(
+    keys: Option<&PathBuf>,
+    (display, carried): (&str, &Carried),
+    output: &Output,
+) -> Result<Enrolled> {
+    let enrolled = enrolled(keys.map(PathBuf::as_path), display)?;
+    if let Some(loader) = carried.loader() {
+        enrolled.project.vouches_for(loader).with_context(|| {
+            format!(
+                "{display}: its boot loader, systemd-boot, is not one the db key of {} signed, \
+                 and the firmware that trusts that key would not start it -- name the keys \
+                 directory the image was built with",
+                enrolled.keys.display()
+            )
+        })?;
+    }
     output.note(&format!(
         "{display} starts under Secure Boot: on OVMF enrolling the db certificate in {}, every \
          image the test makes for it, and the prober, signed with a key of the run's own",
@@ -185,7 +217,9 @@ pub(crate) mod tests {
             .expect("a directory of the test's own");
         let der = a_db_key(keys.path());
         let output = Output::new(false);
-        let enrolled = told(Some(keys.path()), "gw", &output).expect("a key and its certificate");
+        let path = keys.path().to_path_buf();
+        let carried = crate::testing::tests::wired("", "", Vec::new());
+        let enrolled = told(Some(&path), ("gw", &carried), &output).expect("its certificate");
         let store = atomos_qemu::variables::read(&enrolled.firmware().variables).expect("a store");
         for name in ["PK", "KEK"] {
             let listed = &store.find(name, GLOBAL_VARIABLE).expect(name).data;
@@ -231,37 +265,41 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_machine_without_a_db_key_is_refused_saying_what_makes_one() {
+    fn a_machine_without_a_db_certificate_is_refused_saying_what_to_name() {
         let keys = tempfile::Builder::new()
             .prefix("atomos-enrolling-")
             .tempdir()
             .expect("a directory of the test's own");
         let output = Output::new(false);
-        let said = format!("{:#}", told(None, "gw", &output).err().expect("no keys"));
+        let carried = crate::testing::tests::wired("", "", Vec::new());
+        let said = format!(
+            "{:#}",
+            told(None, ("gw", &carried), &output)
+                .err()
+                .expect("no keys")
+        );
         assert!(
             said.starts_with("gw: every machine is tested under Secure Boot")
                 && said.ends_with("name its keys directory with --keys"),
             "{said}"
         );
+        let path = keys.path().to_path_buf();
         let said = format!(
             "{:#}",
-            told(Some(keys.path()), "gw", &output)
+            told(Some(&path), ("gw", &carried), &output)
                 .err()
-                .expect("no key in them")
+                .expect("no certificate in them")
         );
         assert!(
             said.starts_with(&format!(
-                "gw: no Secure Boot db key in {}: every machine starts under Secure Boot",
+                "gw: no Secure Boot db certificate in {} (secure-boot-db.crt): every machine is \
+                 tested under Secure Boot",
                 keys.path().display()
             )),
             "{said}"
         );
-        // A key that is not one is no firmware's either, said with where.
-        std::fs::set_permissions(keys.path(), std::fs::Permissions::from_mode(0o700))
-            .expect("its own");
-        let key = keys.path().join("secure-boot-db.key");
-        std::fs::write(&key, "not a key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        // A certificate alone is enough: the key is never read. One that is
+        // not one is no firmware's either, said with where.
         std::fs::write(keys.path().join("secure-boot-db.crt"), "not a certificate")
             .expect("written");
         let said = format!(
@@ -269,8 +307,52 @@ pub(crate) mod tests {
             enrolled(Some(keys.path()), "gw").err().expect("refused")
         );
         assert!(
-            said.starts_with(&format!("the db key in {}", keys.path().display())),
+            said.starts_with(&format!("the db certificate in {}", keys.path().display())),
             "{said}"
         );
+    }
+
+    #[test]
+    fn an_image_whose_loader_another_key_signed_is_refused_before_it_boots() {
+        // A disk image's systemd-boot, which the start disk carries: the
+        // firmware trusts the db certificate of the keys named, and a
+        // loader its key did not sign would never start -- said before the
+        // boot, rather than as a boot that times out.
+        let (ours, theirs) = (
+            tempfile::tempdir().expect("a directory"),
+            tempfile::tempdir().expect("a directory"),
+        );
+        a_db_key(ours.path());
+        a_db_key(theirs.path());
+        let signer = |keys: &Path| {
+            let read = |name| std::fs::read_to_string(keys.join(name)).expect("written");
+            atomos_engine::secure_boot::Signer::new(
+                &read("secure-boot-db.key"),
+                &read("secure-boot-db.crt"),
+            )
+            .expect("a key and its certificate")
+        };
+        let mut carried = crate::testing::tests::wired("", "", Vec::new());
+        let output = Output::new(false);
+        let path = ours.path().to_path_buf();
+        for (keys, holds) in [(ours.path(), true), (theirs.path(), false)] {
+            carried.image.started = Some(atomos_image::read::Started {
+                version: "20261213T0900Z".to_owned(),
+                name: "atomos_20261213T0900Z.efi".to_owned(),
+                loader: signer(keys).sign(an_image()).expect("signed"),
+            });
+            let told = told(Some(&path), ("gw", &carried), &output);
+            assert_eq!(told.is_ok(), holds, "signed with {}", keys.display());
+            if let Err(error) = told {
+                let said = format!("{error:#}");
+                assert!(
+                    said.starts_with(&format!(
+                        "gw: its boot loader, systemd-boot, is not one the db key of {} signed",
+                        ours.path().display()
+                    )),
+                    "{said}"
+                );
+            }
+        }
     }
 }

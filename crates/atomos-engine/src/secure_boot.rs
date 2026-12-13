@@ -417,6 +417,12 @@ impl Vouching {
         })
     }
 
+    /// The certificate, in DER: what firmware that trusts its key enrols.
+    #[must_use]
+    pub fn certificate(&self) -> &[u8] {
+        &self.certificate
+    }
+
     /// Whether `image` is one this certificate's key signed: the hash its
     /// signature vouches for the image's, the `SignedData` the one a
     /// [`Signer`] of this certificate makes, and its signature the key's.

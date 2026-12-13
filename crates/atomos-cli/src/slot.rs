@@ -93,6 +93,11 @@ impl Slot {
         })
     }
 
+    /// The boot loader its build wrote beside it, which starts its UKI.
+    pub(crate) fn loader(&self) -> &[u8] {
+        &self.loader
+    }
+
     /// As a disk's slot A carries it.
     pub(crate) fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
         atomos_image::disk::System {

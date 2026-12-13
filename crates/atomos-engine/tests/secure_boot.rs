@@ -130,6 +130,7 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     let vouching = Vouching::new(&certificate).expect("a certificate");
     assert!(format!("{vouching:?}").starts_with("Vouching"));
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    assert_eq!(vouching.certificate(), db.certificate(), "one certificate");
     let said = format!("{db:?}");
     assert!(
         said.starts_with("Signer { certificate: ") && !said.contains("key"),
