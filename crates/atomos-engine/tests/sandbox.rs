@@ -803,30 +803,44 @@ fn no_further_reach(work: &Path) {
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
-    // busybox's mount words EPERM (and EACCES) its own way; unshare says
-    // strerror, and so does the shell of a write refused. A namespace is
-    // refused with EPERM by the bounding set, or with EACCES first where a
-    // Linux security module stands before it: Ubuntu's AppArmor, which
-    // restricts what a user namespace may do (since 23.10), answers EACCES
-    // for the same refusal. Either is the kernel refusing, and that is what
-    // is held.
-    let namespace: &[&str] = &["Operation not permitted", "Permission denied"];
-    for (attempt, refusals) in [
-        ("mount", &["permission denied (are you root?)"][..]),
+    // Each refusal by a privilege check is EPERM where the bounding set
+    // refuses, or EACCES where a Linux security module stands before it:
+    // Ubuntu's AppArmor, which restricts what a user namespace may do (since
+    // 23.10), answers EACCES for the same refusal. Either is the kernel
+    // refusing, and that is what is held -- for every attempt that a
+    // privilege check refuses, not for one alone. unshare says strerror, and
+    // so does the shell of a write refused; busybox's mount words EPERM its
+    // own way, and EACCES as strerror after the mount it tried. A user
+    // namespace is refused by its limit, which is checked before any
+    // security module is asked: ENOSPC alone. And the limit itself is a file
+    // of /proc/sys the namespace does not own, whose open the permission
+    // check of proc's sysctl refuses before any capability is asked: EACCES
+    // alone.
+    let refused: &[&str] = &["Operation not permitted", "Permission denied"];
+    let mounting: &[&str] = &[
+        "permission denied (are you root?)",
+        "failed: Permission denied",
+    ];
+    let unrefused: Vec<String> = [
+        ("mount", mounting),
         ("user", &["No space left on device"][..]),
-        ("network", namespace),
-        ("mounts", namespace),
+        ("network", refused),
+        ("mounts", refused),
         ("limit", &["Permission denied"][..]),
-    ] {
+    ]
+    .into_iter()
+    .filter_map(|(attempt, refusals)| {
         let said = produced
             .read(&format!("/said/{attempt}"))
             .unwrap_or_else(|| panic!("/said/{attempt} written"));
         let said = String::from_utf8_lossy(said);
-        assert!(
-            !said.ends_with("status 0\n") && refusals.iter().any(|refusal| said.contains(refusal)),
-            "{attempt} is refused; it said: {said}"
-        );
-    }
+        (said.ends_with("status 0\n") || !refusals.iter().any(|refusal| said.contains(refusal)))
+            .then(|| format!("{attempt} is refused; it said: {said}"))
+    })
+    .collect();
+    // Every attempt's answer at once: one that is not refused as held does
+    // not hide the next.
+    assert!(unrefused.is_empty(), "{}", unrefused.join("\n"));
     // CAP_SYS_ADMIN is bit 21, CAP_SYS_RESOURCE 24: out of the bounding set,
     // and CAP_CHOWN, bit 0, in it.
     let status =
