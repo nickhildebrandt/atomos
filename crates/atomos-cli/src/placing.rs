@@ -106,6 +106,25 @@ impl Named {
                 config.name.value
             );
         }
+        // The directory the files go in is there before step 1, not found
+        // missing after the build's last step (QA, 2026-12-13).
+        let directory = self
+            .stem
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        match std::fs::metadata(directory) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => anyhow::bail!(
+                "{} is not a directory, and the files of `--output {text}` go in it",
+                directory.display()
+            ),
+            Err(error) => anyhow::bail!(
+                "the directory {} the files of `--output {text}` go in is not there ({error}): \
+                 make it first",
+                directory.display()
+            ),
+        }
         for target in config
             .artefacts()
             .into_iter()
@@ -299,11 +318,47 @@ mod tests {
             assert!(said.contains(instead), "for {output}: {said}");
         }
         // A name that starts with a dot is a name somebody chose.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-placing-dot-")
+            .tempdir()
+            .expect("a directory of the test's own");
         assert!(
-            Named::new(Some(Path::new("dist/.gw")), &one)
+            Named::new(Some(&temporary.path().join(".gw")), &one)
                 .can_go(&one)
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_directory_that_is_not_there_is_refused_before_anything_is_built() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-placing-parent-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
+        let one = config("name: gw\n");
+        let missing = directory.join("out");
+        let said = Named::new(Some(&missing.join("ci")), &one)
+            .can_go(&one)
+            .map_err(|error| format!("{error:#}"))
+            .expect_err("refused");
+        assert!(
+            said.contains(&format!("the directory {} ", missing.display()))
+                && said.ends_with("make it first"),
+            "{said}"
+        );
+        // A file where the directory should be is said as that.
+        std::fs::write(&missing, b"a file").expect("written");
+        let said = Named::new(Some(&missing.join("ci")), &one)
+            .can_go(&one)
+            .map_err(|error| format!("{error:#}"))
+            .expect_err("refused");
+        assert!(
+            said.starts_with(&format!("{} is not a directory", missing.display())),
+            "{said}"
+        );
+        // A bare name goes in this directory, which is always there.
+        assert!(Named::new(Some(Path::new("gw")), &one).can_go(&one).is_ok());
     }
 
     #[test]
