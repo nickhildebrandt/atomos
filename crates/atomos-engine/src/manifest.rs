@@ -92,7 +92,9 @@ pub struct Image {
 /// One file a build wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Output {
-    /// Its format, as the configuration names it.
+    /// Its format, as the configuration names it; `root` and `root-verity`
+    /// for the system for a slot and its verity partition, the files
+    /// `<name>.root.raw` and `<name>.root-verity.raw` (decision 0061).
     pub format: &'static str,
     /// How large it is.
     pub bytes: u64,
@@ -379,11 +381,77 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
     hex::encode(openssl::sha::sha256(bytes))
 }
 
+/// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
+/// stretch at a time: a system image is gigabytes.
+///
+/// # Errors
+///
+/// What reading it said.
+pub fn digest_of(read: &mut dyn std::io::Read) -> std::io::Result<String> {
+    let mut sink = std::io::sink();
+    let mut hashing = Hashing::new(&mut sink);
+    std::io::copy(read, &mut hashing)?;
+    Ok(hashing.sha256())
+}
+
+/// What a finished build is held to before it is installed from (`atomos
+/// install --image`): whose build its record is, and every file it names.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Finished {
+    /// The configuration's `name`.
+    pub configuration: String,
+    /// Every file the build wrote, each by its format and SHA-256.
+    pub outputs: Vec<Named>,
+}
+
+/// A file a record names, as [`Output`] writes it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Named {
+    /// Its format: one the configuration names, or `root` and `root-verity`.
+    pub format: String,
+    /// How large it is.
+    pub bytes: u64,
+    /// Its SHA-256.
+    pub sha256: String,
+}
+
+/// Why a record could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("it is not the record of a build: {why}")]
+pub struct Unread {
+    /// What the reader said.
+    pub why: String,
+}
+
+impl Finished {
+    /// The record `text`, read for whose build it is and the files it names.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`] for text that is no record.
+    pub fn read(text: &str) -> Result<Self, Unread> {
+        serde_json::from_str(text).map_err(|error| Unread {
+            why: error.to_string(),
+        })
+    }
+
+    /// The SHA-256s the record names for files of the formats `wanted`
+    /// takes.
+    #[must_use]
+    pub fn sha256s(&self, wanted: impl Fn(&str) -> bool) -> Vec<&str> {
+        self.outputs
+            .iter()
+            .filter(|output| wanted(&output.format))
+            .map(|output| output.sha256.as_str())
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
 
-    use super::{Hashing, TOGETHER, digest};
+    use super::{Finished, Hashing, TOGETHER, digest, digest_of};
 
     #[test]
     fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
@@ -426,5 +494,30 @@ mod tests {
         ] {
             assert_eq!(super::version(unversioned), None, "{unversioned}");
         }
+    }
+
+    #[test]
+    fn a_finished_build_is_read_for_its_files_and_hashed_a_stretch_at_a_time() {
+        let record = Finished::read(
+            "{\"configuration\": \"gw\", \"outputs\": [{\"format\": \"uki\", \"bytes\": 3, \
+             \"sha256\": \"aa\"}, {\"format\": \"root\", \"bytes\": 4, \"sha256\": \"bb\"}], \
+             \"packages\": []}",
+        )
+        .expect("a record");
+        assert_eq!(record.configuration, "gw");
+        assert_eq!(record.sha256s(|format| format == "root"), ["bb"]);
+        assert_eq!(record.sha256s(|format| format != "root"), ["aa"]);
+        let unread = Finished::read("{}").expect_err("no record");
+        assert!(
+            unread
+                .to_string()
+                .starts_with("it is not the record of a build: missing field"),
+            "{unread}"
+        );
+        let large: Vec<u8> = (0..TOGETHER * 3).map(|at| at.to_le_bytes()[1]).collect();
+        assert_eq!(
+            digest_of(&mut large.as_slice()).expect("read"),
+            digest(&large)
+        );
     }
 }

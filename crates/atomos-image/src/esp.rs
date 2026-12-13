@@ -16,16 +16,23 @@
 //!
 //! The order is what keeps a cut power harmless: a file's new clusters are
 //! written and chained first, its entry is pointed at them next, and only
-//! then are its old clusters given back. The free count the information
-//! sector keeps is set to unknown, which every reader takes as a request to
-//! count again, rather than kept by arithmetic here.
+//! then are its old clusters given back. A file is put in place by
+//! [`Shared::renamed`]: written whole under a name of its own first, and
+//! then its entry taken away before the one it replaces is pointed at its
+//! clusters -- a cut power between the two leaves clusters nobody's, which
+//! `fsck.fat` gives back, and never two entries on one chain. The
+//! information sector's free count and its hint of where the next free
+//! cluster is are kept as the table says after every write.
+//!
+//! Every read and write goes through a [`Medium`]: the disk, or a trial of
+//! it ([`crate::medium::Pretend`]) over which [`Shared::with_room`] counts
+//! how many clusters an installation takes at its most before a byte of it
+//! is written.
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
-use std::fs::File;
-use std::os::unix::fs::FileExt as _;
-
 use crate::long_names;
+use crate::medium::Medium;
 
 /// The highest cluster number a chain goes on through: FAT32's entries are 28
 /// bits, and what is above this ends a chain or marks a bad cluster.
@@ -82,6 +89,12 @@ pub enum Error {
         /// How large a cluster is, in bytes.
         cluster: u64,
     },
+    /// No file where one is to be put in place.
+    #[error("there is no {path} on the EFI System Partition to put in place")]
+    Missing {
+        /// Where it was looked for.
+        path: String,
+    },
     /// A file of four gibibytes or more, which FAT cannot hold.
     #[error("a file of four gibibytes or more, which FAT cannot hold")]
     TooLarge,
@@ -97,9 +110,8 @@ pub enum Error {
 }
 
 /// An ESP on a disk, opened to have files put on it.
-#[derive(Debug)]
 pub struct Shared<'f> {
-    file: &'f File,
+    medium: &'f dyn Medium,
     /// Where the volume starts on the disk, in bytes.
     at: u64,
     /// Where the first table is, in bytes from the volume's start.
@@ -111,22 +123,60 @@ pub struct Shared<'f> {
     cluster: u64,
     /// How many clusters the volume has.
     clusters: u32,
+    /// How many clusters the volume itself has: those past it are room a
+    /// trial counts on ([`Self::with_room`]).
+    own: u32,
+    /// How many entries the table on the disk holds.
+    written_entries: usize,
     root: u32,
     /// The information sector, where it is, in bytes from the volume's start.
     information: Option<u64>,
     table: Vec<u32>,
+    /// How many clusters are in use, and the most that ever were.
+    in_use: u32,
+    most_in_use: u32,
+}
+
+impl std::fmt::Debug for Shared<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Shared")
+            .field("at", &self.at)
+            .field("cluster", &self.cluster)
+            .field("clusters", &self.clusters)
+            .field("in_use", &self.in_use)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'f> Shared<'f> {
-    /// The FAT32 volume of `bytes` at `at` on `file`.
+    /// The FAT32 volume of `bytes` at `at` on `medium`.
     ///
     /// # Errors
     ///
     /// [`Error::NotFat32`] where it is not, [`Error::Damaged`] where its
     /// numbers disagree, and [`Error::Io`].
-    pub fn open(file: &'f File, at: u64, bytes: u64) -> Result<Self, Error> {
+    pub fn open(medium: &'f dyn Medium, at: u64, bytes: u64) -> Result<Self, Error> {
+        Self::with_room(medium, at, bytes, 0)
+    }
+
+    /// As [`Self::open`], with `room` free clusters past the volume's last
+    /// counted as if it had them: for a trial over a
+    /// [`crate::medium::Pretend`], which reads noughts there, so that what
+    /// an installation would take is counted whole -- [`Self::most_in_use`]
+    /// -- where the volume could not hold it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`].
+    pub fn with_room(
+        medium: &'f dyn Medium,
+        at: u64,
+        bytes: u64,
+        room: u32,
+    ) -> Result<Self, Error> {
         let mut boot = [0u8; 512];
-        file.read_exact_at(&mut boot, at).map_err(Error::Io)?;
+        medium.load(&mut boot, at).map_err(Error::Io)?;
         let le16 = |from: usize| u64::from(u16::from_le_bytes([boot[from], boot[from + 1]]));
         let le32 = |from: usize| {
             u32::from_le_bytes([boot[from], boot[from + 1], boot[from + 2], boot[from + 3]])
@@ -154,7 +204,11 @@ impl<'f> Shared<'f> {
         let table_at = le16(14) * sector;
         let data_at = table_at + tables * table_bytes;
         let cluster = per_cluster * sector;
-        let clusters = bytes.saturating_sub(data_at) / cluster;
+        // As many as the boot sector says the volume has, which may stop
+        // short of its partition's end.
+        let said = u64::from(le32(32)) * sector;
+        let volume = if said == 0 { bytes } else { said.min(bytes) };
+        let clusters = volume.saturating_sub(data_at) / cluster;
         let entries = table_bytes / 4;
         if clusters == 0 || entries < clusters + 2 {
             return Err(Error::Damaged {
@@ -162,27 +216,67 @@ impl<'f> Shared<'f> {
             });
         }
         let mut raw = vec![0u8; usize::try_from(table_bytes).unwrap_or(usize::MAX)];
-        file.read_exact_at(&mut raw, at + table_at)
-            .map_err(Error::Io)?;
-        let table = raw
+        medium.load(&mut raw, at + table_at).map_err(Error::Io)?;
+        let mut table: Vec<u32> = raw
             .as_chunks::<4>()
             .0
             .iter()
             .map(|entry| u32::from_le_bytes(*entry))
             .collect();
+        let written_entries = table.len();
+        let own = u32::try_from(clusters).unwrap_or(LAST_CLUSTER);
+        let clusters = own;
+        let real = (clusters + 2) as usize;
+        let in_use = table[2..real]
+            .iter()
+            .filter(|entry| **entry & CLUSTER_BITS != 0)
+            .count();
+        // The room a trial counts on, past the last cluster the volume has.
+        let clusters = clusters.saturating_add(room).min(LAST_CLUSTER - 1);
+        table.resize(table.len().max((clusters + 2) as usize), 0);
+        table[real..(clusters + 2) as usize].fill(0);
         let information = Some(le16(48) * sector).filter(|from| (1..table_at).contains(from));
+        let in_use = u32::try_from(in_use).unwrap_or(u32::MAX);
         Ok(Self {
-            file,
+            medium,
             at,
             table_at,
             tables,
             data_at,
             cluster,
-            clusters: u32::try_from(clusters).unwrap_or(LAST_CLUSTER),
+            clusters,
+            own,
+            written_entries,
             root: le32(44),
             information,
             table,
+            in_use,
+            most_in_use: in_use,
         })
+    }
+
+    /// How large a cluster is, in bytes.
+    #[must_use]
+    pub fn cluster(&self) -> u64 {
+        self.cluster
+    }
+
+    /// How many clusters are in use now.
+    #[must_use]
+    pub fn in_use(&self) -> u32 {
+        self.in_use
+    }
+
+    /// The most clusters that were in use at once since it was opened.
+    #[must_use]
+    pub fn most_in_use(&self) -> u32 {
+        self.most_in_use
+    }
+
+    /// How many clusters the volume has, the room of a trial among them.
+    #[must_use]
+    pub fn clusters(&self) -> u32 {
+        self.clusters
     }
 
     /// What the file at `path` holds; nothing where there is none.
@@ -254,16 +348,124 @@ impl<'f> Shared<'f> {
             set_cluster(&mut entry, first);
             entry[28..32].copy_from_slice(&length.to_le_bytes());
             self.write(found.at, &entry)?;
-            let old = self.chain(found.cluster)?;
-            for number in old {
-                self.set(number, 0);
-            }
-            self.flushed()?;
+            self.given_back(found.cluster)?;
         } else {
             let new = self.spelled(directory, &name, (false, first, length))?;
             self.added(directory, &new)?;
         }
         Ok(())
+    }
+
+    /// The file at `from` put in place of the one at `to`, in the same or
+    /// another directory there is already: `from`'s entry taken away first,
+    /// then `to`'s pointed at its clusters, or made -- a long name with the
+    /// pieces it takes. What `to` held becomes the file at `displaced` where
+    /// one is named -- replacing what is there, whose clusters are given
+    /// back -- and is given back where none is. `from` is an eight-and-three
+    /// name, a file's staged one: its entry is one, taken away in one write.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: `from` no eight-and-three name or no file, a directory
+    /// where a file has to be or is missing, a damaged chain, or the disk.
+    pub fn renamed(&mut self, from: &str, to: &str, displaced: Option<&str>) -> Result<(), Error> {
+        if short(&split(from)?.1).is_none() {
+            return Err(Error::Name {
+                name: from.to_owned(),
+            });
+        }
+        let source = self.located(from)?.1.ok_or_else(|| Error::Missing {
+            path: from.to_owned(),
+        })?;
+        let (directory, target) = self.located(to)?;
+        let mut taken = source.entry;
+        taken[0] = DELETED;
+        self.write(source.at, &taken)?;
+        let Some(held) = target else {
+            self.pointed(to, (directory, None), &source)?;
+            return self.flushed();
+        };
+        self.pointed(to, (directory, Some(&held)), &source)?;
+        let Some(displaced) = displaced else {
+            return self.given_back(held.cluster);
+        };
+        let (directory, before) = self.located(displaced)?;
+        self.pointed(displaced, (directory, before.as_ref()), &held)?;
+        match before {
+            Some(before) => self.given_back(before.cluster),
+            None => self.flushed(),
+        }
+    }
+
+    /// The file at `path` taken away, its entry first and its clusters
+    /// given back after, where there is one: whether there was. `path` is
+    /// an eight-and-three name, whose entry is one, taken away in one write.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: `path` no eight-and-three name, a directory where a file
+    /// has to be or is missing, a damaged chain, or the disk.
+    pub fn removed(&mut self, path: &str) -> Result<bool, Error> {
+        if short(&split(path)?.1).is_none() {
+            return Err(Error::Name {
+                name: path.to_owned(),
+            });
+        }
+        let Some(found) = self.located(path)?.1 else {
+            return Ok(false);
+        };
+        let mut taken = found.entry;
+        taken[0] = DELETED;
+        self.write(found.at, &taken)?;
+        self.given_back(found.cluster)?;
+        Ok(true)
+    }
+
+    /// The entry of the file at `path` in `directory` -- `found`, or one
+    /// made there with the pieces of its long name -- pointed at the
+    /// clusters `chained` points at, with its length.
+    fn pointed(
+        &mut self,
+        path: &str,
+        (directory, found): (u32, Option<&Found>),
+        chained: &Found,
+    ) -> Result<(), Error> {
+        let (_, name) = split(path)?;
+        if let Some(found) = found {
+            let mut entry = found.entry;
+            entry[20..22].copy_from_slice(&chained.entry[20..22]);
+            entry[26..32].copy_from_slice(&chained.entry[26..32]);
+            return self.write(found.at, &entry);
+        }
+        let new = self.spelled(directory, &name, (false, chained.cluster, chained.size))?;
+        self.added(directory, &new)
+    }
+
+    /// The directory `path` is in, which has to be there, and the file at
+    /// it, where there is one.
+    fn located(&self, path: &str) -> Result<(u32, Option<Found>), Error> {
+        let (directories, name) = split(path)?;
+        let mut directory = self.root;
+        for part in &directories {
+            directory = match self.find(directory, part)? {
+                Some(found) if found.directory => found.cluster,
+                _ => {
+                    return Err(Error::NotADirectory { name: part.clone() });
+                }
+            };
+        }
+        match self.find(directory, &name)? {
+            Some(found) if found.directory => Err(Error::NotADirectory { name }),
+            found => Ok((directory, found)),
+        }
+    }
+
+    /// The chain that starts at `first` given back, and the tables written.
+    fn given_back(&mut self, first: u32) -> Result<(), Error> {
+        for number in self.chain(first)? {
+            self.set(number, 0);
+        }
+        self.flushed()
     }
 
     /// A new directory `name` in `parent`, a cluster of its own holding `.`
@@ -383,16 +585,26 @@ impl<'f> Shared<'f> {
         Ok(free)
     }
 
-    /// Point the table's entry for `number` at `next`, its reserved bits kept.
+    /// Point the table's entry for `number` at `next`, its reserved bits
+    /// kept, and count the clusters in use.
     fn set(&mut self, number: u32, next: u32) {
         let entry = &mut self.table[number as usize];
+        let was = *entry & CLUSTER_BITS != 0;
         *entry = (*entry & !CLUSTER_BITS) | next;
+        match (was, next != 0) {
+            (false, true) => self.in_use += 1,
+            (true, false) => self.in_use -= 1,
+            _ => {}
+        }
+        self.most_in_use = self.most_in_use.max(self.in_use);
     }
 
-    /// Every copy of the table written, and the free count said unknown.
+    /// Every copy of the table written -- the entries the disk holds, never
+    /// the room of a trial -- and the information sector's free count and
+    /// hint of the next free cluster set as the table says, so that
+    /// `fsck.fat` finds them right.
     fn flushed(&mut self) -> Result<(), Error> {
-        let bytes: Vec<u8> = self
-            .table
+        let bytes: Vec<u8> = self.table[..self.written_entries]
             .iter()
             .flat_map(|entry| entry.to_le_bytes())
             .collect();
@@ -401,11 +613,18 @@ impl<'f> Shared<'f> {
         }
         if let Some(information) = self.information {
             let mut sector = [0u8; 512];
-            self.file
-                .read_exact_at(&mut sector, self.at + information)
+            self.medium
+                .load(&mut sector, self.at + information)
                 .map_err(Error::Io)?;
             if sector[..4] == *b"RRaA" && sector[484..488] == *b"rrAa" {
-                self.write(information + 488, &[0xFF; 8])?;
+                let mut free = (2..self.own + 2)
+                    .filter(|number| self.table[*number as usize] & CLUSTER_BITS == 0);
+                let next = free.next();
+                let count = u32::from(next.is_some()) + u32::try_from(free.count()).unwrap_or(0);
+                let mut said = [0u8; 8];
+                said[..4].copy_from_slice(&count.to_le_bytes());
+                said[4..].copy_from_slice(&next.unwrap_or(u32::MAX).to_le_bytes());
+                self.write(information + 488, &said)?;
             }
         }
         Ok(())
@@ -437,8 +656,8 @@ impl<'f> Shared<'f> {
         let cluster = usize::try_from(self.cluster).unwrap_or(usize::MAX);
         let mut out = vec![0u8; clusters.len() * cluster];
         for (part, number) in out.chunks_mut(cluster).zip(clusters) {
-            self.file
-                .read_exact_at(part, self.at + self.cluster_at(*number))
+            self.medium
+                .load(part, self.at + self.cluster_at(*number))
                 .map_err(Error::Io)?;
         }
         Ok(out)
@@ -500,9 +719,7 @@ impl<'f> Shared<'f> {
 
     /// `bytes` at `from`, in bytes from the volume's start.
     fn write(&self, from: u64, bytes: &[u8]) -> Result<(), Error> {
-        self.file
-            .write_all_at(bytes, self.at + from)
-            .map_err(Error::Io)
+        self.medium.store(bytes, self.at + from).map_err(Error::Io)
     }
 }
 

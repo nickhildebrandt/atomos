@@ -10,18 +10,15 @@ use super::building::output;
 
 /// Every file the build wrote is the one its record names, by size and by
 /// hash -- the raw disk's holes included, which is what `sha256sum` reads --
-/// and the report names it (Q-085).
+/// and the report names it (Q-085): each format the configuration names, and
+/// the system for a slot and its verity partition (decision 0061).
 pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     let outputs = manifest["outputs"].as_array().expect("a list of files");
     assert!(!outputs.is_empty(), "a build writes something");
     for written in outputs {
         let format = written["format"].as_str().expect("a format");
-        let ending = match format {
-            "uki" => "efi",
-            "raw" => "img",
-            other => other,
-        };
+        let (ending, label) = named_for(format);
         let file = output(at, ending);
         let digest = sha256_of(&file);
         assert_eq!(
@@ -30,7 +27,7 @@ pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, sa
         );
         let bytes = std::fs::metadata(&file).expect("there").len();
         assert_eq!(written["bytes"], bytes, "{format}");
-        let row = report_line(said, format);
+        let row = report_line(said, label);
         assert!(
             row.contains(&format!("({bytes} bytes)")) && row.ends_with(&file.display().to_string()),
             "{format}: the report names the file and its size: {row}"
@@ -38,17 +35,41 @@ pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, sa
     }
 }
 
-/// The SHA-256 of a file, as `sha256sum` says.
+/// The ending of the file the record's entry of `format` is about, and the
+/// label of its row in the report: the system for a slot is
+/// `<name>.root.raw`, its verity partition `<name>.root-verity.raw`, and the
+/// report calls them the system and its verity (decision 0061).
+fn named_for(format: &str) -> (&str, &str) {
+    match format {
+        "uki" => ("efi", format),
+        "raw" => ("img", format),
+        "root" => ("root.raw", "system"),
+        "root-verity" => ("root-verity.raw", "verity"),
+        "loader" => ("loader.efi", "loader"),
+        other => (other, other),
+    }
+}
+
+/// The SHA-256 of a file, as `sha256sum` says; a file that is not there is
+/// said, never an empty digest.
 fn sha256_of(file: &Path) -> String {
     let out = Command::new("sha256sum")
         .arg(file)
         .output()
         .expect("sha256sum runs");
-    String::from_utf8_lossy(&out.stdout)
+    assert!(
+        out.status.success(),
+        "sha256sum {}: {}",
+        file.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let digest = String::from_utf8_lossy(&out.stdout)
         .split_whitespace()
         .next()
         .unwrap_or_default()
-        .to_owned()
+        .to_owned();
+    assert_eq!(digest.len(), 64, "a SHA-256 for {}", file.display());
+    digest
 }
 
 /// The rescue shell the initramfs carries is a program that runs (Q-094):

@@ -754,6 +754,69 @@ fn what_follows_the_sections_is_covered_padded_and_the_table_after_it() {
 }
 
 #[test]
+fn a_signed_image_reads_apart_into_what_was_signed_and_its_signature() {
+    use atomos_image::authenticode::{Error as Refused, signed, unsigned};
+    let mut image = signable(1);
+    image.extend_from_slice(b"tail");
+    let covered = |image: &[u8]| {
+        unsigned(image.to_vec())
+            .expect("signable")
+            .covered()
+            .flatten()
+            .copied()
+            .collect::<Vec<u8>>()
+    };
+    let before = covered(&image);
+    let signature = b"a DER SignedData, in the real thing";
+    let whole = unsigned(image.clone())
+        .expect("signable")
+        .signed(signature)
+        .expect("fits");
+    let (apart, found) = signed(&whole).expect("signed");
+    assert_eq!(found, signature);
+    assert_eq!(
+        apart.covered().flatten().copied().collect::<Vec<u8>>(),
+        before,
+        "what the signature covers, as it was signed"
+    );
+    // Unsigned, no image, or a table that is not the file's end or holds
+    // no SignedData.
+    assert!(matches!(signed(&image), Err(Refused::Unsigned)));
+    assert!(matches!(signed(b"no image"), Err(Refused::NotAnImage(_))));
+    let at = image.len().next_multiple_of(8);
+    let entry = OPTIONAL + 112 + 32;
+    let mut longer = whole.clone();
+    longer.extend_from_slice(&[0; 8]);
+    let mut kind = whole.clone();
+    put16(&mut kind, at + 6, 0x0001);
+    let mut short = whole.clone();
+    put32(&mut short, at, 4);
+    let mut past = whole.clone();
+    put32(&mut past, entry, u32::MAX - 4);
+    let mut cut = whole.clone();
+    cut.truncate(entry + 6);
+    let mut tiny = whole.clone();
+    put32(&mut tiny, entry + 4, 4);
+    put32(
+        &mut tiny,
+        entry,
+        u32::try_from(whole.len() - 4).expect("small"),
+    );
+    for (case, said) in [
+        (longer, "not the file's end"),
+        (kind, "no PKCS #7 SignedData"),
+        (short, "no PKCS #7 SignedData"),
+        (past, "not the file's end"),
+        (tiny, "not the file's end"),
+    ] {
+        let error = signed(&case).expect_err("refused");
+        assert!(error.to_string().contains(said), "{said}: {error}");
+    }
+    let error = signed(&cut).expect_err("refused");
+    assert!(matches!(error, Refused::NotAnImage(_)), "{error}");
+}
+
+#[test]
 fn an_image_whose_headers_do_not_describe_it_is_no_image_to_sign() {
     use atomos_image::authenticode::{Error as Refused, unsigned};
     let image = signable(1);
@@ -830,6 +893,17 @@ fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
     let mut entry = image.clone();
     put32(&mut entry, OPTIONAL + 96 + 32, 1);
     assert!(matches!(unsigned(entry), Err(Refused::Signed)));
+    // Signed, it reads apart by that entry, as it was signed.
+    let signed = unsigned(image.clone())
+        .expect("signable")
+        .signed(b"a SignedData")
+        .expect("fits");
+    let (apart, found) = atomos_image::authenticode::signed(&signed).expect("signed");
+    assert_eq!(found, b"a SignedData");
+    assert_eq!(
+        apart.covered().flatten().copied().collect::<Vec<u8>>(),
+        whole
+    );
     put32(&mut image, OPTIONAL + 92, 4);
     match unsigned(image) {
         Err(Refused::NotAnImage(why)) => assert!(why.contains("no data-directory entry"), "{why}"),

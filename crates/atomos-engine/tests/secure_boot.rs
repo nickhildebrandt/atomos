@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_engine::secure_boot::{Error, Signer};
+use atomos_engine::secure_boot::{Error, Signer, Vouching};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
@@ -97,6 +97,115 @@ fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
     let image = pe32_plus();
     let signed = first.sign(image.clone()).expect("signed");
     assert!(signed.len() > image.len(), "a signature hangs from it");
+}
+
+/// A db key and its self-signed certificate, made here, both in PEM: the
+/// key PKCS #8, of `bits`.
+fn a_key_and_its_certificate(bits: u32) -> (String, String) {
+    let key = openssl::pkey::PKey::from_rsa(openssl::rsa::Rsa::generate(bits).expect("a key"))
+        .expect("a key");
+    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+    name.append_entry_by_text("CN", "atomos db").expect("named");
+    let name = name.build();
+    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
+    certificate.set_subject_name(&name).expect("named");
+    certificate.set_issuer_name(&name).expect("named");
+    certificate.set_pubkey(&key).expect("its key");
+    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
+    certificate.set_not_before(&days(0)).expect("from now");
+    certificate.set_not_after(&days(1)).expect("for a day");
+    certificate
+        .sign(&key, openssl::hash::MessageDigest::sha256())
+        .expect("signed");
+    (
+        String::from_utf8(key.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("PEM"),
+        String::from_utf8(certificate.build().to_pem().expect("PEM")).expect("PEM"),
+    )
+}
+
+#[test]
+fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
+    // What `atomos install --image` holds a finished build's UKI to.
+    let (key, certificate) = a_key_and_its_certificate(2048);
+    let vouching = Vouching::new(&certificate).expect("a certificate");
+    assert!(format!("{vouching:?}").starts_with("Vouching"));
+    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let said = format!("{db:?}");
+    assert!(
+        said.starts_with("Signer { certificate: ") && !said.contains("key"),
+        "{said}"
+    );
+    let signed = db.sign(pe32_plus()).expect("signed");
+    vouching.vouches_for(&signed).expect("vouched for");
+    let unvouched = |image: &[u8]| match vouching.vouches_for(image) {
+        Err(Error::Unvouched(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    // A byte of a section changed: another image.
+    let mut changed = signed.clone();
+    changed[0x400] ^= 1;
+    assert!(unvouched(&changed).contains("vouches for another image"));
+    // Signed by another key, of another size too.
+    for bits in [2048, 4096] {
+        let (other_key, other_certificate) = a_key_and_its_certificate(bits);
+        let other = Signer::new(&other_key, &other_certificate)
+            .expect("another")
+            .sign(pe32_plus())
+            .expect("signed");
+        assert!(unvouched(&other).contains("names another signer"), "{bits}");
+    }
+    // The signature's last byte changed: no signature of the key's.
+    let (_, found) = atomos_image::authenticode::signed(&signed).expect("signed");
+    let last = signed
+        .windows(found.len())
+        .position(|window| window == found.as_slice())
+        .expect("the SignedData")
+        + found.len()
+        - 1;
+    let mut forged = signed.clone();
+    forged[last] ^= 1;
+    assert!(unvouched(&forged).contains("not made with the db certificate's key"));
+    // A signature shorter than the key's, and none at all.
+    let tiny = atomos_image::authenticode::unsigned(pe32_plus())
+        .expect("signable")
+        .signed(b"tiny")
+        .expect("fits");
+    assert!(unvouched(&tiny).contains("shorter than the key's"));
+    assert!(matches!(
+        vouching.vouches_for(&pe32_plus()),
+        Err(Error::Image(atomos_image::authenticode::Error::Unsigned))
+    ));
+    // What is no certificate, or one of no RSA key.
+    assert!(matches!(
+        Vouching::new("not pem"),
+        Err(Error::Unusable {
+            what: "the db certificate",
+            ..
+        })
+    ));
+    let ec = openssl::ec::EcKey::generate(
+        &openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::X9_62_PRIME256V1).expect("P-256"),
+    )
+    .and_then(openssl::pkey::PKey::from_ec_key)
+    .expect("an EC key");
+    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+    name.append_entry_by_text("CN", "not RSA").expect("named");
+    let name = name.build();
+    let mut builder = openssl::x509::X509Builder::new().expect("a certificate");
+    builder.set_subject_name(&name).expect("named");
+    builder.set_issuer_name(&name).expect("named");
+    builder.set_pubkey(&ec).expect("its key");
+    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
+    builder.set_not_before(&days(0)).expect("from now");
+    builder.set_not_after(&days(1)).expect("for a day");
+    builder
+        .sign(&ec, openssl::hash::MessageDigest::sha256())
+        .expect("signed");
+    let ec = String::from_utf8(builder.build().to_pem().expect("PEM")).expect("PEM");
+    let Err(Error::Unusable { why, .. }) = Vouching::new(&ec) else {
+        panic!("an EC certificate");
+    };
+    assert!(why.contains("no RSA key"), "{why}");
 }
 
 // --- held to sbverify ------------------------------------------------------

@@ -141,6 +141,14 @@ enum Command {
         /// touched; a machine with a pool is installed on disks of its own.
         #[arg(long, value_name = "DISK", conflicts_with = "disks")]
         beside: Option<PathBuf>,
+
+        /// A finished build to install, rather than building one: the UKI
+        /// `atomos build --settings` wrote, with the system and the record it
+        /// wrote beside it, each held to the record -- and the UKI to the
+        /// project's db certificate -- before anything is written. Run as
+        /// root, an installation takes one: root never builds.
+        #[arg(long, value_name = "UKI")]
+        image: Option<PathBuf>,
     },
 
     /// Make a project's first configuration (Q-223): named after the

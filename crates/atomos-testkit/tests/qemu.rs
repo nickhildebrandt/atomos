@@ -16,8 +16,8 @@
 //!
 //! ## What it takes from Debian, and what from the host
 //!
-//! The kernel and the modules the guests load, a static `busybox` and
-//! systemd's EFI stub are Debian's own, of the release every image is built
+//! The kernel and the modules the guests load, a static `busybox`,
+//! systemd's EFI stub and `fsck.fat` are Debian's own, of the release every image is built
 //! from (`atomos_config::debian::RELEASE`), fetched the way a build fetches:
 //! the archive's signed release files verified against Debian's keyring, the
 //! indexes they name, and each package held to the hash those name. Never the
@@ -72,14 +72,16 @@ use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
-/// static `busybox` and systemd's EFI stub, each out of the package the
-/// archive's verified indexes name -- and the host's UEFI firmware.
+/// static `busybox`, systemd's EFI stub and `fsck.fat`, each out of the
+/// package the archive's verified indexes name -- and the host's UEFI
+/// firmware.
 struct Parts {
     kernel: Vec<u8>,
     release: String,
     modules: BTreeMap<String, Vec<u8>>,
     busybox: Vec<u8>,
     stub: Vec<u8>,
+    fsck_fat: Vec<u8>,
     firmware: PathBuf,
     variables: PathBuf,
 }
@@ -93,13 +95,23 @@ const STUB: (&str, &str) = (
     "usr/lib/systemd/boot/efi/linuxx64.efi.stub",
 );
 
+/// The package `fsck.fat` is in, and where in it.
+const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
+
 /// The modules the guests load, below the kernel's `kernel/` directory: the
-/// only ones taken out of its package.
-const MODULES: [&str; 4] = [
+/// only ones taken out of its package. FAT and the character sets Debian's
+/// kernel mounts it with by default, for the guest that writes an ESP
+/// through a mount of its own.
+const MODULES: [&str; 9] = [
     "drivers/block/loop.ko.xz",
     "drivers/block/virtio_blk.ko.xz",
     "fs/overlayfs/overlay.ko.xz",
     "fs/squashfs/squashfs.ko.xz",
+    "fs/fat/fat.ko.xz",
+    "fs/fat/vfat.ko.xz",
+    "fs/nls/nls_cp437.ko.xz",
+    "fs/nls/nls_ascii.ko.xz",
+    "fs/nls/nls_utf8.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -134,13 +146,11 @@ impl Parts {
         lock.lock().expect("the parts, to themselves");
 
         let archive = Debian::asked(&root);
-        let image = archive
-            .newest(KERNEL)
-            .depends
-            .split(',')
-            .find(|name| name.starts_with("linux-image-"))
+        let image = kernel_named(&archive.newest(KERNEL).depends)
             .unwrap_or_else(|| panic!("{KERNEL} depends on no kernel"))
             .to_owned();
+        // Said, as the parts booted are the archive's of today, not a pin.
+        println!("the kernel booted: {image}, the newest {KERNEL} depends on");
         // Debian names a kernel's package for its release, and its files
         // after it.
         let release = image
@@ -165,6 +175,15 @@ impl Parts {
             )
             .remove("stub")
             .unwrap_or_default();
+        let fsck_fat = archive
+            .files(
+                &root,
+                FSCK_FAT.0,
+                FSCK_FAT.0,
+                &[("fsck.fat".to_owned(), FSCK_FAT.1.to_owned())],
+            )
+            .remove("fsck.fat")
+            .unwrap_or_default();
 
         Self {
             kernel,
@@ -172,6 +191,7 @@ impl Parts {
             modules,
             busybox: archive.busybox(),
             stub,
+            fsck_fat,
             firmware,
             variables,
         }
@@ -194,6 +214,18 @@ impl Parts {
             })
             .clone()
     }
+}
+
+/// The kernel's package a `Depends` field of `linux-image-amd64` names, as
+/// the index writes it: `linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)`
+/// names `linux-image-6.12.121+deb13-amd64`. The version it is held to is
+/// the one that package has: the newest of the metapackage pins its own
+/// kernel, which is the newest of that name.
+fn kernel_named(depends: &str) -> Option<&str> {
+    depends
+        .split([',', '|'])
+        .filter_map(|relation| relation.split_whitespace().next())
+        .find(|name| name.starts_with("linux-image-"))
 }
 
 /// Debian's archive, asked as a build asks it: the apt module says what to
@@ -389,6 +421,19 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
     let again = Parts::fetched();
     assert!(again.kernel == parts.kernel && again.modules == parts.modules);
     assert!(again.stub == parts.stub && again.busybox == parts.busybox);
+}
+
+#[test]
+fn the_kernel_booted_is_the_one_the_metapackage_names_without_its_version() {
+    assert_eq!(
+        kernel_named("linux-image-6.12.121+deb13-amd64 (= 6.12.121-1)"),
+        Some("linux-image-6.12.121+deb13-amd64")
+    );
+    assert_eq!(
+        kernel_named("initramfs-tools | linux-initramfs-tool, linux-image-6.12.9-amd64"),
+        Some("linux-image-6.12.9-amd64")
+    );
+    assert_eq!(kernel_named("firmware-linux-free (>= 1)"), None);
 }
 
 /// Noise that does not compress, so the block handling is exercised on its own
@@ -694,18 +739,32 @@ fn add_the_init(fs: &mut Initramfs) {
 /// machine's -- Debian 13's, as an image's are -- where the loader looks for
 /// them, as an image's initramfs carries them.
 fn add_with_its_libraries(fs: &mut Initramfs, path: &str, binary: Vec<u8>) {
-    let program = atomos_image::elf::read(&binary).expect("a program");
-    fs.add(path, 0o755, Entry::File(binary)).unwrap();
-    let interpreter = program
-        .interpreter
-        .expect("a dynamic program names its loader");
-    fs.add(
-        interpreter.trim_start_matches('/'),
-        0o755,
-        Entry::File(std::fs::read(&interpreter).expect("the loader is readable")),
-    )
-    .unwrap();
-    let mut wanted = program.needed;
+    add_with_their_libraries(fs, vec![(path, binary)]);
+}
+
+/// [`add_with_its_libraries`] of each of `programs`, a library they share
+/// added once.
+fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) {
+    let mut wanted = Vec::new();
+    let mut interpreters = std::collections::BTreeSet::new();
+    for (path, binary) in programs {
+        let program = atomos_image::elf::read(&binary).expect("a program");
+        fs.add(path, 0o755, Entry::File(binary)).unwrap();
+        interpreters.insert(
+            program
+                .interpreter
+                .expect("a dynamic program names its loader"),
+        );
+        wanted.extend(program.needed);
+    }
+    for interpreter in interpreters {
+        fs.add(
+            interpreter.trim_start_matches('/'),
+            0o755,
+            Entry::File(std::fs::read(&interpreter).expect("the loader is readable")),
+        )
+        .unwrap();
+    }
     let mut added = std::collections::BTreeSet::new();
     while let Some(library) = wanted.pop() {
         if !added.insert(library.clone()) {
@@ -1233,6 +1292,325 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
             on_the_device[image.len() + past]
         );
     }
+}
+
+// --- atomos install --beside, as root, onto a block device ---------------
+
+/// The version of the finished build the guest installs, as its record and
+/// the name of its UKI on the ESP carry it.
+const VERSION: &str = "20261209T0130Z";
+
+/// The other system's ESP on the disk: a gibibyte, a mebibyte in.
+const THEIR_ESP: (u64, u64) = (2048, (1 << 30) / 512);
+
+/// The other system's own filesystem, after its ESP: four mebibytes.
+const THEIRS: (u64, u64) = (THEIR_ESP.0 + THEIR_ESP.1, 8192);
+
+/// A disk at `at` of 24 GiB holding another system, as the laptop's did: its
+/// ESP -- its boot loader, and a file the guest deletes through a mount of
+/// its own -- and its filesystem after it, whose bytes are returned.
+fn another_system_s_disk(at: &Path) -> Vec<u8> {
+    let sectors = (24u64 << 30) / 512;
+    let file = std::fs::File::create(at).expect("a disk");
+    file.set_len(sectors * 512).expect("its size");
+    let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
+        guid: guid(10),
+        sectors,
+        partitions: vec![
+            atomos_image::gpt::Partition {
+                kind: atomos_image::gpt::Kind::EfiSystem,
+                guid: guid(11),
+                first: THEIR_ESP.0,
+                sectors: THEIR_ESP.1,
+                name: "EFI system partition".to_owned(),
+            },
+            atomos_image::gpt::Partition {
+                kind: atomos_image::gpt::Kind::LinuxData,
+                guid: guid(12),
+                first: THEIRS.0,
+                sectors: THEIRS.1,
+                name: "their root".to_owned(),
+            },
+        ],
+    })
+    .expect("a table");
+    let write = |bytes: &[u8], at: u64| {
+        std::os::unix::fs::FileExt::write_all_at(&file, bytes, at).expect("written");
+    };
+    write(&table.front, 0);
+    write(&table.back, (sectors - 33) * 512);
+    let volume = atomos_image::fat::write(
+        &[
+            atomos_image::fat::File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: b"MZ, the other system's boot loader",
+            },
+            atomos_image::fat::File {
+                path: "EFI/OTHER/OLD.TXT",
+                contents: b"deleted through a mount\n",
+            },
+        ],
+        u32::try_from(THEIR_ESP.1).expect("small"),
+    )
+    .expect("their ESP");
+    for piece in &volume.pieces {
+        write(&piece.bytes, THEIR_ESP.0 * 512 + piece.at);
+    }
+    // Labelled as mkfs.fat labels a volume it names nothing: atomos's FAT
+    // writer names one in its boot sector alone, which fsck.fat takes for a
+    // fault that is not the installation's.
+    write(b"NO NAME    ", THEIR_ESP.0 * 512 + 71);
+    let theirs: Vec<u8> = (0..THEIRS.1 * 512)
+        .map(|n| u8::try_from((n % 251) ^ ((n >> 12) % 7)).expect("a byte"))
+        .collect();
+    write(&theirs, THEIRS.0 * 512);
+    theirs
+}
+
+/// A finished build of the machine `laptop`, as `atomos build --settings`
+/// leaves one, each file under `build/` by its name: the UKI, whose command
+/// line names the system by its root hash, the system, its verity
+/// partition, the boot loader and the record naming each by its SHA-256 --
+/// and the project it is of under `project/`.
+fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
+    let image = vec![7; 3 * atomos_image::verity::BLOCK];
+    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let (mut uki, open) = uki::open(&parts.stub, &[], Section::Cmdline).expect("a usable stub");
+    uki.extend_from_slice(held.verity.cmdline().as_bytes());
+    let uki = open.close(uki).expect("a UKI");
+    let loader = b"MZ, systemd-boot".to_vec();
+    let sha256 = |bytes: &[u8]| {
+        atomos_engine::manifest::digest_of(&mut &bytes[..]).expect("hashed in memory")
+    };
+    let record = format!(
+        "{{\"configuration\": \"laptop\", \"version\": \"{VERSION}\", \"outputs\": [\
+         {{\"format\": \"uki\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
+         {{\"format\": \"root\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
+         {{\"format\": \"root-verity\", \"bytes\": {}, \"sha256\": \"{}\"}}, \
+         {{\"format\": \"loader\", \"bytes\": {}, \"sha256\": \"{}\"}}]}}",
+        uki.len(),
+        sha256(&uki),
+        image.len(),
+        sha256(&image),
+        held.partition.len(),
+        sha256(&held.partition),
+        loader.len(),
+        sha256(&loader),
+    );
+    vec![
+        (
+            "project/atomos.project.yaml".to_owned(),
+            b"name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+              - name: laptop\n    instances: one\n"
+                .to_vec(),
+        ),
+        (
+            "project/laptop.atomos.yaml".to_owned(),
+            b"users:\n  - name: nick\n".to_vec(),
+        ),
+        (
+            "project/settings.yaml".to_owned(),
+            b"hostname: laptop\n".to_vec(),
+        ),
+        ("build/laptop.efi".to_owned(), uki),
+        ("build/laptop.root.raw".to_owned(), image),
+        ("build/laptop.root-verity.raw".to_owned(), held.partition),
+        ("build/laptop.loader.efi".to_owned(), loader),
+        ("build/laptop.manifest.json".to_owned(), record.into_bytes()),
+    ]
+}
+
+/// What PID 1 does in the guest that installs beside another system: as
+/// root, with the disk a block device, `/dev/vdb`, and its partitions the
+/// kernel's -- what no host test may have. The device links udev would make
+/// under `/dev/block` made by hand, as nothing else here would.
+///
+/// Through a mount of the ESP's own partition, a file written and another
+/// deleted: what the whole disk's page cache would hold stale, had the
+/// installation read through it. Mounted, the installation is refused, the
+/// table's hash the same after; unmounted, it installs, `fsck.fat -n` finds
+/// the ESP clean -- its information sector among it -- and a mount of it
+/// finds the file written there, the one deleted still gone, and the UKI.
+fn beside_guest() -> String {
+    format!(
+        r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
+for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8; do
+    $B insmod /modules/$module.ko.xz
+done
+n=0
+while [ ! -b /dev/vdb2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+$B mkdir -p /dev/block /esp /cache
+for device in /sys/class/block/*; do
+    $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
+done
+$B mount -t tmpfs tmpfs /cache
+table() {{ $B dd if=/dev/vdb bs=512 count=34 status=none | $B sha256sum | $B cut -d ' ' -f 1; }}
+install() {{
+    /usr/bin/atomos --yes install /project/laptop.atomos.yaml         --settings /project/settings.yaml --image /build/laptop.efi         --beside /dev/vdb --cache /cache
+}}
+$B mount -t vfat /dev/vdb1 /esp
+echo written > /esp/EFI/OTHER/NEW.TXT
+$B rm /esp/EFI/OTHER/OLD.TXT
+$B sync
+before=$(table)
+install > /mounted.txt 2>&1
+echo "PROBE mounted $?"
+$B cat /mounted.txt
+$B grep -q 'is mounted' /mounted.txt && echo "PROBE refusal said"
+[ "$(table)" = "$before" ] && echo "PROBE table unchanged"
+$B umount /esp
+install > /installed.txt 2>&1
+echo "PROBE installed $?"
+$B cat /installed.txt
+/usr/sbin/fsck.fat -n -v /dev/vdb1 > /fsck.txt 2>&1
+echo "PROBE fsck $?"
+$B cat /fsck.txt
+$B grep -q 'Free cluster summary' /fsck.txt || echo "PROBE fsinfo clean"
+$B mount -t vfat -o ro /dev/vdb1 /esp
+echo "PROBE new $($B cat /esp/EFI/OTHER/NEW.TXT)"
+[ -e /esp/EFI/OTHER/OLD.TXT ] || echo "PROBE old gone"
+[ -e /esp/EFI/Linux/atomos_{VERSION}.efi ] && echo "PROBE uki there"
+$B umount /esp
+echo PROBE done
+$B poweroff -f
+"#
+    )
+}
+
+/// The UKI of the guest that installs beside another system: its script,
+/// busybox, FAT's modules, `atomos` and `fsck.fat`, and the finished build.
+fn beside_guest_image(parts: &Parts) -> Vec<u8> {
+    let mut fs = disk_guest(parts, &beside_guest());
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    for module in [
+        "fs/fat/fat.ko.xz",
+        "fs/fat/vfat.ko.xz",
+        "fs/nls/nls_cp437.ko.xz",
+        "fs/nls/nls_ascii.ko.xz",
+        "fs/nls/nls_utf8.ko.xz",
+    ] {
+        let name = module.rsplit('/').next().unwrap_or(module);
+        fs.add(
+            &format!("modules/{name}"),
+            0o644,
+            Entry::File(parts.module(module)),
+        )
+        .unwrap();
+    }
+    add_with_their_libraries(
+        &mut fs,
+        vec![
+            (
+                "usr/bin/atomos",
+                std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+            ),
+            ("usr/sbin/fsck.fat", parts.fsck_fat.clone()),
+        ],
+    );
+    let build = a_finished_build(parts);
+    for directory in ["project", "build"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    let (last, rest) = build.split_last().expect("files");
+    for (path, contents) in rest {
+        fs.add(path, 0o644, Entry::File(contents.clone())).unwrap();
+    }
+    uki_of(
+        parts,
+        &fs,
+        (&last.0, 0o644, &last.1),
+        b"ID=atomos\n",
+        b"console=ttyS0 panic=1",
+    )
+}
+
+#[test]
+fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean() {
+    // Finding 8 of stage 3, on a real block device: the ESP written through
+    // a mount of its own partition, then installed beside through the whole
+    // disk -- whose page cache, read through it, held the FAT from before
+    // the mount. As root, in a guest: a mounted ESP refused before a byte is
+    // written, and an unmounted one installed onto with what the mount wrote
+    // kept, fsck.fat finding nothing to say.
+    let parts = Parts::fetched();
+    let at = workspace("install-beside-as-root");
+    let uki = beside_guest_image(&parts);
+    let booted = vm_disk(&at, &uki, Vec::new());
+    let disk = at.join("disk.raw");
+    let theirs = another_system_s_disk(&disk);
+
+    let mut machine = Machine::boot_disk_beside(
+        &parts.firmware(),
+        Disk::of(&booted),
+        &[Beside::Virtio(&disk)],
+        &at,
+        2048,
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    drop(machine);
+    let probe = reported(&said);
+
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    assert_ne!(
+        probe.get("mounted").copied(),
+        Some("0"),
+        "installed beside a mounted ESP:\n{said}"
+    );
+    for (key, what) in [
+        ("refusal", "the refusal does not name the mount"),
+        ("table", "the table changed before the refusal"),
+    ] {
+        assert!(probe.contains_key(key), "{what}:\n{said}");
+    }
+    assert_eq!(
+        probe.get("installed").copied(),
+        Some("0"),
+        "the installation failed:\n{said}"
+    );
+    assert_eq!(
+        probe.get("fsck").copied(),
+        Some("0"),
+        "fsck.fat found the ESP wanting:\n{said}"
+    );
+    for (key, what) in [
+        (
+            "fsinfo",
+            "the information sector's free count is not the table's",
+        ),
+        ("old", "the file deleted through the mount is back"),
+        ("uki", "the version's UKI is not on the ESP"),
+    ] {
+        assert!(probe.contains_key(key), "{what}:\n{said}");
+    }
+    assert_eq!(
+        probe.get("new").copied(),
+        Some("written"),
+        "the file written through the mount is gone:\n{said}"
+    );
+    // Read back here too: the ESP as the guest left it, and the other
+    // system's filesystem as it was.
+    let file = std::fs::File::open(&disk).expect("the disk");
+    let esp = atomos_image::esp::Shared::open(&file, THEIR_ESP.0 * 512, THEIR_ESP.1 * 512)
+        .expect("FAT32");
+    let read = |path: &str| esp.file(path).expect("read");
+    assert_eq!(read("EFI/OTHER/NEW.TXT"), Some(b"written\n".to_vec()));
+    assert_eq!(read("EFI/OTHER/OLD.TXT"), None);
+    assert_eq!(
+        read("EFI/BOOT/BOOTX64.EFI"),
+        Some(b"MZ, the other system's boot loader".to_vec()),
+        "not atomos's to write"
+    );
+    let mut now = vec![0; theirs.len()];
+    std::os::unix::fs::FileExt::read_exact_at(&file, &mut now, THEIRS.0 * 512).expect("read");
+    assert!(now == theirs, "their filesystem changed");
 }
 
 // --- the memory a large UKI boots in -------------------------------------

@@ -21,9 +21,15 @@
 //! - **The certificate checked against the key** before anything is signed:
 //!   a key and a certificate that are not each other's make a signature no
 //!   firmware believes, discovered only at a boot that does not happen.
+//!
+//! An image signed here is checked here too ([`Vouching`]), as `atomos
+//! install` checks a finished build it is handed: the hash the signature
+//! vouches for is the image's, the signature is the certificate's key's, and
+//! the `SignedData` is byte for byte the one this signer makes -- no other
+//! signer's is believed, as no other is made.
 
 use openssl::hash::MessageDigest;
-use openssl::pkey::{PKey, Private};
+use openssl::pkey::{PKey, Private, Public};
 use openssl::rsa::Padding;
 use openssl::sha::Sha256;
 use openssl::sign::Signer as Signing;
@@ -61,6 +67,10 @@ pub enum Error {
          made with it is one no firmware that trusts the certificate believes"
     )]
     Mismatched,
+
+    /// The image is not one this certificate's key signed.
+    #[error("secure boot: {0}")]
+    Unvouched(&'static str),
 
     /// The image could not be read or signed.
     #[error(transparent)]
@@ -181,23 +191,16 @@ impl Signer {
         if !public.public_eq(&key) {
             return Err(Error::Mismatched);
         }
-        let der = |what, result: Result<Vec<u8>, openssl::error::ErrorStack>| {
-            result.map_err(|error| unusable(what, error.to_string()))
-        };
-        let serial = certificate
-            .serial_number()
-            .to_bn()
-            .and_then(|serial| openssl::asn1::Asn1Integer::from_bn(&serial))
-            .map_err(|error| unusable("the db certificate's serial", error.to_string()))?;
+        let Named {
+            certificate,
+            issuer,
+            serial,
+        } = named(certificate)?;
         Ok(Self {
-            issuer: der(
-                "the db certificate's issuer",
-                certificate.issuer_name().to_der(),
-            )?,
-            serial: integer(&serial)
-                .map_err(|error| unusable("the db certificate's serial", error.to_string()))?,
-            certificate: der("the db certificate", certificate.to_der())?,
             key,
+            certificate,
+            issuer,
+            serial,
         })
     }
 
@@ -226,47 +229,17 @@ impl Signer {
 
     /// The `SignedData` that vouches for an image of this hash.
     fn signed_data(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
-        use der::{explicit, implicit, octets, oid, sequence, set_of, small};
-        // What is signed is `SpcIndirectDataContent`, and its hash -- in the
-        // attributes -- is of its contents without its own header, as
-        // Authenticode has it.
-        let content = indirect_data(hash);
-        let attributes = set_of(&[
-            &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
-            &sequence(&[
-                &oid(&MESSAGE_DIGEST),
-                &set_of(&[&octets(&openssl::sha::sha256(&content))]),
-            ]),
-        ]);
         let signature = self
-            .signature(&attributes)
+            .signature(&attributes(hash))
             .map_err(|error| Error::Unusable {
                 what: "the db key",
                 why: format!("it could not sign: {error}"),
             })?;
-        // The attributes are signed as the SET they are, and carried as the
-        // signer's [0] IMPLICIT: the same bytes, the first one a context tag.
-        let carried = implicit(0, &attributes);
-
-        let signer = sequence(&[
-            &small(1),
-            &sequence(&[&self.issuer, &self.serial]),
-            &algorithm(&SHA256),
-            &carried,
-            &algorithm(&RSA_ENCRYPTION),
-            &octets(&signature),
-        ]);
-        let data = sequence(&[
-            &small(1),
-            &set_of(&[&algorithm(&SHA256)]),
-            &sequence(&[
-                &oid(&INDIRECT_DATA),
-                &explicit(0, &der::tagged(0x30, &content)),
-            ]),
-            &implicit(0, &set_of(&[&self.certificate])),
-            &set_of(&[&signer]),
-        ]);
-        Ok(sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)]))
+        Ok(signed_data(
+            (&self.certificate, &self.issuer, &self.serial),
+            hash,
+            &signature,
+        ))
     }
 
     /// The SHA-256 of the db certificate, as DER: what names this signer
@@ -354,6 +327,185 @@ impl Signer {
         signing.update(attributes)?;
         signing.sign_to_vec()
     }
+}
+
+/// The db certificate, believed as the one key that signs a UKI: what
+/// checks that an image is one its key signed, as this signer signs.
+pub struct Vouching {
+    certificate: Vec<u8>,
+    issuer: Vec<u8>,
+    serial: Vec<u8>,
+    public: PKey<Public>,
+}
+
+impl std::fmt::Debug for Vouching {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Vouching")
+            .field(
+                "certificate",
+                &format_args!("{} bytes", self.certificate.len()),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+impl Vouching {
+    /// The db certificate, in PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] for one that is not X.509, or whose key is no
+    /// RSA key.
+    pub fn new(certificate: &str) -> Result<Self, Error> {
+        let unusable = |why: String| Error::Unusable {
+            what: "the db certificate",
+            why,
+        };
+        let read = X509::from_pem(certificate.as_bytes())
+            .map_err(|error| unusable(format!("not X.509 in PEM: {error}")))?;
+        let public = read
+            .public_key()
+            .ok()
+            .filter(|public| public.rsa().is_ok())
+            .ok_or_else(|| {
+                unusable("its key is no RSA key, which is what firmware verifies".to_owned())
+            })?;
+        let Named {
+            certificate,
+            issuer,
+            serial,
+        } = named(&read)?;
+        Ok(Self {
+            certificate,
+            issuer,
+            serial,
+            public,
+        })
+    }
+
+    /// Whether `image` is one this certificate's key signed: the hash its
+    /// signature vouches for the image's, the `SignedData` the one a
+    /// [`Signer`] of this certificate makes, and its signature the key's.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Image`] for an image that is not signed or no image, and
+    /// [`Error::Unvouched`] for one this key did not sign.
+    pub fn vouches_for(&self, image: &[u8]) -> Result<(), Error> {
+        let (unsigned, found) = atomos_image::authenticode::signed(image)?;
+        let mut hash = Sha256::new();
+        for range in unsigned.covered() {
+            hash.update(range);
+        }
+        let hash = hash.finish();
+        let length = self.public.size();
+        let signature = found
+            .len()
+            .checked_sub(length)
+            .map(|from| &found[from..])
+            .ok_or(Error::Unvouched("its signature is shorter than the key's"))?;
+        let expected = signed_data(
+            (&self.certificate, &self.issuer, &self.serial),
+            &hash,
+            signature,
+        );
+        if expected != found {
+            return Err(Error::Unvouched(
+                "its signature vouches for another image, or names another signer",
+            ));
+        }
+        let verified = openssl::sign::Verifier::new(MessageDigest::sha256(), &self.public)
+            .and_then(|mut verifier| {
+                verifier.set_rsa_padding(Padding::PKCS1)?;
+                verifier.update(&attributes(&hash))?;
+                verifier.verify(signature)
+            })
+            .unwrap_or(false);
+        if !verified {
+            return Err(Error::Unvouched(
+                "its signature was not made with the db certificate's key",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// A certificate as a `SignedData` names its signer, each part in DER.
+struct Named {
+    certificate: Vec<u8>,
+    issuer: Vec<u8>,
+    serial: Vec<u8>,
+}
+
+/// `certificate` as a `SignedData` names its signer: the certificate, its
+/// issuer and its serial number.
+fn named(certificate: &X509) -> Result<Named, Error> {
+    let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
+    let der = |what, result: Result<Vec<u8>, openssl::error::ErrorStack>| {
+        result.map_err(|error| unusable(what, error.to_string()))
+    };
+    let serial = certificate
+        .serial_number()
+        .to_bn()
+        .and_then(|serial| openssl::asn1::Asn1Integer::from_bn(&serial))
+        .and_then(|serial| integer(&serial))
+        .map_err(|error| unusable("the db certificate's serial", error.to_string()))?;
+    Ok(Named {
+        certificate: der("the db certificate", certificate.to_der())?,
+        issuer: der(
+            "the db certificate's issuer",
+            certificate.issuer_name().to_der(),
+        )?,
+        serial,
+    })
+}
+
+/// The attributes a signature over an image of `hash` signs: that what is
+/// signed is `SpcIndirectDataContent`, and its hash -- of its contents
+/// without its own header, as Authenticode has it.
+fn attributes(hash: &[u8; 32]) -> Vec<u8> {
+    use der::{octets, oid, sequence, set_of};
+    let content = indirect_data(hash);
+    set_of(&[
+        &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
+        &sequence(&[
+            &oid(&MESSAGE_DIGEST),
+            &set_of(&[&octets(&openssl::sha::sha256(&content))]),
+        ]),
+    ])
+}
+
+/// The `SignedData` that vouches for an image of `hash` with `signature`,
+/// by the signer whose certificate, issuer and serial number are these.
+fn signed_data(
+    (certificate, issuer, serial): (&[u8], &[u8], &[u8]),
+    hash: &[u8; 32],
+    signature: &[u8],
+) -> Vec<u8> {
+    use der::{explicit, implicit, octets, oid, sequence, set_of, small};
+    // The attributes are signed as the SET they are, and carried as the
+    // signer's [0] IMPLICIT: the same bytes, the first one a context tag.
+    let carried = implicit(0, &attributes(hash));
+    let signer = sequence(&[
+        &small(1),
+        &sequence(&[issuer, serial]),
+        &algorithm(&SHA256),
+        &carried,
+        &algorithm(&RSA_ENCRYPTION),
+        &octets(signature),
+    ]);
+    let data = sequence(&[
+        &small(1),
+        &set_of(&[&algorithm(&SHA256)]),
+        &sequence(&[
+            &oid(&INDIRECT_DATA),
+            &explicit(0, &der::tagged(0x30, &indirect_data(hash))),
+        ]),
+        &implicit(0, &set_of(&[certificate])),
+        &set_of(&[&signer]),
+    ]);
+    sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)])
 }
 
 /// What a PEM block says it is: the label of its first `BEGIN` line.

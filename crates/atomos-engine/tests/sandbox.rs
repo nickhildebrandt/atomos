@@ -782,7 +782,8 @@ fn what_only_root_can_set(work: &Path) {
 /// mounting, other namespaces, another user namespace in which it is root
 /// again. A maintainer script needs none of them, and the kernel refuses each
 /// (docs/build/sandbox-security.md, R6): mounting and the namespaces with
-/// `EPERM`, `CAP_SYS_ADMIN` being out of the bounding set; a user namespace,
+/// `EPERM`, `CAP_SYS_ADMIN` being out of the bounding set (or `EACCES`, where
+/// `AppArmor` refuses first, as on Ubuntu); a user namespace,
 /// which takes no capability, with `ENOSPC`, its namespace's limit being 0 --
 /// which the programs cannot raise; and none of what is withheld comes back
 /// by running a set-user-ID file. A second process starts all the same.
@@ -803,20 +804,26 @@ fn no_further_reach(work: &Path) {
     .unwrap_or_else(|error| panic!("{error}"));
 
     // busybox's mount words EPERM (and EACCES) its own way; unshare says
-    // strerror, and so does the shell of a write refused.
-    for (attempt, refusal) in [
-        ("mount", "permission denied (are you root?)"),
-        ("user", "No space left on device"),
-        ("network", "Operation not permitted"),
-        ("mounts", "Operation not permitted"),
-        ("limit", "Permission denied"),
+    // strerror, and so does the shell of a write refused. A namespace is
+    // refused with EPERM by the bounding set, or with EACCES first where a
+    // Linux security module stands before it: Ubuntu's AppArmor, which
+    // restricts what a user namespace may do (since 23.10), answers EACCES
+    // for the same refusal. Either is the kernel refusing, and that is what
+    // is held.
+    let namespace: &[&str] = &["Operation not permitted", "Permission denied"];
+    for (attempt, refusals) in [
+        ("mount", &["permission denied (are you root?)"][..]),
+        ("user", &["No space left on device"][..]),
+        ("network", namespace),
+        ("mounts", namespace),
+        ("limit", &["Permission denied"][..]),
     ] {
         let said = produced
             .read(&format!("/said/{attempt}"))
             .unwrap_or_else(|| panic!("/said/{attempt} written"));
         let said = String::from_utf8_lossy(said);
         assert!(
-            !said.ends_with("status 0\n") && said.contains(refusal),
+            !said.ends_with("status 0\n") && refusals.iter().any(|refusal| said.contains(refusal)),
             "{attempt} is refused; it said: {said}"
         );
     }

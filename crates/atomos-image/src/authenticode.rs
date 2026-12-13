@@ -47,6 +47,10 @@ pub enum Error {
     )]
     Signed,
 
+    /// No signature where one is looked for.
+    #[error("authenticode: the image is not signed")]
+    Unsigned,
+
     /// With its signature, the image would be past what its headers can say.
     #[error(
         "authenticode: signed, the image would be {size} bytes and the limit is \
@@ -68,6 +72,66 @@ pub struct Unsigned {
     /// Where the certificate table's data-directory entry is.
     entry: usize,
     ranges: Vec<Range<usize>>,
+}
+
+/// A signed image read apart: the image as it was signed, with the ranges
+/// the signature covers, and the signature -- the `SignedData` its
+/// certificate table holds, as `WIN_CERTIFICATE` says how long it is.
+///
+/// # Errors
+///
+/// [`Error::NotAnImage`] for headers that do not describe the file, or a
+/// table that is not at its end or no `SignedData`, and
+/// [`Error::Unsigned`] for an image without one.
+pub fn signed(image: &[u8]) -> Result<(Unsigned, Vec<u8>), Error> {
+    let not = |why: &str| Error::NotAnImage(why.to_owned());
+    let entry = match unsigned(image.to_vec()) {
+        Ok(_) => return Err(Error::Unsigned),
+        Err(Error::Signed) => certificate_entry(image),
+        Err(other) => return Err(other),
+    };
+    // Each read where the headers [`unsigned`] read already say it is, and
+    // the table's own within the file its end is held to.
+    let word = |at: usize| {
+        image.get(at..at + 4).map_or(0, |bytes| {
+            u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize
+        })
+    };
+    let (offset, size) = (word(entry), word(entry + 4));
+    if offset.checked_add(size) != Some(image.len()) || size < 8 {
+        return Err(not("a certificate table that is not the file's end"));
+    }
+    let length = word(offset);
+    let header = image.get(offset + 4..offset + 8).unwrap_or_default();
+    let mut kind = REVISION.to_le_bytes().to_vec();
+    kind.extend_from_slice(&PKCS_SIGNED_DATA.to_le_bytes());
+    if header != kind || length < 8 || length > size {
+        return Err(not("a certificate table that holds no PKCS #7 SignedData"));
+    }
+    let signature = image[offset + 8..offset + length].to_vec();
+    let mut before = image[..offset].to_vec();
+    before[entry..entry + 8].fill(0);
+    Ok((unsigned(before)?, signature))
+}
+
+/// Where the certificate table's data-directory entry of `image` is: an
+/// image [`unsigned`] refused as signed has one.
+fn certificate_entry(image: &[u8]) -> usize {
+    let at = |from: usize, width: usize| {
+        image.get(from..from + width).map_or(0, |bytes| {
+            bytes
+                .iter()
+                .rev()
+                .fold(0usize, |sum, byte| sum << 8 | usize::from(*byte))
+        })
+    };
+    let optional = at(0x3C, 4) + 24;
+    let directories = if at(optional, 2) == 0x20B {
+        optional + 112
+    } else {
+        optional + 96
+    };
+    directories + CERTIFICATE_TABLE * 8
 }
 
 /// Read `image` for signing.

@@ -104,11 +104,176 @@ fn a_file_put_on_a_shared_esp_reads_back_and_every_other_file_stays_as_it_was() 
         esp.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"),
         Some(b"shorter".to_vec())
     );
-    // The free count said unknown, for every reader to count again.
+    // The information sector's free count and next free cluster as the
+    // table says them.
+    free_as_the_table_says(&file);
+}
+
+/// The information sector's free count is the table's, and the cluster it
+/// says is free next is free.
+fn free_as_the_table_says(file: &File) {
     let mut information = [0u8; 512];
     file.read_exact_at(&mut information, AT + 512)
         .expect("read");
-    assert_eq!(information[488..496], [0xFF; 8]);
+    let word = |at: usize| {
+        u32::from_le_bytes([
+            information[at],
+            information[at + 1],
+            information[at + 2],
+            information[at + 3],
+        ])
+    };
+    let volume = Shared::open(file, AT, BYTES).expect("FAT32");
+    assert_eq!(
+        word(488),
+        volume.clusters() - volume.in_use(),
+        "the free count"
+    );
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let table_at = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+    let mut next = [0u8; 4];
+    file.read_exact_at(&mut next, AT + table_at + u64::from(word(492)) * 4)
+        .expect("read");
+    assert_eq!(
+        u32::from_le_bytes(next) & 0x0FFF_FFFF,
+        0,
+        "the next free cluster"
+    );
+    assert!(word(492) >= 2);
+}
+
+#[test]
+fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_kept() {
+    // Decision 0061: what an installation writes goes under a name of its
+    // own first, and is put in place whole; the UKI at the fallback path
+    // before becomes the previous one, by its clusters, and the previous
+    // one before it is given back.
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let start = esp.in_use();
+    esp.put("EFI/ATOMOS/PREVIOUS.EFI", &vec![1; 20_000])
+        .expect("put");
+    esp.put("EFI/BOOT/BOOTX64.NEW", &[2; 9000]).expect("put");
+    esp.renamed(
+        "EFI/BOOT/BOOTX64.NEW",
+        "EFI/BOOT/BOOTX64.EFI",
+        Some("EFI/ATOMOS/PREVIOUS.EFI"),
+    )
+    .expect("put in place");
+    let again = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let read = |path: &str| again.file(path).expect("read");
+    assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(vec![2; 9000]));
+    assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(vec![0x5A; 9000]));
+    assert_eq!(read("EFI/BOOT/BOOTX64.NEW"), None, "its entry taken away");
+    // The old previous one's five clusters given back: in use besides what
+    // was, the directory made and the three of the one written.
+    assert_eq!(again.in_use(), start + 1 + 3);
+    free_as_the_table_says(&file);
+    // Where nothing is to be displaced: given back; where nothing was at
+    // the name: made there; where nothing is displaced into: made too.
+    let mut esp = again;
+    esp.put("EFI/ATOMOS/A.NEW", b"a").expect("put");
+    esp.renamed("EFI/ATOMOS/A.NEW", "EFI/ATOMOS/A.EFI", None)
+        .expect("made");
+    esp.put("EFI/ATOMOS/A.NEW", b"b").expect("put");
+    esp.renamed("EFI/ATOMOS/A.NEW", "EFI/ATOMOS/A.EFI", None)
+        .expect("replaced");
+    esp.put("EFI/ATOMOS/A.NEW", b"c").expect("put");
+    esp.renamed(
+        "EFI/ATOMOS/A.NEW",
+        "EFI/ATOMOS/A.EFI",
+        Some("EFI/ATOMOS/B.EFI"),
+    )
+    .expect("kept as another");
+    esp.put("EFI/ATOMOS/A.NEW", b"d").expect("put");
+    esp.renamed(
+        "EFI/ATOMOS/A.NEW",
+        "EFI/ATOMOS/C.EFI",
+        Some("EFI/ATOMOS/B.EFI"),
+    )
+    .expect("nothing displaced");
+    assert_eq!(
+        esp.file("EFI/ATOMOS/A.EFI").expect("read"),
+        Some(b"c".to_vec())
+    );
+    assert_eq!(
+        esp.file("EFI/ATOMOS/B.EFI").expect("read"),
+        Some(b"b".to_vec())
+    );
+    assert_eq!(
+        esp.file("EFI/ATOMOS/C.EFI").expect("read"),
+        Some(b"d".to_vec())
+    );
+    // Nothing to put in place, or no directory for it.
+    let missing = esp
+        .renamed("EFI/ATOMOS/NONE.NEW", "EFI/ATOMOS/A.EFI", None)
+        .expect_err("nothing there");
+    assert_eq!(
+        missing.to_string(),
+        "there is no EFI/ATOMOS/NONE.NEW on the EFI System Partition to put in place"
+    );
+    for (from, to) in [
+        ("EFI/NOWHERE/A.NEW", "EFI/ATOMOS/A.EFI"),
+        ("EFI/ATOMOS/C.EFI", "EFI/ATOMOS"),
+    ] {
+        let error = esp.renamed(from, to, None).expect_err("no directory");
+        assert!(
+            matches!(error, Error::NotADirectory { .. }),
+            "{from} {to}: {error}"
+        );
+    }
+    // A long name put in place, and over: its entry, with the pieces it
+    // takes, made once, and the file its name stands for replaced after.
+    let long = "EFI/ATOMOS/atomos_20261209T0130Z.efi";
+    for contents in [b"e", b"f"] {
+        esp.put("EFI/ATOMOS/L.NEW", contents).expect("put");
+        esp.renamed("EFI/ATOMOS/L.NEW", long, None)
+            .expect("put in place");
+        assert_eq!(esp.file(long).expect("read"), Some(contents.to_vec()));
+    }
+    // What is put in place goes under an eight-and-three name first.
+    esp.put(long, b"g").expect("put");
+    let error = esp
+        .renamed(long, "EFI/ATOMOS/D.EFI", None)
+        .expect_err("a long name staged");
+    assert!(matches!(error, Error::Name { .. }), "{error}");
+    // Taken away, its clusters given back; what is not there, nothing; a
+    // long name, refused as one put in place is.
+    let in_use = esp.in_use();
+    assert!(esp.removed("EFI/ATOMOS/C.EFI").expect("taken away"));
+    assert_eq!(esp.file("EFI/ATOMOS/C.EFI").expect("read"), None);
+    assert_eq!(esp.in_use(), in_use - 1);
+    assert!(!esp.removed("EFI/ATOMOS/C.EFI").expect("not there"));
+    assert!(matches!(esp.removed(long), Err(Error::Name { .. })));
+    free_as_the_table_says(&file);
+    assert!(format!("{esp:?}").starts_with("Shared"));
+}
+
+#[test]
+fn a_trial_with_room_counts_what_writing_takes_at_its_most_and_never_writes() {
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let mut before = vec![0u8; 8 << 20];
+    file.read_exact_at(&mut before, AT).expect("read");
+    let real = Shared::open(&file, AT, BYTES).expect("FAT32");
+    let trial = atomos_image::medium::Pretend::over(&file, AT + BYTES);
+    let mut esp = Shared::with_room(&trial, AT, BYTES, 1000).expect("FAT32");
+    assert_eq!(esp.clusters(), real.clusters() + 1000);
+    assert_eq!(esp.cluster(), 4096);
+    let start = esp.in_use();
+    // Every cluster the volume has taken, and more: the room counts them.
+    let free = usize::try_from(real.clusters() - real.in_use()).expect("small");
+    esp.put("EFI/BIG.BIN", &vec![3; (free + 10) * 4096])
+        .expect("in the room");
+    esp.put("EFI/BIG.BIN", b"small").expect("replaced");
+    assert_eq!(
+        esp.most_in_use(),
+        start + u32::try_from(free).expect("small") + 10 + 1
+    );
+    assert_eq!(esp.in_use(), start + 1);
+    let mut after = vec![0u8; 8 << 20];
+    file.read_exact_at(&mut after, AT).expect("read");
+    assert!(after == before, "nothing reached the disk");
 }
 
 #[test]
@@ -369,16 +534,49 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
         esp.file("EFI/Microsoft/bootmgfw.efi").expect("read"),
         Some(vec![0x33; 70_000])
     );
+    // Put in place as an installation does: the fallback's UKI before kept
+    // as the previous one, by its clusters; and a version's UKI staged
+    // under a short name, put in place under its long one.
+    esp.put("EFI/BOOT/BOOTX64.NEW", &uki[..5000]).expect("put");
+    esp.renamed(
+        "EFI/BOOT/BOOTX64.NEW",
+        "EFI/BOOT/BOOTX64.EFI",
+        Some("EFI/ATOMOS/PREVIOUS.EFI"),
+    )
+    .expect("put in place");
+    let next = "EFI/Linux/atomos_20261210T0800Z.efi";
+    esp.put("EFI/Linux/UKI.NEW", &uki[..3000]).expect("put");
+    esp.renamed("EFI/Linux/UKI.NEW", next, None)
+        .expect("put in place");
     drop(file);
-    ran("/usr/sbin/fsck.fat", &["-n", &path]);
+    // Clean, the information sector's free count and hint among it: fsck.fat
+    // says nothing of either where they are the table's.
+    let said =
+        String::from_utf8_lossy(&ran("/usr/sbin/fsck.fat", &["-n", "-v", &path])).into_owned();
+    assert!(!said.contains("Free cluster summary"), "{said}");
+    assert!(
+        !said.contains("orphan") && !said.contains("Orphan"),
+        "{said}"
+    );
     assert_eq!(
         ran("mtype", &["-i", &path, "::/EFI/atomos/atomos.efi"]),
         uki[..1000]
     );
-    assert_eq!(ran("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]), uki);
+    assert_eq!(
+        ran("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]),
+        uki[..5000]
+    );
+    assert_eq!(
+        ran("mtype", &["-i", &path, "::/EFI/atomos/previous.efi"]),
+        uki
+    );
     assert_eq!(
         ran("mtype", &["-i", &path, &format!("::/{version}")]),
         uki[..5000]
+    );
+    assert_eq!(
+        ran("mtype", &["-i", &path, &format!("::/{next}")]),
+        uki[..3000]
     );
     let listing =
         String::from_utf8_lossy(&ran("mdir", &["-i", &path, "::/EFI/Linux"])).into_owned();

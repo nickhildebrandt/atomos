@@ -1667,10 +1667,34 @@ way, its settings without a `hostname`: it is named at boot by its class and
 the machine ID written here, and said meanwhile by its class's name.
 
 ```text
-atomos install box.atomos.yaml --settings box.settings.yaml
 atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw
+atomos build box.atomos.yaml --settings box.settings.yaml -o dist/box
+sudo atomos install box.atomos.yaml --settings box.settings.yaml --image dist/box.efi
+sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image dist/laptop.efi \
+    --beside /dev/disk/by-id/usb-SanDisk_Extreme_55AE_323334-0:0
 ```
 
+- **Root never builds.** Building and writing are two privileges: writing a
+  device takes root, and building takes the project's keys, which are their
+  owner's, and a build sandbox whose subordinate ids Debian gives no root.
+  Run as root, `atomos install` builds nothing and takes a finished build,
+  `--image`, the UKI `atomos build --settings` wrote; without one it is
+  refused before anything else, naming both steps: `atomos install builds
+  nothing when it runs as root: building and writing are two privileges, and
+  the project's keys are yours. Build the machine as yourself first, ...`.
+  An ordinary user may still build and install in one run onto a disk that
+  is a file; a device is theirs to write only as root, and refused there.
+- **What `--image` names is held to its record** before anything is written:
+  the record beside it (`dist/box.manifest.json`) is of this machine, and
+  the UKI, `box.root.raw`, `box.root-verity.raw` and the boot loader
+  `box.loader.efi` are each the file it names by its SHA-256 -- and, where
+  the project's keys hold `secure-boot-db.crt`, the UKI and the boot loader
+  are ones the db key signed, their Authenticode signatures checked as the
+  firmware checks them. Without the certificate they are not checked, and
+  that is said.
+- **A disk is what was opened**, never what its name says: a link in
+  `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
+  read in sysfs, as the device it opens, by its numbers.
 - **Its disks are found by their serials**, as the settings file names them
   pool by pool, under `/dev/disk/by-id`. `--disk <serial>=<path>` names one
   that is not attached: a device, or a file of the disk's size, made that
@@ -1699,6 +1723,16 @@ atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA1234
   looks, the one built.
 - **A pool of several disks is not installed yet**: how a mirror is made is
   [Q-290](QUESTIONS.md)'s. One disk a pool until it is answered.
+- **`--beside <disk>`** installs a machine without a pool onto a disk that
+  holds another system, its ESP shared and the slots in free space
+  ([the installer](planning/the-installer.md#a-disk-that-already-holds-other-systems)):
+  everything that would refuse it is refused before a byte is written --
+  room on the ESP among it, counted in clusters for every file it writes
+  (the version's UKI under `EFI/Linux/`, systemd-boot under `EFI/atomos/`
+  and at the fallback path where atomos owns it, the settings, the
+  machine's ID), `EFI/atomos/previous.efi` given back first -- the disk
+  read and written past the page cache, each file put in place before what
+  starts it, and a failure part-way undone, every byte put back.
 
 What it builds is kept beside the cache (`atomos-install/`), not in the
 working directory: what is installed is the disks.

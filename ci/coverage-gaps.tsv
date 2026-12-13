@@ -4,7 +4,7 @@
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
 crates/atomos-cli/src/build.rs	191
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	170
+crates/atomos-cli/src/install/mod.rs	102
 crates/atomos-cli/src/machine.rs	46
 crates/atomos-cli/src/main.rs	70
 crates/atomos-cli/src/material.rs	11
@@ -49,7 +49,7 @@ crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	247
-crates/atomos-engine/src/secure_boot.rs	38
+crates/atomos-engine/src/secure_boot.rs	29
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
 crates/atomos-https/src/lib.rs	8

@@ -23,9 +23,15 @@ use atomos_pools::Machine;
 use crate::{Wanted, Where, build, reading, vault};
 
 mod beside;
+mod direct;
+mod finished;
 
 /// Where the disks are named by their serials.
 const BY_ID: &str = "/dev/disk/by-id";
+
+/// Where the kernel says what it knows of a block device, by its numbers:
+/// what a disk opened is, whatever name it was reached by.
+const DEVICES: &str = "/sys/dev/block";
 
 /// Where on every disk's ESP the machine's ID and its settings go: eight and
 /// three, as atomos's FAT writer writes, and where `atomos-init` reads the ID
@@ -46,6 +52,9 @@ struct Target {
     path: PathBuf,
     bytes: u64,
     device: bool,
+    /// The kernel's numbers for what was opened at `path`: nought for a
+    /// file.
+    numbers: (u32, u32),
 }
 
 /// `atomos install`, as the command line asks it: the one machine its
@@ -66,10 +75,14 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         cache,
         keys,
         beside,
+        image: given,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
     };
+    // Root writes disks and never builds: building and writing are two
+    // privileges, and the project's keys are their owner's.
+    finished::not_built_by_root(given.as_deref(), rustix::process::geteuid().is_root())?;
     let places = reading::places(config.as_deref())?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -98,13 +111,21 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         settings: Some(settings),
         ..Where::default()
     };
+    let given = given
+        .as_deref()
+        .map(|uki| finished::verified(place, uki, keys.as_ref(), output))
+        .transpose()?;
     match beside {
         Some(disk) => {
             let prepared = self::beside::prepared(place, &asked, disk, yes)?;
-            let built = image(place, &asked, yes, output)?;
-            self::beside::finished(prepared, &built, yes, output)
+            let built = match given {
+                Some(uki) => uki,
+                None => image(place, &asked, yes, output)?,
+            };
+            let spools = written_beside(cache.as_ref())?;
+            self::beside::finished(prepared, &built, (yes, &spools), output)
         }
-        None => install(place, &asked, (disks, yes), output),
+        None => install(place, &asked, (disks, yes), given.as_deref(), output),
     }
 }
 
@@ -125,7 +146,8 @@ fn image(place: &reading::Place, asked: &Where<'_>, yes: bool, output: &Output) 
 
 /// Install the machine `place` describes, bound by the settings at
 /// `settings`, onto its disks -- found by their serials, or as `named` names
-/// them (`<serial>=<path>`).
+/// them (`<serial>=<path>`) -- from the finished build at `given`, verified
+/// already, or one built here.
 ///
 /// # Errors
 ///
@@ -136,6 +158,7 @@ pub(crate) fn install(
     place: &reading::Place,
     asked: &Where<'_>,
     (named, yes): (&[String], bool),
+    given: Option<&Path>,
     output: &Output,
 ) -> Result<()> {
     let reading::Place::Machine { project, name, .. } = place else {
@@ -161,7 +184,10 @@ pub(crate) fn install(
         ))
         .into());
     }
-    let built = image(place, asked, yes, output)?;
+    let built = match given {
+        Some(uki) => uki.to_path_buf(),
+        None => image(place, asked, yes, output)?,
+    };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061).
     let (uki, slot) = crate::slot::read(&built)?;
@@ -169,7 +195,11 @@ pub(crate) fn install(
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
-    let listed = listed(&config, (&targets, &Machine::this()), &machine)?;
+    let listed = listed(
+        &config,
+        (&targets, &Machine::this(), Path::new(DEVICES)),
+        &machine,
+    )?;
     let beside = [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -200,18 +230,19 @@ pub(crate) fn install(
 
 /// The partitions the machine may create its pools on, every disk's, as
 /// every disk's ESP lists them (Q-370): `targets` laid out, each with the
-/// GUID drawn for it, on what carries its disk as `machine` finds it -- and
+/// GUID drawn for it, on what carries its disk as `machine` finds it, the
+/// device's name the one `devices` gives its numbers -- and
 /// a disk anybody can take out refused for a pool whose configuration does
 /// not say `external`, which the machine would refuse.
 fn listed(
     config: &atomos_config::schema::Config,
-    (targets, machine): (&[Target], &Machine),
+    (targets, machine, devices): (&[Target], &Machine, &Path),
     hostname: &str,
 ) -> Result<String> {
     let layouts = laid_out(config, (&[], &[]), None, targets, hostname)?;
     let mut out = String::new();
     for (layout, target) in layouts.iter().zip(targets) {
-        let carried = transport_of(machine, &target.path, target.device);
+        let carried = transport_of(machine, target, devices);
         let external = config
             .storage
             .iter()
@@ -231,15 +262,22 @@ fn listed(
     Ok(out)
 }
 
-/// What carries the disk at `path` (Q-370), as the check of a pool's
+/// What carries the disk of `target` (Q-370), as the check of a pool's
 /// members reads it on `machine` when the machine takes the disk's member:
-/// for a device, what the kernel says of it; for a file -- an image written
-/// onto a disk later -- one fixed in the machine. A disk the list says is
-/// carried otherwise than the machine finds it is refused there, never
-/// taken.
-fn transport_of(machine: &Machine, path: &Path, device: bool) -> atomos_image::disk::Transport {
-    let name = device
-        .then(|| path.canonicalize().ok())
+/// for a device, what the kernel says of the device that was opened -- its
+/// name the one `devices` gives its numbers, never the name of the link it
+/// was reached by; for a file -- an image written onto a disk later -- one
+/// fixed in the machine. A disk the list says is carried otherwise than the
+/// machine finds it is refused there, never taken.
+fn transport_of(
+    machine: &Machine,
+    target: &Target,
+    devices: &Path,
+) -> atomos_image::disk::Transport {
+    let (major, minor) = target.numbers;
+    let name = target
+        .device
+        .then(|| std::fs::read_link(devices.join(format!("{major}:{minor}"))).ok())
         .flatten()
         .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()));
     match name.and_then(|name| atomos_pools::transport(machine, &machine.block.join(&name), &name))
@@ -392,15 +430,16 @@ fn disks_of(
                 Some(path) => path.clone(),
                 None => found(serial)?,
             };
-            let (bytes, device) = size_of(&path)?;
+            let disk = opened(&path, false)?;
             targets.push(Target {
                 pool: pool.pool.clone(),
                 member,
                 partition: atomos_image::gpt::Guid::from_bytes(drawn()?),
                 serial: serial.clone(),
                 path,
-                bytes,
-                device,
+                bytes: disk.bytes,
+                device: disk.device,
+                numbers: disk.numbers,
             });
         }
     }
@@ -446,35 +485,73 @@ fn found(serial: &str) -> Result<PathBuf> {
     }
 }
 
-/// How large what is at `path` is, and whether it is a device: a block
-/// device by what the kernel says of it, a file by its length -- a file a
-/// pipeline writes for a disk of that size, made that size first.
-fn size_of(path: &Path) -> Result<(u64, bool)> {
-    use std::os::unix::fs::FileTypeExt as _;
-    let metadata =
-        std::fs::metadata(path).with_context(|| format!("{} is not there", path.display()))?;
-    if metadata.file_type().is_block_device() {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .context("a device with no name")?;
-        let sectors: u64 = std::fs::read_to_string(format!("/sys/class/block/{name}/size"))
-            .with_context(|| format!("the size of {}", path.display()))?
-            .trim()
-            .parse()
-            .with_context(|| format!("the size of {}", path.display()))?;
-        return Ok((sectors * 512, true));
-    }
-    if metadata.is_file() {
-        if metadata.len() == 0 {
-            anyhow::bail!(
-                "{} is an empty file: a file standing for a disk is made the disk's size first",
-                path.display()
-            );
+/// A disk as it was opened: every fact of it is the opened file's, never
+/// the name's it was reached by -- a link in `/dev/disk/by-id` is named for
+/// a serial, and a link named like another device names that other one.
+pub(super) struct Opened {
+    /// The disk itself.
+    pub(super) file: std::fs::File,
+    /// How large it is: a device's size, as the kernel says it to a seek to
+    /// its end, or a file's length.
+    pub(super) bytes: u64,
+    /// Whether it is a block device rather than a file.
+    pub(super) device: bool,
+    /// Its major and minor numbers, by which `/sys/dev/block` names it:
+    /// nought for a file.
+    pub(super) numbers: (u32, u32),
+}
+
+/// What is at `path` opened, for writing where `write` asks it: a block
+/// device, or a file a pipeline writes for a disk of that size, made that
+/// size first. Opened without blocking, so that a FIFO at the name is
+/// refused rather than waited on; a device and a file read and write the
+/// same either way.
+pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
+    use std::io::Seek as _;
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _};
+    let file = match std::fs::OpenOptions::new()
+        .read(true)
+        .write(write)
+        .custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed())
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            anyhow::bail!("{} is not there", path.display())
         }
-        return Ok((metadata.len(), false));
+        Err(error) => {
+            return Err(error).with_context(|| {
+                format!(
+                    "cannot open {} to {}",
+                    path.display(),
+                    if write { "write it" } else { "read it" }
+                )
+            });
+        }
+    };
+    let metadata = file
+        .metadata()
+        .with_context(|| format!("cannot look at {}", path.display()))?;
+    let kind = metadata.file_type();
+    if !kind.is_block_device() && !kind.is_file() {
+        anyhow::bail!("{} is neither a disk nor a file", path.display());
     }
-    anyhow::bail!("{} is neither a disk nor a file", path.display())
+    let bytes = (&file)
+        .seek(std::io::SeekFrom::End(0))
+        .with_context(|| format!("the size of {}", path.display()))?;
+    if kind.is_file() && bytes == 0 {
+        anyhow::bail!(
+            "{} is an empty file: a file standing for a disk is made the disk's size first",
+            path.display()
+        );
+    }
+    let rdev = metadata.rdev();
+    Ok(Opened {
+        file,
+        bytes,
+        device: kind.is_block_device(),
+        numbers: (rustix::fs::major(rdev), rustix::fs::minor(rdev)),
+    })
 }
 
 /// The machine's name typed out, after every disk to be written over is said
@@ -622,6 +699,7 @@ mod tests {
             // Room for the ESP, both slots and a pool (decision 0061).
             bytes: 64 << 30,
             device: false,
+            numbers: (0, 0),
         };
         let two = [target(1), target(2)];
         let layouts = laid_out(&config, (b"a uki", &[]), None, &two, "gw").expect("laid out");
@@ -639,7 +717,12 @@ mod tests {
         // partition is laid out with whatever the ESP holds beside the UKI.
         let guid = |layout: &atomos_image::disk::Layout<'_>| layout.data[0].guid.written();
         assert_eq!(
-            super::listed(&config, (&two, &Machine::this()), "gw").expect("listed"),
+            super::listed(
+                &config,
+                (&two, &Machine::this(), std::path::Path::new(super::DEVICES)),
+                "gw"
+            )
+            .expect("listed"),
             format!(
                 "data:1 {} internal\ndata:2 {} internal\n",
                 guid(&layouts[0]),
@@ -668,30 +751,50 @@ mod tests {
             record: directory.path().join("pools.id"),
             members: directory.path().join("members.id"),
         };
-        for (disk, removable) in [("sdz", "1\n"), ("nvme9n1", "0\n")] {
+        // The kernel's names by the devices' numbers, as /sys/dev/block
+        // links them.
+        let devices = directory.path().join("devices");
+        std::fs::create_dir_all(&devices).expect("made");
+        for ((disk, removable), numbers) in [("sdz", "1\n"), ("nvme9n1", "0\n")]
+            .into_iter()
+            .zip(["8:0", "259:0"])
+        {
             std::fs::create_dir_all(machine.block.join(disk)).expect("made");
             std::fs::write(machine.block.join(disk).join("removable"), removable).expect("written");
-            std::fs::create_dir_all(&machine.dev).expect("made");
-            std::fs::write(machine.dev.join(disk), b"").expect("written");
+            std::os::unix::fs::symlink(
+                std::path::Path::new("../sys").join(disk),
+                devices.join(numbers),
+            )
+            .expect("linked");
         }
-        let carried = |disk: &str, device: bool| {
-            super::transport_of(&machine, &machine.dev.join(disk), device).word()
-        };
-        assert_eq!(carried("sdz", true), "external");
-        assert_eq!(carried("nvme9n1", true), "internal");
-        assert_eq!(carried("sdz", false), "internal");
-        // Listed external only for a pool whose configuration says so: any
-        // other refused before anything is written, as the machine would
-        // refuse the member.
-        let target = || Target {
+        let target = |numbers: (u32, u32), device: bool| Target {
             pool: "data".to_owned(),
             member: 1,
             partition: atomos_image::gpt::Guid::from_bytes([7; 16]),
             serial: "S1".to_owned(),
-            path: machine.dev.join("sdz"),
+            // Reached by a link named for its serial, and by one named like
+            // another device: what carries it is the device's, by its
+            // numbers, whatever its path says.
+            path: machine.dev.join("disk/by-id/usb-Stick_S1"),
             bytes: 64 << 30,
-            device: true,
+            device,
+            numbers,
         };
+        let carried = |numbers: (u32, u32), device: bool| {
+            super::transport_of(&machine, &target(numbers, device), &devices).word()
+        };
+        assert_eq!(carried((8, 0), true), "external");
+        assert_eq!(carried((259, 0), true), "internal");
+        assert_eq!(carried((8, 0), false), "internal");
+        assert_eq!(
+            carried((7, 7), true),
+            "internal",
+            "numbers the kernel has no name for"
+        );
+        // Listed external only for a pool whose configuration says so: any
+        // other refused before anything is written, as the machine would
+        // refuse the member.
+        let target = || target((8, 0), true);
         let config = |external: &str| {
             atomos_config::read(
                 "gw.yaml",
@@ -703,11 +806,11 @@ mod tests {
             )
             .expect("parses")
         };
-        let refused =
-            super::listed(&config(""), (&[target()], &machine), "gw").expect_err("refused");
+        let refused = super::listed(&config(""), (&[target()], &machine, &devices), "gw")
+            .expect_err("refused");
         assert!(
             refused.to_string().ends_with(
-                "sdz is a disk anybody can take out, and the configuration of the pool data \
+                "usb-Stick_S1 is a disk anybody can take out, and the configuration of the pool data \
                  keeps its members on the machine's own disks, as the machine would hold it to: \
                  install it on a disk fixed in the machine, or say external: true of the pool"
             ),
@@ -715,7 +818,7 @@ mod tests {
         );
         let listed = super::listed(
             &config("      external: true\n"),
-            (&[target()], &machine),
+            (&[target()], &machine, &devices),
             "gw",
         )
         .expect("listed");
@@ -732,6 +835,7 @@ mod tests {
             path: std::path::PathBuf::from(format!("/dev/disk{member}")),
             bytes,
             device: true,
+            numbers: (8, 16 * member),
         };
         let mut expected = atomos_output::Summary::new("Installed");
         expected
@@ -772,6 +876,7 @@ mod tests {
             cache: Some(at.join("cache")),
             keys: None,
             beside: None,
+            image: None,
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
             .expect_err("no machine");
@@ -814,6 +919,7 @@ mod tests {
             path: directory.path().join("disk.raw"),
             bytes,
             device: false,
+            numbers: (0, 0),
         };
         let output = atomos_output::Output::new(false);
         super::written(&target, &layout, directory.path(), &output).expect("written");
@@ -850,10 +956,150 @@ mod tests {
             cache: Some(at.join("cache")),
             keys: None,
             beside: Some(at.join("missing.raw")),
+            image: None,
         };
         let refused =
             super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
         assert!(refused.to_string().contains("is not there"), "{refused}");
+    }
+
+    #[test]
+    fn a_finished_build_is_installed_as_it_was_built_and_nothing_is_built() {
+        // Root's way: built beforehand by its owner, installed by --image,
+        // onto a disk of its own and beside another system.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n  - name: laptop\n    instances: one\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
+             subvolumes:\n        - name: srv\n          path: /srv\n",
+        )
+        .expect("a machine");
+        std::fs::write(
+            at.join("gw.settings.yaml"),
+            "hostname: gw\nstorage:\n  - pool: data\n    disks: [S1]\n",
+        )
+        .expect("settings");
+        std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")
+            .expect("a machine");
+        std::fs::write(at.join("laptop.settings.yaml"), "hostname: laptop\n").expect("settings");
+        let image = vec![7; 3 * atomos_image::verity::BLOCK];
+        let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let uki = crate::slot::tests::a_uki_of(
+            atomos_image::uki::Section::Cmdline,
+            &held.verity.cmdline(),
+        );
+        let system = [
+            image.as_slice(),
+            held.partition.as_slice(),
+            b"MZ, systemd-boot".as_slice(),
+        ];
+        let disk = at.join("disk.raw");
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(64 << 30))
+            .expect("a disk");
+        let keys = at.join("keys");
+        std::fs::create_dir_all(&keys).expect("made");
+        let asked =
+            |name: &str,
+             image: std::path::PathBuf,
+             (disks, beside): (Vec<String>, Option<std::path::PathBuf>)| {
+                crate::Command::Install {
+                    config: Some(at.join(format!("{name}.atomos.yaml"))),
+                    settings: at.join(format!("{name}.settings.yaml")),
+                    disks,
+                    init: None,
+                    keyring: None,
+                    dyndns: None,
+                    pools: None,
+                    cache: Some(at.join("cache")),
+                    keys: Some(keys.clone()),
+                    beside,
+                    image: Some(image),
+                }
+            };
+        let output = atomos_output::Output::new(false);
+        let gw = super::finished::tests::a_build(at, ("gw", "gw"), (&uki, system));
+        super::command(
+            &asked("gw", gw, (vec![format!("S1={}", disk.display())], None)),
+            true,
+            &output,
+        )
+        .expect("installed onto its disk");
+        assert_eq!(atomos_image::read::image(&disk).expect("read").uki, uki);
+        let beside = at.join("beside.raw");
+        super::beside::tests::a_disk_beside_another_system(&beside, &[], "Basic data partition");
+        let laptop = super::finished::tests::a_build(at, ("laptop", "laptop"), (&uki, system));
+        super::command(
+            &asked("laptop", laptop, (Vec::new(), Some(beside))),
+            true,
+            &output,
+        )
+        .expect("installed beside");
+    }
+
+    #[test]
+    fn a_disk_reached_by_a_link_is_measured_as_what_it_opens_never_by_the_link_s_name() {
+        // QA's install --beside /dev/disk/by-id/usb-...: the size read by the
+        // link's name, which names no device -- or, named like one, another.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let stand_in = at.join("stand-in.raw");
+        std::fs::File::create(&stand_in)
+            .and_then(|file| file.set_len(3 << 20))
+            .expect("a disk");
+        let by_id = at.join("disk/by-id");
+        std::fs::create_dir_all(&by_id).expect("made");
+        for name in [
+            "usb-SanDisk_Extreme_55AE_323334-0:0",
+            "sda",
+            "nvme0n1",
+            "dm-0",
+        ] {
+            let link = by_id.join(name);
+            std::os::unix::fs::symlink(&stand_in, &link).expect("a link");
+            let opened = super::opened(&link, false).expect("opened");
+            assert_eq!(opened.bytes, 3 << 20, "{name}");
+            assert!(!opened.device, "{name}");
+            assert_eq!(opened.numbers, (0, 0), "{name}");
+        }
+        // What is not there, empty, no disk or file, or not to be written.
+        let refused = |path: &std::path::Path, write: bool| {
+            format!("{:#}", super::opened(path, write).err().expect("refused"))
+        };
+        assert!(refused(&at.join("missing"), false).ends_with("missing is not there"));
+        let empty = at.join("empty.raw");
+        std::fs::write(&empty, b"").expect("written");
+        assert!(refused(&empty, false).contains("is an empty file"));
+        assert!(refused(at, false).contains("is neither a disk nor a file"));
+        let fifo = at.join("fifo");
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            &fifo,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("a FIFO");
+        assert!(
+            refused(&fifo, false).contains("is neither a disk nor a file"),
+            "not waited on"
+        );
+        let fixed = at.join("fixed.raw");
+        std::fs::write(&fixed, b"x").expect("written");
+        std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
+            .expect("read-only");
+        assert!(refused(&fixed, true).contains("cannot open"));
+        assert!(refused(&fixed, true).contains("to write it"));
+        std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o000))
+            .expect("unreadable");
+        assert!(refused(&fixed, false).contains("to read it"));
     }
 
     #[test]

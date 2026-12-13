@@ -533,6 +533,7 @@ fn installs_and_says(work: &Path) {
     assert_eq!(&uki[..2], b"MZ");
     assert_eq!(uki.len() as u64, built.bytes);
     assert_eq!(built.outputs[0].bytes, built.bytes);
+    each_by_its_sha256(built, &uki);
 
     // Each file fetched once, every package by the address the index names.
     assert_eq!(served.fetched(GREETING.file), 1);
@@ -550,6 +551,25 @@ fn installs_and_says(work: &Path) {
 
     // And what the log was told.
     the_log_said(&logged, built);
+}
+
+/// Each file `built` wrote, `uki` its UKI, recorded by the SHA-256 of its
+/// bytes, never an empty one: the record is what holds a written file to
+/// the build (Q-085).
+fn each_by_its_sha256(built: &Built, uki: &[u8]) {
+    let sha256 = |bytes: &[u8]| hex::encode(openssl::sha::sha256(bytes));
+    let held = [
+        uki,
+        built.system.image.as_slice(),
+        built.system.verity.partition.as_slice(),
+        built.system.loader.as_slice(),
+    ];
+    for (output, bytes) in built.outputs.iter().zip(held) {
+        assert_eq!(output.sha256.len(), 64, "{}: a SHA-256", output.format);
+        assert_eq!(output.sha256, sha256(bytes), "{}", output.format);
+        assert_eq!(output.bytes, bytes.len() as u64, "{}", output.format);
+    }
+    assert_eq!(built.manifest.outputs, built.outputs, "the record's own");
 }
 
 fn from_the_cache(work: &Path) {

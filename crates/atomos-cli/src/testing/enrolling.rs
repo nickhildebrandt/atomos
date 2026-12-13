@@ -122,7 +122,7 @@ pub(crate) fn told(keys: Option<&Path>, display: &str, output: &Output) -> Resul
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
@@ -134,7 +134,7 @@ mod tests {
     /// A db key and its self-signed certificate in `keys`, as a build reads
     /// them: the key PKCS #8 in PEM, the builder's alone; the certificate's
     /// DER beside them.
-    fn a_db_key(keys: &Path) -> Vec<u8> {
+    pub(crate) fn a_db_key(keys: &Path) -> Vec<u8> {
         let rsa = openssl::rsa::Rsa::generate(2048).expect("a key");
         let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
         let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
@@ -166,7 +166,7 @@ mod tests {
 
     /// The least of a PE image a stub of systemd's is: its headers, with
     /// room for a section and the certificate table a signature hangs from.
-    fn an_image() -> Vec<u8> {
+    pub(crate) fn an_image() -> Vec<u8> {
         use atomos_image::uki::{Section, open};
         let mut stub = vec![0u8; 1024];
         stub[0..2].copy_from_slice(b"MZ");

@@ -194,7 +194,7 @@ one of atomos's too full to give the room up).
 command line, into free space:
 
 ```text
-atomos install <machine> --settings <file> --beside <disk> [--yes]
+atomos install <machine> --settings <file> --beside <disk> --image dist/<machine>.efi [--yes]
 ```
 
 1. **Before the build**, every refusal: a configuration with a pool (its
@@ -204,40 +204,86 @@ atomos install <machine> --settings <file> --beside <disk> [--yes]
    out, or whose backup at the disk's end does not agree with it
    (`atomos_image::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
    no free stretch of the slots' 16.5 GiB -- naming what they need and the
-   largest stretch there is; an ESP that is mounted; and, for a device, no
-   person there to confirm without `--yes`.
-2. **What will be written, said in full** -- the four partitions, where in
+   largest stretch there is; an ESP that is mounted, or held open by another
+   program (its partition's device opened `O_EXCL`, which the kernel refuses
+   then); a partition the kernel still knows where the slots go, a table it
+   has not read again; and, for a device, no person there to confirm without
+   `--yes`. Another partition of the disk may be mounted -- the laptop's
+   `/srv/work` is -- as nothing of it is written. The disk is read and
+   written past the kernel's page cache (`O_DIRECT`, in whole sectors from
+   memory aligned to a page), and the ESP through its own partition's
+   device where the kernel has one: the whole disk's cache, which a mounted
+   partition keeps from ever being thrown away, once handed back a FAT and
+   a file deleted through a mount of the ESP since.
+2. **Before a byte is written, the ESP's room**: the whole change tried in
+   memory over the ESP as it is (`atomos_image::medium::Pretend`,
+   `Shared::with_room`), counted in clusters -- every new file, every
+   directory entry and every cluster a directory grows by -- and refused
+   where what it takes at its most is more than the ESP has free, saying
+   that and that nothing was written. Where atomos owns the fallback path,
+   `previous.efi` is given back first, and what the fallback path held
+   becomes it by its clusters, never copied: on the laptop's ESP, 114,309
+   clusters free with UKIs of 834 and 797 MB, a new UKI of 834 MB fits --
+   it would not without the 797 MB given back.
+3. **What will be written, said in full** -- the four partitions, where in
    the free space; the files on the ESP; every other partition, untouched --
    and, on a device, confirmed by typing the machine's name, as every
    installation is.
-3. **Written**: slot A's system and verity partition, then the table with
-   the four entries in its free entries -- slot A under the UUIDs its root
-   hash names, slot B `_empty` -- every entry it held byte for byte
-   (`Found::with`), then atomos's files on the shared ESP
-   (`atomos_image::esp::Shared`, FAT32 written in place, long names
-   beside aliases of their own): systemd-boot, signed, as
-   `EFI/atomos/atomos.efi`, the UKI under its version as
+4. **Written, in an order a failure can be undone from**: slot A's system
+   and verity partition, read back; atomos's files on the shared ESP
+   (`atomos_image::esp::Shared`, FAT32 written in place, long names beside
+   aliases of their own) under eight-and-three names of their own that
+   nothing starts -- the UKI as `EFI/Linux/UKI.NEW`, systemd-boot as
+   `EFI/atomos/ATOMOS.NEW`, `SETTINGS.NEW`, `MACHINE.NEW` where the ESP
+   holds no machine ID (one it holds is kept), and systemd-boot again as
+   `EFI/BOOT/BOOTX64.NEW` where atomos owns the fallback path; the table
+   with the four entries in its free entries -- slot A under the UUIDs its
+   root hash names, slot B `_empty` -- every entry it held byte for byte
+   (`Found::with`), read back; then each file put in place
+   (`Shared::renamed`) before what starts it: the settings and the
+   machine's ID, the UKI under its version as
    `EFI/Linux/atomos_<version>.efi`, where systemd-boot finds it and an
-   update puts the next (decision 0061), the settings, and a machine ID
-   where the ESP holds none -- one it holds is kept. The fallback path
-   `EFI/BOOT/BOOTX64.EFI` is written only where atomos owns it already --
-   a UKI there carries atomos's `.claims` section, or it is the systemd-boot
-   atomos put under its own directory -- and what it held is kept as
-   `EFI/atomos/previous.efi`; another system's is left, and the summary
-   says a boot entry has to name `EFI/atomos/atomos.efi`.
-4. **Read back**: the table, every partition it held as it was and the four
+   update puts the next (decision 0061), systemd-boot, signed, as
+   `EFI/atomos/atomos.efi`, and the fallback path's last. That path is
+   atomos's where a UKI there carries atomos's `.claims` section, or it is
+   the systemd-boot atomos put under its own directory; what it held
+   becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
+   that is given back. A fallback path another system owns is left, and the
+   summary says a boot entry has to name `EFI/atomos/atomos.efi`. What every
+   write writes over is kept beside the cache first
+   (`atomos_image::medium::Journal`), and a failure anywhere puts every byte
+   back, the last first, and says what had been written and that it was
+   undone. The FAT's information sector keeps its free count and next-free
+   hint as the table says, so that `fsck.fat` finds the ESP clean.
+5. **Read back**: the table, every partition it held as it was and the four
    added; slot A byte for byte; the UKI and the boot loader on the ESP.
 
-The kernel learns of the four partitions at the next start: the disk's
-other partitions may be in use, so its table is not read again while it
-runs. Its tests stand a file for the disk -- an ESP of another system's,
+What a cut power leaves, as nothing can undo it: before the files are put
+in place, a disk that starts what it did, with slots and files nobody names
+-- the next installation writes over both -- and, where atomos owns the
+fallback path, without `previous.efi`; while they are, each file the old one
+or the new, and at worst clusters nobody's, which `fsck.fat` gives back,
+never two entries on one chain.
+
+The kernel learns of the four partitions at the next start, which is all
+an installation needs: nothing uses them before the machine starts from
+them. The disk's other partitions may be in use, so its table is not read
+again while it runs, and telling the kernel of each (`BLKPG`) is an `ioctl`
+only `unsafe` code makes, which §3 keeps to `atomos-init`.
+
+Its tests stand a file for the disk -- an ESP of another system's,
 a partition of its own whose bytes are compared before and after, free
 space -- and the oracles hold the edited table to `sfdisk --verify` and
 `sfdisk --dump`, and the written ESP to `fsck.fat` and `mtype`, on a table
 sfdisk wrote and an ESP mkfs.fat made; the stage-3 acceptance test installs
 beside a disk holding another system's ESP and filesystem, compares that
 filesystem's bytes after the installation and after the machine started,
-and asks every claim of the machine (`acceptance::slots`). Still to come:
+and asks every claim of the machine (`acceptance::slots`). A second, in a
+guest where it is root and the disk a block device (`atomos-testkit`'s
+`atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean`),
+writes a file and deletes another through a mount of the ESP's partition,
+has a mounted ESP refused with the table's hash unchanged, installs, and
+finds both changes kept and `fsck.fat -n` clean. Still to come:
 room made at the end of a partition of atomos's own (online shrinking), and
 a UEFI boot entry written where atomos does not own the fallback path.
 
@@ -258,8 +304,9 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    GiB and the mebibyte the alignment may take -- read its new size back,
    and shrink `sda2`'s partition to it, its start unchanged, leaving free
    space at the disk's end.
-4. `atomos install <laptop> --settings <file> --beside /dev/sda`, with
-   `sda1` unmounted: the four partitions made in that free space -- system
+4. `atomos build <laptop> --settings <file> -o dist/laptop` as its owner,
+   then as root `atomos install <laptop> --settings <file> --image
+   dist/laptop.efi --beside /dev/sda`, with `sda1` unmounted: the four partitions made in that free space -- system
    A, verity A, system B, verity B, of the Discoverable Partitions
    Specification's types, B named `_empty` -- slot A written from
    `<name>.root.raw` and `<name>.root-verity.raw` of the build, onto the
@@ -291,15 +338,28 @@ and the first thing of step 5 to be built, as everything the screens do has to
 be possible without them:
 
 ```text
-atomos install <configuration> --settings <file> [--yes]
+atomos build <configuration> --settings <file> -o dist/<name>         # as yourself
+atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]   # as root
 ```
 
 1. **Built as `atomos build --settings` builds**: the image bound to this one
    machine -- its networks to its sockets -- as a virtual machine's and a
-   network-booted one's already are (Q-052).
+   network-booted one's already are (Q-052). **Root never builds**: building
+   and writing are two privileges -- the project's keys are their owner's,
+   and Debian gives root no subordinate ids for the build sandbox -- so the
+   owner builds first, and root installs what was built, `--image`, held
+   before anything is written to the record beside it (the machine it is of,
+   the UKI, `<name>.root.raw` and `<name>.root-verity.raw` each by the
+   SHA-256 the record names) and, where the project's keys hold
+   `secure-boot-db.crt`, its UKI to the db key's Authenticode signature.
+   Root without `--image` is refused before anything else, naming both
+   steps; an ordinary user may still build and install in one run, onto
+   disks that are files.
 2. **Its disks found by their serials**, as the settings file names them,
    pool by pool, under `/dev/disk/by-id`; a serial no disk has, or two disks
-   with one, refused before anything is written. `--disk <serial>=<path>`
+   with one, refused before anything is written. Each is measured, and read
+   in sysfs, as the device that was opened, by its numbers -- never by the
+   name of the link it was reached by. `--disk <serial>=<path>`
    names one where it is not attached -- a file a pipeline writes for a disk
    it does not have, and the files the tests write.
 3. **Each disk held to what it must hold** ([`fits`](#5-the-installer-itself--install),
