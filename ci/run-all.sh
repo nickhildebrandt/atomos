@@ -5326,7 +5326,18 @@ stage_coverage() {
     lcov="$(mktemp)"
     # And what an earlier run left -- its profiles and its binaries -- taken
     # away first: read beside this run's, they put lines that are comments
-    # among the uncovered ones.
+    # among the uncovered ones. `cargo llvm-cov clean --workspace` leaves the
+    # test programs an earlier tree linked, and the report reads every
+    # program it finds, so a derive of a struct whose lines have moved since
+    # counted as uncovered (2026-12-13). The test programs under deps/ are
+    # taken away by name -- never a library, a proc-macro or a build
+    # script's output, which cargo would not make again -- and cargo links
+    # each anew, compiling nothing.
+    local programs="$REPO_ROOT/target/llvm-cov-target"
+    if [ -d "$programs" ]; then
+        find "$programs" -type f -perm -u+x -path '*/deps/*' \
+            ! -name '*.so' ! -name '*.rlib' ! -name '*.rmeta' ! -name '*.d' -delete
+    fi
     if ! cargo llvm-cov clean --workspace >"$measured" 2>&1 \
         || ! cargo llvm-cov --workspace --no-report -- "${without_properties[@]}" >>"$measured" 2>&1 \
         || ! cargo llvm-cov report --lcov --output-path "$lcov" >>"$measured" 2>&1; then
