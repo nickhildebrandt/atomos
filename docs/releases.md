@@ -23,11 +23,10 @@ newest seven always, however old.
 The version is the workspace's, a nightly pre-release of it named for the
 day: `0.1.0-nightly.20261213`.
 
-The command line is the very program the release tier tested, linked
-against Debian 13's libraries; `INSTALL.txt` names the packages it needs.
-Whether a later release ships it static, built against musl, instead is
-the owner's decision, made on measurements of both; until then the static
-check is not applicable, and `CHECKS.txt` says so.
+A release is for Debian 13 (trixie) on amd64: until 1.0, the one system
+atomos supports (F42). The command line is the very program the release
+tier tested, linked against Debian 13's libraries; `INSTALL.txt` names the
+packages it needs.
 
 ## The release key
 
@@ -116,8 +115,8 @@ the release itself, and it publishes nothing unless all of this holds:
   schema, and **the provenance names the commit** checked out.
 - **It checks out as a user checks it.** In an empty directory, with the
   public keys alone: both fingerprints, both signatures, the sums, the
-  tarball holding exactly the programs and the licences, and the command
-  line the same bytes as the tested one.
+  tarball holding exactly the programs and the licences, and every program
+  in it the same bytes as the tested one.
 - **It installs as a user installs it** (`ci/release-install.sh`): a new
   Debian 13 machine, booted from Debian's own cloud image, given the
   download and the two keys, runs every command `INSTALL.txt` shows, as
