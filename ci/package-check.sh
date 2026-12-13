@@ -256,7 +256,10 @@ grep -E '^(version|link|manual|validated|refused|removed|found|left behind|break
 if [ "$status" -ne 0 ]; then
     failed "the new Debian 13 did not install, use and remove it (mmdebstrap: $status; $machine)"
 else
-    grep -qx "version: atomos $workspace" "$machine" || failed "atomos, installed, does not say atomos $workspace"
+    # Its version and the commit it was built from (decision 0068): this
+    # workspace's, this checkout's, with -dirty where the tree had changes.
+    grep -qxE "version: atomos ${workspace//./\\.} \($commit(-dirty)? [0-9]{4}-[0-9]{2}-[0-9]{2}\)" "$machine" \
+        || failed "atomos, installed, does not say atomos $workspace ($commit <its date>)"
     grep -qx 'link: /usr/lib/atomos/atomos' "$machine" || failed "/usr/bin/atomos is not the program in /usr/lib/atomos"
     grep -qx 'validated: examples/ci' "$machine" || failed "atomos, installed, does not check examples/ci"
     grep -qx 'refused: examples/ci with a target no machine has' "$machine" || failed "atomos, installed, does not refuse examples/ci broken"
