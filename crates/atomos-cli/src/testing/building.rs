@@ -156,32 +156,72 @@ pub(super) fn workspace(root: &Path) -> Result<PathBuf> {
     Ok(run)
 }
 
-/// A disk around a UKI, for a machine to start from: an ESP with it where
-/// the firmware looks, and beside it `listed` -- the partitions the machine
-/// may create its pools on, where it has any (Q-370) -- and `system` in slot
-/// A, which it reads its root from (decision 0061), written by the build's
-/// own disk writer, and named after the machine.
+/// What a disk around a UKI starts it by, and where the system it reads is
+/// (decision 0061).
+#[derive(Clone, Copy)]
+pub(super) enum Starting<'a> {
+    /// The UKI itself, at the fallback path: the prober's, which reads no
+    /// system of its own.
+    Itself,
+    /// systemd-boot at the fallback path and the UKI under `EFI/Linux/`,
+    /// named for its version, the system in slot A of this disk -- as a
+    /// machine's own disk is.
+    Slotted(atomos_image::disk::System<'a>),
+    /// The boot loader the disk image beside it starts its version by, and
+    /// the version's UKI under the name it has there, its boot counter with
+    /// it, the system in that disk's slot: the ESP the machine boots from,
+    /// and keeps its ID on, holds what the image's own does. A version
+    /// whose boots are counted there is counted here, by systemd-boot, and
+    /// marked good by `systemd-bless-boot` as on the machine; one that is
+    /// not is clean -- never a UKI the firmware starts itself.
+    Beside(&'a read::Started),
+}
+
+/// A disk around a UKI, for a machine to start from: an ESP with it as
+/// `starting` says, and beside it `listed` -- the partitions the machine
+/// may create its pools on, where it has any (Q-370) -- written by the
+/// build's own disk writer, and named after the machine.
 pub(super) fn around(
     run: &Path,
     machine: &str,
     uki: &[u8],
-    (listed, system): (&[u8], Option<atomos_image::disk::System<'_>>),
+    (listed, starting): (&[u8], Starting<'_>),
 ) -> Result<PathBuf> {
     use atomos_image::disk::{self, Layout};
     use atomos_image::gpt::Guid;
     let path = run.join(format!("{machine}.start.qcow2"));
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
-    let members = [atomos_image::fat::File {
-        path: disk::MEMBERS_FILE,
-        contents: listed,
-    }];
+    let named = match starting {
+        Starting::Beside(started) => format!("{}/{}", disk::BOOT_IMAGES, started.name),
+        Starting::Itself | Starting::Slotted(_) => String::new(),
+    };
+    // What the firmware starts, and the system in slot A: the loader where
+    // the version's UKI is beside it under its name.
+    let (booted, system, mut beside) = match starting {
+        Starting::Itself => (uki, None, Vec::new()),
+        Starting::Slotted(system) => (uki, Some(system), Vec::new()),
+        Starting::Beside(started) => (
+            started.loader.as_slice(),
+            None,
+            vec![atomos_image::fat::File {
+                path: &named,
+                contents: uki,
+            }],
+        ),
+    };
+    if !listed.is_empty() {
+        beside.push(atomos_image::fat::File {
+            path: disk::MEMBERS_FILE,
+            contents: listed,
+        });
+    }
     disk::write(
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
-            uki,
-            beside: if listed.is_empty() { &[] } else { &members },
+            uki: booted,
+            beside: &beside,
             system,
             data: Vec::new(),
             whole: None,
@@ -233,7 +273,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{around, taken, whole, workspace};
+    use super::{Starting, around, taken, whole, workspace};
 
     #[test]
     fn a_disk_around_a_uki_is_named_for_its_machine_and_starts_it() {
@@ -243,17 +283,58 @@ mod tests {
             .expect("a directory of the test's own");
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
-        let path = around(temporary.path(), "gw", &uki, (b"", None)).expect("written");
+        let path = around(temporary.path(), "gw", &uki, (b"", Starting::Itself)).expect("written");
         assert_eq!(path, temporary.path().join("gw.start.qcow2"));
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.format, atomos_image::read::Format::Qcow2);
         assert!(read.uki == uki, "the UKI it was written around");
         assert!(read.members.is_none(), "no pools, so nothing listed");
+        assert_eq!(read.started, None, "the firmware starts it itself");
         let listed = b"data:1 00000000-0000-0000-0000-000000000000\n";
-        let path = around(temporary.path(), "gw", &uki, (listed, None)).expect("written");
+        let path =
+            around(temporary.path(), "gw", &uki, (listed, Starting::Itself)).expect("written");
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.members.as_deref(), Some(listed.as_slice()));
-        assert!(around(&temporary.path().join("absent"), "gw", &uki, (b"", None)).is_err());
+        assert!(
+            around(
+                &temporary.path().join("absent"),
+                "gw",
+                &uki,
+                (b"", Starting::Itself)
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_disk_around_a_disk_image_s_uki_starts_it_as_that_image_s_own_esp_does() {
+        // Decision 0061, stage 3: the machine boots the version by the
+        // image's own systemd-boot, from `EFI/Linux/` under the name it has
+        // on the image, its tries with it -- what systemd-boot counts,
+        // `systemd-bless-boot` marks, and the claim `updates:blessed` finds
+        // at `/efi` -- never the UKI at the fallback path, which no machine
+        // of a slot starts.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-around-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let started = atomos_image::read::Started {
+            version: "20261213T0900Z".to_owned(),
+            name: "atomos_20261213T0900Z+3-0.efi".to_owned(),
+            loader: b"MZ, the image's systemd-boot".to_vec(),
+        };
+        let listed = b"data:1 00000000-0000-0000-0000-000000000000\n";
+        let path = around(
+            temporary.path(),
+            "gw",
+            b"MZ, the test image",
+            (listed, Starting::Beside(&started)),
+        )
+        .expect("written");
+        let read = atomos_image::read::image(&path).expect("a disk");
+        assert_eq!(read.uki, b"MZ, the test image");
+        assert_eq!(read.started, Some(started));
+        assert_eq!(read.members.as_deref(), Some(listed.as_slice()));
     }
 
     #[test]

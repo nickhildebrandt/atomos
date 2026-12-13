@@ -198,6 +198,12 @@ Part 2, 2026-12-13:
   its build wrote beside it in slot A of the disk it boots from; an image
   that is a disk carries its own, which the disk around its test UKI stands
   beside -- that disk carries none, so that no two partitions share a GUID.
+  Either disk a test starts from holds what a machine's ESP holds: the
+  build's systemd-boot at the fallback path -- the disk image's own, for a
+  disk -- and the test UKI under `EFI/Linux/`, under the name the version
+  the disk starts has there, its boot counter with it, so that systemd-boot
+  starts and counts it and `updates:blessed` finds it at `/efi` as on a
+  machine; no machine of a slot is started by a UKI at the fallback path.
   The acceptance tests' harness does the same (`acceptance::building::around`),
   and `atomos install` writes slot A on every disk of a machine (a disk of
   its own; beside other systems stays part 3).

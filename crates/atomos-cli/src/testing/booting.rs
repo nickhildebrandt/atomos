@@ -13,6 +13,7 @@ use atomos_image::read::Format;
 use atomos_output::Output;
 use secrecy::{ExposeSecret as _, SecretBox};
 
+use super::building::Starting::Itself;
 use super::building::{around, fitted_for_a_test};
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
@@ -330,7 +331,7 @@ impl Boot<'_> {
             .prober
             .map(|(disk, fitted)| {
                 let signed = self.enrolled.signed(fitted.clone())?;
-                anyhow::Ok((disk, around(at, "prober", &signed, (&[], None))?))
+                anyhow::Ok((disk, around(at, "prober", &signed, (&[], Itself))?))
             })
             .transpose()?;
         let credential = at.join("vault.credential");

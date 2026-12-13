@@ -40,7 +40,7 @@ use acceptance::booted::{
     pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    CONFIGURATION, SIGNED_CONFIGURATION, around, atomos_build, build_for, build_from,
+    CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, enrolled_firmware, listed_on, output, shipped,
     signed_as_built, signing_keys, started_from, tested, wire,
 };
@@ -106,7 +106,7 @@ fn a_configuration_becomes_a_machine_that_starts() {
         &disk,
         &image,
         pool_listed("system", 2).as_bytes(),
-        Some(&output(&at, "efi")),
+        Starting::Built(&output(&at, "efi")),
     );
     let machine = Machine::boot_disk_beside(
         &enrolled_firmware(&at.join("keys"), &at),
@@ -345,7 +345,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     nothing_of_it_is_an_x_server(&at);
 
     let disk = at.join("kiosk.qcow2");
-    around(&disk, &image, &[], Some(&output(&at, "efi")));
+    around(&disk, &image, &[], Starting::Built(&output(&at, "efi")));
     let machine = Machine::boot_disk_with_a_screen(
         &enrolled_firmware(&at.join("keys"), &at),
         Disk::of(&disk),
@@ -1382,7 +1382,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &started_from(&at),
         &signer.sign(fitted).expect("the test image, signed"),
         &listed_on(&output(&at, "qcow2")),
-        None,
+        Starting::Disk(&output(&at, "qcow2")),
     );
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
@@ -2433,7 +2433,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     );
     // On a disk around it, the system in its slot (decision 0061).
     let disk = at.join("breaking.qcow2");
-    around(&disk, &fitted, b"", Some(&output(&at, "efi")));
+    around(&disk, &fitted, b"", Starting::Built(&output(&at, "efi")));
     let machine = Machine::boot_disk(
         &enrolled_firmware(&at.join("keys"), &at),
         Disk::of(&disk),

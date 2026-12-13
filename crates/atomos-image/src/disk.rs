@@ -222,6 +222,11 @@ pub fn fits(bytes: u64, pool: u64) -> Result<(), TooSmall> {
 /// around a UKI with no system of its own to read -- the prober's.
 pub const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 
+/// Where systemd-boot is on an ESP atomos shares with another system
+/// (decision 0061): under a directory of atomos's own, which a boot entry
+/// names, in the eight-and-three name the firmware finds in whichever case.
+pub const BESIDE_LOADER: &str = "EFI/ATOMOS/ATOMOS.EFI";
+
 /// Where on the ESP the machine finds the partitions it may create its
 /// pools on (Q-370): `EFI/atomos/members.id`, in the eight-and-three name
 /// atomos's FAT writer writes, beside the machine's ID.

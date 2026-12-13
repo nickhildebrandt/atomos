@@ -247,10 +247,32 @@ pub struct Image {
     /// looks -- or, where that is systemd-boot, the newest version's it
     /// starts.
     pub uki: Vec<u8>,
+    /// What starts that UKI where it is a version's under `EFI/Linux/`
+    /// (decision 0061): nothing for a UKI, a disk that holds it where the
+    /// firmware looks, or one with no boot loader to start it by.
+    pub started: Option<Started>,
     /// The list of the partitions the machine may create its pools on, as
     /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
     /// UKI, or a disk whose ESP holds none.
     pub members: Option<Vec<u8>>,
+}
+
+/// How a disk's ESP starts the version whose UKI it holds under
+/// `EFI/Linux/`: what a disk that starts the same version elsewhere -- the
+/// one `atomos test` starts a disk image's test image from -- holds as this
+/// one does, so that the machine boots as it would from this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Started {
+    /// The version, as the UKI's name says it: `20261209T0130Z`.
+    pub version: String,
+    /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
+    /// has one -- `atomos_20261209T0130Z+2-1.efi` -- as systemd-boot reads
+    /// and renames it.
+    pub name: String,
+    /// The boot loader the firmware starts it by: systemd-boot under
+    /// `EFI/atomos/` on an ESP shared with another system
+    /// ([`crate::disk::BESIDE_LOADER`]), at the fallback path on any other.
+    pub loader: Vec<u8>,
 }
 
 /// Read the file at `path`.
@@ -298,6 +320,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
         return Ok(Image {
             format: Format::Uki,
             uki,
+            started: None,
             members: None,
         });
     }
@@ -328,11 +351,12 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
     };
     let esp = esp(disk.as_mut()).map_err(unreadable)?;
     let mut fat = Fat::open(esp).map_err(unreadable)?;
-    let uki = fat.boot_file().map_err(unreadable)?;
+    let (uki, started) = fat.boot_file().map_err(unreadable)?;
     let members = fat.members().map_err(unreadable)?;
     Ok(Image {
         format,
         uki,
+        started,
         members,
     })
 }
@@ -953,32 +977,42 @@ impl<'a> Fat<'a> {
         }
     }
 
-    /// The UKI the disk starts: the newest version's under `EFI/Linux/`,
-    /// which systemd-boot at the fallback path starts on a disk whose system
-    /// is in a slot (decision 0061); where there is none, the file at the
-    /// fallback path itself.
-    fn boot_file(&mut self) -> Result<Vec<u8>, Unreadable> {
+    /// The UKI the disk starts: of the versions' under `EFI/Linux/`, the
+    /// one systemd-boot starts on a disk whose system is in a slot (decision
+    /// 0061, [`Entry::rank`]), with its name and that boot loader; where
+    /// there is none, the file at the fallback path itself.
+    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
         let (efi, _) = self.find(self.root, "EFI", true)?;
         let versions = match self.find(efi, "Linux", true) {
             Ok((linux, _)) => self.listed(linux)?,
             Err(_) => Vec::new(),
         };
-        let newest = versions
+        let started = versions
             .into_iter()
             .filter(|entry| !entry.directory)
-            .filter_map(|entry| {
-                let long = entry.long.as_deref()?;
-                let stem = long.strip_suffix(".efi")?;
-                let version = stem.split_once('+').map_or(stem, |(version, _)| version);
-                crate::disk::version_of(version)?;
-                Some((version.to_owned(), entry.first, entry.length))
-            })
-            .max_by(|one, other| one.0.cmp(&other.0));
-        if let Some((_, first, length)) = newest {
-            return self.read_file(first, length);
-        }
-        self.file(crate::disk::BOOT_FILE)?
-            .ok_or(Unreadable::NoBootFile)
+            .filter_map(|entry| Some((Entry::named(entry.long.as_deref()?)?, entry)))
+            .max_by(|one, other| one.0.rank().cmp(&other.0.rank()));
+        let Some((version, entry)) = started else {
+            return self
+                .file(crate::disk::BOOT_FILE)?
+                .map(|uki| (uki, None))
+                .ok_or(Unreadable::NoBootFile);
+        };
+        let uki = self.read_file(entry.first, entry.length)?;
+        // The fallback path is read only where atomos's own loader is not
+        // there: beside another system it is that system's.
+        let loader = match self.file(crate::disk::BESIDE_LOADER)? {
+            Some(beside) => Some(beside),
+            None => self.file(crate::disk::BOOT_FILE)?,
+        };
+        Ok((
+            uki,
+            loader.map(|loader| Started {
+                version: version.version,
+                name: version.name,
+                loader,
+            }),
+        ))
     }
 
     /// The file of `length` bytes whose chain starts at `first`.
@@ -991,6 +1025,56 @@ impl<'a> Fat<'a> {
     /// where the ESP holds none.
     fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
         self.file(crate::disk::MEMBERS_FILE)
+    }
+}
+
+/// A version's UKI under `EFI/Linux/`, as systemd-boot reads its name (the
+/// Boot Loader Specification's type #2 entry, with its automatic boot
+/// assessment): `atomos_<version>.efi`, the `.efi` in any case, and where
+/// its boots are counted `+<left>` or `+<left>-<done>` before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    version: String,
+    name: String,
+    /// The tries left and done, where they are counted.
+    counted: Option<(u32, u32)>,
+}
+
+impl Entry {
+    /// The version a UKI named `name` is; nothing for a name of anybody
+    /// else's. A counter that is no number is no counter, as systemd-boot
+    /// reads one: the name is then no version's.
+    fn named(name: &str) -> Option<Self> {
+        let at = name.len().checked_sub(4)?;
+        let stem = name
+            .get(at..)
+            .filter(|ending| ending.eq_ignore_ascii_case(".efi"))
+            .and(name.get(..at))?;
+        let (named, counted) = match stem.split_once('+') {
+            Some((named, counter)) => {
+                let (left, done) = counter.split_once('-').unwrap_or((counter, "0"));
+                (named, Some((left.parse().ok()?, done.parse().ok()?)))
+            }
+            None => (stem, None),
+        };
+        Some(Self {
+            version: crate::disk::version_of(named)?.to_owned(),
+            name: name.to_owned(),
+            counted,
+        })
+    }
+
+    /// Where systemd-boot ranks it, the greatest the one it starts: one
+    /// with no tries left last, then the newest version, then the one with
+    /// the most tries left and the fewest done.
+    fn rank(&self) -> (bool, &str, Option<u32>, std::cmp::Reverse<Option<u32>>) {
+        let (left, done) = self.counted.unzip();
+        (
+            left != Some(0),
+            &self.version,
+            left,
+            std::cmp::Reverse(done),
+        )
     }
 }
 
@@ -1034,7 +1118,7 @@ impl Listed {
 mod tests {
     use std::io::Cursor;
 
-    use super::{Disk, QCOW2_MAGIC, Qcow2};
+    use super::{Disk, Entry, QCOW2_MAGIC, Qcow2};
 
     /// A cluster of the qcow2 below: 512 bytes, the smallest a qcow2 has, so
     /// that a second-level table is 64 entries and covers 32 KiB of disk.
@@ -1090,5 +1174,44 @@ mod tests {
         // A cluster flagged as zeroes, though it names one that is not, and
         // a cluster the file does not hold.
         assert_eq!(read(2 * 512, 1024), [0; 1024]);
+    }
+
+    #[test]
+    fn a_version_s_uki_is_named_and_ranked_as_systemd_boot_reads_it() {
+        let named = |name: &str| Entry::named(name).map(|entry| entry.counted);
+        assert_eq!(named("atomos_20261209T0130Z.efi"), Some(None));
+        assert_eq!(named("atomos_20261209T0130Z.EFI"), Some(None));
+        assert_eq!(named("atomos_20261209T0130Z+3.efi"), Some(Some((3, 0))));
+        assert_eq!(named("atomos_20261209T0130Z+2-1.efi"), Some(Some((2, 1))));
+        // No version of atomos's, or a counter that is no number.
+        for other in [
+            "efi",
+            "atomos_20261209T0130Z.img",
+            "another.efi",
+            "atomos_20261209T0130Z+x.efi",
+            "atomos_20261209T0130Z+1-y.efi",
+        ] {
+            assert_eq!(named(other), None, "{other}");
+        }
+        // Ranked: one with no tries left below every other, then the newest
+        // version, then the most tries left and the fewest done.
+        let rank = |names: [&str; 2]| {
+            let [one, other] = names.map(|name| Entry::named(name).expect("a version"));
+            one.rank().cmp(&other.rank())
+        };
+        for lower in [
+            ["atomos_20261210T0800Z+0-3.efi", "atomos_20261209T0130Z.efi"],
+            ["atomos_20261209T0130Z.efi", "atomos_20261210T0800Z+3-0.efi"],
+            [
+                "atomos_20261209T0130Z+1-2.efi",
+                "atomos_20261209T0130Z+2-1.efi",
+            ],
+            [
+                "atomos_20261209T0130Z+2-2.efi",
+                "atomos_20261209T0130Z+2-1.efi",
+            ],
+        ] {
+            assert_eq!(rank(lower), std::cmp::Ordering::Less, "{lower:?}");
+        }
     }
 }

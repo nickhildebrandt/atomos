@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 
 use super::atomos_test::shared_with_every_test;
-use super::building::{around, built, output, shipped, signed_as_built};
+use super::building::{Starting, around, built, output, shipped, signed_as_built};
 use super::vaulted::atomos_typed;
 use super::vm::as_a_project;
 
@@ -96,7 +96,7 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
     spoiled(&mut system);
     std::fs::write(uki.with_extension("root.raw"), &system).expect("the spoiled system");
     let disk = at.join("spoiled.qcow2");
-    around(&disk, &fitted, b"", Some(&uki));
+    around(&disk, &fitted, b"", Starting::Built(&uki));
     disk
 }
 
@@ -115,7 +115,7 @@ pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
          were packed in the same minute"
     );
     let disk = at.join("disk.qcow2");
-    around(&disk, &fitted, b"", Some(&output(&first, "efi")));
+    around(&disk, &fitted, b"", Starting::Built(&output(&first, "efi")));
 
     let cmdline = String::from_utf8_lossy(
         atomos_image::uki::carried(&update, atomos_image::uki::Section::Cmdline)

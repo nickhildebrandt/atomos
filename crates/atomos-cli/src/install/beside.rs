@@ -70,7 +70,7 @@ const BACK: u64 = 33;
 /// firmware and `atomos-init` find them in whichever case -- systemd-boot,
 /// which starts the version's UKI under `EFI/Linux/`
 /// ([`disk::boot_image`]), and what the fallback path held before.
-const LOADER_ON_THE_ESP: &str = "EFI/ATOMOS/ATOMOS.EFI";
+const LOADER_ON_THE_ESP: &str = disk::BESIDE_LOADER;
 const PREVIOUS_ON_THE_ESP: &str = "EFI/ATOMOS/PREVIOUS.EFI";
 const FALLBACK: &str = "EFI/BOOT/BOOTX64.EFI";
 

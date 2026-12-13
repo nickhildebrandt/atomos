@@ -139,6 +139,7 @@ fn a_uki_is_read_as_it_is() {
     let read = read::image(&path).expect("read");
     assert_eq!(read.format, Format::Uki);
     assert_eq!(differs(&read.uki, &uki), None);
+    assert_eq!(read.started, None, "a UKI is started by what holds it");
 }
 
 #[test]
@@ -155,6 +156,7 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
             None,
             "{format:?}: another UKI was read back"
         );
+        assert_eq!(read.started, None, "the firmware starts it itself");
     }
     // An empty file is a file on FAT too: the firmware would find nothing to
     // start, and the reader says it found nothing.
@@ -198,19 +200,55 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     let read_back = |layout: &Layout<'_>, name: &str| {
         let path = place.path().join(name);
         disk::write(layout, &mut File::create(&path).expect("a file")).expect("a disk");
-        read::image(&path).expect("read").uki
+        read::image(&path).expect("read")
     };
-    assert!(differs(&read_back(&layout, "one.qcow2"), &first).is_none());
+    // Each with the version it is and what starts it, systemd-boot at the
+    // fallback path: what a disk that starts it elsewhere holds as well.
+    let one = read_back(&layout, "one.qcow2");
+    assert!(differs(&one.uki, &first).is_none());
+    assert_eq!(
+        one.started,
+        Some(read::Started {
+            version: "20261209T0130Z".to_owned(),
+            name: "atomos_20261209T0130Z.efi".to_owned(),
+            loader: b"MZ, systemd-boot".to_vec(),
+        })
+    );
+    // An update not yet started, its three tries all left: the newest, the
+    // one systemd-boot starts and counts -- its name kept, counter and all.
     layout.beside = &beside;
-    assert_eq!(read_back(&layout, "two.qcow2"), newer);
+    let two = read_back(&layout, "two.qcow2");
+    assert_eq!(two.uki, newer);
+    let started = two.started.expect("started by systemd-boot");
+    assert_eq!(
+        (started.version.as_str(), started.name.as_str()),
+        ("20261210T0800Z", "atomos_20261210T0800Z+3-0.efi")
+    );
+    // An update with no tries left, which never completed a boot: ranked
+    // last, so the version before is the one the machine starts.
+    let spent = [atomos_image::fat::File {
+        path: "EFI/Linux/atomos_20261210T0800Z+0-3.EFI",
+        contents: &newer,
+    }];
+    layout.beside = &spent;
+    let three = read_back(&layout, "three.qcow2");
+    assert!(
+        differs(&three.uki, &first).is_none(),
+        "the spent update was read"
+    );
+    assert_eq!(
+        three.started.map(|started| started.name).as_deref(),
+        Some("atomos_20261209T0130Z.efi")
+    );
 }
 
 #[test]
 fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     // Decision 0061, stage 3: `atomos install --beside` writes `EFI/Linux`
-    // as the eight-and-three `LINUX`, with no long name -- the fallback path
-    // stays the other system's. Their loader is no UKI; the version's is
-    // what the disk starts, by atomos's systemd-boot.
+    // as the eight-and-three `LINUX`, with no long name, and systemd-boot
+    // under `EFI/atomos/` -- the fallback path stays the other system's.
+    // Their loader is no UKI; the version's is what the disk starts, by
+    // atomos's systemd-boot.
     let temporary = place("beside");
     let theirs = b"MZ, the other system's boot loader";
     let path = disk_file(temporary.path(), Format::Raw, theirs);
@@ -226,8 +264,19 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
         .expect("the version's UKI");
+    shared
+        .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
+        .expect("atomos's loader");
     let read = read::image(&path).expect("read");
     assert_eq!(differs(&read.uki, &ours), None, "their loader was read");
+    assert_eq!(
+        read.started,
+        Some(read::Started {
+            version: "20261209T0130Z".to_owned(),
+            name: "atomos_20261209T0130Z.efi".to_owned(),
+            loader: b"MZ, atomos's systemd-boot".to_vec(),
+        })
+    );
 }
 
 #[test]

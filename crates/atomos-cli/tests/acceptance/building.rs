@@ -173,7 +173,7 @@ pub(crate) fn built_answering(
         &started_from(at),
         &fitted,
         &listed_on(&output(at, first)),
-        None,
+        Starting::Disk(&output(at, first)),
     );
     bytes
 }
@@ -210,37 +210,79 @@ pub(crate) fn listed_on(image: &Path) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-/// A disk around a UKI, as `atomos test` wraps one: an ESP with it where the
-/// firmware looks, and `listed` beside it -- the partitions the machine may
-/// create its pools on (Q-370) -- written by the build's own disk writer;
-/// and, where the build wrote a UKI at `built` rather than a disk, the
-/// system it wrote beside it in slot A, which the machine reads its root
-/// from, as its command line names it, under the version its record names
-/// and started by the boot loader beside it (decision 0061). A disk the
-/// build wrote holds its own, and the machine finds it there.
-pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], built: Option<&Path>) {
-    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
+/// What the build in a test wrote, which a disk around its test image
+/// starts as a machine does (decision 0061).
+#[derive(Clone, Copy)]
+pub(crate) enum Starting<'a> {
+    /// A UKI at this path, and beside it the system, which goes into slot A
+    /// of the disk around the test image, under the version its record
+    /// names, started by the boot loader beside it.
+    Built(&'a Path),
+    /// A disk at this path, which holds its own slots and which the machine
+    /// reads its system from: the disk around the test image starts it by
+    /// that disk's boot loader, under the name the version has there, its
+    /// boot counter with it -- counted and marked good, or clean, as on the
+    /// machine.
+    Disk(&'a Path),
+}
+
+/// A disk around a UKI, as `atomos test` wraps one: an ESP with systemd-boot
+/// where the firmware looks and the UKI under `EFI/Linux/`, named for its
+/// version, as `starting` says, and `listed` beside it -- the partitions the
+/// machine may create its pools on (Q-370) -- written by the build's own
+/// disk writer.
+pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<'_>) {
+    use atomos_image::disk::{BOOT_IMAGES, Layout, MEMBERS_FILE, System, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
-    let members = [atomos_image::fat::File {
-        path: MEMBERS_FILE,
-        contents: listed,
-    }];
-    let slot = built.map(|built| {
-        let read = |ending: &str| {
-            std::fs::read(built.with_extension(ending))
-                .unwrap_or_else(|why| panic!("the {ending} beside {}: {why}", built.display()))
-        };
-        let record = String::from_utf8(read("manifest.json")).expect("a record in UTF-8");
-        let version = atomos_engine::manifest::version(&record)
-            .unwrap_or_else(|| panic!("a record that names its version: {record}"));
-        (
-            read("root.raw"),
-            read("root-verity.raw"),
-            read("loader.efi"),
-            version,
-        )
+    let mut beside = Vec::new();
+    if !listed.is_empty() {
+        beside.push(atomos_image::fat::File {
+            path: MEMBERS_FILE,
+            contents: listed,
+        });
+    }
+    let (slot, started) = match starting {
+        Starting::Built(built) => {
+            let read = |ending: &str| {
+                std::fs::read(built.with_extension(ending))
+                    .unwrap_or_else(|why| panic!("the {ending} beside {}: {why}", built.display()))
+            };
+            let record = String::from_utf8(read("manifest.json")).expect("a record in UTF-8");
+            let version = atomos_engine::manifest::version(&record)
+                .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+            (
+                Some((
+                    read("root.raw"),
+                    read("root-verity.raw"),
+                    read("loader.efi"),
+                    version,
+                )),
+                None,
+            )
+        }
+        Starting::Disk(image) => {
+            let started = atomos_image::read::image(image)
+                .unwrap_or_else(|why| panic!("the disk {}: {why}", image.display()))
+                .started
+                .unwrap_or_else(|| {
+                    panic!(
+                        "the disk {} starts no version by a boot loader",
+                        image.display()
+                    )
+                });
+            (None, Some(started))
+        }
+    };
+    let named = started.as_ref().map_or_else(String::new, |started| {
+        format!("{BOOT_IMAGES}/{}", started.name)
     });
+    if started.is_some() {
+        beside.push(atomos_image::fat::File {
+            path: &named,
+            contents: uki,
+        });
+    }
     let cmdline = String::from_utf8_lossy(
         atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
             .expect("a command line"),
@@ -260,8 +302,10 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], built: Option<&Path
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
-            uki,
-            beside: if listed.is_empty() { &[] } else { &members },
+            // What the firmware starts: systemd-boot, which starts the UKI
+            // under its version's name.
+            uki: started.as_ref().map_or(uki, |started| &started.loader),
+            beside: &beside,
             system,
             data: Vec::new(),
             whole: None,

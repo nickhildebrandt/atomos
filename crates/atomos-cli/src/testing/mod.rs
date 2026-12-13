@@ -268,19 +268,19 @@ impl Carried {
     /// installer lists them -- and, for an image that is a UKI, its system
     /// in slot A, which it boots from as it does on a machine (decision
     /// 0061). An image that is a disk carries its own slots, which the disk
-    /// stands beside.
+    /// stands beside, starting the UKI by the boot loader -- the build's,
+    /// signed with the db key the firmware enrols -- and under the name,
+    /// boot counter and all, the image's own ESP starts its version by.
     fn around(&self, run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
+        use building::Starting;
         let mut listed = self.image.members.clone().unwrap_or_default();
         listed.extend(stand_in::listed(&self.members).into_bytes());
-        building::around(
-            run,
-            machine,
-            uki,
-            (
-                &listed,
-                self.system.as_ref().map(crate::slot::Slot::in_its_slot),
-            ),
-        )
+        let starting = match (&self.system, &self.image.started) {
+            (Some(system), _) => Starting::Slotted(system.in_its_slot()),
+            (None, Some(started)) => Starting::Beside(started),
+            (None, None) => Starting::Itself,
+        };
+        building::around(run, machine, uki, (&listed, starting))
     }
 
     /// What of the world the test stands up the image depends on, with
@@ -977,6 +977,7 @@ mod tests {
             image: atomos_image::read::Image {
                 format: atomos_image::read::Format::Uki,
                 uki: Vec::new(),
+                started: None,
                 members: None,
             },
             system: None,
@@ -1197,12 +1198,28 @@ mod tests {
         let disk = super::carried(&started).expect("a disk");
         assert_eq!(disk.image.format, atomos_image::read::Format::Qcow2);
         assert!(disk.system.is_none());
-        let prober = super::building::around(directory.path(), "prober", &uki, (&[], None))
-            .expect("written");
-        assert_eq!(
-            atomos_image::read::image(&prober).expect("read").members,
-            None
-        );
+        // And a disk around the UKI of that disk starts it as that disk
+        // does: by its systemd-boot, under the version's name; one whose
+        // firmware starts its UKI itself -- the prober's -- the same way.
+        let again = |carried: &super::Carried, name| {
+            let path = carried
+                .around(directory.path(), name, &uki)
+                .expect("written");
+            atomos_image::read::image(&path).expect("read")
+        };
+        assert!(disk.image.started.is_some(), "started by systemd-boot");
+        assert_eq!(again(&disk, "again").started, disk.image.started);
+        let prober = super::building::around(
+            directory.path(),
+            "prober",
+            &uki,
+            (&[], super::building::Starting::Itself),
+        )
+        .expect("written");
+        let prober = super::carried(&prober).expect("a disk");
+        assert_eq!(prober.image.members, None);
+        let itself = again(&prober, "itself");
+        assert!(itself.uki == uki && itself.started.is_none());
     }
 
     #[test]
@@ -1226,7 +1243,7 @@ mod tests {
             directory.path(),
             "gw",
             b"MZ uki",
-            (&[], Some(slot.in_its_slot())),
+            (&[], super::building::Starting::Slotted(slot.in_its_slot())),
         )
         .expect("written");
         let read = atomos_image::read::image(&disk).expect("read");

@@ -11,7 +11,9 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
 use super::booted::tail;
-use super::building::{around, enrolled_firmware, listed_on, shipped, signed_as_built, tested};
+use super::building::{
+    Starting, around, enrolled_firmware, listed_on, shipped, signed_as_built, tested,
+};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -195,7 +197,7 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
             .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
         ),
         &listed_on(file),
-        None,
+        Starting::Disk(file),
     );
     let machine = Machine::boot_disk_on_a_bench(
         &enrolled_firmware(&at.join("keys"), at),
