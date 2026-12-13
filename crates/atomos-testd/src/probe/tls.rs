@@ -178,8 +178,10 @@ impl Prober {
 }
 
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
-/// naming `name` as a browser does, held to that name and to `roots`, and
-/// failing where it does not hold -- saying, briefly, the handshake it
+/// naming `name` as a browser does, held to that name and to `roots` -- and
+/// to nothing the machine trusts besides, so that a certificate of a public
+/// authority is not taken for one of the instance's (§12f) -- and failing
+/// where it does not hold -- saying, briefly, the handshake it
 /// established, which [`certificate_answer`] reads.
 pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&'a str> {
     vec![
@@ -194,6 +196,8 @@ pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a st
         "-verify_return_error",
         "-CAfile",
         roots,
+        "-no-CApath",
+        "-no-CAstore",
         "-brief",
     ]
 }

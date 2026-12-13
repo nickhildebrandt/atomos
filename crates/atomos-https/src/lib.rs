@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! One HTTPS client, on OpenSSL (Q-237, decision 0040): `ureq` for HTTP, and
-//! a TLS step of this crate's own in its chain of connectors -- Debian's
-//! libssl, the machine's own trust store under `/etc/ssl/certs`, the host
-//! name checked, TLS 1.2 at the least. No list of roots is compiled in: a
-//! second trust store ages on its own schedule, and the operator's is the one
-//! every other tool on the machine honours.
+//! a TLS step of this crate's own in its chain of connectors -- the OpenSSL
+//! the program links, Debian's libssl or one compiled in, the machine's own
+//! trust store wherever its distribution keeps it (its `trust` finds it), the
+//! host name checked, TLS 1.2 at the least. No list of roots is compiled
+//! in: a second trust store ages on its own schedule, and the operator's is
+//! the one every other tool on the machine honours.
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
@@ -23,9 +24,11 @@
 #![warn(missing_docs)]
 
 pub mod tls;
+mod trust;
 
 use std::fmt;
 use std::io::{Read as _, Write as _};
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -161,28 +164,88 @@ impl OpenSsl {
         let connector = if let Some(made) = self.connector.get() {
             made
         } else {
-            let made = self.made().map_err(|error| refused(&error))?;
+            let made = self.made()?;
             self.connector.get_or_init(|| made)
         };
         connector.configure().map_err(|error| refused(&error))
     }
 
-    /// The client [`OpenSsl::configured`] keeps, made.
-    fn made(&self) -> Result<SslConnector, openssl::error::ErrorStack> {
+    /// The client [`OpenSsl::configured`] keeps, made: trusting the roots
+    /// given, or else the machine's store as [`trust`] finds it -- never
+    /// where OpenSSL was built to look, and never nothing.
+    fn made(&self) -> Result<SslConnector, ureq::Error> {
+        self.trusting(trust::machine)
+    }
+
+    /// [`OpenSsl::made`], with the machine's store as `machine` finds it.
+    fn trusting(
+        &self,
+        machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+    ) -> Result<SslConnector, ureq::Error> {
+        let untrusted = |error: trust::Error| ureq::Error::Other(Box::new(error));
+        let mut builder = self.builder().map_err(|error| refused(&error))?;
+        if self.roots.is_some() {
+            return Ok(builder.build());
+        }
+        let store = machine().map_err(untrusted)?;
+        loaded(&mut builder, &store).map_err(untrusted)?;
+        let connector = builder.build();
+        if store.file.is_some()
+            && connector
+                .context()
+                .cert_store()
+                .all_certificates()
+                .is_empty()
+        {
+            return Err(untrusted(trust::Error::Unread {
+                store,
+                why: "its file holds no certificate".to_owned(),
+            }));
+        }
+        Ok(connector)
+    }
+
+    /// OpenSSL's client, TLS 1.2 at the least, trusting the roots this client
+    /// was given where it was given some.
+    fn builder(&self) -> Result<openssl::ssl::SslConnectorBuilder, openssl::error::ErrorStack> {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
         builder.set_min_proto_version(Some(SslVersion::TLS1_2))?;
-        match &self.roots {
-            None => builder.set_default_verify_paths()?,
-            Some(roots) => {
-                let mut store = openssl::x509::store::X509StoreBuilder::new()?;
-                for root in roots {
-                    store.add_cert(root.clone())?;
-                }
-                builder.set_verify_cert_store(store.build())?;
+        if let Some(roots) = &self.roots {
+            let mut store = openssl::x509::store::X509StoreBuilder::new()?;
+            for root in roots {
+                store.add_cert(root.clone())?;
             }
+            builder.set_verify_cert_store(store.build())?;
         }
-        Ok(builder.build())
+        Ok(builder)
     }
+}
+
+/// `builder` trusting `store` and nothing else: `SslConnector` begins from
+/// where OpenSSL was built to look, and that store is replaced. Its file is
+/// read whole, its directories looked in when a root is needed.
+///
+/// # Errors
+///
+/// [`trust::Error::Unread`] where OpenSSL could not read the store.
+fn loaded(
+    builder: &mut openssl::ssl::SslConnectorBuilder,
+    store: &trust::Store,
+) -> Result<(), trust::Error> {
+    let unread = |why: String| trust::Error::Unread {
+        store: store.clone(),
+        why,
+    };
+    let fresh =
+        openssl::x509::store::X509StoreBuilder::new().map_err(|error| unread(error.to_string()))?;
+    builder.set_cert_store(fresh.build());
+    let directories = store.lookup_path();
+    builder
+        .load_verify_locations(
+            store.file.as_ref().map(|file| file.path.as_path()),
+            directories.as_deref().map(Path::new),
+        )
+        .map_err(|error| unread(error.to_string()))
 }
 
 impl<In: Transport> Connector<In> for OpenSsl {
@@ -289,6 +352,9 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
+    use openssl::ssl::SslConnector;
 
     use super::OpenSsl;
 
@@ -608,5 +674,270 @@ pub(crate) mod tests {
             .expect_err("refused")
             .to_string();
         assert!(refused.contains("certificate verify failed"), "{refused}");
+    }
+
+    /// The roots `connector` holds in its store, read whole: a directory's
+    /// are looked up when needed, and are not among them.
+    fn held(connector: &SslConnector) -> usize {
+        connector.context().cert_store().all_certificates().len()
+    }
+
+    /// A file of roots: the test's own root, made in `at`.
+    fn rooted(at: &Path) -> super::trust::Store {
+        certificates(at, "registry.test");
+        super::trust::Store {
+            file: Some(super::trust::Place {
+                path: at.join("root.crt"),
+                named_by: Some(super::trust::FILE_VARIABLE),
+            }),
+            directories: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_store_found_is_the_only_one_trusted() {
+        // One root in the file, one root held: nothing of where OpenSSL was
+        // built to look -- Debian's `/usr/lib/ssl/cert.pem` holds the whole
+        // bundle -- beside it.
+        let temporary = directory("only");
+        let mut store = rooted(temporary.path());
+        let connector = OpenSsl::default()
+            .trusting(|| Ok(store.clone()))
+            .expect("a client");
+        assert_eq!(held(&connector), 1);
+        // A directory beside it is looked in, not read.
+        store.directories.push(super::trust::Place {
+            path: temporary.path().to_path_buf(),
+            named_by: None,
+        });
+        let connector = OpenSsl::default().trusting(|| Ok(store)).expect("a client");
+        assert_eq!(held(&connector), 1);
+    }
+
+    #[test]
+    fn a_store_that_yields_no_root_is_refused_naming_it() {
+        let temporary = directory("yields");
+        let at = temporary.path();
+        let refused = |contents: &str| {
+            std::fs::write(at.join("roots.pem"), contents).expect("a file");
+            let store = super::trust::Store {
+                file: Some(super::trust::Place {
+                    path: at.join("roots.pem"),
+                    named_by: Some(super::trust::FILE_VARIABLE),
+                }),
+                directories: Vec::new(),
+            };
+            OpenSsl::default()
+                .trusting(|| Ok(store))
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string()
+        };
+        let named = format!(
+            "the trust store, the file {} (named by SSL_CERT_FILE), yields no root: ",
+            at.join("roots.pem").display()
+        );
+        // Empty, and no certificate at all: OpenSSL reads nothing.
+        for contents in ["", "no certificate\n"] {
+            let said = refused(contents);
+            assert!(said.contains(&named), "{said}");
+        }
+        // A revocation list alone, which OpenSSL reads without complaint,
+        // and no root in it.
+        certificates(at, "registry.test");
+        std::fs::write(at.join("index.txt"), "").expect("the authority's database");
+        std::fs::write(at.join("crlnumber"), "01\n").expect("its number");
+        std::fs::write(
+            at.join("ca.cnf"),
+            "[ca]\ndefault_ca = here\n[here]\ndatabase = index.txt\ncrlnumber = crlnumber\n\
+             default_md = sha256\ndefault_crl_days = 1\n",
+        )
+        .expect("the authority's configuration");
+        openssl(
+            at,
+            &[
+                "ca", "-gencrl", "-config", "ca.cnf", "-keyfile", "root.key", "-cert", "root.crt",
+                "-out", "list.pem",
+            ],
+        );
+        let list = std::fs::read_to_string(at.join("list.pem")).expect("the list");
+        assert_eq!(
+            refused(&list),
+            format!("other: {named}its file holds no certificate")
+        );
+    }
+
+    #[test]
+    fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
+        let said = OpenSsl::default()
+            .trusting(|| {
+                Err(super::trust::Error::Nowhere {
+                    read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
+                })
+            })
+            .map(|_| ())
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("no trust store on this machine"), "{said}");
+    }
+
+    #[test]
+    fn roots_given_are_trusted_and_the_machine_is_not_asked() {
+        let temporary = directory("given");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
+        let roots = openssl::x509::X509::stack_from_pem(
+            &std::fs::read(at.join("root.crt")).expect("the root"),
+        )
+        .expect("a certificate");
+        let given = OpenSsl {
+            roots: Some(roots),
+            ..OpenSsl::default()
+        };
+        let connector = given
+            .trusting(|| {
+                Err(super::trust::Error::Nowhere {
+                    read: "not asked, ",
+                })
+            })
+            .expect("a client of the roots given alone");
+        let stream = std::net::TcpStream::connect(("127.0.0.1", server.port)).expect("connected");
+        stream
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("a timeout");
+        connector
+            .connect("registry.test", stream)
+            .expect("a handshake verified against the root given");
+    }
+
+    /// The test `name` run again, with `set` set and `removed` unset in its
+    /// environment, its end awaited for a minute: passed, and as the one
+    /// test it names -- a filter that matched nothing would pass too.
+    pub(crate) fn again(name: &str, set: &[(&str, &std::ffi::OsStr)], removed: &[&str]) {
+        let mut command = Command::new(std::env::current_exe().expect("this test"));
+        command
+            .args(["--exact", name, "--test-threads=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (variable, value) in set {
+            command.env(variable, value);
+        }
+        for variable in removed {
+            command.env_remove(variable);
+        }
+        let child = command.spawn().expect("the test again");
+        let (said, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = said.send(child.wait_with_output());
+        });
+        let ran = heard
+            .recv_timeout(Timeout::Start.duration())
+            .expect("the test run again ends within a minute")
+            .expect("its output");
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        assert!(
+            ran.status.success() && stdout.contains("1 passed"),
+            "{stdout}{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+
+    /// Set in a test run again, for the part of it that runs there.
+    const AGAIN: &str = "ATOMOS_HTTPS_TEST_AGAIN";
+
+    #[test]
+    fn the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look() {
+        // With neither variable set, the machine's bundle is read into the
+        // store whole, and nothing else: a compiled-in OpenSSL would look
+        // under its own `/usr/local/ssl`, which no distribution has
+        // (decision 0045). The variables are the process's own, which a test
+        // does not change in place (`set_var` is unsafe): the test runs
+        // itself again with neither set.
+        if std::env::var_os(AGAIN).is_some() {
+            let store = super::trust::machine().expect("the machine's store");
+            let bundle = store.file.as_ref().expect("a bundle on a build machine");
+            let pem = std::fs::read_to_string(&bundle.path).expect("the bundle");
+            let connector = OpenSsl::default().made().expect("a client");
+            assert_eq!(
+                held(&connector),
+                pem.matches("-----BEGIN CERTIFICATE-----").count()
+            );
+            return;
+        }
+        again(
+            "tests::the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look",
+            &[(AGAIN, "1".as_ref())],
+            &[
+                super::trust::FILE_VARIABLE,
+                super::trust::DIRECTORY_VARIABLE,
+            ],
+        );
+    }
+
+    #[test]
+    fn the_machine_s_agent_trusts_the_roots_ssl_cert_file_names_and_no_others() {
+        // The roots are where `SSL_CERT_FILE` says, in place of the bundle,
+        // in every build: one root in the file, one root held, and a server
+        // it certifies asked.
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let connector = OpenSsl::default().made().expect("a client");
+            assert_eq!(held(&connector), 1);
+            let port = port.to_string_lossy().parse().expect("a port");
+            assert_eq!(asked(None, "registry.test", port), Ok(200));
+            return;
+        }
+        let temporary = directory("variable");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
+        let port = server.port.to_string();
+        let root = at.join("root.crt");
+        again(
+            "tests::the_machine_s_agent_trusts_the_roots_ssl_cert_file_names_and_no_others",
+            &[
+                (AGAIN, port.as_ref()),
+                (super::trust::FILE_VARIABLE, root.as_os_str()),
+            ],
+            &[super::trust::DIRECTORY_VARIABLE],
+        );
+    }
+
+    #[test]
+    fn what_the_variables_name_that_holds_no_root_is_refused() {
+        // A file that is not there, or a directory that is not: refused by
+        // the variable's name, not a client that trusts nothing.
+        if let Some(expected) = std::env::var_os(AGAIN) {
+            let said = OpenSsl::default()
+                .made()
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string();
+            assert!(said.contains(&*expected.to_string_lossy()), "{said}");
+            return;
+        }
+        let name = "tests::what_the_variables_name_that_holds_no_root_is_refused";
+        again(
+            name,
+            &[
+                (
+                    AGAIN,
+                    "/nonexistent.pem (named by SSL_CERT_FILE) is not there".as_ref(),
+                ),
+                (super::trust::FILE_VARIABLE, "/nonexistent.pem".as_ref()),
+            ],
+            &[super::trust::DIRECTORY_VARIABLE],
+        );
+        again(
+            name,
+            &[
+                (
+                    AGAIN,
+                    "/nonexistent (named by SSL_CERT_DIR) holds no hashed certificate".as_ref(),
+                ),
+                (super::trust::DIRECTORY_VARIABLE, "/nonexistent".as_ref()),
+            ],
+            &[super::trust::FILE_VARIABLE],
+        );
     }
 }

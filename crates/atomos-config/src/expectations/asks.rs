@@ -48,7 +48,8 @@ test \"$held\" -ne \"$3\"";
 /// printed where it fails, and its subject may say anything. The prober
 /// judges its own `tls` so.
 const CERTIFICATE: &str = "said=$(echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" \
--servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -brief 2>&1)
+-servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -no-CApath \
+-no-CAstore -brief 2>&1)
 nl='
 '
 case $nl$said$nl in

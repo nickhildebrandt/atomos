@@ -6,8 +6,29 @@ where, how it is checked, and where it is kept. Asked for by the owner with
 new row here.
 
 **One client does it all**: [`atomos-https`](../CONTRIBUTING.md#5-workspace-and-dependency-direction),
-`ureq` with OpenSSL's TLS, the machine's own trust store under `/etc/ssl/certs`,
-TLS 1.2 at the least, the host name checked. No list of roots is compiled in.
+`ureq` with OpenSSL's TLS, the machine's own trust store, TLS 1.2 at the
+least, the host name checked. No list of roots is compiled in. The store is
+found by `atomos-https` itself, the same for every build of `atomos` -- the
+static one of [decision 0045](decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md)
+too, whose compiled-in OpenSSL would look under `/usr/local/ssl`:
+
+- **the file** `SSL_CERT_FILE` names, or else the first there of
+  `/etc/ssl/certs/ca-certificates.crt` (Debian, Ubuntu),
+  `/etc/pki/tls/certs/ca-bundle.crt` (Fedora, RHEL), `/etc/ssl/ca-bundle.pem`
+  (openSUSE) and `/etc/ssl/cert.pem` (Alpine), read whole;
+- **the directories** `SSL_CERT_DIR` names, colons apart, or else
+  `/etc/ssl/certs` where it holds hashed certificates, looked in when a root
+  is needed -- a root added and rehashed later is found.
+
+Each variable replaces its half alone, as in OpenSSL; neither is read by a
+program running with raised privileges (`AT_SECURE`). A store that yields no
+root -- a variable naming a file or a directory that is not there, a file
+with no certificate, a directory with no hashed one, or a machine with none
+of these -- is refused, naming it, the variable and the remedy. Only the
+roots are decided so: OpenSSL's other policy (`MinProtocol`, `CipherString`)
+comes from the configuration file the linked OpenSSL reads, Debian's
+`/etc/ssl/openssl.cnf` for Debian's libssl; a compiled-in OpenSSL reads none
+of the distribution's.
 
 The cache is `--cache`, or `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`.
 

@@ -67,8 +67,9 @@ pub struct Offer<'a> {
     pub suites: Option<&'a str>,
     /// The groups a key is agreed in, the same way.
     pub groups: Option<&'a str>,
-    /// The roots a certificate is checked against; none, where none are
-    /// given, and the chain is then not verified.
+    /// The roots a certificate is checked against, and nothing the machine
+    /// trusts besides; none, where none are given, and the chain is then not
+    /// verified.
     pub roots: Option<&'a Path>,
     /// The protocol the handshake names (ALPN, RFC 7301), where one is
     /// asked for: `postgresql`, which PostgreSQL takes TLS at once for.
@@ -143,6 +144,11 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
         builder.set_groups_list(groups).map_err(refused)?;
     }
     if let Some(roots) = offer.roots {
+        // Those roots and no others: `SslConnector` begins from where OpenSSL
+        // looks by default, which would verify a certificate the machine
+        // trusts as though the roots given did.
+        let fresh = openssl::x509::store::X509StoreBuilder::new().map_err(refused)?;
+        builder.set_cert_store(fresh.build());
         builder.set_ca_file(roots).map_err(refused)?;
     }
     // Verified afterwards rather than refused here: what a server shows that
@@ -314,6 +320,45 @@ mod tests {
         let unrooted = handshake(connected(port), "site.test", &Offer::tls13()).expect("met");
         assert_eq!(unrooted.verified, None);
         assert_eq!(unrooted.chain.len(), 1);
+    }
+
+    /// Set in the test run again, for the part of it that runs there.
+    const AGAIN: &str = "ATOMOS_HTTPS_TEST_TLS_AGAIN";
+
+    #[test]
+    fn a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts() {
+        // The server's root is one the machine trusts -- `SSL_CERT_FILE`
+        // names it, in a run of its own -- and not among the roots given: not
+        // verified, as a certificate of a public authority is not one of the
+        // instance's (§12f).
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let port = port.to_string_lossy().parse().expect("a port");
+            let other = directory("other");
+            certificates(other.path(), "site.test");
+            let given = other.path().join("root.crt");
+            let met = handshake(
+                connected(port),
+                "site.test",
+                &Offer {
+                    roots: Some(&given),
+                    ..Offer::tls13()
+                },
+            )
+            .expect("a handshake");
+            assert!(matches!(met.verified, Some(Err(_))), "{:?}", met.verified);
+            return;
+        }
+        let temporary = directory("machine");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &[]);
+        let port = server.port.to_string();
+        let root = at.join("root.crt");
+        crate::tests::again(
+            "tls::tests::a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts",
+            &[(AGAIN, port.as_ref()), ("SSL_CERT_FILE", root.as_os_str())],
+            &["SSL_CERT_DIR"],
+        );
     }
 
     #[test]
