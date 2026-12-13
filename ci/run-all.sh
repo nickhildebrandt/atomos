@@ -4835,6 +4835,10 @@ oracle_tests() {
         # The package tooling an image carries, asked as the claim asks it, of
         # a tree of the test's own, and broken and mended as its breaker does.
         "atomos-config:grep sed:the_tooling_claim_holds"
+        # Whether the version a machine booted is marked good or clean, asked
+        # as the claim asks it, of a stand-in systemd-bless-boot and an ESP of
+        # the test's own.
+        "atomos-config:bash timeout sh head wc sed ls tr:the_blessed_claim_"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server

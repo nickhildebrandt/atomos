@@ -107,7 +107,7 @@ has none of; and `machines.target`.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `updates:slot` | L2 | `IMAGE_VERSION` in `/etc/os-release` is the `PARTNAME` of the partition the command line reads the system from, after `atomos_`, and `/run/systemd/volatile-root` points at that partition's numbers | The machine says which version it runs, and an update finds the disk and leaves the running slot alone. Broken by moving the link aside |
-| `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete, and the version's UKI lies under its own name, uncounted | The version booted stays. Broken by renaming its UKI as one with no tries left |
+| `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete (under `timeout`, which the daemon waits out), and the version's UKI lies under its own name, uncounted, on the ESP at `/efi`. Where it does not hold it says what it found: no `IMAGE_VERSION`, a boot still counted with the units that failed, a boot marked bad, the program failing, or what `EFI/Linux/` holds instead | The version booted stays. Broken by renaming its UKI as one with no tries left |
 
 The golden case `updates/on-a-disk` holds every file and link. The stage-3 acceptance tests, on the
 laptop (`acceptance::slots`):
