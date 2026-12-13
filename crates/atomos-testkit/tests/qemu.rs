@@ -25,8 +25,8 @@
 //! indexes they name, and each package held to the hash those name. Never the
 //! host's: a test does not depend on the layout of the machine it runs on, and
 //! an atomos machine, whose kernel is inside its UKI, has no `/boot/vmlinuz`.
-//! They are kept under the target directory by their package's hash, so a
-//! later run needs no network; one that cannot reach the archive boots what it
+//! They are kept under the target directory by their package's hash and the
+//! list of files taken out of it, so a later run needs no network; one that cannot reach the archive boots what it
 //! last heard of and says so.
 //!
 //! The host gives OVMF built for Secure Boot and swtpm, which the `effect`
@@ -278,9 +278,8 @@ impl Debian {
     }
 
     /// Of the newest package `name`, the files `wanted` names -- each a name
-    /// to keep it as and its path in the package: kept under `role` by the
-    /// package's hash, or fetched, held to that hash, taken out and kept in
-    /// place of what was kept for an earlier version or for fewer files.
+    /// to keep it as and its path in the package: kept under `role` ([`kept`]),
+    /// or fetched, held to that hash and taken out.
     fn files(
         &self,
         root: &Path,
@@ -289,8 +288,7 @@ impl Debian {
         wanted: &[(String, String)],
     ) -> BTreeMap<String, Vec<u8>> {
         let package = self.newest(name);
-        let place = root.join(role).join(&package.sha256);
-        if !wanted.iter().all(|(kept, _)| place.join(kept).is_file()) {
+        kept(&root.join(role), &package.sha256, wanted, || {
             let deb = self
                 .client
                 .fetch_package(&package.url, package.size)
@@ -305,34 +303,8 @@ impl Debian {
                 .expect("the index names a digest");
             let deb =
                 verified(&digest, deb).unwrap_or_else(|error| panic!("{}: {error}", package.url));
-            let mut taken = taken(&deb, wanted);
-            // Written beside where it goes and moved there whole, so a run
-            // that stopped halfway leaves nothing that reads as kept.
-            let partial = root.join(role).join(".partial");
-            let _ = std::fs::remove_dir_all(&partial);
-            for (kept, _) in wanted {
-                let path = partial.join(kept);
-                let bytes = taken
-                    .remove(kept)
-                    .unwrap_or_else(|| panic!("{} holds no {kept}", package.url));
-                std::fs::create_dir_all(path.parent().unwrap_or(&partial)).expect("a place for it");
-                std::fs::write(&path, bytes).expect("kept");
-            }
-            for earlier in std::fs::read_dir(root.join(role)).expect("what was kept") {
-                let earlier = earlier.expect("an entry").path();
-                if earlier != partial {
-                    std::fs::remove_dir_all(&earlier).expect("an earlier version, gone");
-                }
-            }
-            std::fs::rename(&partial, &place).expect("kept by its hash");
-        }
-        wanted
-            .iter()
-            .map(|(kept, _)| {
-                let bytes = std::fs::read(place.join(kept)).expect("what was kept, readable");
-                (kept.clone(), bytes)
-            })
-            .collect()
+            taken(&deb, wanted)
+        })
     }
 
     /// A static `busybox`: the newest `busybox-static`, kept in the store
@@ -344,6 +316,61 @@ impl Debian {
             .0
             .program
     }
+}
+
+/// The files `wanted` names, out of the package whose hash is `package`, as
+/// they were kept in `directory` -- or, where they were not, as `fetched`
+/// takes them out of it, kept in place of what was kept before.
+///
+/// What is kept is named by the package's hash and by a digest of the list
+/// of files taken out of it: a list that changed -- a module more for the
+/// guests to load, the same kernel -- is another part, fetched and kept
+/// anew, never a directory of the package's taken for one that holds what
+/// it never took out.
+fn kept(
+    directory: &Path,
+    package: &str,
+    wanted: &[(String, String)],
+    fetched: impl FnOnce() -> BTreeMap<String, Vec<u8>>,
+) -> BTreeMap<String, Vec<u8>> {
+    let listed: String = wanted
+        .iter()
+        .flat_map(|(kept, path)| [kept.as_str(), "\t", path, "\n"])
+        .collect();
+    // The digest's first eight bytes, as one number: sixteen digits.
+    let list = atomos_engine::keys::digest(listed.as_bytes())[..8]
+        .iter()
+        .fold(0u64, |number, byte| number << 8 | u64::from(*byte));
+    let place = directory.join(format!("{package}-{list:016x}"));
+    if !wanted.iter().all(|(kept, _)| place.join(kept).is_file()) {
+        let mut taken = fetched();
+        // Written beside where it goes and moved there whole, so a run
+        // that stopped halfway leaves nothing that reads as kept.
+        let partial = directory.join(".partial");
+        let _ = std::fs::remove_dir_all(&partial);
+        for (kept, _) in wanted {
+            let path = partial.join(kept);
+            let bytes = taken
+                .remove(kept)
+                .unwrap_or_else(|| panic!("{package} holds no {kept}"));
+            std::fs::create_dir_all(path.parent().unwrap_or(&partial)).expect("a place for it");
+            std::fs::write(&path, bytes).expect("kept");
+        }
+        for earlier in std::fs::read_dir(directory).expect("what was kept") {
+            let earlier = earlier.expect("an entry").path();
+            if earlier != partial {
+                std::fs::remove_dir_all(&earlier).expect("an earlier part, gone");
+            }
+        }
+        std::fs::rename(&partial, &place).expect("kept by its hash");
+    }
+    wanted
+        .iter()
+        .map(|(kept, _)| {
+            let bytes = std::fs::read(place.join(kept)).expect("what was kept, readable");
+            (kept.clone(), bytes)
+        })
+        .collect()
 }
 
 /// The files `wanted` names, out of a package, by the names they are kept as.
@@ -362,6 +389,54 @@ fn taken(deb: &[u8], wanted: &[(String, String)]) -> BTreeMap<String, Vec<u8>> {
         }
     }
     taken
+}
+
+#[test]
+fn a_part_kept_for_one_list_of_files_is_not_kept_for_another() {
+    // Stage 3 at 2b87bef4: a kernel kept with four modules taken out of it
+    // was taken as kept when the guests came to load nine, of the same
+    // package, and the five more were never there. A part is the package
+    // and the list: a longer list of the same package is fetched again.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-parts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let listed = |names: &[&str]| -> Vec<(String, String)> {
+        names
+            .iter()
+            .map(|name| ((*name).to_owned(), format!("usr/lib/{name}")))
+            .collect()
+    };
+    let package = |names: &[(String, String)]| -> BTreeMap<String, Vec<u8>> {
+        names
+            .iter()
+            .map(|(kept, _)| (kept.clone(), kept.as_bytes().to_vec()))
+            .collect()
+    };
+    let (fewer, more) = (
+        listed(&["vmlinuz", "fat.ko"]),
+        listed(&["vmlinuz", "fat.ko", "vfat.ko"]),
+    );
+    let first = kept(directory.path(), "abc", &fewer, || package(&fewer));
+    assert_eq!(first, package(&fewer));
+    let mut fetched = false;
+    let second = kept(directory.path(), "abc", &more, || {
+        fetched = true;
+        package(&more)
+    });
+    assert!(fetched, "the longer list was taken for kept");
+    assert_eq!(
+        second,
+        package(&more),
+        "every file of the longer list, read"
+    );
+    // Kept now: asked again, it is read and not fetched; and one part only.
+    let again = kept(directory.path(), "abc", &more, || panic!("fetched again"));
+    assert_eq!(again, package(&more));
+    assert_eq!(
+        std::fs::read_dir(directory.path()).expect("kept").count(),
+        1
+    );
 }
 
 #[test]
@@ -413,10 +488,16 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
                     .into_owned()
             })
             .collect();
+        // The package's hash, and the digest of the list taken out of it.
+        let hashed = kept.first().and_then(|name| name.split_once('-'));
         assert!(
             kept.len() == 1
-                && kept[0].len() == 64
-                && kept[0].bytes().all(|byte| byte.is_ascii_hexdigit()),
+                && hashed.is_some_and(|(package, list)| {
+                    package.len() == 64
+                        && list.len() == 16
+                        && (package.bytes().chain(list.bytes()))
+                            .all(|byte| byte.is_ascii_hexdigit())
+                }),
             "{role}: {kept:?}"
         );
     }
