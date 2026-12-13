@@ -4779,6 +4779,9 @@ oracle_tests() {
         # configuration decides (Q-118, M3.24).
         "atomos-image:/usr/sbin/mkfs.btrfs btrfs unshare:mkfs_btrfs_makes_the_filesystem_the_writer_makes"
         "atomos-image:partx:partx_reads_back_the_partitions"
+        # A slot's hash tree and parity, held to veritysetup's (decision
+        # 0061): written, opened over a flipped bit, and repaired.
+        "atomos-image:/usr/sbin/veritysetup:veritysetup_"
         "atomos-image:qemu-img:qemu_img"
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         # What a program needs to start, held to readelf (decision 0039).
@@ -5070,16 +5073,17 @@ stage_mechanism() {
 # the commit for somebody else's quota; reporting it as a skip says what
 # happened and what to do about it. Every other failure is still a failure.
 registry_tests() {
-    # The conversation with a registry; one whole build from a configuration
-    # to an image, which is the only place all four pieces of a build are
-    # asked whether they fit together; a package installed for real; a name
+    # The conversation with a registry; a package installed for real; a name
     # the archive does not have, refused against its real indexes; and a
     # plain package whose dependency's script makes a key, built whole, with
     # the key taken out and the unit that makes the machine's own written;
     # and a plain package whose script enables a service, built whole, with
     # the service left disabled and the build saying so (Q-398).
     local suite
-    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units"; do
+    # One whole build from a configuration to an image is no suite of these
+    # since its root is laid from the test archive (Q-400): atomos-engine's
+    # build test runs offline, with the other tests.
+    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units"; do
         network_test_suite ${suite}
     done
 }
