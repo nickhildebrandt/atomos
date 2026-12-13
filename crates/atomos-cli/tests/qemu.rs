@@ -15,6 +15,11 @@
 #![cfg(feature = "qemu")]
 
 mod acceptance;
+#[expect(
+    dead_code,
+    reason = "a summary read back alone: the acceptance tests run every command themselves"
+)]
+mod common;
 
 use std::path::Path;
 use std::process::Command;
@@ -41,8 +46,8 @@ use acceptance::booted::{
 };
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
-    build_the_image, built, built_answering, enrolled_firmware, listed_on, output, shipped,
-    signed_as_built, signing_keys, started_from, tested, wire,
+    build_the_image, built, built_answering, enrolled_firmware, every_machine_keyed, listed_on,
+    output, shipped, signed_as_built, signing_keys, started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -2642,6 +2647,8 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
         std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
     }
+    // Its db key where the project keeps it, which the install signs with.
+    every_machine_keyed(&project);
     shared_with_every_test(&at.join("cache"));
     // A boot disk holds the ESP and both slots before its pool (decision
     // 0061): sparse, so it takes on the host what was written.

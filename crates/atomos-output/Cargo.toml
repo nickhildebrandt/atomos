@@ -18,5 +18,9 @@ rustix = { workspace = true, features = ["termios"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["registry", "std"] }
 
+[dev-dependencies]
+# Every word of a wrapped line comes back whole, whatever the width.
+proptest = { workspace = true }
+
 [lints]
 workspace = true

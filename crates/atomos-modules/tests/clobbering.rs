@@ -87,9 +87,7 @@ fn installed_after(
             sandbox: &sandbox,
             written,
         },
-        &Request {
-            packages: vec!["something".to_owned()],
-        },
+        &Request::of(["something"]).expect("packages by name"),
     )
     .map_err(|error| error.to_string())
 }
@@ -281,9 +279,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
             sandbox: &sandbox,
             written: &Written::default(),
         },
-        &Request {
-            packages: vec!["console-setup".to_owned()],
-        },
+        &Request::of(["console-setup"]).expect("packages by name"),
     );
 
     let Err(error) = taken else {
@@ -317,9 +313,7 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
             sandbox: &sandbox,
             written: &Written::default(),
         },
-        &Request {
-            packages: vec!["openssh-server".to_owned()],
-        },
+        &Request::of(["openssh-server"]).expect("packages by name"),
     )
     .expect("installs");
     assert!(image.read("/etc/ssh/ssh_host_ecdsa_key").is_none());
@@ -355,9 +349,7 @@ fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
             sandbox,
             written: &Written::default(),
         },
-        &Request {
-            packages: vec!["something".to_owned()],
-        },
+        &Request::of(["something"]).expect("packages by name"),
     )
     .expect_err("refused")
     .to_string()

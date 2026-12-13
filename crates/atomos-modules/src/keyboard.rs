@@ -176,12 +176,7 @@ impl Module for Keyboard {
         // Last, and after the file: `keyboard-configuration` preseeds itself
         // from a layout that is already there, so installing it second is what
         // makes the answer ours rather than a default.
-        apt::install(
-            build,
-            &Request {
-                packages: vec![APPLIES_IT.to_owned()],
-            },
-        )?;
+        apt::install(build, &Request::of([APPLIES_IT])?)?;
 
         // What applies it at every boot, enabled here as console-setup's
         // script enables it: a service runs only through a module, and the

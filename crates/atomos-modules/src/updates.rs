@@ -212,8 +212,7 @@ impl Module for Updates {
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let packages = PACKAGES.iter().map(|name| (*name).to_owned()).collect();
-        apt::install(build, &Request { packages })?;
+        apt::install(build, &Request::of(PACKAGES)?)?;
         for (name, because, contents) in TRANSFER_FILES {
             systemfile::install(
                 build.image,

@@ -207,8 +207,8 @@ impl Output {
     /// One thing a command checked, said as soon as it is known -- a test's
     /// claim as its answer arrives: its mark, what it is, and why where it did
     /// not hold. Above whatever is drawn, under the step that asked it; on a
-    /// terminal cut where the terminal ends, as the summary at the end says in
-    /// full every one that did not hold.
+    /// terminal wrapped where the terminal ends, its later lines under its
+    /// first, and never cut (decision 0028, 2026-12-13).
     pub fn outcome(&self, outcome: Outcome, what: &str, why: &str) {
         let look = self.shared.look;
         let mark = match outcome {
@@ -221,21 +221,34 @@ impl Output {
         } else {
             format!("{what}: {why}")
         };
-        let plain = if self.shared.drawn {
-            look::cut(&plain, self.width().saturating_sub(OUTCOME_INDENT + 2))
-        } else {
-            plain
-        };
-        // What it is as it is, why in the colour of how it came out -- what
-        // is left of either once it is cut.
-        let (named, rest) = plain.split_at(what.len().min(plain.len()));
-        let rest = match outcome {
+        // What it is as it is, why in the colour of how it came out: the
+        // claim's own bytes, line by line, before the rest. Each line is the
+        // text from where it stands in it -- a break takes whatever spaces it
+        // falls on -- so the claim ends in it where the claim ends in the text.
+        let colour = |rest: &str| match outcome {
             Outcome::Failed => look.bad(rest),
             Outcome::Held | Outcome::Unbuilt => look.dim(rest),
         };
+        let indent = OUTCOME_INDENT + 2;
+        let mut read = 0;
+        let lines: Vec<String> = self
+            .lines(&plain, indent)
+            .iter()
+            .map(|line| {
+                let at = read + plain[read..].find(line.as_str()).unwrap_or(0);
+                read = at + line.len();
+                let (own, rest) = line.split_at(what.len().saturating_sub(at).min(line.len()));
+                if rest.is_empty() {
+                    own.to_owned()
+                } else {
+                    format!("{own}{}", colour(rest))
+                }
+            })
+            .collect();
         self.emit(&format!(
-            "{}{mark} {named}{rest}",
-            " ".repeat(OUTCOME_INDENT)
+            "{}{mark} {}",
+            " ".repeat(OUTCOME_INDENT),
+            lines.join(&format!("\n{}", " ".repeat(indent)))
         ));
     }
 
@@ -599,6 +612,8 @@ mod tests {
 
     #[test]
     fn a_crowded_table_gives_its_last_column_the_room() {
+        // Three columns in forty: a fair share is twelve, a third of the
+        // room after the gaps, and the last has the rest.
         let mut summary = Summary::new("Decided");
         summary.row([
             "a name far wider than a third",
@@ -611,8 +626,16 @@ mod tests {
             lines.iter().all(|line| line.chars().count() == 44),
             "{framed}"
         );
-        assert!(
-            lines[1].starts_with("\u{2502} a name far    a choice  and a reason"),
+        assert_eq!(
+            lines[1..4],
+            [
+                inside("a name far    a choice  and a reason", 44),
+                inside(
+                    &format!("wider than a{}that has to wrap", " ".repeat(12)),
+                    44
+                ),
+                inside("third", 44),
+            ],
             "{framed}"
         );
     }
@@ -643,6 +666,241 @@ mod tests {
         );
     }
 
+    /// The build's rows of files, as `atomos build` says them: the format,
+    /// the size, and the path -- wider here than the room its column has.
+    fn files(path: &str) -> Summary {
+        let mut summary = Summary::new("Build complete");
+        summary
+            .row(["Configuration", "runner.atomos.yaml"])
+            .section("Files")
+            .row(["uki", "201.7 MiB (211534336 bytes)", "/srv/image.efi"])
+            .row(["verity", "4.5 MiB (4759552 bytes)", path])
+            .row(["record", "", "/srv/image.manifest.json"]);
+        summary
+    }
+
+    /// The lines of a frame, as they are drawn: colour taken out.
+    fn drawn_lines(framed: &str) -> Vec<String> {
+        crate::board::tests::screen(framed.as_bytes())
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .collect()
+    }
+
+    /// A line inside a frame `width` wide, holding `text`.
+    fn inside(text: &str, width: usize) -> String {
+        let padding = " ".repeat((width - 4).saturating_sub(crate::look::width(text)));
+        format!("\u{2502} {text}{padding} \u{2502}")
+    }
+
+    #[test]
+    fn a_path_wider_than_its_column_is_whole_on_a_line_of_its_own_across_the_frame() {
+        // The laptop's: no terminal, a hundred columns, and a path no
+        // column beside a size has room for. Set under its row from the
+        // frame's left edge, it has the frame's whole width.
+        let path = "/var/tmp/atomos-qemu-3fe239-backup-written/image.root-verity.raw";
+        for (look, width) in [
+            (crate::look::Look::new(false), crate::look::PLAIN_WIDTH),
+            (crate::look::Look::new(true), crate::look::PLAIN_WIDTH),
+            (crate::look::Look::new(true), 80),
+        ] {
+            let framed = files(path).framed(look, width);
+            let lines = drawn_lines(&framed);
+            let at = lines
+                .iter()
+                .position(|line| line.starts_with("\u{2502} verity  "))
+                .unwrap_or_else(|| panic!("the row:\n{framed}"));
+            assert_eq!(
+                lines[at..at + 3],
+                [
+                    inside("verity  4.5 MiB (4759552 bytes)", width),
+                    inside(path, width),
+                    inside(
+                        &format!("record{}/srv/image.manifest.json", " ".repeat(31)),
+                        width
+                    ),
+                ],
+                "the path whole and at the left edge, the next row after it:\n{framed}"
+            );
+            assert!(
+                lines.iter().all(|line| crate::look::width(line) == width),
+                "every line as wide as the frame:\n{framed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_path_wider_than_the_frame_runs_past_its_edge_whole() {
+        let path = format!("/var/tmp/{}/image.raw", "a-very-long-name-".repeat(4));
+        for width in [40, 60] {
+            let framed = files(&path).framed(crate::look::Look::new(false), width);
+            let lines = drawn_lines(&framed);
+            let line = lines
+                .iter()
+                .find(|line| line.contains(&path))
+                .unwrap_or_else(|| panic!("the path whole:\n{framed}"));
+            assert_eq!(
+                line.as_str(),
+                format!("\u{2502} {path} \u{2502}"),
+                "from the left edge, the frame's right edge after it:\n{framed}"
+            );
+            assert!(
+                lines
+                    .iter()
+                    .filter(|line| !line.contains(&path))
+                    .all(|line| crate::look::width(line) == width),
+                "{framed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_name_before_the_last_column_takes_a_line_and_widens_no_column() {
+        // A table of claims, crowded at a hundred columns: a fair share is
+        // thirty, a third of the room. The one name wider than that
+        // is on a line of its own; the rows around it keep their columns,
+        // as wide as what they hold, and the reasons stay on one line.
+        let mut summary = Summary::new("Expectations");
+        summary
+            .row([
+                "identity:image_id",
+                "level One",
+                "from atomos.project.yaml: machines.name:32",
+            ])
+            .row([
+                "kiosk:shows/an-application-by-its-command",
+                "level Three",
+                "from kiosk.command:12",
+            ])
+            .row([
+                "system:fqdn",
+                "level Three",
+                "from atomos.project.yaml: domain:9",
+            ]);
+        let framed = summary.framed(crate::look::Look::new(false), 100);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..5],
+            [
+                inside(
+                    "identity:image_id  level One    from atomos.project.yaml: machines.name:32",
+                    100
+                ),
+                inside("kiosk:shows/an-application-by-its-command", 100),
+                inside(
+                    &format!("{}level Three  from kiosk.command:12", " ".repeat(19)),
+                    100
+                ),
+                inside(
+                    "system:fqdn        level Three  from atomos.project.yaml: domain:9",
+                    100
+                ),
+            ],
+            "{framed}"
+        );
+    }
+
+    #[test]
+    fn a_cell_set_on_its_own_lines_stays_between_the_cells_around_it() {
+        // In the middle of its row, wider than its column: after what is
+        // before it, before what is after it, and wrapped across the whole
+        // frame where it has words to wrap at.
+        let mut summary = Summary::new("Ordered");
+        summary
+            .row(["first", "short", "the last of a wide row"])
+            .row([
+                "second",
+                "a-middle-cell-wider-than-its-share and more",
+                "after",
+            ]);
+        let framed = summary.framed(crate::look::Look::new(false), 44);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..5],
+            [
+                inside("first   short  the last of a wide row", 44),
+                inside("second", 44),
+                inside("a-middle-cell-wider-than-its-share and", 44),
+                inside("more", 44),
+            ],
+            "{framed}"
+        );
+        assert_eq!(
+            lines[5],
+            inside(&format!("{}after", " ".repeat(15)), 44),
+            "{framed}"
+        );
+    }
+
+    #[test]
+    fn no_line_of_the_frame_is_empty_and_two_spaces_are_only_a_gap() {
+        // A row with nothing in it, and an empty label beside a path set on
+        // a line of its own -- the vault's rows under a heading: neither
+        // leaves an empty line. A cell's own run of spaces is one space, so
+        // that two are always the gap between columns.
+        let path = format!("/srv/{}/key.txt", "deep".repeat(12));
+        let mut summary = Summary::new("Kept");
+        summary
+            .row(["Vault", "sealed  for   two"])
+            .row(["", ""])
+            .row([String::new(), path.clone()])
+            .row(["Key", "kept\n\nhere"]);
+        let framed = summary.framed(crate::look::Look::new(false), 44);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..lines.len() - 1],
+            [
+                inside("Vault  sealed for two", 44),
+                inside(&path, 44),
+                inside("Key    kept", 44),
+                inside("       here", 44),
+            ],
+            "{framed}"
+        );
+    }
+
+    proptest::proptest! {
+        /// Whatever a summary holds and however wide its frame, every word of
+        /// every cell is on a line of it, whole; no line inside the frame is
+        /// empty; and every line is as wide as the frame -- which is never
+        /// narrower than twenty-four, twenty inside -- but a line that is one
+        /// word wider than the frame has room for, which runs past its edge.
+        #[test]
+        fn a_summary_cuts_no_word(
+            rows in proptest::collection::vec(
+                proptest::collection::vec("[a-z/.-]{0,24}( {1,2}[a-z/.-]{1,24}){0,4}", 1..4),
+                1..6,
+            ),
+            width in 20_usize..120,
+        ) {
+            let mut summary = Summary::new("Laid out");
+            for row in &rows {
+                summary.row(row.iter().map(String::as_str));
+            }
+            let framed = summary.framed(crate::look::Look::new(false), width);
+            let said: std::collections::BTreeSet<&str> = framed
+                .lines()
+                .flat_map(str::split_whitespace)
+                .collect();
+            for word in rows.iter().flatten().flat_map(|cell| cell.split_whitespace()) {
+                proptest::prop_assert!(said.contains(word), "{} in\n{}", word, framed);
+            }
+            let drawn = width.max(24);
+            for line in framed.lines() {
+                let wide = crate::look::width(line);
+                let text = line.trim_start_matches("\u{2502} ").trim_end_matches(" \u{2502}");
+                proptest::prop_assert!(!text.trim().is_empty(), "an empty line:\n{}", framed);
+                proptest::prop_assert!(
+                    wide == drawn
+                        || (wide > drawn
+                            && !text.contains(' ')
+                            && crate::look::width(text) > drawn - 4),
+                    "{:?} at {}:\n{}", line, width, framed
+                );
+            }
+        }
+    }
+
     #[test]
     fn an_outcome_is_its_mark_what_it_is_and_why_where_it_did_not_hold() {
         let (output, kept) = Output::kept(false);
@@ -657,28 +915,92 @@ mod tests {
     }
 
     #[test]
-    fn an_outcome_is_cut_where_the_terminal_ends_and_coloured_after() {
+    fn an_outcome_wraps_where_the_terminal_ends_whole_and_coloured_after() {
         let kept = Arc::new(Mutex::new(Vec::new()));
         let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let path = format!("/var/tmp/{}/image.root-verity.raw", "deep".repeat(20));
         output.outcome(
             Outcome::Failed,
             "services:ntp/dmz",
-            &"udp/123 does not answer ".repeat(20),
+            &format!("{}{path}", "udp/123 does not answer ".repeat(5)),
         );
         let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let screen = crate::board::tests::screen(&drawn);
-        let line = screen
+        let first = screen
             .iter()
-            .find(|line| line.contains("services:ntp/dmz"))
+            .position(|line| line.contains("services:ntp/dmz"))
             .expect("said");
+        let said: Vec<&str> = screen[first..]
+            .iter()
+            .map(|line| line.trim_end())
+            .take_while(|line| !line.is_empty())
+            .collect();
+        assert!(said.len() > 2, "wrapped, not cut: {said:?}");
         assert!(
-            crate::look::width(line.trim_end()) <= output.width(),
-            "{line:?}"
+            said.iter().all(|line| !line.contains('\u{2026}')),
+            "{said:?}"
         );
-        assert!(line.trim_end().ends_with('\u{2026}'), "{line:?}");
+        assert!(
+            said.iter().skip(1).all(|line| line.starts_with("       ")),
+            "its later lines under its first: {said:?}"
+        );
+        assert!(
+            said.iter().any(|line| line.trim_start() == path),
+            "the path wider than the terminal whole, on a line of its own: {said:?}"
+        );
+        assert!(
+            said.iter()
+                .filter(|line| !line.contains(&path))
+                .all(|line| crate::look::width(line) <= output.width()),
+            "{said:?}"
+        );
         // Red from the reason on, the claim itself as it is.
         let text = String::from_utf8_lossy(&drawn);
         assert!(text.contains("services:ntp/dmz\u{1b}["), "{text:?}");
+    }
+
+    #[test]
+    fn a_claim_wider_than_its_line_keeps_its_own_colour_across_the_break() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let claim = "a claim of many words ".repeat(6);
+        output.outcome(Outcome::Held, claim.trim_end(), "");
+        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let text = String::from_utf8_lossy(&drawn);
+        assert!(
+            !text.contains("\u{1b}[2m"),
+            "nothing dimmed: all of it is the claim's own: {text:?}"
+        );
+        let screen = crate::board::tests::screen(&drawn);
+        assert!(
+            screen.iter().filter(|line| line.contains("claim")).count() > 1,
+            "{screen:?}"
+        );
+    }
+
+    #[test]
+    fn a_break_that_takes_a_run_of_spaces_moves_no_colour_and_splits_no_character() {
+        // At eighty columns a line of the claim holds seventy-three: the
+        // break after its first word takes four of its seven spaces, and
+        // the claim ends four bytes into the next line, before a reason
+        // whose first character is two bytes long.
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        let claim = format!("{}{}tail", "w".repeat(70), " ".repeat(7));
+        output.outcome(Outcome::Failed, &claim, "\u{e9}t\u{e9} gone");
+        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let text = String::from_utf8_lossy(&drawn);
+        assert!(
+            text.contains(&format!("\n{}tail\u{1b}[", " ".repeat(7))),
+            "the claim as it is, red from the reason on: {text:?}"
+        );
+        let screen = crate::board::tests::screen(&drawn);
+        assert!(
+            screen
+                .iter()
+                .any(|line| line.trim() == "tail: \u{e9}t\u{e9} gone"),
+            "{screen:?}"
+        );
     }
 
     #[test]

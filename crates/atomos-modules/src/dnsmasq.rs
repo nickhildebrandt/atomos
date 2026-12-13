@@ -213,12 +213,7 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     // serves a network needs one whether or not anybody wrote it down, and a
     // configuration file for a program that is not there is a file nothing
     // reads (§5a).
-    apt::install(
-        build,
-        &Request {
-            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
-        },
-    )?;
+    apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     systemd::harden(build.image, &HARDENED)?;
 

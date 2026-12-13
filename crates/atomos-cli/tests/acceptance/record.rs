@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::building::output;
+use crate::common::summary::report_line;
 
 /// Every file the build wrote is the one its record names, by size and by
 /// hash -- the raw disk's holes included, which is what `sha256sum` reads --
@@ -153,21 +154,6 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str) {
     }
 }
 
-/// The value after a label in the summary a build ends with.
-pub(crate) fn report_line<'a>(said: &'a str, label: &str) -> &'a str {
-    // `│ Boot image       201.7 MiB (211534336 bytes)      │`
-    said.lines()
-        .find_map(|line| {
-            let row = line
-                .strip_prefix("\u{2502} ")?
-                .strip_suffix("\u{2502}")?
-                .trim_end();
-            let rest = row.strip_prefix(label)?;
-            rest.starts_with("  ").then(|| rest.trim())
-        })
-        .unwrap_or_else(|| panic!("the build reports no {label}:\n{said}"))
-}
-
 /// The exact size a summary gives in parentheses: `201.7 MiB (211534336 bytes)`.
 fn bytes_in(value: &str) -> u64 {
     value
@@ -180,7 +166,7 @@ fn bytes_in(value: &str) -> u64 {
 /// What the report says about the file is the file.
 pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     assert_eq!(
-        bytes_in(report_line(said, "Boot image")),
+        bytes_in(&report_line(said, "Boot image")),
         image.len() as u64,
         "the size a person is told is the file they get"
     );
@@ -207,7 +193,7 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         report_line(said, "Memory")
     );
     // `18706 paths, 234.4 MiB (245833728 bytes)`
-    let root = bytes_in(report_line(said, "Root filesystem"));
+    let root = bytes_in(&report_line(said, "Root filesystem"));
     assert!(
         root > image.len() as u64,
         "the root filesystem is in its slot, not in the UKI: {root} beside {}",
@@ -297,7 +283,7 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     );
     assert_eq!(
         manifest["image"]["bytes"],
-        bytes_in(report_line(said, "Boot image")),
+        bytes_in(&report_line(said, "Boot image")),
         "the UKI, which every file carries"
     );
     assert_eq!(

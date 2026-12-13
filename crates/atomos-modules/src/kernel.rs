@@ -144,15 +144,7 @@ impl Module for Kernel {
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let hardware = step.inputs.get("hardware").map_or(REAL, String::as_str);
-        apt::install(
-            build,
-            &Request {
-                packages: packages(hardware)
-                    .iter()
-                    .map(|name| (*name).to_owned())
-                    .collect(),
-            },
-        )?;
+        apt::install(build, &Request::of(packages(hardware))?)?;
 
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is

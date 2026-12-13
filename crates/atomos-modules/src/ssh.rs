@@ -363,12 +363,7 @@ const ROOT: &str = "root";
 /// the machine keeps it (Q-128), the same unit handing it to the keyring, and
 /// `sshd` given it from there.
 fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
-    apt::install(
-        build,
-        &Request {
-            packages: vec![PACKAGE.to_owned()],
-        },
-    )?;
+    apt::install(build, &Request::of([PACKAGE])?)?;
     make_the_key(build.image, kept)?;
     systemd::enable(build.image, KEYGEN, UNIT)?;
     if kept {

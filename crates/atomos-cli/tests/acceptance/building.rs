@@ -407,6 +407,26 @@ pub(crate) fn signing_keys(keys: &Path) {
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
+/// A db key of the test's own for every machine of the project in
+/// `project`, where the project keeps its keys -- `atomos.project.keys`, a
+/// directory a machine beside it -- as `atomos init` makes them (Q-405):
+/// what `atomos build`, `atomos install` and `atomos test` of a machine of a
+/// project sign with when no `--keys` names others. A machine with a key
+/// there already keeps it.
+pub(crate) fn every_machine_keyed(project: &Path) {
+    let keys = project.join(Path::new(atomos_config::project::FILE).with_extension("keys"));
+    for entry in std::fs::read_dir(project).expect("the project's directory") {
+        let file = entry.expect("an entry").file_name();
+        if let Some(machine) = file
+            .to_str()
+            .filter(|&name| name != atomos_config::project::FILE)
+            .and_then(|name| name.strip_suffix(".atomos.yaml"))
+        {
+            signing_keys(&keys.join(machine));
+        }
+    }
+}
+
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol
 /// the db certificate in `keys` -- [`signing_keys`]'s -- in PK, KEK and db, as
 /// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its

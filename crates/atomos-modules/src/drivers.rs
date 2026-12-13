@@ -145,12 +145,7 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Resu
     if drivers.is_empty() {
         return Ok(());
     }
-    apt::install(
-        build,
-        &Request {
-            packages: packages(drivers),
-        },
-    )?;
+    apt::install(build, &Request::of(packages(drivers))?)?;
 
     if !drivers.contains(&Driver::Wifi) {
         return Ok(());

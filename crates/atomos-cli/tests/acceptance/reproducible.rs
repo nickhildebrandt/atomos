@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::building::{CONFIGURATION, atomos_build, output};
-use super::record::report_line;
+use crate::common::summary::report_line;
 
 /// What the packages' scripts date is the archive's moment, never the day
 /// of the build (Q-277): every account `useradd` or `systemd-sysusers` made

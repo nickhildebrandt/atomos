@@ -384,7 +384,6 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
         ("postgres", Box::new(atomos_modules::postgres::Postgres)),
         ("trust", Box::new(atomos_modules::trust::TrustModule)),
-        ("keyring", Box::new(atomos_modules::keyring::Keyring)),
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
     ];
@@ -409,7 +408,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         assert!(error.to_string().contains(said), "{error}");
     }
     // What a step needs past its first input: identity's target after its
-    // name, and wireguard's wires and packages after its tunnels.
+    // name, and wireguard's wires after its tunnels.
     let partly = |id: &'static str| {
         Step::new(
             id,
@@ -427,11 +426,6 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             &atomos_modules::wireguard::WireGuard,
             partly("wireguard").with("tunnels", ""),
             "no wires to answer on",
-        ),
-        (
-            &atomos_modules::wireguard::WireGuard,
-            partly("wireguard").with("tunnels", "").with("proxied", ""),
-            "no packages",
         ),
     ] {
         let Err(error) = run_alone(module, &step, workspace.rootfs()) else {
@@ -461,6 +455,44 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         error.to_string().contains("is not an SFTP address"),
         "{error}"
     );
+}
+
+#[test]
+fn a_step_installs_what_it_declared_and_nothing_where_it_declared_nothing() {
+    // `apt::Request::declared`, and no input that says it again: the
+    // keyring's step, which reads nothing else, hands dpkg what it
+    // declared, and nothing where it declared nothing.
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let keyring = || {
+        Step::new(
+            "keyring",
+            "do the thing",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+    };
+    for (step, installed) in [
+        (keyring(), Vec::new()),
+        (
+            atomos_modules::apt::installing(keyring(), ["libssl3t64"]),
+            vec!["libssl3t64".to_owned()],
+        ),
+    ] {
+        let sandbox = common::sandboxes::Recording::default();
+        atomos_modules::keyring::Keyring
+            .run(
+                &step,
+                &mut Build {
+                    image: Tree::new().rootfs(),
+                    sources: &common::nothing_to_read(),
+                    sandbox: &sandbox,
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+            .expect("what it declared installed");
+        assert_eq!(sandbox.installed(), installed);
+    }
 }
 
 #[test]

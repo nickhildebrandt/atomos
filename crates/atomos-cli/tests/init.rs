@@ -6,7 +6,7 @@
 
 #[expect(
     dead_code,
-    reason = "`run` alone: this target makes its directories itself"
+    reason = "`run` and a summary read back: this target makes its directories itself"
 )]
 mod common;
 
@@ -28,6 +28,53 @@ fn named_directory(name: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 const PHRASE: &str = "a passphrase for the new project";
+
+#[test]
+fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
+    // Without a terminal, at the hundred columns a log has: a project whose
+    // paths no column beside a label has room for. Each is said whole, on
+    // lines of its own from the frame's left edge, and the frame holds
+    // around the rest (decision 0028); read back as the acceptance tests
+    // read a build's.
+    let (_parent, deep) =
+        named_directory("a-directory-named-at-such-length-that-no-column-holds-its-paths");
+    let at = deep.join("gw");
+    std::fs::create_dir(&at).expect("the project's directory");
+    let (ok, said) = run(&at, &["--yes", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    // The administrator's key, made in the project's directory: wider than
+    // the whole frame, so on a line of its own under its row, past the
+    // frame's right edge, and what follows it on the next.
+    let key = common::administrator_key(&at).display().to_string();
+    assert!(key.len() > 100, "wider than the frame: {key}");
+    assert_eq!(
+        common::summary::report_line(&said, "Key"),
+        format!("{key}, made now"),
+        "{said}"
+    );
+    assert!(
+        said.lines()
+            .any(|line| line == format!("\u{2502} {key}, \u{2502}")),
+        "on one line, never cut:\n{said}"
+    );
+    assert_eq!(
+        common::summary::report_line(&said, "Secure Boot"),
+        "db key and certificate made in ./atomos.project.keys/gw",
+        "{said}"
+    );
+    let framed: Vec<&str> = said
+        .lines()
+        .skip_while(|line| !line.starts_with('\u{250c}'))
+        .take_while(|line| !line.starts_with('\u{2514}'))
+        .collect();
+    assert!(
+        framed
+            .iter()
+            .filter(|line| !line.contains(&key))
+            .all(|line| line.chars().count() == 100),
+        "{said}"
+    );
+}
 
 #[test]
 fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {

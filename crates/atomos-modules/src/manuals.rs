@@ -49,12 +49,7 @@ const REFRESH: &str = "man-db.timer";
 
 /// Make the documentation readable: the reader, and its timer off.
 fn readable(build: &mut Build<'_>) -> Result<(), Error> {
-    apt::install(
-        build,
-        &Request {
-            packages: vec![PACKAGE.to_owned()],
-        },
-    )
+    apt::install(build, &Request::of([PACKAGE])?)
 }
 
 /// The module.

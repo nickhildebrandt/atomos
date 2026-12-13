@@ -233,9 +233,7 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
             sandbox: &Generating,
             written: &atomos_modulekit::written::Written::default(),
         },
-        &atomos_modules::apt::Request {
-            packages: vec!["anything".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["anything"]).expect("packages by name"),
     )
     .expect("an install");
     assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
@@ -289,9 +287,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
             sandbox: &Generating,
             written: &written,
         },
-        &atomos_modules::apt::Request {
-            packages: vec!["anything".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["anything"]).expect("packages by name"),
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));

@@ -297,9 +297,7 @@ impl Module for Zfs {
         let compiled = started.elapsed();
         let package = packaged(facility, &results, &kernel)?;
         let bytes = package.deb.len();
-        let depends = DEPENDS.iter().map(|name| (*name).to_owned()).collect();
-        let installed = apt::install(build, &Request { packages: depends });
-        installed?;
+        apt::install(build, &Request::of(DEPENDS)?)?;
         apt::install_local(build, &package)?;
         let said = format!(
             "zfs: OpenZFS {VERSION} for {kernel}, {from} in {:.1} s ({}), installed as {} of \
@@ -390,12 +388,7 @@ fn built(
             written: &unwritten,
         };
         apt::lay(&mut beside)?;
-        apt::install(
-            &mut beside,
-            &Request {
-                packages: named.to_vec(),
-            },
-        )?;
+        apt::install(&mut beside, &Request::of(named)?)?;
     }
     facility
         .holds_only(&environment, packages)

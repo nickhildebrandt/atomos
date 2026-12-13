@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_pppoe::Concentrator;
 
 use super::booted::{reported, tail};
-use super::building::{shipped, signing_keys};
+use super::building::{every_machine_keyed, shipped, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -158,17 +158,7 @@ fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
         keyed.extend(["--keys".to_owned(), keys.display().to_string()]);
         return keyed;
     };
-    let keys = project.join(Path::new(atomos_config::project::FILE).with_extension("keys"));
-    for entry in std::fs::read_dir(project).expect("the project's directory") {
-        let file = entry.expect("an entry").file_name();
-        if let Some(machine) = file
-            .to_str()
-            .filter(|&name| name != atomos_config::project::FILE)
-            .and_then(|name| name.strip_suffix(".atomos.yaml"))
-        {
-            signing_keys(&keys.join(machine));
-        }
-    }
+    every_machine_keyed(project);
     keyed
 }
 

@@ -229,12 +229,7 @@ impl Module for Postgres {
         let major = major(build.image)?;
         let settings = Settings::of(step)?;
         let names = step.inputs.get(NAMES).filter(|_| !clients.is_empty());
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
-            },
-        )?;
+        apt::install(build, &Request::of([PACKAGE])?)?;
         // Debian's unit stays as the package facility left it after the
         // install, disabled: the server is this module's own unit (Q-398).
         take_away_what_the_package_brought(build.image, major)?;

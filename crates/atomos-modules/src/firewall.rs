@@ -561,12 +561,7 @@ impl Module for Firewall {
             context.set(*slot, filled.clone());
         }
 
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
-            },
-        )?;
+        apt::install(build, &Request::of([PACKAGE])?)?;
 
         let rendered = ruleset(BASELINE, &context)?;
 

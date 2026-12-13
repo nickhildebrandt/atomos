@@ -157,6 +157,8 @@ impl Module for Dyndns {
                 packages.iter().copied(),
             )
             .declared("dyndns.protocol", at(&dyndns.protocol))
+            // Into the key, as whether it speaks HTTPS is no input of its
+            // own: the run installs what the step declared.
             .with("installs", packages.join(" ")),
             step,
         ])
@@ -174,13 +176,8 @@ impl Module for Dyndns {
                     ),
                 })
         };
-        if let Some(packages) = step.inputs.get("installs") {
-            return apt::install(
-                build,
-                &Request {
-                    packages: packages.split_whitespace().map(str::to_owned).collect(),
-                },
-            );
+        if !step.installs.is_empty() {
+            return apt::install(build, &Request::declared(step)?);
         }
         let protocol = input("protocol")?;
         let account = match protocol {

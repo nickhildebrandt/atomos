@@ -53,11 +53,6 @@ impl Module for Bus {
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
-            },
-        )
+        apt::install(build, &Request::of([PACKAGE])?)
     }
 }

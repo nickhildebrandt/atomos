@@ -41,6 +41,7 @@ use atomos_config::schema::Config;
 // refuses a mount point it cannot name a unit after before anything is built.
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
@@ -1629,16 +1630,7 @@ fn mount_unit(
     options: &str,
     waits: Waits<'_>,
 ) -> Result<String, Error> {
-    // systemd refuses a mount whose `Where=` is not the path its name says,
-    // so both are the path as systemd writes it: no empty part, no `.`.
-    let canonical = format!(
-        "/{}",
-        path.split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .collect::<Vec<_>>()
-            .join("/")
-    );
-    let name = format!("{}.mount", escaped_path(&canonical));
+    let (canonical, name) = mount_named(path);
     systemfile::install(
         rootfs,
         &SystemFile {
@@ -1714,6 +1706,47 @@ fn mount_unit(
             .map_err(doing(format!("enabling {name}")))?;
     }
     Ok(name)
+}
+
+/// The path a mount at `path` is at as systemd writes it -- no empty part,
+/// no `.` -- and its unit's name: systemd refuses a mount whose `Where=` is
+/// not the path its name says.
+fn mount_named(path: &str) -> (String, String) {
+    let canonical = format!(
+        "/{}",
+        path.split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let name = format!("{}.mount", escaped_path(&canonical));
+    (canonical, name)
+}
+
+/// What [`in_memory`] writes for a mount at `path`: its unit, and the link
+/// that enables it -- what a step that runs no program says it writes
+/// (Q-106).
+pub(crate) fn written_in_memory(path: &str) -> [Place; 2] {
+    let (_, name) = mount_named(path);
+    [
+        Place::path(format!("{DIRECTORY}/{name}")),
+        Place::path(format!("{DIRECTORY}/local-fs.target.wants/{name}")),
+    ]
+}
+
+/// What [`install`] writes for `service`: its unit, and a link for each
+/// target that wants it -- what a step that runs no program says it writes
+/// (Q-106).
+pub(crate) fn written_by(service: &Service) -> Vec<Place> {
+    let file = format!("{}.service", service.name);
+    std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
+        .chain(
+            service
+                .wanted_by
+                .iter()
+                .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
+        )
+        .collect()
 }
 
 /// Where a package's own units live.

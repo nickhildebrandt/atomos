@@ -20,7 +20,9 @@ use std::path::{Path, PathBuf};
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 
 use super::atomos_test::shared_with_every_test;
-use super::building::{Starting, around, built, output, shipped, signed_as_built};
+use super::building::{
+    Starting, around, built, every_machine_keyed, output, shipped, signed_as_built,
+};
 use super::vaulted::atomos_typed;
 use super::vm::as_a_project;
 
@@ -259,6 +261,7 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
 /// with where they start.
 pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, Vec<u8>, u64) {
     let project = as_a_project(&at.join("beside"), BESIDE);
+    every_machine_keyed(&at.join("beside"));
     let settings = at.join("settings.yaml");
     std::fs::write(&settings, "hostname: beside\n").expect("the settings");
     shared_with_every_test(&at.join("cache"));

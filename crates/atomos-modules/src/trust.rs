@@ -83,12 +83,7 @@ impl Module for TrustModule {
                     .to_owned(),
             },
         )?;
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned()],
-            },
-        )?;
+        apt::install(build, &Request::of([PACKAGE])?)?;
         // Installed before this step or by it, the bundle is made again with
         // the root in it.
         build

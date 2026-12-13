@@ -360,6 +360,41 @@ APT::Periodic::Unattended-Upgrade \"0\";
 APT::Periodic::AutocleanInterval \"0\";
 ";
 
+/// A binary package's name, as Debian policy (5.6.1) has one -- and so never
+/// empty: what the package facility is handed, made only by
+/// [`Package::named`], which refuses anything else before a step runs into
+/// it as an index that names no such package.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Package(String);
+
+impl Package {
+    /// The package named `name`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] for a name Debian's policy does not allow, the
+    /// empty one first among them: what the caller derived it from is wrong,
+    /// and the build stops there, naming it.
+    pub fn named(name: &str) -> Result<Self, Error> {
+        if atomos_config::schema::is_package_name(name) {
+            return Ok(Self(name.to_owned()));
+        }
+        Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "installing {name:?}: not a Debian package name -- at least two characters of \
+                 a-z, 0-9, plus, hyphen and dot, starting with a letter or digit"
+            ),
+        })
+    }
+
+    /// The name, as the archive's index has it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// What a caller asks for.
 ///
 /// The rich face (§5b): the packages, and room for what a package module will
@@ -369,7 +404,40 @@ APT::Periodic::AutocleanInterval \"0\";
 pub struct Request {
     /// What to install, by name. Sorted and deduplicated before anything runs,
     /// so that two configurations asking for the same set do the same work.
-    pub packages: Vec<String>,
+    packages: Vec<Package>,
+}
+
+impl Request {
+    /// A request for the packages `names` name: none, one, or many.
+    ///
+    /// # Errors
+    ///
+    /// As [`Package::named`], for the first name that is none.
+    pub fn of<Name: AsRef<str>>(names: impl IntoIterator<Item = Name>) -> Result<Self, Error> {
+        let packages = names
+            .into_iter()
+            .map(|name| Package::named(name.as_ref()))
+            .collect::<Result<_, _>>()?;
+        Ok(Self { packages })
+    }
+
+    /// What `step` declared it installs ([`installing`]), as its run asks
+    /// for it: the names the plan looked up in the archive's index before any
+    /// step ran (Q-090), and never a second list beside them that could say
+    /// something else.
+    ///
+    /// # Errors
+    ///
+    /// As [`Request::of`].
+    pub fn declared(step: &Step) -> Result<Self, Error> {
+        Self::of(&step.installs)
+    }
+
+    /// The packages asked for, as they were asked.
+    #[must_use]
+    pub fn packages(&self) -> &[Package] {
+        &self.packages
+    }
 }
 
 /// A step that installs packages, as the plan sees it (Q-106).
@@ -419,7 +487,11 @@ pub fn installing<Name: Into<String>>(
 /// [`Error::Sandboxed`] if the extractor or dpkg refused or there was nowhere
 /// to run it, [`Error::Tree`] if the image would not take this module's files.
 pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
-    let mut packages = request.packages.clone();
+    let mut packages: Vec<String> = request
+        .packages
+        .iter()
+        .map(|package| package.as_str().to_owned())
+        .collect();
     packages.sort_unstable();
     packages.dedup();
     if packages.is_empty() {
@@ -1156,6 +1228,9 @@ impl Module for Apt {
 
 #[cfg(test)]
 mod tests {
+    use atomos_modulekit::rootfs::Rootfs;
+    use proptest::strategy::Strategy as _;
+
     #[test]
     fn dpkg_s_filters_leave_out_what_they_exclude_and_nothing_else() {
         for (path, out) in [
@@ -1191,8 +1266,6 @@ mod tests {
         assert!(!super::matches(b"a?c", b"ac"));
         assert!(!super::matches(b"abc", b"abcd"));
     }
-
-    use atomos_modulekit::rootfs::Rootfs;
 
     /// The paths the extractor laid, as the tree keys them.
     fn laid(paths: &[&str]) -> Vec<String> {
@@ -1368,6 +1441,108 @@ mod tests {
             "/var/log/dpkg.log",
         ] {
             assert!(image.exists(kept), "{kept} was taken out");
+        }
+    }
+
+    #[test]
+    fn a_package_is_named_as_debian_policy_names_one_and_never_empty() {
+        for name in ["procps", "g++", "libc6", "chromium-l10n", "0ad"] {
+            assert_eq!(super::Package::named(name).expect(name).as_str(), name);
+        }
+        for name in [
+            "",
+            "a",
+            "Procps",
+            "-x",
+            "two words",
+            "procps=2:4.0",
+            "/usr/bin/top",
+        ] {
+            let refused = super::Package::named(name).expect_err(name).to_string();
+            assert!(
+                refused.starts_with(&format!(
+                    "apt: installing {name:?}: not a Debian package name"
+                )),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_request_holds_what_it_was_asked_for_or_declared_and_refuses_a_name_that_is_none() {
+        let request = super::Request::of(["vim", "tcpdump"]).expect("two names");
+        let named: Vec<&str> = request
+            .packages()
+            .iter()
+            .map(super::Package::as_str)
+            .collect();
+        assert_eq!(named, ["vim", "tcpdump"]);
+        assert_eq!(
+            super::Request::of(std::iter::empty::<&str>()).expect("nothing"),
+            super::Request::default(),
+            "none at all is a request for nothing"
+        );
+        assert!(super::Request::of(["vim", ""]).is_err(), "an empty name");
+        // What a step declared is what its run asks for: none, where it
+        // declared none -- never a package named "".
+        let step =
+            || atomos_modulekit::step::Step::new(super::ID, "a step", crate::limits::INSTALLS);
+        assert_eq!(
+            super::Request::declared(&super::installing(step(), ["vim", "tcpdump"]))
+                .expect("two names declared"),
+            request
+        );
+        assert_eq!(
+            super::Request::declared(&step()).expect("nothing declared"),
+            super::Request::default()
+        );
+    }
+
+    proptest::proptest! {
+        /// A request is the names it was asked for, in their order, where
+        /// each is a name as Debian policy writes one (5.6.1: the grammar
+        /// the good ones are drawn from here); and is refused, naming the
+        /// first that is not, where one is not -- the empty name, a single
+        /// character, a capital, a leading sign, a version or a path.
+        #[test]
+        fn a_request_is_its_names_in_order_or_refused_at_the_first_that_is_none(
+            names in proptest::collection::vec(
+                proptest::prop_oneof![
+                    "[a-z0-9][a-z0-9+.-]{1,8}".prop_map(|name| (name, true)),
+                    proptest::prop_oneof![
+                        proptest::strategy::Just(String::new()),
+                        "[a-z0-9]",
+                        "[A-Z][a-z0-9]{1,4}",
+                        "[+.-][a-z0-9]{1,4}",
+                        "[a-z]{1,4}[ =:/_][a-z0-9]{1,4}",
+                    ]
+                    .prop_map(|name| (name, false)),
+                ],
+                0..8,
+            ),
+        ) {
+            let asked: Vec<&str> = names.iter().map(|(name, _)| name.as_str()).collect();
+            let request = super::Request::of(&asked);
+            match names.iter().find(|(_, good)| !good) {
+                None => {
+                    let request = request.expect("every name a policy name");
+                    let named: Vec<&str> = request
+                        .packages()
+                        .iter()
+                        .map(super::Package::as_str)
+                        .collect();
+                    proptest::prop_assert_eq!(named, asked);
+                }
+                Some((first, _)) => {
+                    let refused = request.expect_err("a name that is none").to_string();
+                    proptest::prop_assert!(
+                        refused.starts_with(&format!(
+                            "apt: installing {first:?}: not a Debian package name"
+                        )),
+                        "{}", refused
+                    );
+                }
+            }
         }
     }
 }

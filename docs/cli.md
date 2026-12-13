@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        1b6ec5eeac0a  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        132a51ea6e16  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        401aab374380  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   a2f04d759ee0  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     74af1ac51450  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        ea23190bf117  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   31875441cd82  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     617728aa4677  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1281,8 +1281,9 @@ why for one about what is not built yet, each with the declaration it came
 from and how many of how many it is -- the run says at its start how many
 claims the machines answer, which it knows before anything boots, as they
 are derived when the image is built (round 15's 3.2). The breaking run says
-each as it comes, without counting it yet. On a terminal a line is cut where the terminal ends; the summary at the
-end says every claim that did not hold in full, and with `--report
+each as it comes, without counting it yet. On a terminal a line wraps where the terminal ends,
+its later lines under its first, and nothing of it is cut (decision 0028); the
+summary at the end says every claim that did not hold again, and with `--report
 junit=<file>` the whole of it is written as JUnit's XML for a CI to read —
 a case per claim, named by its id, which stays the same from one run to the
 next; a failure with why and where it was declared; a claim not asked or not

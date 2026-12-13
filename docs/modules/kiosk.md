@@ -296,6 +296,7 @@ in-memory image with a stand-in for the sandbox:
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
 | An application on Weston runs in it as the account, with none of a browser's exceptions, no policy, no `chromium` installed | Any application |
 | An application on the console is the command alone, `simple`, its output the console's, a `tty` session, no `weston` installed | With or without a display |
+| An application on the console whose program `packages` brings hands the package facility no name of its own, none empty, and its step says each file it writes; and, planned and run whatever the locale, the display, the page and the configuration's own packages, every dpkg hand-over is exactly one step's declaration, the kiosk's among them (a property test) | The step runs no dpkg where it installs nothing (stage 3, 2026-12-13); a run installs what its step declared (`apt::Request::declared`) |
 
 The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 browser's case to its three differences and one system call, with every other

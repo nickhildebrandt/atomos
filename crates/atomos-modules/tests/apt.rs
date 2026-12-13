@@ -230,9 +230,7 @@ fn install_of(
             sandbox,
             written: &atomos_modulekit::written::Written::default(),
         },
-        &atomos_modules::apt::Request {
-            packages: packages.iter().map(|name| (*name).to_owned()).collect(),
-        },
+        &atomos_modules::apt::Request::of(packages).expect("packages by name"),
     )?;
     Ok(image)
 }

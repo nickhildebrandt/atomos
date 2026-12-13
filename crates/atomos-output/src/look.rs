@@ -210,49 +210,41 @@ pub(crate) fn spread(left: &str, right: &str, width: usize) -> String {
     format!("{left}{}{right}", " ".repeat(gap))
 }
 
-/// A text broken into lines of at most `width` columns, at spaces where it has
-/// them and inside a word where a word is longer than a line.
+/// A text broken into lines of at most `width` columns, at its spaces and
+/// never inside a word. A word wider than a line -- a path, a digest, a name
+/// -- is a line of its own, whole, and runs past `width`: a value cut in two
+/// is one nobody can copy or search for (decision 0028, 2026-12-13).
 pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
         let mut line = String::new();
         for word in paragraph.split(' ') {
-            let needed = if line.is_empty() {
-                self::width(word)
-            } else {
-                self::width(&line) + 1 + self::width(word)
-            };
-            if needed <= width {
-                if !line.is_empty() {
-                    line.push(' ');
-                }
-                line.push_str(word);
-                continue;
-            }
-            if !line.is_empty() {
+            if !line.is_empty() && self::width(&line) + 1 + self::width(word) > width {
                 lines.push(std::mem::take(&mut line));
+            } else if !line.is_empty() {
+                line.push(' ');
             }
-            // A word longer than a line -- a path, a digest -- is cut where
-            // the line ends, and goes on in the next.
-            for character in word.chars() {
-                let next = self::width(character.encode_utf8(&mut [0; 4]));
-                if !line.is_empty() && self::width(&line) + next > width {
-                    lines.push(std::mem::take(&mut line));
-                }
-                line.push(character);
-            }
+            line.push_str(word);
         }
         lines.push(line);
     }
     lines
 }
 
+/// How wide the widest word of `text` is: the narrowest a column can be that
+/// shows it without cutting one.
+pub(crate) fn widest_word(text: &str) -> usize {
+    text.split([' ', '\n']).map(width).max().unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::{Look, cut, duration, size, spread, width, wrap};
+    use proptest::prelude::*;
+
+    use super::{Look, cut, duration, size, spread, widest_word, width, wrap};
 
     #[test]
     fn a_duration_reads_as_seconds_and_then_as_minutes() {
@@ -335,11 +327,45 @@ mod tests {
     }
 
     #[test]
-    fn text_wraps_at_spaces_and_inside_words_too_long() {
+    fn text_wraps_at_spaces_and_a_word_too_long_stands_whole_on_its_own_line() {
         assert_eq!(wrap("the quick brown fox", 9), ["the quick", "brown fox"]);
-        assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrap("abcdefghij", 4), ["abcdefghij"], "never cut");
+        assert_eq!(
+            wrap("in /var/tmp/a-long-path/image.raw now", 12),
+            ["in", "/var/tmp/a-long-path/image.raw", "now"],
+            "a path wider than the line on a line of its own"
+        );
         assert_eq!(wrap("one\ntwo", 10), ["one", "two"]);
         assert_eq!(wrap("", 10), [""]);
         assert_eq!(wrap("a b", 0), ["a", "b"], "a width of nothing is one");
+        assert_eq!(wrap("a  b", 10), ["a  b"], "two spaces kept where it fits");
+    }
+
+    #[test]
+    fn the_widest_word_is_measured_across_lines() {
+        assert_eq!(widest_word("a /long/path b"), 10);
+        assert_eq!(widest_word("short\nlongest"), 7);
+        assert_eq!(widest_word(""), 0);
+    }
+
+    proptest! {
+        /// Whatever the width, every word comes back whole and in its place:
+        /// the lines, joined by the spaces the breaks took, are the text; and
+        /// a line wider than the width is one word that is.
+        #[test]
+        fn wrapping_never_cuts_a_word(
+            words in proptest::collection::vec("[a-z/.:-]{1,30}", 0..20),
+            width in 0_usize..40,
+        ) {
+            let text = words.join(" ");
+            let lines = wrap(&text, width);
+            prop_assert_eq!(lines.join(" "), text);
+            for line in &lines {
+                prop_assert!(
+                    super::width(line) <= width.max(1) || !line.contains(' '),
+                    "{:?} at {}", line, width
+                );
+            }
+        }
     }
 }

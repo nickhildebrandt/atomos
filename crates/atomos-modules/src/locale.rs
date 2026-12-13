@@ -166,12 +166,7 @@ impl Module for Locale {
         // lists: a locale that is written down and not compiled is one the
         // machine falls back from, quietly, to C.
         if locale != atomos_config::schema::DEFAULT_LOCALE {
-            apt::install(
-                build,
-                &Request {
-                    packages: vec![PACKAGE.to_owned()],
-                },
-            )?;
+            apt::install(build, &Request::of([PACKAGE])?)?;
         }
         Ok(())
     }

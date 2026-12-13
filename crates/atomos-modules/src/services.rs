@@ -278,10 +278,5 @@ fn nothing_of_a_package_s_is_its_own(image: &Rootfs, name: &str) -> Result<(), E
 /// atomos writes, and the package's own would run the program a second time,
 /// unconfined.
 fn install(build: &mut Build<'_>, package: &str) -> Result<(), Error> {
-    apt::install(
-        build,
-        &Request {
-            packages: vec![package.to_owned()],
-        },
-    )
+    apt::install(build, &Request::of([package])?)
 }

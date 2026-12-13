@@ -182,12 +182,7 @@ impl Module for Health {
 /// Install `smartd`, say what it watches, and confine and enable it -- as
 /// Debian's unit has it, for real hardware alone.
 fn watched(build: &mut Build<'_>) -> Result<(), Error> {
-    apt::install(
-        build,
-        &Request {
-            packages: vec![PACKAGE.to_owned()],
-        },
-    )?;
+    apt::install(build, &Request::of([PACKAGE])?)?;
     systemfile::install(
         build.image,
         &SystemFile {

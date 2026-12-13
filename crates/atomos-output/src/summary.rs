@@ -4,8 +4,17 @@
 //!
 //! A summary is sections of rows, and a row is cells: a name and its value,
 //! or as many columns as a table needs. Within a section the columns line up;
-//! the last one takes the rest of the width and wraps, so that a long path or
-//! a reason is still all there on a narrow terminal, under itself.
+//! the last one takes the rest of the width and wraps, so that a reason is
+//! still all there on a narrow terminal, under itself.
+//!
+//! **Nothing is cut** (decision 0028, 2026-12-13): a cell wraps at its spaces
+//! and never inside a word. A column before the last never grows past its fair
+//! share for one long word; a cell with a word wider than its column -- a
+//! path, most often -- is set on lines of its own, from the frame's left edge
+//! across its whole width, between the cells before it and those after it;
+//! and a word wider than even that runs past the frame's right edge, whole.
+//! No line of the frame is empty, and within a cell words are one space apart:
+//! two spaces or more are always the gap between two columns.
 
 use crate::look::{self, Look};
 
@@ -40,7 +49,7 @@ impl Summary {
 
     /// A row in the section begun last: its cells, left to right.
     pub fn row<C: Into<String>>(&mut self, cells: impl IntoIterator<Item = C>) -> &mut Self {
-        let row = cells.into_iter().map(Into::into).collect();
+        let row = cells.into_iter().map(|cell| spaced(&cell.into())).collect();
         if let Some(section) = self.sections.last_mut() {
             section.rows.push(row);
         }
@@ -97,7 +106,7 @@ impl Section {
     }
 
     /// The natural width of each column: its widest cell.
-    fn widths(&self) -> Vec<usize> {
+    fn natural(&self) -> Vec<usize> {
         let mut widths = vec![0; self.columns()];
         for row in &self.rows {
             for (column, cell) in row.iter().enumerate() {
@@ -107,51 +116,118 @@ impl Section {
         widths
     }
 
-    /// Its rows as lines of `inner` columns at most, the last column taking
-    /// the rest and wrapping in it.
-    fn laid_out(&self, inner: usize) -> Vec<String> {
-        let mut widths = self.widths();
+    /// The width of each column in `inner` columns: those before the last as
+    /// wide as their widest cell, unless that leaves the last less than both
+    /// what it needs and half the room -- or is more than the room. Then each
+    /// is its fair share at most -- a third of the room, and no more than
+    /// leaves the last a third -- and as wide as the widest of its cells that
+    /// fit in that: a cell with a word wider is set on lines of its own
+    /// ([`row_laid_out`]) rather than widening its column for every row. The
+    /// last takes the rest.
+    fn widths(&self, inner: usize) -> Vec<usize> {
+        let mut widths = self.natural();
         let columns = widths.len();
         let available = inner.saturating_sub(GAP * columns.saturating_sub(1));
-        // The columns before the last as wide as they need, unless that
-        // leaves the last less than both what it needs and half the room:
-        // then a third of the room each, at most.
         let fixed: usize = widths.iter().take(columns.saturating_sub(1)).sum();
         let last = widths.last().copied().unwrap_or(0);
-        let crowded = available.saturating_sub(fixed) < last.min(available / 2);
+        let crowded = fixed + last.min(available / 2) > available;
+        let share = (available / 3).min(available * 2 / 3 / columns.saturating_sub(1).max(1));
         let mut used = 0;
-        for width in widths.iter_mut().take(columns.saturating_sub(1)) {
+        for (column, width) in widths
+            .iter_mut()
+            .enumerate()
+            .take(columns.saturating_sub(1))
+        {
             if crowded {
-                *width = (*width).min(available / 3).max(1);
+                *width = self.held(column, share).max(1);
             }
             used += *width;
         }
         if let Some(last) = widths.last_mut() {
             *last = available.saturating_sub(used).max(1);
         }
-        let mut lines = Vec::new();
-        for row in &self.rows {
-            let cells: Vec<Vec<String>> = row
-                .iter()
-                .zip(&widths)
-                .map(|(cell, width)| look::wrap(cell, *width))
-                .collect();
-            let height = cells.iter().map(Vec::len).max().unwrap_or(1);
-            for at in 0..height {
-                let mut line = String::new();
-                for (column, cell) in cells.iter().enumerate() {
-                    let text = cell.get(at).map_or("", String::as_str);
-                    line.push_str(text);
-                    if column + 1 < cells.len() {
-                        let fill = widths[column].saturating_sub(look::width(text)) + GAP;
-                        line.push_str(&" ".repeat(fill));
-                    }
-                }
-                lines.push(line.trim_end().to_owned());
-            }
-        }
-        lines
+        widths
     }
+
+    /// How wide `column` has to be for every cell of it whose words fit in
+    /// `share`, wrapped in no more than that.
+    fn held(&self, column: usize, share: usize) -> usize {
+        self.rows
+            .iter()
+            .filter_map(|row| row.get(column))
+            .filter(|cell| look::widest_word(cell) <= share)
+            .map(|cell| look::width(cell).min(share))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Its rows as lines of `inner` columns, but for a word wider than that.
+    fn laid_out(&self, inner: usize) -> Vec<String> {
+        let widths = self.widths(inner);
+        self.rows
+            .iter()
+            .flat_map(|row| row_laid_out(row, &widths, inner))
+            .collect()
+    }
+}
+
+/// One row as its lines, in reading order: its cells side by side, each
+/// wrapped in its column at its spaces; and a cell with a word wider than its
+/// column -- a path, most often, or a long name before the last column -- on
+/// lines of its own between the cells before it and those after it, from the
+/// frame's left edge and across its whole width, where it has the most room
+/// there is. A word wider than even that runs past the frame's right edge,
+/// whole.
+fn row_laid_out(row: &[String], widths: &[usize], inner: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut beside: Vec<(usize, &str)> = Vec::new();
+    for (column, cell) in row.iter().enumerate() {
+        if look::widest_word(cell) <= widths[column] {
+            beside.push((column, cell));
+        } else {
+            lines.extend(side_by_side(&std::mem::take(&mut beside), widths));
+            lines.extend(look::wrap(cell, inner));
+        }
+    }
+    lines.extend(side_by_side(&beside, widths));
+    // A line with nothing on it says nothing: a row of empty cells, or the
+    // empty label beside a cell set under it, is no line of the frame.
+    lines.retain(|line| !line.is_empty());
+    lines
+}
+
+/// Cells in their columns, each wrapped in its own, side by side: the column
+/// of each, and its text.
+fn side_by_side(cells: &[(usize, &str)], widths: &[usize]) -> Vec<String> {
+    let wrapped: Vec<(usize, Vec<String>)> = cells
+        .iter()
+        .map(|&(column, cell)| (column, look::wrap(cell, widths[column])))
+        .collect();
+    let height = wrapped.iter().map(|(_, lines)| lines.len()).max();
+    (0..height.unwrap_or(0))
+        .map(|at| {
+            let mut line = String::new();
+            for (column, lines) in &wrapped {
+                let text = lines.get(at).map_or("", String::as_str);
+                if !text.is_empty() {
+                    let start: usize = widths[..*column].iter().map(|width| width + GAP).sum();
+                    line.push_str(&" ".repeat(start.saturating_sub(look::width(&line))));
+                    line.push_str(text);
+                }
+            }
+            line
+        })
+        .collect()
+}
+
+/// A cell as the frame says it: its words one space apart, its lines as it
+/// broke them. Two spaces or more are the gap between two columns and never
+/// inside one, so that a person -- or a test -- reads where a cell ends.
+fn spaced(cell: &str) -> String {
+    cell.split('\n')
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A horizontal line of the frame, with a heading in it or without.

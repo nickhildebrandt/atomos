@@ -169,12 +169,7 @@ fn compressed(build: &mut Build<'_>) -> Result<(), Error> {
             swaps: false,
         },
     )?;
-    apt::install(
-        build,
-        &Request {
-            packages: vec![PACKAGE.to_owned(), SESSIONS.to_owned()],
-        },
-    )
+    apt::install(build, &Request::of([PACKAGE, SESSIONS])?)
 }
 
 /// The module.

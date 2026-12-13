@@ -24,15 +24,12 @@ pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), E
     super::once(path, packages, "packages", "package")
 }
 
-/// Debian policy: at least two characters, lowercase letters, digits, and
-/// `+ - .`, starting with an alphanumeric -- at `field`, which is
-/// `packages` or a service's `package`.
-pub(super) fn package_name(
-    path: &str,
-    package: &Spanned<String>,
-    field: &str,
-) -> Result<(), Error> {
-    let value = &package.value;
+/// Whether `value` is a binary package's name as Debian policy (5.6.1) has
+/// one: at least two characters, lowercase letters, digits, and `+ - .`,
+/// starting with an alphanumeric. The one rule for every name atomos takes or
+/// hands to the package facility.
+#[must_use]
+pub fn is_package_name(value: &str) -> bool {
     let first_ok = value
         .chars()
         .next()
@@ -40,8 +37,18 @@ pub(super) fn package_name(
     let rest_ok = value
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '.'));
+    value.len() >= 2 && first_ok && rest_ok
+}
 
-    if value.len() >= 2 && first_ok && rest_ok {
+/// A package's name as Debian policy has one ([`is_package_name`]) -- at
+/// `field`, which is `packages` or a service's `package`.
+pub(super) fn package_name(
+    path: &str,
+    package: &Spanned<String>,
+    field: &str,
+) -> Result<(), Error> {
+    let value = &package.value;
+    if is_package_name(value) {
         return Ok(());
     }
     Err(crate::error::Invalid {

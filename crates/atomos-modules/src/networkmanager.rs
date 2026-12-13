@@ -194,16 +194,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
         ref written,
     } = *backend;
     let extra: &[&str] = if dials { DIALLING } else { &[] };
-    apt::install(
-        build,
-        &Request {
-            packages: PACKAGES
-                .iter()
-                .chain(extra)
-                .map(|name| (*name).to_owned())
-                .collect(),
-        },
-    )?;
+    apt::install(build, &Request::of(PACKAGES.iter().chain(extra))?)?;
     // As the package's script enables them, which the package facility took
     // back: a service runs only through a module (Q-398).
     systemd::enable(build.image, UNIT, "multi-user.target")?;

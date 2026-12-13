@@ -2,6 +2,8 @@
 
 //! What the cli's tests share.
 
+pub(crate) mod summary;
+
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -113,10 +115,11 @@ pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) 
 
 /// Whether `said` says `phrase`, wherever a summary's frame wrapped it: its
 /// borders and every space and line break taken out of both. The frame
-/// breaks a cell's text between words, and a word longer than the cell --
-/// a path -- inside it, so neither where a line ends nor how long a path is
-/// decides what a test finds. A cell in the last column of its row: a column
-/// after it would be read between the lines of the cell.
+/// breaks a cell's text between words, never inside one, and sets a cell
+/// with a word wider than its column -- a path -- on lines of its own, from
+/// its left edge (decision 0028), so neither where a line ends nor how long a
+/// path is decides what a test finds. A cell in the last column of its row: a
+/// column after it would be read between the lines of the cell.
 pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
     let bare = |text: &str| -> String {
         text.chars()

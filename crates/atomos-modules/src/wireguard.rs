@@ -112,6 +112,8 @@ impl Module for WireGuard {
                 ),
                 packages.clone(),
             )
+            // Into the key, as whether the machine is an end of a link is no
+            // input of its own: the run installs what the step declared.
             .with("packages", packages.join(" "))
             .declared(declared.0, declared.1)
             .writes(Place::path(SYSCTL))
@@ -136,16 +138,7 @@ impl Module for WireGuard {
             .inputs
             .get("proxied")
             .ok_or_else(|| missing("wires to answer on"))?;
-        let packages = step
-            .inputs
-            .get("packages")
-            .ok_or_else(|| missing("packages"))?;
-        apt::install(
-            build,
-            &Request {
-                packages: packages.split_whitespace().map(str::to_owned).collect(),
-            },
-        )?;
+        apt::install(build, &Request::declared(step)?)?;
         systemfile::install(
             build.image,
             &SystemFile {

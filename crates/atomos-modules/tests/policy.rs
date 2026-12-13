@@ -216,9 +216,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
     let installed = atomos_modules::apt::lay(&mut build).and_then(|()| {
         atomos_modules::apt::install(
             &mut build,
-            &atomos_modules::apt::Request {
-                packages: vec!["daemon".to_owned()],
-            },
+            &atomos_modules::apt::Request::of(["daemon"]).expect("packages by name"),
         )
     });
     if let Err(error) = installed {

@@ -10,11 +10,12 @@
 mod common;
 
 use atomos_config::read;
+use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
-use common::sandboxes::Recording;
+use common::sandboxes::{Chooses, Recording};
 
 /// A kiosk, with whatever else the machine is.
 fn kiosk(rest: &str) -> String {
@@ -310,6 +311,120 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
         asked.iter().any(|word| word == "libpam-systemd"),
         "{asked:?}"
     );
+}
+
+#[test]
+fn a_kiosk_that_installs_nothing_of_its_own_asks_for_no_package() {
+    // The stage-3 failure of 2026-12-13: a text kiosk needs neither Weston
+    // nor a browser, and its step handed the package facility one package
+    // named "" -- the empty list's one word. Its program is the `packages`
+    // the configuration lists (Q-113), installed by their own step.
+    let sandbox = Recording::default();
+    let image = build(
+        &application(
+            "  display: console
+packages: [procps]
+",
+        )
+        .replace(
+            "[/usr/bin/foot, --fullscreen]",
+            "[/usr/bin/top, -b, -d, '5']",
+        ),
+        &sandbox,
+    );
+    assert!(
+        text(&image, UNIT).contains("ExecStart=/usr/bin/top -b -d 5\n"),
+        "the command as it was given"
+    );
+    let installs = sandbox.installs();
+    assert!(
+        installs.iter().flatten().all(|name| !name.is_empty()),
+        "no package without a name: {installs:?}"
+    );
+    assert!(
+        installs.iter().flatten().any(|name| name == "procps"),
+        "{installs:?}"
+    );
+}
+
+proptest::proptest! {
+    /// Whatever the locale, the display, what it shows and whether the
+    /// configuration lists a package of its own: planned and run as a build
+    /// runs it, every package dpkg is handed has a name, and each time it is
+    /// handed packages they are what one step of the plan declared -- so a
+    /// kiosk that declares none asks for none (the stage-3 failure of
+    /// 2026-12-13, a package named "").
+    #[test]
+    fn what_a_kiosk_installs_is_what_its_step_declared(
+        locale in proptest::sample::select(vec![
+            "",
+            "C.UTF-8",
+            "de_DE.UTF-8",
+            "en_GB.UTF-8",
+            "en_US.UTF-8",
+            "fr_FR.UTF-8",
+        ]),
+        console in proptest::bool::ANY,
+        page in proptest::bool::ANY,
+        listed in proptest::bool::ANY,
+    ) {
+        let system = if locale.is_empty() {
+            String::new()
+        } else {
+            format!("system:\n  locale: {locale}\n")
+        };
+        let packages = if listed { "packages: [procps]\n" } else { "" };
+        // A page is shown in Weston alone: a console has nothing to draw it.
+        let shows = if page && !console {
+            "url: https://intranet.example.com/lobby"
+        } else {
+            "command: [/usr/bin/top, -b]"
+        };
+        let display = if console { "  display: console\n" } else { "" };
+        let source = format!(
+            "name: lobby\n{system}{packages}users:\n  - name: kiosk\n    service: true\n\
+             kiosk:\n  user: kiosk\n  {shows}\n{display}"
+        );
+        let config = read("gw.yaml", &source).expect("the case parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = atomos_engine::plan::derive(
+            &config,
+            &registry,
+            &atomos_engine::plan::Auxiliary::new(),
+        )
+        .expect("a plan");
+        let sorted = |names: &[String]| {
+            let mut names = names.to_vec();
+            names.sort();
+            names.dedup();
+            names
+        };
+        // And the root the extractor lays first, which is every image's and
+        // no step's.
+        let root = Chooses.root().expect("a root");
+        let mut declared: Vec<Vec<String>> = std::iter::once(&root.essential)
+            .chain(&root.rest)
+            .map(|batch| batch.iter().map(|chosen| chosen.name.clone()).collect::<Vec<_>>())
+            .chain(plan.steps.iter().map(|planned| planned.step.installs.clone()))
+            .map(|names| sorted(&names))
+            .filter(|names| !names.is_empty())
+            .collect();
+        let sandbox = Recording::default();
+        let _ = common::build_config(&config, &sandbox);
+        let mut handed: Vec<Vec<String>> = sandbox
+            .installs()
+            .iter()
+            .map(|names| sorted(names))
+            .filter(|names| !names.is_empty())
+            .collect();
+        proptest::prop_assert!(
+            handed.iter().flatten().all(|name| !name.is_empty()),
+            "a package without a name: {:?}", handed
+        );
+        declared.sort();
+        handed.sort();
+        proptest::prop_assert_eq!(handed, declared, "{}", source);
+    }
 }
 
 // --- where the page may go, asked of Chromium ---------------------------

@@ -25,9 +25,10 @@ use crate::apt::{self, Request};
 /// The name the configuration and the build log use.
 pub const ID: &str = "packages";
 
-/// What separates the names in the step's inputs. A package name cannot
-/// contain one — Debian policy allows letters, digits and `+ - .` — so this
-/// cannot collide with a name.
+/// What separates the names in the step's input, which carries them into its
+/// key -- the step installs what it declared ([`Request::declared`]). A
+/// package name cannot contain one — Debian policy allows letters, digits and
+/// `+ - .` — so this cannot collide with a name.
 const SEPARATOR: char = ' ';
 
 /// The module.
@@ -82,23 +83,6 @@ impl Module for Packages {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(packages) = step.inputs.get("packages") else {
-            return Err(Error::Unsupported {
-                module: ID,
-                problem: "a step with no packages in it, which the planner does not produce"
-                    .to_owned(),
-            });
-        };
-
-        apt::install(
-            build,
-            &Request {
-                packages: packages
-                    .split(SEPARATOR)
-                    .filter(|name| !name.is_empty())
-                    .map(str::to_owned)
-                    .collect(),
-            },
-        )
+        apt::install(build, &Request::declared(step)?)
     }
 }

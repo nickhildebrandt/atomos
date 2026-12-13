@@ -37,7 +37,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modules | yes | yes | yes | no -- reads nothing from outside |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
-| atomos-output | yes | no -- what it prints is read in the command line's transcripts | no -- reads nothing | no -- reads nothing |
+| atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
 | atomos-pools | yes | yes | yes | yes |
 | atomos-pppoe | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |

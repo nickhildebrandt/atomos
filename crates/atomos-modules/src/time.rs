@@ -275,12 +275,7 @@ impl Module for Time {
             });
         };
 
-        apt::install(
-            build,
-            &Request {
-                packages: vec![PACKAGE.to_owned(), AUTHORITIES.to_owned()],
-            },
-        )?;
+        apt::install(build, &Request::of([PACKAGE, AUTHORITIES])?)?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
         let hardened = if guest {

@@ -453,12 +453,7 @@ impl Module for Backup {
         for pool in input("pools")?.split(' ') {
             pools.push(Listed::read(pool, input(&format!("{LISTED}{pool}"))?)?);
         }
-        apt::install(
-            build,
-            &Request {
-                packages: PACKAGES.map(str::to_owned).to_vec(),
-            },
-        )?;
+        apt::install(build, &Request::of(PACKAGES)?)?;
         systemfile::install(
             build.image,
             &SystemFile {

@@ -50,6 +50,7 @@ use std::collections::BTreeMap;
 use atomos_config::schema::kiosk::{Display, Listed, UNIT};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
@@ -255,30 +256,42 @@ impl Module for Kiosk {
                 plain.dedup();
                 (allowed, denied, plain)
             });
-        let step = apt::installing(
-            Step::new(
-                ID,
-                format!("Configure kiosk session: {summary} as {account}"),
-                crate::limits::INSTALLS,
-            ),
-            packages.iter().copied(),
-        )
-        .declared(declared.0, declared.1)
-        .with("user", account)
-        .with("shows", shows)
-        .with(
-            "display",
-            match display {
-                Display::Weston => "weston",
-                Display::Console => "console",
-            },
-        )
-        .with("allowed", allowed.join(" "))
-        .with("denied", denied.join(" "))
-        .with("plain", plain.join(" "))
-        .with("keyboard", keyboard)
-        .with("graphics", if graphics { "yes" } else { "no" })
-        .with("packages", packages.join(" "));
+        let presented = Shown::said(account, &shows, display == Display::Console, graphics);
+        let step = Step::new(
+            ID,
+            format!("Configure kiosk session: {summary} as {account}"),
+            crate::limits::INSTALLS,
+        );
+        // A kiosk that installs a package runs dpkg, which can write anywhere;
+        // one that installs nothing of its own -- an application on the
+        // console, whose program the configuration's `packages` bring --
+        // runs no program, and says where it writes (Q-106).
+        let step = if packages.is_empty() {
+            step
+        } else {
+            apt::installing(step, packages.iter().copied())
+        };
+        let step = written(&presented)
+            .into_iter()
+            .fold(step, Step::writes)
+            .declared(declared.0, declared.1)
+            .with("user", account)
+            .with("shows", shows)
+            .with(
+                "display",
+                match display {
+                    Display::Weston => "weston",
+                    Display::Console => "console",
+                },
+            )
+            .with("allowed", allowed.join(" "))
+            .with("denied", denied.join(" "))
+            .with("plain", plain.join(" "))
+            .with("keyboard", keyboard)
+            .with("graphics", if graphics { "yes" } else { "no" })
+            // Into the key: what it installs follows the locale, which is
+            // no input of its own. The run installs what the step declared.
+            .with("packages", packages.join(" "));
         Ok(vec![step])
     }
 
@@ -290,28 +303,14 @@ impl Module for Kiosk {
             })
         };
         let (user, said, keyboard) = (input("user")?, input("shows")?, input("keyboard")?);
-        let shown = Shown {
+        let shown = Shown::said(
             user,
-            what: if let Some(url) = said.strip_prefix(PAGE) {
-                What::Page(url)
-            } else {
-                What::Application(
-                    said.strip_prefix(COMMAND)
-                        .unwrap_or_default()
-                        .split('\n')
-                        .collect(),
-                )
-            },
-            text: input("display")? == "console",
-            graphics: input("graphics")? == "yes",
-        };
+            said,
+            input("display")? == "console",
+            input("graphics")? == "yes",
+        );
 
-        apt::install(
-            build,
-            &Request {
-                packages: input("packages")?.split(' ').map(str::to_owned).collect(),
-            },
-        )?;
+        apt::install(build, &Request::declared(step)?)?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -375,6 +374,46 @@ struct Shown<'a> {
     /// On the console, in text, rather than in Weston.
     text: bool,
     graphics: bool,
+}
+
+impl<'a> Shown<'a> {
+    /// What a step says the kiosk shows -- `shows`, [`PAGE`] or [`COMMAND`]
+    /// and what follows -- as `user`, in text or in Weston.
+    fn said(user: &'a str, shows: &'a str, text: bool, graphics: bool) -> Self {
+        let what = if let Some(url) = shows.strip_prefix(PAGE) {
+            What::Page(url)
+        } else {
+            What::Application(
+                shows
+                    .strip_prefix(COMMAND)
+                    .unwrap_or_default()
+                    .split('\n')
+                    .collect(),
+            )
+        };
+        Self {
+            user,
+            what,
+            text,
+            graphics,
+        }
+    }
+}
+
+/// Every place the step writes, the packages it installs aside: the session's
+/// PAM service, the compositor's configuration on Weston, the browser's
+/// policy for a page, the state's memory, and the unit.
+fn written(shown: &Shown<'_>) -> Vec<Place> {
+    let mut places = vec![Place::path(PAM_FILE)];
+    if !shown.text {
+        places.push(Place::path(WESTON));
+    }
+    if let What::Page(_) = shown.what {
+        places.push(Place::path(POLICY));
+    }
+    places.extend(systemd::written_in_memory(&format!("/var/lib/{STATE}")));
+    places.extend(systemd::written_by(&unit(shown)));
+    places
 }
 
 /// What a kiosk installs: a session always, the compositor on Weston, and for

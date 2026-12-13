@@ -297,9 +297,7 @@ fn refused_on(mut image: Rootfs) -> (String, bool) {
             sandbox: &sandbox,
             written: &atomos_modulekit::written::Written::default(),
         },
-        &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["tcpdump"]).expect("packages by name"),
     ) else {
         panic!("the install went ahead");
     };
@@ -351,9 +349,7 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
             sandbox: &sandbox,
             written: &atomos_modulekit::written::Written::default(),
         },
-        &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["tcpdump"]).expect("packages by name"),
     ) else {
         panic!("a directory where the file goes is not a file");
     };
@@ -459,7 +455,11 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
 }
 
 #[test]
-fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+fn a_step_installs_what_it_declared_and_its_input_alone_installs_nothing() {
+    // `apt::Request::declared`: the names the plan looked up in the index
+    // are what is asked for. The step's input carries them into its key and
+    // is never read back into a second list -- against a sandbox that
+    // refuses everything, only a declaration reaches it.
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::sandbox::Refusing;
@@ -472,18 +472,26 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sandbox: &Refusing,
         written: &atomos_modulekit::written::Written::default(),
     };
-
-    let Err(error) = atomos_modules::packages::Packages.run(
-        &Step::new(
+    let step = || {
+        Step::new(
             "packages",
             "install things",
             atomos_modulekit::limit::Limit::minutes(1),
-        ),
-        &mut build,
-    ) else {
-        panic!("a step with no packages should be refused");
+        )
     };
-    assert!(error.to_string().contains("no packages"), "{error}");
+    atomos_modules::packages::Packages
+        .run(&step(), &mut build)
+        .expect("nothing declared, nothing asked for");
+    atomos_modules::packages::Packages
+        .run(&step().with("packages", "vim"), &mut build)
+        .expect("an input alone is no package to install");
+    let declared = atomos_modules::apt::installing(step(), ["vim"]).with("packages", "vim");
+    assert!(
+        atomos_modules::packages::Packages
+            .run(&declared, &mut build)
+            .is_err(),
+        "what it declared is asked of the sandbox, which refuses it"
+    );
 }
 
 #[test]
@@ -615,9 +623,7 @@ fn the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order() {
     atomos_modules::apt::lay(&mut build).expect("laid");
     atomos_modules::apt::install(
         &mut build,
-        &atomos_modules::apt::Request {
-            packages: vec!["vim".to_owned(), "tcpdump".to_owned(), "vim".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["vim", "tcpdump", "vim"]).expect("packages by name"),
     )
     .expect("installed");
     assert_eq!(
@@ -828,9 +834,7 @@ fn a_step_whose_packages_are_all_installed_asks_dpkg_that_none_is_half_installed
             sandbox: &sandbox,
             written: &atomos_modulekit::written::Written::default(),
         },
-        &atomos_modules::apt::Request {
-            packages: vec!["libdbus-1-3".to_owned()],
-        },
+        &atomos_modules::apt::Request::of(["libdbus-1-3"]).expect("packages by name"),
     )
     .expect("nothing to install is no failure");
     assert_eq!(

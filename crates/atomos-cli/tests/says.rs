@@ -312,3 +312,69 @@ fn every_command_runs_to_its_end_without_a_person() {
         "and what could run did"
     );
 }
+
+// --- a summary read back -----------------------------------------------
+
+/// A summary as `atomos-output` frames it at forty columns, pasted from a
+/// real run: a label wrapped in its column; a path wider than its column,
+/// and one wider than the frame, each on lines of its own from the left
+/// edge; a middle cell set so, with the cell after it under its column; a
+/// cell's double space said as one; and a row with an empty label under
+/// another.
+const FRAMED: &str = concat!(
+    "\u{250c}\u{2500} Project made \u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}\n",
+    "\u{2502} Root         18706 paths, 234.4 MiB  \u{2502}\n",
+    "\u{2502} filesystem   (245833728 bytes)       \u{2502}\n",
+    "\u{2502} Key                                  \u{2502}\n",
+    "\u{2502} /home/someone/a-project-of-some-length/id_atomos, \u{2502}\n",
+    "\u{2502} made now                             \u{2502}\n",
+    "\u{2502} Secure Boot  db key made in          \u{2502}\n",
+    "\u{2502}              ./keys/gw               \u{2502}\n",
+    "\u{2502} Vault        sealed for two          \u{2502}\n",
+    "\u{2502} A label of   and its value           \u{2502}\n",
+    "\u{2502} many short                           \u{2502}\n",
+    "\u{2502} words                                \u{2502}\n",
+    "\u{2502}              and \u{e9}t\u{e9} one more        \u{2502}\n",
+    "\u{251c}\u{2500} Files \u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2524}\n",
+    "\u{2502} verity  4.5 MiB                      \u{2502}\n",
+    "\u{2502}         (4759552                     \u{2502}\n",
+    "\u{2502}         bytes)                       \u{2502}\n",
+    "\u{2502} /var/tmp/3fe239/root-verity.raw      \u{2502}\n",
+    "\u{2502} raw                                  \u{2502}\n",
+    "\u{2502} a-size-word-far-too-wide-for-it      \u{2502}\n",
+    "\u{2502}                     /srv/raw.img     \u{2502}\n",
+    "\u{2502} record              /srv/x.json      \u{2502}\n",
+    "\u{2514}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2518}\n",
+);
+
+#[test]
+fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
+    for (label, value) in [
+        (
+            "Root filesystem",
+            "18706 paths, 234.4 MiB (245833728 bytes)",
+        ),
+        (
+            "Key",
+            "/home/someone/a-project-of-some-length/id_atomos, made now",
+        ),
+        ("Secure Boot", "db key made in ./keys/gw"),
+        ("Vault", "sealed for two"),
+        (
+            "A label of many short words",
+            "and its value and \u{e9}t\u{e9} one more",
+        ),
+        (
+            "verity",
+            "4.5 MiB (4759552 bytes) /var/tmp/3fe239/root-verity.raw",
+        ),
+        ("raw", "a-size-word-far-too-wide-for-it /srv/raw.img"),
+        ("record", "/srv/x.json"),
+    ] {
+        assert_eq!(
+            common::summary::report_line(FRAMED, label),
+            value,
+            "{label}"
+        );
+    }
+}

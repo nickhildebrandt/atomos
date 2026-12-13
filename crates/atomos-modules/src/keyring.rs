@@ -64,25 +64,11 @@ impl Module for Keyring {
                 ),
                 LINKS.iter().copied(),
             )
-            .declared("vault", at(vault))
-            .with("installs", LINKS.join(" ")),
+            .declared("vault", at(vault)),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let packages = step
-            .inputs
-            .get("installs")
-            .ok_or_else(|| Error::Unsupported {
-                module: ID,
-                problem: "a step with nothing to install, which the planner does not produce"
-                    .to_owned(),
-            })?;
-        apt::install(
-            build,
-            &Request {
-                packages: packages.split_whitespace().map(str::to_owned).collect(),
-            },
-        )
+        apt::install(build, &Request::declared(step)?)
     }
 }

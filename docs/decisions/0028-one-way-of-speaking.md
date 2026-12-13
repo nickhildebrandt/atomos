@@ -119,3 +119,20 @@ tests of `atomos-output`; the stages before the first are the engine's.
 needed". Each running step's place, `[14/31]`, already says how far the route
 is; what was left of the bar was a second clock under the first. A step that
 moves bytes keeps its own bar on its line.
+
+**2026-12-13.** Nothing a command says is cut (the owner's rule, after
+stage 3 found a build's report cutting a file's path where its column
+ended). A cell wraps at its spaces and never inside a word. A column before
+the last is as wide as its widest cell, or, where that would crowd the last,
+its fair share at most -- a third of the room, and no more than leaves the
+last a third -- and never wider for one long word. A cell with a word wider than its
+column -- a path, most often -- is set on lines of its own between the cells
+before it and those after it, from the frame's left edge across its whole
+width, where it has the most room there is; a word wider than even that runs
+past the frame's right edge, whole, the edge after it. No line inside the
+frame is empty, and within a cell words are one space apart, so that two
+spaces are always the gap between columns. A claim's outcome said on a
+terminal wraps under itself rather than ending in `…`. What is still cut is
+what is drawn in place and drawn again: a running step's name and what it is
+doing now, on the lines under the route -- the step's own line, once it ends,
+says its name whole.
