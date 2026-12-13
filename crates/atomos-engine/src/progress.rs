@@ -45,6 +45,9 @@ mod limits {
     pub(super) const AUDIT: Limit = Limit::minutes(1);
     /// The package database read.
     pub(super) const INVENTORY: Limit = Limit::seconds(30);
+    /// The package tooling taken out by its lists, and every program left
+    /// read once for the interpreter it names.
+    pub(super) const TOOLING: Limit = Limit::seconds(30);
     /// The tree compressed: half a gibibyte for a desktop.
     pub(super) const PACK: Limit = Limit::minutes(5);
     /// The initramfs and the unified kernel image put together, and signed.
@@ -117,6 +120,8 @@ pub(crate) struct At {
     pub(crate) vault: Option<usize>,
     pub(crate) audit: usize,
     pub(crate) inventory: usize,
+    /// Taking the package tooling out (Q-402).
+    pub(crate) tooling: usize,
     pub(crate) pack: usize,
     pub(crate) boot: usize,
     /// The first file written; one stage per format.
@@ -163,6 +168,7 @@ impl Stages {
         });
         let audit = next("Audit root filesystem for shipping", limits::AUDIT);
         let inventory = next("Record installed packages", limits::INVENTORY);
+        let tooling = next("Remove package tooling", limits::TOOLING);
         let pack = next("Compress root filesystem (squashfs, zstd)", limits::PACK);
         let boot = next("Assemble initramfs and unified kernel image", limits::BOOT);
         let outputs = listed.names.len();
@@ -186,6 +192,7 @@ impl Stages {
                 vault,
                 audit,
                 inventory,
+                tooling,
                 pack,
                 boot,
                 outputs,

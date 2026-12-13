@@ -10,7 +10,7 @@ use super::{Breaker, Check, Expectation, Level, Origin};
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
         Expectation {
-            breaker: super::in_dpkg("libnss-systemd", "deinstall ok config-files"),
+            breaker: super::off_the_list("libnss-systemd"),
             id: "nss:installed".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("nss"),

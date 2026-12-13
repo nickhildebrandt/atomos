@@ -2281,7 +2281,7 @@ completely, because a minimal, closed configuration is what §12 is for.
 | A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why. A hardening drop-in (§12) is configuration in this sense: it changes what a daemon may do once compromised, not what it does |
 | Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
 | A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
-| A binary, a library, a data file, a script a package installed | **Untouched.** Never deleted — see below |
+| A binary, a library, a data file, a script a package installed | **Untouched.** Never deleted — see below; the package tooling is the one thing taken out, whole (below) |
 
 **Confirmed by the owner, for every case** (2026-10-10, for the kiosk in
 particular): no unit Debian ships is changed and no shipped file is touched;
@@ -2296,15 +2296,17 @@ needs.
 
 ### Neutralise, never delete
 
-**Nothing a package ships is removed from the image.** Where such a file would
+**Nothing a package ships is removed from the image** -- but the package
+tooling, whole (below). Where such a file would
 do something this machine must not, it is **turned off** by a configuration of
 ours beside it — an additive file, a drop-in, a `.wants` link that is not there.
 
 The two cases that made the rule:
 
 - `/etc/cron.daily/apt-compat` would run a daily package update the day somebody
-  installs `cron`. It stays, and an apt configuration file of ours sets every
-  `APT::Periodic` key to zero, which is what that script reads.
+  installs `cron`. It stayed, and an apt configuration file of ours set every
+  `APT::Periodic` key to zero, which is what that script reads -- until the
+  package tooling left the finished image (Q-402), and apt's script with it.
 - `sshd-keygen.service` asks whether this is a first boot, where the question is
   whether there are host keys. A drop-in replaces the one condition. The unit is
   untouched.
@@ -2315,11 +2317,38 @@ it costs is that the image stops matching the packages it says it holds: `dpkg
 and the reason the file went is nowhere near the file. A neutralised file says
 what was decided, next to the thing it decides about.
 
+### The package tooling is not part of a finished image
+
+The owner's decision (Q-402, 2026-12-13): **a finished image carries no
+package tooling.** apt, dpkg and its database, debconf, ucf, adduser and the
+Perl they bring install and configure packages; atomos does that once, at
+build time, in the build sandbox, and a machine is replaced whole rather
+than upgraded in place (Q-319). On the machine they are weight in every
+machine's memory, a database that could only ever say what the build
+already wrote down, and a general-purpose language an attacker need not
+bring.
+
+So they are **taken out, whole, as Debian would take them out** — the one
+exception to "neutralise, never delete", and an exception of packages, never
+of a file: by the packages' own lists, read from dpkg's records before dpkg
+goes; decided from the packages' relations as dpkg's status file says them,
+so that what a package that stays needs at run time stays (Perl for `git`,
+the whole of the tooling for `dpkg-dev`); each package's `copyright` kept;
+and refused, not worked around, where dpkg still has work to do or a
+maintainer script or trigger would have to set something right afterwards.
+What read dpkg's database on a running machine reads the build's own list,
+`/usr/lib/atomos/packages`. Everything else a package ships stays as above
+([decision 0064](docs/decisions/0064-the-package-free-image.md),
+[the package tooling](docs/build/packages.md#6-the-package-tooling-taken-out)).
+
 **Enforcement:** the build refuses when a module writes anywhere under
 `/usr/lib/systemd/system` or `/lib/systemd/system` — the directories a package's
 units live in. It is the same record the anti-clobber check uses (§12), read the
 other way round: there it asks which module a package overwrote, here it asks
-which packaged unit a module wrote.
+which packaged unit a module wrote. The tooling step is the only code that takes
+a package's file out (`atomos_engine::tooling`), and the claim
+`packages:tooling_absent` holds every image to carrying no tool of the tooling
+its list does not name.
 
 ## §12b A service user is a service user
 
@@ -2354,10 +2383,13 @@ pattern nobody checks is a habit.
 
 ## §12c The minimal standard, and only additions
 
-**Nothing is removed from what Debian gives us.** The image starts from the
-minimal standard and everything else is *added* — either because the
-configuration asked for it, or because something this project builds needs it.
-Every addition is opt-in and visible; no subtraction is hidden.
+**Nothing is removed from what Debian gives us** — but the package tooling,
+which §12a takes out of every finished image, whole and said (Q-402). The
+image starts from the minimal standard and everything else is *added* —
+either because the configuration asked for it, or because something this
+project builds needs it. Every addition is opt-in and visible; no subtraction
+is hidden: the one there is happens in one step of the build, decided from
+the packages' own relations, and the image's list says what it carries.
 
 That is the same rule §12a states for a package's own files, one level up: it
 is about the *system* rather than about one file. A project that improves an

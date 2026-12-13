@@ -79,6 +79,11 @@ const KEYMAP_EARLY: &str = "keyboard-setup.service";
 /// up, for `multi-user.target`.
 const CONSOLE: &str = "console-setup.service";
 
+/// What console-setup compiled at build time to set the font and UTF-8 on
+/// every console: `setupcon --save-only`, which console-setup's script runs
+/// as it is installed, writes it beside the compiled keymap.
+const CACHED_FONT: &str = "/etc/console-setup/cached_setup_font.sh";
+
 /// The units this module decides (Q-398).
 const APPLYING: &[&str] = &[KEYMAP_EARLY, CONSOLE];
 
@@ -182,6 +187,48 @@ impl Module for Keyboard {
         // script enables it: a service runs only through a module, and the
         // package facility took back what the script enabled (Q-398).
         systemd::enable(build.image, KEYMAP_EARLY, "sysinit.target")?;
-        systemd::enable(build.image, CONSOLE, "multi-user.target")
+        systemd::enable(build.image, CONSOLE, "multi-user.target")?;
+        compiled_once(build.image)
     }
+}
+
+/// The console's font and layout from what the build compiled, at every
+/// boot, and never compiled again (M15.31).
+///
+/// `console-setup.service` runs `console-setup.sh`, which calls
+/// `setupcon --save` -- and with it `ckbcomp`, a Perl program -- unless the
+/// cached `cached_setup_terminal.sh` is newer than `/etc/default/keyboard`.
+/// Every time stamp in an image is 0, so it never is, and every boot
+/// compiled the keymap again and wrote the caches over the build's in the
+/// writable layer (measurement 0090). The caches are the build's own:
+/// console-setup's script made them from this module's file, which is there
+/// before the package is.
+///
+/// So the drop-in runs the cached font script in place of the package's,
+/// which is what `setupcon` applies from them: the font and UTF-8 on every
+/// console. The keymap is `keyboard-setup.service`'s, which loads the cached
+/// one already, and the font of a console that comes later is the udev
+/// rule's, from the same cache. The package's unit and script stay as they
+/// were shipped (§12a).
+fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemd::change(
+        image,
+        &systemd::Changed {
+            unit: CONSOLE,
+            name: "20-atomos-cached",
+            because: &[
+                "The console's font and layout from what the build compiled (keyboard, M15.31):",
+                "console-setup.sh compiles the keymap again with ckbcomp at every boot, since",
+                "every time stamp in the image is 0 and its cache never looks newer than its",
+                "configuration. The keymap is keyboard-setup.service's, from the same cache.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[CACHED_FONT],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+        },
+    )
 }

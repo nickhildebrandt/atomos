@@ -4746,9 +4746,11 @@ oracle_tests() {
         # as the claim expects it shown back (Q-331).
         "atomos-config:systemd-analyze:systemd_analyze_calendar"
         # Who owns the snakeoil pair, asked as the claim asks it, of a tree of
-        # the test's own on a machine with ssl-cert -- whose make-ssl-cert says
-        # it is there.
-        "atomos-config:/usr/sbin/make-ssl-cert dpkg-query stat find:the_snakeoil_claim_fails"
+        # the test's own whose list of packages names ssl-cert (Q-402).
+        "atomos-config:stat find:the_snakeoil_claim_fails"
+        # The package tooling an image carries, asked as the claim asks it, of
+        # a tree of the test's own, and broken and mended as its breaker does.
+        "atomos-config:grep sed:the_tooling_claim_holds"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server

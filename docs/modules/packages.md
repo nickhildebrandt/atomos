@@ -96,12 +96,16 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `packages:installed/<name>` | L2 | `dpkg-query -W -f='[${Status}]'` says `[install ok installed]` — in brackets, so that `deinstall ok installed`, a package somebody asked to remove, does not pass for it |
-| `packages:listed/<name>` | L1 | `/var/lib/dpkg/status` has an entry for it — the `Package:` line whole, so that `vim` cannot pass on `vim-common` |
-| `packages:none_half_installed` | L2 | Every package on the machine is installed, removed with its configuration kept, or not there — none `unpacked`, `half-configured`, `half-installed` or waiting on a trigger, the states in which apt can report success and the package breaks at first boot |
+| `packages:installed/<name>` | L2 | The image's list, `/usr/lib/atomos/packages`, has its paragraph — the `Package:` line whole, so that `vim` cannot pass on `vim-common`. Broken by taking the paragraph off the list |
+| `packages:tooling_absent` | L2 | Of every image, whatever its list: no program of the package tooling — `dpkg`, `apt-get`, `sqv`, `gpgv`, `debconf`, `ucf`, `adduser`, `perl` — that the list does not name its package of (Q-402). Broken by taking dpkg off the list and putting a `dpkg` where there is none |
 
-The acceptance boot of the office gateway example answers them for `vim` and
-`tcpdump`. Nothing claims what a package *does*: a name says which software, not
+A finished image carries no dpkg to ask ([the package
+tooling](../build/packages.md#6-the-package-tooling-taken-out)): what is
+installed is the build's own record, written into the image as its list, and
+that nothing was left half-installed -- `unpacked`, `half-configured`,
+waiting on a trigger -- is no claim of the running machine any more but a
+refusal of the build, before dpkg is taken out. The acceptance boot of the
+office gateway example answers them for `vim` and `tcpdump`. Nothing claims what a package *does*: a name says which software, not
 what it is for, and the network test of the [apt](apt.md#tests) module is where
 a real install is proved to resolve dependencies nobody named.
 

@@ -235,7 +235,7 @@ fn every_image_claims_who_owns_the_snakeoil_pair_and_nobody_s_id_breaks_it() {
         "-lname ssl-cert-snakeoil.pem",
         "! -user root -o ! -group root",
         "-nouser -o -nogroup",
-        "dpkg-query -W -f='${db:Status-Status}' ssl-cert",
+        "grep -qx 'Package: ssl-cert' \"${1%/}/usr/lib/atomos/packages\"",
     ] {
         assert!(argv[2].contains(asked), "{asked:?} in {}", argv[2]);
     }
@@ -251,11 +251,13 @@ fn every_image_claims_who_owns_the_snakeoil_pair_and_nobody_s_id_breaks_it() {
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, stat, find and dpkg-query with ssl-cert installed, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs sh, stat and find, and the mechanism stage runs it"]
 fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
-    // Asked of a tree of the test's own, on a machine with ssl-cert: where
-    // the pair is not there, and where it is the test's account's -- as it
-    // would be the dynamic user's had the unit not given it to root.
+    // Asked of a tree of the test's own, whose list says it carries ssl-cert
+    // (Q-402): where the pair is not there, and where it is the test's
+    // account's -- as it would be the dynamic user's had the unit not given
+    // it to root. A tree whose list does not name ssl-cert is not asked for
+    // the pair at all.
     let claim = snakeoil_owned();
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command's answer");
@@ -278,6 +280,12 @@ fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
     };
     std::fs::create_dir_all(root.join("etc/ssl/private")).expect("a directory");
     std::fs::create_dir_all(root.join("etc/ssl/certs")).expect("a directory");
+    std::fs::create_dir_all(root.join("usr/lib/atomos")).expect("a directory");
+    let list = root.join("usr/lib/atomos/packages");
+    std::fs::write(&list, "Package: ssl-cert-extra\nVersion: 1\n").expect("written");
+    let (held, said) = asked();
+    assert!(held, "no ssl-cert on the list, no pair asked for: {said}");
+    std::fs::write(&list, "Package: ssl-cert\nVersion: 1.1.3\n").expect("written");
     let (held, said) = asked();
     assert!(!held, "no pair at all: {said}");
     assert!(
@@ -289,4 +297,52 @@ fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
     let (held, said) = asked();
     assert!(!held, "the pair, the test's account's: {said}");
     assert!(said.contains("is not root:ssl-cert 640"), "{said}");
+}
+
+#[test]
+fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
+    // Q-402: apt's and dpkg's timers go with the package tooling, and
+    // systemd then knows no such unit; where the image keeps its tooling,
+    // the timer is disabled. Broken where it is there and where it is not.
+    let expectations = derive(&config("name: gw\n"));
+    for unit in [
+        "apt-daily.timer",
+        "apt-daily-upgrade.timer",
+        "dpkg-db-backup.timer",
+    ] {
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == format!("hardening:not_periodic/{unit}"))
+            .unwrap_or_else(|| panic!("{unit} is claimed"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a yes or no: {:?}", claim.check);
+        };
+        assert_eq!(
+            argv[2],
+            format!(
+                "test \"$(systemctl show -P LoadState '{unit}')\" = not-found || test \
+                 \"$(systemctl is-enabled '{unit}')\" = disabled"
+            )
+        );
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.starts_with(&format!(
+                "{{ test \"$(systemctl show -P LoadState '{unit}')\" != not-found || printf"
+            )),
+            "{breaks}"
+        );
+        assert!(
+            breaks.ends_with(&format!("systemctl enable --quiet '{unit}'")),
+            "{breaks}"
+        );
+        assert_eq!(
+            mends,
+            &format!(
+                "systemctl disable --quiet '{unit}' && rm -f /etc/systemd/system/'{unit}' && \
+                 systemctl daemon-reload"
+            )
+        );
+    }
 }

@@ -464,12 +464,11 @@ fn its_package_and_what_it_reads_are_claimed_where_they_are_said() {
     let package = claim(&claims, "services:package/releases");
     assert_eq!(package.origin.field, "services.package");
     assert!(
-        matches!(&package.check, Check::CommandOutputContains { argv, needle }
-        if argv.last().map(String::as_str) == Some("nginx")
-            && needle == "[install ok installed]")
+        matches!(&package.check, Check::FileContains { path, needle }
+        if path == "/usr/lib/atomos/packages" && needle == "Package: nginx\n")
     );
     assert!(matches!(&package.breaker, Breaker::Commands { breaks, .. }
-        if breaks.contains("deinstall ok config-files")));
+        if breaks.contains("'/^Package: nginx$/,/^$/d'")));
     let reads = claim(&claims, "services:reads/releases/srv/work/releases");
     assert_eq!(reads.origin.field, "services.reads");
     assert!(matches!(&reads.check, Check::CommandSucceeds { argv }

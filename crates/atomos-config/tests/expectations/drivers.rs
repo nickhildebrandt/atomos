@@ -77,7 +77,8 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
         ("drivers:audio/installed", "pipewire"),
         ("drivers:wifi/installed", "wpasupplicant"),
     ] {
-        assert_eq!(claimed(id), expected, "for {id}");
+        // The package's paragraph in the image's list, by its name whole.
+        assert_eq!(claimed(id), format!("Package: {expected}\n"), "for {id}");
     }
 }
 

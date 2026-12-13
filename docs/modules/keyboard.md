@@ -59,6 +59,22 @@ What applies the layout at boot is `console-setup`'s two units:
 enables both; `apt` takes that back, as it does for every package (Q-398),
 and the module enables them itself after the install.
 
+**The keymap is compiled once, at build time** (M15.31). console-setup's
+script compiles it as the package is installed, with `ckbcomp`, into
+`/etc/console-setup/cached_*`. At boot `console-setup.service` would run
+`setupcon --save`, and with it `ckbcomp` -- a Perl program -- unless the cache
+looks newer than its configuration, and every time stamp in an image is 0, so
+it never does: every boot compiled the keymap again. A drop-in of the
+module's, `20-atomos-cached.conf`, has the unit run the cached
+`cached_setup_font.sh` instead -- the font and UTF-8 on every console, which
+is what `setupcon` applies from the cache. The keymap is
+`keyboard-setup.service`'s, which loads the cached one already; a console
+that comes later gets its font from the package's udev rule, from the same
+cache. The package's unit and script stay as shipped
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)), and a
+finished image carries no Perl to compile with
+([Q-402](../build/packages.md#6-the-package-tooling-taken-out)).
+
 The order inside the step matters. The file is written **first** and
 `console-setup` installed **second**, through the package module
 ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)), so that
@@ -80,8 +96,10 @@ None.
 
 ## Hardening
 
-No directive of its own. Installing `console-setup` brings `debconf` into an
-image that otherwise has nothing interactive; nothing in it is ever asked.
+No directive of its own. Installing `console-setup` brings `debconf` into the
+build, where nothing in it is ever asked; the finished image carries neither
+debconf nor the Perl `ckbcomp` needs ([the package
+tooling](../build/packages.md#6-the-package-tooling-taken-out)).
 
 What the module writes is **guarded**. It used to write a file at
 `/etc/vconsole.conf`, and Debian's `/usr/lib/tmpfiles.d/debian.conf` carries an
@@ -96,7 +114,8 @@ vanished. A build in which a package replaces a file a module wrote now
 | --- | --- | --- | --- |
 | `system:keyboard/file` | L1 | `/etc/default/keyboard` contains `XKBLAYOUT="<layout>"` | That the file says it, in the format `console-setup` reads |
 | `system:keyboard/console` | L1 | the same file contains the line `KEYMAP=<first layout>` | That systemd's spelling is there too, naming one keymap |
-| `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against what the first layout compiles to (`ckbcomp <layout>`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
+| `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against the keymap console-setup compiled from the layout when the image was built (the one `/etc/console-setup/cached_*.kmap.gz`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
+| `system:keyboard/compiled_once` | L3 | No file `cached_*` in `/etc/console-setup` is younger than the image's time stamps, which are all 0, and the keyboard's cache is there. Broken by touching the cache, as a compile at boot rewrites it | No boot compiles the keymap: `ckbcomp` is Perl, which a finished image does not carry (Q-402) |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;

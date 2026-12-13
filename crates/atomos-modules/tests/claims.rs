@@ -50,9 +50,10 @@ fn holds(image: &Rootfs, check: &Check) -> Option<bool> {
             .filter(|entry| !matches!(entry.content, Content::Symlink(_)))
     };
     match check {
-        // dpkg's database: the package module begins it empty, and only dpkg,
-        // which the stand-in sandbox does not run, writes into it.
-        Check::FileContains { path, .. } if path == "/var/lib/dpkg/status" => None,
+        // The image's list of its packages: the build writes it once the
+        // steps have run and the package tooling has gone (Q-402), from what
+        // dpkg installed -- which the stand-in sandbox does not run.
+        Check::FileContains { path, .. } if path == expectations::PACKAGE_LIST => None,
         Check::FileContains { path, needle } => text(path).map(|found| found.contains(needle)),
         Check::FileEquals { path, content } => text(path).map(|found| found.trim() == content),
         Check::PathIs { path, kind } => image.entry(path).map(|entry| match kind {
@@ -94,8 +95,9 @@ fn path_of(check: &Check) -> Option<&str> {
 }
 
 /// Where an image built in process has nothing to ask, and a booted one has:
-/// what the kernel shows of itself, what the package manager wrote while it
-/// installed, and a link a module made into /run, which a daemon fills once
+/// what the kernel shows of itself, the list of its packages the build writes
+/// from what dpkg installed once the steps have run (Q-402), and a link a
+/// module made into /run, which a daemon fills once
 /// the machine is up -- the resolver file NetworkManager writes. Anywhere
 /// else, a claim about a path no module wrote is a claim about the wrong path
 /// -- which is the drift this file is for.
@@ -106,7 +108,7 @@ fn only_a_running_machine_has(image: &Rootfs, path: &str) -> bool {
     into_run
         || path.starts_with("/proc/")
         || path.starts_with("/sys/")
-        || path == "/var/lib/dpkg/status"
+        || path == expectations::PACKAGE_LIST
 }
 
 /// Which kind of claim, for saying which kinds were asked.

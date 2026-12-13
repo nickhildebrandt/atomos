@@ -1,0 +1,1628 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The package tooling taken out of a finished image (M15.29, Q-402).
+//!
+//! atomos settles every package at build time: dpkg installs them in the
+//! build sandbox, every maintainer script and trigger runs there, and an
+//! image is replaced whole rather than upgraded in place (Q-319). So apt,
+//! dpkg and its database, debconf, ucf, adduser and the Perl they bring are
+//! build-time things, and the owner decided that a finished image keeps none
+//! of them (Q-402, measurement 0090). This is the step that takes them out,
+//! after the inventory -- the last reader of dpkg's database -- and before
+//! the tree is packed.
+//!
+//! **Debian's semantics, from dpkg's own records.** What goes is decided
+//! from the packages' relations as dpkg's status file says them, and taken
+//! out by the packages' own file lists, read before dpkg goes:
+//!
+//! - The step refuses unless dpkg has nothing left to do: every package
+//!   installed, no trigger pending, nothing in its journal. After it nobody
+//!   could do it.
+//! - The tooling goes -- apt, `sqv`, `gpgv`, the archive's keyring, dpkg,
+//!   debconf, ucf, adduser -- with the packages of Priority `optional` that
+//!   only what goes depends on (`libapt-pkg`). A package that stays and
+//!   depends on debconf, ucf or adduser needs them for its maintainer
+//!   scripts, which have run.
+//! - Perl goes with them where no package that stays needs full Perl, the
+//!   package `perl`, and no program that stays runs it: `perl-base` and the
+//!   Perl modules (Section `perl`) that depend on it -- debconf's. Where one
+//!   does, `perl-base` stays.
+//! - Where a package that stays depends on a part of the tooling at run
+//!   time -- `dpkg-dev` on dpkg, a configuration that asks for `gpgv` -- the
+//!   step takes nothing out: dpkg's database stays true, or it is not there
+//!   at all.
+//! - What stays of the tooling is a part of the image like any other, and is
+//!   not said; the build record keeps it, each with what kept it
+//!   ([`manifest::Tooling`]), the owner's decision of 2026-12-13.
+//! - A path a package that stays ships too stays; a path another package's
+//!   diversion moved is taken out where it was moved to; each package's
+//!   `copyright` stays, beside the licences of everything else.
+//! - Where taking a package out would need its own script, or a trigger of
+//!   a package that stays, to set something right -- a diversion it holds, an
+//!   alternative chosen among its files, a trigger whose work the image keeps
+//!   -- the step refuses, naming it.
+//!
+//! A program that stays keeps the interpreter its first line names, as a
+//! dependency would: Debian lets a package use what is Essential without
+//! declaring it, so its relations do not name every user of `perl-base`.
+//!
+//! What stays is listed for the running machine at [`PACKAGE_LIST`], from
+//! the record.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_config::expectations::PACKAGE_LIST;
+use atomos_modulekit::rootfs::{Content, Rootfs};
+
+use crate::audit::Package;
+use crate::manifest;
+
+/// dpkg's status file, as the image keys it.
+const STATUS: &str = "var/lib/dpkg/status";
+
+/// Where dpkg keeps each package's control files: `<name>.list`, or
+/// `<name>:<architecture>.list`, and its `.triggers`.
+const INFO: &str = "var/lib/dpkg/info/";
+
+/// dpkg's record of the diversions: three lines each -- the path, where it
+/// was moved to, and the package that moved it.
+const DIVERSIONS: &str = "var/lib/dpkg/diversions";
+
+/// dpkg's record of the triggers: a file per explicit trigger naming the
+/// packages interested in it, `File` for the paths packages are interested
+/// in, and `Unincorp` for what is activated and not yet recorded.
+const TRIGGERS: &str = "var/lib/dpkg/triggers/";
+
+/// dpkg's journal: what it changed and has not yet written into its status
+/// file.
+const UPDATES: &str = "var/lib/dpkg/updates/";
+
+/// Where each alternative is chosen: a link to the path that is its choice.
+const ALTERNATIVES: &str = "etc/alternatives/";
+
+/// Where a package's licence is, under its own name.
+const DOCUMENTATION: &str = "usr/share/doc/";
+
+/// The package tooling: what fetches, verifies, installs and configures
+/// packages.
+const TOOLING: &[&str] = &[
+    "apt",
+    "sqv",
+    "gpgv",
+    "debian-archive-keyring",
+    "dpkg",
+    "debconf",
+    "ucf",
+    "adduser",
+];
+
+/// Of the tooling, what only maintainer scripts call: a dependency on one of
+/// these is a script's, and every script has run (Q-402). debconf asks the
+/// questions of a package's `config` and `postinst`, ucf keeps the
+/// configuration files a `postinst` writes, adduser makes the accounts it
+/// makes.
+const FOR_THE_SCRIPTS: &[&str] = &["debconf", "ucf", "adduser"];
+
+/// Perl's interpreter, which every Debian has.
+const PERL: &str = "perl-base";
+
+/// Full Perl, its modules and library: what a program that is written in
+/// Perl depends on.
+const FULL_PERL: &str = "perl";
+
+/// The archive's section of Perl's modules.
+const PERL_SECTION: &str = "perl";
+
+/// What a package keeps beside its own files, which goes with it: dpkg's
+/// database and configuration, its logs (links to nothing, which atomos
+/// makes), deb-systemd-helper's record of what scripts enabled, and what
+/// `reportbug` and `lintian` read of every package; apt's state, settings,
+/// cache and log; debconf's answers; ucf's record of the files it keeps.
+const PLACES: &[(&str, &[&str])] = &[
+    (
+        "dpkg",
+        &[
+            "var/lib/dpkg",
+            "etc/dpkg",
+            "var/log/dpkg.log",
+            "var/log/alternatives.log",
+            "var/lib/systemd/deb-systemd-helper-enabled",
+            "var/lib/systemd/deb-systemd-helper-masked",
+            "usr/share/bug",
+            "usr/share/lintian",
+        ],
+    ),
+    (
+        "apt",
+        &["var/lib/apt", "etc/apt", "var/cache/apt", "var/log/apt"],
+    ),
+    ("debconf", &["var/cache/debconf"]),
+    ("ucf", &["var/lib/ucf"]),
+];
+
+/// The triggers taking the tooling out sets off whose work no image keeps:
+/// dpkg would run them, and nothing is lost where it cannot.
+const WORK_NOT_KEPT: &[&str] = &[
+    // The linker's cache, which systemd's ldconfig.service builds again at
+    // every boot from the libraries that are there: the image's writable
+    // /etc starts without the stamp that would keep it from running.
+    "ldconfig",
+    // man-db's index of the manual pages, which no image carries: the
+    // package facility empties /var/cache/man after every install, and man
+    // finds a page without it.
+    "/usr/share/man",
+];
+
+/// The relations a package cannot be installed without: what dpkg holds a
+/// removal to.
+const DEPENDS: &[&str] = &["Pre-Depends", "Depends"];
+
+/// The relations that keep a package installed for another's sake, as
+/// apt's autoremove counts them (`APT::AutoRemove::RecommendsImportant` and
+/// `SuggestsImportant`, both true by default).
+const WANTS: &[&str] = &["Pre-Depends", "Depends", "Recommends", "Suggests"];
+
+/// Where `env` looks for an interpreter a script names by its name.
+const SEARCHED: &[&str] = &["usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin"];
+
+/// Why the tooling could not be taken out.
+#[derive(Debug, thiserror::Error)]
+pub enum Refusal {
+    /// A package is in another state than installed.
+    #[error(
+        "{package} is {status} rather than installed: dpkg has work left on it, and once dpkg is \
+         taken out of the image (Q-402) nothing could finish it. A package step stopped half-way; \
+         build again with --fresh"
+    )]
+    Unfinished {
+        /// The package.
+        package: String,
+        /// Its status, as dpkg's status file says it.
+        status: String,
+    },
+    /// Triggers are waiting to run.
+    #[error(
+        "triggers are still waiting to run ({0}): once dpkg is taken out of the image (Q-402) \
+         nothing could run them. A package step stopped half-way; build again with --fresh"
+    )]
+    Pending(String),
+    /// A package that goes with the tooling has no list of its files.
+    #[error(
+        "{0} goes with the package tooling (Q-402), and dpkg keeps no list of its files to take \
+         it out by"
+    )]
+    Unlisted(String),
+    /// A package that goes holds a diversion of a path.
+    #[error(
+        "{package} goes with the package tooling (Q-402), and it diverts {path}: only its own \
+         script could put that back"
+    )]
+    Diverts {
+        /// The package.
+        package: String,
+        /// The path it diverts.
+        path: String,
+    },
+    /// An alternative's choice is a file of a package that goes.
+    #[error(
+        "the alternative {alternative} is {path}, which {package} ships, and {package} goes with \
+         the package tooling (Q-402): only its own script could choose another"
+    )]
+    Chosen {
+        /// The alternative.
+        alternative: String,
+        /// Its choice.
+        path: String,
+        /// The package that ships the choice.
+        package: String,
+    },
+    /// Taking a package out sets off a trigger whose work the image keeps.
+    #[error(
+        "taking {package} out with the package tooling (Q-402) sets off the trigger {trigger} of \
+         {interested}, which only dpkg could run"
+    )]
+    Trigger {
+        /// The package taken out.
+        package: String,
+        /// The trigger, by its name or the path it watches.
+        trigger: String,
+        /// The package interested in it.
+        interested: String,
+    },
+    /// The tree could not be changed.
+    #[error("the image's tree could not be changed")]
+    Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
+}
+
+/// What the step did.
+#[derive(Debug, PartialEq, Eq, Default)]
+pub struct Taken {
+    /// The packages taken out, by name, in order.
+    pub packages: Vec<String>,
+    /// How many paths went.
+    pub paths: usize,
+    /// The packages of the tooling that stayed, each with what kept it.
+    pub kept: Vec<manifest::Kept>,
+}
+
+/// Take the package tooling out of `image`, and write its list of the
+/// packages it carries from `recorded`, the inventory's -- `asked` being
+/// what the build's steps installed by name.
+///
+/// # Errors
+///
+/// [`Refusal`]: dpkg has work left, or taking a package out would need a
+/// script or a trigger to set something right.
+pub fn take_out(
+    image: &mut Rootfs,
+    asked: &BTreeSet<&str>,
+    recorded: &[manifest::Package],
+) -> Result<Taken, Refusal> {
+    let status = image
+        .entries()
+        .get(STATUS)
+        .and_then(|entry| match &entry.content {
+            Content::File(status) => Some(String::from_utf8_lossy(status).into_owned()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let packages: Vec<Package<'_>> = Package::all(&status)
+        .into_iter()
+        .filter(|package| !package.name().is_empty())
+        .collect();
+    finished(image, &packages)?;
+    let lists = lists(image, &packages);
+    // What a step asked for stays, and so does what a program that stays
+    // runs: Debian lets a package use what is Essential without naming it,
+    // so its relations do not say every user of Perl -- the program's first
+    // line does. Asked again until nothing more is needed.
+    let mut wanted: Wanted = asked
+        .iter()
+        .map(|name| {
+            (
+                (*name).to_owned(),
+                format!("a step of this build asks for {name}"),
+            )
+        })
+        .collect();
+    let decided = loop {
+        let decided = decide(&packages, &wanted);
+        let needed: Wanted = interpreters_needed(image, &decided.removed, &lists)
+            .into_iter()
+            .filter(|(package, _)| !wanted.contains_key(package))
+            .collect();
+        if needed.is_empty() {
+            break decided;
+        }
+        wanted.extend(needed);
+    };
+    let (gone, directories) = paths(image, &decided.removed, &lists)?;
+    let before: BTreeSet<String> = image.entries().keys().cloned().collect();
+    let names: BTreeSet<&str> = decided.removed.iter().map(String::as_str).collect();
+    changed(image, &gone, &directories, &listed(recorded, &names))
+        .map_err(|error| Refusal::Tree(Box::new(error)))?;
+    let removed: BTreeSet<&str> = before
+        .iter()
+        .map(String::as_str)
+        .filter(|path| !image.entries().contains_key(*path))
+        .collect();
+    Ok(Taken {
+        kept: decided.kept,
+        paths: removed.len(),
+        packages: decided.removed.into_iter().collect(),
+    })
+}
+
+/// `gone` taken out of `image`, then each of `directories` that nothing is
+/// left in, deepest first, and the image's list of its packages, `list`,
+/// written.
+fn changed(
+    image: &mut Rootfs,
+    gone: &[String],
+    directories: &BTreeSet<String>,
+    list: &str,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    image.undergo(gone, Vec::new())?;
+    for directory in directories.iter().rev() {
+        let under = format!("{directory}/");
+        let empty = !image
+            .entries()
+            .range(under.clone()..)
+            .next()
+            .is_some_and(|(path, _)| path.starts_with(&under));
+        if empty {
+            image.undergo(std::slice::from_ref(directory), Vec::new())?;
+        }
+    }
+    image.write(PACKAGE_LIST, list.as_bytes(), 0o644)
+}
+
+/// The image's list: a paragraph for each package `recorded` names that is
+/// not `gone`, its name, version and architecture.
+fn listed(recorded: &[manifest::Package], gone: &BTreeSet<&str>) -> String {
+    recorded
+        .iter()
+        .filter(|package| !gone.contains(package.name.as_str()))
+        .map(|package| {
+            format!(
+                "Package: {}\nVersion: {}\nArchitecture: {}\n",
+                package.name, package.version, package.architecture
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Refuse unless dpkg has nothing left to do: every package installed --
+/// to be kept installed or held -- no trigger waiting on one, and nothing
+/// in its journal or among the triggers it has not recorded yet.
+fn finished(image: &Rootfs, packages: &[Package<'_>]) -> Result<(), Refusal> {
+    for package in packages {
+        let status = package.field("Status");
+        let installed = matches!(
+            status.split_whitespace().collect::<Vec<_>>()[..],
+            ["install" | "hold", "ok", "installed"]
+        );
+        if !installed {
+            return Err(Refusal::Unfinished {
+                package: package.name().to_owned(),
+                status: status.to_owned(),
+            });
+        }
+    }
+    let waiting: Vec<&str> = packages
+        .iter()
+        .filter(|package| {
+            !package.field("Triggers-Pending").is_empty()
+                || !package.field("Triggers-Awaited").is_empty()
+        })
+        .map(Package::name)
+        .collect();
+    if !waiting.is_empty() {
+        return Err(Refusal::Pending(waiting.join(", ")));
+    }
+    let unrecorded = image
+        .entries()
+        .get(&format!("{TRIGGERS}Unincorp"))
+        .is_some_and(
+            |entry| matches!(&entry.content, Content::File(text) if !text.trim_ascii().is_empty()),
+        );
+    let journal = image
+        .entries()
+        .range(UPDATES.to_owned()..)
+        .take_while(|(path, _)| path.starts_with(UPDATES))
+        .any(|(_, entry)| matches!(entry.content, Content::File(_)));
+    if unrecorded || journal {
+        return Err(Refusal::Pending(
+            if unrecorded {
+                "activated, and not yet recorded in dpkg's status file"
+            } else {
+                "in dpkg's journal, and not yet in its status file"
+            }
+            .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// What the step decided: the packages that go, and those of the tooling
+/// that stay, each with what kept it.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct Decided {
+    removed: BTreeSet<String>,
+    kept: Vec<manifest::Kept>,
+}
+
+/// The installed packages as dpkg relates them: each by its name and by
+/// every virtual name it provides.
+struct Graph<'p, 'a> {
+    packages: &'p [Package<'a>],
+    known_as: BTreeMap<&'p str, Vec<&'p str>>,
+}
+
+impl<'p, 'a> Graph<'p, 'a> {
+    fn of(packages: &'p [Package<'a>]) -> Self {
+        let mut known_as: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for package in packages {
+            known_as
+                .entry(package.name())
+                .or_default()
+                .push(package.name());
+            for provided in package.names_in("Provides") {
+                known_as.entry(provided).or_default().push(package.name());
+            }
+        }
+        Self { packages, known_as }
+    }
+
+    fn installed(&self, name: &str) -> bool {
+        self.packages.iter().any(|package| package.name() == name)
+    }
+
+    /// Each relation of `package`'s `Pre-Depends` and `Depends`, by the
+    /// packages installed that satisfy it.
+    fn relations(&self, package: &Package<'_>) -> Vec<Vec<&'p str>> {
+        self.relations_in(package, DEPENDS)
+    }
+
+    /// Each relation of `package`'s `fields`, by the packages installed that
+    /// satisfy it.
+    fn relations_in(&self, package: &Package<'_>, fields: &[&str]) -> Vec<Vec<&'p str>> {
+        fields
+            .iter()
+            .flat_map(|field| package.relations_in(field))
+            .map(|alternatives| {
+                let mut by: Vec<&str> = alternatives
+                    .iter()
+                    .flat_map(|name| self.known_as.get(name).into_iter().flatten().copied())
+                    .collect();
+                by.sort_unstable();
+                by.dedup();
+                by
+            })
+            .collect()
+    }
+
+    /// Whether `package` depends on any of `names`.
+    fn depends_on(&self, package: &Package<'_>, names: &BTreeSet<&str>) -> bool {
+        self.relations(package)
+            .iter()
+            .flatten()
+            .any(|by| names.contains(by))
+    }
+
+    /// Whether `package` names `name` in any relation that keeps a package
+    /// installed for its sake, as apt's autoremove counts them.
+    fn wants(&self, package: &Package<'_>, name: &str) -> bool {
+        self.relations_in(package, WANTS)
+            .iter()
+            .flatten()
+            .any(|by| *by == name)
+    }
+}
+
+/// What goes, by dpkg's relations, and what stays and why.
+fn decide(packages: &[Package<'_>], wanted: &Wanted) -> Decided {
+    let graph = Graph::of(packages);
+    if let Some(because) = TOOLING
+        .iter()
+        .filter(|root| graph.installed(root))
+        .find_map(|root| wanted.get(*root))
+    {
+        return kept_whole(&graph, because);
+    }
+    let mut removed: BTreeSet<&str> = TOOLING
+        .iter()
+        .copied()
+        .filter(|root| graph.installed(root))
+        .collect();
+    let kept = match perl(&graph, wanted) {
+        Perl::Goes(modules) => {
+            removed.extend(modules);
+            Vec::new()
+        }
+        Perl::Stays(because) => vec![manifest::Kept {
+            package: PERL.to_owned(),
+            because,
+        }],
+    };
+    only_theirs(&graph, &mut removed, wanted);
+    let mut not_needed: BTreeSet<&str> = FOR_THE_SCRIPTS.iter().copied().collect();
+    if kept.is_empty() {
+        not_needed.extend(removed.iter().copied().filter(|name| perl_s(&graph, name)));
+    }
+    for package in packages
+        .iter()
+        .filter(|package| !removed.contains(package.name()))
+    {
+        for by in graph.relations(package) {
+            let broken = !by.is_empty() && by.iter().all(|name| removed.contains(name));
+            if broken && !by.iter().all(|name| not_needed.contains(name)) {
+                return kept_whole(
+                    &graph,
+                    &format!("{} depends on {}", package.name(), by.join(" or ")),
+                );
+            }
+        }
+    }
+    Decided {
+        removed: removed.into_iter().map(str::to_owned).collect(),
+        kept,
+    }
+}
+
+/// Nothing goes: every part of the tooling the image has stays, kept by
+/// `because`.
+fn kept_whole(graph: &Graph<'_, '_>, because: &str) -> Decided {
+    Decided {
+        removed: BTreeSet::new(),
+        kept: TOOLING
+            .iter()
+            .chain([&PERL])
+            .filter(|name| graph.installed(name))
+            .map(|name| manifest::Kept {
+                package: (*name).to_owned(),
+                because: because.to_owned(),
+            })
+            .collect(),
+    }
+}
+
+/// Whether `name` is Perl's: `perl-base`, or a module of the archive's Perl
+/// section.
+fn perl_s(graph: &Graph<'_, '_>, name: &str) -> bool {
+    name == PERL
+        || graph.packages.iter().any(|package| {
+            package.name() == name
+                && package.field("Section").rsplit('/').next() == Some(PERL_SECTION)
+        })
+}
+
+/// What becomes of Perl.
+enum Perl<'p> {
+    /// These go: `perl-base` and the modules that depend on it.
+    Goes(BTreeSet<&'p str>),
+    /// It all stays, for this reason.
+    Stays(String),
+}
+
+/// What goes of Perl: `perl-base` and every module of the Perl section that
+/// depends on it, there or through another -- or, where a package that stays
+/// needs full Perl, or a part of it is `wanted`, why it all stays.
+fn perl<'p>(graph: &Graph<'p, '_>, wanted: &Wanted) -> Perl<'p> {
+    if !graph.installed(PERL) {
+        return Perl::Goes(BTreeSet::new());
+    }
+    if graph.installed(FULL_PERL) {
+        let needs = graph
+            .packages
+            .iter()
+            .find(|package| graph.depends_on(package, &BTreeSet::from([FULL_PERL])))
+            .map_or_else(
+                || format!("{FULL_PERL} is installed"),
+                |package| format!("{} depends on {FULL_PERL}", package.name()),
+            );
+        return Perl::Stays(needs);
+    }
+    let mut modules: BTreeSet<&str> = BTreeSet::from([PERL]);
+    loop {
+        let more: Vec<&str> = graph
+            .packages
+            .iter()
+            .filter(|package| {
+                !modules.contains(package.name())
+                    && perl_s(graph, package.name())
+                    && graph.depends_on(package, &modules)
+            })
+            .map(Package::name)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        modules.extend(more);
+    }
+    match modules.iter().find_map(|module| wanted.get(*module)) {
+        Some(because) => Perl::Stays(because.clone()),
+        None => Perl::Goes(modules),
+    }
+}
+
+/// Add to `removed` every package of Priority `optional` -- which is there
+/// only because something wants it -- that only what is removed wants, and
+/// no step asks for: `libapt-pkg`, and what only it needs. Wanted as apt's
+/// autoremove counts it: by `Pre-Depends`, `Depends`, `Recommends` and
+/// `Suggests`, which is how systemd names the compression libraries it
+/// opens as it needs them -- `liblz4-1` and `liblzma5`, which dpkg and
+/// `libapt-pkg` depend on too.
+fn only_theirs<'p>(graph: &Graph<'p, '_>, removed: &mut BTreeSet<&'p str>, wanted: &Wanted) {
+    loop {
+        let more: Vec<&str> = graph
+            .packages
+            .iter()
+            .filter(|candidate| {
+                let name = candidate.name();
+                if removed.contains(name)
+                    || wanted.contains_key(name)
+                    || candidate.field("Priority") != "optional"
+                    || candidate.field("Essential") == "yes"
+                {
+                    return false;
+                }
+                let dependents: Vec<&str> = graph
+                    .packages
+                    .iter()
+                    .filter(|package| graph.wants(package, name))
+                    .map(Package::name)
+                    .collect();
+                !dependents.is_empty() && dependents.iter().all(|name| removed.contains(name))
+            })
+            .map(Package::name)
+            .collect();
+        if more.is_empty() {
+            return;
+        }
+        removed.extend(more);
+    }
+}
+
+/// The packages that stay whatever else goes, each with what keeps it: what
+/// a step asked for by name, and what a program that stays runs.
+type Wanted = BTreeMap<String, String>;
+
+/// Each package's list of its files, as the image keys the paths it names
+/// -- every link above them followed -- and as dpkg names them.
+type Lists = BTreeMap<String, Vec<(String, String)>>;
+
+/// Every installed package's list.
+fn lists(image: &Rootfs, packages: &[Package<'_>]) -> Lists {
+    packages
+        .iter()
+        .filter_map(|package| {
+            let name = package.name();
+            let architecture = package.field("Architecture");
+            let list = [format!("{name}:{architecture}"), name.to_owned()]
+                .iter()
+                .find_map(|stem| {
+                    match &image.entries().get(&format!("{INFO}{stem}.list"))?.content {
+                        Content::File(list) => Some(String::from_utf8_lossy(list).into_owned()),
+                        _ => None,
+                    }
+                })?;
+            let paths = list
+                .lines()
+                .filter(|line| line.starts_with('/') && *line != "/.")
+                .map(|line| (resolved(image, line), line.to_owned()))
+                .collect();
+            Some((name.to_owned(), paths))
+        })
+        .collect()
+}
+
+/// What to take out of `image` for the packages `removed`, as it keys them:
+/// what goes whole, and the directories that go where nothing is left in
+/// them, in order. Refused where a script or a trigger would have to set
+/// something right.
+fn paths(
+    image: &Rootfs,
+    removed: &BTreeSet<String>,
+    lists: &Lists,
+) -> Result<(Vec<String>, BTreeSet<String>), Refusal> {
+    let diversions = diversions(image);
+    let shipped_by: BTreeMap<&str, &str> = lists
+        .iter()
+        .flat_map(|(package, paths)| {
+            paths
+                .iter()
+                .map(move |(key, _)| (key.as_str(), package.as_str()))
+        })
+        .collect();
+    for (path, (_, by)) in &diversions {
+        if removed.contains(by) {
+            return Err(Refusal::Diverts {
+                package: by.clone(),
+                path: path.clone(),
+            });
+        }
+    }
+    let kept: BTreeSet<&str> = lists
+        .iter()
+        .filter(|(package, _)| !removed.contains(*package))
+        .flat_map(|(_, paths)| paths.iter().map(|(key, _)| key.as_str()))
+        .collect();
+    chosen(image, removed, &shipped_by)?;
+    let mut gone = Vec::new();
+    let mut directories = BTreeSet::new();
+    for package in removed {
+        let Some(paths) = lists.get(package) else {
+            return Err(Refusal::Unlisted(package.clone()));
+        };
+        triggered(image, package, paths, removed)?;
+        let licence = [
+            resolved(image, &format!("/{DOCUMENTATION}{package}")),
+            resolved(image, &format!("/{DOCUMENTATION}{package}/copyright")),
+        ];
+        for (key, listed) in paths {
+            // Moved aside by another package's diversion: this package's own
+            // file is where the diversion put it.
+            let key = match diversions.get(listed) {
+                Some((to, by)) if by != package => resolved(image, to),
+                _ => key.clone(),
+            };
+            if kept.contains(key.as_str()) || licence.contains(&key) {
+                continue;
+            }
+            match image.entries().get(&key).map(|entry| &entry.content) {
+                Some(Content::Directory) => {
+                    directories.insert(key);
+                }
+                Some(_) => gone.push(key),
+                None => {}
+            }
+        }
+        let places = PLACES
+            .iter()
+            .filter(|(owner, _)| owner == package)
+            .flat_map(|(_, places)| places.iter())
+            .filter(|place| image.entries().contains_key(**place));
+        gone.extend(places.map(|place| (*place).to_owned()));
+    }
+    Ok((gone, directories))
+}
+
+/// The diversions dpkg records, by the path diverted: where it was moved
+/// to, and the package that moved it -- `:` for a local one.
+fn diversions(image: &Rootfs) -> BTreeMap<String, (String, String)> {
+    let Some(Content::File(text)) = image.entries().get(DIVERSIONS).map(|entry| &entry.content)
+    else {
+        return BTreeMap::new();
+    };
+    let text = String::from_utf8_lossy(text);
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|[path, diverted_to, package]| {
+            (
+                (*path).to_owned(),
+                ((*diverted_to).to_owned(), (*package).to_owned()),
+            )
+        })
+        .collect()
+}
+
+/// Refuse where an alternative's choice is a file of a package that goes.
+fn chosen(
+    image: &Rootfs,
+    removed: &BTreeSet<String>,
+    shipped_by: &BTreeMap<&str, &str>,
+) -> Result<(), Refusal> {
+    for (path, entry) in image
+        .entries()
+        .range(ALTERNATIVES.to_owned()..)
+        .take_while(|(path, _)| path.starts_with(ALTERNATIVES))
+    {
+        let Content::Symlink(choice) = &entry.content else {
+            continue;
+        };
+        let Some(package) = shipped_by.get(resolved(image, choice).as_str()) else {
+            continue;
+        };
+        if removed.contains(*package) {
+            return Err(Refusal::Chosen {
+                alternative: path[ALTERNATIVES.len()..].to_owned(),
+                path: choice.clone(),
+                package: (*package).to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Refuse where taking `package` out -- its `paths`, as dpkg names them --
+/// sets off a trigger of a package that stays whose work the image keeps:
+/// one its `triggers` file activates, or one watching a path it ships.
+fn triggered(
+    image: &Rootfs,
+    package: &str,
+    paths: &[(String, String)],
+    removed: &BTreeSet<String>,
+) -> Result<(), Refusal> {
+    let text = |path: &str| match image.entries().get(path).map(|entry| &entry.content) {
+        Some(Content::File(text)) => String::from_utf8_lossy(text).into_owned(),
+        _ => String::new(),
+    };
+    let interested = |line: &str| line.split('/').next().unwrap_or(line).to_owned();
+    let mut set_off: Vec<(String, String)> = Vec::new();
+    let activates = image
+        .entries()
+        .range(format!("{INFO}{package}")..)
+        .take_while(|(path, _)| path.starts_with(&format!("{INFO}{package}")))
+        .filter(|(path, _)| {
+            let stem = &path[INFO.len()..];
+            stem == format!("{package}.triggers")
+                || stem
+                    .strip_prefix(package)
+                    .is_some_and(|rest| rest.starts_with(':') && rest.ends_with(".triggers"))
+        })
+        .flat_map(|(path, _)| {
+            text(path)
+                .lines()
+                .filter_map(
+                    |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                        ["activate" | "activate-await" | "activate-noawait", name] => {
+                            Some(name.to_owned())
+                        }
+                        _ => None,
+                    },
+                )
+                .collect::<Vec<_>>()
+        });
+    for name in activates {
+        for line in text(&format!("{TRIGGERS}{name}")).lines() {
+            set_off.push((name.clone(), interested(line)));
+        }
+    }
+    for line in text(&format!("{TRIGGERS}File")).lines() {
+        let Some((watched, by)) = line.split_once(' ') else {
+            continue;
+        };
+        let under = format!("{watched}/");
+        if paths
+            .iter()
+            .any(|(_, listed)| listed == watched || listed.starts_with(&under))
+        {
+            set_off.push((watched.to_owned(), interested(by)));
+        }
+    }
+    match set_off
+        .into_iter()
+        .find(|(trigger, by)| !removed.contains(by) && !WORK_NOT_KEPT.contains(&trigger.as_str()))
+    {
+        Some((trigger, interested)) => Err(Refusal::Trigger {
+            package: package.to_owned(),
+            trigger,
+            interested,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The packages among `removed` that ship the interpreter a program that
+/// stays runs -- by its path, or by a name `env` would find nowhere else --
+/// each with the first such program and its first line.
+fn interpreters_needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
+    let staying: BTreeSet<&str> = lists
+        .iter()
+        .filter(|(package, _)| !removed.contains(*package))
+        .flat_map(|(_, paths)| paths.iter().map(|(key, _)| key.as_str()))
+        .collect();
+    let going: BTreeMap<&str, &str> = lists
+        .iter()
+        .filter(|(package, _)| removed.contains(*package))
+        .flat_map(|(package, paths)| {
+            paths
+                .iter()
+                .map(move |(key, _)| (key.as_str(), package.as_str()))
+        })
+        .filter(|(key, _)| !staying.contains(key))
+        .collect();
+    let mut needed = Wanted::new();
+    for (path, entry) in image.entries() {
+        let Content::File(contents) = &entry.content else {
+            continue;
+        };
+        let Some(line) = contents.strip_prefix(b"#!") else {
+            continue;
+        };
+        if entry.mode & 0o111 == 0 || going.contains_key(path.as_str()) {
+            continue;
+        }
+        let end = line
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .unwrap_or(line.len());
+        let line = String::from_utf8_lossy(&line[..end]).into_owned();
+        let mut words = line.split_whitespace();
+        let Some(interpreter) = words.next() else {
+            continue;
+        };
+        let package = if interpreter.ends_with("/env") {
+            let found: Vec<String> = words.next().map_or_else(Vec::new, |name| {
+                SEARCHED
+                    .iter()
+                    .map(|directory| format!("{directory}/{name}"))
+                    .filter(|key| image.entries().contains_key(key))
+                    .collect()
+            });
+            // Found where it stays too, env runs that.
+            found
+                .iter()
+                .map(|key| going.get(key.as_str()))
+                .collect::<Option<Vec<_>>>()
+                .and_then(|packages| packages.first().copied())
+        } else {
+            going.get(resolved(image, interpreter).as_str())
+        };
+        if let Some(package) = package {
+            needed
+                .entry((*package).to_owned())
+                .or_insert_with(|| format!("/{path} starts #!{}", line.trim()));
+        }
+    }
+    needed
+}
+
+/// `path` as the image keys it, every link above its last part followed --
+/// `/bin/dpkg` is `usr/bin/dpkg` where `/bin` links to `usr/bin` -- `.` and
+/// `..` taken as they read. A path that goes round links forty times is
+/// taken as it is.
+fn resolved(image: &Rootfs, path: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut left: Vec<String> = path.split('/').rev().map(str::to_owned).collect();
+    let mut followed = 0;
+    while let Some(part) = left.pop() {
+        match part.as_str() {
+            "" | "." => continue,
+            ".." => {
+                parts.pop();
+                continue;
+            }
+            _ => {}
+        }
+        parts.push(part);
+        if left.iter().all(String::is_empty) {
+            break;
+        }
+        let key = parts.join("/");
+        if let Some(Content::Symlink(target)) =
+            image.entries().get(&key).map(|entry| &entry.content)
+        {
+            followed += 1;
+            if followed > 40 {
+                break;
+            }
+            parts.pop();
+            if target.starts_with('/') {
+                parts.clear();
+            }
+            left.extend(target.split('/').rev().map(str::to_owned));
+        }
+    }
+    let mut key = parts.join("/");
+    for part in left.iter().rev().filter(|part| !part.is_empty()) {
+        key.push('/');
+        key.push_str(part);
+    }
+    key
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+
+    use super::{Refusal, Taken, resolved, take_out};
+    use crate::manifest;
+
+    /// A paragraph of dpkg's status file: installed, with `fields` beside.
+    fn stanza(name: &str, fields: &str) -> String {
+        format!("Package: {name}\nStatus: install ok installed\nArchitecture: amd64\n{fields}")
+    }
+
+    /// The record's entry of a package.
+    fn recorded(name: &str) -> manifest::Package {
+        manifest::Package {
+            name: name.to_owned(),
+            version: "1.0".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+        }
+    }
+
+    /// A root with merged `/usr`, the status file `stanzas` make and a list
+    /// for each of `lists`: the package's list file's stem, and its paths,
+    /// each file of which is in the image.
+    fn root(stanzas: &[String], lists: &[(&str, &[&str])]) -> Rootfs {
+        let mut image = Rootfs::new();
+        for directory in [
+            "/usr/bin",
+            "/usr/lib",
+            "/usr/share/doc",
+            "/usr/share/man/man1",
+        ] {
+            image
+                .directory(directory, 0o755, Owner::ROOT)
+                .expect("a directory");
+        }
+        image.link("/bin", "usr/bin").expect("linked");
+        image
+            .write("/var/lib/dpkg/status", stanzas.join("\n").as_bytes(), 0o644)
+            .expect("written");
+        for (stem, paths) in lists {
+            let list: String = ["/."]
+                .iter()
+                .chain(paths.iter())
+                .flat_map(|path| [*path, "\n"])
+                .collect();
+            image
+                .write(
+                    &format!("/var/lib/dpkg/info/{stem}.list"),
+                    list.as_bytes(),
+                    0o644,
+                )
+                .expect("written");
+            for path in paths.iter().filter(|path| !path.ends_with('/')) {
+                let key = resolved(&image, path);
+                if !image.entries().contains_key(&key) {
+                    image
+                        .write(&format!("/{key}"), b"#!/bin/sh\n", 0o755)
+                        .expect("written");
+                }
+            }
+        }
+        image
+    }
+
+    /// What the image's list says.
+    fn list(image: &Rootfs) -> String {
+        String::from_utf8_lossy(image.read("/usr/lib/atomos/packages").expect("a list"))
+            .into_owned()
+    }
+
+    /// What of the tooling stayed, and what kept it.
+    fn kept(taken: &Taken) -> Vec<(&str, &str)> {
+        taken
+            .kept
+            .iter()
+            .map(|kept| (kept.package.as_str(), kept.because.as_str()))
+            .collect()
+    }
+
+    /// A small Debian: apt and its library, dpkg, debconf and the Perl
+    /// module a package that stays depends on for its scripts, Perl, and
+    /// what stays.
+    fn debian() -> Vec<String> {
+        vec![
+            stanza(
+                "apt",
+                "Priority: required\nDepends: adduser | base-passwd, libapt-pkg7.0\n",
+            ),
+            stanza(
+                "libapt-pkg7.0",
+                "Priority: optional\nDepends: libc6, liblzma5, libxxhash0\n",
+            ),
+            stanza("libxxhash0", "Priority: optional\n"),
+            stanza("liblzma5", "Priority: optional\n"),
+            stanza("libsystemd0", "Priority: optional\nSuggests: liblzma5\n"),
+            stanza(
+                "dpkg",
+                "Priority: required\nEssential: yes\nDepends: tar\nPre-Depends: liblzma5\n",
+            ),
+            stanza(
+                "tar",
+                "Priority: required\nEssential: yes\nPre-Depends: libc6\n",
+            ),
+            stanza("debconf", "Priority: required\n"),
+            stanza("adduser", "Priority: important\nDepends: passwd\n"),
+            stanza("passwd", "Priority: required\n"),
+            stanza(
+                "perl-base",
+                "Priority: required\nEssential: yes\nSection: perl\nProvides: perlapi-5.40.1\n",
+            ),
+            stanza(
+                "liblocale-gettext-perl",
+                "Priority: required\nSection: perl\nPre-Depends: perlapi-5.40.1\n",
+            ),
+            stanza(
+                "keyboard-configuration",
+                "Priority: important\nSection: utils\nDepends: debconf (>= 0.5) | debconf-2.0, \
+                 liblocale-gettext-perl\n",
+            ),
+            stanza("libc6", "Priority: optional\nSection: libs\n"),
+        ]
+    }
+
+    fn debian_lists() -> Vec<(&'static str, &'static [&'static str])> {
+        vec![
+            (
+                "apt",
+                &[
+                    "/usr",
+                    "/usr/bin",
+                    "/usr/bin/apt-get",
+                    "/usr/share/doc/apt/",
+                    "/usr/share/doc/apt/copyright",
+                    "/usr/share/doc/apt/changelog.gz",
+                    "/usr/share/man/man1/apt-get.1.gz",
+                    "/etc/apt/",
+                    "/etc/apt/apt.conf.d/",
+                ],
+            ),
+            ("libapt-pkg7.0:amd64", &["/usr/lib/libapt-pkg.so.7.0"]),
+            ("dpkg", &["/bin/dpkg", "/var/lib/dpkg/"]),
+            ("tar", &["/usr/bin", "/bin/tar"]),
+            ("debconf", &["/usr/bin/debconf"]),
+            ("adduser", &["/usr/sbin/adduser"]),
+            ("passwd", &["/usr/bin/passwd"]),
+            ("perl-base", &["/usr/bin/perl"]),
+            ("liblocale-gettext-perl", &["/usr/lib/Gettext.pm"]),
+            (
+                "keyboard-configuration",
+                &["/usr/bin/ckbcomp", "/usr/bin/kbdnames", "/usr/bin/plain"],
+            ),
+            ("libc6", &["/usr/lib/libc.so.6"]),
+            ("libxxhash0:amd64", &["/usr/lib/libxxhash.so.0"]),
+            ("liblzma5:amd64", &["/usr/lib/liblzma.so.5"]),
+            ("libsystemd0:amd64", &["/usr/lib/libsystemd.so.0"]),
+        ]
+    }
+
+    #[test]
+    fn a_root_without_dpkg_s_database_is_listed_empty_and_loses_nothing() {
+        let mut image = Rootfs::new();
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(taken, Taken::default());
+        assert_eq!(list(&image), "");
+        // A status that is no file is no database either.
+        let mut image = Rootfs::new();
+        image
+            .directory("/var/lib/dpkg/status", 0o755, Owner::ROOT)
+            .expect("a directory");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[recorded("tar")]).expect("taken");
+        assert_eq!(taken, Taken::default());
+        assert_eq!(
+            list(&image),
+            "Package: tar\nVersion: 1.0\nArchitecture: amd64\n"
+        );
+    }
+
+    /// Debian's root as a build leaves it: programs in Perl of a package that
+    /// stays, dpkg's and apt's state, and the triggers taking the tooling out
+    /// sets off.
+    fn as_built() -> Rootfs {
+        let mut image = root(&debian(), &debian_lists());
+        // Programs that keep no part of the tooling: one whose interpreter
+        // stays, one that names none, one that names none for `env`, one
+        // whose interpreter is nowhere, and a file in Perl that is no
+        // program.
+        for (path, first, mode) in [
+            ("/usr/bin/plain", "#!/usr/bin/env sh\n", 0o755),
+            ("/usr/bin/empty", "#!\n", 0o755),
+            ("/usr/bin/bare", "#!/usr/bin/env\n", 0o755),
+            ("/usr/bin/nowhere", "#!/usr/bin/env python3", 0o755),
+            ("/usr/lib/data.pl", "#!/usr/bin/perl\n", 0o644),
+        ] {
+            image.write(path, first.as_bytes(), mode).expect("written");
+        }
+        image.write("/usr/bin/sh", b"", 0o755).expect("written");
+        // dpkg's state and apt's, and what a package that stays keeps for
+        // reportbug, which go whole.
+        for path in [
+            "/var/lib/dpkg/info/apt.md5sums",
+            "/etc/apt/apt.conf.d/99-atomos.conf",
+            "/usr/share/bug/tar/control",
+        ] {
+            image.write(path, b"", 0o644).expect("written");
+        }
+        image
+            .link("/var/log/dpkg.log", "/dev/null")
+            .expect("linked");
+        // The triggers removing them sets off: the linker's cache, and
+        // man-db's index -- neither kept by any image.
+        image
+            .write(
+                "/var/lib/dpkg/info/libapt-pkg7.0:amd64.triggers",
+                b"activate-noawait ldconfig\ninterest-noawait x\n",
+                0o644,
+            )
+            .expect("written");
+        image
+            .write("/var/lib/dpkg/triggers/ldconfig", b"libc6\n", 0o644)
+            .expect("written");
+        image
+            .write(
+                "/var/lib/dpkg/triggers/File",
+                b"/usr/share/man man-db/noawait\nbroken\n",
+                0o644,
+            )
+            .expect("written");
+        image
+            .write("/var/lib/dpkg/triggers/Unincorp", b"\n", 0o644)
+            .expect("written");
+        image
+            .directory("/var/lib/dpkg/updates", 0o755, Owner::ROOT)
+            .expect("a directory");
+        image
+    }
+
+    #[test]
+    fn the_tooling_goes_by_its_lists_and_what_stays_is_listed() {
+        let mut image = as_built();
+        let recorded: Vec<manifest::Package> = ["adduser", "apt", "libc6", "tar"]
+            .into_iter()
+            .map(recorded)
+            .collect();
+
+        let taken = take_out(&mut image, &BTreeSet::from(["tar"]), &recorded).expect("taken");
+
+        assert_eq!(
+            taken.packages,
+            [
+                "adduser",
+                "apt",
+                "debconf",
+                "dpkg",
+                "libapt-pkg7.0",
+                "liblocale-gettext-perl",
+                "libxxhash0",
+                "perl-base"
+            ]
+        );
+        for gone in [
+            "usr/bin/apt-get",
+            "usr/bin/dpkg",
+            "usr/bin/perl",
+            "usr/lib/libapt-pkg.so.7.0",
+            "usr/share/doc/apt/changelog.gz",
+            "usr/share/man/man1/apt-get.1.gz",
+            "var/lib/dpkg",
+            "etc/apt",
+            "var/log/dpkg.log",
+            "usr/share/bug",
+        ] {
+            assert!(!image.entries().contains_key(gone), "{gone} is still there");
+        }
+        for stays in [
+            "usr/bin/tar",
+            "usr/bin",
+            "usr/share/doc/apt/copyright",
+            "usr/share/man/man1",
+            "usr/bin/ckbcomp",
+            "usr/lib/liblzma.so.5",
+        ] {
+            assert!(image.entries().contains_key(stays), "{stays} went");
+        }
+        assert_eq!(
+            taken.paths,
+            41,
+            "{:?}",
+            image.entries().keys().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            list(&image),
+            "Package: libc6\nVersion: 1.0\nArchitecture: amd64\n\nPackage: tar\nVersion: 1.0\n\
+             Architecture: amd64\n"
+        );
+        assert_eq!(kept(&taken), []);
+    }
+
+    #[test]
+    fn the_interpreter_a_program_that_stays_runs_stays_with_it() {
+        // Debian lets a package use what is Essential without naming it: the
+        // program's first line is the dependency. By its path, through a link
+        // above it, by `env`, and of a program no package ships.
+        for (program, first, line) in [
+            (
+                "/usr/bin/ckbcomp",
+                "#!/usr/bin/perl -w\nprint 1;\n",
+                "#!/usr/bin/perl -w",
+            ),
+            (
+                "/usr/bin/kbdnames",
+                "#!/usr/bin/env perl",
+                "#!/usr/bin/env perl",
+            ),
+            ("/usr/local/bin/mine", "#!/bin/perl\n", "#!/bin/perl"),
+        ] {
+            let mut image = root(&debian(), &debian_lists());
+            image
+                .write(program, first.as_bytes(), 0o755)
+                .expect("written");
+            let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+            assert_eq!(
+                kept(&taken),
+                [("perl-base", format!("{program} starts {line}").as_str())]
+            );
+            assert!(
+                !taken
+                    .packages
+                    .iter()
+                    .any(|package| package.contains("perl")),
+                "{:?}",
+                taken.packages
+            );
+            assert!(taken.packages.contains(&"dpkg".to_owned()));
+            assert!(image.entries().contains_key("usr/bin/perl"));
+        }
+        // `env` finds another Perl, which stays: nothing needs perl-base.
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write("/usr/bin/kbdnames", b"#!/usr/bin/env perl", 0o755)
+            .expect("written");
+        image
+            .write("/usr/local/bin/perl", b"", 0o755)
+            .expect("written");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(kept(&taken), []);
+        assert!(taken.packages.contains(&"perl-base".to_owned()));
+    }
+
+    #[test]
+    fn perl_stays_where_a_package_that_stays_needs_full_perl() {
+        for (more, why) in [
+            (
+                vec![
+                    stanza("perl", "Depends: perl-base\n"),
+                    stanza("git", "Depends: perl\n"),
+                ],
+                "git depends on perl",
+            ),
+            (
+                vec![stanza("perl", "Depends: perl-base\n")],
+                "perl is installed",
+            ),
+        ] {
+            let mut image = root(&[debian(), more].concat(), &debian_lists());
+            let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+            assert!(
+                !taken
+                    .packages
+                    .iter()
+                    .any(|package| package.contains("perl"))
+            );
+            assert!(taken.packages.contains(&"dpkg".to_owned()));
+            // Kept, and not said: what the image needs is a part of it.
+            assert_eq!(kept(&taken), [("perl-base", why)]);
+            assert!(image.entries().contains_key("usr/bin/perl"));
+        }
+        // A step that asks for a module of Perl's keeps it too.
+        let mut image = root(&debian(), &debian_lists());
+        let taken =
+            take_out(&mut image, &BTreeSet::from(["liblocale-gettext-perl"]), &[]).expect("taken");
+        assert_eq!(
+            kept(&taken),
+            [(
+                "perl-base",
+                "a step of this build asks for liblocale-gettext-perl"
+            )]
+        );
+    }
+
+    #[test]
+    fn an_image_without_perl_loses_none_of_it() {
+        let stanzas: Vec<String> = debian()
+            .into_iter()
+            .filter(|stanza| !stanza.contains("perl"))
+            .collect();
+        let mut image = root(&stanzas, &debian_lists());
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(
+            taken.packages,
+            [
+                "adduser",
+                "apt",
+                "debconf",
+                "dpkg",
+                "libapt-pkg7.0",
+                "libxxhash0"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_tooling_stays_whole_where_it_is_asked_for_or_depended_on() {
+        for (stanzas, asked, why) in [
+            (
+                [
+                    debian(),
+                    vec![stanza("dpkg-dev", "Depends: dpkg (>= 1.22)\n")],
+                ]
+                .concat(),
+                BTreeSet::new(),
+                "dpkg-dev depends on dpkg",
+            ),
+            (
+                debian(),
+                BTreeSet::from(["apt"]),
+                "a step of this build asks for apt",
+            ),
+        ] {
+            let mut image = root(&stanzas, &debian_lists());
+            let taken = take_out(&mut image, &asked, &[recorded("dpkg")]).expect("taken");
+            assert_eq!(taken.packages, Vec::<String>::new());
+            assert_eq!(taken.paths, 0);
+            assert_eq!(
+                kept(&taken),
+                ["apt", "dpkg", "debconf", "adduser", "perl-base"].map(|package| (package, why))
+            );
+            assert!(image.entries().contains_key("usr/bin/dpkg"));
+            assert!(list(&image).contains("Package: dpkg\n"));
+        }
+    }
+
+    #[test]
+    fn a_path_a_diversion_moved_goes_where_it_was_moved_to() {
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write("/usr/bin/apt-get.real", b"", 0o755)
+            .expect("written");
+        image
+            .write(
+                "/var/lib/dpkg/diversions",
+                b"/usr/bin/apt-get\n/usr/bin/apt-get.real\ntar\n",
+                0o644,
+            )
+            .expect("written");
+        take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert!(!image.entries().contains_key("usr/bin/apt-get.real"));
+        assert!(image.entries().contains_key("usr/bin/apt-get"), "tar's now");
+    }
+
+    #[test]
+    fn dpkg_with_work_left_is_refused() {
+        let unfinished = vec![
+            stanza("tar", ""),
+            "Package: vim\nStatus: install ok unpacked\n".to_owned(),
+        ];
+        let refused = take_out(&mut root(&unfinished, &[]), &BTreeSet::new(), &[]);
+        assert!(
+            matches!(&refused, Err(Refusal::Unfinished { package, status }) if package == "vim" && status == "install ok unpacked"),
+            "{refused:?}"
+        );
+        assert!(
+            refused
+                .expect_err("refused")
+                .to_string()
+                .contains("build again with --fresh")
+        );
+        let held = vec!["Package: vim\nStatus: hold ok installed\n".to_owned()];
+        take_out(&mut root(&held, &[]), &BTreeSet::new(), &[]).expect("held is installed");
+
+        let pending = vec![stanza("man-db", "Triggers-Pending: /usr/share/man\n")];
+        let refused = take_out(&mut root(&pending, &[]), &BTreeSet::new(), &[]);
+        assert_eq!(
+            refused.expect_err("refused").to_string(),
+            "triggers are still waiting to run (man-db): once dpkg is taken out of the image (Q-402) nothing could run them. A package step stopped half-way; build again with --fresh"
+        );
+        let awaited = vec![stanza("libc-bin", "Triggers-Awaited: dpkg\n")];
+        assert!(matches!(
+            take_out(&mut root(&awaited, &[]), &BTreeSet::new(), &[]),
+            Err(Refusal::Pending(waiting)) if waiting == "libc-bin"
+        ));
+
+        for (path, said) in [
+            (
+                "/var/lib/dpkg/triggers/Unincorp",
+                "activated, and not yet recorded in dpkg's status file",
+            ),
+            (
+                "/var/lib/dpkg/updates/0001",
+                "in dpkg's journal, and not yet in its status file",
+            ),
+        ] {
+            let mut image = root(&[stanza("tar", "")], &[]);
+            image.write(path, b"ldconfig\n", 0o644).expect("written");
+            assert!(
+                matches!(take_out(&mut image, &BTreeSet::new(), &[]), Err(Refusal::Pending(why)) if why == said)
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_that_goes_and_has_no_list_is_refused() {
+        let lists: Vec<_> = debian_lists()
+            .into_iter()
+            .filter(|(stem, _)| *stem != "debconf")
+            .collect();
+        let refused = take_out(&mut root(&debian(), &lists), &BTreeSet::new(), &[]);
+        assert!(
+            matches!(&refused, Err(Refusal::Unlisted(package)) if package == "debconf"),
+            "{refused:?}"
+        );
+        // A list that is no file is no list.
+        let mut image = root(&debian(), &lists);
+        image
+            .directory("/var/lib/dpkg/info/debconf.list", 0o755, Owner::ROOT)
+            .expect("a directory");
+        assert!(matches!(
+            take_out(&mut image, &BTreeSet::new(), &[]),
+            Err(Refusal::Unlisted(package)) if package == "debconf"
+        ));
+        assert_eq!(
+            refused.expect_err("refused").to_string(),
+            "debconf goes with the package tooling (Q-402), and dpkg keeps no list of its files \
+             to take it out by"
+        );
+    }
+
+    #[test]
+    fn what_only_a_script_or_a_trigger_could_set_right_is_refused() {
+        // A diversion dpkg holds.
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write(
+                "/var/lib/dpkg/diversions",
+                b"/usr/bin/tar\n/usr/bin/tar.distrib\ndpkg\n",
+                0o644,
+            )
+            .expect("written");
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "dpkg goes with the package tooling (Q-402), and it diverts /usr/bin/tar: only its \
+             own script could put that back"
+        );
+
+        // An alternative chosen among a file of one that goes -- looked at
+        // last -- one that is not a link, one chosen among a file of one that
+        // stays, and one among a file nobody ships.
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .link("/etc/alternatives/pager", "/usr/bin/tar")
+            .expect("linked");
+        image
+            .write("/etc/alternatives/README", b"", 0o644)
+            .expect("written");
+        image
+            .link("/etc/alternatives/nobody-s", "/usr/bin/nothing")
+            .expect("linked");
+        image
+            .link("/etc/alternatives/tooling", "/bin/apt-get")
+            .expect("linked");
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the alternative tooling is /bin/apt-get, which apt ships, and apt goes with the \
+             package tooling (Q-402): only its own script could choose another"
+        );
+
+        // A trigger of a package that stays, whose work the image keeps: by
+        // its name, and by a path it watches.
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write(
+                "/var/lib/dpkg/info/apt.triggers",
+                b"activate update-mime\n",
+                0o644,
+            )
+            .expect("written");
+        image
+            .write(
+                "/var/lib/dpkg/triggers/update-mime",
+                b"tar/noawait\n",
+                0o644,
+            )
+            .expect("written");
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "taking apt out with the package tooling (Q-402) sets off the trigger update-mime of \
+             tar, which only dpkg could run"
+        );
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write("/var/lib/dpkg/triggers/File", b"/usr/bin tar\n", 0o644)
+            .expect("written");
+        assert!(matches!(
+            take_out(&mut image, &BTreeSet::new(), &[]),
+            Err(Refusal::Trigger { trigger, interested, .. }) if trigger == "/usr/bin" && interested == "tar"
+        ));
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_written_is_said() {
+        let mut image = Rootfs::new();
+        image
+            .directory("/usr/lib/atomos/packages", 0o755, Owner::ROOT)
+            .expect("a directory");
+        let refused = take_out(&mut image, &BTreeSet::new(), &[]).expect_err("refused");
+        assert_eq!(refused.to_string(), "the image's tree could not be changed");
+        // The cause is said once, by the error beneath.
+        let cause = std::error::Error::source(&refused).expect("its cause");
+        assert!(
+            cause.to_string().contains("/usr/lib/atomos/packages"),
+            "{cause}"
+        );
+    }
+
+    #[test]
+    fn a_path_is_keyed_with_every_link_above_it_followed() {
+        let mut image = Rootfs::new();
+        image.link("/bin", "usr/bin").expect("linked");
+        image.link("/usr/lib64", "/usr/lib").expect("linked");
+        image.link("/loop", "loop").expect("linked");
+        image.link("/usr/bin/last", "elsewhere").expect("linked");
+        assert_eq!(resolved(&image, "/bin/dpkg"), "usr/bin/dpkg");
+        assert_eq!(resolved(&image, "/usr/lib64/x/../ld.so"), "usr/lib/ld.so");
+        assert_eq!(resolved(&image, "//./usr/bin/last"), "usr/bin/last");
+        assert_eq!(resolved(&image, "/loop/a/b"), "loop/a/b");
+        assert_eq!(resolved(&image, "/"), "");
+        assert!(matches!(
+            image.entry("/usr/bin/last").map(|entry| &entry.content),
+            Some(Content::Symlink(_))
+        ));
+    }
+}

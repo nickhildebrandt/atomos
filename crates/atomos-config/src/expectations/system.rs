@@ -263,7 +263,37 @@ fn keyboard(system: &System) -> Vec<Expectation> {
             origin: origin_of(system.keyboard.as_ref(), "system.keyboard"),
             check: Check::ConsoleKeymapIs { layout: value },
         },
+        keymap_compiled_once(origin),
     ]
+}
+
+/// No boot compiles the keymap (M15.31): the console is set from what the
+/// build compiled, and `setupcon --save`, which compiles it again with
+/// `ckbcomp`, writes the caches anew when it runs. Every time stamp in an
+/// image is 0, so a cache written since the build is one with a later one.
+/// The negative half is the cache rewritten, as a compile at boot rewrites
+/// it.
+fn keymap_compiled_once(origin: Origin) -> Expectation {
+    let cache = "/etc/console-setup/cached_setup_keyboard.sh";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("touch {cache}"),
+            mends: format!("touch -d @0 {cache}"),
+        },
+        id: "system:keyboard/compiled_once".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: argv(&[
+                "sh",
+                "-c",
+                &format!(
+                    "test -e {cache} && test -z \"$(find /etc/console-setup -maxdepth 1 -name \
+                     'cached_*' -newermt @0)\""
+                ),
+            ]),
+        },
+    }
 }
 
 fn locale(system: &System) -> Vec<Expectation> {

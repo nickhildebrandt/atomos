@@ -547,7 +547,8 @@ impl<'a> Package<'a> {
             .collect()
     }
 
-    fn field(&self, name: &str) -> &str {
+    /// A field's value, as one line; empty for a field it does not have.
+    pub(crate) fn field(&self, name: &str) -> &str {
         self.0
             .iter()
             .find(|(field, _)| field.eq_ignore_ascii_case(name))
@@ -567,11 +568,24 @@ impl<'a> Package<'a> {
     /// The names in a list of relations -- `a (>= 1), b:any | c` -- without
     /// versions, architectures or which alternative is which.
     pub(crate) fn names_in(&self, field: &str) -> Vec<&str> {
+        self.relations_in(field).into_iter().flatten().collect()
+    }
+
+    /// A list of relations as dpkg reads it: each relation, of which one
+    /// alternative is enough, by the names of its alternatives -- without
+    /// versions or architectures.
+    pub(crate) fn relations_in(&self, field: &str) -> Vec<Vec<&str>> {
         self.field(field)
-            .split([',', '|'])
-            .filter_map(|relation| relation.split_whitespace().next())
-            .map(|name| name.split(':').next().unwrap_or(name))
-            .filter(|name| !name.is_empty())
+            .split(',')
+            .map(|relation| {
+                relation
+                    .split('|')
+                    .filter_map(|alternative| alternative.split_whitespace().next())
+                    .map(|name| name.split(':').next().unwrap_or(name))
+                    .filter(|name| !name.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|alternatives| !alternatives.is_empty())
             .collect()
     }
 

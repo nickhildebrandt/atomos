@@ -165,7 +165,7 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `drivers:<category>/installed` | L2 | `dpkg-query` says the package the category would be useless without is installed: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
+| `drivers:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
 | `drivers:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
 | `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 
