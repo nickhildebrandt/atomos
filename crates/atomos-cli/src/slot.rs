@@ -8,20 +8,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
 
-/// Whether a UKI's command line names its system's slot by a root hash
-/// (decision 0061); one that names none carries the system in its initramfs,
-/// as a machine booted over the network does (Q-404).
-pub(crate) fn named(cmdline: &str) -> bool {
-    cmdline
-        .split_ascii_whitespace()
-        .any(|word| word.starts_with("roothash="))
-}
-
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
-/// a disk's slot A, as its command line names it: nothing for one that names
-/// none ([`Slot::beside`]).
-pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Option<Slot>)> {
+/// a disk's slot A, as its command line names it ([`Slot::beside`]).
+pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot)> {
     let uki = atomos_image::read::image(path)
         .with_context(|| format!("reading the UKI out of {}", path.display()))?
         .uki;
@@ -46,10 +36,23 @@ impl Slot {
     /// The system beside the UKI at `path` its command line `cmdline` names,
     /// as `atomos build` writes it: `<name>.root.raw`,
     /// `<name>.root-verity.raw`, `<name>.loader.efi`, and its version in
-    /// `<name>.manifest.json`. Nothing for a line that names none.
-    pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Option<Self>> {
-        if !named(cmdline) {
-            return Ok(None);
+    /// `<name>.manifest.json`.
+    ///
+    /// # Errors
+    ///
+    /// A line that names no slot -- every machine reads its system from one
+    /// (decision 0063) -- or names it otherwise than a build writes it, and
+    /// a file beside it that is not there or says no version.
+    pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self> {
+        if !cmdline
+            .split_ascii_whitespace()
+            .any(|word| word.starts_with("roothash="))
+        {
+            anyhow::bail!(
+                "{}: its command line names no slot, and every machine reads its system from \
+                 one (decision 0063): it is no UKI a build of atomos writes",
+                path.display()
+            );
         }
         let read = |file: PathBuf| {
             std::fs::read(&file).with_context(|| {
@@ -81,13 +84,13 @@ impl Slot {
                 path.display()
             )
         })?;
-        Ok(Some(Self {
+        Ok(Self {
             image,
             verity,
             held,
             version,
             loader,
-        }))
+        })
     }
 
     /// As a disk's slot A carries it.
@@ -106,7 +109,7 @@ impl Slot {
 pub(crate) mod tests {
     use atomos_image::uki::{Payload, Section, open};
 
-    use super::{Slot, named, read};
+    use super::{Slot, read};
 
     /// A stub of systemd's at its least, with room in its headers for the
     /// four sections a UKI's tests add.
@@ -148,13 +151,15 @@ pub(crate) mod tests {
             format!("{unsaid:#}").starts_with("reading the command line of"),
             "{unsaid:#}"
         );
-        // A machine booted over the network carries its system (Q-404).
-        let carrying = a_uki_of(Section::Cmdline, "quiet\0");
-        std::fs::write(&path, &carrying).expect("written");
-        let (uki, system) = read(&path).expect("read");
-        assert_eq!(uki, carrying);
-        assert!(system.is_none());
-        // Every other has it beside it.
+        // One that names no slot carries no system of its own: no machine
+        // boots so (decision 0063).
+        std::fs::write(&path, a_uki_of(Section::Cmdline, "quiet\0")).expect("written");
+        let slotless = read(&path).err().expect("no slot");
+        assert!(
+            format!("{slotless:#}").contains("names no slot"),
+            "{slotless:#}"
+        );
+        // Every UKI has it beside it.
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let naming = a_uki_of(Section::Cmdline, &written.verity.cmdline());
@@ -168,7 +173,7 @@ pub(crate) mod tests {
         booted_beside(directory.path(), "gw");
         let (uki, system) = read(&path).expect("read");
         assert_eq!(uki, naming);
-        assert_eq!(system.expect("a system").in_its_slot().held, written.verity);
+        assert_eq!(system.in_its_slot().held, written.verity);
     }
 
     #[test]
@@ -180,7 +185,7 @@ pub(crate) mod tests {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
-        assert!(Slot::beside(&path, "quiet").expect("none").is_none());
+        assert!(Slot::beside(&path, "quiet").is_err());
         let missing = Slot::beside(&path, &line).err().expect("nothing beside it");
         assert!(
             format!("{missing:#}").contains("gw.root.raw"),
@@ -217,7 +222,7 @@ pub(crate) mod tests {
             );
         }
         booted_beside(directory.path(), "gw");
-        let slot = Slot::beside(&path, &line).expect("read").expect("a system");
+        let slot = Slot::beside(&path, &line).expect("read");
         assert_eq!(slot.in_its_slot().version, "20261209T0130Z");
         assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
         assert_eq!(slot.in_its_slot().held, written.verity);
@@ -243,9 +248,18 @@ pub(crate) mod tests {
 
     #[test]
     fn a_command_line_names_a_slot_by_its_root_hash_alone() {
-        assert!(named("quiet roothash=00ff"));
-        assert!(!named("quiet atomos.upper_size=50%"));
-        // A word that only contains it is another word.
-        assert!(!named("quiet atomos.roothash=00ff"));
+        let path = std::path::Path::new("gw.efi");
+        for unnamed in ["quiet atomos.upper_size=50%", "quiet atomos.roothash=00ff"] {
+            let said = format!("{:#}", Slot::beside(path, unnamed).err().expect("no slot"));
+            assert!(said.contains("names no slot"), "{unnamed}: {said}");
+        }
+        // Named: looked for beside it, where nothing is.
+        let said = format!(
+            "{:#}",
+            Slot::beside(path, "quiet roothash=00ff")
+                .err()
+                .expect("nothing beside it")
+        );
+        assert!(said.contains("gw.root.raw"), "{said}");
     }
 }

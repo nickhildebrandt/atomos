@@ -59,9 +59,6 @@
 //!   by a service of atomos's own under the baseline, started by a timer --
 //!   and what ZFS meets meanwhile is said by `zed`, confined, in the journal.
 //!
-//! A machine booted over the network has no pools at all; the check step
-//! refuses them.
-//!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
 //! every target. It is the one storage a machine without pools has, and it
@@ -80,7 +77,7 @@ use atomos_config::schema::storage::{
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET,
 };
-use atomos_config::schema::{Config, Target, at};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -229,13 +226,8 @@ const FOUND: &str = "found:";
 /// datasets made and mounted, and looked after.
 fn pools(config: &Config) -> Option<Step> {
     let storage = config.storage.as_ref()?;
-    // An installation's pools and a virtual machine's are made on the
-    // machine (Q-370); one booted over the network has none. Matched whole,
-    // so that a target to come is decided, not defaulted.
-    match config.target_or_default() {
-        Target::Installation | Target::Vm => {}
-        Target::NetworkBoot => return None,
-    }
+    // An installation's pools and a virtual machine's alike are made on the
+    // machine (Q-370).
     let first = storage.pools.first()?;
     let datasets = config.datasets();
     let paths: Vec<&str> = datasets.iter().map(|one| one.path).collect();

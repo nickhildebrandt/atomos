@@ -28,8 +28,8 @@ holds its zeroes in memory, and most do not store them at all.
 
 `qcow2`, `vmdk` and `vhd` are a virtual machine's disks and nothing else's. `raw`
 fits every target: for a virtual machine it is the whole disk, pools included;
-for a machine that is installed or booted over the network it is **the ESP
-and the system's slots alone, no pool** — a boot stick, not an installed system,
+for a machine that is installed it is **the ESP and the system's slots
+alone, no pool** — a boot stick, not an installed system,
 because the installer is what lays out the pools on the machine's own disks —
 and the build says so beside the file and as a warning:
 

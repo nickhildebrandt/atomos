@@ -212,8 +212,8 @@ container and is listed in
 from the networks in it.
 
 **Where they stand today.** The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) boots [the kiosk](../../examples/lobby/kiosk.atomos.yaml)
-over the network, built with `--settings` for the card it boots on: its
+(`crates/atomos-cli/tests/qemu.rs`) starts [the kiosk](../../examples/lobby/kiosk.atomos.yaml)
+from its disk, built with `--settings` for its one card: its
 network's profile is there, its address is DHCP's, and its default route leaves
 through it — every network claim holds. It boots
 [the office gateway](../../examples/office/gateway.atomos.yaml) without

@@ -1,7 +1,8 @@
 # 0063 -- One machine type
 
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-404,
-Q-405); not built (roadmap M20) · **Supersedes:** Q-404's interim carried
+Q-405); built 2026-12-13 but for M20.4, the vault opened by the TPM alone,
+which waits for M8.4 (roadmap M20) · **Supersedes:** Q-404's interim carried
 system, Q-016, Q-049 and Q-164; `network_boot` in §14a; the `passphrase`
 and `hypervisor` ways of [0031](0031-the-vault-opened-at-boot.md) and Q-123
 · **Amends:** [0061](0061-the-system-on-partitions-of-its-own.md) (no
@@ -45,8 +46,9 @@ Q-344). There is no second kind of machine and no second boot path.
 - **TPM always**, a hard requirement (Q-343). A virtual machine has a vTPM;
   QEMU gets one through swtpm, in `atomos test` and in the acceptance tests
   alike.
-- **Secure Boot always.** Every project has its keys, made by
-  `atomos keys secure-boot` (M8.5), and no path boots without them: no
+- **Secure Boot always.** Every project has its keys -- the db key and
+  its certificate made by `atomos init`, PK and KEK with the enrolment
+  (M8.5) -- and no path boots without them: no
   unsigned build, no plain firmware in a test. A machine whose firmware takes
   no key of the operator's is not supported -- it is not started with Secure
   Boot off.

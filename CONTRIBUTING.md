@@ -2923,24 +2923,20 @@ and on a public `async fn` inside it.
 
 ## §14a Every target is optimised for where it runs
 
-An image reaches its machine one of three ways, and the way is declared:
-`installation`, `network_boot` or `vm`. They are not three packagings of one
-image — **each gets the optimisations that make it run as well as possible where
-it runs**, and a target that is merely tolerated is a target somebody works
-around:
+atomos supports **one machine type** (Q-404, Q-405, [decision
+0063](docs/decisions/0063-one-machine-type.md)): an x86-64 PC that boots by
+UEFI from one or more disks, its system read from a verified slot, with TPM
+2.0 and Secure Boot under the project's keys always. There is no network
+boot and no second boot path. An image reaches that machine one of two ways,
+and the way is declared: `installation` or `vm`. They are not two packagings
+of one image — **each gets the optimisations that make it run as well as
+possible where it runs**, and a target that is merely tolerated is a target
+somebody works around:
 
 | Target | What it is optimised for |
 | --- | --- |
 | `installation` | Real hardware: the drivers a physical machine needs, and an installer that makes its pools on the disks in front of it |
-| `network_boot` | Arriving over the network with no local state: first-boot work every time, nothing that assumes a disk |
-| `vm` | A hypervisor: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs |
-
-> **Decided 2026-12-13, not built** (Q-404, Q-405, [decision
-> 0063](docs/decisions/0063-one-machine-type.md)): atomos supports one
-> machine type, an x86-64 PC booting by UEFI from its disks, with TPM 2.0
-> and Secure Boot under the project's keys always. `network_boot` goes --
-> there is no network boot -- and `vm` is that PC with a vTPM, only its
-> delivery a disk image; roadmap M20 removes the rest.
+| `vm` | The same PC on a hypervisor, with a vTPM: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs; delivered as a disk image rather than through the installer |
 
 The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
@@ -2983,10 +2979,10 @@ A machine whose **configuration-bearing** target is unconfigured must fail
 visibly — an installation with no pool where its data belongs is broken, and a
 broken machine that boots quietly is worse than one that says so.
 
-`network_boot` and `vm` are **deliberately unconfigured**, and that is not the
-same situation: there is no installer, nothing asks anybody anything, and the
-machine boots all the way through. The rule is about a machine that is missing
-something it was promised, never about one that was never promised it.
+`vm` is **deliberately unconfigured**, and that is not the same situation:
+there is no installer, nothing asks anybody anything, and the machine boots
+all the way through. The rule is about a machine that is missing something it
+was promised, never about one that was never promised it.
 
 **Enforcement:** the acceptance test names each failure a target is *expected*
 to have, with the reason beside it, and a failure outside that list fails it.

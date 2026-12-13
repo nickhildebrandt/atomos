@@ -230,10 +230,8 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
 /// whose contents are whatever the caller appends to the image next.
 /// [`Open::close`] then takes that as the section and finishes the headers.
 ///
-/// For the section that is nearly all of an image: the initramfs, which with
-/// the root filesystem in it -- a machine's booted over the network (Q-404)
-/// -- is written once, where it stays, rather than written and then copied
-/// in.
+/// For the section written last: the initramfs, written once, where it
+/// stays, rather than written and then copied in.
 ///
 /// # Errors
 ///

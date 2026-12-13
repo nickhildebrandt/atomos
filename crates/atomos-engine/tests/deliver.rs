@@ -14,8 +14,7 @@ use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
-const CAPABLE: &str = "CONFIG_BLK_DEV_LOOP=m\n\
-                       CONFIG_SQUASHFS=m\n\
+const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
                        CONFIG_OVERLAY_FS=m\n\
                        CONFIG_SQUASHFS_ZSTD=y\n\
                        # CONFIG_SOMETHING_ELSE is not set\n";
@@ -44,23 +43,13 @@ fn uki_of(
     world: &str,
 ) -> Result<Vec<u8>, deliver::Error> {
     let named = held(squashfs).verity.cmdline();
-    booted(image, deliver::Root::Slot(&named), virtual_machine, world)
-}
-
-/// The UKI of a machine whose system is `root`.
-fn booted(
-    image: &Rootfs,
-    root: deliver::Root<'_>,
-    virtual_machine: bool,
-    world: &str,
-) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel(), &common::init())?;
     deliver::bootable(
         ingredients,
         &kernel(),
         &common::init(),
         Some(b"a rescue shell"),
-        (virtual_machine, root),
+        (virtual_machine, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
@@ -111,7 +100,7 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
-/// three drivers and an os-release.
+/// two drivers and an os-release.
 fn bootable(settings: &str) -> Rootfs {
     let mut image = Rootfs::new();
     image
@@ -143,7 +132,6 @@ fn bootable(settings: &str) -> Rootfs {
         .expect("what it says it is");
 
     for (driver, where_it_lives) in [
-        ("loop", "kernel/drivers/block"),
         ("squashfs", "kernel/fs/squashfs"),
         ("overlay", "kernel/fs/overlayfs"),
     ] {
@@ -193,10 +181,10 @@ fn an_image_with_everything_in_it_becomes_one_file() {
     // The init and the drivers travel inside it; the system is in its slot
     // and does not (decision 0061).
     let haystack = String::from_utf8_lossy(&efi);
-    for carried in ["loop.ko.xz", "squashfs.ko.xz"] {
+    for carried in ["squashfs.ko.xz", "overlay.ko.xz"] {
         assert!(haystack.contains(carried), "{carried} did not travel");
     }
-    for left in ["a squashfs", "rootfs.squashfs"] {
+    for left in ["a squashfs", "rootfs.squashfs", "loop.ko.xz"] {
         assert!(!haystack.contains(left), "{left} travelled with the UKI");
     }
     assert!(
@@ -214,44 +202,6 @@ fn an_image_with_everything_in_it_becomes_one_file() {
         assert!(haystack.contains(section), "no {section} section");
         assert!(haystack.contains(carried), "{carried:?} did not travel");
     }
-}
-
-#[test]
-fn a_machine_booted_over_the_network_carries_its_system_and_names_no_slot() {
-    // Q-404: a machine booted over the network has no disk, and so no slot.
-    // Its UKI carries the system at the end of its initramfs, where the init
-    // looks for it, and its command line names no verified root -- there is
-    // no partition for one to name.
-    let image = bootable(CAPABLE);
-    let efi = booted(
-        &image,
-        deliver::Root::Carried(b"a squashfs"),
-        false,
-        "the world\n",
-    )
-    .expect("an image");
-    let haystack = String::from_utf8_lossy(&efi);
-    for carried in ["a squashfs", "rootfs.squashfs", "loop.ko.xz"] {
-        assert!(haystack.contains(carried), "{carried} did not travel");
-    }
-    let entries = entries_of(initrd_of(&efi));
-    assert!(
-        entries
-            .iter()
-            .any(|(name, bytes)| name == "rootfs.squashfs" && bytes == b"a squashfs"),
-        "the system is not where the init looks for it: {:?}",
-        entries.iter().map(|(name, _)| name).collect::<Vec<_>>()
-    );
-    let cmdline = String::from_utf8(
-        carried(&efi, Section::Cmdline)
-            .expect("a command line")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(!cmdline.contains("roothash="), "{cmdline}");
-    assert!(!cmdline.contains("systemd.verity_root"), "{cmdline}");
-    assert!(!cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
-    assert!(cmdline.contains("atomos.upper_size=50%"), "{cmdline}");
 }
 
 #[test]
@@ -1257,7 +1207,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         None,
-        (false, deliver::Root::Slot(&verity)),
+        (false, verity.as_str()),
         deliver::Testable {
             claims: "",
             networks: "",

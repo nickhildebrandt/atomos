@@ -39,14 +39,9 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
     )
     .expect("a vm built as every disk");
     assert_eq!(config.artefacts().len(), 5);
-    // A real machine as its UKI and a boot stick, and one booted over the
-    // network as a stick as well.
-    for source in [
-        "name: gw\noutputs: [uki, raw]\n",
-        "name: gw\ntarget: network_boot\noutputs: [uki, raw]\n",
-    ] {
-        atomos_config::read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
-    }
+    // A real machine as its UKI and a boot stick.
+    atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
+        .unwrap_or_else(|error| panic!("{error}"));
 }
 
 #[test]
@@ -121,7 +116,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
         ("name: gw\noutputs: [qcow2]\n".to_owned(), "not virtual"),
         ("name: gw\noutputs: [uki, vmdk]\n".to_owned(), "not virtual"),
         (
-            "name: gw\ntarget: network_boot\noutputs: [vhd]\n".to_owned(),
+            "name: gw\ntarget: installation\noutputs: [vhd]\n".to_owned(),
             "not virtual",
         ),
     ] {

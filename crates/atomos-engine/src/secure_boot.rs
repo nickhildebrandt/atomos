@@ -76,17 +76,54 @@ pub enum Error {
     #[error(transparent)]
     Image(#[from] atomos_image::authenticode::Error),
 
-    /// A test run's key could not be made.
-    #[error("secure boot: a key of a test run's own could not be made")]
+    /// A key -- a project's, or a test run's -- could not be made.
+    #[error("secure boot: a key could not be made")]
     Unmade(#[from] openssl::error::ErrorStack),
 }
 
 /// A key of a test run's own and its certificate: RSA-2048, self-signed,
 /// for a day, its serial drawn at random.
 fn made_for_a_test_run() -> Result<(PKey<Private>, X509), openssl::error::ErrorStack> {
+    made(
+        "atomos test run",
+        &*openssl::asn1::Asn1Time::days_from_now(1)?,
+    )
+}
+
+/// The latest time a certificate can name: RFC 5280's (4.1.2.5) for one with
+/// no expiry of its own. Firmware compares no time with a db certificate --
+/// it has no clock it trusts -- so a db certificate that expired would only
+/// mislead whoever reads it.
+const NEVER: &str = "99991231235959Z";
+
+/// A project's db key and its certificate (Q-405): RSA-2048 (Q-202),
+/// self-signed and named after `project`, its serial drawn at random, valid
+/// from now on with no expiry (RFC 5280's latest time). The key as PKCS #8, both in PEM:
+/// what [`Signer::new`] reads.
+///
+/// # Errors
+///
+/// [`Error::Unmade`] where OpenSSL could not make it.
+pub fn made_for_a_project(project: &str) -> Result<(zeroize::Zeroizing<String>, String), Error> {
+    let never = openssl::asn1::Asn1Time::from_str(NEVER)?;
+    let (key, certificate) = made(&format!("atomos {project} db"), &never)?;
+    let pem = key.private_key_to_pem_pkcs8()?;
+    let pem = zeroize::Zeroizing::new(pem);
+    let key = zeroize::Zeroizing::new(String::from_utf8_lossy(&pem).into_owned());
+    let certificate = String::from_utf8_lossy(&certificate.to_pem()?).into_owned();
+    Ok((key, certificate))
+}
+
+/// An RSA-2048 key and its self-signed certificate, `common_name` its
+/// subject and issuer, valid from now until `until`, its serial drawn at
+/// random.
+fn made(
+    common_name: &str,
+    until: &openssl::asn1::Asn1TimeRef,
+) -> Result<(PKey<Private>, X509), openssl::error::ErrorStack> {
     let key = PKey::from_rsa(openssl::rsa::Rsa::generate(2048)?)?;
     let mut name = openssl::x509::X509NameBuilder::new()?;
-    name.append_entry_by_text("CN", "atomos test run")?;
+    name.append_entry_by_text("CN", common_name)?;
     let name = name.build();
     let mut serial = openssl::bn::BigNum::new()?;
     serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false)?;
@@ -97,12 +134,8 @@ fn made_for_a_test_run() -> Result<(PKey<Private>, X509), openssl::error::ErrorS
     certificate.set_subject_name(&name)?;
     certificate.set_issuer_name(&name)?;
     certificate.set_pubkey(&key)?;
-    let (from, until) = (
-        openssl::asn1::Asn1Time::days_from_now(0)?,
-        openssl::asn1::Asn1Time::days_from_now(1)?,
-    );
-    certificate.set_not_before(&from)?;
-    certificate.set_not_after(&until)?;
+    certificate.set_not_before(&*openssl::asn1::Asn1Time::days_from_now(0)?)?;
+    certificate.set_not_after(until)?;
     certificate.sign(&key, MessageDigest::sha256())?;
     Ok((key, certificate.build()))
 }

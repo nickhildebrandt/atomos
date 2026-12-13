@@ -152,7 +152,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         Unlock::Tpm => (
             Target::Installation,
             "only the installer seals a key to a machine's TPM, and nothing installs a \
-             network-booted machine or a virtual one",
+             virtual one",
         ),
         Unlock::Hypervisor => (
             Target::Vm,

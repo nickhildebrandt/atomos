@@ -3,8 +3,8 @@
 //! The settings file from the outside.
 //!
 //! It exists before the installer does for one reason: a file written by hand —
-//! which is how a PXE-booted machine gets its bindings — is a file somebody
-//! needs to be able to check. So what is tested is the part with a person in
+//! which is how a machine built for its wiring gets its bindings — is a file
+//! somebody needs to be able to check. So what is tested is the part with a person in
 //! front of it: what it says about a machine, and what it says about a file that
 //! would leave one unable to come up.
 

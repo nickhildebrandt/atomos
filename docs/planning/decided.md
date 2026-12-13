@@ -35,7 +35,7 @@ system is built once and wrapped in every format the `output:` list names.
   target that is installed, a `raw` image holds only the ESP — a boot stick, not
   an installed system — and the build **says so loudly** (§6a), so that nobody
   takes one for the other. That the installer is missing from it is no special
-  case: `network_boot` and the virtual formats have none either.
+  case: the virtual formats have none either.
 - `vhd` is `raw` and a 512-byte footer: fixed VHD, the one Azure takes.
 - `vmdk` is built now, not later.
 - `qemu-img` is the oracle for every disk format (§7).
@@ -669,7 +669,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   secure-boot` alone (Q-164); the signing is OpenSSL's too since Q-204. An
   image built without them is unsigned and warns loudly at every build.
   **Superseded 2026-12-13** (Q-405): every project has its keys, and no
-  build is unsigned.
+  build is unsigned. **Built 2026-12-13** (roadmap M20.5): `atomos init`
+  makes the machine's db key and certificate, RSA-2048 (Q-202), and a build
+  without them is refused.
 - **Every key and artifact a build makes is tested on the user's side**, and a
   test prefers the user's own keys and artifacts to keys of its own (Q-159,
   Q-170): the generated WireGuard files, the CA's certificates, the SSH keys.

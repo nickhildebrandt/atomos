@@ -89,8 +89,8 @@ before it enters it, where they land in the writable layer. Every section but
 those two is the shipped image's, byte for byte, and the shipped initrd is the
 start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
 
-**Unsigned**: a test image is no machine's, and a signature covers bytes it no
-longer has. Signing one with the db key would make an image with a rescue shell
+**Not signed with the db key**: a test image is no machine's, and the build's
+signature covers bytes it no longer has. Signing one with the db key would make an image with a rescue shell
 on its command line and a daemon that runs what it is asked, which every
 machine that trusts the key would start. `atomos test` starts every machine
 under Secure Boot, and signs the test image with a key of the run's own, which
@@ -151,9 +151,8 @@ system left the UKI for its slot
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
 a UKI is a kernel, a small initramfs and a command line -- about forty
 megabytes -- and nothing a build makes comes near it. The ESP it is placed on
-is 1 GiB, and a disk refuses a UKI it cannot hold. A UKI that carries its
-system, a machine's booted over the network (Q-404), is said to be large
-from 640 MiB on ([`large-boot-image`](../warnings/large-boot-image.md)).
+is 1 GiB, and a disk refuses a UKI it cannot hold. No UKI carries its
+system (decision 0063).
 
 The size is checked twice — once from the declared payload lengths, before
 anything is laid out, and once section by section as it is, because alignment

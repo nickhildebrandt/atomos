@@ -5,7 +5,7 @@
 //! held to its project's signature, on OpenZFS's own list of checksums and
 //! its release key (`fixtures/facility`, as `github.com/openzfs/zfs` and
 //! `keyserver.ubuntu.com` serve them); a result kept and found again; and a
-//! module signed with the db key, or left unsigned without one (Q-164).
+//! module signed with the db key, which every build has (Q-405).
 
 use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
@@ -374,37 +374,34 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
 }
 
 #[test]
-fn a_build_without_a_db_key_signs_nothing() {
+fn a_build_signs_its_modules_with_its_db_key() {
     let cache = Cache::none();
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
-    let unsigned = Recipes::new(&cache, None, &fetched);
-    assert!(
-        unsigned
-            .sign_module(b"\x7fELF")
-            .is_ok_and(|module| module.is_none()),
-        "left as it was built, as the UKI is (Q-164)"
-    );
-    assert_eq!(unsigned.signed_by(), None);
-    assert!(format!("{unsigned:?}").contains("signed: false"));
-    let refused = unsigned
-        .source(&the_release(SHA256, FINGERPRINT))
-        .expect_err("an empty list holds nothing");
-    assert!(refused.0.contains("the signed list"), "{}", refused.0);
-
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let keyed = Recipes::new(&cache, Some(&signer), &fetched);
-    assert!(keyed.sign_module(b"\x7fELF").is_ok_and(|module| {
-        module.is_some_and(|module| module.ends_with(b"~Module signature appended~\n"))
-    }));
+    let keyed = Recipes::new(&cache, &signer, &fetched);
+    assert!(
+        keyed
+            .sign_module(b"\x7fELF")
+            .is_ok_and(|module| module.ends_with(b"~Module signature appended~\n"))
+    );
     assert_eq!(
         keyed.signed_by(),
-        Some(openssl::sha::sha256(
+        openssl::sha::sha256(
             &openssl::x509::X509::from_pem(certificate.as_bytes())
                 .and_then(|certificate| certificate.to_der())
                 .expect("DER")
-        ))
+        )
     );
+    // A module signed already is refused, as `sign-file` refuses one.
+    let once = keyed.sign_module(b"\x7fELF").expect("signed");
+    assert!(keyed.sign_module(&once).is_err(), "signed twice");
+    // Said without the key.
+    assert!(!format!("{keyed:?}").contains("PRIVATE"), "{keyed:?}");
+    let refused = keyed
+        .source(&the_release(SHA256, FINGERPRINT))
+        .expect_err("an empty list holds nothing");
+    assert!(refused.0.contains("the signed list"), "{}", refused.0);
 }
 
 /// What the recipe found of the facility it was given, part by part, and
@@ -524,9 +521,9 @@ impl atomos_modulekit::module::Module for Recipe {
         ));
         say(format!(
             "signed: {:?}",
-            facility.sign_module(b"\x7fELF").map(|module| {
-                module.map(|module| module.ends_with(b"~Module signature appended~\n"))
-            })
+            facility
+                .sign_module(b"\x7fELF")
+                .map(|module| module.ends_with(b"~Module signature appended~\n"))
         ));
         let environment = facility.environment();
         let quiet = std::collections::BTreeMap::new();
@@ -624,7 +621,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, Some(&signer), &fetched);
+    let recipes = Recipes::new(&cache, &signer, &fetched);
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -658,7 +655,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "release",
             "built before: false",
             "built after: true",
-            "signed: Ok(Some(true))",
+            "signed: Ok(true)",
             "ran true dated Some(\"1796256000\")",
             "environment: None None true",
         ]
@@ -683,7 +680,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
 }
 
 #[test]
-fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
+fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     let _alone = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -697,7 +694,7 @@ fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, Some(&signer), &fetched);
+    let recipes = Recipes::new(&cache, &signer, &fetched);
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -708,11 +705,13 @@ fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
         recipes: None,
     };
     said();
-    // Without a db key the module is left as it was built (Q-164), and the
-    // step's result is kept under "unsigned": never served to a build that
-    // signs, and a signed one never served to a build that does not.
+    // A step's result is kept under the certificate of the key that signed
+    // it: never served to a build that signs with another key.
     let steps = cache.clone();
-    let unsigned = Recipes::new(&cache, None, &fetched);
+    let (other_key, other_certificate) = db_key();
+    let other =
+        atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
+    let otherwise = Recipes::new(&cache, &other, &fetched);
     let reused = |recipes: &Recipes<'_>| {
         let mut image = Rootfs::new();
         let report = atomos_engine::run::watched(
@@ -735,11 +734,11 @@ fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
         !report.reused.is_empty()
     };
     assert!(!reused(&recipes), "built, signed");
-    assert!(said().contains(&"signed: Ok(Some(true))".to_owned()));
+    assert!(said().contains(&"signed: Ok(true)".to_owned()));
     assert!(reused(&recipes), "the signed result again");
-    assert!(!reused(&unsigned), "not the signed result");
-    assert!(said().contains(&"signed: Ok(None)".to_owned()));
-    assert!(reused(&unsigned), "the unsigned result again");
-    assert!(reused(&recipes), "the signed result, still kept");
+    assert!(!reused(&otherwise), "not the result the other key signed");
+    assert!(said().contains(&"signed: Ok(true)".to_owned()));
+    assert!(reused(&otherwise), "its own result again");
+    assert!(reused(&recipes), "the first key's result, still kept");
     assert_eq!(said(), Vec::<String>::new(), "nothing ran again");
 }

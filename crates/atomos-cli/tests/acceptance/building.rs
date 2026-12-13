@@ -179,15 +179,11 @@ pub(crate) fn built_answering(
 }
 
 /// The test image `fitted`, signed with the db key the build in `at` signed
-/// with, where it had one -- [`a_db_key`]'s, which [`enrolled_firmware`]
-/// trusts: the image made for a test is another UKI than the one the build
-/// signed, and Secure Boot starts neither unsigned. Unsigned where the build
-/// had none, as the build left its own.
+/// with -- [`a_db_key`]'s, which [`enrolled_firmware`] trusts: the image made
+/// for a test is another UKI than the one the build signed, and Secure Boot
+/// starts neither unsigned.
 fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
     let key = at.join("keys/secure-boot-db.key");
-    if !key.exists() {
-        return fitted;
-    }
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the db key"),
         &std::fs::read_to_string(at.join("keys/secure-boot-db.crt")).expect("its certificate"),
@@ -297,6 +293,8 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     shared_with_every_test(&cache);
 
     let image = at.join("image");
+    // Every build signs with its project's db key (Q-405): the test's own.
+    a_db_key(&at.join("keys"));
     let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
     build.env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY);
     build.arg("build").arg(&source);
@@ -326,10 +324,10 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     build
 }
 
-/// A db key of the test's own in `keys`, as an operator makes one (Q-163):
-/// RSA, its certificate self-signed beside it, the key PKCS #8 and the
-/// builder's alone -- unless a db key is there already. Nothing trusts it but
-/// the firmware [`enrolled_firmware`] enrols it in.
+/// A db key of the test's own in `keys`, as `atomos init` makes a project's
+/// (Q-405): RSA-2048, its certificate self-signed beside it, the key PKCS #8
+/// and the builder's alone -- unless a db key is there already. Nothing
+/// trusts it but the firmware [`enrolled_firmware`] enrols it in.
 pub(crate) fn a_db_key(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
@@ -337,37 +335,17 @@ pub(crate) fn a_db_key(keys: &Path) {
     if key.exists() {
         return;
     }
-    let rsa = openssl::rsa::Rsa::generate(2048).expect("a key");
-    let pair = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
-    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
-    name.append_entry_by_text("CN", "atomos test db")
-        .expect("a name");
-    let name = name.build();
-    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
-    certificate.set_subject_name(&name).expect("named");
-    certificate.set_issuer_name(&name).expect("named");
-    certificate.set_pubkey(&pair).expect("its key");
-    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
-    certificate.set_not_before(&days(0)).expect("from now");
-    certificate.set_not_after(&days(30)).expect("for a month");
-    certificate
-        .sign(&pair, openssl::hash::MessageDigest::sha256())
-        .expect("signed");
-    // The builder's alone, as `atomos init` makes a project's keys, every
-    // directory it makes on the way.
+    let (private, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, pair.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("the key");
+    std::fs::write(&key, private.as_bytes()).expect("the key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(
-        keys.join("secure-boot-db.crt"),
-        certificate.build().to_pem().expect("PEM"),
-    )
-    .expect("the certificate");
+    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol

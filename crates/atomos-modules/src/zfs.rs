@@ -613,13 +613,11 @@ fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
 
 /// The package of `results` for `kernel`: each module signed with the db key
 /// and compressed, at its place in the kernel's tree, and the rest as it is.
-/// A build without a db key leaves the modules unsigned, as it leaves the UKI
-/// (Q-164): such a machine boots without Secure Boot, where Debian's kernel
-/// loads a module that is not signed.
+/// Every build has the key (Q-405): under `module.sig_enforce=1` the kernel
+/// loads no module it does not sign.
 fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<Local, Error> {
     let mut tree = Rootfs::new();
     let mut conffiles = Vec::new();
-    let mut unsigned = false;
     for (path, entry) in results.entries() {
         let module = path
             .strip_prefix(MODULES)
@@ -633,11 +631,9 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
                 let signed = facility
                     .sign_module(module)
                     .map_err(|refusal| Error::sandboxed(ID, format!("signing {name}"), refusal))?;
-                unsigned |= signed.is_none();
-                let module = signed.as_deref().unwrap_or(module);
                 (
                     format!("usr/lib/modules/{kernel}/extra/{name}.xz"),
-                    Entry::file(compressed(module, name)?, 0o644),
+                    Entry::file(compressed(&signed, name)?, 0o644),
                 )
             }
             None if matches!(entry.content, Content::Directory) => continue,
@@ -659,14 +655,9 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
         conflicts: CONFLICTS.iter().map(|name| (*name).to_owned()).collect(),
         summary: format!("OpenZFS {VERSION}, built by atomos for Linux {kernel}"),
         description: format!(
-            "The kernel modules zfs and spl, {}, and the programs, libraries,\n\
-             units and udev rules of the same build of OpenZFS {VERSION}\n\
-             ({RELEASES}/zfs-{VERSION}).",
-            if unsigned {
-                "not signed, as this machine has no Secure Boot db key"
-            } else {
-                "signed with this machine's Secure Boot db key"
-            }
+            "The kernel modules zfs and spl, signed with this machine's Secure Boot db key,\n\
+             and the programs, libraries, units and udev rules of the same build of\n\
+             OpenZFS {VERSION} ({RELEASES}/zfs-{VERSION})."
         ),
     };
     let scripts = Scripts {
@@ -959,7 +950,6 @@ mod tests {
     struct Workshop {
         refusing: Option<&'static str>,
         kept: Option<BTreeMap<String, Entry>>,
-        unsigned: bool,
         compiler: Compiler,
         keys: Mutex<Vec<[u8; 32]>>,
     }
@@ -1016,9 +1006,9 @@ mod tests {
                 .push(*key);
         }
 
-        fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+        fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
             self.at("signing")?;
-            Ok((!self.unsigned).then(|| [module, SIGNED].concat()))
+            Ok([module, SIGNED].concat())
         }
 
         fn environment(&self) -> &dyn Sandbox {
@@ -1497,34 +1487,6 @@ mod tests {
             packaged(&workshop, &results, KERNEL).expect("again").deb,
             local.deb,
             "the same bytes from the same results"
-        );
-    }
-
-    #[test]
-    fn a_build_without_a_db_key_ships_the_modules_unsigned_and_says_so() {
-        let mut environment = Rootfs::new();
-        laid(&mut environment);
-        let results = results(&environment).expect("the results");
-        let unsigned = Workshop {
-            unsigned: true,
-            ..Workshop::default()
-        };
-        let local = packaged(&unsigned, &results, KERNEL).expect("packaged");
-        assert_eq!(
-            zfs_module_in(&local.deb).as_deref(),
-            Some(&b"\x7fELF zfs"[..]),
-            "compressed as it was built"
-        );
-        assert!(said_in(
-            &local.deb,
-            "not signed, as this machine has no Secure Boot db key"
-        ));
-        assert_ne!(
-            local.deb,
-            packaged(&Workshop::default(), &results, KERNEL)
-                .expect("signed")
-                .deb,
-            "another package than the signed one"
         );
     }
 

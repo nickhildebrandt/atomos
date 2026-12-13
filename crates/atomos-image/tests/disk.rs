@@ -455,8 +455,8 @@ fn a_version_names_its_slot_and_its_boot_image_and_is_read_back_from_the_slot() 
 
 #[test]
 fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
-    // One a test lays out around a UKI that carries its system: no boot
-    // loader, and both slots empty.
+    // One a test lays out around a UKI that reads no system -- the
+    // prober's: no boot loader, and both slots empty.
     let uki = vec![0xAB; 4096];
     let layout = Layout {
         guid: guid(0),

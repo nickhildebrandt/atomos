@@ -276,6 +276,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     // The material is made before the plan and kept by whoever built, so
     // the delivery carries no private half at all; the init is said by its
     // size, not printed byte by byte.
+    let signer = atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key");
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         pools: None,
@@ -285,7 +286,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         )),
         variables: &[],
         progress: &atomos_engine::progress::Silent,
-        signer: None,
+        signer: &signer,
         ends: None,
     };
     let printed = format!("{delivery:?}");

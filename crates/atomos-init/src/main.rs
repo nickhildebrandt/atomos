@@ -3,8 +3,9 @@
 //! PID 1 inside the built image.
 //!
 //! The kernel unpacks the initramfs, finds this, and runs it. What it does is
-//! short and in one order: load the three drivers it needs, put the root
-//! filesystem behind a loop device, mount it read-only, stack a tmpfs over it,
+//! short and in one order: load the drivers it needs, find the system's slot
+//! and read it through dm-verity as the signed command line names it, mount
+//! it read-only, stack a tmpfs over it,
 //! put the machine's ID in place from the ESP it booted from -- and the name
 //! and the host ID that follow from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
@@ -224,9 +225,7 @@ fn run() -> Result<(), Failure> {
     lay_over_a_test()?;
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    if let Some(slot) = slot {
-        told_of_the_slot(&slot);
-    }
+    told_of_the_slot(&slot);
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
@@ -255,10 +254,10 @@ fn run() -> Result<(), Failure> {
 ///
 /// With the flags systemd gives them, because these are the mounts the running
 /// system keeps: systemd does not mount what is already mounted. `/dev` is a
-/// devtmpfs rather than a static set of nodes: the loop device does not exist
-/// until the kernel is asked for one, and a node that has to be created by
-/// hand is a node whose major and minor numbers are written down somewhere
-/// they can go stale.
+/// devtmpfs rather than a static set of nodes: the device-mapper's verified
+/// root does not exist until the kernel is asked for it, and a node that has
+/// to be created by hand is a node whose major and minor numbers are written
+/// down somewhere they can go stale.
 fn mount_pseudo(
     source: &str,
     target: &str,
@@ -299,35 +298,19 @@ fn find_module(name: &str) -> Option<PathBuf> {
 /// The read-only image, the writable layer, and the two of them as one.
 ///
 /// The image is the system in its slot, read through dm-verity as the
-/// signed command line says (decision 0061) -- or, where the line names no
-/// verified root, as a machine booted over the network has it (Q-404), the
-/// initramfs's copy behind a loop device: as trusted, because it is inside
-/// the signed UKI itself. The line decides which, never the initramfs.
+/// signed command line says (decisions 0061 and 0063): the line alone
+/// decides it, and one that names no verified root starts nothing.
 ///
-/// The slot's partition the system was read from, where it was.
-fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<Option<PathBuf>, Failure> {
+/// The slot's partition the system was read from.
+fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
     }
 
-    let system = atomos_init::verity::system(cmdline, Path::new(boot::IMAGE).exists())
+    let root = atomos_init::verity::system(cmdline)
         .map_err(|problem| Failure::new("finding the system", problem))?;
-    let (device, slot) = match system {
-        atomos_init::verity::System::Carried => (
-            sys::attach_loop(Path::new(boot::IMAGE)).map_err(|error| {
-                Failure::new(
-                    format!("putting {} behind a loop device", boot::IMAGE),
-                    error,
-                )
-            })?,
-            None,
-        ),
-        atomos_init::verity::System::Verified(root) => {
-            let (device, data) = verified_root(&root)?;
-            (device, Some(data))
-        }
-    };
+    let (device, slot) = verified_root(&root)?;
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
         .map_err(|error| Failure::new("mounting the root filesystem", error))?;
 
@@ -578,9 +561,7 @@ fn carry_over_pseudo_filesystems() -> Result<(), Failure> {
 /// and what is in it -- the microcode the kernel has already applied, this
 /// program, the drivers it has loaded -- would hold that memory for nothing:
 /// twenty megabytes and more. Everything goes but `/mnt`, where the root is
-/// mounted -- the image file included: unlinked, it stays alive for as long as
-/// the loop device holds it open, which is as long as the machine runs. As
-/// util-linux's `switch_root` does, and like it never across into another
+/// mounted. As util-linux's `switch_root` does, and like it never across into another
 /// filesystem.
 ///
 /// Not a reason to stop the boot when something cannot be taken away, and not

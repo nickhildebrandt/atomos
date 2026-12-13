@@ -202,7 +202,8 @@ impl std::fmt::Display for Named {
 /// [`Error`], the first one found, naming the thing: a person reading it wants
 /// to know which socket. Where in the file that thing is, the line and column,
 /// [`crate::Settings::read`] adds — a file written by hand, for a machine
-/// booted over the network, is found by its line like any other (§6).
+/// whose wiring is known when it is built, is found by its line like any
+/// other (§6).
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     if let Some(name) = &settings.hostname {
         hostname(name)?;

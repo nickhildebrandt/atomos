@@ -14,18 +14,13 @@
 //!   `systemd-bless-boot` takes the count off once the boot completed with
 //!   no unit failed, and the claim waits for that, up to two minutes. One
 //!   installed, which nothing counted, is good as it is.
-//!
-//! Nothing of a machine booted over the network, which has no slot.
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::{Config, Target};
+use crate::schema::Config;
 
-/// The claims, for a machine on a disk.
+/// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    if config.target_or_default() == Target::NetworkBoot {
-        return Vec::new();
-    }
     let origin = config.target.as_ref().map_or_else(
         || Origin::defaulted("target"),
         |target| Origin::declared("target", target.defined.line()),

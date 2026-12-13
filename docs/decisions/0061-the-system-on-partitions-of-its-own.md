@@ -191,10 +191,9 @@ Part 2, 2026-12-13:
   parity through the device-mapper and mounts the root from it. A UKI is
   about forty megabytes.
 - **Gone with it**: decision 0002's FAT32 check (the same number stands as
-  the PE format's own, whose offsets are 32-bit), and, for every machine
-  that boots from a disk, `large-boot-image` and measurement 0089's memory
-  rule -- a test machine gets its UKI three times and a gibibyte, as Q-289
-  had it (`testing::plan::memory`).
+  the PE format's own, whose offsets are 32-bit), `large-boot-image` and
+  measurement 0089's memory rule -- a test machine gets its UKI three times
+  and a gibibyte, as Q-289 had it (`testing::plan::memory`).
 - **Booted from slot A everywhere**: `atomos test` gives a UKI the system
   its build wrote beside it in slot A of the disk it boots from; an image
   that is a disk carries its own, which the disk around its test UKI stands
@@ -208,24 +207,22 @@ Part 2, 2026-12-13:
   (`target:root/verified`, `hash`, `parity`, `slot`, in `expectations::delivery`); and the stage-3 tests of a flipped bit, one
   repaired by the parity and too many refused.
 
-**A machine booted over the network** (`target: network_boot`) -- *built as
-Q-404's interim answer, and going: there is no network boot at all
-([decision 0063](0063-one-machine-type.md), roadmap M20.1-M20.3)* -- has no disk,
-and so no slot: its UKI still carries the system in its initramfs, its
-command line names no verified root, `atomos-init` mounts that copy behind a
-loop device, and `large-boot-image` and 0089's memory rule stand for it alone
-(`deliver::Root::Carried`). How such a machine should get its system is
-[Q-404](../QUESTIONS.md#settled), answered 2026-12-13: no network boot.
+**A machine booted over the network** (`target: network_boot`) was Q-404's
+interim answer, a UKI that carried its system in its initramfs, mounted
+behind a loop device. It is gone (roadmap M20.1-M20.3): there is no network
+boot at all ([decision 0063](0063-one-machine-type.md)), and every machine
+reads its system from its slot. A command line that names no verified root
+stops the boot.
 
 **The hermetic QEMU tests of the test kit** -- kernel, busybox and stub from
-trixie's packages -- keep their own small images in the initrd: they test the
-writers (cpio, squashfs, UKI, the disk) and `atomos-init`'s handover, and a
-slot's drivers need the `modules.dep` only `depmod` in a built image writes,
-which a test would otherwise have to write by hand -- a second truth about
-Debian's kernel. The initrd's path is a network-booted machine's; the slot's
-is booted by every acceptance test of a built image, the production way.
-*(With network boot gone, the initrd's path goes from `atomos-init`, and
-these tests boot from a slot too -- roadmap M20.1.)*
+trixie's packages -- boot from a slot too, as every machine does: they test
+the writers (cpio, squashfs, UKI, the disk) and `atomos-init`'s handover on
+a disk with systemd-boot, the system in slot A and its verity partition
+beside it. The `modules.dep` and `modules.alias` of the slot's drivers are
+derived from each module's own `.modinfo` section -- its dependencies and
+its aliases, as the module declares them and `depmod` reads them -- rather
+than written by hand: no second truth about Debian's kernel. *(Amended
+2026-12-13, roadmap M20.1.)*
 
 **Boot counting.** Part 1's ESP has no boot loader: the firmware starts the
 UKI at the fallback path, `EFI/BOOT/BOOTX64.EFI`, and nothing counts a boot

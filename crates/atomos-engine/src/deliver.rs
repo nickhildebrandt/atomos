@@ -7,9 +7,8 @@
 //! that find the slot and read it, and goes into a Unified Kernel Image beside
 //! the kernel, whose command line names the system by its root hash. What
 //! comes out is one `.efi` of a hundred megabytes or so, signed, and the
-//! system it starts beside it. A machine booted over the network has no disk
-//! and so no slot: its UKI carries the system in the initramfs, as every UKI
-//! did before ([`Root::Carried`], Q-404).
+//! system it starts beside it. Every machine boots so: there is no other
+//! kind, and no UKI carries its system (decision 0063).
 //!
 //! ## Everything but one file comes out of the image
 //!
@@ -80,10 +79,6 @@ const MODULES: &str = "usr/lib/modules/";
 
 /// What the image says it is, which the boot menu reads out of the UKI.
 const OS_RELEASE: &str = "/usr/lib/os-release";
-
-/// Where `atomos-init` looks for the image it mounts, where the initramfs
-/// carries one ([`Root::Carried`]): its `boot::IMAGE`.
-const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
 
 /// Where a test's parts are, in the archive written after the image's own:
 /// the paths below it are the root's, and `atomos-init` lays them over the
@@ -240,34 +235,20 @@ impl std::fmt::Debug for Vaulted<'_> {
     }
 }
 
-/// Where a machine's system is, as the UKI it starts from says (decision
-/// 0061).
-#[derive(Debug, Clone, Copy)]
-pub enum Root<'a> {
-    /// In its slot on a disk, which the command line names by its verity:
-    /// the root hash and how the system is read
-    /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI,
-    /// so that Secure Boot covers every byte of the system.
-    Slot(&'a str),
-    /// The packed system itself, carried in the initramfs: for a machine
-    /// booted over the network, which has no disk to hold a slot (Q-404),
-    /// and whose UKI's signature covers it whole.
-    Carried(&'a [u8]),
-}
-
 /// The command line an image boots with, on hardware that is real or
-/// virtual, naming its system where it is in a slot ([`Root::Slot`]).
-fn cmdline(virtual_machine: bool, root: Root<'_>) -> String {
+/// virtual, naming its system in its slot by its verity (decision 0061):
+/// `verity`, the root hash and how the system is read
+/// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI, so
+/// that Secure Boot covers every byte of the system.
+fn cmdline(virtual_machine: bool, verity: &str) -> String {
     let mut line = UPPER_SIZE.to_owned();
     for word in KERNEL_COMMAND_LINE {
         line.push(' ');
         line.push_str(word);
     }
-    if let Root::Slot(verity) = root {
-        line.push(' ');
-        line.push_str(verity);
-        line.push_str(NO_AUTOMATIC_MOUNTS);
-    }
+    line.push(' ');
+    line.push_str(verity);
+    line.push_str(NO_AUTOMATIC_MOUNTS);
     if virtual_machine {
         line.push_str(VM_CONSOLE);
     }
@@ -275,16 +256,13 @@ fn cmdline(virtual_machine: bool, root: Root<'_>) -> String {
 }
 
 /// The drivers this system cannot start without, and what the kernel calls
-/// each of them in its own configuration: the loop device for a system the
-/// initramfs carries ([`Root::Carried`]), squashfs and the overlay for every
-/// one.
+/// each of them in its own configuration: squashfs and the overlay.
 ///
 /// A driver may be built into the kernel rather than beside it, and then there
 /// is no file and nothing to carry. What must never happen is the third case —
 /// neither built in nor available — and that is what asking the configuration
 /// is for.
 const REQUIRED: &[(&str, &str)] = &[
-    ("loop", "CONFIG_BLK_DEV_LOOP"),
     ("squashfs", "CONFIG_SQUASHFS"),
     ("overlay", "CONFIG_OVERLAY_FS"),
 ];
@@ -958,8 +936,7 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 
 /// The file a machine is started from, unsigned: the kernel, an initramfs
 /// with the init and the drivers it needs, and the command line naming the
-/// system in its slot (decision 0061) -- or, for a machine booted over the
-/// network, the system itself at the end of the initramfs ([`Root`]).
+/// system in its slot by `verity` (decision 0061).
 ///
 /// # Errors
 ///
@@ -969,10 +946,10 @@ pub fn bootable(
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    (virtual_machine, root): (bool, Root<'_>),
+    (virtual_machine, verity): (bool, &str),
     testable: Testable<'_>,
 ) -> Result<Vec<u8>, Error> {
-    let cmdline = cmdline(virtual_machine, root);
+    let cmdline = cmdline(virtual_machine, verity);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -1045,16 +1022,7 @@ pub fn bootable(
         ],
         Section::Initrd,
     )?;
-    match root {
-        // The system last, inside the archive's last file, written once
-        // where it stays.
-        Root::Carried(system) => {
-            let inside = archive.open(&mut image, IMAGE_IN_THE_ARCHIVE, 0o444)?;
-            image.extend_from_slice(system);
-            inside.close(&mut image)?;
-        }
-        Root::Slot(_) => archive.write(&mut image)?,
-    }
+    archive.write(&mut image)?;
     Ok(uki.close(image)?)
 }
 

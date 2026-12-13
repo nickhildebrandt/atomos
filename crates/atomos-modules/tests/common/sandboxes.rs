@@ -140,8 +140,8 @@ impl Facility for StandIn {
 
     fn keep(&self, _: &[u8; 32], _: &Rootfs) {}
 
-    fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
-        Ok(Some([module, b"~Module signature appended~\n"].concat()))
+    fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
+        Ok([module, b"~Module signature appended~\n"].concat())
     }
 
     fn environment(&self) -> &dyn Sandbox {

@@ -4,9 +4,11 @@
 > Every project has its keys and no path boots without them: no unsigned
 > build (Q-164 superseded), no plain OVMF in `atomos test`, and a machine
 > whose firmware takes no key of the operator's is not supported rather
-> than started with Secure Boot off (roadmap M20.5, M0.47). The system's
-> root is now held by dm-verity under the signed command line (decision
-> 0061).
+> than started with Secure Boot off (roadmap M20.5, M0.47). **Built**:
+> `atomos init` makes the machine's db key and certificate, and a build
+> whose keys directory holds none is refused before anything is built. The
+> system's root is now held by dm-verity under the signed command line
+> (decision 0061).
 
 What the owner decided (Q-137, Q-323): the operator's own keys alone, on every
 machine and every medium, with Microsoft's beside them so that Windows and
@@ -14,8 +16,8 @@ option ROMs still start -- no shim and no machine owner key (Q-323 supersedes
 Q-137's shim and MOK); and no dm-verity, since the signed UKI carries the root
 filesystem. A machine whose firmware takes no key from a file starts atomos
 only with Secure Boot off.
-Asked and not yet answered: how the keys are made (Q-163), and what a build
-without them does (Q-164, built as its a).
+How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
+(Q-405); PK and KEK with the enrolment (M8.5).
 
 ## The order it is built in
 
@@ -40,8 +42,8 @@ without them does (Q-164, built as its a).
    with Microsoft's KEK and db beside them by default.
 5. **The certificate on every medium** (Q-323): the db certificate on each
    ESP atomos writes, beside the UKI -- `.cer` (DER) and `.crt` (PEM) and a
-   short text on enrolling it -- so that a machine not in setup mode, a live
-   or installer stick or a network boot among them, is given our key through
+   short text on enrolling it -- so that a machine not in setup mode, an
+   installer stick among them, is given our key through
    its firmware's own key management before its first start, and Secure Boot
    is never switched off. On Windows with BitLocker a changed db asks once
    for the recovery key, which the text says.

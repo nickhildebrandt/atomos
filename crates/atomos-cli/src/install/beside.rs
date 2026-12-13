@@ -234,13 +234,6 @@ pub(super) fn finished(
         settings,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
-    let slot = slot.with_context(|| {
-        format!(
-            "{} carries its system in itself and names no slot, as a machine booted over the \
-             network does: it is installed on no disk",
-            built.display()
-        )
-    })?;
     let system = slot.in_its_slot();
     let disk = Direct::over(&file);
     let esp_disk = esp.as_ref().map(Direct::over);
@@ -1771,7 +1764,10 @@ pub(crate) mod tests {
             &Output::new(false),
         )
         .expect_err("no slot");
-        assert!(slotless.to_string().contains("names no slot"), "{slotless}");
+        assert!(
+            format!("{slotless:#}").contains("names no slot"),
+            "{slotless:#}"
+        );
     }
 
     #[test]

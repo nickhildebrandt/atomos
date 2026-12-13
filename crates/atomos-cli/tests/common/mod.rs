@@ -31,6 +31,30 @@ impl std::ops::Deref for Workspace {
     }
 }
 
+/// A db key of the test's own in `keys`, and its certificate, as `atomos
+/// init` makes a project's (Q-405) -- unless one is there already: every
+/// build signs with one, and none builds without it. The directory and the
+/// key the builder's alone.
+pub(crate) fn a_db_key(keys: &Path) {
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+
+    let key = keys.join("secure-boot-db.key");
+    if key.exists() {
+        return;
+    }
+    let (private, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(keys)
+        .expect("a keys directory");
+    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    std::fs::write(&key, private.as_bytes()).expect("the key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
+}
+
 /// Where a test's administrator key is, in `at`: never the key of the
 /// person running the tests, in their home.
 pub(crate) fn administrator_key(at: &Path) -> std::path::PathBuf {

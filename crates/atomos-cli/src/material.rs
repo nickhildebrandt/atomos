@@ -98,28 +98,33 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
     Ok(found)
 }
 
-/// The Secure Boot db key and its certificate, where the operator has made
-/// them (Q-137): `secure-boot-db.key` read as every private key here is,
-/// `secure-boot-db.crt` beside it. `None` where neither is there -- the build
-/// then signs nothing, and says so (Q-164).
+/// What the Secure Boot db key is kept as, in a machine's keys directory.
+pub(crate) const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
+
+/// And its certificate, beside it.
+pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
+
+/// The Secure Boot db key and its certificate (Q-137): `secure-boot-db.key`
+/// read as every private key here is, `secure-boot-db.crt` beside it. Every
+/// project has them -- `atomos init` makes them -- and nothing is built or
+/// started without them (Q-405, decision 0063).
 ///
 /// # Errors
 ///
-/// If one is there without the other, or the key cannot be trusted or read.
-pub(crate) fn secure_boot(directory: &Path) -> Result<Option<(Zeroizing<String>, String)>> {
+/// If either is not there, or the key cannot be trusted or read.
+pub(crate) fn secure_boot(directory: &Path) -> Result<(Zeroizing<String>, String)> {
     let (key, certificate) = (
-        directory.join("secure-boot-db.key"),
-        directory.join("secure-boot-db.crt"),
+        directory.join(SECURE_BOOT_KEY),
+        directory.join(SECURE_BOOT_CERTIFICATE),
     );
     let Some(contents) = private(&key)? else {
-        if certificate.exists() {
-            bail!(
-                "{} is there and {} is not: a db certificate without its key signs nothing.                  Put the key back, or remove the certificate",
-                certificate.display(),
-                key.display()
-            );
-        }
-        return Ok(None);
+        bail!(
+            "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
+             is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
+             and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine; another machine of \
+             the project takes a copy of them",
+            directory.display()
+        );
     };
     let certificate = std::fs::read_to_string(&certificate).with_context(|| {
         format!(
@@ -127,7 +132,7 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<Option<(Zeroizing<String>,
             certificate.display()
         )
     })?;
-    Ok(Some((contents, certificate)))
+    Ok((contents, certificate))
 }
 
 /// What a machine without a vault the build opens calls the key its pools'
@@ -769,7 +774,7 @@ mod tests {
     }
 
     #[test]
-    fn the_secure_boot_key_is_both_halves_or_none_and_the_builder_s_alone() {
+    fn the_secure_boot_key_is_both_halves_always_and_the_builder_s_alone() {
         use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("secure-boot");
@@ -778,21 +783,23 @@ mod tests {
             directory.path.join("secure-boot-db.key"),
             directory.path.join("secure-boot-db.crt"),
         );
-        assert_eq!(secure_boot(&directory.path).expect("neither"), None);
-        // A certificate without its key signs nothing.
-        std::fs::write(&certificate, "the certificate").expect("written");
-        let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
+        // Neither: nothing is built unsigned.
+        let said = format!("{:#}", secure_boot(&directory.path).expect_err("neither"));
         assert!(
             said.starts_with(&format!(
-                "{} is there and {} is not",
-                certificate.display(),
-                key.display()
-            )),
+                "no Secure Boot db key in {}: ",
+                directory.path.display()
+            )) && said.contains("(Q-405, decision 0063)")
+                && said.contains("`atomos init` makes `secure-boot-db.key`"),
             "{said}"
         );
+        // A certificate without its key signs nothing either.
+        std::fs::write(&certificate, "the certificate").expect("written");
+        let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
+        assert!(said.starts_with("no Secure Boot db key in "), "{said}");
         std::fs::write(&key, "the key").expect("written");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
-        let (held, said_with) = secure_boot(&directory.path).expect("both").expect("there");
+        let (held, said_with) = secure_boot(&directory.path).expect("both");
         assert_eq!(
             (held.as_str(), said_with.as_str()),
             ("the key", "the certificate")

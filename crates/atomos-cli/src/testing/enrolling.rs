@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, anyhow};
 use atomos_engine::secure_boot::Signer;
 use atomos_output::Output;
-use zeroize::Zeroizing;
 
 use super::qemu::Firmware;
 
@@ -55,31 +54,14 @@ impl Enrolled {
     }
 }
 
-/// The db key in `keys`, the machine `display`'s: refused where there is
-/// none, saying what makes one.
-///
-/// # Errors
-///
-/// No db key in `keys`, or one that is half there or cannot be trusted or
-/// read.
-pub(crate) fn held(keys: &Path, display: &str) -> Result<(Zeroizing<String>, String)> {
-    crate::material::secure_boot(keys)?.ok_or_else(|| {
-        anyhow!(
-            "{display}: no Secure Boot db key in {}: every machine is tested under Secure Boot, \
-             on firmware that trusts its project's key: `secure-boot-db.key` and \
-             `secure-boot-db.crt` belong there (Q-137)",
-            keys.display()
-        )
-    })
-}
-
 /// What the machine `display`, whose keys are in `keys`, is tested under:
 /// the firmware enrolling its db certificate and a key of the run's own,
 /// which signs the images the test makes for it.
 ///
 /// # Errors
 ///
-/// No keys directory named, or [`held`]'s; a db key that is not its
+/// No keys directory named, or no db key in it (as
+/// [`crate::material::secure_boot`] refuses one); a db key that is not its
 /// certificate's; a run's key OpenSSL could not make; or Debian's empty
 /// store that cannot be read or enrolled.
 pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
@@ -89,7 +71,8 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled> {
              project's key: name its keys directory with --keys"
         )
     })?;
-    let (key, certificate) = held(keys, display)?;
+    let (key, certificate) =
+        crate::material::secure_boot(keys).with_context(|| display.to_owned())?;
     let project = Signer::new(&key, &certificate)
         .with_context(|| format!("the db key in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
@@ -164,6 +147,14 @@ pub(crate) mod tests {
         certificate.to_der().expect("DER")
     }
 
+    /// The system [`an_image`]'s command line names, and its verity
+    /// partition: the two files a build writes beside its UKI.
+    pub(crate) fn a_system() -> (Vec<u8>, Vec<u8>) {
+        let system = vec![7; 3 * atomos_image::verity::BLOCK];
+        let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
+        (system, held.partition)
+    }
+
     /// The least of a PE image a stub of systemd's is: its headers, with
     /// room for a section and the certificate table a signature hangs from.
     pub(crate) fn an_image() -> Vec<u8> {
@@ -178,8 +169,11 @@ pub(crate) mod tests {
         stub[188..192].copy_from_slice(&512u32.to_le_bytes());
         stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
         stub[260..264].copy_from_slice(&16u32.to_le_bytes());
+        // Its command line names a system in a slot, as every UKI a build
+        // writes does (decision 0063): [`a_system`]'s.
+        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
         let (mut uki, last) = open(&stub, &[], Section::Cmdline).expect("opened");
-        uki.extend_from_slice(b"quiet\0");
+        uki.extend_from_slice(format!("quiet {}", held.verity.cmdline()).as_bytes());
         last.close(uki).expect("closed")
     }
 
@@ -255,14 +249,12 @@ pub(crate) mod tests {
                 .err()
                 .expect("no key in them")
         );
-        assert_eq!(
-            said,
-            format!(
-                "gw: no Secure Boot db key in {}: every machine is tested under Secure Boot, on \
-                 firmware that trusts its project's key: `secure-boot-db.key` and \
-                 `secure-boot-db.crt` belong there (Q-137)",
+        assert!(
+            said.starts_with(&format!(
+                "gw: no Secure Boot db key in {}: every machine starts under Secure Boot",
                 keys.path().display()
-            )
+            )),
+            "{said}"
         );
         // A key that is not one is no firmware's either, said with where.
         std::fs::set_permissions(keys.path(), std::fs::Permissions::from_mode(0o700))

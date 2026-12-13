@@ -64,10 +64,15 @@ fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
     let config = atomos_config::read("db.yaml", PLAIN).expect("the configuration reads");
     let registry = atomos_modules::registry().expect("the modules");
     let assembled = atomos_engine::build::assemble(
-        &config,
-        &registry,
-        &atomos_modulekit::sources::Sources::new("."),
-        &sandbox,
+        (
+            &config,
+            &registry,
+            &atomos_modulekit::sources::Sources::new("."),
+        ),
+        (
+            &sandbox,
+            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
+        ),
         &atomos_engine::store::Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,

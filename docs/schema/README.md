@@ -81,7 +81,7 @@ accident — which is how ports get left open.
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
-| `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
+| `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
@@ -529,14 +529,13 @@ code cannot drift.
 | | |
 | --- | --- |
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
-| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run, and one page on its screen |
+| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
 
 Several rather than one because the interesting rules are the ones that apply to
-only some machines. A network-booted system has nowhere to record that
-first-boot work already happened, so it cannot declare storage pools and cannot
-ship a live installer — and those refusals are only exercised by a
-configuration that would want to.
+only some machines -- a virtual machine's disk partitions, a machine with no
+pool that remembers nothing of a start -- and those are only exercised by a
+configuration that would want them.
 
 ## A kiosk shows one thing
 
@@ -872,8 +871,8 @@ mounts:
 ```
 
 It is the one storage a machine without pools has, and it is there on every
-target: a virtual machine and a network-booted machine are stateless, and their
-disks, if they have any, are somebody else's to make. Never a device path —
+target: a machine without pools is stateless, and its other disks, if it has
+any, are somebody else's to make. Never a device path —
 `/dev/sdb1` is where the kernel found a disk this boot — and nothing here ever
 makes a filesystem: a machine does not decide that a disk looks empty and
 format it (Q-114). A mount is `nodev` and `nosuid` like every mount of
@@ -1083,7 +1082,7 @@ domain. A machine that only joins networks needs none.
 
 Which socket a network is on is a machine's, and usually the installer's to
 record. When every machine the file builds has the same sockets — identical
-machines, a network-booted fleet, a virtual machine's cards — the file may say
+machines, a fleet of one kind, a virtual machine's cards — the file may say
 it itself (Q-119): `port:` on the network, and `tagged:` beside it.
 
 ```yaml
@@ -1437,16 +1436,13 @@ Q-336).
 
 Whether anything a machine writes outlives a boot is **a property of the
 configuration, not of how it is delivered** (Q-063, Q-114): a configuration
-with a pool is persistent, and one without is **stateless** — an installation,
-a virtual machine and a network-booted machine alike. A persistent machine
+with a pool is persistent, and one without is **stateless** — an installation
+and a virtual machine alike. A persistent machine
 keeps on its pool what its services made the first time they started — the
 SSH host key in the vault's runtime half, a database's files — and finds it
 there at every boot after; a stateless one has nowhere to, so that work runs
 every time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.
-
-A network-booted system cannot declare storage pools or ship a live installer:
-both need the installer to run, and it never does.
 
 ## Everything logs to the journal
 

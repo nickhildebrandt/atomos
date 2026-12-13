@@ -343,8 +343,8 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
 ```
 
 1. **Built as `atomos build --settings` builds**: the image bound to this one
-   machine -- its networks to its sockets -- as a virtual machine's and a
-   network-booted one's already are (Q-052). **Root never builds**: building
+   machine -- its networks to its sockets -- as a virtual machine's already
+   is (Q-052). **Root never builds**: building
    and writing are two privileges -- the project's keys are their owner's,
    and Debian gives root no subordinate ids for the build sandbox -- so the
    owner builds first, and root installs what was built, `--image`, held

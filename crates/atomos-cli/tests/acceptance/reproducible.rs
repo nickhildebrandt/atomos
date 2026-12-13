@@ -15,16 +15,14 @@ use super::record::report_line;
 /// moment, which the record names -- so that two builds of one state a day
 /// apart are one image without waiting for midnight to show it. The root's
 /// own account, `root`, is dated as the root's scripts dated it.
-pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path, uki: &[u8]) {
+pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
     let epoch = record_of(at)["archive"]["epoch"]
         .as_u64()
         .expect("the record names the moment the build stamped");
     let day = (epoch / 86_400).to_string();
-    let initrd = atomos_image::uki::carried(uki, atomos_image::uki::Section::Initrd)
-        .expect("the UKI's initrd");
-    let root = in_the_cpio(initrd, "rootfs.squashfs").expect("the root filesystem in it");
-    let file = at.join("rootfs.squashfs");
-    std::fs::write(&file, root).expect("written beside the image");
+    // The system the build wrote beside the UKI, for its slot (decision
+    // 0061): the squashfs the machine mounts.
+    let file = output(at, "root.raw");
     let out = std::process::Command::new("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(&file)
@@ -63,30 +61,6 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path, uki: &[u8])
             "{account}, against the archive's {epoch}:\n{shadow}"
         );
     }
-}
-
-/// The file named `name` in a newc cpio archive, as the kernel reads one.
-fn in_the_cpio<'a>(archive: &'a [u8], name: &str) -> Option<&'a [u8]> {
-    let mut at = 0;
-    while archive.get(at..at + 6)? == b"070701" {
-        // Thirteen fields of eight hexadecimal digits after the magic: the
-        // seventh the file's size, the twelfth its name's, its NUL with it.
-        let field = |index: usize| {
-            let start = at + 6 + 8 * index;
-            usize::from_str_radix(
-                std::str::from_utf8(archive.get(start..start + 8)?).ok()?,
-                16,
-            )
-            .ok()
-        };
-        let (size, named) = (field(6)?, field(11)?);
-        let data = (at + 110 + named + 3) & !3;
-        if archive.get(at + 110..at + 110 + named - 1)? == name.as_bytes() {
-            return archive.get(data..data + size);
-        }
-        at = (data + size + 3) & !3;
-    }
-    None
 }
 
 /// How long a build may take whose every step is in its cache (round 16): the

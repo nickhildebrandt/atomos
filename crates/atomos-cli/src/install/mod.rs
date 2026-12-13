@@ -215,7 +215,7 @@ pub(crate) fn install(
         },
     ];
     // Every disk held to what it must hold before any is written.
-    let layouts = laid_out(&config, (&uki, &beside), slot.as_ref(), &targets, &machine)?;
+    let layouts = laid_out(&config, (&uki, &beside), Some(&slot), &targets, &machine)?;
     if targets.iter().any(|target| target.device) && !yes {
         confirmed(&machine, &targets, output)?;
     }

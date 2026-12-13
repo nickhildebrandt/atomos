@@ -288,15 +288,16 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     broken_again(&file, &beside, &at);
 }
 
-// --- the network_boot target ---------------------------------------------
+// --- a kiosk ------------------------------------------------------------------
 
 #[test]
-fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
-    // The network_boot target end to end: the configuration becomes one UKI,
-    // the host serves it over HTTP, and a machine with no disk at all fetches
-    // it from the address its network handed out and starts it -- firmware,
-    // HTTP, kernel, systemd -- answers its own claims, and shows its page on
-    // its screen, in its language and typed on its keyboard (Q-109).
+fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
+    // The kiosk example end to end, an installed machine as every one is
+    // (decision 0063): the configuration becomes a UKI signed with the
+    // project's db key and its system in a slot, on a disk; a PC with a TPM
+    // and a screen, on firmware that enrols the key, starts it under Secure
+    // Boot, answers its own claims, and shows its page on its screen, in its
+    // language and typed on its keyboard (Q-109).
     let at = workspace("built-kiosk");
     // Three origins: the page's, one it may go to, and one it may not (Q-113).
     let served_from = at.join("served");
@@ -333,8 +334,7 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         &secure.origin(),
     );
 
-    // Bound to the card it boots on: a machine booted over the network has no
-    // installer, and its wiring is known when it is built (Q-052).
+    // Bound to its one card, whose wiring is known when it is built (Q-052).
     let image = build_for(
         &at,
         configuration.to_str().expect("a path that is text"),
@@ -344,23 +344,30 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         ),
     );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
-    std::fs::write(served_from.join("kiosk.efi"), &image).expect("a file to serve");
     nothing_of_it_is_an_x_server(&at);
 
-    let machine = Machine::boot_network(&Firmware::find(), &served.url("kiosk.efi"), &at, MEMORY);
+    let disk = at.join("kiosk.qcow2");
+    around(&disk, &image, &[], Some(&output(&at, "efi")));
+    let machine = Machine::boot_disk_with_a_screen(
+        &enrolled_firmware(&at.join("keys"), &at),
+        Disk::of(&disk),
+        &at,
+        MEMORY,
+        &[Card {
+            mac: NETWORK_CARD,
+            netdev: "user,ipv6=off",
+            slot: None,
+        }],
+    );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
-    assert!(
-        said.contains("Start HTTP Boot over IPv4") && served.fetched("kiosk.efi") >= 1,
-        "the firmware did not fetch the image over the network:\n{}",
-        tail(&said)
-    );
     it_handed_over(&said);
     for what in [
-        "Welcome to Display in the entrance hall, booted over the network!",
+        "Secure boot enabled",
+        "Welcome to Display in the entrance hall!",
         "Hostname set to <kiosk01>",
     ] {
         assert!(said.contains(what), "{what:?} is missing:\n{}", tail(&said));
@@ -559,7 +566,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         one.iter().zip(&other).position(|(a, b)| a != b),
         one.iter().zip(&other).rposition(|(a, b)| a != b)
     );
-    every_account_was_made_on_the_archive_s_day(&first, &one);
+    every_account_was_made_on_the_archive_s_day(&first);
     the_same_build_again_is_its_cache_s(&second, &other);
 }
 

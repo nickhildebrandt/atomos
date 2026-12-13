@@ -140,6 +140,9 @@ pe[0x98 + 32:0x98 + 36] = struct.pack('<I', 0x1000)
 pe[0x98 + 36:0x98 + 40] = struct.pack('<I', 0x200)
 pe[0x98 + 56:0x98 + 60] = struct.pack('<I', 0x1000)
 pe[0x98 + 60:0x98 + 64] = struct.pack('<I', 0x400)
+# Every data directory, the certificate table among them: what the build's
+# signature hangs from (Q-405).
+pe[0x98 + 108:0x98 + 112] = struct.pack('<I', 16)
 open(sys.argv[1], 'wb').write(bytes(pe))
 PY
 cp "$tree/usr/lib/systemd/boot/efi/linuxx64.efi.stub" \

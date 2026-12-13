@@ -52,9 +52,9 @@ struct Ready {
     store: Cache,
     sandbox: atomos_engine::sandbox::Sandbox,
     kept_in: PathBuf,
-    /// The Secure Boot db key the UKI is signed with, where the operator has
-    /// made one (Q-137, Q-164).
-    signer: Option<atomos_engine::secure_boot::Signer>,
+    /// The Secure Boot db key the UKI, its boot loader and its kernel
+    /// modules are signed with (Q-137, Q-405).
+    signer: atomos_engine::secure_boot::Signer,
     wants: Vec<atomos_engine::material::Want>,
     /// The devices whose pair the build made, and the public half of each
     /// one's server, for the files they are handed.
@@ -313,12 +313,10 @@ fn members_key(
 
 /// What a build for a test needs, here rather than after minutes of
 /// building: the daemon the test lays over the image, which it reads again
-/// then, and the db key -- every machine is tested under Secure Boot
-/// (M0.47).
-fn testable(wanted: Wanted<'_>, kept_in: &Path, display: &str) -> Result<()> {
+/// then. The db key every build needs, and reads before it builds.
+fn testable(wanted: Wanted<'_>) -> Result<()> {
     if let Wanted::ATest(named) = wanted {
         crate::shipped_program(named, crate::TESTD)?;
-        crate::testing::enrolling::held(kept_in, display)?;
     }
     Ok(())
 }
@@ -391,7 +389,7 @@ fn ready(
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
             let pools = pools_program(config, asked.pools)?;
-            testable(wanted, &kept_in, &display)?;
+            testable(wanted)?;
             let vaulted = opens
                 .zip(programs)
                 .map(|(way, programs)| Carried::of(way, own, place, programs))
@@ -414,11 +412,10 @@ fn ready(
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
     })?;
 
-    // The db key, where the operator has made one: the UKI is signed with
-    // it, and without one it is not -- which the summary says (Q-164).
-    let signer = material::secure_boot(&kept_in)?
-        .map(|(key, certificate)| atomos_engine::secure_boot::Signer::new(&key, &certificate))
-        .transpose()
+    // The db key: every build signs with it, and none is built without it
+    // (Q-405, decision 0063).
+    let (key, certificate) = material::secure_boot(&kept_in).with_context(|| display.clone())?;
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
     let sources = crate::sources_beside(place.file());
     let prepared = route.step("Derive build plan", || {
@@ -586,7 +583,7 @@ pub(crate) fn build(
             members: pools.members.as_ref(),
             variables: &read.variables.how,
             progress: &leg,
-            signer: signer.as_ref(),
+            signer: &signer,
             ends: Some(&ends),
         },
         &mut placing::Opening {
@@ -641,7 +638,6 @@ pub(crate) fn build(
                 built: &built,
                 kept_in: &kept_in,
                 derived: &derived,
-                signed: signer.is_some(),
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -715,8 +711,6 @@ struct Done<'a> {
     kept_in: &'a Path,
     /// What the project derives that the build made.
     derived: &'a [crate::derived::Made],
-    /// Whether the UKI was signed for Secure Boot.
-    signed: bool,
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -799,12 +793,11 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         built,
         kept_in,
         derived,
-        signed,
         written,
         why,
         lock,
     } = done;
-    let mut said = summary(display, named, read, built, (kept_in, *signed), route);
+    let mut said = summary(display, named, read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
     output.summary(&said);
     // Why its steps ran, and what it changed in the lock list.
@@ -966,7 +959,7 @@ fn summary(
     named: &placing::Named,
     read: &Read,
     built: &atomos_engine::build::Built,
-    (kept_in, signed): (&Path, bool),
+    kept_in: &Path,
     route: &Route,
 ) -> Summary {
     let mut summary = Summary::new("Build complete");
@@ -994,8 +987,11 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
-    summary.row(["Memory", &testing::memory_said(built.bytes, &read.config)]);
-    summary.row(["Secure Boot", &secure_boot_said(kept_in, signed)]);
+    summary.row(["Memory", &testing::memory_said(built.bytes)]);
+    summary.row([
+        "Secure Boot",
+        &format!("signed with the db key in {}", kept_in.display()),
+    ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(&mut summary);
 
@@ -1119,20 +1115,6 @@ fn kept(
     summary
 }
 
-/// What the summary says of Secure Boot: whether the db key in `kept_in`
-/// signed the UKI and every kernel module the build made, or there was none
-/// and neither is signed (Q-164).
-fn secure_boot_said(kept_in: &Path, signed: bool) -> String {
-    if signed {
-        format!("signed with the db key in {}", kept_in.display())
-    } else {
-        format!(
-            "NOT SIGNED, neither the UKI nor its kernel modules: no db key in {}",
-            kept_in.display()
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::UNIX_EPOCH;
@@ -1153,35 +1135,24 @@ mod tests {
     };
 
     #[test]
-    fn a_build_for_a_test_needs_its_daemon_and_its_db_key_before_it_builds() {
+    fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
         use crate::Wanted;
-        let keys = tempfile::Builder::new()
+        let directory = tempfile::Builder::new()
             .prefix("atomos-testable-")
             .tempdir()
             .expect("a directory of the test's own");
-        // What ships needs neither.
-        assert!(testable(Wanted::WhatShips, keys.path(), "gw.atomos.yaml").is_ok());
+        // What ships needs none.
+        assert!(testable(Wanted::WhatShips).is_ok());
         // A test's build, its daemon not there.
-        let missing = keys.path().join("atomos-testd");
+        let missing = directory.path().join("atomos-testd");
         let said = format!(
             "{:#}",
-            testable(Wanted::ATest(Some(&missing)), keys.path(), "gw.atomos.yaml")
-                .expect_err("no daemon")
+            testable(Wanted::ATest(Some(&missing))).expect_err("no daemon")
         );
         assert!(said.starts_with("cannot read atomos-testd at "), "{said}");
-        // Its daemon there -- any ELF program stands for it here -- and no
-        // db key: every machine is tested under Secure Boot.
+        // Its daemon there -- any ELF program stands for it here.
         let daemon = std::env::current_exe().expect("this test's own program");
-        let said = format!(
-            "{:#}",
-            testable(Wanted::ATest(Some(&daemon)), keys.path(), "gw.atomos.yaml")
-                .expect_err("no db key")
-        );
-        assert!(
-            said.starts_with("gw.atomos.yaml: no Secure Boot db key in ")
-                && said.ends_with("`secure-boot-db.crt` belong there (Q-137)"),
-            "{said}"
-        );
+        assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
     }
 
     #[test]
@@ -1313,19 +1284,6 @@ mod tests {
         use atomos_config::schema::storage::{CHECKER, RECORD};
         assert_eq!(CHECKER, format!("/{}", atomos_pools::PROGRAM));
         assert_eq!(atomos_pools::record::FILE, RECORD);
-    }
-
-    #[test]
-    fn the_summary_says_the_uki_and_its_modules_are_signed_or_neither_is() {
-        let keys = std::path::Path::new("/srv/keys");
-        assert_eq!(
-            super::secure_boot_said(keys, true),
-            "signed with the db key in /srv/keys"
-        );
-        assert_eq!(
-            super::secure_boot_said(keys, false),
-            "NOT SIGNED, neither the UKI nor its kernel modules: no db key in /srv/keys"
-        );
     }
 
     #[test]

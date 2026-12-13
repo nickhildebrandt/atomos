@@ -208,6 +208,36 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     assert!(why.contains("no RSA key"), "{why}");
 }
 
+#[test]
+fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
+    // Q-405, Q-202: what `atomos init` keeps for a project -- PKCS #8 and
+    // X.509 in PEM, which the build reads back as its signer.
+    let (key, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
+    assert!(key.starts_with("-----BEGIN PRIVATE KEY-----\n"), "PKCS #8");
+    let read = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("X.509 in PEM");
+    let subject = read
+        .subject_name()
+        .entries()
+        .map(|entry| entry.data().to_string().expect("text"))
+        .collect::<Vec<_>>();
+    assert_eq!(subject, ["atomos lobby db"]);
+    assert_eq!(
+        read.public_key()
+            .and_then(|public| public.rsa())
+            .expect("RSA")
+            .size()
+            * 8,
+        2048
+    );
+    assert_eq!(read.not_after().to_string(), "Dec 31 23:59:59 9999 GMT");
+    let signer = Signer::new(&key, &certificate).expect("the build's signer");
+    assert_eq!(signer.certificate(), read.to_der().expect("DER"));
+    assert!(signer.sign(pe32_plus()).is_ok());
+    let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
+    assert_ne!(another, certificate, "every project's its own");
+}
+
 // --- held to sbverify ------------------------------------------------------
 
 /// A directory of its own, gone again afterwards.

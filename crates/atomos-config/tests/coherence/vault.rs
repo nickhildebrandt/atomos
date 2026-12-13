@@ -174,12 +174,10 @@ fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
     // hypervisor to hand it a credential: each refused elsewhere, by target.
     for (target, unlock, refused) in [
         ("vm", "tpm", true),
-        ("network_boot", "tpm", true),
         ("installation", "tpm", false),
         ("installation", "hypervisor", true),
-        ("network_boot", "hypervisor", true),
         ("vm", "hypervisor", false),
-        ("network_boot", "passphrase", false),
+        ("installation", "passphrase", false),
         ("vm", "passphrase", false),
     ] {
         let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));

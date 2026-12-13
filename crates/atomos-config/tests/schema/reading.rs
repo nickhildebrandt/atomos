@@ -40,22 +40,19 @@ fn the_worked_example_parses() {
 }
 
 #[test]
-fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
+fn the_kiosk_example_parses_and_is_the_other_end_of_the_range() {
     // Two examples rather than one, because the interesting rules are the ones
-    // that apply to only some machines. This one has no disks and runs no
-    // network, so the storage and provider rules never fire for it -- and the
-    // rules that *only* apply to a network-booted system do.
+    // that apply to only some machines. This one has no pools and runs no
+    // network, so the storage and provider rules never fire for it: an
+    // installed machine that keeps nothing, booted from its disk as every
+    // machine is (Q-405).
     let config = example("lobby/kiosk.atomos.yaml");
     assert_eq!(config.name.value, "kiosk01");
     assert_eq!(
         config.target.expect("the example declares a target").value,
-        Target::NetworkBoot
+        Target::Installation
     );
-    assert!(
-        config.storage.is_none(),
-        "a network-booted system has nowhere to record that first-boot work happened, \
-         so declaring pools is a contradiction the check step refuses"
-    );
+    assert!(config.storage.is_none(), "a kiosk keeps nothing");
     assert!(config.ssh.is_none(), "nothing logs into a kiosk");
     let kiosk = config.kiosk.expect("and it is one").value;
     assert_eq!(kiosk.account(), Some("kiosk"));
@@ -66,6 +63,39 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
         "{:?}",
         kiosk.origin()
     );
+}
+
+#[test]
+fn a_target_is_one_of_two_and_network_boot_is_refused_naming_its_decision() {
+    // One machine type (Q-405): installed, or a virtual machine's disk.
+    for (written, read_as) in [("installation", Target::Installation), ("vm", Target::Vm)] {
+        let config = read("t.yaml", &format!("name: gw\ntarget: {written}\n")).expect(written);
+        assert_eq!(config.target.expect("written").value, read_as);
+        assert_eq!(read_as.word(), written);
+    }
+    // No machine boots over the network (Q-404): refused at its line, saying
+    // why and what to write instead -- nothing means the same, so nothing
+    // is translated.
+    let refused = read("t.yaml", "name: gw\ntarget: network_boot\n")
+        .expect_err("no network boot")
+        .to_string();
+    for said in [
+        "t.yaml:2:",
+        "Q-404",
+        "decision 0063",
+        "`installation`",
+        "`vm`",
+    ] {
+        assert!(refused.contains(said), "{said}: {refused}");
+    }
+    let unknown = read("t.yaml", "name: gw\ntarget: pxe\n")
+        .expect_err("no such target")
+        .to_string();
+    assert!(
+        unknown.contains("pxe") && unknown.contains("installation") && unknown.contains("vm"),
+        "{unknown}"
+    );
+    assert!(!unknown.contains("network_boot"), "{unknown}");
 }
 
 #[test]

@@ -19,14 +19,14 @@ each is decided here:
 | --- | --- | --- | --- | --- |
 | `name` of the machine's entry, in `atomos.project.yaml` | a [name](../schema/rules.md#names) | — | yes | Identifies the machine and its build; it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>`. A machine's file has none: its name is its entry's ([projects](../planning/projects.md#the-files)) |
 | `description` | string | none | no | Free text for a human reader, on one line. Written as `PRETTY_NAME="<description>"`, in place of the distribution's, with `\`, `"`, `$` and the backtick escaped. Absent, the distribution's `PRETTY_NAME` stays |
-| `target` | `installation` \| `network_boot` \| `vm` | `installation` | no | How the image reaches its machine. Written as one word to `/etc/atomos/target` |
+| `target` | `installation` \| `vm` | `installation` | no | How the image reaches its machine -- installed on its disks, or as a virtual machine's disk; one machine type either way ([decision 0063](../decisions/0063-one-machine-type.md)). Written as one word to `/etc/atomos/target` |
 
 What it decides without a field:
 
 | Path | What it becomes | Why |
 | --- | --- | --- |
 | `/usr/lib/os-release` | The distribution's file, minus any `IMAGE_ID` line (and its `PRETTY_NAME` when there is a description), plus this build's lines. `ID`, `VERSION_ID` and the URLs are kept | What the distribution said about *itself* is still true, and a tool asking "whose packages am I holding" should still find the answer. `/etc/os-release` is a link to it, so both names say the same |
-| `/etc/atomos/target` | `installation`, `network_boot` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
+| `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
 
@@ -92,14 +92,14 @@ and a system file is `0644` with no argument to say otherwise.
 | `target:root/parity` | L2 | The command line's verity options name the parity on the verity partition at two roots, and the kernel keeps `dm_verity_fec_buffers`, which dm-verity makes only for a table with forward error correction | A damaged block is repaired, not refused. Unbreakable: the table loaded at the start |
 | `target:root/slot` | L2 | The device `root` stands on exactly the two partitions the command line names, by their GUIDs | The slot the machine read is the one its boot entry's UKI names. Broken by a copy of the command line naming another partition |
 
-The four of the root are claimed by every machine on a disk -- `vm` and
-`installation` -- and not by one booted over the network, whose UKI carries
-its system and names no slot (Q-404).
+The four of the root are claimed by every machine -- `vm` and
+`installation` -- since every one reads its system from its slot (decision
+0063).
 
 Whether the first boot is remembered follows from the configuration, not the
 delivery (Q-114): a machine with a storage pool has somewhere to remember it and
-does, one without — an installation, a virtual machine or a network-booted
-machine — repeats it at every boot
+does, one without — an installation or a virtual machine — repeats it at
+every boot
 ([the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers)).
 What is kept is on the [`storage`](storage.md#tests) page; no unit records a
 first boot.
@@ -151,12 +151,23 @@ distribution's `PRETTY_NAME` stays — a boot menu with an empty entry would be
 worse than one naming Debian — and the image identifies itself only through
 `IMAGE_ID`.
 
-**`target` is a closed list.** `installation`, `network_boot` or `vm`; anything
-else is refused when the file is read:
+**`target` is a closed list.** `installation` or `vm`; anything else is
+refused when the file is read:
 
 ```yaml refused syntax
 # gw01.atomos.yaml
 target: live
+```
+
+**There is no network boot** (Q-404, [decision
+0063](../decisions/0063-one-machine-type.md)). `network_boot`, the target of a
+machine whose firmware fetched its image over the network, is refused naming
+the decision; nothing means the same, so it is not translated. A machine
+without a disk of its own runs no atomos -- a kiosk is installed:
+
+```yaml refused syntax
+# kiosk01.atomos.yaml
+target: network_boot
 ```
 
 ## Example
@@ -170,12 +181,12 @@ packages:
   - vim
 ```
 
-An image fetched by the firmware on every boot, with a name a person can read:
+An installed display, with a name a person can read:
 
 ```yaml
 # kiosk01.atomos.yaml
-description: Display in the entrance hall, booted over the network
-target: network_boot
+description: Display in the entrance hall
+target: installation
 ```
 
 A virtual machine built as its own disk. With no storage pool it has nowhere to

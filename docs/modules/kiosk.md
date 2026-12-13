@@ -314,10 +314,11 @@ The `kiosk:shows` script is run in the config crate's tests against a real
 process called `chromium` of the test's own account, with an address that holds
 a `'`: found for the right account and address, not for another of either.
 
-**Acceptance (L4).** `a_kiosk_boots_over_the_network_into_the_page_it_shows`
+**Acceptance (L4).** `a_kiosk_starts_from_its_disk_into_the_page_it_shows`
 (`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/lobby/kiosk.atomos.yaml)
-showing a page the host serves beside the image, boots it over the network
-with a screen, and reads the screen with QEMU's `screendump`:
+showing a page the host serves, signed with the test's db key, starts it from
+its disk as an installed PC -- Secure Boot on firmware that enrols the key,
+a TPM (`swtpm`), a screen -- and reads the screen with QEMU's `screendump`:
 
 - **the page, in the machine's language**: the page turns blue when
   `navigator.language` is German, red when not, and grey when its script never
@@ -390,8 +391,8 @@ kiosk:
   url: https://intranet.example.com/lobby
 ```
 
-Realistic: [the kiosk example](../../examples/lobby/kiosk.atomos.yaml) — a machine
-booted over the network, in German, on a German keyboard.
+Realistic: [the kiosk example](../../examples/lobby/kiosk.atomos.yaml) — an
+installed machine that keeps nothing, in German, on a German keyboard.
 
 ## See also
 

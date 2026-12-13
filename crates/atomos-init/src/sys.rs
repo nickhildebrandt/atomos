@@ -101,22 +101,6 @@ mod raw {
         checked(libc::c_int::try_from(returned).unwrap_or(-1))
     }
 
-    /// `ioctl(2)` with one integer argument, for the loop device.
-    pub(super) fn ioctl(
-        file: &OwnedFd,
-        request: super::IoctlRequest,
-        argument: libc::c_int,
-    ) -> io::Result<libc::c_int> {
-        // SAFETY: a descriptor borrowed for the call and an integer argument.
-        // Both loop requests used here take an int by value, not a pointer, so
-        // there is no buffer for the kernel to write past.
-        let returned = unsafe { libc::ioctl(file.as_raw_fd(), request, argument) };
-        if returned < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(returned)
-    }
-
     /// `ioctl(2)` with a request the kernel reads and answers in place: the
     /// device-mapper's.
     pub(super) fn ioctl_request(
@@ -218,7 +202,7 @@ mod raw {
 use std::ffi::OsStr;
 use std::io;
 use std::os::fd::OwnedFd;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Mount a filesystem.
 ///
@@ -357,50 +341,6 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
 }
 
-/// `LOOP_CTL_GET_FREE`: ask for a free loop device, creating one if needed.
-const LOOP_CTL_GET_FREE: IoctlRequest = 0x4C82;
-
-/// `LOOP_SET_FD`: back a loop device with an open file.
-const LOOP_SET_FD: IoctlRequest = 0x4C00;
-
-/// Attach a file to a loop device and return the device's path.
-///
-/// The file is opened read-only, which is what makes the loop device
-/// read-only: there is no separate flag for it, and a writable device over the
-/// root image would be a way to modify a filesystem the whole design says is
-/// immutable.
-///
-/// # Errors
-///
-/// Whatever the kernel said, naming which step failed — asking for a device
-/// and attaching to it fail for different reasons.
-pub(crate) fn attach_loop(image: &Path) -> io::Result<PathBuf> {
-    let control = OwnedFd::from(std::fs::File::open("/dev/loop-control")?);
-    let number = raw::ioctl(&control, LOOP_CTL_GET_FREE, 0).map_err(|error| {
-        io::Error::new(error.kind(), format!("asking for a loop device: {error}"))
-    })?;
-
-    let device = PathBuf::from(format!("/dev/loop{number}"));
-    let backing = OwnedFd::from(std::fs::File::open(image)?);
-    let loop_device = OwnedFd::from(std::fs::File::open(&device)?);
-    raw::ioctl(
-        &loop_device,
-        LOOP_SET_FD,
-        libc::c_int::try_from(std::os::fd::AsRawFd::as_raw_fd(&backing)).unwrap_or(-1),
-    )
-    .map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!(
-                "attaching {} to {}: {error}",
-                image.display(),
-                device.display()
-            ),
-        )
-    })?;
-    Ok(device)
-}
-
 /// `DM_DEV_CREATE`: a device of the device-mapper, by its name.
 pub(crate) const DM_DEV_CREATE: IoctlRequest = 0xC138_FD03;
 
@@ -518,6 +458,5 @@ mod tests {
         // refusal arrives as an error.
         let null = OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
         assert!(raw::load_module(&null, 0).is_err());
-        assert!(raw::ioctl(&null, super::LOOP_CTL_GET_FREE, 0).is_err());
     }
 }

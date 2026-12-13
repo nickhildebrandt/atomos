@@ -34,6 +34,12 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
             }
             .at())
         };
+        if let Some((_, why)) = warnings::REMOVED.iter().find(|(removed, _)| *removed == id) {
+            return refused(
+                format!("{id:?} is raised no more: {why}"),
+                "take the acknowledgement out: there is nothing left for it to answer",
+            );
+        }
         let Some(entry) = warnings::entry(id) else {
             return refused(
                 format!("{id:?} is no warning atomos raises"),

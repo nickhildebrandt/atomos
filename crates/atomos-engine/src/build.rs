@@ -275,9 +275,10 @@ pub struct Delivery<'a> {
     pub variables: &'a [crate::variables::Filled],
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
-    /// The Secure Boot db key the UKI is signed with, where the operator has
-    /// made one (Q-137, Q-164).
-    pub signer: Option<&'a crate::secure_boot::Signer>,
+    /// The Secure Boot db key the UKI, its boot loader and every kernel
+    /// module the build makes are signed with (Q-137): every project has its
+    /// keys, and nothing is built unsigned (Q-405).
+    pub signer: &'a crate::secure_boot::Signer,
     /// What ends the build when its own process is stuck past a stage's limit
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
@@ -297,7 +298,7 @@ impl std::fmt::Debug for Delivery<'_> {
             .field("vault", &self.vault)
             .field("members", &self.members)
             .field("variables", &self.variables)
-            .field("signed", &self.signer.is_some())
+            .field("signer", self.signer)
             .finish_non_exhaustive()
     }
 }
@@ -436,12 +437,9 @@ fn booting(
     Ok((moment, (crate::moment::versioned(moment), loader)))
 }
 
-/// `bytes` signed with the build's key, where it has one (Q-137).
+/// `bytes` signed with the build's db key (Q-137).
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
-    match delivery.signer {
-        Some(signer) => signer.sign(bytes).map_err(Error::from),
-        None => Ok(bytes),
-    }
+    delivery.signer.sign(bytes).map_err(Error::from)
 }
 
 fn held(
@@ -500,18 +498,17 @@ fn held(
     let (root, system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
-    let carried = config.target_or_default() == Target::NetworkBoot;
     let bootable = progress::stage(watching, at.boot, || {
         let bootable = bootable(
             config,
             &assembled,
             (ingredients, &kernel),
             &delivery,
-            (&system, carried),
+            &system,
         )?;
         // Signed last, whole: the signature covers every byte the firmware
-        // loads -- the command line with the system's root hash on it, or
-        // the system itself where the UKI carries it (Q-137, decision 0061).
+        // loads -- the command line with the system's root hash on it
+        // (Q-137, decision 0061).
         signed(&delivery, bootable)
     })?;
     tracing::info!(
@@ -542,12 +539,10 @@ fn held(
     // The system for a slot is recorded beside them; the caller writes it.
     files.extend(system.recorded());
 
-    // Every warning is raised by now, the boot image's size the last.
-    let said = all_said(
-        config,
-        &mut assembled.warnings,
-        carried.then_some(bootable.len() as u64),
-    );
+    // Every warning is raised by now: each answered with the
+    // configuration's acknowledgement, and each acknowledgement nothing
+    // answered said.
+    let said = atomos_config::warnings::said(config, std::mem::take(&mut assembled.warnings), true);
     let manifest = the_record(
         (config, moment, &system.version),
         &assembled,
@@ -676,15 +671,13 @@ fn packed(
 }
 
 /// The file a machine starts from, unsigned: its kernel, its initramfs and
-/// its command line, naming the system in its slot -- or, where the machine
-/// is booted over the network and so has no disk, `carried` true, with the
-/// system inside the initramfs (Q-404).
+/// its command line, naming the system in its slot (decision 0061).
 fn bootable(
     config: &Config,
     assembled: &Assembled,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
-    (system, carried): (&System, bool),
+    system: &System,
 ) -> Result<Vec<u8>, Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
@@ -692,11 +685,6 @@ fn bootable(
     let networks = expectations::wire::networks(config);
     let world = expectations::wire::world(config);
     let named = system.verity.verity.cmdline();
-    let root = if carried {
-        deliver::Root::Carried(&system.image)
-    } else {
-        deliver::Root::Slot(&named)
-    };
     deliver::bootable(
         ingredients,
         kernel,
@@ -705,7 +693,7 @@ fn bootable(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (config.target_or_default() == Target::Vm, root),
+        (config.target_or_default() == Target::Vm, &named),
         deliver::Testable {
             claims: &claims,
             networks: &networks,
@@ -842,59 +830,6 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
         told.push(Warning::new(&warnings::DEBIAN_SUPPORT_ENDING, said));
     }
     told
-}
-
-/// Every warning the build raised and, last, what the boot image's `bytes`
-/// are to be told where it carries the system ([`oversized`]): each answered
-/// with the configuration's acknowledgement, and each acknowledgement nothing
-/// answered said. A UKI that starts its system from a slot is a kernel and a
-/// small initramfs, and is told nothing (decision 0061).
-fn all_said(config: &Config, raised: &mut Vec<Warning>, carrying: Option<u64>) -> Vec<Said> {
-    raised.extend(carrying.and_then(oversized));
-    atomos_config::warnings::said(config, std::mem::take(raised), true)
-}
-
-/// The largest boot image a machine with 3 GiB below 4 GiB starts every
-/// time, with room (measurement 0089): its firmware keeps the image and the
-/// EFI stub's copy of the initrd below 4 GiB, the kernel lands at random,
-/// and its own copy of the initrd needs one piece -- four times the image
-/// and the kernel. 700 MB started on every one of ten boots there and 850 MB
-/// did not; 640 MiB leaves a tenth of the 3 GiB to spare.
-const LARGE_BOOT_IMAGE: u64 = 640 << 20;
-
-/// The size from which OVMF, the firmware `atomos test` and most
-/// hypervisors start a machine on, does not load a boot image at all
-/// (measurement 0089): 1,073,315,840 bytes started, 1,074,315,776 did not.
-const UNLOADED_BOOT_IMAGE: u64 = 1 << 30;
-
-/// What a person has to be told about the size of a boot image that carries
-/// its system -- a machine's booted over the network (Q-404), measurement
-/// 0089: from 640 MiB on, a machine with little memory above 4 GiB may find
-/// no room below it to start the image, and from 1 GiB on OVMF does not load
-/// it at all.
-fn oversized(bytes: u64) -> Option<Warning> {
-    let mebibytes = bytes >> 20;
-    if bytes >= UNLOADED_BOOT_IMAGE {
-        Some(Warning::new(
-            &warnings::LARGE_BOOT_IMAGE,
-            format!(
-                "the boot image is {mebibytes} MiB: OVMF, the firmware `atomos test` and most \
-                 hypervisors start a machine on, does not load an image of 1 GiB or more, and a \
-                 real machine's firmware may not either"
-            ),
-        ))
-    } else if bytes > LARGE_BOOT_IMAGE {
-        Some(Warning::new(
-            &warnings::LARGE_BOOT_IMAGE,
-            format!(
-                "the boot image is {mebibytes} MiB, more than 640 MiB: a machine with little \
-                 memory above 4 GiB may find no room below it for the image and its initrd, \
-                 and stop before the kernel starts"
-            ),
-        ))
-    } else {
-        None
-    }
 }
 
 /// The package tooling taken out of the assembled tree, after the inventory
@@ -1403,7 +1338,9 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
      [Service]\n\
      ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n";
 
-/// Derive the plan, and run the steps on a tree that starts empty.
+/// Derive the plan, and run the steps on a tree that starts empty, a step
+/// that signs what it installs -- the OpenZFS module (decision 0054) --
+/// signing with `signer`, the db key.
 ///
 /// Everything [`build`] does except making something of the result.
 ///
@@ -1411,33 +1348,8 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
 ///
 /// [`Error`], naming which piece failed and what it said.
 pub fn assemble(
-    config: &Config,
-    registry: &Registry,
-    sources: &Sources,
-    sandbox: &dyn Sandbox,
-    cache: &Cache,
-    given: &material::Given,
-    progress: &dyn Progress,
-) -> Result<Assembled, Error> {
-    assemble_signed(
-        (config, registry, sources),
-        (sandbox, None),
-        cache,
-        given,
-        progress,
-    )
-}
-
-/// [`assemble`], with the db key a step that signs what it installs signs
-/// with: the OpenZFS module (decision 0054). Without one, such a step leaves
-/// its modules unsigned, as the UKI is (Q-164).
-///
-/// # Errors
-///
-/// As [`assemble`].
-pub fn assemble_signed(
     (config, registry, sources): (&Config, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, Option<&crate::secure_boot::Signer>),
+    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     cache: &Cache,
     given: &material::Given,
     progress: &dyn Progress,
@@ -1511,7 +1423,7 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, Option<&crate::secure_boot::Signer>),
+    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
     cache: &Cache,
     mut prepared: Prepared,
     at: &At,
@@ -2496,74 +2408,6 @@ mod tests {
             assert_eq!(told.len(), 1, "{told:?}");
             assert_eq!(told[0].id(), "debian-support-ending");
             assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
-        }
-
-        #[test]
-        fn a_boot_image_past_640_mib_is_said_and_one_of_1_gib_more_loudly() {
-            use crate::build::oversized;
-            assert_eq!(oversized(0), None);
-            assert_eq!(oversized(286_882_304), None, "the gateway's");
-            assert_eq!(oversized(640 << 20), None, "640 MiB, the line");
-            let large = oversized((640 << 20) + 1).expect("past the line");
-            assert_eq!(large.id(), "large-boot-image");
-            assert!(
-                large
-                    .text
-                    .starts_with("the boot image is 640 MiB, more than 640 MiB"),
-                "{}",
-                large.text
-            );
-            let laptop = oversized(834_000_000).expect("the laptop's");
-            assert!(laptop.text.contains("795 MiB"), "{}", laptop.text);
-            assert!(laptop.text.contains("no room below it"), "{}", laptop.text);
-            let loaded = oversized((1 << 30) - 1).expect("the most OVMF loads");
-            assert!(!loaded.text.contains("OVMF"), "{}", loaded.text);
-            let unloaded = oversized(1 << 30).expect("1 GiB");
-            assert_eq!(unloaded.id(), "large-boot-image");
-            assert!(
-                unloaded
-                    .text
-                    .starts_with("the boot image is 1024 MiB: OVMF, the firmware"),
-                "{}",
-                unloaded.text
-            );
-        }
-
-        #[test]
-        fn a_large_boot_image_is_said_last_and_answered_by_its_acknowledgement() {
-            use atomos_config::warnings::{NOT_KEPT, Warning};
-
-            use crate::build::all_said;
-            let plain = atomos_config::read("u.yaml", "name: gw\n").expect("parses");
-            let raised = vec![Warning::new(&NOT_KEPT, "a step")];
-            let said = all_said(&plain, &mut raised.clone(), Some(900 << 20));
-            let ids: Vec<&str> = said.iter().map(|one| one.warning.id()).collect();
-            assert_eq!(ids, ["not-kept", "large-boot-image"]);
-            assert_eq!(said[1].because, None);
-            assert_eq!(
-                all_said(&plain, &mut raised.clone(), Some(286_882_304)).len(),
-                1,
-                "the gateway's"
-            );
-            // A UKI that starts its system from a slot carries none of it,
-            // and its size is told nothing (decision 0061).
-            assert_eq!(
-                all_said(&plain, &mut raised.clone(), None).len(),
-                1,
-                "a slot's"
-            );
-            let acknowledged = atomos_config::read(
-                "u.yaml",
-                "name: gw\nacknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB \
-                 of memory\n",
-            )
-            .expect("parses");
-            let said = all_said(&acknowledged, &mut Vec::new(), Some(900 << 20));
-            assert_eq!(
-                said[0].because.as_deref(),
-                Some("it has 16 GiB of memory"),
-                "{said:?}"
-            );
         }
 
         #[test]

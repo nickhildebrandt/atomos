@@ -10,8 +10,7 @@
 //!
 //! **Never a reason to stop the boot.** A machine that cannot keep its ID
 //! starts with one systemd makes for the boot, which is what every machine
-//! had before this existed, and says so on its console. A machine booted from
-//! no disk -- over the network -- has no ESP to keep one on, and the same.
+//! had before this existed, and says so on its console.
 
 use std::collections::BTreeSet;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};

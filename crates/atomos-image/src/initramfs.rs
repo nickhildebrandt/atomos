@@ -3,13 +3,14 @@
 //! The initramfs: what the kernel unpacks into a tmpfs before anything else
 //! runs.
 //!
-//! It holds `atomos-init` — our PID 1 — the few kernel modules needed to get
-//! at a squashfs on a loop device, and the root filesystem itself. The kernel
-//! reads it as a **newc cpio archive**. That is not a choice: it is the one
-//! format the kernel's own unpacker understands, and it has been that format
-//! since 2.6. Not compressed: nearly all of it is a squashfs that is
-//! compressed already, and compressing it again buys under one percent for
-//! seconds of every boot
+//! It holds `atomos-init` — our PID 1 — and the kernel modules it needs to
+//! find the machine's slot and verify it: the disks' drivers, dm-verity,
+//! squashfs and overlay. The root filesystem is not in it -- every machine
+//! reads its system from its slot (decisions 0061, 0063). The kernel reads it
+//! as a **newc cpio archive**. That is not a choice: it is the one format the
+//! kernel's own unpacker understands, and it has been that format since 2.6.
+//! Not compressed: what it holds is small, and its modules are compressed
+//! already
 //! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)).
 //!
 //! **Why we write the cpio ourselves.** The same reason as the UKI ([§3]):
@@ -136,72 +137,7 @@ impl Initramfs {
         end(out, start);
         Ok(())
     }
-
-    /// Write the archive, uncompressed, at the end of `out`, followed by the
-    /// header of one more file whose contents are whatever the caller appends
-    /// to `out` next. [`Open::close`] then records how much that was and ends
-    /// the archive.
-    ///
-    /// For the file that is nearly all of an archive: the root filesystem,
-    /// which is then written once, where it stays, rather than written and
-    /// then copied in.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::add`] for the path, and [`Error::Path`] for an entry beneath
-    /// a file or a link.
-    pub fn open(&self, out: &mut Vec<u8>, path: &str, mode: u32) -> Result<Open, Error> {
-        let path = normalise(path)?;
-        if self.entries.iter().any(|entry| entry.path == path) {
-            return Err(Error::Duplicate(path));
-        }
-        let mut writing = Writing::new(out);
-        writing.entries(self)?.parents(self, &path)?;
-        let (start, inode) = (writing.start, writing.inode);
-        let size = out.len() + SIZE_FIELD;
-        header(out, start, &path, 0o100_000 | (mode & 0o7777), 0, inode);
-        Ok(Open {
-            contents: out.len(),
-            path,
-            start,
-            size,
-        })
-    }
 }
-
-/// An archive written into a larger buffer and left open for one more file —
-/// see [`Initramfs::open`].
-#[derive(Debug)]
-#[must_use = "an archive that is not closed has no end, and the kernel reads on past it"]
-pub struct Open {
-    path: String,
-    /// Where the archive starts in the buffer: its alignment counts from here.
-    start: usize,
-    /// Where the open file's size goes in its header.
-    size: usize,
-    /// Where its contents start.
-    contents: usize,
-}
-
-impl Open {
-    /// Take everything appended to `out` since [`Initramfs::open`] as the open
-    /// file's contents, and end the archive.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::TooLarge`] for contents the header cannot describe.
-    pub fn close(self, out: &mut Vec<u8>) -> Result<(), Error> {
-        let size = body_size(&self.path, out.len() - self.contents)?;
-        out[self.size..self.size + 8].copy_from_slice(format!("{size:08X}").as_bytes());
-        pad_to(out, self.start, 4);
-        end(out, self.start);
-        Ok(())
-    }
-}
-
-/// Where in a newc header the size of the contents is: after the magic and
-/// six eight-digit fields.
-const SIZE_FIELD: usize = 6 + 6 * 8;
 
 /// One archive being written into a buffer that may hold more than it.
 struct Writing<'o> {

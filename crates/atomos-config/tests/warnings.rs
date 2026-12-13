@@ -92,6 +92,24 @@ fn an_acknowledgement_is_refused_that_names_no_warning() {
 }
 
 #[test]
+fn an_acknowledgement_of_a_warning_raised_no_more_is_refused_saying_why() {
+    // The boot image's size, warned of while a machine's UKI could carry its
+    // system: gone with the network boot (Q-404).
+    let said = refusal(
+        "name: gw\nacknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB of \
+         memory\n",
+    );
+    for part in [
+        "\"large-boot-image\" is raised no more",
+        "Q-404",
+        "take the acknowledgement out",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(warnings::entry("large-boot-image").is_none());
+}
+
+#[test]
 fn what_is_about_one_build_cannot_be_acknowledged() {
     let said = refusal(&isolated(
         "acknowledge:\n  - warning: archive-not-asked\n    because: the mirror is often down\n",

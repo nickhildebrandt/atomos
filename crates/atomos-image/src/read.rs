@@ -8,8 +8,8 @@
 //! is on its disk, where the firmware finds it. So this reads each format the
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
 //! each part of it -- then the partition table for the ESP, then FAT32 for
-//! `EFI/BOOT/BOOTX64.EFI`: the UKI itself on a disk around a UKI that
-//! carries its system, systemd-boot on a disk whose system is in a slot,
+//! `EFI/BOOT/BOOTX64.EFI`: the UKI itself on a disk a test lays out around
+//! one that reads no system, systemd-boot on a disk whose system is in a slot,
 //! where the UKI is the newest version's under `EFI/Linux/` (decision 0061).
 //!
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not

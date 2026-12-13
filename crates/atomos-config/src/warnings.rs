@@ -245,12 +245,6 @@ entries! {
     /// at every reboot (Q-172).
     DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
         "PostgreSQL keeps its databases in memory, and loses them at every reboot";
-    /// A boot image that carries its system -- a machine's booted over the
-    /// network, which has no slot (Q-404) -- large enough that a machine's
-    /// firmware may find no room to start it, or not load it at all
-    /// (measurement 0089).
-    LARGE_BOOT_IMAGE = "large-boot-image", Sense, true, false,
-        "The boot image is large enough that a machine may not start it";
     /// A field read in a former spelling and translated (Q-331).
     FORMER_SPELLING = "former-spelling", Sense, false, false,
         "A field is written in a former spelling, read as its successor";
@@ -377,6 +371,15 @@ pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -
 pub fn entry(id: &str) -> Option<&'static Entry> {
     CATALOGUE.iter().copied().find(|entry| entry.id == id)
 }
+
+/// The warnings no build raises any more, each with why: an
+/// acknowledgement of one answers nothing, and is refused saying so rather
+/// than as an identifier nobody knows (Q-331).
+pub const REMOVED: &[(&str, &str)] = &[(
+    "large-boot-image",
+    "no boot image carries its system any more, and none is too large to start: there is \
+     no network boot (Q-404, decision 0063)",
+)];
 
 /// Refuse a setting that weakens the machine and that the configuration does
 /// not acknowledge (round 15, rule 3.1): what was a warning is a build error

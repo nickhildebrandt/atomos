@@ -31,6 +31,10 @@ atomos-engine = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
+# that what it depends on and the devices it is for are read out of its own
+# `.modinfo`, as depmod reads them.
+liblzma = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

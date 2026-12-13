@@ -262,21 +262,14 @@ fn parse_size(value: &str) -> Result<UpperSize, Error> {
     Ok(UpperSize::Bytes(bytes))
 }
 
-/// The kernel modules to load, in the order they are loaded.
-///
-/// `loop` first, because the squashfs is a file and needs a block device in
-/// front of it. Then `squashfs`, then `overlay`. A module already built into
-/// the kernel is not an error: the file is simply absent, and the driver is
-/// there anyway.
-pub const MODULES: &[&str] = &["loop", "squashfs", "overlay"];
+/// The kernel modules to load, in the order they are loaded: `squashfs`,
+/// which the system is, then `overlay`, which lays the writable layer over
+/// it. A module already built into the kernel is not an error: the file is
+/// simply absent, and the driver is there anyway.
+pub const MODULES: &[&str] = &["squashfs", "overlay"];
 
 /// Where the initramfs keeps them.
 pub const MODULE_DIRECTORY: &str = "/modules";
-
-/// The root filesystem, inside the initramfs -- where an image carries it
-/// there rather than in a slot: a machine's booted over the network, which
-/// has no disk (decision 0061, Q-404).
-pub const IMAGE: &str = "/rootfs.squashfs";
 
 /// The drivers that find the disks the system's slot may be on, and read
 /// the verified root from it: a tree of the kernel's own modules, with the

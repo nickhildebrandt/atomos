@@ -53,8 +53,8 @@ const LARGEST_CHECKSUMS: u64 = 64 << 10;
 pub struct Recipes<'a> {
     /// The store results and sources are kept in.
     pub cache: &'a Cache,
-    /// The operator's Secure Boot db key, where there is one.
-    pub signer: Option<&'a Signer>,
+    /// The operator's Secure Boot db key, which every build has (Q-405).
+    pub signer: &'a Signer,
     /// Fetching a file of at most this many bytes: a source over HTTPS.
     pub download: &'a Download<'a>,
 }
@@ -64,7 +64,7 @@ impl std::fmt::Debug for Recipes<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Recipes")
-            .field("signed", &self.signer.is_some())
+            .field("signer", self.signer)
             .finish_non_exhaustive()
     }
 }
@@ -73,7 +73,7 @@ impl<'a> Recipes<'a> {
     /// What a build gives its recipes: `cache`, `signer` and `download`, as
     /// the fields name them.
     #[must_use]
-    pub fn new(cache: &'a Cache, signer: Option<&'a Signer>, download: &'a Download<'a>) -> Self {
+    pub fn new(cache: &'a Cache, signer: &'a Signer, download: &'a Download<'a>) -> Self {
         Self {
             cache,
             signer,
@@ -91,22 +91,22 @@ impl<'a> Recipes<'a> {
     }
 
     /// [`atomos_modulekit::facility::Facility::sign_module`]: signed with
-    /// the db key, or `None` for a build without one.
+    /// the db key.
     ///
     /// # Errors
     ///
     /// A [`Refusal`] for a key that cannot sign.
-    pub fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
-        let signed = self.signer.map(|signer| signer.sign_module(module));
-        let signed = signed.transpose();
-        signed.map_err(|error| Refusal(error.to_string()))
+    pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
+        self.signer
+            .sign_module(module)
+            .map_err(|error| Refusal(error.to_string()))
     }
 
     /// What signs this build's modules, as a result's name in the store
-    /// takes it: the db certificate's SHA-256, or none.
+    /// takes it: the db certificate's SHA-256.
     #[must_use]
-    pub fn signed_by(&self) -> Option<[u8; 32]> {
-        self.signer.map(Signer::certificate_digest)
+    pub fn signed_by(&self) -> [u8; 32] {
+        self.signer.certificate_digest()
     }
 }
 

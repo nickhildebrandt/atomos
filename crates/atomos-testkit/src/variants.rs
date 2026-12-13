@@ -236,9 +236,6 @@ const FACTORS: &[Factor] = &[
             ("installation", |d| {
                 d.top.push("target: installation\n".into());
             }),
-            ("network_boot", |d| {
-                d.top.push("target: network_boot\n".into());
-            }),
         ],
     },
     Factor {
@@ -603,24 +600,7 @@ const APART: &[Apart] = &[
         says: "a pool on a virtual machine asks for more than one disk",
     },
     Apart {
-        pair: [("target", "network_boot"), ("storage", "one disk")],
-        with: &[],
-        says: "a network-booted system declares storage pools",
-    },
-    Apart {
-        pair: [("target", "network_boot"), ("storage", "two disks")],
-        with: &[],
-        says: "a network-booted system declares storage pools",
-    },
-    Apart {
         pair: [("storage", "none"), ("journal", "kept")],
-        with: &[],
-        says: "the journal is given a size on a machine with no pool",
-    },
-    // Which follows from the two before: a network-booted machine has no
-    // pool to keep a journal in.
-    Apart {
-        pair: [("target", "network_boot"), ("journal", "kept")],
         with: &[],
         says: "the journal is given a size on a machine with no pool",
     },
@@ -630,19 +610,9 @@ const APART: &[Apart] = &[
         says: "the vault opens by tpm, which a target of vm cannot",
     },
     Apart {
-        pair: [("target", "network_boot"), ("vault", "tpm")],
-        with: A_SECRET,
-        says: "the vault opens by tpm, which a target of network_boot cannot",
-    },
-    Apart {
         pair: [("target", "installation"), ("vault", "hypervisor")],
         with: A_SECRET,
         says: "the vault opens by hypervisor, which a target of installation cannot",
-    },
-    Apart {
-        pair: [("target", "network_boot"), ("vault", "hypervisor")],
-        with: A_SECRET,
-        says: "the vault opens by hypervisor, which a target of network_boot cannot",
     },
     // A resolver on the internet, from a machine with no way to it (Q-268).
     Apart {

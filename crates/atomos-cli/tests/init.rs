@@ -42,6 +42,13 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
     assert_eq!(mode(&at.join("atomos.project.vault")), 0o600);
     assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
+    // The machine's Secure Boot db key, the builder's alone, and its
+    // certificate (Q-405): what every build signs with.
+    let machine_keys = at.join("atomos.project.keys/office-gw");
+    assert_eq!(mode(&machine_keys), 0o700);
+    assert_eq!(mode(&machine_keys.join("secure-boot-db.key")), 0o600);
+    assert_eq!(mode(&machine_keys.join("secure-boot-db.crt")), 0o644);
+    assert!(said.contains("db key and certificate made in"), "{said}");
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         "target/\n# The private halves of the keys atomos makes.\n/atomos.project.keys/\n",

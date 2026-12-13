@@ -1,14 +1,12 @@
-# A machine that boots over the network and keeps nothing.
+# A display installed on its own disk that keeps nothing.
 #
 # The opposite end of the range from the office's gateway: one network it does not
-# run, no disks, no SSH, and an image that is fetched rather than installed. It
-# exists as an example because the interesting rules are the ones that only
-# apply here -- a network-booted system has nowhere to record that first-boot
-# work already happened, so it cannot declare storage pools and cannot ship a
-# live installer, and the check step refuses both rather than letting them
-# quietly do nothing.
+# run, no pools, no SSH. It boots from its disk as every atomos machine does --
+# Secure Boot under the project's keys, its TPM, its system read from a verified
+# slot (decision 0063) -- and with no pool it remembers nothing of a start: every
+# start is its first, which is all a kiosk wants.
 
-description: Display in the entrance hall, booted over the network
+description: Display in the entrance hall
 
 system:
   keyboard: de
@@ -34,8 +32,6 @@ kiosk:
   user: kiosk
   url: https://intranet.example.com/lobby
 
-# Nothing to install and nothing to install onto. The image is fetched by the
-# firmware every time, which is why there is no `storage` block here: a pool
-# would describe disks this machine is not going to look at.
-target: network_boot
-outputs: [uki]
+# Installed on the display's own disk, like every machine. No `storage` block:
+# a kiosk keeps nothing, so it has no pool, and every start is its first.
+target: installation

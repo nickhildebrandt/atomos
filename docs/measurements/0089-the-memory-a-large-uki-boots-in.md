@@ -6,9 +6,11 @@
 > 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)): the
 > system left the UKI for a slot of its own, and a UKI that starts from one is
 > a kernel, a small initramfs and a command line, about forty megabytes. The
-> memory rule below holds only for a UKI that still carries its system -- a
-> machine's booted over the network, which has no slot (Q-404) -- and
-> `large-boot-image` is raised for that one alone. A machine that reads its
+> memory rule below held only for a UKI that still carried its system -- a
+> machine's booted over the network, which had no slot (Q-404). **Changed
+> again 2026-12-13** (decision 0063): there is no network boot, no UKI
+> carries its system, and the rule and `large-boot-image` are gone (roadmap
+> M20.2); this measurement is kept as a record. A machine that reads its
 > system from its slot gets what it needs, as Q-289 had it: the boot image
 > three times and a gibibyte to run in (`testing::plan::memory`). The
 > measurement stands as it was taken.
@@ -222,8 +224,8 @@ kernel lands at random -- the kernel's copy somewhere.
 - A small machine is affected as well as a virtual one: on 3 GiB below
   4 GiB and little above, 700 MB booted every time and 850 MB did not --
   four times the UKI and the kernel have to fit. A build whose boot image is
-  more than 640 MiB says so, as
-  [`large-boot-image`](../warnings/large-boot-image.md), and one of 1 GiB
+  more than 640 MiB said so, as `large-boot-image` (gone with decision
+  0063), and one of 1 GiB
   or more says that OVMF does not load it at all.
 - Decision [0002](../decisions/0002-efi-size-limit.md) sizes the ESP for a
   UKI of up to 4 GiB, FAT32's largest file. OVMF loads none of 1 GiB or more;

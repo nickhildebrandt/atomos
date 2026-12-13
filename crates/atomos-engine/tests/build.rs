@@ -77,10 +77,11 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     registry.add(Box::new(Sentinel)).expect("one module");
 
     let built = build::assemble(
-        &config,
-        &registry,
-        &Sources::new("."),
-        &Refusing,
+        (&config, &registry, &Sources::new(".")),
+        (
+            &Refusing,
+            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
+        ),
         &Cache::none(),
         // Nothing handed in: this configuration asks for no generated material,
         // so there is nothing for an earlier build to have left behind.
@@ -133,10 +134,12 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
         let mut registry = Registry::new();
         registry.add(Box::new(Sentinel)).expect("one module");
         let built = build::assemble(
-            &config,
-            &registry,
-            &Sources::new("."),
-            &Refusing,
+            (&config, &registry, &Sources::new(".")),
+            (
+                &Refusing,
+                &atomos_engine::secure_boot::Signer::of_a_test_run()
+                    .expect("a key of the run's own"),
+            ),
             &Cache::none(),
             &material::Given::new(),
             &atomos_engine::progress::Silent,

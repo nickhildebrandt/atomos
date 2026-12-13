@@ -8,7 +8,7 @@ Description: atomos-test-boot, for a build that reaches no network
  Made by make-fixtures.sh beside it.
 Filename: pool/main/a/atomos-test-boot/atomos-test-boot_1_amd64.deb
 Size: 1216
-SHA256: 1c108ac1c4511f8aa91b96481df29e89d9475f2c57b61d8936a7435589d40d78
+SHA256: 2739c8f7884d67e75668f9152fc8e44e5253bb6cc59263a65bcf0ccee8fb95e5
 
 Package: base-files
 Version: 13.8

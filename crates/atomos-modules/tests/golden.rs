@@ -71,12 +71,11 @@ fn sleep_writes_its_goldens() {
 
 #[test]
 fn updates_writes_its_goldens() {
-    // Every machine on a disk, the virtual machine's among them; none booted
-    // over the network, which has no slot (decision 0061).
+    // Every machine, each on a disk with its slots (decisions 0061 and
+    // 0063), the virtual machine's among them.
     built("name: gw\n").golden("updates", "updates/on-a-disk");
-    let built = built("name: kiosk\ntarget: network_boot\n");
-    assert!(!built.writers().contains(&"updates"));
-    assert_eq!(built.written_by("updates"), "");
+    let virtual_machine = built("name: runner\ntarget: vm\n");
+    assert!(virtual_machine.writers().contains(&"updates"));
 }
 
 #[test]

@@ -36,9 +36,8 @@ the one directory under `/usr/lib/modules`. [`apt`](apt.md) installs the
 libraries the package depends on and then the package itself, by dpkg, under
 the same rules as every package. The **db key**
 (`secure-boot-db.key` and `.crt`, [the CLI](../cli.md#signed-for-secure-boot))
-signs the modules; a machine without one has them unsigned, as it has its UKI
-(Q-164), and boots without Secure Boot, where Debian's kernel loads them. The
-build's summary says `NOT SIGNED` for both.
+signs the modules, as it signs the UKI: every build has it, and none is
+unsigned (Q-405).
 
 ## The recipe
 
@@ -72,9 +71,8 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    there fails and goes on -- and the tree removed, so only the results leave
    the sandbox. The results are kept under the key.
 5. **Outside the sandbox**: each module signed with the db key, in the
-   kernel's own format (PKCS #7, the module's SHA-256, RSA) -- or left as
-   built where there is none, the step's result then kept under "unsigned"
-   rather than the certificate's digest -- then compressed
+   kernel's own format (PKCS #7, the module's SHA-256, RSA), the step's
+   result kept under the certificate's digest -- then compressed
    as Debian's are (xz, CRC32, a 1 MiB dictionary); the package written in
    Rust -- `ar`, `control.tar` with `md5sums`, `conffiles`, a `postinst`
    that runs `depmod` for the one kernel and an `ldconfig` trigger -- dated
@@ -123,15 +121,14 @@ is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 | --- | --- | --- |
 | `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands; the key the same for the same inputs and another for any other (property) |
 | `deb::tests` (unit) | L1 | The package's `control` paragraph, its tar headers, its `ar` layout, the same bytes twice |
-| `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart signed and unsigned |
+| `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart by the key that signed it |
 | `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
 | `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
 
 ## Pitfalls
 
-- **Without a db key the modules are not signed**, as the UKI is not: such a
-  machine boots without Secure Boot. Adding a key later builds nothing again
-  but signs anew.
+- **Another db key builds nothing again but signs anew**: the compiled
+  modules are kept apart from the key, the signed step's result under it.
 - **The first build of a kernel compiles for some three minutes** (measurement
   [0087](../measurements/0087-openzfs-built-in-the-sandbox.md): a whole
   build 200 to 250 s); every later one with the same kernel and compiler

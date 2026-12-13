@@ -44,7 +44,7 @@ No field of its own. One field reaches it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
-| `target` | `installation`, `network_boot` or `vm` | `installation` | no | `vm` leaves out the general firmware. The step carries `hardware: real` or `hardware: virtual` as an input, so a virtual machine's kernel step is never served a real machine's from the cache |
+| `target` | `installation` or `vm` | `installation` | no | `vm` leaves out the general firmware. The step carries `hardware: real` or `hardware: virtual` as an input, so a virtual machine's kernel step is never served a real machine's from the cache |
 
 There is no field for a kernel flavour, a version or a set of modules: the
 kernel is Debian's, untouched, with every module it ships

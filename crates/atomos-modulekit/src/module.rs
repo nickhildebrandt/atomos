@@ -158,8 +158,7 @@ pub trait Module: Sync {
     ///
     /// The result of such a step is kept under the key's certificate as
     /// well as under its own key, so that a step signed with one key is not
-    /// served to a build with another; and a build without a db key is
-    /// refused before it fetches anything, rather than at the step.
+    /// served to a build with another.
     fn signs_kernel_modules(&self) -> bool {
         false
     }

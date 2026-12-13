@@ -528,7 +528,7 @@ fn output(config: &Config) -> Option<Decision> {
             "`outputs` is not written, and a {} is booted from that",
             match config.target_or_default() {
                 Target::Vm => "virtual machine",
-                Target::Installation | Target::NetworkBoot => "machine",
+                Target::Installation => "machine",
             }
         ),
     })

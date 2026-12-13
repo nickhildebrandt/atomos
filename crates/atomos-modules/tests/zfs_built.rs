@@ -98,9 +98,9 @@ fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
     )
     .expect("a sandbox")
     .with_packages(at.join("packages"));
-    build::assemble_signed(
+    build::assemble(
         (&config, &registry, &Sources::new(".")),
-        (&sandbox, Some(signer)),
+        (&sandbox, signer),
         &cache,
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,

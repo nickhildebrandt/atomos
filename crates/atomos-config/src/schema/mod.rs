@@ -320,8 +320,7 @@ impl Config {
     /// Whether anything this machine writes outlives a boot. A property of the
     /// configuration, not of
     /// the delivery (Q-063, Q-114): a configuration with pools is persistent
-    /// and one without is stateless, whatever it is delivered as. A
-    /// network-booted machine has no pools; the check step refuses them.
+    /// and one without is stateless, whatever it is delivered as.
     #[must_use]
     pub fn is_persistent(&self) -> bool {
         self.storage

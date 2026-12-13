@@ -723,10 +723,8 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let started = std::time::Instant::now();
     let Err(error) = atomos_engine::build::assemble(
-        &config,
-        &three(),
-        &Sources::new("/nonexistent"),
-        &atomos_modulekit::sandbox::Refusing,
+        (&config, &three(), &Sources::new("/nonexistent")),
+        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,

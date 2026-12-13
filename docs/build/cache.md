@@ -129,8 +129,8 @@ key changed -- an earlier step's result, the archive's state, the db key it
 signs with -- runs again and still takes the module from the store: what was
 compiled once for a kernel is compiled once, whoever signs it and whatever
 else changed in the image. The step's own result is kept under the db
-certificate's digest as well, or under "unsigned" for a build without one:
-never served to a build that signs otherwise.
+certificate's digest as well: never served to a build that signs with
+another key. Every build has one (Q-405).
 
 Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,

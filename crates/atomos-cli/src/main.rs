@@ -221,9 +221,9 @@ enum Command {
         keys: Option<PathBuf>,
 
         /// The settings of the one machine this image is for, when its wiring
-        /// is known when it is built -- a machine that boots over the network,
-        /// a virtual machine: its networks are bound to its sockets as the
-        /// installer would bind them (Q-052).
+        /// is known when it is built -- a virtual machine's, a test's: its
+        /// networks are bound to its sockets as the installer would bind them
+        /// (Q-052).
         #[arg(long)]
         settings: Option<PathBuf>,
 
@@ -371,8 +371,8 @@ enum Machine {
     /// Read one, refuse one that contradicts itself, and say what it binds.
     ///
     /// The one verb that exists before the installer does, because a file
-    /// written by hand -- which is how a PXE-booted machine gets its bindings --
-    /// is a file somebody needs to be able to check.
+    /// written by hand -- which is how a machine built for its wiring gets its
+    /// bindings -- is a file somebody needs to be able to check.
     Check {
         /// The settings file.
         settings: PathBuf,

@@ -325,7 +325,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["kiosk:"]),
         oracle: Tests(&["the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for"]),
         scenario: Tests(&[
-            "a_kiosk_boots_over_the_network_into_the_page_it_shows",
+            "a_kiosk_starts_from_its_disk_into_the_page_it_shows",
             "a_virtual_machine_boots_from_the_disk_it_was_built_as",
         ]),
         faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),

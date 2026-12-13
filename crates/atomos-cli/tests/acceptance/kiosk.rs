@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kiosk booted over the network into the page it shows: the pages it
-//! may and may not go to, the secure site it must not go past, and what is
-//! on its screen.
+//! The kiosk started from its disk into the page it shows: the pages it may
+//! and may not go to, the secure site it must not go past, and what is on its
+//! screen.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,8 +15,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::vm::in_its_project;
 
-/// The kiosk example, which keeps nothing and is fetched over the network
-/// every time it starts.
+/// The kiosk example: an installed machine that shows one page.
 const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk.atomos.yaml";
 
 /// The page the example shows, which the test serves in its place.

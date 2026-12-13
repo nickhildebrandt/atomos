@@ -136,11 +136,6 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
         about(&nothing_kept, "persistence").decided,
         "none: a stateless image"
     );
-    let network = decided("name: gw\ntarget: network_boot\n");
-    assert_eq!(
-        about(&network, "persistence").decided,
-        "none: a stateless image"
-    );
 }
 
 #[test]

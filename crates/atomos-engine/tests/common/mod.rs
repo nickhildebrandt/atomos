@@ -27,6 +27,17 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::registry::Registry;
 
+/// The db key every build of a test here signs with (Q-405): a key of a test
+/// run's own, made once for the run, so that every build of one test
+/// binary signs alike and two builds of the same inputs are the same bytes.
+pub(crate) fn db_signer() -> &'static atomos_engine::secure_boot::Signer {
+    static SIGNER: std::sync::OnceLock<atomos_engine::secure_boot::Signer> =
+        std::sync::OnceLock::new();
+    SIGNER.get_or_init(|| {
+        atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own")
+    })
+}
+
 /// A directory of the test's own, under the target's directory for tests and
 /// gone when the test is.
 ///
@@ -141,6 +152,9 @@ pub(crate) fn stub() -> Vec<u8> {
     pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
     pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x1000u32.to_le_bytes()); // size of image
     pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    // Every data directory, the certificate table among them: what a
+    // signature hangs from, as every build signs (Q-405).
+    pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
     pe
 }
 

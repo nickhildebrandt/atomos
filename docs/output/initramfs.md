@@ -1,16 +1,15 @@
 # The initramfs
 
 What the kernel unpacks into a tmpfs before anything else runs: `atomos-init`
-as PID 1, the handful of kernel modules needed to reach a squashfs on a loop
-device, the drivers that find the system's slot on any disk and read it
+as PID 1, the kernel modules for a squashfs under an overlay, the drivers
+that find the system's slot on any disk and read it
 through dm-verity -- below `modules/disks`, with their own `modules.dep` and
 `modules.alias`, about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
 decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
 [the init](../boot/atomos-init.md)) — and, first of all, the processor's
 microcode. The root filesystem is not in it: it lies in its slot on the disk
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
-but for a machine booted over the network, which has no disk, and whose
-initramfs carries it as its last file (Q-404).
+on every machine (decision 0063).
 
 It travels inside the [UKI](uki.md) as the `.initrd` section, so it is never a
 file on a disk anywhere.
@@ -60,10 +59,8 @@ run/lock     implied        ->  drwxr-xr-x
 
 ## Written in place
 
-The archive is written once, where it stays, straight into the image. Where it
-carries the root filesystem -- a machine booted over the network's -- its
-entries come first, then the header of that last file, whose contents follow
-it into the image, and then the trailer, once that file's size is known.
+The archive is written once, where it stays, straight into the image: its
+entries, then the trailer.
 
 ## What is refused
 

@@ -1204,7 +1204,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(dyndns::derive(config));
     out.extend(storage::derive(config));
     out.extend(backup::derive(config));
-    out.extend(machine_id(config));
+    out.push(machine_id(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(delivery::derive(config));
@@ -1386,9 +1386,9 @@ fn sealed_tunnels(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation>
 }
 
 /// That the machine runs with the ID `atomos-init` kept on the ESP it booted
-/// from (Q-149) -- a machine booted over the network has none to keep it on.
-fn machine_id(config: &Config) -> Option<Expectation> {
-    (config.target_or_default() != crate::schema::Target::NetworkBoot).then(|| Expectation {
+/// from (Q-149).
+fn machine_id(config: &Config) -> Expectation {
+    Expectation {
         breaker: Breaker::OfItsKind,
         id: "boot:machine_id_kept".to_owned(),
         // What the machine's own init did, read back from the running machine.
@@ -1398,7 +1398,7 @@ fn machine_id(config: &Config) -> Option<Expectation> {
             |target| Origin::declared("target", target.defined.line()),
         ),
         check: Check::MachineIdKept,
-    })
+    }
 }
 
 /// `name` and `description` reach `os-release`, which is how an image that

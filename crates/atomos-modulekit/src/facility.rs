@@ -123,15 +123,13 @@ pub trait Facility: Sync {
 
     /// `module`, a kernel module, signed as the kernel's own `sign-file`
     /// signs one, with the operator's Secure Boot db key -- outside the
-    /// sandbox, which the key never enters. `None` for a build without a db
-    /// key: its UKI is not signed either (Q-164), and without Secure Boot
-    /// Debian's kernel loads a module that is not, so the module stays as it
-    /// was built.
+    /// sandbox, which the key never enters. Every build has the key: no
+    /// machine starts without Secure Boot (Q-405).
     ///
     /// # Errors
     ///
     /// [`Refusal`], where the key cannot sign.
-    fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal>;
+    fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal>;
 
     /// The sandbox an environment is built and used in: the image's, its
     /// programs fetched for from the verified indexes as the image's are.

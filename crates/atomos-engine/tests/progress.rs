@@ -129,10 +129,8 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
-        &config,
-        &registry,
-        &Sources::new("/nonexistent"),
-        &atomos_modulekit::sandbox::Refusing,
+        (&config, &registry, &Sources::new("/nonexistent")),
+        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &recorded,
@@ -178,26 +176,22 @@ impl Module for Signs {
 }
 
 #[test]
-fn a_build_that_signs_a_module_without_a_db_key_goes_on_as_any_other() {
-    // Q-164: without a db key the UKI is not signed, and a module is not
-    // either -- the machine boots without Secure Boot, where Debian's kernel
-    // loads it. So such a plan is not refused for the key: it begins, and
-    // stops where any build does without a sandbox.
+fn a_build_that_signs_a_module_goes_on_as_any_other() {
+    // Every build has its db key (Q-405), so a plan with a step that signs
+    // a module begins as any other, and stops where any build does without
+    // a sandbox.
     let mut registry = Registry::new();
     registry.add(Box::new(Signs)).expect("registers");
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let recorded = Recorded::default();
-    let refused = atomos_engine::build::assemble_signed(
+    let refused = atomos_engine::build::assemble(
         (&config, &registry, &Sources::new("/nonexistent")),
-        (&atomos_modulekit::sandbox::Refusing, None),
+        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &recorded,
     );
-    let Err(error) = refused else {
-        panic!("a build without a sandbox");
-    };
-    assert!(!error.to_string().contains("secure-boot-db.key"), "{error}");
+    assert!(refused.is_err(), "a build without a sandbox");
     assert_eq!(recorded.said(), ["began 0"], "the sandbox asked, as ever");
 }
 

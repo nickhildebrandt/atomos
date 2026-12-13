@@ -9,13 +9,11 @@
 //! wrote. Whether first-boot work is remembered is not the target's but the
 //! pools' (Q-114), and claimed with the storage.
 //!
-//! A machine the target puts on a disk reads its system from its slot,
-//! through dm-verity (decision 0061): that the root is read so, that the
-//! root hash it is held to is the signed command line's, that the parity
-//! is in use, and that the slot is the one the command line names, each
-//! asked of the kernel and the disk on the running machine ([`root`]). A
-//! machine booted over the network carries its system in its UKI (Q-404),
-//! and claims none of it.
+//! Every machine reads its system from its slot, through dm-verity
+//! (decisions 0061 and 0063): that the root is read so, that the root hash it
+//! is held to is the signed command line's, that the parity is in use, and
+//! that the slot is the one the command line names, each asked of the kernel
+//! and the disk on the running machine ([`root`]).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::{Artefact, Config, Target};
@@ -74,9 +72,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    if target != Target::NetworkBoot {
-        out.extend(root(&origin));
-    }
+    out.extend(root(&origin));
 
     // A virtual machine's console is where a pipeline reads it: the serial
     // line. Asked of the kernel's own command line on the running machine,

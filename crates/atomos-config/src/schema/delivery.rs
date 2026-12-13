@@ -10,18 +10,15 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-/// How this system reaches the machine it runs on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// How this system reaches the machine it runs on: the one machine type
+/// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,
+/// decision 0063), delivered by the installer or as a virtual machine's disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Target {
     /// Installed to a local disk by the installer, which makes its pools
     /// there.
     #[default]
     Installation,
-
-    /// Booted over the network, with no local state: no pools, and so
-    /// first-boot work on every boot.
-    NetworkBoot,
 
     /// A virtual machine: its disk, in whichever formats `outputs` names,
     /// `virtio` hardware, the console on the serial line. Its pools are
@@ -35,8 +32,29 @@ impl Target {
     pub fn word(self) -> &'static str {
         match self {
             Self::Installation => "installation",
-            Self::NetworkBoot => "network_boot",
             Self::Vm => "vm",
+        }
+    }
+}
+
+/// What `target: network_boot`, the way a machine was booted over the
+/// network until Q-404, is refused with: there is no network boot, and no
+/// target means the same, so nothing is translated (Q-331).
+const NETWORK_BOOT_REMOVED: &str = "network_boot is no target any more: no machine boots \
+     over the network (Q-404, decision 0063). A machine boots from its own disk -- write \
+     `installation`, the default, and install it, or `vm` for a virtual machine";
+
+impl<'de> Deserialize<'de> for Target {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        match word.as_str() {
+            "installation" => Ok(Self::Installation),
+            "vm" => Ok(Self::Vm),
+            "network_boot" => Err(serde::de::Error::custom(NETWORK_BOOT_REMOVED)),
+            _ => Err(serde::de::Error::unknown_variant(
+                &word,
+                &["installation", "vm"],
+            )),
         }
     }
 }
@@ -128,8 +146,7 @@ impl std::fmt::Display for Artefact {
     }
 }
 
-/// The artefacts produced when `outputs` is not written, for every target but
-/// a virtual machine.
+/// The artefacts produced when `outputs` is not written, for an installation.
 pub const DEFAULT_OUTPUT: &[Artefact] = &[Artefact::Uki];
 
 /// The artefacts produced for a virtual machine when `outputs` is not written.
@@ -145,7 +162,7 @@ pub fn artefacts(output: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> 
     if output.is_empty() {
         return match target {
             Target::Vm => DEFAULT_VM_OUTPUT.to_vec(),
-            Target::Installation | Target::NetworkBoot => DEFAULT_OUTPUT.to_vec(),
+            Target::Installation => DEFAULT_OUTPUT.to_vec(),
         };
     }
     output.iter().map(|a| a.value).collect()

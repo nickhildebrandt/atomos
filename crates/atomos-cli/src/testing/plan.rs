@@ -476,67 +476,27 @@ pub(crate) fn world(
 /// gibibyte.
 const TO_RUN_IN: u64 = 1 << 30;
 
-/// What QEMU's PC -- the machine `atomos test` starts -- puts below 4 GiB
-/// once a machine has 3.5 GiB or more: 3 GiB, and the rest above. Below
-/// 3.5 GiB it puts all of it there.
-const BELOW_4_GIB: u64 = 3 << 30;
-
-/// What a machine gets above [`BELOW_4_GIB`] besides two copies of its
-/// initrd: Debian's trixie kernel, 56 MiB the EFI stub places at random on
-/// 2 MiB, what the firmware keeps up there, and room to spare -- and what
-/// makes every machine 3.5 GiB at least, so that the line between below and
-/// above 4 GiB is always where it is at 3.5 GiB (measurement 0089).
-const ABOVE_BESIDE: u64 = 512 << 20;
-
 /// How many mebibytes an image of a UKI of `uki` bytes gets, rounded up to
-/// a quarter of a gibibyte -- by where its system is.
-///
-/// **In its slot** (decision 0061), what the system needs (Q-289): the boot
-/// image three times -- the firmware's copy, the stub's copy of its initrd,
-/// the archive the kernel unpacks -- and a gibibyte to run in. The system is
-/// read from its disk and takes no memory of its own.
-///
-/// **Carried in the UKI** (`carries`), as a machine booted over the network
-/// has it (Q-404), measurement 0089: the 3 GiB QEMU's PC puts below 4 GiB,
-/// where the firmware keeps the UKI it loads and the stub's copy of its
-/// initrd -- of an image of under a gibibyte, the most the firmware loads --
-/// and above them half a gibibyte and the UKI twice. The EFI stub places the
-/// kernel at random and then needs the whole initrd in one piece, wherever
-/// that is: twice the initrd above 4 GiB is a piece for it whatever the
-/// kernel broke. Three times the UKI and a gibibyte put a UKI of 834 MB at
-/// 3.5 GiB -- 3 below 4 GiB and half of one above -- where its initrd found
-/// no piece on its second boot.
-pub(crate) fn memory(uki: u64, carries: bool) -> u64 {
-    let bytes = if carries {
-        BELOW_4_GIB
-            .saturating_add(ABOVE_BESIDE)
-            .saturating_add(uki.saturating_mul(2))
-    } else {
-        uki.saturating_mul(3).saturating_add(TO_RUN_IN)
-    };
-    bytes.div_ceil(256 << 20) * 256
+/// a quarter of a gibibyte: what the system needs (Q-289), its boot image
+/// three times -- the firmware's copy, the stub's copy of its initrd, the
+/// archive the kernel unpacks -- and a gibibyte to run in. The system is
+/// read from its slot (decision 0061) and takes no memory of its own.
+pub(crate) fn memory(uki: u64) -> u64 {
+    uki.saturating_mul(3)
+        .saturating_add(TO_RUN_IN)
+        .div_ceil(256 << 20)
+        * 256
 }
 
 /// What a build's summary says of the [`memory`] an image of a UKI of
-/// `uki` bytes needs to boot and run in (Q-289), as `config` is built: a
-/// machine booted over the network carries its system in its UKI (Q-404),
-/// every other has it in its slot (decision 0061).
-pub(crate) fn memory_said(uki: u64, config: &atomos_config::schema::Config) -> String {
-    if config.target_or_default() == atomos_config::schema::Target::NetworkBoot {
-        format!(
-            "{} MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image it \
-             loads, and above them half a gibibyte and the boot image twice -- room for its \
-             initrd wherever the kernel lands",
-            memory(uki, true)
-        )
-    } else {
-        format!(
-            "{} MiB to boot and run: the boot image three times -- the firmware's copy, the \
-             initrd, the archive unpacked -- and a gibibyte to run in; the system is read \
-             from its slot",
-            memory(uki, false)
-        )
-    }
+/// `uki` bytes needs to boot and run in (Q-289).
+pub(crate) fn memory_said(uki: u64) -> String {
+    format!(
+        "{} MiB to boot and run: the boot image three times -- the firmware's copy, the \
+         initrd, the archive unpacked -- and a gibibyte to run in; the system is read from \
+         its slot",
+        memory(uki)
+    )
 }
 
 /// The first slot of the first bus that is free: QEMU's PC has its host
@@ -950,21 +910,10 @@ mod tests {
         assert!(start_slot(&wired, 0x1c).is_err());
     }
 
-    /// A machine named `gw`, and `rest`.
-    fn built_as(rest: &str) -> atomos_config::schema::Config {
-        atomos_config::read("gw.yaml", &format!("name: gw\n{rest}")).expect("a configuration")
-    }
-
     #[test]
     fn a_build_says_the_memory_its_image_boots_and_runs_in() {
         assert_eq!(
-            memory_said(286_882_304, &built_as("target: network_boot\n")),
-            "4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image it \
-             loads, and above them half a gibibyte and the boot image twice -- room for its \
-             initrd wherever the kernel lands"
-        );
-        assert_eq!(
-            memory_said(40_100_000, &built_as("target: vm\n")),
+            memory_said(40_100_000),
             "1280 MiB to boot and run: the boot image three times -- the firmware's copy, the \
              initrd, the archive unpacked -- and a gibibyte to run in; the system is read from \
              its slot"
@@ -972,62 +921,13 @@ mod tests {
     }
 
     #[test]
-    fn an_image_whose_system_is_in_its_slot_gets_its_uki_three_times_and_a_gibibyte() {
+    fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
         // kernel, a small initramfs and a command line.
-        assert_eq!(memory(0, false), 1024, "a gibibyte, a quarter already");
-        assert_eq!(memory(1, false), 1280, "anything at all is another quarter");
-        assert_eq!(
-            memory(40_100_000, false),
-            1280,
-            "a UKI as measured: 40.1 MB"
-        );
-        assert_eq!(memory(150_000_000, false), 1536, "at the plausible worst");
-        assert_eq!(
-            memory(u64::MAX, false),
-            1 << 44,
-            "saturated, never wrapped round"
-        );
-    }
-
-    #[test]
-    fn an_image_that_carries_its_system_gets_3_5_gib_and_twice_its_size_in_quarters() {
-        assert_eq!(memory(0, true), 3584, "3.5 GiB, a quarter already");
-        assert_eq!(memory(1, true), 3840, "anything at all is another quarter");
-        assert_eq!(
-            memory(286_882_304, true),
-            4352,
-            "the gateway's: 547 MiB and 3584"
-        );
-        assert_eq!(
-            memory(569_000_000, true),
-            4864,
-            "the UKI that twice did not boot in 2816"
-        );
-        // The laptop's. Three times it and a gibibyte was 3584 MiB, where
-        // QEMU's PC puts 3 GiB below 4 GiB and half of one above: too
-        // little above for its initrd of 785 MB once the kernel had broken
-        // the piece below, on three boots of five.
-        assert_eq!(memory(834_000_000, true), 5376);
-        assert_eq!(
-            memory(u64::MAX, true),
-            1 << 44,
-            "saturated, never wrapped round"
-        );
-    }
-
-    #[test]
-    fn above_4_gib_an_image_has_room_for_its_initrd_twice_and_the_kernel() {
-        // On QEMU's PC 3 GiB lie below 4 GiB from 3.5 GiB on, and the rest
-        // above. Whatever the UKI, up to the gibibyte the firmware loads, a
-        // machine is 3.5 GiB at least -- the line where it always is -- and
-        // above it is room for the initrd twice, each less than the UKI, and
-        // Debian's kernel, 56 MiB on 2 MiB.
-        let kernel = 58 << 20;
-        for uki in (0..=1 << 30).step_by(7 << 20) {
-            let total = memory(uki, true) << 20;
-            assert!(total >= 3584 << 20, "{uki}: {total}");
-            assert!(total - (3 << 30) >= 2 * uki + kernel, "{uki}: {total}");
-        }
+        assert_eq!(memory(0), 1024, "a gibibyte, a quarter already");
+        assert_eq!(memory(1), 1280, "anything at all is another quarter");
+        assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
+        assert_eq!(memory(150_000_000), 1536, "at the plausible worst");
+        assert_eq!(memory(u64::MAX), 1 << 44, "saturated, never wrapped round");
     }
 }

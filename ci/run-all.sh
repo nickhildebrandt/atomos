@@ -5593,6 +5593,9 @@ stage_effect() {
         # enrols a test's db key in (roadmap M0.47).
         "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd:OVMF built for Secure Boot"
         "/usr/share/OVMF/OVMF_VARS_4M.fd:OVMF's empty variables, to enrol a test's key in"
+        # A machine's TPM: every PC atomos runs on has one, and a virtual
+        # machine's is swtpm (decision 0063).
+        "/usr/bin/swtpm:swtpm, a TPM for a virtual machine"
     )
     local entry
     for entry in "${needs[@]}"; do

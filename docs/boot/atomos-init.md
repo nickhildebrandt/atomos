@@ -4,17 +4,16 @@ PID 1 inside the image. The kernel unpacks the [initramfs](../output/initramfs.m
 finds this, and runs it. What it does is short and in one order:
 
 1. Mount `/proc`, `/sys` and `/dev`, which nothing else works without. `/dev`
-   is a devtmpfs rather than a written-down set of nodes, because the loop
-   device does not exist until the kernel is asked for one.
+   is a devtmpfs rather than a written-down set of nodes, because the
+   device-mapper's device does not exist until the kernel is asked for one.
 2. Read `/proc/cmdline` and take its own two parameters out of it.
-3. Load `loop`, `squashfs` and `overlay`. A module that is not there is not an
+3. Load `squashfs` and `overlay`. A module that is not there is not an
    error — it means the kernel was built with the driver rather than beside it.
-4. Mount the [squashfs](../output/squashfs.md) read-only: from the system's
+4. Mount the [squashfs](../output/squashfs.md) read-only, from the system's
    slot through dm-verity, as the signed command line names it
-   ([below](#the-system-from-its-slot-through-dm-verity)) -- or, where the
-   line names no verified root, as a machine booted over the network has it
-   (Q-404), the initramfs's copy behind a loop device. The signed line
-   decides which, never what the initramfs holds.
+   ([below](#the-system-from-its-slot-through-dm-verity)). Every machine reads
+   its system from its slot (decision 0063): a line that names no verified
+   root stops the boot.
 5. Mount a tmpfs over it and stack an overlay, which is the writable layer. In
    an image fitted for a test, lay the test's parts over it — the assertion
    daemon, its claims and its unit, which the initramfs carries in an archive
@@ -30,8 +29,8 @@ finds this, and runs it. What it does is short and in one order:
    share of the memory, `/etc/atomos/zfs-arc-share`, the most the ARC holds
    in bytes, of `/proc/meminfo`'s `MemTotal`, written to
    `/etc/modprobe.d/atomos-zfs.conf` as a plain `options` line before
-   anything loads ZFS ([storage](../modules/storage.md)); and, booted from a disk, its ESP
-   mounted at `/efi`, and the version and the slot it booted from told the
+   anything loads ZFS ([storage](../modules/storage.md)); and its ESP mounted at
+   `/efi`, and the version and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
@@ -40,10 +39,9 @@ finds this, and runs it. What it does is short and in one order:
    `/proc` and `/sys`, `nosuid` for `/dev` — because systemd does not mount what
    it finds mounted, and these are the mounts the running system keeps.
 8. Free the initramfs: everything in it but the mount point of the new root —
-   the microcode already applied, this program, the drivers already loaded, the
-   image file the loop device holds open — goes, as util-linux's `switch_root`
-   does, because it would otherwise hold twenty megabytes and more under the
-   running system for nothing. Not when `atomos.rescue` was asked for: the shell
+   the microcode already applied, this program, the drivers already loaded —
+   goes, as util-linux's `switch_root` does, because it would otherwise hold
+   megabytes under the running system for nothing. Not when `atomos.rescue` was asked for: the shell
    lives there, for a failure to enter the new root.
 9. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
@@ -84,15 +82,11 @@ disk is never read.
    from the parity where it can be, and an I/O error where it cannot -- a
    system that was changed is never read as if it were not.
 
-A machine booted over the network has no disk and so no slot (Q-404): its
-initramfs carries the image, which is mounted from there, behind a loop
-device -- as trusted, since it is inside the signed UKI -- and its command
-line names no verified root. Which of the two a machine starts from is the
-signed command line's to say and nothing else's: a line naming a root is
-read through dm-verity or not at all. An initramfs carrying an image beside
-a line that names a root -- which no build makes -- stops the boot, as one
-with no image and a line naming none does, saying which
-(`while: finding the system`).
+Where the system comes from is the signed command line's to say and nothing
+else's: a line naming a root is read through dm-verity or not at all, and a
+line that names none -- which no build makes -- stops the boot, saying so
+(`while: finding the system`): every machine reads its system from its slot
+(decision 0063).
 
 ## The slot it booted from
 
@@ -171,12 +165,11 @@ atomos-init: /dev/vda1 is at /efi for the machine
 
 **Never a reason to stop.** A machine that cannot keep its ID — a disk that
 did not show itself in time, an ESP that cannot be written — starts with one
-systemd makes for the boot, as every machine did before this, and says why. A
-machine booted from no disk, over the network, has no ESP to keep one on, and
-says so. The installer is to write the same file to every ESP it makes, since
+systemd makes for the boot, as every machine did before this, and says why. The
+installer is to write the same file to every ESP it makes, since
 the firmware may boot any of them; it is not built yet.
 
-**Claimed** (Q-149): a machine booted from a disk runs with the ID `atomos-init`
+**Claimed** (Q-149): a machine runs with the ID `atomos-init`
 kept — `boot:machine_id_kept`, asked by the test daemon of that line in the
 journal against `/etc/machine-id`; a line that says the ID was made for this
 boot alone fails it. That it is the same at every boot is the acceptance test's,

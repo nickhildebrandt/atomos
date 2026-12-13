@@ -66,17 +66,12 @@ fn parse(archive: &[u8]) -> BTreeMap<String, Read> {
     out
 }
 
-/// The file a build writes last, in place: here empty.
-const LAST: &str = "rootfs.squashfs";
-
-/// The archive a build writes of these: the entries, and then the one file
-/// written in place -- the only way an archive is written.
+/// The archive a build writes of these entries.
 fn built(build: impl FnOnce(&mut Initramfs)) -> Vec<u8> {
     let mut fs = Initramfs::new();
     build(&mut fs);
     let mut out = Vec::new();
-    let open = fs.open(&mut out, LAST, 0o444).expect("a writable archive");
-    open.close(&mut out).expect("an archive that ends");
+    fs.write(&mut out).expect("an archive that ends");
     out
 }
 
@@ -136,7 +131,6 @@ fn parents_are_created_before_the_entry_that_needs_them() {
             "usr/lib",
             "usr/lib/modules",
             "usr/lib/modules/loop.ko",
-            LAST
         ],
         "outermost first, then the file"
     );
@@ -246,10 +240,7 @@ fn every_header_is_aligned_the_way_the_format_requires() {
         cursor += position + 6;
         found += 1;
     }
-    assert_eq!(
-        found, 6,
-        "four entries, the file written in place, and a trailer"
-    );
+    assert_eq!(found, 5, "four entries and a trailer");
 }
 
 /// The names in the order they appear.
@@ -315,9 +306,8 @@ fn every_entry_has_an_inode_of_its_own() {
         let data = (name_start + name_length).div_ceil(4) * 4;
         cursor = (data + size).div_ceil(4) * 4;
     }
-    // usr, usr/bin, its tool, etc, the hostname, the link and the file
-    // written in place.
-    assert_eq!(inodes.len(), 7, "{inodes:?}");
+    // usr, usr/bin, its tool, etc, the hostname and the link.
+    assert_eq!(inodes.len(), 6, "{inodes:?}");
     let distinct: std::collections::BTreeSet<usize> = inodes.iter().copied().collect();
     assert_eq!(distinct.len(), inodes.len(), "{inodes:?}");
 }
@@ -369,54 +359,6 @@ fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
     );
 }
 
-// --- a file whose contents are written in place ------------------------
-
-/// An archive holding an init and nothing else.
-fn with_init() -> Initramfs {
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Content::File(b"#!/init".to_vec()))
-        .unwrap();
-    fs
-}
-
-#[test]
-fn a_file_written_in_place_comes_back_whole_after_what_came_before() {
-    // The root filesystem goes into the archive where it stays, after
-    // whatever comes before the archive in the buffer: what a reader finds
-    // is the file, with its mode, and its alignment counts from the archive,
-    // not from the buffer.
-    let contents = b"a root filesystem of an odd length".repeat(7);
-    let mut out = b"three".to_vec();
-    let open = with_init()
-        .open(&mut out, "/images/root", 0o444)
-        .expect("opened");
-    out.extend_from_slice(&contents);
-    open.close(&mut out).expect("closed");
-
-    let (before, archive) = out.split_at(5);
-    assert_eq!(before, b"three");
-    let read = parse(archive);
-    assert_eq!(read["images/root"].data, contents);
-    assert_eq!(read["images/root"].mode, 0o100_444);
-    assert_eq!(read["init"].data, b"#!/init");
-}
-
-#[test]
-fn a_file_written_in_place_cannot_be_one_already_there() {
-    let mut out = Vec::new();
-    let error = with_init()
-        .open(&mut out, "init", 0o755)
-        .expect_err("already there");
-    assert!(
-        matches!(&error, Error::Duplicate(path) if path == "init"),
-        "{error:?}"
-    );
-    let error = with_init()
-        .open(&mut out, "images/../root", 0o444)
-        .expect_err("not a path");
-    assert!(matches!(error, Error::Path { .. }), "{error:?}");
-}
-
 #[test]
 fn a_directory_named_after_what_is_in_it_still_comes_first() {
     // The kernel creates a file in a directory that is already there and
@@ -427,7 +369,7 @@ fn a_directory_named_after_what_is_in_it_still_comes_first() {
             .unwrap();
         fs.add("modules", 0o700, Content::Directory).unwrap();
     });
-    assert_eq!(order(&archive), ["modules", "modules/loop.ko", LAST]);
+    assert_eq!(order(&archive), ["modules", "modules/loop.ko"]);
     assert_eq!(parse(&archive)["modules"].mode, 0o040_700);
 }
 
@@ -443,10 +385,7 @@ fn nothing_can_be_beneath_a_file_or_a_link() {
         fs.add("etc/thing", 0o644, above).unwrap();
         fs.add("etc/thing/inside", 0o644, Content::File(b"?".to_vec()))
             .unwrap();
-        let said = fs
-            .open(&mut Vec::new(), LAST, 0o444)
-            .expect_err("refused")
-            .to_string();
+        let said = fs.write(&mut Vec::new()).expect_err("refused").to_string();
         assert!(said.contains("etc/thing/inside"), "{said}");
         assert!(said.contains("not a directory"), "{said}");
     }
@@ -479,11 +418,18 @@ fn an_archive_written_after_another_is_read_over_it() {
     // A test's parts after the image's own archive: the second starts on a
     // boundary of its own, and what it holds is there besides the first's.
     let mut out = Vec::new();
-    let open = with_init()
-        .open(&mut out, "rootfs.squashfs", 0o444)
-        .expect("opened");
-    out.extend_from_slice(b"a root filesystem");
-    open.close(&mut out).expect("closed");
+    let mut image = Initramfs::new();
+    image
+        .add("init", 0o755, Content::File(b"#!/init".to_vec()))
+        .expect("added");
+    image
+        .add(
+            "rootfs.squashfs",
+            0o444,
+            Content::File(b"a root filesystem".to_vec()),
+        )
+        .expect("added");
+    image.write(&mut out).expect("written");
     let first = out.len();
     let mut layer = Initramfs::new();
     layer

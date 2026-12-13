@@ -75,50 +75,30 @@ pub enum Error {
     /// A hash, a salt or a number that is not one.
     #[error("{0} is not what it should be")]
     Value(&'static str),
-    /// A command line that names a verified root, and an initramfs that
-    /// carries a system as well: never built so, and so never chosen between.
-    #[error("the command line names a verified root, and the initramfs carries a system too")]
-    Both,
-    /// A command line that names no verified root, and an initramfs that
-    /// carries no system.
-    #[error("the initramfs carries no system, and the command line names no verified root")]
-    Neither,
+    /// A command line that names no verified root: every machine reads its
+    /// system from its slot, and there is no other place to start one from
+    /// (decision 0063).
+    #[error(
+        "the command line names no verified root, and every machine reads its system from its slot"
+    )]
+    Unnamed,
 }
 
-/// Where a machine's system comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum System {
-    /// Its slot, every block read through dm-verity against the root hash on
-    /// the signed command line (decision 0061).
-    Verified(Root),
-    /// The copy its initramfs carries, inside the signed UKI: a machine
-    /// booted over the network, whose command line names no verified root
-    /// (Q-404).
-    Carried,
-}
-
-/// Where the system comes from, as the signed command line says: from its
-/// slot where the line names a verified root, from the initramfs's copy where
-/// it names none. What the initramfs holds never decides it -- a line that
-/// names a root is read through dm-verity or not at all.
+/// The system's root, as the signed command line names it: read from its
+/// slot through dm-verity, or not at all (decisions 0061 and 0063). The line
+/// alone decides it -- nothing in the initramfs, which carries no system, is
+/// looked at.
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that names a root wrong, [`Error::Both`] where the
-/// initramfs carries a system beside a line naming a root, and
-/// [`Error::Neither`] where there is no system either way.
-pub fn system(cmdline: &str, carried: bool) -> Result<System, Error> {
-    match (read(cmdline)?, carried) {
-        (Some(_), true) => Err(Error::Both),
-        (Some(root), false) => Ok(System::Verified(root)),
-        (None, true) => Ok(System::Carried),
-        (None, false) => Err(Error::Neither),
-    }
+/// [`Error`] for a line that names a root wrong, and [`Error::Unnamed`] for
+/// one that names none.
+pub fn system(cmdline: &str) -> Result<Root, Error> {
+    read(cmdline)?.ok_or(Error::Unnamed)
 }
 
 /// The verified root the command line names, or nothing for one that names
-/// none -- an image whose system travels in its initramfs, a machine's booted
-/// over the network (Q-404).
+/// none.
 ///
 /// # Errors
 ///

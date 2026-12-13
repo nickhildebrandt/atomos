@@ -2,18 +2,16 @@
 
 //! A directory's files, served over HTTP to a machine on QEMU's network.
 //!
-//! A `network_boot` image is fetched by the firmware every time the machine
-//! starts. The harness serves it the way the network it boots from would --
-//! over HTTP, from the host, which a guest on QEMU's own network reaches at
-//! `10.0.2.2` -- so that an acceptance test boots it the way it is meant to be
-//! booted rather than from a disk it never has. A kiosk's page is served the
-//! same way, beside it.
+//! A kiosk shows a page and goes to others (Q-113): the harness serves them
+//! from the host, which a guest on QEMU's own network reaches at `10.0.2.2`,
+//! as the intranet the kiosk stands in would. No machine boots from here:
+//! every one starts from its disk (decision 0063).
 //!
 //! Not a web server: the files directly in one directory, each under its own
 //! name, `HEAD` and `GET`, one request per connection, and anything else
 //! answered 404. The directory is read when a request comes, so a file put
-//! there after the server started -- an image built for a page whose address
-//! had to be known first -- is served too. It stops when it is dropped.
+//! there after the server started -- a page whose address had to be known
+//! first -- is served too. It stops when it is dropped.
 
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -145,16 +143,12 @@ fn named(directory: &Path, target: &str) -> Option<(String, PathBuf)> {
     path.is_file().then(|| (name.to_owned(), path))
 }
 
-/// What a file is, by its name: an image the firmware starts, a page, or
-/// bytes.
+/// What a file is, by its name: a page, or bytes.
 fn content_type(name: &str) -> &'static str {
-    // `application/efi` is what the UEFI specification calls an image the
-    // firmware should start, rather than a disk it should mount.
     match Path::new(name)
         .extension()
         .and_then(|extension| extension.to_str())
     {
-        Some("efi") => "application/efi",
         Some("html") => "text/html; charset=utf-8",
         _ => "application/octet-stream",
     }
@@ -230,26 +224,29 @@ mod tests {
         std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
         let served = Served::start(directory);
         assert!(
-            served.url("image.efi").starts_with("http://10.0.2.2:"),
+            served.url("data.bin").starts_with("http://10.0.2.2:"),
             "{}",
-            served.url("image.efi")
+            served.url("data.bin")
         );
-        assert!(served.url("image.efi").ends_with("/image.efi"));
+        assert!(served.url("data.bin").ends_with("/data.bin"));
 
-        // Put there after the server started, as an image built for a page
-        // whose address had to be known first is.
+        // Put there after the server started, as a page whose address had to
+        // be known first is.
         let bytes: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
-        std::fs::write(directory.join("image.efi"), &bytes).expect("the image");
+        std::fs::write(directory.join("data.bin"), &bytes).expect("the bytes");
         std::fs::write(directory.join("page.html"), b"<p>hello</p>").expect("the page");
 
-        let head = asked(&served, "HEAD /image.efi HTTP/1.1\r\nHost: x\r\n\r\n");
+        let head = asked(&served, "HEAD /data.bin HTTP/1.1\r\nHost: x\r\n\r\n");
         let head = String::from_utf8(head).expect("headers are text");
         assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
-        assert!(head.contains("Content-Type: application/efi\r\n"), "{head}");
+        assert!(
+            head.contains("Content-Type: application/octet-stream\r\n"),
+            "{head}"
+        );
         assert!(head.contains("Content-Length: 300000\r\n"), "{head}");
         assert!(head.ends_with("\r\n\r\n"), "a HEAD has no body: {head:?}");
 
-        let get = asked(&served, "GET /image.efi HTTP/1.1\r\nHost: x\r\n\r\n");
+        let get = asked(&served, "GET /data.bin HTTP/1.1\r\nHost: x\r\n\r\n");
         let body = get
             .windows(4)
             .position(|window| window == b"\r\n\r\n")
@@ -260,28 +257,20 @@ mod tests {
         let page = String::from_utf8(page).expect("text");
         assert!(page.contains("text/html; charset=utf-8"), "{page}");
         assert!(page.ends_with("<p>hello</p>"), "{page}");
-        // Anything else is bytes.
-        std::fs::write(directory.join("disk.raw"), b"bytes").expect("the disk");
-        let disk = asked(&served, "HEAD /disk.raw HTTP/1.1\r\n\r\n");
-        let disk = String::from_utf8(disk).expect("text");
-        assert!(
-            disk.contains("Content-Type: application/octet-stream\r\n"),
-            "{disk}"
-        );
 
         for elsewhere in [
-            "GET /other.efi",
+            "GET /other.bin",
             "GET /inner/hidden",
             "GET /../served",
             "GET /",
             "GET /.",
-            "PUT /image.efi",
+            "PUT /data.bin",
         ] {
             let answer = asked(&served, &format!("{elsewhere} HTTP/1.1\r\n\r\n"));
             assert!(answer.starts_with(b"HTTP/1.1 404"), "{elsewhere}");
         }
 
-        assert_eq!(served.fetched("image.efi"), 1, "one GET, answered whole");
+        assert_eq!(served.fetched("data.bin"), 1, "one GET, answered whole");
         assert_eq!(served.fetched("page.html"), 1);
         drop(served);
     }
@@ -296,12 +285,12 @@ mod tests {
             .prefix("atomos-served-")
             .tempdir()
             .expect("a directory of the test's own");
-        std::fs::write(temporary.path().join("image.efi"), b"MZ").expect("the image");
+        std::fs::write(temporary.path().join("page.html"), b"MZ").expect("the page");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let mut guest =
             TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
         guest
-            .write_all(b"GET /image.efi HTTP/1.1\r\n\r\n")
+            .write_all(b"GET /page.html HTTP/1.1\r\n\r\n")
             .expect("the request goes out");
         let (accepted, _) = listener.accept().expect("the guest's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
@@ -319,7 +308,7 @@ mod tests {
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        assert_eq!(*fetched.lock().expect("held by nobody else"), ["image.efi"]);
+        assert_eq!(*fetched.lock().expect("held by nobody else"), ["page.html"]);
         let mut answer = Vec::new();
         guest
             .read_to_end(&mut answer)

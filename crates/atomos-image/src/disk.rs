@@ -219,7 +219,7 @@ pub fn fits(bytes: u64, pool: u64) -> Result<(), TooSmall> {
 
 /// Where the firmware looks for the program it starts: systemd-boot, on a
 /// disk whose system is in a slot; the UKI itself, on one a test lays out
-/// around a UKI that carries its system.
+/// around a UKI with no system of its own to read -- the prober's.
 pub const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 
 /// Where on the ESP the machine finds the partitions it may create its
@@ -362,9 +362,9 @@ pub struct Layout<'a> {
     /// the installer writes to every disk's ESP (Q-130, Q-370); on a virtual
     /// machine's the list alone, whose ID is written there at its first boot.
     pub beside: &'a [File<'a>],
-    /// The system in slot A, as a build wrote it; nothing for a disk whose
-    /// system is still in its UKI alone -- one a test lays out around a UKI
-    /// it was handed. Slot B is empty either way until an update writes it.
+    /// The system in slot A, as a build wrote it; nothing for a disk a test
+    /// lays out around a UKI that reads no system -- the prober's. Slot B is
+    /// empty either way until an update writes it.
     pub system: Option<System<'a>>,
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,

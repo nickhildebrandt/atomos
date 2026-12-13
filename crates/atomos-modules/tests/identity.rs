@@ -326,13 +326,12 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn the_image_says_how_it_reaches_its_machine() {
-    // The one thing about an image that changes what the first boot may assume:
-    // an installation has somewhere to record that first-boot work happened, and
-    // a network-booted machine has nowhere, so it happens again every time.
+    // The one thing about an image that changes what an installer or an
+    // update may assume of the machine: installed on its disks, or a
+    // virtual machine's disk.
     for (source, expected) in [
         ("name: gw\n", "installation\n"),
         ("name: gw\ntarget: installation\n", "installation\n"),
-        ("name: gw\ntarget: network_boot\n", "network_boot\n"),
         ("name: gw\ntarget: vm\n", "vm\n"),
     ] {
         let image = build_on_debian(source);
@@ -367,6 +366,6 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
     };
     assert_ne!(
         key("name: gw\ntarget: installation\n"),
-        key("name: gw\ntarget: network_boot\n")
+        key("name: gw\ntarget: vm\n")
     );
 }

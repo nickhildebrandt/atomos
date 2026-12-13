@@ -144,8 +144,8 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
 fn signed_by(uki: &Path, certificate: &Path, output: &Output) -> Result<()> {
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(
-            "{} is not there: the signatures of the UKI and the boot loader are not checked, as \
-             the build signed nothing without the db key",
+            "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
+             name the project's keys with --keys, where the build signed them",
             certificate.display()
         ));
         return Ok(());
@@ -179,7 +179,7 @@ pub(crate) mod tests {
 
     use super::{not_built_by_root, verified};
     use crate::reading;
-    use crate::testing::enrolling::tests::{a_db_key, an_image};
+    use crate::testing::enrolling::tests::{a_db_key, a_system, an_image};
 
     #[test]
     fn root_without_a_finished_build_is_refused_naming_both_steps() {
@@ -254,14 +254,11 @@ pub(crate) mod tests {
         path
     }
 
-    /// [`a_build`] of `laptop`, its system bytes that are none, its boot
-    /// loader `uki` too.
+    /// [`a_build`] of `laptop`: [`a_system`] beside it, its boot loader
+    /// `uki` too.
     fn a_laptop_build(at: &Path, of: &str, uki: &[u8]) -> PathBuf {
-        a_build(
-            at,
-            ("laptop", of),
-            (uki, [b"the system", b"its verity", uki]),
-        )
+        let (system, verity) = a_system();
+        a_build(at, ("laptop", of), (uki, [&system, &verity, uki]))
     }
 
     #[test]
@@ -311,7 +308,7 @@ pub(crate) mod tests {
         a_build(
             at,
             ("laptop", "laptop"),
-            (&signed, [b"the system", b"its verity", &an_image()]),
+            (&signed, [&a_system().0, &a_system().1, &an_image()]),
         );
         let loader = refused("an unsigned boot loader");
         assert!(

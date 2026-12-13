@@ -6,8 +6,8 @@
 //! on a disk a hypervisor attaches, a volume a cloud hands a runner, a stick
 //! somebody plugs in -- found by its UUID or its label, or a subvolume of a
 //! btrfs one, and mounted at a path. It is the one storage feature a machine
-//! without pools has: a virtual machine or a network-booted one is stateless,
-//! and its disks, if it has any, are somebody else's to make.
+//! without pools has: such a machine is stateless, and its other disks, if it
+//! has any, are somebody else's to make.
 //!
 //! Nothing here makes a filesystem. Making one is the installer's or, for a
 //! virtual machine's pools, the build's (Q-114): a machine never decides that

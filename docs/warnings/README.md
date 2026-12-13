@@ -89,6 +89,14 @@ raises is a warning of its own,
 [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md). An error is
 never a warning, and cannot be acknowledged.
 
+A warning that went with what it warned of is **raised no more**, and an
+acknowledgement of it is refused saying why, so that the line is taken out
+rather than left to answer nothing:
+
+| Identifier | Raised no more because |
+| --- | --- |
+| `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
+
 ## Settings that weaken the machine
 
 Some warnings say that a setting makes the machine weaker than it would be
@@ -126,7 +134,6 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
 | [`databases-in-memory`](databases-in-memory.md) | configuration sense | PostgreSQL keeps its databases in memory, and loses them at every reboot | yes |
-| [`large-boot-image`](large-boot-image.md) | configuration sense | The boot image is large enough that a machine may not start it | yes |
 | [`former-spelling`](former-spelling.md) | configuration sense | A field is written in a former spelling, read as its successor | no |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |

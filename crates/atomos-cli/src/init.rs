@@ -5,8 +5,9 @@
 //! block commented out; its first administrator, the person running it,
 //! with their key (decision 0057); the project's one recovery key (Q-384),
 //! printed once -- or written to the file named -- and kept nowhere else; the
-//! project's vault beside it, encrypted to both; the keys directory, and the
-//! line `.gitignore` needs so that the keys are not.
+//! project's vault beside it, encrypted to both; the keys directory, with the
+//! machine's Secure Boot db key and certificate in it (Q-405), and the line
+//! `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -80,6 +81,7 @@ pub(crate) fn init(
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
+    let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
     let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
 
     let mut summary = Summary::new("Project made");
@@ -90,6 +92,7 @@ pub(crate) fn init(
         &crate::vault::beside(&project).display().to_string(),
     ]);
     summary.row(["Keys", &keys.display().to_string()]);
+    summary.row(["Secure Boot", &secure_boot]);
     summary.row([
         ".gitignore",
         &if ignored.is_empty() {
@@ -163,6 +166,44 @@ fn keys_directory(keys: &Path) -> Result<()> {
         .mode(0o700)
         .create(keys)
         .with_context(|| format!("making {}", keys.display()))
+}
+
+/// The machine's Secure Boot db key and its certificate in `keys`, its own
+/// keys directory, made for the project `project` (Q-405): every build signs
+/// with them, and none is built without them. The key the builder's alone,
+/// beside its certificate; a pair there already is kept. What was done, as
+/// the summary says it.
+///
+/// # Errors
+///
+/// A directory or a file that cannot be made or written, or a key OpenSSL
+/// could not make.
+fn secure_boot_keys(keys: &Path, project: &str) -> Result<String> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    let (key, certificate) = (
+        keys.join(crate::material::SECURE_BOOT_KEY),
+        keys.join(crate::material::SECURE_BOOT_CERTIFICATE),
+    );
+    if key.exists() || certificate.exists() {
+        return Ok(format!("kept in {}", keys.display()));
+    }
+    keys_directory(keys)?;
+    let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
+        .context("making the Secure Boot db key")?;
+    let write = |path: &Path, mode: u32, contents: &str| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(path)
+            .and_then(|mut file| file.write_all(contents.as_bytes()))
+            .with_context(|| format!("writing {}", path.display()))
+    };
+    write(&key, 0o600, &private)?;
+    write(&certificate, 0o644, &public)?;
+    Ok(format!("db key and certificate made in {}", keys.display()))
 }
 
 /// A path's last part, as text.
@@ -246,7 +287,7 @@ fn machine_file(name: &str) -> String {
          # `#` off one to say what this machine is. `atomos validate` checks what is\n\
          # written; the blocks are in docs/schema/README.md.\n\
          \n\
-         # How the image reaches its machine: installation, network_boot or vm.\n\
+         # How the image reaches its machine: installation or vm.\n\
          # target: installation\n\
          \n\
          # system:\n\
@@ -287,10 +328,15 @@ fn machine_file(name: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{administrator_named, ignored, keys_directory, machine_file, named, project_file};
+    use super::{
+        administrator_named, ignored, keys_directory, machine_file, named, project_file,
+        secure_boot_keys,
+    };
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
+        use std::os::unix::fs::PermissionsExt as _;
+
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-unmade-")
             .tempdir()
@@ -309,6 +355,30 @@ mod tests {
         assert_eq!(error.to_string(), format!("making {}", keys.display()));
         // Where they are already, nothing is made.
         keys_directory(root).unwrap();
+        // A db key where its directory cannot be made is not made either.
+        let said = secure_boot_keys(&keys, "office").unwrap_err().to_string();
+        assert_eq!(said, format!("making {}", keys.display()));
+        // One there already is kept.
+        let held = root.join("held");
+        std::fs::create_dir_all(held.join("secure-boot-db.key")).unwrap();
+        assert_eq!(
+            secure_boot_keys(&held, "office").unwrap(),
+            format!("kept in {}", held.display()),
+            "a key there already is kept, whatever it is"
+        );
+        // Nor where its file cannot be written.
+        let unwritable = root.join("unwritable");
+        std::fs::create_dir_all(&unwritable).unwrap();
+        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
+        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(
+            said.starts_with(&format!(
+                "writing {}",
+                unwritable.join("secure-boot-db.key").display()
+            )),
+            "{said}"
+        );
     }
 
     #[test]

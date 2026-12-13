@@ -41,47 +41,35 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     );
 }
 
-/// Where the system comes from is the signed command line's to say, never
-/// the initramfs's: a line naming a verified root is read through dm-verity
-/// or not at all, and a copy in the initramfs beside it is refused.
+/// Where the system comes from is the signed command line's to say: a line
+/// naming a verified root is read through dm-verity or not at all, and one
+/// naming none starts nothing -- there is no other place a system is
+/// started from (decision 0063).
 #[test]
 fn the_signed_command_line_alone_says_where_the_system_comes_from() {
-    use atomos_init::verity::{Error, System, system};
+    use atomos_init::verity::{Error, system};
     let image: Vec<u8> = (0..64 * verity::BLOCK)
         .map(|n| u8::try_from(n % 251).expect("a byte"))
         .collect();
     let written = verity::write(&image, [7; 32], [8; 16]).expect("whole blocks");
     let named = format!("quiet {}", written.verity.cmdline());
 
-    assert!(
-        matches!(system(&named, false), Ok(System::Verified(_))),
-        "a line naming a root, and nothing carried: the slot"
+    assert_eq!(
+        system(&named).expect("the slot").root_hash,
+        written.verity.root_hash(),
+        "a line naming a root: the slot, held to that root hash"
     );
     assert_eq!(
-        system(&named, true),
-        Err(Error::Both),
-        "a line naming a root and a carried copy beside it: refused, not chosen between"
-    );
-    assert_eq!(
-        system("quiet console=ttyS0", true),
-        Ok(System::Carried),
-        "a line naming none, over the network: the copy the signed UKI carries"
-    );
-    assert_eq!(
-        system("quiet console=ttyS0", false),
-        Err(Error::Neither),
-        "neither: no system to start"
+        system("quiet console=ttyS0"),
+        Err(Error::Unnamed),
+        "a line naming none: no system to start"
     );
     assert!(
-        matches!(system("roothash=00", true), Err(Error::Missing(_))),
-        "a line naming a root wrong is refused before anything carried is looked at"
+        matches!(system("roothash=00"), Err(Error::Missing(_))),
+        "a line naming a root wrong is refused, never half believed"
     );
     assert_eq!(
-        Error::Both.to_string(),
-        "the command line names a verified root, and the initramfs carries a system too"
-    );
-    assert_eq!(
-        Error::Neither.to_string(),
-        "the initramfs carries no system, and the command line names no verified root"
+        Error::Unnamed.to_string(),
+        "the command line names no verified root, and every machine reads its system from its slot"
     );
 }

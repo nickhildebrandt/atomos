@@ -5,9 +5,8 @@
 //!
 //! An image describes a system, and which socket each network is on is the
 //! machine's -- recorded in its settings file, by the installer, against the
-//! machine in front of it. A machine that boots over the network has no
-//! installer, and a virtual machine's sockets are whatever its hypervisor was
-//! told: for those the build is given the settings, and writes the profiles
+//! machine in front of it. A virtual machine's sockets are whatever its
+//! hypervisor was told: for it the build is given the settings, and writes the profiles
 //! the installer would. Or the configuration names the sockets itself, when
 //! every machine it builds has the same ones (Q-119). Made by whoever reads
 //! the settings -- this crate depends on nothing (§5) -- and carried here, so

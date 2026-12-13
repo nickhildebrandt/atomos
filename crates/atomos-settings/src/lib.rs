@@ -18,7 +18,7 @@
 //!
 //! Three sides read it and they do not know each other: the installer writes
 //! it, `atomos build` reads it for a machine whose wiring is known in advance
-//! (the PXE case of `Q-034`), and the target reads it at every boot. A format
+//! (a virtual machine's, `Q-052`), and the target reads it at every boot. A format
 //! read in several places belongs in exactly one, or two parsers drift and the
 //! difference is a machine that does not come up (§5, `Q-054`).
 //!

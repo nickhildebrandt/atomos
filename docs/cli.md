@@ -54,7 +54,12 @@ printed once, to be kept on paper -- or, with `--recovery-key-file <path>`,
 written to that file alone, which must not be there -- and kept nowhere else
 ([the recovery key](planning/administrators.md#the-recovery-key)); the
 project's vault beside it, encrypted to their key and to the recovery key; its keys directory,
-for the operator alone; and the line `.gitignore` needs, added where it does
+for the operator alone, and in it the machine's Secure Boot db key and its
+certificate, `secure-boot-db.key` and `secure-boot-db.crt` -- RSA-2048, the
+certificate self-signed and named after the project, with no expiry of its
+own, since firmware compares no time with it -- which every build signs with
+([signed for Secure Boot](#signed-for-secure-boot), Q-405); a pair there
+already is kept; and the line `.gitignore` needs, added where it does
 not say it yet: the keys directory, whose private halves are in the clear. A
 single machine is a project of one: a second machine joins it with a line in
 the project's file and a file of its own. **The vault is committed, not
@@ -89,11 +94,12 @@ the same passphrase again:
 │           left; every use is recorded and said                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Project made ───────────────────────────────────────────────────────────────────────────────────┐
-│ Project     ./atomos.project.yaml                                                                │
-│ Machine     ./office.atomos.yaml                                                                 │
-│ Vault       ./atomos.project.vault                                                               │
-│ Keys        ./atomos.project.keys                                                                │
-│ .gitignore  /atomos.project.keys/                                                                │
+│ Project      ./atomos.project.yaml                                                               │
+│ Machine      ./office.atomos.yaml                                                                │
+│ Vault        ./atomos.project.vault                                                              │
+│ Keys         ./atomos.project.keys                                                               │
+│ Secure Boot  db key and certificate made in ./atomos.project.keys/office                         │
+│ .gitignore   /atomos.project.keys/                                                               │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ atomos validate           what it describes                                                      │
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
@@ -302,15 +308,10 @@ hold is explained by the record of the build before, beside the image:
 Every build's summary says the **memory** the machine needs to boot and run
 (Q-289), rounded up to a quarter of a gibibyte: the boot image three times --
 the firmware's copy, the initrd, the archive unpacked -- and a gibibyte to run
-in, since the system is read from its slot
-([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)).
-A machine booted over the network carries its system in the boot image
-(Q-404), and needs 3.5 GiB and the boot image twice
-([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)):
-QEMU's PC, which `atomos test` starts, puts 3 GiB of that below 4 GiB, where
-the firmware keeps the boot image it loads, and the rest above, where the
-kernel's copy of the initrd has a piece of its own wherever the EFI stub put
-the kernel. Every acceptance test boots its image in exactly that.
+in, since every machine reads its system from its slot (decisions
+[0061](decisions/0061-the-system-on-partitions-of-its-own.md),
+[0063](decisions/0063-one-machine-type.md)). Every acceptance test boots its
+image in exactly that.
 
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
@@ -478,11 +479,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        ea7bbc449d66  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        4d18e94169a3  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        f220bf434978  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   600d05092b6e  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     69296adde504  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        c7c1eed66612  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   5ff5ce4dd4c4  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     0f8667374c7a  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -968,19 +969,21 @@ allowed to hold one.
 
 ### Signed for Secure Boot
 
-Where that directory holds a **db key** — `secure-boot-db.key`, an RSA key as
-PKCS #8, trusted as every private key there is, and its certificate
-`secure-boot-db.crt` beside it — the build signs the UKI with it, last and
-whole, as Authenticode has firmware check it (Q-137): the signature covers
-every byte the firmware loads, the root filesystem among them, so one changed
-byte of it is an image the firmware refuses. The summary says `Secure Boot:
-signed with the db key in …`, or **`NOT SIGNED, neither the UKI nor its kernel modules: no
-db key in …`** where there is none (Q-164) -- the modules a build makes are the
-OpenZFS ones of a machine with a pool ([zfs](modules/zfs.md)): such a machine boots without
-Secure Boot, where Debian's kernel loads a module that is not signed. A key
-that is not its certificate's, and a certificate without its key, stop the
-build before it starts. How the keys are made is Q-163; until then they are
-the operator's, made with OpenSSL.
+That directory holds the **db key** — `secure-boot-db.key`, an RSA-2048 key
+as PKCS #8, trusted as every private key there is, and its certificate
+`secure-boot-db.crt` beside it, which [`atomos init`](#atomos-init-directory) makes —
+and the build signs with it: the UKI, last and whole, as Authenticode has
+firmware check it (Q-137), the boot loader beside it, and every kernel module
+the build makes -- the OpenZFS ones of a machine with a pool
+([zfs](modules/zfs.md)). The signed command line names the root hash of the
+system in its slot, so one changed byte of the system is one the machine
+refuses to read. The summary says `Secure Boot: signed with the db key in …`.
+**No build is unsigned** (Q-405, [decision
+0063](decisions/0063-one-machine-type.md)): a machine whose keys directory
+holds no db key is refused before anything is built, naming the directory and
+the two files; another machine of a project takes a copy of the first's. A
+key that is not its certificate's, and a certificate without its key, stop
+the build before it starts too.
 
 | Option | |
 | --- | --- |
@@ -989,7 +992,7 @@ the operator's, made with OpenSSL.
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
-| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
+| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--fresh` | Do every step again and fetch everything again — every package, the root's among them. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
@@ -1508,11 +1511,7 @@ and the machine starts from the test image.
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
 much memory as it needs to boot and run: its UKI three times and a gibibyte,
-the system read from its slot -- or, where its UKI carries the system, as a
-machine booted over the network has it (Q-404), 3.5 GiB and the UKI twice:
-3 GiB below 4 GiB for the firmware and the UKI it loads, and above them room
-for the initrd in one piece wherever the kernel lands
-([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)). It runs with KVM on
+the system read from its slot. It runs with KVM on
 the processor of the machine running it; for the long run (Q-266,
 [the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
 QEMU's virtual clock instead, which leaps to its next timer whenever it

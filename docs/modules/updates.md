@@ -31,8 +31,8 @@ takes the count off and the version stays. A version whose three tries all
 end before that is started last, and the machine starts the one before
 again.
 
-Every machine on a disk gets it: `installation` and `vm`. A machine booted
-over the network has no slot and gets nothing.
+Every machine gets it, `installation` and `vm` alike: every one reads its
+system from a slot (decision 0063).
 
 ## Parameters
 
@@ -109,8 +109,7 @@ has none of; and `machines.target`.
 | `updates:slot` | L2 | `IMAGE_VERSION` in `/etc/os-release` is the `PARTNAME` of the partition the command line reads the system from, after `atomos_`, and `/run/systemd/volatile-root` points at that partition's numbers | The machine says which version it runs, and an update finds the disk and leaves the running slot alone. Broken by moving the link aside |
 | `updates:blessed` | L3 | `systemd-bless-boot status` says `good` -- or `clean`, for a version nothing counted -- waiting up to two minutes for the boot to complete, and the version's UKI lies under its own name, uncounted | The version booted stays. Broken by renaming its UKI as one with no tries left |
 
-The golden case `updates/on-a-disk` holds every file and link; a machine
-booted over the network writes nothing. The stage-3 acceptance tests, on the
+The golden case `updates/on-a-disk` holds every file and link. The stage-3 acceptance tests, on the
 laptop (`acceptance::slots`):
 
 - **An update into the other slot starts and is marked good**: a machine on

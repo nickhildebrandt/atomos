@@ -114,11 +114,10 @@ impl Firmware {
 
 /// How much memory a machine gets when nobody says, in megabytes.
 ///
-/// Enough for a machine booted over the network, whose UKI carries its whole
-/// root filesystem (Q-404), to unpack it and still have somewhere to put the
-/// overlay -- and more than one that reads its system from its slot needs
-/// (decision 0061). A test booting something smaller can say so and get its
-/// memory back.
+/// Enough for a kiosk's browser beside its overlay in memory, and more than
+/// a machine at its console needs: its system is read from its slot
+/// (decision 0061), not unpacked into memory. A test booting something
+/// smaller can say so and get its memory back.
 pub const MEMORY: u32 = 4096;
 
 /// A network card of a machine, and the QEMU network it is on.
@@ -134,10 +133,14 @@ pub struct Card<'a> {
     pub slot: Option<u8>,
 }
 
-/// The hardware address of the card a machine booted over the network has:
-/// QEMU's first, said rather than left to its default, because a settings file
-/// binds a network to it.
+/// The hardware address of a machine's one card, where a test gives it one:
+/// QEMU's first, said rather than left to its default, because a settings
+/// file binds a network to it.
 pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
+
+/// Where Debian's `swtpm` puts the TPM emulator a machine's vTPM is (decision
+/// 0063): by its absolute path, as QEMU is started, never along PATH.
+const SWTPM: &str = "/usr/bin/swtpm";
 
 /// A machine's disk -- and, for an image tested as the image made from it
 /// for a test (Q-184), the disk it starts from instead: a disk around the test
@@ -374,12 +377,14 @@ pub struct Machine {
     asked: Option<std::os::unix::net::UnixStream>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
+    /// The emulator its TPM is, where it has one: stopped with it.
+    tpm: Option<Child>,
 }
 
 impl Machine {
     /// Start a machine whose EFI System Partition is a directory, with
-    /// `megabytes` of memory: a guest whose UKI carries what it starts,
-    /// which no disk has to hold.
+    /// `megabytes` of memory and no system of its own: a guest of the
+    /// firmware and of what it starts from the ESP alone.
     ///
     /// A directory rather than a filesystem image: QEMU serves one as FAT
     /// itself, so nothing here needs `mkfs` or a loop device on the host.
@@ -553,44 +558,29 @@ impl Machine {
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
-    /// Start a machine with no disk at all, which the firmware boots over the
-    /// network: the `network_boot` target's own shape, on a card with the
-    /// hardware address [`NETWORK_CARD`], which a settings file binds a network
-    /// to.
-    ///
-    /// The firmware's own HTTP boot, with nothing in between -- no iPXE, no
-    /// TFTP: QEMU's network answers DHCP with `url` as the file to boot, and the
-    /// firmware fetches it from there and starts it. Its PXE boot is turned
-    /// off, because it would ask first and wait for answers nobody gives;
-    /// IPv6 too, for the same reason. `url` is as the guest sees it, which is
-    /// what [`crate::served::Served::url`] gives.
-    ///
-    /// It has a screen, as the kiosks it stands for do: a VGA card, whose
-    /// picture [`Self::screen`] takes.
+    /// Start a machine from a disk image as [`Self::boot_disk_wired`] does,
+    /// as an installed PC with a screen is (decision 0063): a TPM -- `swtpm`,
+    /// its state in `workspace` -- and a VGA card, whose picture
+    /// [`Self::screen`] takes.
     ///
     /// # Panics
     ///
-    /// As [`Self::with_memory`].
+    /// As [`Self::with_memory`]; and where `swtpm` does not start or open
+    /// its socket within ten seconds -- the `effect` stage checks that it is
+    /// installed.
     #[must_use]
-    pub fn boot_network(firmware: &Firmware, url: &str, workspace: &Path, megabytes: u32) -> Self {
-        Self::start(
-            firmware,
-            workspace,
-            megabytes,
-            &[
-                "-fw_cfg".to_owned(),
-                "name=opt/org.tianocore/IPv4PXESupport,string=n".to_owned(),
-                "-fw_cfg".to_owned(),
-                "name=opt/org.tianocore/IPv6PXESupport,string=n".to_owned(),
-                "-netdev".to_owned(),
-                // A comma ends an option to QEMU unless it is doubled.
-                format!("user,id=net,ipv6=off,bootfile={}", url.replace(',', ",,")),
-                "-device".to_owned(),
-                format!("virtio-net-pci,netdev=net,romfile=,mac={NETWORK_CARD}"),
-                "-device".to_owned(),
-                "VGA".to_owned(),
-            ],
-        )
+    pub fn boot_disk_with_a_screen(
+        firmware: &Firmware,
+        disk: Disk<'_>,
+        workspace: &Path,
+        megabytes: u32,
+        cards: &[Card<'_>],
+    ) -> Self {
+        let (tpm, attached) = tpm(workspace);
+        let medium = with_a_screen(disk, cards, attached);
+        let mut machine = Self::start(firmware, workspace, megabytes, &medium);
+        machine.tpm = Some(tpm);
+        machine
     }
 
     /// Start a machine on the firmware, with what it boots from.
@@ -677,6 +667,7 @@ impl Machine {
             qmp,
             asked,
             picture: workspace.join("screen.ppm"),
+            tpm: None,
         }
     }
 
@@ -893,9 +884,65 @@ impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
         // holds a gigabyte of somebody's memory until they notice.
-        let _ = self.guest.kill();
-        let _ = self.guest.wait();
+        stopped(&mut self.guest);
+        self.tpm.as_mut().map(stopped);
     }
+}
+
+/// `child` killed, and waited for: gone, whatever it was doing.
+fn stopped(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// What QEMU is told of a machine with a screen ([`Machine::boot_disk_with_a_screen`]):
+/// its disk and cards, its TPM as `attached` says it, a VGA card, and the
+/// disk it starts from.
+fn with_a_screen(disk: Disk<'_>, cards: &[Card<'_>], attached: Vec<String>) -> Vec<String> {
+    let mut medium = wired(disk, cards);
+    medium.extend(attached);
+    medium.extend(["-device".to_owned(), "VGA".to_owned()]);
+    medium.extend(disk.start());
+    medium
+}
+
+/// A TPM 2.0 of a machine's own: `swtpm`, its state in `workspace`, on a
+/// socket QEMU connects to -- the emulator, and what QEMU is told of it, a
+/// TPM on the CRB interface, as a PC's firmware TPM is. It ends with the
+/// connection, and is killed with the machine where it did not.
+fn tpm(workspace: &Path) -> (Child, Vec<String>) {
+    let state = workspace.join("tpm");
+    std::fs::create_dir_all(&state).expect("a writable workspace");
+    let socket = workspace.join("tpm.sock");
+    let _ = std::fs::remove_file(&socket);
+    let tpm = Command::new(SWTPM)
+        .args(["socket", "--tpm2", "--terminate"])
+        .arg("--tpmstate")
+        .arg(format!("dir={}", state.display()))
+        .arg("--ctrl")
+        .arg(format!("type=unixio,path={}", socket.display()))
+        .spawn()
+        .expect("swtpm starts; the effect stage checks that it is installed");
+    let until = Instant::now() + Duration::from_secs(10);
+    while !socket.exists() {
+        assert!(
+            Instant::now() < until,
+            "swtpm did not open {} within ten seconds",
+            socket.display()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let attached = [
+        "-chardev",
+        &format!("socket,id=tpm,path={}", socket.display()),
+        "-tpmdev",
+        "emulator,id=tpm0,chardev=tpm",
+        "-device",
+        "tpm-crb,tpmdev=tpm0",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    (tpm, attached)
 }
 
 /// What the serial line has carried so far, as text.
@@ -1171,7 +1218,74 @@ fn credential(name: &str, value: &str) -> [String; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Firmware, heard, named_for, plain, whole_lines};
+    use super::{
+        Card, Disk, Firmware, heard, named_for, plain, stopped, tpm, whole_lines, with_a_screen,
+    };
+
+    #[test]
+    fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
+        // Decision 0063: every PC atomos runs on has a TPM, a virtual one's
+        // swtpm -- which host-setup installs and the effect stage checks.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-tpm-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        // A socket left by a machine before is taken away first.
+        std::fs::write(at.join("tpm.sock"), b"left behind").expect("written");
+        let (mut emulator, attached) = tpm(at);
+        let socket = at.join("tpm.sock");
+        assert!(
+            std::os::unix::net::UnixStream::connect(&socket).is_ok(),
+            "swtpm listens on {}",
+            socket.display()
+        );
+        assert!(at.join("tpm").is_dir(), "its state in the workspace");
+        assert_eq!(
+            attached,
+            [
+                "-chardev".to_owned(),
+                format!("socket,id=tpm,path={}", socket.display()),
+                "-tpmdev".to_owned(),
+                "emulator,id=tpm0,chardev=tpm".to_owned(),
+                "-device".to_owned(),
+                "tpm-crb,tpmdev=tpm0".to_owned(),
+            ]
+        );
+        stopped(&mut emulator);
+        assert!(
+            emulator.try_wait().expect("asked").is_some(),
+            "gone once stopped"
+        );
+
+        // A machine with a screen: its disk, its card, the TPM, a VGA card.
+        let image = at.join("disk.qcow2");
+        let medium = with_a_screen(
+            Disk::of(&image),
+            &[Card {
+                mac: "52:54:00:12:34:56",
+                netdev: "user",
+                slot: None,
+            }],
+            attached,
+        );
+        let joined = medium.join(" ");
+        assert!(
+            joined.starts_with(&format!(
+                "-drive file={},format=qcow2,if=virtio",
+                image.display()
+            )),
+            "{joined}"
+        );
+        for part in [
+            "-netdev user,id=card0",
+            "mac=52:54:00:12:34:56",
+            "-device tpm-crb,tpmdev=tpm0",
+        ] {
+            assert!(joined.contains(part), "{part}: {joined}");
+        }
+        assert!(joined.ends_with("-device VGA"), "{joined}");
+    }
 
     #[test]
     fn enrolled_firmware_starts_from_a_store_holding_the_certificate_given() {

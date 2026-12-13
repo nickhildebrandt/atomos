@@ -10,14 +10,16 @@
 //! the one that matters does not.
 //!
 //! So this is the test that asks the only question that finally counts. Real
-//! UEFI firmware loads the PE we assembled; the stub finds our sections; the
-//! kernel unpacks our cpio, mounts our squashfs through a loop device and
-//! stacks an overlay on it — the arrangement the running system actually uses.
+//! UEFI firmware reads the disk we laid out and starts the boot loader on its
+//! ESP; the loader starts the PE we assembled; the stub finds our sections;
+//! the kernel unpacks our cpio, mounts our squashfs from its slot -- through
+//! dm-verity, where `atomos-init` reads it -- and stacks an overlay on it: the
+//! arrangement the running system actually uses.
 //!
 //! ## What it takes from Debian, and what from the host
 //!
 //! The kernel and the modules the guests load, a static `busybox`,
-//! systemd's EFI stub and `fsck.fat` are Debian's own, of the release every image is built
+//! systemd's EFI stub and boot loader, and `fsck.fat` are Debian's own, of the release every image is built
 //! from (`atomos_config::debian::RELEASE`), fetched the way a build fetches:
 //! the archive's signed release files verified against Debian's keyring, the
 //! indexes they name, and each package held to the hash those name. Never the
@@ -33,18 +35,16 @@
 //! what an operator's build reaches for, and this reaches for nothing on that
 //! path.
 //!
-//! ## Its own small image, in the initrd
+//! ## Its own small image, in a slot
 //!
-//! These guests carry what they start in their initrd -- a squashfs of a few
-//! files, mounted through a loop device -- and boot no slot, where every
-//! image a build makes reads its system from one (decision 0061). Decided on
-//! purpose: the encoders and `atomos-init`'s handover are what is tested
-//! here, of parts taken whole from Debian's packages, and a slot's drivers
-//! need the `modules.dep` that only `depmod` in a built image writes -- a
-//! table written here by hand would be a second truth about Debian's kernel.
-//! The initrd's path is still a machine's, one booted over the network
-//! (Q-404); the slot's is booted by every acceptance test of a built image,
-//! in `atomos-cli`, the production way.
+//! These guests read what they start from a slot of their disk, as every
+//! machine does (decisions 0061 and 0063): a squashfs of a few files in slot
+//! A, held by its verity partition, the disk laid out by the build's own
+//! writer. The drivers that find the slot and read it through dm-verity go
+//! into the initramfs as an image's do, with the `modules.dep` and
+//! `modules.alias` of just them -- read, as `depmod` reads them, out of each
+//! module's own `.modinfo`, so that nothing here is a second truth about
+//! Debian's kernel ([`disk_drivers`]).
 //!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
 
@@ -72,7 +72,7 @@ use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
-/// static `busybox`, systemd's EFI stub and `fsck.fat`, each out of the
+/// static `busybox`, systemd's EFI stub and systemd-boot, and `fsck.fat`, each out of the
 /// package the archive's verified indexes name -- and the host's UEFI
 /// firmware.
 struct Parts {
@@ -81,6 +81,7 @@ struct Parts {
     modules: BTreeMap<String, Vec<u8>>,
     busybox: Vec<u8>,
     stub: Vec<u8>,
+    loader: Vec<u8>,
     fsck_fat: Vec<u8>,
     firmware: PathBuf,
     variables: PathBuf,
@@ -95,23 +96,41 @@ const STUB: (&str, &str) = (
     "usr/lib/systemd/boot/efi/linuxx64.efi.stub",
 );
 
+/// Where systemd-boot is in the stub's package: what the firmware starts on
+/// a disk whose system is in a slot, and which starts the UKI.
+const LOADER: &str = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
+
 /// The package `fsck.fat` is in, and where in it.
 const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 
 /// The modules the guests load, below the kernel's `kernel/` directory: the
-/// only ones taken out of its package. FAT and the character sets Debian's
-/// kernel mounts it with by default, for the guest that writes an ESP
-/// through a mount of its own.
-const MODULES: [&str; 9] = [
-    "drivers/block/loop.ko.xz",
+/// only ones taken out of its package -- the disk's driver and dm-verity's
+/// with what it needs, which find the slot and read it, and the system's
+/// own two; and FAT and the character sets Debian's kernel mounts it with by
+/// default, for the guest that writes an ESP through a mount of its own.
+const MODULES: [&str; 12] = [
     "drivers/block/virtio_blk.ko.xz",
+    "drivers/md/dm-bufio.ko.xz",
+    "drivers/md/dm-mod.ko.xz",
+    "drivers/md/dm-verity.ko.xz",
     "fs/overlayfs/overlay.ko.xz",
     "fs/squashfs/squashfs.ko.xz",
+    "lib/reed_solomon/reed_solomon.ko.xz",
     "fs/fat/fat.ko.xz",
     "fs/fat/vfat.ko.xz",
     "fs/nls/nls_cp437.ko.xz",
     "fs/nls/nls_ascii.ko.xz",
     "fs/nls/nls_utf8.ko.xz",
+];
+
+/// Of [`MODULES`], those that find the slot and read it through dm-verity:
+/// what an image's initramfs carries for its disks (decision 0061).
+const FOR_THE_DISKS: [&str; 5] = [
+    "drivers/block/virtio_blk.ko.xz",
+    "drivers/md/dm-bufio.ko.xz",
+    "drivers/md/dm-mod.ko.xz",
+    "drivers/md/dm-verity.ko.xz",
+    "lib/reed_solomon/reed_solomon.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -166,15 +185,15 @@ impl Parts {
         }));
         let mut modules = archive.files(&root, KERNEL, &image, &wanted);
         let kernel = modules.remove("vmlinuz").unwrap_or_default();
-        let stub = archive
-            .files(
-                &root,
-                STUB.0,
-                STUB.0,
-                &[("stub".to_owned(), STUB.1.to_owned())],
-            )
-            .remove("stub")
-            .unwrap_or_default();
+        let mut boot = archive.files(
+            &root,
+            STUB.0,
+            STUB.0,
+            &[
+                ("stub".to_owned(), STUB.1.to_owned()),
+                ("loader".to_owned(), LOADER.to_owned()),
+            ],
+        );
         let fsck_fat = archive
             .files(
                 &root,
@@ -190,7 +209,8 @@ impl Parts {
             release,
             modules,
             busybox: archive.busybox(),
-            stub,
+            stub: boot.remove("stub").unwrap_or_default(),
+            loader: boot.remove("loader").unwrap_or_default(),
             fsck_fat,
             firmware,
             variables,
@@ -282,7 +302,7 @@ impl Debian {
     /// Of the newest package `name`, the files `wanted` names -- each a name
     /// to keep it as and its path in the package: kept under `role` by the
     /// package's hash, or fetched, held to that hash, taken out and kept in
-    /// place of what was kept for an earlier version.
+    /// place of what was kept for an earlier version or for fewer files.
     fn files(
         &self,
         root: &Path,
@@ -292,7 +312,7 @@ impl Debian {
     ) -> BTreeMap<String, Vec<u8>> {
         let package = self.newest(name);
         let place = root.join(role).join(&package.sha256);
-        if !place.is_dir() {
+        if !wanted.iter().all(|(kept, _)| place.join(kept).is_file()) {
             let deb = self
                 .client
                 .fetch_package(&package.url, package.size)
@@ -393,6 +413,10 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
     }
     assert!(parts.stub.starts_with(b"MZ"), "the stub is no PE image");
     assert!(
+        parts.loader.starts_with(b"MZ"),
+        "systemd-boot is no PE image"
+    );
+    assert!(
         parts.busybox.starts_with(b"\x7fELF"),
         "busybox is no program"
     );
@@ -421,6 +445,31 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
     let again = Parts::fetched();
     assert!(again.kernel == parts.kernel && again.modules == parts.modules);
     assert!(again.stub == parts.stub && again.busybox == parts.busybox);
+    assert!(again.loader == parts.loader);
+    // And what an initramfs carries for its disks, read out of the modules
+    // themselves: dm-verity after what it needs, and the disk's driver by
+    // the devices it is for.
+    let drivers = disk_drivers(&parts);
+    let listed = |name: &str| {
+        drivers.iter().find(|(path, _)| path == name).map_or_else(
+            || panic!("no {name}"),
+            |(_, bytes)| String::from_utf8_lossy(bytes).into_owned(),
+        )
+    };
+    let dependencies = listed("modules.dep");
+    let verity = dependencies
+        .lines()
+        .find(|line| line.starts_with("kernel/drivers/md/dm-verity.ko.xz:"))
+        .unwrap_or_else(|| panic!("dm-verity is not in modules.dep:\n{dependencies}"));
+    for needed in ["dm-bufio", "dm-mod", "reed_solomon"] {
+        assert!(verity.contains(&format!("/{needed}.ko.xz")), "{verity}");
+    }
+    assert!(
+        listed("modules.alias").lines().any(
+            |line| line.starts_with("alias virtio:d00000002v") && line.ends_with(" virtio_blk")
+        ),
+        "virtio_blk is not the driver of a virtio disk"
+    );
 }
 
 #[test]
@@ -504,18 +553,20 @@ fn root_filesystem(big: &[u8]) -> Vec<u8> {
 ///
 /// Deliberately a shell script over `busybox` rather than `atomos-init`: this
 /// test is about the three encoders, and using our own init would mean a
-/// failure could be either. When `atomos-init` exists it gets its own test.
+/// failure could be either. `atomos-init` has its own test below. The
+/// squashfs is read from slot A of the disk the machine started from, the
+/// second partition, as its system is.
 const GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t devtmpfs dev /dev
-$B insmod /modules/loop.ko.xz
+$B insmod /modules/virtio_blk.ko.xz
 $B insmod /modules/squashfs.ko.xz
 $B insmod /modules/overlay.ko.xz
+n=0
+while [ ! -b /dev/vda2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /mnt/lower /mnt/upper /mnt/merged
-L=$($B losetup -f)
-$B losetup $L /rootfs.squashfs
-$B mount -t squashfs -o ro $L /mnt/lower && echo 'PROBE mounted'
+$B mount -t squashfs -o ro /dev/vda2 /mnt/lower && echo 'PROBE mounted'
 echo "PROBE hostname $($B cat /mnt/lower/etc/hostname)"
 echo "PROBE symlink $($B readlink /mnt/lower/etc/symlink)"
 echo "PROBE links $($B stat -c %h /mnt/lower/etc/hostname)"
@@ -533,17 +584,11 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// A UKI made the way a build makes one: the archive uncompressed, its last
-/// file written in place inside the image, and the image finished around it --
-/// so that what these tests boot is the encoding that ships, not a variant of
-/// it.
-fn uki_of(
-    parts: &Parts,
-    archive: &Initramfs,
-    last: (&str, u32, &[u8]),
-    os_release: &[u8],
-    cmdline: &[u8],
-) -> Vec<u8> {
+/// A UKI made the way a build makes one: the archive uncompressed and
+/// written whole as its last section, and the image finished around it --
+/// so that what these tests boot is the encoding that ships, not a variant
+/// of it.
+fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8]) -> Vec<u8> {
     let (mut image, open) = uki::open(
         &parts.stub,
         &[
@@ -567,17 +612,59 @@ fn uki_of(
         Section::Initrd,
     )
     .expect("a usable stub");
-    let (path, mode, contents) = last;
-    let inside = archive
-        .open(&mut image, path, mode)
-        .expect("a writable archive");
-    image.extend_from_slice(contents);
-    inside.close(&mut image).expect("an archive that ends");
+    archive.write(&mut image).expect("a writable archive");
     open.close(image).expect("an image that ends")
 }
 
-/// Build the UKI and put it where the firmware will find it.
-fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) {
+/// The version the system in a disk's slot A is named for (Q-325).
+const VERSION: &str = "20261213T0000Z";
+
+/// `system` padded to whole verity blocks and held by its verity partition,
+/// as a build holds the system it packs (decision 0061): what goes into a
+/// disk's slot A.
+fn held(system: &[u8]) -> (Vec<u8>, atomos_image::verity::Written) {
+    let mut image = system.to_vec();
+    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
+    let written =
+        atomos_image::verity::write(&image, [0x5a; 32], [0xa5; 16]).expect("whole blocks");
+    (image, written)
+}
+
+/// The disk a machine is installed on, in the workspace `at`, laid out by
+/// the build's own writer: systemd-boot on its ESP, `uki` beside it as the
+/// version's, and `system` with its verity partition in slot A.
+fn slot_disk(
+    parts: &Parts,
+    at: &Path,
+    uki: &[u8],
+    (system, written): (&[u8], &atomos_image::verity::Written),
+) -> PathBuf {
+    let disk = at.join("installed.qcow2");
+    let mut file = std::fs::File::create(&disk).expect("a writable disk file");
+    atomos_image::disk::write(
+        &atomos_image::disk::Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki,
+            beside: &[],
+            system: Some(atomos_image::disk::System {
+                image: system,
+                verity: &written.partition,
+                held: written.verity,
+                version: VERSION,
+                loader: &parts.loader,
+            }),
+            data: Vec::new(),
+            whole: None,
+        },
+        &mut file,
+    )
+    .expect("a disk");
+    disk
+}
+
+/// Build the UKI, and the disk it starts from with the squashfs in its slot.
+fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) -> PathBuf {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(GUEST.as_bytes().to_vec()))
         .unwrap();
@@ -589,7 +676,7 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) {
     fs.add("reference/big", 0o444, Entry::File(reference.to_vec()))
         .unwrap();
     for (name, relative) in [
-        ("loop.ko.xz", "drivers/block/loop.ko.xz"),
+        ("virtio_blk.ko.xz", "drivers/block/virtio_blk.ko.xz"),
         ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
         ("overlay.ko.xz", "fs/overlayfs/overlay.ko.xz"),
     ] {
@@ -606,17 +693,16 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) {
     let image = uki_of(
         parts,
         &fs,
-        ("rootfs.squashfs", 0o444, squashfs),
         b"ID=atomos\nPRETTY_NAME=\"atomos acceptance probe\"\n",
         b"console=ttyS0 panic=1",
     );
-
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+    let (system, written) = held(squashfs);
+    slot_disk(parts, at, &image, (&system, &written))
 }
 
-/// Boot it and return everything the guest said on the serial line.
-fn boot(parts: &Parts, at: &Path) -> String {
-    let mut machine = Machine::with_memory(&parts.firmware(), &at.join("esp"), at, 2048);
+/// Boot the disk and return everything the guest said on the serial line.
+fn boot(parts: &Parts, at: &Path, disk: &Path) -> String {
+    let mut machine = Machine::boot_disk(&parts.firmware(), Disk::of(disk), at, 2048);
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -625,6 +711,127 @@ fn boot(parts: &Parts, at: &Path) -> String {
         "the guest did not reach the end of its script:\n{said}"
     );
     said
+}
+
+/// What an image's initramfs carries for its disks ([`FOR_THE_DISKS`]),
+/// each at its place below the kernel's module directory, with the
+/// `modules.dep` and `modules.alias` of just them -- as the build's
+/// `deliver` takes them out of what `depmod` wrote, read here as `depmod`
+/// reads them: out of each module's `.modinfo`, what it depends on and the
+/// devices it is for.
+fn disk_drivers(parts: &Parts) -> Vec<(String, Vec<u8>)> {
+    let named: BTreeMap<String, (String, ModuleInfo)> = FOR_THE_DISKS
+        .iter()
+        .map(|relative| {
+            let file = relative.rsplit('/').next().unwrap_or(relative);
+            let name = file.trim_end_matches(".ko.xz").replace('-', "_");
+            let info = module_info(&parts.module(relative));
+            (name, (format!("kernel/{relative}"), info))
+        })
+        .collect();
+    // Every module a module needs, its needs' needs among them, each after
+    // whatever needs it: the order `modules.dep` lists them in.
+    let needs = |name: &str| -> Vec<String> {
+        let mut order: Vec<String> = Vec::new();
+        let mut pending: Vec<String> = named[name].1.depends.clone();
+        while let Some(next) = pending.pop() {
+            let next = next.replace('-', "_");
+            order.retain(|there| *there != next);
+            pending.extend(named[&next].1.depends.iter().cloned());
+            order.push(next);
+        }
+        order
+    };
+    let mut dependencies = String::new();
+    let mut aliases = String::new();
+    let mut out = Vec::new();
+    for relative in FOR_THE_DISKS {
+        let file = relative.rsplit('/').next().unwrap_or(relative);
+        let name = file.trim_end_matches(".ko.xz").replace('-', "_");
+        let (path, info) = &named[&name];
+        dependencies.push_str(path);
+        dependencies.push(':');
+        for need in needs(&name) {
+            dependencies.push(' ');
+            dependencies.push_str(&named[&need].0);
+        }
+        dependencies.push('\n');
+        for alias in &info.aliases {
+            aliases.push_str("alias ");
+            aliases.push_str(alias);
+            aliases.push(' ');
+            aliases.push_str(&name);
+            aliases.push('\n');
+        }
+        out.push((path.clone(), parts.module(relative)));
+    }
+    out.push(("modules.dep".to_owned(), dependencies.into_bytes()));
+    out.push(("modules.alias".to_owned(), aliases.into_bytes()));
+    out
+}
+
+/// What a module's `.modinfo` says that `depmod` reads: the modules it
+/// depends on, and the devices it is for.
+struct ModuleInfo {
+    depends: Vec<String>,
+    aliases: Vec<String>,
+}
+
+/// The `.modinfo` of a module compressed as Debian ships it: xz, around a
+/// relocatable ELF whose section of that name holds `key=value` strings,
+/// each ended by a NUL.
+fn module_info(compressed: &[u8]) -> ModuleInfo {
+    let mut module = Vec::new();
+    std::io::Read::read_to_end(&mut liblzma::read::XzDecoder::new(compressed), &mut module)
+        .expect("a module xz unpacks");
+    let number = |at: usize, width: usize| -> usize {
+        let mut bytes = [0u8; 8];
+        bytes[..width].copy_from_slice(&module[at..at + width]);
+        usize::try_from(u64::from_le_bytes(bytes)).expect("a size")
+    };
+    assert_eq!(&module[..5], b"\x7fELF\x02", "a module is a 64-bit ELF");
+    let (table, entry, count, strings_at) = (
+        number(0x28, 8),
+        number(0x3a, 2),
+        number(0x3c, 2),
+        number(0x3e, 2),
+    );
+    let section = |index: usize| {
+        let header = table + index * entry;
+        let (offset, length) = (number(header + 0x18, 8), number(header + 0x20, 8));
+        (number(header, 4), &module[offset..offset + length])
+    };
+    let (_, strings) = section(strings_at);
+    let named = |at: usize| {
+        let rest = &strings[at..];
+        &rest[..rest
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(rest.len())]
+    };
+    let modinfo = (0..count)
+        .map(section)
+        .find(|(name, _)| named(*name) == b".modinfo")
+        .expect("a module has a .modinfo")
+        .1;
+    let mut info = ModuleInfo {
+        depends: Vec::new(),
+        aliases: Vec::new(),
+    };
+    for entry in modinfo.split(|byte| *byte == 0) {
+        let entry = String::from_utf8_lossy(entry);
+        if let Some(depends) = entry.strip_prefix("depends=") {
+            info.depends.extend(
+                depends
+                    .split(',')
+                    .filter(|one| !one.is_empty())
+                    .map(str::to_owned),
+            );
+        } else if let Some(alias) = entry.strip_prefix("alias=") {
+            info.aliases.push(alias.to_owned());
+        }
+    }
+    info
 }
 
 /// What the guest reported, keyed by the word after `PROBE`.
@@ -640,9 +847,9 @@ fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
     let parts = Parts::fetched();
     let at = workspace("boot");
     let big = noise(900_000);
-    build_image(&parts, &at, &root_filesystem(&big), &big);
+    let disk = build_image(&parts, &at, &root_filesystem(&big), &big);
 
-    let said = boot(&parts, &at);
+    let said = boot(&parts, &at, &disk);
     let probe = reported(&said);
 
     assert!(
@@ -827,13 +1034,15 @@ fn root_with_an_init(shell: &[u8]) -> Vec<u8> {
     buffer.into_inner()
 }
 
-/// An image whose initramfs holds the init the way it ships and a root
-/// filesystem with a shell for an init, on the ESP of a workspace.
-fn image_with_the_shipped_init(parts: &Parts, at: &Path) {
+/// A disk whose slot A holds a root filesystem with a shell for an init,
+/// and the UKI that starts it: its initramfs the init the way it ships, the
+/// drivers it loads, and those that find the slot and read it through
+/// dm-verity -- the signed command line naming the root hash, as a build
+/// writes it (decision 0061).
+fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     for (name, relative) in [
-        ("loop.ko.xz", "drivers/block/loop.ko.xz"),
         ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
         ("overlay.ko.xz", "fs/overlayfs/overlay.ko.xz"),
     ] {
@@ -844,15 +1053,28 @@ fn image_with_the_shipped_init(parts: &Parts, at: &Path) {
         )
         .unwrap();
     }
+    for (path, bytes) in disk_drivers(parts) {
+        fs.add(
+            // `atomos-init`'s `boot::DISK_DRIVERS`, as the build's `deliver`
+            // names it too.
+            &format!("modules/disks/{path}"),
+            0o644,
+            Entry::File(bytes),
+        )
+        .unwrap();
+    }
+    let (system, written) = held(&root_with_an_init(&parts.busybox));
     let image = uki_of(
         parts,
         &fs,
-        ("rootfs.squashfs", 0o444, &root_with_an_init(&parts.busybox)),
-        b"ID=atomos
-",
-        b"console=ttyS0 panic=1 atomos.upper_size=50%",
+        b"ID=atomos\n",
+        format!(
+            "console=ttyS0 panic=1 atomos.upper_size=50% {}",
+            written.verity.cmdline()
+        )
+        .as_bytes(),
     );
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
+    slot_disk(parts, at, &image, (&system, &written))
 }
 
 #[test]
@@ -860,10 +1082,17 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     let parts = Parts::fetched();
     let at = workspace("init");
 
-    image_with_the_shipped_init(&parts, &at);
+    let disk = image_with_the_shipped_init(&parts, &at);
 
-    let said = boot(&parts, &at);
+    let said = boot(&parts, &at, &disk);
     let probe = reported(&said);
+
+    // Read from its slot through dm-verity, as the signed command line named
+    // it (decision 0061).
+    assert!(
+        said.contains("through dm-verity, root hash"),
+        "the system was not read from its slot through dm-verity:\n{said}"
+    );
 
     assert_eq!(
         probe.get("handover").copied(),
@@ -923,8 +1152,8 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
 #[test]
 fn a_boot_that_cannot_continue_says_so_and_stops() {
     // The failure path, which is the one nobody exercises until they need it.
-    // The image is left out of the initramfs entirely, so PID 1 gets as far as
-    // looking for a root filesystem and finds nothing.
+    // The command line names no verified root, so PID 1 gets as far as
+    // looking for the system and finds nothing to start.
     let parts = Parts::fetched();
     let at = workspace("failure");
     build_initless_image(&parts, &at, "console=ttyS0 panic=1");
@@ -939,11 +1168,15 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
         "no message a person could act on, or the same one twice -- the console is the \
          init's standard error as well:\n{said}"
     );
-    // Without an image in the initramfs, the init looks for the system in
-    // its slot (decision 0061), and the command line names none.
+    // Every machine reads its system from its slot (decision 0063), and the
+    // command line names none.
     assert!(
         said.contains("while: finding the system"),
         "the message does not say what was being attempted:\n{said}"
+    );
+    assert!(
+        said.contains("names no verified root"),
+        "the message does not say why:\n{said}"
     );
     assert!(
         said.contains("The machine will stop"),
@@ -992,18 +1225,14 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
 /// home -- `/`, which is what the kernel gives PID 1 as `HOME`.
 const SHELL_PROMPT: &str = "~ # ";
 
-/// An initramfs with our init and a shell, but no root filesystem for it to
-/// find.
+/// An initramfs with our init and a shell, and a command line that names no
+/// system for it to find, on the ESP of a workspace: nothing to start.
 fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
-    let image = uki_of(
-        parts,
-        &fs,
-        ("bin/busybox", 0o755, &parts.busybox),
-        b"ID=atomos\n",
-        cmdline.as_bytes(),
-    );
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    let image = uki_of(parts, &fs, b"ID=atomos\n", cmdline.as_bytes());
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
 
@@ -1054,13 +1283,10 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     let parts = Parts::fetched();
     let at = workspace("vm-disk");
 
-    let uki = uki_of(
-        &parts,
-        &disk_guest(&parts, DISK_GUEST),
-        ("bin/busybox", 0o755, &parts.busybox),
-        b"ID=atomos\n",
-        b"console=ttyS0 panic=1",
-    );
+    let mut fs = disk_guest(&parts, DISK_GUEST);
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    let uki = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
     let disk = vm_disk(
         &at,
         &uki,
@@ -1217,13 +1443,8 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
         "usr/bin/atomos",
         std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
     );
-    let uki = uki_of(
-        &parts,
-        &fs,
-        ("gw.img", 0o644, &image),
-        b"ID=atomos\n",
-        b"console=ttyS0 panic=1",
-    );
+    fs.add("gw.img", 0o644, Entry::File(image.clone())).unwrap();
+    let uki = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
     let disk = vm_disk(&at, &uki, Vec::new());
     let device = at.join("device.raw");
     std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
@@ -1295,10 +1516,6 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
 }
 
 // --- atomos install --beside, as root, onto a block device ---------------
-
-/// The version of the finished build the guest installs, as its record and
-/// the name of its UKI on the ESP carry it.
-const VERSION: &str = "20261209T0130Z";
 
 /// The other system's ESP on the disk: a gibibyte, a mebibyte in.
 const THEIR_ESP: (u64, u64) = (2048, (1 << 30) / 512);
@@ -1516,17 +1733,10 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     for directory in ["project", "build"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
-    let (last, rest) = build.split_last().expect("files");
-    for (path, contents) in rest {
-        fs.add(path, 0o644, Entry::File(contents.clone())).unwrap();
+    for (path, contents) in build {
+        fs.add(&path, 0o644, Entry::File(contents)).unwrap();
     }
-    uki_of(
-        parts,
-        &fs,
-        (&last.0, 0o644, &last.1),
-        b"ID=atomos\n",
-        b"console=ttyS0 panic=1",
-    )
+    uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
 }
 
 #[test]
@@ -1611,218 +1821,4 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     let mut now = vec![0; theirs.len()];
     std::os::unix::fs::FileExt::read_exact_at(&file, &mut now, THEIRS.0 * 512).expect("read");
     assert!(now == theirs, "their filesystem changed");
-}
-
-// --- the memory a large UKI boots in -------------------------------------
-
-/// What PID 1 says once the kernel has started: where the initrd lay when
-/// the kernel took it, and the memory it was given -- and then it powers
-/// off. The kernel's console says the rest: the EFI stub's line when it
-/// could not place the initrd.
-const MEMORY_GUEST: &str = r"#!/bin/busybox sh
-B=/bin/busybox
-$B mount -t proc proc /proc
-$B dmesg | $B grep -o 'RAMDISK: \[mem [^]]*\]' | $B sed 's/^/PROBE /'
-$B grep 'System RAM' /proc/iomem | $B sed 's/^/PROBE ram /'
-echo PROBE done
-$B poweroff -f
-";
-
-/// What is measured, unless the environment says otherwise: the UKIs, in
-/// bytes -- about the laptop's of 834 MB that failed on its second boot, the
-/// largest the firmware still loads, and one of 1.2 GB; QEMU's two PC
-/// machines, `atomos test`'s and the one with PCI Express; the memory each is
-/// given, in MiB, from 3 to 8 GiB; and how often each is booted, each time a
-/// QEMU of its own with fresh firmware variables (measurement 0089).
-/// `ATOMOS_MEASURED_UKIS`, `_MACHINES`, `_TOTALS` and `_BOOTS` name others,
-/// the lists separated by commas.
-struct Measured {
-    ukis: Vec<usize>,
-    machines: Vec<String>,
-    totals: Vec<u32>,
-    boots: usize,
-}
-
-impl Measured {
-    fn asked() -> Self {
-        let listed = |name: &str, otherwise: &str| {
-            std::env::var(format!("ATOMOS_MEASURED_{name}"))
-                .unwrap_or_else(|_| otherwise.to_owned())
-                .split(',')
-                .map(|one| one.trim().to_owned())
-                .collect::<Vec<String>>()
-        };
-        let numbers = |name: &str, otherwise: &str| {
-            listed(name, otherwise)
-                .iter()
-                .map(|one| {
-                    one.parse::<usize>()
-                        .unwrap_or_else(|_| panic!("ATOMOS_MEASURED_{name}: {one:?} is no number"))
-                })
-                .collect::<Vec<usize>>()
-        };
-        Self {
-            ukis: numbers("UKIS", "850000000,1000000000,1200000000"),
-            machines: listed("MACHINES", "pc,q35"),
-            totals: numbers("TOTALS", "3072,3584,4096,6144,8192")
-                .into_iter()
-                .map(|total| u32::try_from(total).expect("a total in MiB"))
-                .collect(),
-            boots: numbers("BOOTS", "5")[0],
-        }
-    }
-}
-
-/// Where 4 GiB is.
-const FOUR_GIB: u64 = 1 << 32;
-
-#[test]
-#[ignore = "a measurement: run it with --ignored when the memory a large UKI boots in is in question"]
-fn a_large_uki_boots_where_its_initrd_finds_room_and_says_where() {
-    // Every UKI on every machine and every total, booted as `atomos test`
-    // starts a machine -- QEMU's own arguments, the disk the `vm` target
-    // writes, a snapshot over it -- one machine at a time.
-    let measured = Measured::asked();
-    let parts = Parts::fetched();
-    let at = workspace("large-uki");
-    println!("uki\tmachine\tMiB\tboot\toutcome\tinitrd\tbelow 4 GiB");
-    for size in &measured.ukis {
-        let uki = large_uki(&parts, *size);
-        let disk = vm_disk(&at, &uki, Vec::new());
-        for machine in &measured.machines {
-            for total in &measured.totals {
-                for boot in 1..=measured.boots {
-                    let said = booted_once(&parts, &at, &disk, machine, *total);
-                    println!(
-                        "{}\t{machine}\t{total}\t{boot}\t{}",
-                        uki.len(),
-                        outcome(&said)
-                    );
-                }
-            }
-        }
-        std::fs::remove_file(&disk).expect("the disk, gone");
-    }
-}
-
-/// A UKI of about `size` bytes: [`MEMORY_GUEST`] and busybox, and zeros
-/// after them in the initrd -- which the kernel copies and unpacks as it
-/// would a root filesystem.
-fn large_uki(parts: &Parts, size: usize) -> Vec<u8> {
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Entry::File(MEMORY_GUEST.as_bytes().to_vec()))
-        .unwrap();
-    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
-        .unwrap();
-    fs.add("proc", 0o755, Entry::Directory).unwrap();
-    let made = |padding: &[u8]| {
-        uki_of(
-            parts,
-            &fs,
-            ("padding", 0o444, padding),
-            b"ID=atomos\n",
-            b"console=ttyS0 panic=1",
-        )
-    };
-    let around = made(&[]).len();
-    made(&vec![0; size.saturating_sub(around)])
-}
-
-/// One boot of `disk` on the QEMU machine `machine` with `total` MiB,
-/// started as `atomos test` starts one, and everything it said once it
-/// said it was done, its initrd was refused, or its time was up.
-fn booted_once(parts: &Parts, at: &Path, disk: &Path, machine: &str, total: u32) -> String {
-    let variables = at.join("vars.fd");
-    std::fs::copy(&parts.variables, &variables).expect("the firmware's variables, copied");
-    let serial = at.join("serial.log");
-    let _ = std::fs::remove_file(&serial);
-    let mut guest = std::process::Command::new(atomos_qemu::QEMU)
-        .args(["-enable-kvm", "-cpu", "host", "-machine", machine])
-        .args(["-display", "none", "-nodefaults", "-no-user-config"])
-        .args(["-no-reboot", "-m", &total.to_string()])
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=0,readonly=on,file={}",
-            parts.firmware.display()
-        ))
-        .arg("-drive")
-        .arg(format!(
-            "if=pflash,format=raw,unit=1,file={}",
-            variables.display()
-        ))
-        .arg("-chardev")
-        .arg(format!("file,id=serial,path={}", serial.display()))
-        .args(["-serial", "chardev:serial", "-drive"])
-        .arg(format!(
-            "if=none,id=disk,format=qcow2,snapshot=on,file={}",
-            disk.display()
-        ))
-        .args(["-device", "virtio-blk-pci,drive=disk,addr=0x02"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .expect("QEMU starts");
-    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let said = plain(&String::from_utf8_lossy(
-            &std::fs::read(&serial).unwrap_or_default(),
-        ));
-        let over = [
-            "PROBE done",
-            "Failed to load initrd",
-            "Error starting kernel",
-            "Shell>",
-        ]
-        .iter()
-        .any(|marker| said.contains(marker));
-        if over || std::time::Instant::now() > deadline || guest.try_wait().ok().flatten().is_some()
-        {
-            break said;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    };
-    let _ = guest.kill();
-    let _ = guest.wait();
-    said
-}
-
-/// What one boot came to, its initrd's place and the memory below 4 GiB
-/// the kernel was given, tab-separated: `boots`; `refused`, the EFI stub's
-/// status where it could not place the initrd; `unloaded`, the firmware's
-/// where it could not load the UKI; or `silent`.
-fn outcome(said: &str) -> String {
-    if said.contains("PROBE done") {
-        let initrd = said
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("PROBE RAMDISK: [mem "))
-            .and_then(|range| range.strip_suffix(']'))
-            .unwrap_or("?");
-        let below: u64 = said
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("PROBE ram "))
-            .filter_map(|line| line.split_once(' ')?.0.split_once('-'))
-            .filter_map(|(start, end)| {
-                Some((
-                    u64::from_str_radix(start, 16).ok()?,
-                    u64::from_str_radix(end, 16).ok()? + 1,
-                ))
-            })
-            .filter(|(start, _)| *start < FOUR_GIB)
-            .map(|(start, end)| end.min(FOUR_GIB) - start)
-            .sum();
-        format!("boots\t{initrd}\t{} MiB", below >> 20)
-    } else if let Some(status) = said
-        .lines()
-        .find_map(|line| line.split("Failed to load initrd: ").nth(1))
-    {
-        format!("refused\t{}\t", status.trim())
-    } else if let Some(status) = said
-        .lines()
-        .find_map(|line| line.split("BdsDxe: failed to load ").nth(1))
-        .and_then(|line| line.rsplit(": ").next())
-    {
-        format!("unloaded\t{}\t", status.trim())
-    } else {
-        "silent\t\t".to_owned()
-    }
 }

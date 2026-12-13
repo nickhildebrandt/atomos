@@ -39,12 +39,10 @@
 //! build signed; and `systemd-sysupdate`'s own timers, which would ask a
 //! source the machine has none of.
 //!
-//! Nothing for a machine booted over the network, which has no slot.
-//!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [Q-406]: ../../../docs/QUESTIONS.md
 
-use atomos_config::schema::{Config, Target};
+use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -195,10 +193,7 @@ impl Module for Updates {
         DECIDED
     }
 
-    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        if config.target_or_default() == Target::NetworkBoot {
-            return Ok(Vec::new());
-        }
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         let mut step = apt::installing(
             Step::new(
                 ID,

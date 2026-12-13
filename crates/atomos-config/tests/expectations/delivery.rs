@@ -18,11 +18,9 @@ fn of_the_root(source: &str) -> Vec<Expectation> {
 
 #[test]
 fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
-    // Decision 0061: every machine on a disk reads its system from its slot
+    // Decisions 0061 and 0063: every machine reads its system from its slot
     // through dm-verity -- that it does, the root hash the signed command
-    // line's, the parity in use, the slot the command line names -- and a
-    // machine booted over the network, which carries its system (Q-404),
-    // claims none of it.
+    // line's, the parity in use, the slot the command line names.
     for source in ["name: gw\n", "name: runner\ntarget: vm\n"] {
         let claims = of_the_root(source);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
@@ -76,7 +74,6 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
             );
         }
     }
-    assert_eq!(of_the_root("name: gw\ntarget: network_boot\n"), Vec::new());
 }
 
 #[test]
@@ -161,12 +158,6 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
         assert_eq!(claim.level, Level::Three);
         assert_eq!(claim.origin.field, "target");
     }
-    // One booted over the network has no ESP to keep it on.
-    assert!(
-        !derive(&config("name: gw\ntarget: network_boot\n"))
-            .iter()
-            .any(|expectation| expectation.id == "boot:machine_id_kept")
-    );
     // Nothing claims the first-boot unit any more: it never existed.
     assert!(
         !derive(&config("name: gw\n"))

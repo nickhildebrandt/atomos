@@ -245,9 +245,8 @@ initramfs needs no ZFS and no key is unlocked early.
   boot, and the pool cannot vouch for itself; `atomos-init` mounts it at
   `/efi`, root's alone, for an image carrying `atomos-pools`. What it costs:
   a pool whose GUID is kept is never created again -- one whose disks are
-  gone fails its import at every start until a person removes its line --
-  and a machine with no ESP of its own, booted over the network, creates and
-  imports no pool. A pool moved to another machine is imported there by hand
+  gone fails its import at every start until a person removes its line. A
+  pool moved to another machine is imported there by hand
   and its GUID kept by a person, as `-f` was always a person's.
 - **A member is listed, not merely marked** (Q-370, 2026-12-13). The
   check that a removable disk is never a member is a list of what to refuse,

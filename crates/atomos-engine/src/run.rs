@@ -433,7 +433,7 @@ impl Facility for Watched<'_> {
         recipes.for_each(|(_, recipes)| crate::facility::keep(recipes.cache, key, result));
     }
 
-    fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+    fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
         self.recipes()?.1.sign_module(module)
     }
 
@@ -903,19 +903,16 @@ fn one_writer(
 }
 
 /// What signs the result of a step of `module`: none for a module that signs
-/// nothing; for one that does, the db certificate's digest, or a name of
-/// its own for a build without one, whose modules are left unsigned: a
-/// result is never served to a build that signs differently.
+/// nothing; for one that does, the db certificate's digest, so that a result
+/// is never served to a build that signs with another key.
 fn signed_by(
     module: &dyn atomos_modulekit::module::Module,
     supplies: Option<&Supplies<'_>>,
 ) -> Option<[u8; 32]> {
-    module.signs_kernel_modules().then(|| {
-        supplies
-            .and_then(|supplies| supplies.recipes)
-            .and_then(crate::facility::Recipes::signed_by)
-            .unwrap_or_else(|| openssl::sha::sha256(b"atomos unsigned"))
-    })
+    supplies
+        .and_then(|supplies| supplies.recipes)
+        .filter(|_| module.signs_kernel_modules())
+        .map(crate::facility::Recipes::signed_by)
 }
 
 /// Run every step of a plan.
