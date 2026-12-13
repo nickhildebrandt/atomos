@@ -171,6 +171,11 @@ struct Kept<'a> {
 }
 
 fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return ExitCode::SUCCESS;
+    }
     match run() {
         Ok(never) => match never {},
         Err(error) => {

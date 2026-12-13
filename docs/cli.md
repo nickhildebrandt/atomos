@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        132a51ea6e16  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        9a5cda5191dd  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        ea23190bf117  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   31875441cd82  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     617728aa4677  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        3fcc48cde2c7  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   5b2424b265e1  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     99f80e72ce03  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -895,8 +895,16 @@ earlier build's record names (Q-328), and from no others: reproducibility is
 that the same inputs give the same result, and an update of Debian is a new
 input, so the archive as it is now is never asked.
 
-- **The atomos** that built it, by its version: another atomos is another
-  input, and the record is refused before the configuration is read.
+- **The atomos** that built it, by its version and the commit it was built
+  from, as `--version` says it: another atomos is another input -- another
+  version, or another commit of this one -- and the record is refused before
+  the configuration is read. A commit that is not known cannot be had again:
+  a record that names none, and a build by an atomos that knows none of its
+  own, are refused too. A record whose commit has `-dirty` after it is taken
+  where this atomos says the same, with the warning
+  [`record-of-a-dirty-build`](warnings/record-of-a-dirty-build.md): developers
+  build from trees with changes in them, and the mark does not show the
+  changes to be the same ([decision 0068](decisions/0068-every-program-names-its-commit.md)).
 - **The configuration**: every variable the record names with the value it
   had, from the same place -- a command that answers otherwise now is
   refused, naming the variable -- and the same plan, step by step and key by
@@ -1052,7 +1060,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
 | `--fresh` | Do every step again and fetch everything again — every package, the root's among them. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
-| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
+| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
@@ -1823,6 +1831,36 @@ and without it. **Without a terminal** a command behaves as under `--yes`,
 except that it gives no confirmation of its own accord: a question it would
 have asked refuses it before its first step. Colour is used only on a terminal,
 never as the only carrier of meaning, and not at all with `NO_COLOR` set.
+
+## Which atomos it is
+
+`atomos --version`, or `-V`, says the exact atomos it is: the workspace's
+version, and in brackets the commit it was built from and the day that
+commit was made, at UTC ([decision
+0068](decisions/0068-every-program-names-its-commit.md)). From a build of
+this repository with a change staged:
+
+```text
+atomos 0.1.0 (7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf-dirty 2026-12-13)
+```
+
+`-dirty` after the commit says the tree it was built from was not that
+commit, or could not be shown to be it -- a change staged or not, a file
+removed, a file added that the repository does not ignore, a conflict --
+and `(unknown)` in place of both that the build could neither read the
+commit from the repository nor was told it. `ATOMOS_COMMIT` and
+`ATOMOS_COMMIT_DATE`, set together, state it, and vouch for nothing: where a
+repository holds the source, it is read all the same -- a commit stated
+that is not its `HEAD`, or a day that is not that commit's, stops the
+build, naming both, and a tree that is not the commit says `-dirty`
+whatever was stated. Only a build from an archive, with no repository, is
+the commit the two state. A release says neither marker: it is held to
+`ci/release-identity.ere`, the one pattern a clean build's line matches. Every program beside it says
+the same line under its own name to `--version` -- `atomos-testd`,
+`atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer` --
+and `atomos-init` as the first line it writes to the journal at boot. The
+record of every build names the commit too ([the
+manifest](build/manifest.md)).
 
 ## Completion
 

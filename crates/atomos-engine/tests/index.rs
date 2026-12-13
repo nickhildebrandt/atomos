@@ -162,6 +162,7 @@ fn record() -> atomos_engine::manifest::Manifest {
     {
         atomos_engine::manifest::Manifest {
             atomos: "0.1.0",
+            commit: Some(format!("{}-dirty", "01".repeat(20))),
             configuration: "office-gateway".to_owned(),
             built: "2026-10-07T12:00:00Z".to_owned(),
             version: "20261007T1200Z".to_owned(),
@@ -250,6 +251,29 @@ fn the_record_says_what_of_the_tooling_went_and_what_stayed_and_why() {
 }
 
 #[test]
+fn the_record_names_the_commit_of_the_atomos_that_built_it_or_none() {
+    let written: serde_json::Value = serde_json::from_str(&record().json()).expect("JSON");
+    assert_eq!(written["atomos"], "0.1.0");
+    assert_eq!(written["commit"], format!("{}-dirty", "01".repeat(20)));
+    let mut unknown = record();
+    unknown.commit = None;
+    let written: serde_json::Value = serde_json::from_str(&unknown.json()).expect("JSON");
+    assert_eq!(
+        written["commit"],
+        serde_json::Value::Null,
+        "said as unknown, not left out"
+    );
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&unknown)).expect("JSON");
+    assert!(
+        sbom["metadata"]["tools"]["components"][0]
+            .get("properties")
+            .is_none(),
+        "no commit property where none is known"
+    );
+}
+
+#[test]
 fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let sbom: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
@@ -264,7 +288,14 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     assert_eq!(image["type"], "operating-system");
     assert_eq!(image["name"], "office-gateway");
     assert_eq!(image["hashes"][0]["content"], "ab".repeat(32));
-    assert_eq!(sbom["metadata"]["tools"]["components"][0]["name"], "atomos");
+    let tool = &sbom["metadata"]["tools"]["components"][0];
+    assert_eq!(tool["name"], "atomos");
+    assert_eq!(tool["version"], "0.1.0");
+    assert_eq!(
+        tool["properties"],
+        serde_json::json!([{"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))}]),
+        "the commit the atomos that built it was built from"
+    );
     let components = sbom["components"].as_array().expect("components");
     assert_eq!(
         components.len(),

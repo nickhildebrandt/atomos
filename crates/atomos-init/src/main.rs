@@ -213,8 +213,18 @@ pub(crate) fn say(priority: Priority, message: &str) {
     last_words(message);
 }
 
+/// The first line PID 1 writes to the journal: the one every atomos
+/// program says to `--version` (decision 0068).
+fn identity() -> String {
+    atomos_version::Identity::of(env!("CARGO_BIN_NAME")).to_string()
+}
+
 /// The whole of the boot.
 fn run() -> Result<(), Failure> {
+    // Which atomos made this init, first: what a boot's log is read for
+    // when a machine does not come up (decision 0068). PID 1 takes no
+    // `--version`: its arguments are the kernel's, and it never exits.
+    say(Priority::Info, &identity());
     let cmdline =
         command_line().map_err(|error| Failure::new("reading the kernel command line", error))?;
     let options = boot::read(&cmdline)
@@ -705,7 +715,23 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::lay;
+    use super::{identity, lay};
+
+    #[test]
+    fn the_first_line_names_this_init_its_version_and_its_commit() {
+        let line = identity();
+        let inside = line
+            .strip_prefix(concat!("atomos-init ", env!("CARGO_PKG_VERSION"), " ("))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .expect("the name, the version, and the commit in brackets");
+        match atomos_version::COMMIT {
+            None => assert_eq!(inside, "unknown"),
+            Some(commit) => assert!(
+                inside.starts_with(&format!("{commit} ")) && inside.len() == commit.len() + 11,
+                "{line}"
+            ),
+        }
+    }
 
     #[test]
     fn a_test_s_parts_are_laid_over_what_is_there() {

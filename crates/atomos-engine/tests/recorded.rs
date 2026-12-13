@@ -22,6 +22,7 @@ use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, w
 fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
     Recorded {
         atomos: env!("CARGO_PKG_VERSION").to_owned(),
+        commit: None,
         configuration: "gw".to_owned(),
         archive: Archive::of(asked),
         variables: Vec::new(),

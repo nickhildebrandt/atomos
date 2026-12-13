@@ -6,7 +6,12 @@ finds this, and runs it. What it does is short and in one order:
 1. Mount `/proc`, `/sys` and `/dev`, which nothing else works without. `/dev`
    is a devtmpfs rather than a written-down set of nodes, because the
    device-mapper's device does not exist until the kernel is asked for one.
-2. Read `/proc/cmdline` and take its own two parameters out of it.
+2. Say which atomos made it, as the first line it writes to the kernel's log,
+   which journald reads in: `atomos-init 0.1.0 (<commit> <day>)`, the line
+   every atomos program says to `--version` ([decision
+   0068](../decisions/0068-every-program-names-its-commit.md)) -- PID 1 takes
+   no `--version`, its arguments being the kernel's. Then read
+   `/proc/cmdline` and take its own two parameters out of it.
 3. Load `squashfs` and `overlay`. A module that is not there is not an
    error — it means the kernel was built with the driver rather than beside it.
 4. Mount the [squashfs](../output/squashfs.md) read-only, from the system's

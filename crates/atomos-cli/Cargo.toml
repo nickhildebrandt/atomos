@@ -39,6 +39,9 @@ atomos-qemu = { workspace = true }
 atomos-settings = { workspace = true }
 atomos-tui = { workspace = true }
 atomos-vault = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.

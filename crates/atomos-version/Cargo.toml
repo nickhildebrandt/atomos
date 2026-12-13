@@ -1,0 +1,20 @@
+[package]
+name = "atomos-version"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-revision (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-revision"]
+
+[build-dependencies]
+# The commit this build is made from, read from the repository's own files
+# where it is not stated (decision 0068): only ever a build dependency.
+atomos-revision = { workspace = true }
+
+[lints]
+workspace = true

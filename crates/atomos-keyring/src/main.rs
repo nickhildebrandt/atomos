@@ -134,6 +134,10 @@ enum Failure {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return ExitCode::SUCCESS;
+    }
     if let [command, entry, file] = arguments.as_slice()
         && command == "keep"
     {

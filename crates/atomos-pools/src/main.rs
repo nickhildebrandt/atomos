@@ -12,6 +12,10 @@
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return;
+    }
     let until = std::time::Instant::now() + atomos_pools::PATIENCE;
     let mut noticed = atomos_pools::Noticed::default();
     let answered = atomos_pools::answered(

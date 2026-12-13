@@ -554,13 +554,13 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-seven crates. The table lives here, in one
+    # §5: the direction between the twenty-nine crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
     # atomos-testkit is on no line's right-hand side: the harness is only ever
     # a development dependency (§5d rule 3), and what the product needs from
     # it is the product's -- atomos-qemu's, which the harness uses.
-    local crates_seen=0 edges_seen=0
+    local crates_seen=0 edges_seen=0 build_only="atomos-epoch atomos-revision"
     local allowed_table=(
         # atomos-vault is on this line because the vault is *edited* through
         # the command-line tool (master prompt section 20) and because the
@@ -570,7 +570,7 @@ check_dependency_direction() {
         # other way.
         # And what carries a disk `atomos install` writes, read by the check
         # of a pool's members' own reading of sysfs (Q-370).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build.
@@ -588,19 +588,19 @@ check_dependency_direction() {
         # it boots, too; it links it not, and the edge is added here when it
         # does.
         "atomos-testkit: atomos-qemu atomos-image atomos-journal"
-        "atomos-init: atomos-journal"
+        "atomos-init: atomos-journal atomos-version"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal"
+        "atomos-pools: atomos-init atomos-journal atomos-version"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
         # the judging in the daemon; and a failure to accept a connection,
         # waited out and said as every program that serves a socket does.
-        "atomos-testd: atomos-https atomos-journal atomos-mounts"
+        "atomos-testd: atomos-https atomos-journal atomos-mounts atomos-version"
         "atomos-vault:"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
-        "atomos-keyring: atomos-vault atomos-journal"
-        "atomos-dyndns: atomos-https atomos-journal"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version"
+        "atomos-dyndns: atomos-https atomos-journal atomos-version"
         # One HTTPS client on OpenSSL (Q-237): both sides ask over it, so it
         # depends on nothing of this project.
         "atomos-https:"
@@ -619,7 +619,7 @@ check_dependency_direction() {
         "atomos-settings:"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
-        "atomos-installer: atomos-output"
+        "atomos-installer: atomos-output atomos-version"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -642,6 +642,13 @@ check_dependency_direction() {
         # What the build scripts share (§5d rule 8): only ever a build
         # dependency, of atomos-engine and atomos-modules.
         "atomos-epoch:"
+        # What every program says to --version (decision 0068): a leaf, so
+        # that every program may say it; its build script alone reads the
+        # commit, through atomos-revision -- only ever a build dependency --
+        # which reads a commit with the vault's reader of one and says an
+        # error as the journal's one line does (§5d rule 28).
+        "atomos-version: atomos-revision"
+        "atomos-revision: atomos-vault atomos-journal"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -656,9 +663,19 @@ check_dependency_direction() {
             action "either rename it or amend §5 and this table together"
             continue
         fi
-        while IFS= read -r dep; do
+        while IFS=' ' read -r kind dep; do
             [ -z "$dep" ] && continue
             edges_seen=$((edges_seen + 1))
+            # What a build script alone may use is never linked into what is
+            # built: atomos-epoch (§5d rule 8) and atomos-revision (decision
+            # 0068) only ever under [build-dependencies].
+            case " $build_only " in
+                *" $dep "*)
+                    if [ "$kind" != "build" ]; then
+                        fail "$crate depends on $dep under [dependencies], and $dep is only ever a build dependency"
+                        action "list it under [build-dependencies], for the build script that reads it"
+                    fi ;;
+            esac
             case " $allowed " in
                 *" $dep "*) ;;
                 *) fail "$crate depends on $dep, which §5 does not permit"
@@ -667,8 +684,8 @@ check_dependency_direction() {
                        *) action "invert the dependency, or move the shared type down into a crate both may see" ;;
                    esac ;;
             esac
-        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
-                      in_deps && /^[[:space:]]*atomos-/ { print $1 }' "$manifest" | sort -u)
+        done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); kind = ($0 ~ /^\[build-/) ? "build" : "normal"; next }
+                      in_deps && /^[[:space:]]*atomos-/ { print kind, $1 }' "$manifest" | sort -u)
     done < <(crate_manifests)
     if [ "$crates_seen" -ne ${#allowed_table[@]} ]; then
         fail "§5 names ${#allowed_table[@]} crates and the workspace has $crates_seen"
@@ -4395,6 +4412,7 @@ stage_docs() {
 stage_docbuild() {
     check_documented_examples
     check_documented_transcripts
+    check_version_identity
 
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
 }
@@ -4444,6 +4462,68 @@ check_documented_transcripts() {
     if [ "$transcripts_shown" -gt 0 ]; then
         note "$transcripts_shown more show a command that builds, which this does not run"
     fi
+}
+
+# Decision 0068: every atomos program says the exact version and commit it
+# was built from, and a release is held to one pattern, ci/release-identity.ere,
+# which the release step reads too -- one pattern in one place. Every program
+# that answers --version is built and asked, and what each says is held to
+# Git itself: the commit is HEAD, `-dirty` after it exactly where `git status`
+# sees anything -- a change to a tracked file or the index, or a file nothing
+# the repository says ignores (its .gitignore files, its info/exclude; never
+# a user's own core.excludesFile) -- the day is the commit's at UTC, and the
+# version the workspace's. That is the reader atomos-revision held to Git, on
+# this repository's own checkout, on every run. Then the pattern itself: the
+# line a clean build of each says matches it, and neither a dirty build's nor
+# an unknown one's does.
+check_version_identity() {
+    local pattern="$REPO_ROOT/ci/release-identity.ere"
+    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer)
+    if ! cargo_step "building the programs that say their version" cargo \
+         cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
+         -p atomos-pools -p atomos-installer; then
+        return
+    fi
+    local commit
+    if ! commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet HEAD)"; then
+        skip "version identity: $REPO_ROOT is no Git checkout to hold the programs' commit to"
+        return
+    fi
+    local day version dirty="" program said expected wrong=0
+    day="$(TZ=UTC git -C "$REPO_ROOT" log -1 --format=%cd --date=format-local:%Y-%m-%d HEAD)"
+    version="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["workspace"]["package"]["version"])' "$REPO_ROOT/Cargo.toml")"
+    # Without writing the index: a refresh would change what the build
+    # script watches, and build every program again.
+    if [ -n "$(git -C "$REPO_ROOT" -c core.excludesFile=/dev/null --no-optional-locks status --porcelain)" ]; then
+        dirty="-dirty"
+    fi
+    for program in "${programs[@]}"; do
+        said="$("$REPO_ROOT/target/debug/$program" --version)"
+        expected="$program $version ($commit$dirty $day)"
+        if [ "$said" != "$expected" ]; then
+            fail "$program --version says what Git does not (decision 0068)"
+            note "  said:     $said"
+            note "  expected: $expected"
+            action "the build script of atomos-version reads the commit through atomos-revision; find where it and Git part"
+            wrong=1
+            continue
+        fi
+        # The line a clean build of this commit says, and the two no release
+        # may say.
+        local line
+        if ! grep -Exqf "$pattern" <<<"$program $version ($commit $day)"; then
+            fail "ci/release-identity.ere refuses the line a clean build of $program says (decision 0068)"
+            wrong=1
+        fi
+        for line in "$program $version ($commit-dirty $day)" "$program $version (unknown)"; do
+            if grep -Exqf "$pattern" <<<"$line"; then
+                fail "ci/release-identity.ere takes a line no release may say (decision 0068)"
+                note "  $line"
+                wrong=1
+            fi
+        done
+    done
+    [ "$wrong" -eq 0 ] && note "${#programs[@]} programs name $commit$dirty of $day, as Git does, and the release pattern takes only a clean build's"
 }
 
 # Run one transcript's command and check every line it claims.
@@ -4918,6 +4998,11 @@ oracle_tests() {
         # The JUnit report atomos test writes, read by Python's XML parser as
         # a CI's reader reads it.
         "atomos-cli:python3:python_s_xml_reader"
+        # The commit a build is made from, read without Git and held to Git
+        # on repositories it writes: every version of the index, packs with
+        # deltas by offset and by name, packed-refs, a linked worktree, and
+        # what it ignores (decision 0068).
+        "atomos-revision:git"
     )
     local group
     for group in "${oracle_crates[@]}"; do

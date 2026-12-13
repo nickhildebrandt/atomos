@@ -525,7 +525,7 @@ fn taken_before(
 fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading the record {}", path.display()))?;
-    atomos_engine::recorded::Recorded::read(&text)
+    atomos_engine::recorded::Recorded::read(&text, atomos_version::COMMIT)
         .with_context(|| format!("building from the record {}", path.display()))
 }
 
@@ -549,6 +549,25 @@ pub(crate) struct Made {
     /// The project's lock list as the build left it, for a build that keeps
     /// it: what `atomos lock update` builds the next machine on.
     pub(crate) lock: Option<atomos_engine::lock::Lock>,
+}
+
+/// Keep a build's key material in `kept_in`: the machine's own, then the
+/// files each peer it was handed a settings file for is given.
+fn keep_material(
+    kept_in: &Path,
+    (config, material): (
+        &atomos_config::schema::Config,
+        &atomos_engine::material::Material,
+    ),
+    handed: &[peers::Handed],
+    servers: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<PathBuf>> {
+    material::keep(kept_in, material)
+        .and_then(|mut written| {
+            written.extend(peers::write(kept_in, (config, material), handed, servers)?);
+            Ok(written)
+        })
+        .with_context(|| format!("keeping the material in {}", kept_in.display()))
 }
 
 /// Build the image a configuration describes.
@@ -605,6 +624,7 @@ pub(crate) fn build(
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
+            commit: atomos_version::COMMIT,
             progress: &leg,
             signer: &keys.db,
             policy: &keys.policy,
@@ -630,17 +650,7 @@ pub(crate) fn build(
     // manifest -- must not be able to come between the two (§13).
     let written = match keeping {
         Some(keeping) => route.run(keeping, || {
-            material::keep(&kept_in, &built.material)
-                .and_then(|mut written| {
-                    written.extend(peers::write(
-                        &kept_in,
-                        (&read.config, &built.material),
-                        &handed,
-                        &servers,
-                    )?);
-                    Ok(written)
-                })
-                .with_context(|| format!("keeping the material in {}", kept_in.display()))
+            keep_material(&kept_in, (&read.config, &built.material), &handed, &servers)
         })?,
         None => Vec::new(),
     };
@@ -1159,6 +1169,53 @@ mod tests {
     };
 
     #[test]
+    fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
+        use atomos_engine::material::{Given, Kind, Material, Want};
+        let config = atomos_config::read("gw.yaml", "name: gw\ntarget: vm\n").expect("parses");
+        let material = Material::produced(
+            &[Want {
+                name: "ssh-nick".to_owned(),
+                comment: "nick@gw".to_owned(),
+                kind: Kind::Ssh,
+            }],
+            &Given::new(),
+        )
+        .expect("a key");
+        let directory = tempfile::tempdir().expect("a directory");
+        let kept_in = directory.path().join("keys");
+        // The machine's own pair, private then public; no peer was handed
+        // a file, so nothing more.
+        let written = super::keep_material(
+            &kept_in,
+            (&config, &material),
+            &[],
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("kept");
+        assert_eq!(
+            written,
+            [kept_in.join("ssh-nick"), kept_in.join("ssh-nick.pub")]
+        );
+        // Somewhere no directory can be made: said, naming where.
+        let blocked = directory.path().join("a-file");
+        std::fs::write(&blocked, "").expect("written");
+        let said = format!(
+            "{:#}",
+            super::keep_material(
+                &blocked,
+                (&config, &material),
+                &[],
+                &std::collections::BTreeMap::new()
+            )
+            .expect_err("refused")
+        );
+        assert!(
+            said.starts_with(&format!("keeping the material in {}", blocked.display())),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
         use crate::Wanted;
         let directory = tempfile::Builder::new()
@@ -1384,6 +1441,7 @@ mod tests {
             material: Material::default(),
             manifest: manifest::Manifest {
                 atomos: "0.1.0",
+                commit: None,
                 configuration: "gw".to_owned(),
                 built: "2026-12-11T12:00:00Z".to_owned(),
                 version: "20261211T1200Z".to_owned(),

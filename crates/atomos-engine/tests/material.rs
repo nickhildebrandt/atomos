@@ -286,6 +286,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
             zeroize::Zeroizing::new([7; 32]),
         )),
         variables: &[],
+        commit: None,
         progress: &atomos_engine::progress::Silent,
         signer: &signer,
         policy: &policy,

@@ -49,13 +49,25 @@ fn project_of(name: &str, machines: &[&str]) -> Workspace {
 /// The record of a build of `gw` by `atomos`, which installed nothing and
 /// had no step.
 fn record(at: &Path, atomos: &str) {
+    recorded_by(at, atomos, atomos_version::COMMIT);
+}
+
+/// A record of atomos `atomos`, of the commit `commit`.
+fn recorded_by(at: &Path, atomos: &str, commit: Option<&str>) {
     std::fs::write(
         at.join("gw.manifest.json"),
-        format!(
-            "{{\"atomos\": \"{atomos}\", \"configuration\": \"gw\", \"release\": \"trixie\", \
-             \"archive\": null, \"variables\": [], \"steps\": [], \"packages\": [], \
-             \"initramfs\": []}}"
-        ),
+        serde_json::json!({
+            "atomos": atomos,
+            "commit": commit,
+            "configuration": "gw",
+            "release": "trixie",
+            "archive": null,
+            "variables": [],
+            "steps": [],
+            "packages": [],
+            "initramfs": [],
+        })
+        .to_string(),
     )
     .expect("a record");
 }
@@ -122,6 +134,47 @@ fn a_record_of_another_atomos_is_refused_naming_both() {
         )),
         "{said}"
     );
+}
+
+#[test]
+fn a_record_of_another_commit_of_this_version_is_refused_naming_both() {
+    let at = project_of("commit", &["gw"]);
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    recorded_by(&at, env!("CARGO_PKG_VERSION"), Some(other));
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    let this = atomos_version::COMMIT.unwrap_or("a commit it does not know");
+    assert!(
+        said.contains(&format!(
+            "not as recorded: the record was built by atomos {version} of {other}, and this is \
+             atomos {version} of {this}",
+            version = env!("CARGO_PKG_VERSION")
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_record_that_names_no_commit_is_refused_whatever_this_atomos_knows() {
+    // Decision 0068: a commit nobody knows cannot be had again.
+    let at = project_of("unknown", &["gw"]);
+    recorded_by(&at, env!("CARGO_PKG_VERSION"), None);
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(&format!(
+            "not as recorded: the record names no commit of the atomos {} that built it",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{said}"
+    );
+    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
 }
 
 #[test]

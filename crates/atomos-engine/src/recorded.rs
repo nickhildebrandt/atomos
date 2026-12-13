@@ -7,7 +7,10 @@
 //! The record a build writes beside its image ([`crate::manifest`]) is its
 //! lock list, and a build given it takes exactly those inputs and no others:
 //!
-//! - **the atomos** that built it, by its version;
+//! - **the atomos** that built it, by its version and its commit -- a record
+//!   whose atomos did not know its commit is refused, as is a build by an
+//!   atomos that does not know its own, and one of a tree that was not its
+//!   commit is taken with a warning ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md));
 //! - **the configuration** as it was rendered -- every variable with the value
 //!   it had, and every step of the plan by its key, which covers the
 //!   configuration, each file it names, the modules and the key material;
@@ -29,6 +32,7 @@
 
 use std::time::SystemTime;
 
+use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::Deserialize;
@@ -49,8 +53,13 @@ pub struct Refusal(pub String);
 /// What a build from a record reads of it: its inputs.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Recorded {
-    /// The atomos that built it.
+    /// The atomos that built it, by its version.
     pub atomos: String,
+    /// The commit that atomos was built from, as it says it to `--version`;
+    /// none where it did not know it, or the record is older than that
+    /// (decision 0068).
+    #[serde(default)]
+    pub commit: Option<String>,
     /// The configuration's `name`.
     pub configuration: String,
     /// The archive its packages came from, when a step installed any.
@@ -84,15 +93,17 @@ type Locked<'r> = ([u8; 32], &'r [ReleaseFile]);
 pub(crate) const ATOMOS: &str = env!("CARGO_PKG_VERSION");
 
 impl Recorded {
-    /// The record a build wrote, read: its inputs, if this atomos can build
-    /// from them.
+    /// The record a build wrote, read: its inputs, if this atomos -- of the
+    /// commit `commit`, as it says it to `--version`, where it knows it --
+    /// can build from them.
     ///
     /// # Errors
     ///
-    /// A [`Refusal`]: it is no record of a build, another atomos built it,
-    /// or the archive's state it names is no state, or not the one its
-    /// release files make.
-    pub fn read(text: &str) -> Result<Self, Refusal> {
+    /// A [`Refusal`]: it is no record of a build, another atomos built it --
+    /// another version, or another commit of this one -- the commit of the
+    /// atomos that built it or of this one is not known, or the archive's
+    /// state it names is no state, or not the one its release files make.
+    pub fn read(text: &str, commit: Option<&str>) -> Result<Self, Refusal> {
         let unread =
             |error: serde_json::Error| Refusal(format!("it is not the record of a build: {error}"));
         let value: serde_json::Value = serde_json::from_str(text).map_err(unread)?;
@@ -114,6 +125,7 @@ impl Recorded {
                 recorded.atomos
             )));
         }
+        identified(recorded.commit.as_deref(), commit)?;
         recorded.state()?;
         Ok(recorded)
     }
@@ -266,6 +278,51 @@ impl Recorded {
             .or_else(|| differs(initramfs, &self.initramfs, "initramfs"))
             .map_or(Ok(()), |why| Err(Refusal(why)))
     }
+}
+
+/// Whether this atomos, of the commit `this`, is the one that built a record
+/// of the commit `recorded` -- each as it says it to `--version`, where it
+/// knows it (decision 0068). Only a known commit can be had again: a record
+/// that names none is refused, and so is a build by an atomos that knows
+/// none. The same commit with `-dirty` after it is the same mark, and is
+/// taken; [`warning`] says what it does not show.
+fn identified(recorded: Option<&str>, this: Option<&str>) -> Result<(), Refusal> {
+    match (recorded, this) {
+        (None, _) => Err(Refusal(format!(
+            "the record names no commit of the atomos {ATOMOS} that built it: that atomos did \
+             not know it, or was older than decision 0068, and an atomos whose commit is unknown \
+             is an input no build can be held to"
+        ))),
+        (Some(recorded), None) => Err(Refusal(format!(
+            "the record was built by atomos {ATOMOS} of {recorded}, and this is atomos {ATOMOS} \
+             of a commit it does not know: it cannot be held to the record's (decision 0068)"
+        ))),
+        (Some(recorded), Some(this)) if recorded != this => Err(Refusal(format!(
+            "the record was built by atomos {ATOMOS} of {recorded}, and this is atomos {ATOMOS} \
+             of {this}: the atomos that builds is an input too"
+        ))),
+        (Some(_), Some(_)) => Ok(()),
+    }
+}
+
+/// The warning a build from `recorded` raises where the atomos that built it
+/// was built from a tree that was not its commit (`-dirty` after it): taken,
+/// as the same mark is this atomos's own, and the mark does not show that
+/// the changes beneath it are the same.
+pub(crate) fn warning(recorded: Option<&Recorded>) -> Option<Warning> {
+    let recorded = recorded?;
+    let commit = recorded.commit.as_deref()?;
+    commit.ends_with("-dirty").then(|| {
+        Warning::new(
+            &warnings::RECORD_OF_A_DIRTY_BUILD,
+            format!(
+                "the record was built by atomos {} of {commit}, from a tree that was not that \
+                 commit, and this atomos says the same: each may hold changes no commit names, \
+                 and not the same ones, so this build is not shown to be the record's again",
+                recorded.atomos
+            ),
+        )
+    })
 }
 
 /// A package as a refusal names it.
@@ -439,7 +496,7 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_modulekit::step::Step as Planned;
 
-    use super::{ATOMOS, Origin, Recorded, Refusal, Step, packages, unhex};
+    use super::{ATOMOS, Origin, Recorded, Refusal, Step, packages, unhex, warning};
     use crate::keys::Key;
     use crate::manifest::{Archive, Package, Variable};
     use crate::plan::{self, Plan};
@@ -469,12 +526,21 @@ mod tests {
         }
     }
 
+    /// The commit the atomos reading the records is of.
+    const BUILDER: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    /// The record `text`, read by an atomos of [`BUILDER`].
+    fn read(text: &str) -> Result<Recorded, Refusal> {
+        Recorded::read(text, Some(BUILDER))
+    }
+
     /// The record of a build of `gw`: one variable, one step, one package
     /// and the rescue shell's.
     fn recorded() -> Recorded {
         let releases = vec![release()];
         Recorded {
             atomos: ATOMOS.to_owned(),
+            commit: Some(BUILDER.to_owned()),
             configuration: "gw".to_owned(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
@@ -522,7 +588,7 @@ mod tests {
     #[test]
     fn the_build_before_is_read_whichever_atomos_wrote_it() {
         let other = written(|value| value["atomos"] = "0.0.1".into());
-        assert!(Recorded::read(&other).is_err(), "no build from it");
+        assert!(read(&other).is_err(), "no build from it");
         let earlier = Recorded::earlier(&other).expect("read for what it says");
         assert_eq!(earlier.atomos, "0.0.1");
         assert_eq!(earlier.steps, recorded().steps[..1]);
@@ -533,6 +599,7 @@ mod tests {
         let record = recorded();
         let mut value = serde_json::json!({
             "atomos": record.atomos,
+            "commit": record.commit,
             "configuration": record.configuration,
             "release": "trixie",
             "archive": record.archive,
@@ -548,10 +615,10 @@ mod tests {
 
     #[test]
     fn a_record_is_read_as_the_inputs_it_names() {
-        assert_eq!(Recorded::read(&written(|_| {})), Ok(recorded()));
+        assert_eq!(read(&written(|_| {})), Ok(recorded()));
         // One written before Q-375 names the base image it started from: no
         // build of it, saying why.
-        let based = Recorded::read(&written(|value| {
+        let based = read(&written(|value| {
             value["base"] = serde_json::json!({
                 "reference": "debian:trixie-slim",
                 "digest": format!("sha256:{}", "c".repeat(64)),
@@ -562,14 +629,14 @@ mod tests {
             "a record that names a base image"
         );
         // A build that installed nothing names no archive, and is one too.
-        let nothing = Recorded::read(&written(|value| value["archive"] = serde_json::Value::Null))
-            .expect("read");
+        let nothing =
+            read(&written(|value| value["archive"] = serde_json::Value::Null)).expect("read");
         assert_eq!(nothing.state(), Ok(None));
     }
 
     #[test]
     fn a_record_of_another_atomos_or_none_is_refused() {
-        let other = Recorded::read(&written(|value| value["atomos"] = "0.0.1".into()));
+        let other = read(&written(|value| value["atomos"] = "0.0.1".into()));
         assert_eq!(
             other,
             Err(Refusal(format!(
@@ -577,7 +644,55 @@ mod tests {
                  that builds is an input too"
             )))
         );
-        let none = Recorded::read("<html>").expect_err("no record");
+        let dirty = format!("{BUILDER}-dirty");
+        // Both known, and another: either way round, dirty or not.
+        for (wrote, reads) in [
+            (dirty.as_str(), BUILDER),
+            (BUILDER, dirty.as_str()),
+            (BUILDER, "fedcba9876543210fedcba9876543210fedcba98"),
+        ] {
+            assert_eq!(
+                Recorded::read(
+                    &written(|value| value["commit"] = wrote.into()),
+                    Some(reads)
+                ),
+                Err(Refusal(format!(
+                    "the record was built by atomos {ATOMOS} of {wrote}, and this is atomos \
+                     {ATOMOS} of {reads}: the atomos that builds is an input too"
+                )))
+            );
+        }
+        // A record that names no commit -- its atomos did not know it, or it
+        // is older than the field -- whatever this atomos knows of its own.
+        let unknown = Refusal(format!(
+            "the record names no commit of the atomos {ATOMOS} that built it: that atomos did \
+             not know it, or was older than decision 0068, and an atomos whose commit is unknown \
+             is an input no build can be held to"
+        ));
+        let older = written(|value| {
+            value.as_object_mut().expect("an object").remove("commit");
+        });
+        let null = written(|value| value["commit"] = serde_json::Value::Null);
+        for (text, reads) in [
+            (&null, Some(BUILDER)),
+            (&older, Some(BUILDER)),
+            (&null, None),
+            (&older, None),
+        ] {
+            assert_eq!(Recorded::read(text, reads), Err(unknown.clone()), "{text}");
+        }
+        // This atomos does not know its own commit: it is held to none.
+        for wrote in [BUILDER, dirty.as_str()] {
+            assert_eq!(
+                Recorded::read(&written(|value| value["commit"] = wrote.into()), None),
+                Err(Refusal(format!(
+                    "the record was built by atomos {ATOMOS} of {wrote}, and this is atomos \
+                     {ATOMOS} of a commit it does not know: it cannot be held to the record's \
+                     (decision 0068)"
+                )))
+            );
+        }
+        let none = read("<html>").expect_err("no record");
         assert!(
             none.0.starts_with("it is not the record of a build: "),
             "{none}"
@@ -589,8 +704,39 @@ mod tests {
     }
 
     #[test]
+    fn a_record_of_a_dirty_build_is_taken_by_the_same_mark_and_warned_of() {
+        let dirty = format!("{BUILDER}-dirty");
+        let taken = Recorded::read(
+            &written(|value| value["commit"] = dirty.as_str().into()),
+            Some(&dirty),
+        )
+        .expect("the same mark");
+        assert_eq!(taken.commit.as_deref(), Some(dirty.as_str()));
+        let warned = warning(Some(&taken)).expect("a warning");
+        assert_eq!(warned.id(), "record-of-a-dirty-build");
+        assert_eq!(
+            warned.text,
+            format!(
+                "the record was built by atomos {ATOMOS} of {dirty}, from a tree that was not \
+                 that commit, and this atomos says the same: each may hold changes no commit \
+                 names, and not the same ones, so this build is not shown to be the record's \
+                 again"
+            )
+        );
+        // A record of a commit, one that names none, and no record at all:
+        // nothing to warn of.
+        assert_eq!(warning(Some(&recorded())), None);
+        let unnamed = Recorded {
+            commit: None,
+            ..recorded()
+        };
+        assert_eq!(warning(Some(&unnamed)), None);
+        assert_eq!(warning(None), None);
+    }
+
+    #[test]
     fn a_record_whose_archive_state_is_none_or_not_its_own_is_refused() {
-        let unknown = Recorded::read(&written(|value| {
+        let unknown = read(&written(|value| {
             value["archive"]["state"] = serde_json::Value::Null;
         }));
         assert_eq!(
@@ -601,18 +747,18 @@ mod tests {
                     .to_owned()
             ))
         );
-        let garbled = Recorded::read(&written(|value| value["archive"]["state"] = "abc".into()));
+        let garbled = read(&written(|value| value["archive"]["state"] = "abc".into()));
         assert_eq!(
             garbled,
             Err(Refusal(
                 "the record's state of the archive, `abc`, is no SHA-256".to_owned()
             ))
         );
-        let bare = Recorded::read(&written(|value| {
+        let bare = read(&written(|value| {
             value["archive"]["releases"] = serde_json::json!([]);
         }));
         assert!(bare.is_err_and(|refused| refused.0.contains("none of the release files")),);
-        let changed = Recorded::read(&written(|value| {
+        let changed = read(&written(|value| {
             value["archive"]["releases"][0]["date"] = 1.into();
         }));
         assert!(changed.is_err_and(|refused| refused.0.contains("changed after it was written")),);

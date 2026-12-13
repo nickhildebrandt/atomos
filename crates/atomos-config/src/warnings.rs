@@ -283,6 +283,11 @@ entries! {
     /// Something built was not kept in the cache.
     NOT_KEPT = "not-kept", Build, false, false,
         "Something built was not kept in the cache";
+    /// A build from a record of an atomos built from a tree that was not its
+    /// commit, which this atomos's own mark equals (decision 0068): taken,
+    /// and the mark does not show the changes beneath it to be the same.
+    RECORD_OF_A_DIRTY_BUILD = "record-of-a-dirty-build", Build, false, false,
+        "The record was built by an atomos whose tree was not its commit";
     /// `build --test` built the image and could not test it (Q-185).
     NOT_TESTED = "not-tested", Test, false, false,
         "The image was built and not tested";

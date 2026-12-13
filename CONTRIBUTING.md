@@ -296,13 +296,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All twenty-seven crates are created on day one, even while empty. Cutting a grown
+All twenty-nine crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -315,7 +315,11 @@ harness uses, and whose rules 8 and 28 made what both sides of this table
 need -- a journal line's priority, the kernel's mount table -- and what the
 build scripts share each a crate named for what it holds, and Q-370, whose
 check of a pool's members takes a label's SHA-256 through OpenSSL (§4),
-which PID 1, linking the C library alone, cannot carry).
+which PID 1, linking the C library alone, cannot carry, and [decision
+0068](docs/decisions/0068-every-program-names-its-commit.md), which made
+what every program says of the commit it was built from a leaf every
+program may reach, and the reading of that commit from Git's own files,
+which no program may carry, a build dependency of its own).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -359,6 +363,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
+| `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
+| `atomos-revision` | The revision a source tree is, read from its Git repository's own files without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -418,6 +424,17 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
+- `atomos-version` depends on nothing of this project a build links: every
+  program says its version through it, PID 1 among them, so it carries
+  nothing a program could not. Its build script reads the commit through
+  `atomos-revision`, its build dependency alone ([decision
+  0068](docs/decisions/0068-every-program-names-its-commit.md)).
+- `atomos-revision` depends on `atomos-vault`, whose reader of a Git
+  commit and whose civil day it reads a commit with, and on
+  `atomos-journal`, whose one line it says an error in (§5d rule 28), and
+  is only ever a build dependency: no program reads a repository. The
+  `contract` stage holds both build-only crates, it and `atomos-epoch`, to
+  `[build-dependencies]`.
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -710,11 +727,11 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: config, dyndns, engine, image, init, keyring,
-    modulekit, modules, oci, qemu, testkit. A crate with a small surface keeps
+    modulekit, modules, oci, qemu, revision, testkit. A crate with a small surface keeps
     its modules private behind the root: jinja, output, settings, template. A
     crate may have a module of each kind -- https's `tls`, pppoe's `frame` and
-    vault's `authority` are `pub` beside a private rest -- and cache and tui
-    are one file each.
+    vault's `authority` are `pub` beside a private rest -- and cache, tui and
+    version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,

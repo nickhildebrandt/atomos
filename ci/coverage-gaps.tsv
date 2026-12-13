@@ -2,7 +2,7 @@
 # lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
 # column, `varies: <why>`, for a file a test reaches by its timing.
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
-crates/atomos-cli/src/build.rs	191
+crates/atomos-cli/src/build.rs	181
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	102
 crates/atomos-cli/src/machine.rs	46
@@ -33,7 +33,7 @@ crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/project/mod.rs	27
 crates/atomos-config/src/schema/units.rs	32
 crates/atomos-dyndns/src/address.rs	9
-crates/atomos-dyndns/src/main.rs	118
+crates/atomos-dyndns/src/main.rs	117
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
@@ -79,7 +79,7 @@ crates/atomos-jinja/src/vm/loop_object.rs	8
 crates/atomos-jinja/src/vm/mod.rs	5
 crates/atomos-jinja/src/vm/state.rs	7
 crates/atomos-keyring/src/give.rs	1
-crates/atomos-keyring/src/main.rs	144
+crates/atomos-keyring/src/main.rs	142
 crates/atomos-keyring/src/networkmanager.rs	5
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	5
@@ -110,7 +110,7 @@ crates/atomos-testd/src/dhcp.rs	23
 crates/atomos-testd/src/dns.rs	19
 crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/json.rs	5
-crates/atomos-testd/src/main.rs	225
+crates/atomos-testd/src/main.rs	223
 crates/atomos-testd/src/nft.rs	13
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/backup.rs	82

@@ -143,6 +143,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-tui",
  "atomos-vault",
+ "atomos-version",
  "clap",
  "clap_complete",
  "hex",
@@ -176,6 +177,7 @@ dependencies = [
  "atomos-https",
  "atomos-journal",
  "atomos-testkit",
+ "atomos-version",
  "openssl",
  "proptest",
  "rustix",
@@ -256,6 +258,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-testkit",
+ "atomos-version",
  "hex",
  "libc",
  "proptest",
@@ -268,6 +271,7 @@ name = "atomos-installer"
 version = "0.1.0"
 dependencies = [
  "atomos-output",
+ "atomos-version",
 ]
 
 [[package]]
@@ -293,6 +297,7 @@ dependencies = [
  "atomos-journal",
  "atomos-testkit",
  "atomos-vault",
+ "atomos-version",
  "dbus",
  "openssl",
  "proptest",
@@ -384,6 +389,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-testkit",
+ "atomos-version",
  "openssl",
  "proptest",
  "tempfile",
@@ -406,6 +412,20 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-revision"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-vault",
+ "flate2",
+ "hex",
+ "openssl",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -445,6 +465,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-testkit",
+ "atomos-version",
  "hex",
  "openssl",
  "proptest",
@@ -489,6 +510,13 @@ dependencies = [
  "secrecy",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-version"
+version = "0.1.0"
+dependencies = [
+ "atomos-revision",
 ]
 
 [[package]]

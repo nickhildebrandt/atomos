@@ -95,7 +95,7 @@ struct ExternalReference {
 #[derive(Serialize)]
 struct Property {
     name: &'static str,
-    value: &'static str,
+    value: String,
 }
 
 #[derive(Serialize)]
@@ -168,6 +168,17 @@ pub fn cyclonedx(record: &Manifest) -> String {
                     kind: "application",
                     name: "atomos".to_owned(),
                     version: Some(record.atomos.to_owned()),
+                    // The commit it was built from, where it knew it
+                    // (decision 0068): CycloneDX has no field of its own
+                    // for a tool's revision.
+                    properties: record
+                        .commit
+                        .iter()
+                        .map(|commit| Property {
+                            name: "atomos:commit",
+                            value: commit.clone(),
+                        })
+                        .collect(),
                     ..Component::default()
                 }],
             },
@@ -230,7 +241,7 @@ fn debians(
         properties: part
             .map(|value| Property {
                 name: "atomos:part",
-                value,
+                value: value.to_owned(),
             })
             .into_iter()
             .collect(),

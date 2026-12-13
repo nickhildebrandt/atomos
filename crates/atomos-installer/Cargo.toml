@@ -10,6 +10,9 @@ description = "The program that assigns hardware and writes the machine's bindin
 
 [dependencies]
 atomos-output = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
 
 [lints]
 workspace = true

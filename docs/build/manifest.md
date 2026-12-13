@@ -30,6 +30,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | Field | |
 | --- | --- |
 | `atomos` | The version that built it |
+| `commit` | The commit that atomos was built from, as `atomos --version` says it -- `-dirty` after it where its tree could not be shown to be that commit -- or `null` where it did not know it ([decision 0068](../decisions/0068-every-program-names-its-commit.md)). The bill of materials names it as the property `atomos:commit` of the `atomos` tool, and `--from-record` refuses a record of another commit, and one whose `commit` is `null` or absent, as it does a build by an atomos that does not know its own: a commit that is not known cannot be had again. One with `-dirty` after it is taken where the building atomos says the same, with the warning [`record-of-a-dirty-build`](../warnings/record-of-a-dirty-build.md) |
 | `configuration` | The configuration's `name` |
 | `built` | When the build finished, RFC 3339 in UTC |
 | `image` | The UKI's size and SHA-256: the system itself, which every file the build wrote carries; and `root_hash`, the root hash of the system image's hash tree its command line carries, which a slot's image is held to ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) |

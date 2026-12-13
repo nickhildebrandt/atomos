@@ -29,8 +29,11 @@ const DPKG_STATUS: &str = "/var/lib/dpkg/status";
 /// The record of one build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Manifest {
-    /// The atomos that built it.
+    /// The atomos that built it, by its version.
     pub atomos: &'static str,
+    /// The commit that atomos was built from, as it says it to `--version`;
+    /// none where it did not know it (decision 0068).
+    pub commit: Option<String>,
     /// The configuration's `name`.
     pub configuration: String,
     /// The build's moment, RFC 3339 in UTC: when its system was packed.

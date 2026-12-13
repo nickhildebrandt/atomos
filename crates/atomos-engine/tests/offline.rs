@@ -291,6 +291,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             }),
             members: Some(&members),
             variables: &[site()],
+            commit: Some("0123456789abcdef0123456789abcdef01234567"),
             progress: &watching,
             signer: common::db_signer(),
             policy: common::policy_key(),

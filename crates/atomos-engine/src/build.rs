@@ -273,6 +273,11 @@ pub struct Delivery<'a> {
     pub members: Option<&'a crate::outputs::MembersKey>,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
+    /// The commit the atomos that builds was built from, as it says it to
+    /// `--version` -- `-dirty` after it where its tree could not be shown to
+    /// be that commit -- for the record: none where it does not know it
+    /// (decision 0068).
+    pub commit: Option<&'a str>,
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
     /// The Secure Boot db key the UKI, its boot loader and every kernel
@@ -301,6 +306,7 @@ impl std::fmt::Debug for Delivery<'_> {
             .field("vault", &self.vault)
             .field("members", &self.members)
             .field("variables", &self.variables)
+            .field("commit", &self.commit)
             .field("signer", self.signer)
             .field("policy", self.policy)
             .finish_non_exhaustive()
@@ -755,6 +761,7 @@ fn the_record(
 ) -> Manifest {
     Manifest {
         atomos: env!("CARGO_PKG_VERSION"),
+        commit: delivery.commit.map(str::to_owned),
         configuration: config.name.value.clone(),
         version: version.to_owned(),
         built: crate::moment::recorded(moment),
@@ -1525,6 +1532,7 @@ fn assembled(
         .chain(behind)
         .chain(unread)
         .chain(no_rescue)
+        .chain(crate::recorded::warning(recorded.as_ref()))
         .chain(unchecked(&plan, &report, &upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs))
         .collect();

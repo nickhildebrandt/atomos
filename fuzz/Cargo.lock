@@ -71,6 +71,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-https",
  "atomos-journal",
+ "atomos-version",
  "openssl",
  "rustix",
  "thiserror",
@@ -127,9 +128,11 @@ dependencies = [
  "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
+ "atomos-revision",
  "atomos-settings",
  "atomos-template",
  "atomos-vault",
+ "openssl",
 ]
 
 [[package]]
@@ -157,6 +160,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-version",
  "hex",
  "libc",
  "thiserror",
@@ -206,6 +210,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-init",
  "atomos-journal",
+ "atomos-version",
  "openssl",
  "thiserror",
 ]
@@ -222,6 +227,18 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-revision"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-vault",
+ "flate2",
+ "hex",
+ "openssl",
  "thiserror",
 ]
 
@@ -254,6 +271,13 @@ dependencies = [
  "openssl",
  "secrecy",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-version"
+version = "0.1.0"
+dependencies = [
+ "atomos-revision",
 ]
 
 [[package]]

@@ -97,6 +97,11 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // A program started with no name at all has no arguments after it.
+    if atomos_version::asked(arguments.get(1..).unwrap_or_default()) {
+        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
+        return ExitCode::SUCCESS;
+    }
     // What the prober runs inside a network namespace: this daemon again, to
     // be the network a machine joins, or to be what a probe reaches.
     match arguments.get(1).map(String::as_str) {

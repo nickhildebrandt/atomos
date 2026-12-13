@@ -30,6 +30,14 @@
 #![warn(missing_docs)]
 
 fn main() -> std::process::ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if atomos_version::asked(&arguments) {
+        atomos_output::answer(&format!(
+            "{}\n",
+            atomos_version::Identity::of(env!("CARGO_BIN_NAME"))
+        ));
+        return std::process::ExitCode::SUCCESS;
+    }
     atomos_output::Output::new(false).error(
         "atomos-installer is not built yet. It will write the settings file a machine keeps",
     );

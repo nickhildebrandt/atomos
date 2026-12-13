@@ -22,7 +22,7 @@ use clap::{Parser, Subcommand};
 // under `atomos --help` is for whoever runs it.
 #[command(
     name = "atomos",
-    version,
+    version = atomos_version::STATED,
     about = "Turn a short YAML file into one bootable image",
     long_about = None
 )]
@@ -1174,7 +1174,7 @@ fn completions(shell: ShellName) {
     // invitation nobody should get.
     let full = Cli::command();
     let mut command = Parser::new("atomos")
-        .version(env!("CARGO_PKG_VERSION"))
+        .version(atomos_version::STATED)
         .args(full.get_arguments().cloned())
         .subcommands(
             full.get_subcommands()
