@@ -151,9 +151,9 @@ pub(crate) fn install(
     let built = made
         .first
         .context("the build placed no file to install from")?;
-    let uki = atomos_image::read::image(&built)
-        .with_context(|| format!("reading the UKI out of {}", built.display()))?
-        .uki;
+    // And the system for every disk's slot A, which the build wrote beside
+    // the UKI and its command line names (decision 0061).
+    let (uki, slot) = crate::slot::read(&built)?;
     let (config, _) = reading::assembled(project, name)?;
     let id = fresh_machine_id()?;
     let settings_text =
@@ -174,7 +174,7 @@ pub(crate) fn install(
         },
     ];
     // Every disk held to what it must hold before any is written.
-    let layouts = laid_out(&config, (&uki, &beside), &targets, &machine)?;
+    let layouts = laid_out(&config, (&uki, &beside), slot.as_ref(), &targets, &machine)?;
     if targets.iter().any(|target| target.device) && !yes {
         confirmed(&machine, &targets, output)?;
     }
@@ -197,7 +197,7 @@ fn listed(
     (targets, machine): (&[Target], &Machine),
     hostname: &str,
 ) -> Result<String> {
-    let layouts = laid_out(config, (&[], &[]), targets, hostname)?;
+    let layouts = laid_out(config, (&[], &[]), None, targets, hostname)?;
     let mut out = String::new();
     for (layout, target) in layouts.iter().zip(targets) {
         let carried = transport_of(machine, &target.path, target.device);
@@ -243,6 +243,7 @@ fn transport_of(machine: &Machine, path: &Path, device: bool) -> atomos_image::d
 fn laid_out<'a>(
     config: &atomos_config::schema::Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    system: Option<&'a crate::slot::Slot>,
     targets: &[Target],
     hostname: &str,
 ) -> Result<Vec<atomos_image::disk::Layout<'a>>> {
@@ -268,6 +269,7 @@ fn laid_out<'a>(
             atomos_engine::outputs::installed_disk(
                 config,
                 (uki, beside),
+                system.map(crate::slot::Slot::in_its_slot),
                 (&target.pool, target.member, target.bytes, target.partition),
                 (hostname, &target.serial),
             )
@@ -607,7 +609,7 @@ mod tests {
             device: false,
         };
         let two = [target(1), target(2)];
-        let layouts = laid_out(&config, (b"a uki", &[]), &two, "gw").expect("laid out");
+        let layouts = laid_out(&config, (b"a uki", &[]), None, &two, "gw").expect("laid out");
         let names: Vec<&str> = layouts
             .iter()
             .map(|layout| layout.data[0].name.as_str())
@@ -629,7 +631,7 @@ mod tests {
                 guid(&layouts[1])
             )
         );
-        let refused = laid_out(&config, (b"a uki", &[]), &two[..1], "gw").expect_err("one");
+        let refused = laid_out(&config, (b"a uki", &[]), None, &two[..1], "gw").expect_err("one");
         assert!(
             refused
                 .to_string()

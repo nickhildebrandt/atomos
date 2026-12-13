@@ -9,8 +9,12 @@ finds this, and runs it. What it does is short and in one order:
 2. Read `/proc/cmdline` and take its own two parameters out of it.
 3. Load `loop`, `squashfs` and `overlay`. A module that is not there is not an
    error — it means the kernel was built with the driver rather than beside it.
-4. Put the [squashfs](../output/squashfs.md) behind a loop device and mount it
-   read-only.
+4. Mount the [squashfs](../output/squashfs.md) read-only: from the system's
+   slot through dm-verity, as the signed command line names it
+   ([below](#the-system-from-its-slot-through-dm-verity)) -- or, where the
+   line names no verified root, as a machine booted over the network has it
+   (Q-404), the initramfs's copy behind a loop device. The signed line
+   decides which, never what the initramfs holds.
 5. Mount a tmpfs over it and stack an overlay, which is the writable layer. In
    an image fitted for a test, lay the test's parts over it — the assertion
    daemon, its claims and its unit, which the initramfs carries in an archive
@@ -41,6 +45,48 @@ finds this, and runs it. What it does is short and in one order:
    kernel refuses a user namespace to a chrooted process: every rootless
    sandbox, a browser's among them, and systemd's `PrivateUsers=`. The boot test
    asks for one after the handover.
+
+## The system from its slot, through dm-verity
+
+Decision 0061 puts the system image on a partition of its own, slot A, and
+its hash tree and parity on the verity partition after it; the UKI's signed
+command line carries the root hash and every parameter, in the words
+`systemd-veritysetup-generator(8)` reads -- `roothash=`,
+`systemd.verity_root_data=PARTUUID=…`, `systemd.verity_root_hash=PARTUUID=…`,
+`systemd.verity_root_options=` -- which atomos-init reads itself, as no
+systemd runs in the initramfs (`atomos_init::verity`). A line that names a
+root hash and says the rest wrong, or with an option atomos does not write,
+stops the boot: a root is never believed in part, and the superblock on the
+disk is never read.
+
+1. **The drivers**, from a tree of the kernel's own modules the initramfs
+   carries below `/modules/disks` with their `modules.dep` and
+   `modules.alias` -- every storage controller a machine boots from, and
+   dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`): the
+   build's `deliver::DISK_DRIVERS`. Loaded as the ESP's are: a driver for
+   each device on the buses a disk can be behind, round after round, until
+   the partition is there or fifteen seconds are spent.
+2. **The two partitions**, by the GUIDs the root hash names, read off each
+   disk's own partition table.
+3. **The device**, made through the device-mapper's control device --
+   created read-only, its table loaded, made live: format 1, SHA-256, 4 KiB
+   blocks, the tree after the superblock's block, and the parity on the
+   verity partition covering the image and the tree (`use_fec_from_device`,
+   `fec_roots`, `fec_blocks`, `fec_start`), every number the signed line's.
+4. **Mounted** read-only as the squashfs it is. Every block read from the
+   disk is hashed and held to the root hash; one that is not is repaired
+   from the parity where it can be, and an I/O error where it cannot -- a
+   system that was changed is never read as if it were not.
+
+A machine booted over the network has no disk and so no slot (Q-404): its
+initramfs carries the image, which is mounted from there, behind a loop
+device -- as trusted, since it is inside the signed UKI -- and its command
+line names no verified root. Which of the two a machine starts from is the
+signed command line's to say and nothing else's: a line naming a root is
+read through dm-verity or not at all. An initramfs carrying an image beside
+a line that names a root -- which no build makes -- stops the boot, as one
+with no image and a line naming none does, saying which
+(`while: finding the system`).
 
 ## The machine's ID
 

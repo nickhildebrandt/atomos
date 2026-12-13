@@ -19,7 +19,7 @@ use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
 use crate::reading::{self, Place, Read, Reading};
-use crate::{Inputs, Wanted, Where, material, peers, placing};
+use crate::{Inputs, Wanted, Where, material, peers, placing, testing};
 
 /// `atomos-pools`, for a machine with a pool, which it creates at its first
 /// start with the program that looks at its disks (Q-370): nothing for one
@@ -984,7 +984,7 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
-    summary.row(["Memory", &crate::testing::memory_said(built.bytes)]);
+    summary.row(["Memory", &testing::memory_said(built.bytes, &read.config)]);
     summary.row(["Secure Boot", &secure_boot_said(kept_in, signed)]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(&mut summary);

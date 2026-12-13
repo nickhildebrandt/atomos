@@ -43,7 +43,7 @@ write two sentences.
 | Document | Decision |
 | --- | --- |
 | [0001](0001-argon2-parameters.md) | Argon2id for the vault, parameters in the header, hard floor at RFC 9106's second option |
-| [0002](0002-efi-size-limit.md) | *(superseded in substance by 0061)* The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
+| [0002](0002-efi-size-limit.md) | *(superseded by 0061)* The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
 | [0003](0003-esp-on-every-pool-disk.md) | An ESP on every disk in the pool, written and deleted all-or-nothing |
 | [0007](0007-initial-dependencies.md) | What serde, serde-saphyr, thiserror, indoc, clap and anyhow are for |
 | [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |

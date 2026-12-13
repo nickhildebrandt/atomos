@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by voice (Q-403);
 the sizes, the parity and the shared disk the builder's, from the numbers
-below; built in part (see *What is built*) · **Supersedes:** in substance
+below; built in part (see *What is built*) · **Supersedes:**
 [0002](0002-efi-size-limit.md) -- the UKI no longer carries the system, so
 FAT32's largest file no longer bounds it -- and Q-138's ESP of five gibibytes
 and more · **Paragraphs:** §6, §13, §14a, §15.12
@@ -169,16 +169,68 @@ line with the root hash, slot A on every disk a build writes (B empty), and
 `<name>.root.raw` and `<name>.root-verity.raw` beside the image, in the
 record.
 
-Not yet -- until then **the UKI still carries the same image in its
-initramfs, and `atomos-init` mounts that one**: `atomos-init` setting up
-dm-verity on slot A and mounting the root from it, with the disk drivers in
-the initramfs; the initramfs without the image, and with it decision 0002's
-limit, the `large-boot-image` warning and measurement 0089's memory rule
-gone; `atomos test` and the harness booting a disk with the system in its
-slot; sysupdate's transfer definitions and the boot-counted UKIs under
-systemd-boot; the installer writing the slots, on a disk of its own or
-beside other systems; the claims and their breakers. Roadmap M9.1, M8.15,
-M8.16.
+Part 2, 2026-12-13:
+
+- **The system out of the UKI.** The initramfs carries the init, the rescue
+  shell and the drivers (`modules/disks`), and no system; `atomos-init`
+  finds both partitions by the root hash's GUIDs, loads dm-verity with its
+  parity through the device-mapper and mounts the root from it. A UKI is
+  about forty megabytes.
+- **Gone with it**: decision 0002's FAT32 check (the same number stands as
+  the PE format's own, whose offsets are 32-bit), and, for every machine
+  that boots from a disk, `large-boot-image` and measurement 0089's memory
+  rule -- a test machine gets its UKI three times and a gibibyte, as Q-289
+  had it (`testing::plan::memory`).
+- **Booted from slot A everywhere**: `atomos test` gives a UKI the system
+  its build wrote beside it in slot A of the disk it boots from; an image
+  that is a disk carries its own, which the disk around its test UKI stands
+  beside -- that disk carries none, so that no two partitions share a GUID.
+  The acceptance tests' harness does the same (`acceptance::building::around`),
+  and `atomos install` writes slot A on every disk of a machine (a disk of
+  its own; beside other systems stays part 3).
+- **The claims** of the root -- read through dm-verity, its root hash the
+  signed command line's, its parity in use, the slot it was read from the
+  one the command line names -- each with its breaker or why it has none
+  (`target:root/verified`, `hash`, `parity`, `slot`, in `expectations::delivery`); and the stage-3 tests of a flipped bit, one
+  repaired by the parity and too many refused.
+
+**A machine booted over the network** (`target: network_boot`) has no disk,
+and so no slot: its UKI still carries the system in its initramfs, its
+command line names no verified root, `atomos-init` mounts that copy behind a
+loop device, and `large-boot-image` and 0089's memory rule stand for it alone
+(`deliver::Root::Carried`). How such a machine should get its system is
+[Q-404](../QUESTIONS.md), open.
+
+**The hermetic QEMU tests of the test kit** -- kernel, busybox and stub from
+trixie's packages -- keep their own small images in the initrd: they test the
+writers (cpio, squashfs, UKI, the disk) and `atomos-init`'s handover, and a
+slot's drivers need the `modules.dep` only `depmod` in a built image writes,
+which a test would otherwise have to write by hand -- a second truth about
+Debian's kernel. The initrd's path is a network-booted machine's; the slot's
+is booted by every acceptance test of a built image, the production way.
+
+**Boot counting.** Part 1's ESP has no boot loader: the firmware starts the
+UKI at the fallback path, `EFI/BOOT/BOOTX64.EFI`, and nothing counts a boot
+or chooses between slots. The counting is systemd-boot's automatic boot
+assessment, as decided above: systemd-boot becomes the program at the
+fallback path -- Debian's `systemd-bootx64.efi`, from `systemd-boot-efi`,
+which every image installs already for the stub, signed with the db key as
+the UKI is -- and each version's UKI lies under `EFI/Linux/` as
+`atomos_<version>+3-0.efi`; systemd-boot counts a try down at every start,
+`systemd-bless-boot.service` takes the counter off once `boot-complete.target`
+is reached, and an entry with no tries left is started last. The UEFI boot
+manager's `BootNext`, which would count one try with no loader at all, needs
+a boot entry per version written by the running system, which a virtual
+machine's firmware forgets with its variables. Built with part 3: counting
+has something to fall back to only once an update writes slot B, and both
+need the ESP mounted on the running machine and files renamed on it. The
+claim that the booted slot was marked good comes with it -- derived today it
+would fail on every machine, since nothing marks anything yet.
+
+Part 3: sysupdate's transfer definitions, written by the build, and the
+versioned partition names; systemd-boot and the boot-counted UKIs with the
+claim above; the installer writing the slots beside other systems. Roadmap
+M9.1, M8.15, M8.16.
 
 ## Alternatives
 
@@ -198,5 +250,5 @@ M8.16.
 - A boot disk is 17.5 GiB at least; a 16 GB stick cannot be one.
 - A virtual machine's disk grows by 16.5 GiB of address space and not a byte
   more on the host: qcow2, VMDK and the raw disk store only what is written.
-- The UKI shrinks to about a hundred megabytes once the initramfs no longer
-  carries the image; until then both carry it.
+- The UKI is about forty megabytes, a hundred and fifty at the plausible
+  worst, but for a machine booted over the network (Q-404).

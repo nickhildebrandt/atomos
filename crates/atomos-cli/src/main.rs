@@ -641,6 +641,7 @@ mod material;
 mod peers;
 mod placing;
 mod reading;
+mod slot;
 mod testing;
 mod validate;
 mod vault;

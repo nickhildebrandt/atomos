@@ -300,12 +300,17 @@ hold is explained by the record of the build before, beside the image:
 | the same step, its result let go from the cache | the key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
 
 Every build's summary says the **memory** the machine needs to boot and run
-(Q-289): 3.5 GiB and the boot image twice, rounded up to a quarter of a
-gibibyte ([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)).
+(Q-289), rounded up to a quarter of a gibibyte: the boot image three times --
+the firmware's copy, the initrd, the archive unpacked -- and a gibibyte to run
+in, since the system is read from its slot
+([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)).
+A machine booted over the network carries its system in the boot image
+(Q-404), and needs 3.5 GiB and the boot image twice
+([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)):
 QEMU's PC, which `atomos test` starts, puts 3 GiB of that below 4 GiB, where
 the firmware keeps the boot image it loads, and the rest above, where the
 kernel's copy of the initrd has a piece of its own wherever the EFI stub put
-the kernel; every acceptance test boots its image in exactly that.
+the kernel. Every acceptance test boots its image in exactly that.
 
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
@@ -382,7 +387,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  238                                                                                │
+│ Expectations  242                                                                                │
 │ Build steps   29                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -473,11 +478,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        5a75924229f3  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        385a0c10596c  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        0a9b4f90e167  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   e8e2ff672a98  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     18cc0eb76e99  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        e0369d6cd90f  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   3b7b845f62a8  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     e413314c602f  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -699,10 +704,10 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ Packages         224 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
 │ Root filesystem  21319 paths, 244.0 MiB (255856640 bytes)                                        │
-│ Boot image       282.2 MiB (295955968 bytes)                                                     │
-│ Memory           4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image │
-│                  it loads, and above them half a gibibyte and the boot image twice -- room for   │
-│                  its initrd wherever the kernel lands                                            │
+│ Boot image       38.2 MiB (40099328 bytes)                                                       │
+│ Memory           1280 MiB to boot and run: the boot image three times -- the firmware's          │
+│                  copy, the initrd, the archive unpacked -- and a gibibyte to run in; the         │
+│                  system is read from its slot                                                    │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             2.4 s                                                                           │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -735,7 +740,7 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     282.2 MiB (295955968 bytes)  gw.efi                                                      │
+│ uki     38.2 MiB (40099328 bytes)    gw.efi                                                      │
 │ system  244.0 MiB (255856640 bytes)  gw.root.raw                                                 │
 │ verity  3.9 MiB (4067328 bytes)      gw.root-verity.raw                                          │
 │ record                               gw.manifest.json                                            │
@@ -1502,9 +1507,11 @@ and the machine starts from the test image.
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
-much memory as it needs to boot and run: 3.5 GiB and its UKI twice -- 3 GiB
-below 4 GiB for the firmware and the UKI it loads, and above them room for the
-initrd in one piece wherever the kernel lands
+much memory as it needs to boot and run: its UKI three times and a gibibyte,
+the system read from its slot -- or, where its UKI carries the system, as a
+machine booted over the network has it (Q-404), 3.5 GiB and the UKI twice:
+3 GiB below 4 GiB for the firmware and the UKI it loads, and above them room
+for the initrd in one piece wherever the kernel lands
 ([measurement 0089](measurements/0089-the-memory-a-large-uki-boots-in.md)). It runs with KVM on
 the processor of the machine running it; for the long run (Q-266,
 [the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
@@ -1637,8 +1644,12 @@ the installer's screens (Q-139, [the installer](planning/the-installer.md),
 V4): built as `atomos build --settings` builds it -- its networks bound to its
 sockets -- and written, a disk at a time, as a virtual machine's disk is
 written: the partition table, an ESP with the UKI, the machine's ID and the
-copy of its settings beside it, and the pool's partition, the rest of the
-disk, empty and marked as the pool's `n`th member, which the machine creates
+copy of its settings beside it, the system in slot A -- the
+`<name>.root.raw` and `<name>.root-verity.raw` its build wrote, held as the
+UKI's command line names them, slot B empty
+([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)) --
+and the pool's partition, the rest of the disk, empty and marked as the
+pool's `n`th member, which the machine creates
 the pool on at its first start (Q-370) -- every disk a pool declares, its
 number among them its order in the settings. A class's device is installed the same
 way, its settings without a `hostname`: it is named at boot by its class and
@@ -1655,8 +1666,8 @@ atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA1234
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
 - **Each is held to what it must hold** before any is written -- its
-  partition table, an ESP of [Q-138's](QUESTIONS.md#settled) size and the
-  least a pool is -- and a disk too small is refused, naming what it holds
+  partition table, an ESP of a gibibyte, the two slots and the least a pool
+  is (decision 0061) -- and a disk too small is refused, naming what it holds
   and what it would have to.
 - **Writing over a device is confirmed** by typing the machine's name, every
   disk said by its path, serial and size -- or `--yes`. A device is written as

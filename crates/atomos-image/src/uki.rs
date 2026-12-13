@@ -25,12 +25,15 @@
 
 use std::collections::BTreeSet;
 
-/// The largest `.efi` a machine can be asked to boot.
+/// The largest `.efi` there can be.
 ///
-/// Not an empirical figure and not a policy: the UKI lives on the EFI System
-/// Partition, an ESP is FAT32, and FAT32 cannot hold a file of 4 GiB or more.
-/// A larger image cannot exist in the only place it would ever be read from.
-/// See `docs/decisions/0002-efi-size-limit.md`.
+/// Not an empirical figure and not a policy: a PE image says where each
+/// section is in the file, and how large it is, in 32-bit numbers, so a file
+/// past them cannot be described by its own headers. FAT32's largest file is
+/// the same number, which was the reason once (decision 0002); since the
+/// system left the UKI for a slot of its own (decision 0061), a UKI is a
+/// kernel, a small initramfs and a command line, and no file a build makes
+/// comes near it.
 pub const MAX_IMAGE_SIZE: u64 = 4 * 1024 * 1024 * 1024 - 1;
 
 /// A section a Unified Kernel Image may carry.
@@ -135,11 +138,11 @@ pub enum Error {
     #[error("uki: section {0} was given twice; the firmware would read only one of them")]
     Duplicate(&'static str),
 
-    /// The result would not fit on an EFI System Partition.
+    /// The result would be past what a PE image's headers can describe.
     #[error(
         "uki: the image would be {size} bytes and the limit is {MAX_IMAGE_SIZE}. \
-         The EFI System Partition is FAT32, which cannot hold a file of 4 GiB or more, \
-         so this image could not be written to the only place it would be read from"
+         A PE image says where its sections are in the file in 32-bit numbers, so a \
+         larger one cannot describe itself: the payloads have to be smaller"
     )]
     TooLarge {
         /// The size the finished image would have had.
@@ -227,9 +230,10 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
 /// whose contents are whatever the caller appends to the image next.
 /// [`Open::close`] then takes that as the section and finishes the headers.
 ///
-/// For the section that is nearly all of an image: the initramfs with the root
-/// filesystem in it, which is then written once, where it stays, rather than
-/// written and then copied in.
+/// For the section that is nearly all of an image: the initramfs, which with
+/// the root filesystem in it -- a machine's booted over the network (Q-404)
+/// -- is written once, where it stays, rather than written and then copied
+/// in.
 ///
 /// # Errors
 ///

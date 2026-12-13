@@ -462,7 +462,7 @@ fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
 }
 
 #[test]
-fn the_size_limit_is_the_one_fat32_imposes() {
+fn the_size_limit_is_the_one_a_pe_image_s_offsets_impose() {
     // Deliberately not exercised by building an oversized image: that would
     // mean allocating four gigabytes on every commit to prove an inequality.
     // What is checked is the constant, because it is the part that could be

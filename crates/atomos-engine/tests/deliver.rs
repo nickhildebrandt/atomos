@@ -30,7 +30,8 @@ fn kernel() -> Kernel {
     }
 }
 
-/// Both halves of delivery, one after the other, as a build does them.
+/// Both halves of delivery, one after the other, as a build does them: the
+/// UKI of a machine whose system `squashfs` is in its slot.
 fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
     uki_of(image, squashfs, virtual_machine, "the world\n")
 }
@@ -42,22 +43,31 @@ fn uki_of(
     virtual_machine: bool,
     world: &str,
 ) -> Result<Vec<u8>, deliver::Error> {
+    let named = held(squashfs).verity.cmdline();
+    booted(image, deliver::Root::Slot(&named), virtual_machine, world)
+}
+
+/// The UKI of a machine whose system is `root`.
+fn booted(
+    image: &Rootfs,
+    root: deliver::Root<'_>,
+    virtual_machine: bool,
+    world: &str,
+) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel(), &common::init())?;
-    let mut unfinished = deliver::start(
+    deliver::bootable(
         ingredients,
         &kernel(),
         &common::init(),
         Some(b"a rescue shell"),
-        (virtual_machine, &held(squashfs).verity.cmdline()),
+        (virtual_machine, root),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
             world,
             breakers: "the breakers\n",
         },
-    )?;
-    unfinished.root().extend_from_slice(squashfs);
-    unfinished.finish()
+    )
 }
 
 /// The verity partition of `system`, padded to whole blocks, as a build
@@ -170,10 +180,14 @@ fn an_image_with_everything_in_it_becomes_one_file() {
         "with the payloads after the stub: {} bytes",
         efi.len()
     );
-    // The squashfs, the init and the drivers all travel inside it.
+    // The init and the drivers travel inside it; the system is in its slot
+    // and does not (decision 0061).
     let haystack = String::from_utf8_lossy(&efi);
-    for carried in ["a squashfs", "rootfs.squashfs", "loop.ko.xz"] {
+    for carried in ["loop.ko.xz", "squashfs.ko.xz"] {
         assert!(haystack.contains(carried), "{carried} did not travel");
+    }
+    for left in ["a squashfs", "rootfs.squashfs"] {
+        assert!(!haystack.contains(left), "{left} travelled with the UKI");
     }
     assert!(
         efi.windows(common::init().len())
@@ -190,6 +204,43 @@ fn an_image_with_everything_in_it_becomes_one_file() {
         assert!(haystack.contains(section), "no {section} section");
         assert!(haystack.contains(carried), "{carried:?} did not travel");
     }
+}
+
+#[test]
+fn a_machine_booted_over_the_network_carries_its_system_and_names_no_slot() {
+    // Q-404: a machine booted over the network has no disk, and so no slot.
+    // Its UKI carries the system at the end of its initramfs, where the init
+    // looks for it, and its command line names no verified root -- there is
+    // no partition for one to name.
+    let image = bootable(CAPABLE);
+    let efi = booted(
+        &image,
+        deliver::Root::Carried(b"a squashfs"),
+        false,
+        "the world\n",
+    )
+    .expect("an image");
+    let haystack = String::from_utf8_lossy(&efi);
+    for carried in ["a squashfs", "rootfs.squashfs", "loop.ko.xz"] {
+        assert!(haystack.contains(carried), "{carried} did not travel");
+    }
+    let entries = entries_of(initrd_of(&efi));
+    assert!(
+        entries
+            .iter()
+            .any(|(name, bytes)| name == "rootfs.squashfs" && bytes == b"a squashfs"),
+        "the system is not where the init looks for it: {:?}",
+        entries.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+    let cmdline = String::from_utf8(
+        carried(&efi, Section::Cmdline)
+            .expect("a command line")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(!cmdline.contains("roothash="), "{cmdline}");
+    assert!(!cmdline.contains("systemd.verity_root"), "{cmdline}");
+    assert!(cmdline.contains("atomos.upper_size=50%"), "{cmdline}");
 }
 
 #[test]
@@ -742,6 +793,89 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
 }
 
 #[test]
+fn the_drivers_for_the_disks_and_dm_verity_go_into_the_initrd_with_what_they_need() {
+    // Decision 0061: atomos-init finds the system's slot on whatever disk it
+    // is and reads it through dm-verity, with drivers the initramfs carries
+    // -- those and what they need, as modules.dep says, and nothing else.
+    let mut image = bootable(CAPABLE);
+    let under = format!("/usr/lib/modules/{VERSION}");
+    for (path, bytes) in [
+        ("kernel/drivers/md/dm-verity.ko.xz", "verity"),
+        ("kernel/drivers/md/dm-mod.ko.xz", "device-mapper"),
+        ("kernel/drivers/nvme/host/nvme.ko.xz", "nvme"),
+        ("kernel/sound/core/snd.ko.xz", "sound"),
+    ] {
+        image
+            .write(&format!("{under}/{path}"), bytes.as_bytes(), 0o644)
+            .expect("a module");
+    }
+    image
+        .write(
+            &format!("{under}/modules.dep"),
+            b"kernel/drivers/md/dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz\n\
+              kernel/drivers/md/dm-mod.ko.xz:\n\
+              kernel/drivers/nvme/host/nvme.ko.xz:\n\
+              kernel/sound/core/snd.ko.xz:\n\
+              a line that names no module\n",
+            0o644,
+        )
+        .expect("modules.dep");
+    image
+        .write(
+            &format!("{under}/modules.alias"),
+            b"alias pci:v*d*sv*sd*bc01sc08i02* nvme\nalias snd-card-* snd\nalias dm-verity dm_verity\n",
+            0o644,
+        )
+        .expect("modules.alias");
+    let made = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&made));
+    let carried = |name: &str| {
+        entries
+            .iter()
+            .find(|(path, _)| path == &format!("modules/disks/{name}"))
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+    };
+    assert_eq!(
+        carried("kernel/drivers/md/dm-verity.ko.xz").as_deref(),
+        Some("verity")
+    );
+    assert_eq!(
+        carried("kernel/drivers/md/dm-mod.ko.xz").as_deref(),
+        Some("device-mapper"),
+        "what it needs"
+    );
+    assert_eq!(
+        carried("kernel/drivers/nvme/host/nvme.ko.xz").as_deref(),
+        Some("nvme")
+    );
+    assert_eq!(
+        carried("kernel/sound/core/snd.ko.xz"),
+        None,
+        "and nothing else"
+    );
+    let dependencies = carried("modules.dep").expect("modules.dep");
+    assert!(dependencies.contains("dm-verity.ko.xz: kernel/drivers/md/dm-mod.ko.xz"));
+    assert!(!dependencies.contains("snd"), "{dependencies}");
+    // A line that is no module's is passed over, not carried.
+    assert!(!dependencies.contains("names no module"), "{dependencies}");
+    let aliases = carried("modules.alias").expect("modules.alias");
+    assert!(
+        aliases.contains(" nvme\n") && aliases.contains(" dm_verity\n"),
+        "{aliases}"
+    );
+    assert!(!aliases.contains("snd"), "{aliases}");
+
+    // A kernel depmod never ran for carries none, and says nothing it
+    // cannot know.
+    let bare = uki(&bootable(CAPABLE), b"x", false).expect("an image");
+    assert!(
+        !entries_of(initrd_of(&bare))
+            .iter()
+            .any(|(path, _)| path.starts_with("modules/disks/"))
+    );
+}
+
+#[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
     // copy under /boot is twelve megabytes of memory for the life of the
@@ -1041,12 +1175,13 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             .expect("a library");
     }
     let ingredients = deliver::ingredients(&image, &kernel(), &program).expect("everything there");
-    let mut unfinished = deliver::start(
+    let verity = held(b"a root").verity.cmdline();
+    let uki = deliver::bootable(
         ingredients,
         &kernel(),
         &program,
         None,
-        (false, &held(b"a root").verity.cmdline()),
+        (false, deliver::Root::Slot(&verity)),
         deliver::Testable {
             claims: "",
             networks: "",
@@ -1054,9 +1189,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             breakers: "",
         },
     )
-    .expect("started");
-    unfinished.root().extend_from_slice(b"a root");
-    let uki = unfinished.finish().expect("an image");
+    .expect("an image");
     let archive = String::from_utf8_lossy(&uki).into_owned();
     for path in [
         "lib64",

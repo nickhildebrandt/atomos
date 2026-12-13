@@ -273,8 +273,16 @@ pub const MODULES: &[&str] = &["loop", "squashfs", "overlay"];
 /// Where the initramfs keeps them.
 pub const MODULE_DIRECTORY: &str = "/modules";
 
-/// The root filesystem, inside the initramfs.
+/// The root filesystem, inside the initramfs -- where an image carries it
+/// there rather than in a slot: a machine's booted over the network, which
+/// has no disk (decision 0061, Q-404).
 pub const IMAGE: &str = "/rootfs.squashfs";
+
+/// The drivers that find the disks the system's slot may be on, and read
+/// the verified root from it: a tree of the kernel's own modules, with the
+/// `modules.dep` and `modules.alias` of just those -- the build's
+/// `deliver::DISK_DRIVERS` (decision 0061).
+pub const DISK_DRIVERS: &str = "/modules/disks";
 
 /// A test's parts, where an image fitted for a test carries them: an archive
 /// of their own beside the image's, the root's paths below it -- laid over

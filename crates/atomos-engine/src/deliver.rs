@@ -2,11 +2,14 @@
 
 //! The last step: one file a machine can be started from.
 //!
-//! The root filesystem is packed as a squashfs, the squashfs goes into an
-//! initramfs beside the driver modules that mount it and the init that does
-//! the mounting, and the initramfs goes into a Unified Kernel Image beside the
-//! kernel. What comes out is one `.efi` — no boot loader, no partition layout
-//! to get right, one file to copy and one file to replace.
+//! The root filesystem is packed as a squashfs for a slot of its own, held
+//! by dm-verity (decision 0061); an initramfs holds the init and the drivers
+//! that find the slot and read it, and goes into a Unified Kernel Image beside
+//! the kernel, whose command line names the system by its root hash. What
+//! comes out is one `.efi` of a hundred megabytes or so, signed, and the
+//! system it starts beside it. A machine booted over the network has no disk
+//! and so no slot: its UKI carries the system in the initramfs, as every UKI
+//! did before ([`Root::Carried`], Q-404).
 //!
 //! ## Everything but one file comes out of the image
 //!
@@ -24,14 +27,12 @@
 //!
 //! ## The archive is not compressed, and that is the measured answer
 //!
-//! Almost all of an initramfs here is the squashfs, which is already
-//! compressed at zstd level 15. Compressing it again at level 19 takes
-//! **twenty-eight seconds and saves 0.67 %**
+//! Most of an initramfs here is already compressed -- the kernel's modules,
+//! and where it carries one the squashfs, at zstd level 15. Compressing it
+//! again at level 19 took **twenty-eight seconds and saved 0.67 %**
 //! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)),
-//! on every build, warm cache and all. It also costs the machine the same work
-//! again at every boot. So the archive is written as it is, and written in
-//! place: the root filesystem is packed into it where it stays
-//! ([`start`]).
+//! on every build, warm cache and all, and costs the machine the same work
+//! again at every boot. So the archive is written as it is ([`bootable`]).
 //!
 //! ## A test image is made from the image that ships
 //!
@@ -40,7 +41,7 @@
 //! sections as they are, but for a command line with a console on the serial
 //! line, and an archive after the image's own with the daemon that answers
 //! its claims, which `atomos-init` lays over the root. The root a test boots
-//! is the one that ships, byte for byte.
+//! is the one that ships, byte for byte, in its slot.
 //!
 //! ## What is checked before anything is assembled
 //!
@@ -75,7 +76,8 @@ const MODULES: &str = "usr/lib/modules/";
 /// What the image says it is, which the boot menu reads out of the UKI.
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
-/// Where `atomos-init` looks for the image it mounts.
+/// Where `atomos-init` looks for the image it mounts, where the initramfs
+/// carries one ([`Root::Carried`]): its `boot::IMAGE`.
 const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
 
 /// Where a test's parts are, in the archive written after the image's own:
@@ -85,6 +87,29 @@ pub const TEST_LAYER: &str = "atomos/test";
 
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
+
+/// Where `atomos-init` finds the drivers for the disks the system's slot may
+/// be on, and for dm-verity, with their `modules.dep` and `modules.alias`:
+/// its `boot::DISK_DRIVERS` (decision 0061).
+pub const DISK_DRIVERS: &str = "modules/disks";
+
+/// The kernel's modules a disk is found and the verified root read with,
+/// by where they sit below the kernel's module directory: every storage
+/// controller a machine boots from -- SATA, `NVMe`, SCSI disks, USB storage
+/// and its host controllers, virtio, SD and eMMC -- and dm-verity. What each
+/// needs comes with it, as `modules.dep` says.
+const FOR_THE_DISKS: &[&str] = &[
+    "kernel/drivers/ata/",
+    "kernel/drivers/nvme/host/",
+    "kernel/drivers/scsi/sd_mod.",
+    "kernel/drivers/scsi/virtio_scsi.",
+    "kernel/drivers/usb/storage/",
+    "kernel/drivers/usb/host/",
+    "kernel/drivers/block/virtio_blk.",
+    "kernel/drivers/virtio/",
+    "kernel/drivers/mmc/",
+    "kernel/drivers/md/dm-verity.",
+];
 
 /// Where the rescue shell is in the archive: where `atomos-init` looks.
 const RESCUE_SHELL: &str = "bin/busybox";
@@ -201,18 +226,33 @@ impl std::fmt::Debug for Vaulted<'_> {
     }
 }
 
+/// Where a machine's system is, as the UKI it starts from says (decision
+/// 0061).
+#[derive(Debug, Clone, Copy)]
+pub enum Root<'a> {
+    /// In its slot on a disk, which the command line names by its verity:
+    /// the root hash and how the system is read
+    /// ([`atomos_image::verity::Verity::cmdline`]) -- signed with the UKI,
+    /// so that Secure Boot covers every byte of the system.
+    Slot(&'a str),
+    /// The packed system itself, carried in the initramfs: for a machine
+    /// booted over the network, which has no disk to hold a slot (Q-404),
+    /// and whose UKI's signature covers it whole.
+    Carried(&'a [u8]),
+}
+
 /// The command line an image boots with, on hardware that is real or
-/// virtual, its system held by `verity` -- the root hash and how the system
-/// is read ([`atomos_image::verity::Verity::cmdline`]): signed with the
-/// UKI, so that Secure Boot covers every byte of the system (decision 0061).
-fn cmdline(virtual_machine: bool, verity: &str) -> String {
+/// virtual, naming its system where it is in a slot ([`Root::Slot`]).
+fn cmdline(virtual_machine: bool, root: Root<'_>) -> String {
     let mut line = UPPER_SIZE.to_owned();
     for word in KERNEL_COMMAND_LINE {
         line.push(' ');
         line.push_str(word);
     }
-    line.push(' ');
-    line.push_str(verity);
+    if let Root::Slot(verity) = root {
+        line.push(' ');
+        line.push_str(verity);
+    }
     if virtual_machine {
         line.push_str(VM_CONSOLE);
     }
@@ -220,7 +260,9 @@ fn cmdline(virtual_machine: bool, verity: &str) -> String {
 }
 
 /// The drivers this system cannot start without, and what the kernel calls
-/// each of them in its own configuration.
+/// each of them in its own configuration: the loop device for a system the
+/// initramfs carries ([`Root::Carried`]), squashfs and the overlay for every
+/// one.
 ///
 /// A driver may be built into the kernel rather than beside it, and then there
 /// is no file and nothing to carry. What must never happen is the third case —
@@ -419,6 +461,9 @@ pub struct Ingredients {
     stub: Vec<u8>,
     /// The driver modules, as they will be named in the archive.
     drivers: Vec<(String, Vec<u8>)>,
+    /// The drivers for the disks and for dm-verity, by their paths below
+    /// [`DISK_DRIVERS`], with the `modules.dep` and `modules.alias` of them.
+    disks: Vec<(String, Vec<u8>)>,
     /// What the image says it is.
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
@@ -495,6 +540,7 @@ pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel, init: &[u8]) -> Result<Ingr
         )?
         .to_vec(),
         drivers,
+        disks: disk_drivers(rootfs, version)?,
         microcode: microcode(rootfs)?,
         init_needs: needs(rootfs, init, "atomos-init")?,
     })
@@ -825,26 +871,23 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
-/// Start the file a machine is started from: everything in it but the root
-/// filesystem, which the caller puts into [`Unfinished::root`] next, its
-/// command line naming the system by `verity` (decision 0061).
-///
-/// The system is packed on its own first, for its slot, and the root hash
-/// of it is on this command line; until `atomos-init` mounts the slot through
-/// verity (roadmap M9.1), the same image travels inside the initramfs too.
+/// The file a machine is started from, unsigned: the kernel, an initramfs
+/// with the init and the drivers it needs, and the command line naming the
+/// system in its slot (decision 0061) -- or, for a machine booted over the
+/// network, the system itself at the end of the initramfs ([`Root`]).
 ///
 /// # Errors
 ///
 /// [`Error`] if the archive or the image cannot be assembled.
-pub fn start(
+pub fn bootable(
     parts: Ingredients,
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    (virtual_machine, verity): (bool, &str),
+    (virtual_machine, root): (bool, Root<'_>),
     testable: Testable<'_>,
-) -> Result<Unfinished, Error> {
-    let cmdline = cmdline(virtual_machine, verity);
+) -> Result<Vec<u8>, Error> {
+    let cmdline = cmdline(virtual_machine, root);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -867,6 +910,13 @@ pub fn start(
     for (name, bytes) in parts.drivers {
         archive.add(
             &format!("{DRIVERS_IN_THE_ARCHIVE}/{name}"),
+            0o644,
+            Content::File(bytes),
+        )?;
+    }
+    for (path, bytes) in parts.disks {
+        archive.add(
+            &format!("{DISK_DRIVERS}/{path}"),
             0o644,
             Content::File(bytes),
         )?;
@@ -910,12 +960,17 @@ pub fn start(
         ],
         Section::Initrd,
     )?;
-    let archive = archive.open(&mut image, IMAGE_IN_THE_ARCHIVE, 0o444)?;
-    Ok(Unfinished {
-        image,
-        archive,
-        uki,
-    })
+    match root {
+        // The system last, inside the archive's last file, written once
+        // where it stays.
+        Root::Carried(system) => {
+            let inside = archive.open(&mut image, IMAGE_IN_THE_ARCHIVE, 0o444)?;
+            image.extend_from_slice(system);
+            inside.close(&mut image)?;
+        }
+        Root::Slot(_) => archive.write(&mut image)?,
+    }
+    Ok(uki.close(image)?)
 }
 
 /// Where the assertion daemon goes in a test image.
@@ -1296,40 +1351,6 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
     Ok(open.close(image)?)
 }
 
-/// The file a machine is started from, waiting for its root filesystem.
-#[derive(Debug)]
-#[must_use = "an image that is not finished has an archive with no end and headers that do not describe it"]
-pub struct Unfinished {
-    image: Vec<u8>,
-    archive: initramfs::Open,
-    uki: uki::Open,
-}
-
-impl Unfinished {
-    /// Where the packed root filesystem goes: the end of the image, which is
-    /// the inside of the archive's last file.
-    pub fn root(&mut self) -> &mut Vec<u8> {
-        &mut self.image
-    }
-
-    /// The finished file, with what was written to [`Self::root`] as the
-    /// root filesystem.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] for a root filesystem the archive cannot describe, or an
-    /// image past what an EFI System Partition holds.
-    pub fn finish(self) -> Result<Vec<u8>, Error> {
-        let Self {
-            mut image,
-            archive,
-            uki,
-        } = self;
-        archive.close(&mut image)?;
-        Ok(uki.close(image)?)
-    }
-}
-
 /// Every vendor's microcode, concatenated the way the early loader wants it.
 ///
 /// A missing one is an error rather than an image without it: the `kernel`
@@ -1363,6 +1384,74 @@ fn microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
         }
         out.push((*name, joined));
     }
+    Ok(out)
+}
+
+/// The drivers for the disks and for dm-verity ([`FOR_THE_DISKS`]) and what
+/// they need, by their paths below the kernel's module directory, and the
+/// lines of `modules.dep` and `modules.alias` that name them -- what
+/// `atomos-init` finds the system's slot and reads it with (decision 0061).
+/// None of a kernel `depmod` never ran for, which says nothing of what its
+/// modules need.
+fn disk_drivers(rootfs: &Rootfs, version: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let under = format!("/{MODULES}{version}/");
+    let Some(dependencies) = rootfs.read(&format!("{under}modules.dep")) else {
+        return Ok(Vec::new());
+    };
+    let dependencies = String::from_utf8_lossy(dependencies);
+    let mut chosen = std::collections::BTreeSet::new();
+    let mut lines = String::new();
+    for line in dependencies.lines() {
+        let Some((path, needs)) = line.split_once(':') else {
+            continue;
+        };
+        if FOR_THE_DISKS.iter().any(|prefix| path.starts_with(prefix)) {
+            chosen.insert(path.trim().to_owned());
+            chosen.extend(needs.split_whitespace().map(str::to_owned));
+        }
+    }
+    for line in dependencies.lines() {
+        if line
+            .split_once(':')
+            .is_some_and(|(path, _)| chosen.contains(path.trim()))
+        {
+            lines.push_str(line);
+            lines.push('\n');
+        }
+    }
+    // A module's name, as `modules.alias` writes it: its file's, without
+    // the ending, a hyphen an underscore.
+    let module_of = |path: &str| {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        file.split('.').next().unwrap_or(file).replace('-', "_")
+    };
+    let modules: std::collections::BTreeSet<String> =
+        chosen.iter().map(|path| module_of(path)).collect();
+    let mut aliases = String::new();
+    let known = rootfs
+        .read(&format!("{under}modules.alias"))
+        .map_or_else(Default::default, String::from_utf8_lossy);
+    for line in known.lines().filter(|line| {
+        line.split_whitespace()
+            .nth(2)
+            .is_some_and(|module| modules.contains(&module.replace('-', "_")))
+    }) {
+        aliases.push_str(line);
+        aliases.push('\n');
+    }
+    let mut out = Vec::with_capacity(chosen.len() + 2);
+    for path in chosen {
+        let bytes = read(
+            rootfs,
+            &format!("{under}{path}"),
+            "driver file",
+            "modules.dep names it, and the image does not hold it: depmod ran for other files",
+        )?
+        .to_vec();
+        out.push((path, bytes));
+    }
+    out.push(("modules.dep".to_owned(), lines.into_bytes()));
+    out.push(("modules.alias".to_owned(), aliases.into_bytes()));
     Ok(out)
 }
 

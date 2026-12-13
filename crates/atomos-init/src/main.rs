@@ -219,7 +219,7 @@ fn run() -> Result<(), Failure> {
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;
-    mount_root(options.upper_size)?;
+    mount_root(&cmdline, options.upper_size)?;
     lay_over_a_test()?;
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
@@ -288,18 +288,31 @@ fn find_module(name: &str) -> Option<PathBuf> {
 }
 
 /// The read-only image, the writable layer, and the two of them as one.
-fn mount_root(upper_size: boot::UpperSize) -> Result<(), Failure> {
+///
+/// The image is the system in its slot, read through dm-verity as the
+/// signed command line says (decision 0061) -- or, where the line names no
+/// verified root, as a machine booted over the network has it (Q-404), the
+/// initramfs's copy behind a loop device: as trusted, because it is inside
+/// the signed UKI itself. The line decides which, never the initramfs.
+fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<(), Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
     }
 
-    let device = sys::attach_loop(Path::new(boot::IMAGE)).map_err(|error| {
-        Failure::new(
-            format!("putting {} behind a loop device", boot::IMAGE),
-            error,
-        )
-    })?;
+    let system = atomos_init::verity::system(cmdline, Path::new(boot::IMAGE).exists())
+        .map_err(|problem| Failure::new("finding the system", problem))?;
+    let device = match system {
+        atomos_init::verity::System::Carried => {
+            sys::attach_loop(Path::new(boot::IMAGE)).map_err(|error| {
+                Failure::new(
+                    format!("putting {} behind a loop device", boot::IMAGE),
+                    error,
+                )
+            })?
+        }
+        atomos_init::verity::System::Verified(root) => verified_root(&root)?,
+    };
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
         .map_err(|error| Failure::new("mounting the root filesystem", error))?;
 
@@ -326,6 +339,70 @@ fn mount_root(upper_size: boot::UpperSize) -> Result<(), Failure> {
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))
+}
+
+/// The system in its slot, as a device the kernel verifies every block of
+/// against the root hash on the signed command line, its parity repairing
+/// what it can (decision 0061): the drivers for the disk and for dm-verity
+/// loaded from the initramfs, both partitions found by the GUIDs the root
+/// hash names, and the table loaded with every number the line gives.
+fn verified_root(root: &atomos_init::verity::Root) -> Result<PathBuf, Failure> {
+    let drivers = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
+        .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
+    for module in atomos_init::verity::MODULES {
+        drivers
+            .load(module)
+            .map_err(|error| Failure::new(format!("loading the {module} driver"), error))?;
+    }
+    let mut found = [root.data, root.hash].into_iter().map(|wanted| {
+        machine_id::find(&drivers, wanted)
+            .map_err(|error| Failure::new("finding the system's slot", error))
+    });
+    let (Some(data), Some(hash)) = (found.next(), found.next()) else {
+        return Err(Failure::new("finding the system's slot", "no partitions"));
+    };
+    let (data, hash) = (data?, hash?);
+    let table = root.table(&data.to_string_lossy(), &hash.to_string_lossy());
+    let name = atomos_init::verity::NAME;
+    for (kind, mut request, doing) in [
+        (
+            sys::DM_DEV_CREATE,
+            atomos_init::verity::create(name),
+            "making the verified root's device",
+        ),
+        (
+            sys::DM_TABLE_LOAD,
+            atomos_init::verity::load(name, root.sectors(), &table),
+            "loading its table",
+        ),
+        (
+            sys::DM_DEV_SUSPEND,
+            atomos_init::verity::resume(name),
+            "starting it",
+        ),
+    ] {
+        sys::device_mapper(kind, &mut request).map_err(|error| Failure::new(doing, error))?;
+    }
+    say(
+        Priority::Info,
+        &format!(
+            "atomos-init: the system is read from {} through dm-verity, root hash {}\n",
+            data.display(),
+            root.root_hash
+        ),
+    );
+    mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))
+}
+
+/// The device the device-mapper made under `name`, as `/dev` shows it.
+fn mapped(name: &str) -> Option<PathBuf> {
+    std::fs::read_dir("/sys/block")
+        .ok()?
+        .flatten()
+        .find_map(|block| {
+            let named = std::fs::read_to_string(block.path().join("dm/name")).ok()?;
+            (named.trim() == name).then(|| Path::new("/dev").join(block.file_name()))
+        })
 }
 
 /// A test's parts over the root, where the image is fitted for a test: each

@@ -209,6 +209,14 @@ const BREAKING: Duration = Duration::from_mins(30);
 /// What an image carries that a test asks with.
 struct Carried {
     image: read::Image,
+    /// The system for its slot, where the image is a UKI whose command line
+    /// names one: the files the build wrote beside it (decision 0061). A
+    /// disk carries its own.
+    system: Option<crate::slot::Slot>,
+    /// The memory it boots and runs in, by its UKI and where its system is
+    /// ([`plan::memory`]): in its UKI, a machine's booted over the network
+    /// (Q-404), or in its slot.
+    memory: u64,
     claims: String,
     networks: String,
     world: String,
@@ -256,11 +264,22 @@ impl Carried {
     /// [`building::around`] writes one, with the partitions it may create its
     /// pools on listed beside it (Q-370): those the disk it was built as
     /// lists, and the disks the test stands in for its pools, as the
-    /// installer lists them.
+    /// installer lists them -- and, for an image that is a UKI, its system
+    /// in slot A, which it boots from as it does on a machine (decision
+    /// 0061). An image that is a disk carries its own slots, which the disk
+    /// stands beside.
     fn around(&self, run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
         let mut listed = self.image.members.clone().unwrap_or_default();
         listed.extend(stand_in::listed(&self.members).into_bytes());
-        building::around(run, machine, uki, &listed)
+        building::around(
+            run,
+            machine,
+            uki,
+            (
+                &listed,
+                self.system.as_ref().map(crate::slot::Slot::in_its_slot),
+            ),
+        )
     }
 
     /// What of the world the test stands up the image depends on, with
@@ -789,6 +808,11 @@ fn carried(path: &Path) -> Result<Carried> {
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
     let fitted = atomos_engine::deliver::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
+    let system = match image.format {
+        Format::Uki => crate::slot::Slot::beside(path, &cmdline)?,
+        _ => None,
+    };
+    let memory = plan::memory(image.uki.len() as u64, !crate::slot::named(&cmdline));
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
@@ -804,6 +828,8 @@ fn carried(path: &Path) -> Result<Carried> {
         .map_err(|why| anyhow!("{display}: {why}"))?;
     Ok(Carried {
         image,
+        system,
+        memory,
         claims,
         networks,
         world,
@@ -1027,17 +1053,7 @@ mod tests {
     #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         use atomos_image::uki::{Payload, Section, open};
-        // A stub of systemd's at its least, with room in its headers for the
-        // four sections added.
-        let mut stub = vec![0u8; 1024];
-        stub[0..2].copy_from_slice(b"MZ");
-        stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
-        stub[128..132].copy_from_slice(b"PE\0\0");
-        stub[148..150].copy_from_slice(&240u16.to_le_bytes());
-        stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
-        stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
-        stub[188..192].copy_from_slice(&512u32.to_le_bytes());
-        stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
+        let stub = crate::slot::tests::stub();
         let world = "pool\tdata\t2\npool\ttank\t1\n";
         let (mut uki, last) = open(
             &stub,
@@ -1093,12 +1109,49 @@ mod tests {
             read.members.map(String::from_utf8),
             Some(Ok(super::stand_in::listed(&carried.members)))
         );
-        let prober =
-            super::building::around(directory.path(), "prober", &uki, &[]).expect("written");
+        // Its command line names no slot, so it carries its system and boots
+        // in what such a UKI needs (Q-404); and a disk, which carries its
+        // own slots, is handed no system beside it (decision 0061).
+        assert_eq!(carried.memory, super::plan::memory(uki.len() as u64, true));
+        assert!(carried.system.is_none());
+        let disk = super::carried(&started).expect("a disk");
+        assert_eq!(disk.image.format, atomos_image::read::Format::Qcow2);
+        assert!(disk.system.is_none());
+        let prober = super::building::around(directory.path(), "prober", &uki, (&[], None))
+            .expect("written");
         assert_eq!(
             atomos_image::read::image(&prober).expect("read").members,
             None
         );
+    }
+
+    #[test]
+    fn a_disk_around_a_uki_holds_the_system_its_build_wrote_beside_it_in_slot_a() {
+        // Decision 0061: a test boots a UKI from a disk whose slot A holds
+        // the system its build wrote beside it, held as its command line says.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("gw.efi");
+        let image = vec![7; 3 * atomos_image::verity::BLOCK];
+        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let line = format!("quiet {}", written.verity.cmdline());
+        std::fs::write(directory.path().join("gw.root.raw"), &image).expect("written");
+        std::fs::write(
+            directory.path().join("gw.root-verity.raw"),
+            &written.partition,
+        )
+        .expect("written");
+        let slot = crate::slot::Slot::beside(&path, &line)
+            .expect("read")
+            .expect("a system");
+        let disk = super::building::around(
+            directory.path(),
+            "gw",
+            b"MZ uki",
+            (&[], Some(slot.in_its_slot())),
+        )
+        .expect("written");
+        let read = atomos_image::read::image(&disk).expect("read");
+        assert_eq!(read.uki, b"MZ uki");
     }
 
     #[test]

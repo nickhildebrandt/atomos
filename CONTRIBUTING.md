@@ -2171,12 +2171,15 @@ technical derivation is binding here:
 - hardening not switchable,
 - **SBOM mandatory** for every artefact,
 - **signed artefacts**,
-- **Secure Boot and TPM in the first release**, not a later one — and what
-  dm-verity is for, by construction: the root filesystem is inside the signed
-  UKI, so the signature Secure Boot checks covers every byte of it before a
-  byte of it runs, which dm-verity would check only as each block is read
-  (Q-137). An acceptance test holds one changed byte of it to the firmware's
-  refusal.
+- **Secure Boot and TPM in the first release**, not a later one — and
+  dm-verity under it (Q-403, [decision
+  0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md)): the
+  root filesystem lies in its slot, and the root hash of its hash tree is on
+  the signed UKI's command line, so the signature Secure Boot checks covers
+  every byte of the system, each block held to it as it is read and repaired
+  from its parity where it can be. An acceptance test holds one changed byte
+  of the UKI to the firmware's refusal (Q-137), and one flipped bit of the
+  system to its repair.
 
 ### Every daemon atomos enables is hardened, by a drop-in
 

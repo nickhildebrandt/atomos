@@ -43,6 +43,9 @@ const SENTINEL: &str = "__sandbox";
 /// besides its UKI, which nothing builds yet and every build says.
 const MACHINE: &str = "name: gw\noutputs:\n  - uki\n  - live_installer\n";
 
+/// A machine booted over the network, which has no disk and so no slot.
+const OVER_THE_NETWORK: &str = "name: gw\ntarget: network_boot\noutputs:\n  - uki\n";
+
 /// A machine whose vault opens at boot, for its provider's password, and
 /// keeps its runtime half on its pool.
 const VAULTED: &str = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
@@ -102,6 +105,10 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a vault that opens at boot goes into the image, and one not handed over is refused",
         a_vault_carried,
+    ),
+    (
+        "a machine on a disk has its system in its slot, one booted over the network in its UKI",
+        where_the_system_is,
     ),
 ];
 
@@ -874,6 +881,55 @@ fn the_same_root_the_slow_way(work: &Path) {
         ours.iter()
             .any(|(path, _)| path == "var/lib/greeting/state"),
         "the trees compared are the installed ones"
+    );
+}
+
+/// The command line of the UKI a build of `work` wrote.
+fn command_line(work: &Path) -> String {
+    let uki = std::fs::read(work.join("written").join("gw.uki")).expect("the UKI it wrote");
+    let line = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
+        .expect("a command line");
+    String::from_utf8_lossy(line).into_owned()
+}
+
+fn where_the_system_is(work: &Path) {
+    // Decision 0061: a machine on a disk reads its system from its slot, so
+    // its UKI names it by its root hash and is smaller than the system; one
+    // booted over the network has no slot, and its UKI carries the system
+    // and names none (Q-404).
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
+    let on_a_disk = work.join("on-a-disk");
+    let built = a_whole_build(
+        &on_a_disk,
+        &cache,
+        Building::of(served.root(), lock.clone()),
+    );
+    let built = finished(&built);
+    assert!(command_line(&on_a_disk).contains("roothash="));
+    assert!(
+        built.bytes < built.root,
+        "{} beside {}",
+        built.bytes,
+        built.root
+    );
+
+    let networked = work.join("networked");
+    let built = a_whole_build(
+        &networked,
+        &cache,
+        Building {
+            machine: OVER_THE_NETWORK,
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let built = finished(&built);
+    assert!(!command_line(&networked).contains("roothash="));
+    assert!(
+        built.bytes > built.root,
+        "{} carrying {}",
+        built.bytes,
+        built.root
     );
 }
 

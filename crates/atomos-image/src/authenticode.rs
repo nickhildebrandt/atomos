@@ -47,10 +47,10 @@ pub enum Error {
     )]
     Signed,
 
-    /// With its signature, the image would not fit on an EFI System Partition.
+    /// With its signature, the image would be past what its headers can say.
     #[error(
         "authenticode: signed, the image would be {size} bytes and the limit is \
-         {MAX_IMAGE_SIZE}, what a FAT32 file can be"
+         {MAX_IMAGE_SIZE}, what a PE image's 32-bit offsets can say"
     )]
     TooLarge {
         /// The size it would have had.

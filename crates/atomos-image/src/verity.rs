@@ -171,6 +171,40 @@ impl Verity {
     }
 }
 
+/// What the command line a build wrote ([`Verity::cmdline`]) says the
+/// system image is held to, its verity partition `partition` beside it --
+/// what a test reads an image's slot back with, to write it into a disk of
+/// its own (decision 0061). Nothing for a line that names no root, or one
+/// that does not say it as a build of atomos does.
+#[must_use]
+pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
+    let mut words = cmdline.split_ascii_whitespace();
+    let root: [u8; DIGEST] = words
+        .clone()
+        .find_map(|word| word.strip_prefix("roothash="))
+        .and_then(|text| hex::decode(text).ok())?
+        .try_into()
+        .ok()?;
+    let options = words.find_map(|word| word.strip_prefix("systemd.verity_root_options="))?;
+    let option = |name: &str| {
+        options
+            .split(',')
+            .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
+    };
+    let salt: [u8; SALT] = hex::decode(option("salt")?).ok()?.try_into().ok()?;
+    let data_blocks = option("data-blocks")?.parse().ok()?;
+    let parity_at: u64 = option("fec-offset")?.parse().ok()?;
+    let hash_blocks = (parity_at / BLOCK as u64).checked_sub(1)?;
+    let parity_blocks = (partition.len() / BLOCK) as u64;
+    Some(Verity {
+        root,
+        salt,
+        data_blocks,
+        hash_blocks,
+        parity_blocks: parity_blocks.checked_sub(1 + hash_blocks)?,
+    })
+}
+
 /// A verity partition, made: what it holds the image to, and its contents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
@@ -520,6 +554,24 @@ mod tests {
             verify(&data, &written.partition, &other),
             Err(Mismatch { block: 0 })
         );
+    }
+
+    #[test]
+    fn what_the_command_line_names_is_what_the_partition_was_made_with() {
+        let image = vec![3; 300 * BLOCK];
+        let written = super::write(&image, [4; 32], [5; 16]).expect("whole blocks");
+        let line = format!("quiet {} console=ttyS0", written.verity.cmdline());
+        assert_eq!(
+            super::named(&line, &written.partition),
+            Some(written.verity)
+        );
+        assert_eq!(super::named("quiet", &written.partition), None);
+        assert_eq!(
+            super::named(&line.replace("salt=04", "salt=4"), &written.partition),
+            None,
+            "a salt cut short"
+        );
+        assert_eq!(super::named(&line, &[]), None, "no room for the tree");
     }
 
     #[test]

@@ -468,20 +468,20 @@ fn held(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (unfinished, root, system) = progress::stage(watching, at.pack, || {
-        packed(
-            config,
-            &mut assembled,
-            ingredients,
-            &kernel,
-            &delivery,
-            cache,
-        )
-    })?;
+    let (root, system) =
+        progress::stage(watching, at.pack, || packed(config, &mut assembled, cache))?;
+    let carried = config.target_or_default() == Target::NetworkBoot;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = unfinished.finish()?;
+        let bootable = bootable(
+            config,
+            &assembled,
+            (ingredients, &kernel),
+            &delivery,
+            (&system, carried),
+        )?;
         // Signed last, whole: the signature covers every byte the firmware
-        // loads, the root filesystem among them (Q-137).
+        // loads -- the command line with the system's root hash on it, or
+        // the system itself where the UKI carries it (Q-137, decision 0061).
         match delivery.signer {
             Some(signer) => signer.sign(bootable).map_err(Error::from),
             None => Ok(bootable),
@@ -516,7 +516,11 @@ fn held(
     files.extend(system.recorded());
 
     // Every warning is raised by now, the boot image's size the last.
-    let said = all_said(config, &mut assembled.warnings, bootable.len() as u64);
+    let said = all_said(
+        config,
+        &mut assembled.warnings,
+        carried.then_some(bootable.len() as u64),
+    );
     let manifest = the_record(
         config,
         &assembled,
@@ -604,15 +608,9 @@ impl System {
     }
 }
 
-/// The root filesystem packed into the system image, held to its verity
-/// partition, and everything but it of the file a machine starts from, its
-/// command line carrying the root hash. Answers it unfinished, with the size
-/// of the packed root and the system.
-///
-/// The system image is packed on its own, for its slot, and refused if it is
-/// larger than one (decision 0061); until `atomos-init` mounts the slot
-/// (roadmap M9.1) the UKI carries a copy of it in its initramfs, as it did
-/// alone before.
+/// The root filesystem packed into the system image and held to its verity
+/// partition, refused if it is larger than its slot (decision 0061); with
+/// the size of the packed root.
 ///
 /// The tree is let go once it is packed: the root filesystem, uncompressed,
 /// is in the packed image by then, and held until the build returns it would
@@ -620,11 +618,8 @@ impl System {
 fn packed(
     config: &Config,
     assembled: &mut Assembled,
-    ingredients: deliver::Ingredients,
-    kernel: &deliver::Kernel,
-    delivery: &Delivery<'_>,
     cache: &Cache,
-) -> Result<(deliver::Unfinished, u64, System), Error> {
+) -> Result<(u64, System), Error> {
     let tree = bootstrap::tree(&assembled.rootfs)?;
     // Every block found in the cache rather than compressed again when the
     // tree is the one packed last time — most of a warm build (Q-028).
@@ -640,14 +635,32 @@ fn packed(
     }
     drop(tree);
     drop(std::mem::take(&mut assembled.rootfs));
-    let system = slotted(config, image)?;
+    Ok((root, slotted(config, image)?))
+}
 
+/// The file a machine starts from, unsigned: its kernel, its initramfs and
+/// its command line, naming the system in its slot -- or, where the machine
+/// is booted over the network and so has no disk, `carried` true, with the
+/// system inside the initramfs (Q-404).
+fn bootable(
+    config: &Config,
+    assembled: &Assembled,
+    (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
+    delivery: &Delivery<'_>,
+    (system, carried): (&System, bool),
+) -> Result<Vec<u8>, Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
     let networks = expectations::wire::networks(config);
     let world = expectations::wire::world(config);
-    let mut unfinished = deliver::start(
+    let named = system.verity.verity.cmdline();
+    let root = if carried {
+        deliver::Root::Carried(&system.image)
+    } else {
+        deliver::Root::Slot(&named)
+    };
+    deliver::bootable(
         ingredients,
         kernel,
         delivery.init,
@@ -655,19 +668,15 @@ fn packed(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        (
-            config.target_or_default() == Target::Vm,
-            &system.verity.verity.cmdline(),
-        ),
+        (config.target_or_default() == Target::Vm, root),
         deliver::Testable {
             claims: &claims,
             networks: &networks,
             world: &world,
             breakers: &breakers,
         },
-    )?;
-    unfinished.root().extend_from_slice(&system.image);
-    Ok((unfinished, root, system))
+    )
+    .map_err(Error::from)
 }
 
 /// The packed `image` padded to whole verity blocks, held to its verity
@@ -787,10 +796,12 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
 }
 
 /// Every warning the build raised and, last, what the boot image's `bytes`
-/// are to be told ([`oversized`]): each answered with the configuration's
-/// acknowledgement, and each acknowledgement nothing answered said.
-fn all_said(config: &Config, raised: &mut Vec<Warning>, bytes: u64) -> Vec<Said> {
-    raised.extend(oversized(bytes));
+/// are to be told where it carries the system ([`oversized`]): each answered
+/// with the configuration's acknowledgement, and each acknowledgement nothing
+/// answered said. A UKI that starts its system from a slot is a kernel and a
+/// small initramfs, and is told nothing (decision 0061).
+fn all_said(config: &Config, raised: &mut Vec<Warning>, carrying: Option<u64>) -> Vec<Said> {
+    raised.extend(carrying.and_then(oversized));
     atomos_config::warnings::said(config, std::mem::take(raised), true)
 }
 
@@ -807,8 +818,9 @@ const LARGE_BOOT_IMAGE: u64 = 640 << 20;
 /// (measurement 0089): 1,073,315,840 bytes started, 1,074,315,776 did not.
 const UNLOADED_BOOT_IMAGE: u64 = 1 << 30;
 
-/// What a person has to be told about the boot image's size (measurement
-/// 0089): from 640 MiB on, a machine with little memory above 4 GiB may find
+/// What a person has to be told about the size of a boot image that carries
+/// its system -- a machine's booted over the network (Q-404), measurement
+/// 0089: from 640 MiB on, a machine with little memory above 4 GiB may find
 /// no room below it to start the image, and from 1 GiB on OVMF does not load
 /// it at all.
 fn oversized(bytes: u64) -> Option<Warning> {
@@ -2445,14 +2457,21 @@ mod tests {
             use crate::build::all_said;
             let plain = atomos_config::read("u.yaml", "name: gw\n").expect("parses");
             let raised = vec![Warning::new(&NOT_KEPT, "a step")];
-            let said = all_said(&plain, &mut raised.clone(), 900 << 20);
+            let said = all_said(&plain, &mut raised.clone(), Some(900 << 20));
             let ids: Vec<&str> = said.iter().map(|one| one.warning.id()).collect();
             assert_eq!(ids, ["not-kept", "large-boot-image"]);
             assert_eq!(said[1].because, None);
             assert_eq!(
-                all_said(&plain, &mut raised.clone(), 286_882_304).len(),
+                all_said(&plain, &mut raised.clone(), Some(286_882_304)).len(),
                 1,
                 "the gateway's"
+            );
+            // A UKI that starts its system from a slot carries none of it,
+            // and its size is told nothing (decision 0061).
+            assert_eq!(
+                all_said(&plain, &mut raised.clone(), None).len(),
+                1,
+                "a slot's"
             );
             let acknowledged = atomos_config::read(
                 "u.yaml",
@@ -2460,7 +2479,7 @@ mod tests {
                  of memory\n",
             )
             .expect("parses");
-            let said = all_said(&acknowledged, &mut Vec::new(), 900 << 20);
+            let said = all_said(&acknowledged, &mut Vec::new(), Some(900 << 20));
             assert_eq!(
                 said[0].because.as_deref(),
                 Some("it has 16 GiB of memory"),

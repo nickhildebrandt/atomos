@@ -102,7 +102,12 @@ fn a_configuration_becomes_a_machine_that_starts() {
     let members = pool_disks(&at, "system", 2);
     let beside: Vec<Beside<'_>> = members.iter().map(|disk| Beside::Virtio(disk)).collect();
     let disk = at.join("gateway.qcow2");
-    around(&disk, &image, pool_listed("system", 2).as_bytes());
+    around(
+        &disk,
+        &image,
+        pool_listed("system", 2).as_bytes(),
+        Some(&output(&at, "efi")),
+    );
     let machine =
         Machine::boot_disk_beside(&Firmware::snakeoil(), Disk::of(&disk), &beside, &at, MEMORY);
     // Long enough for firmware to read a hundred and eighty megabytes off an
@@ -1406,6 +1411,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &started_from(&at),
         &signer.sign(fitted).expect("the test image, signed"),
         &listed_on(&output(&at, "qcow2")),
+        None,
     );
     let tested_at = at.join("tested-machine");
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
@@ -1424,9 +1430,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     every_claim_it_makes_about_itself(&said, &[], 10);
     drop(machine);
 
-    // The UKI on its own, one byte of the root filesystem at its end changed:
-    // the certificate table follows the root filesystem, and the byte is a
-    // page before it.
+    // The UKI on its own, one byte of its initramfs at its end changed: the
+    // certificate table follows the initramfs, and the byte is a page before
+    // it.
     let mut uki = std::fs::read(output(&at, "efi")).expect("the UKI");
     let pe = u32::from_le_bytes(uki[0x3C..0x40].try_into().expect("four bytes")) as usize;
     let entry = pe + 24 + 112 + 4 * 8;
@@ -2210,6 +2216,98 @@ fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
     }
 }
 
+// --- the system in its slot, a bit flipped ----------------------------------
+
+/// A virtual machine of nothing else, written as a disk and as its UKI,
+/// whose system a test then puts into slot A as it chooses (decision 0061).
+const FLIPPED_CONFIGURATION: &str = include_str!("../data/machines/flipped.atomos.yaml");
+
+/// The test image of [`FLIPPED_CONFIGURATION`], built into `at`, and a disk
+/// around it whose slot A holds the system with `spoiled` done to it: the
+/// UKI's command line, signed as it shipped, names the system as built.
+fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> std::path::PathBuf {
+    let configuration = as_a_project(at, FLIPPED_CONFIGURATION);
+    built(at, &configuration.display().to_string(), false, None);
+    let fitted = atomos_engine::deliver::tested(
+        &std::fs::read(output(at, "efi")).expect("the UKI"),
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        atomos_engine::deliver::TestParts::default(),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let beside = at.join("spoiled");
+    std::fs::create_dir_all(&beside).expect("a directory for the spoiled system");
+    let uki = beside.join("image.efi");
+    std::fs::copy(output(at, "efi"), &uki).expect("the UKI");
+    std::fs::copy(
+        output(at, "root-verity.raw"),
+        uki.with_extension("root-verity.raw"),
+    )
+    .expect("the verity partition");
+    let mut system = std::fs::read(output(at, "root.raw")).expect("the system");
+    spoiled(&mut system);
+    std::fs::write(uki.with_extension("root.raw"), &system).expect("the spoiled system");
+    let disk = at.join("spoiled.qcow2");
+    around(&disk, &fitted, b"", Some(&uki));
+    disk
+}
+
+#[test]
+fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
+    // Decision 0061, stage 3: one bit of the system's first block -- the
+    // squashfs's superblock, read as the root is mounted -- flipped on the
+    // disk. dm-verity finds the block does not hash to the tree, the parity
+    // on the verity partition repairs it, and the kernel says so; the
+    // machine starts, and every claim holds, the root's among them.
+    let at = workspace("flipped-bit");
+    let disk = with_its_system_spoiled(&at, |system| system[0x200] ^= 0x01);
+    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    assert!(
+        said.contains("verity-fec") && said.contains("corrected"),
+        "the kernel did not say it repaired the block:\n{}",
+        tail(&said)
+    );
+    every_claim_it_makes_about_itself(&said, &[], 10);
+}
+
+#[test]
+fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
+    // Decision 0061, stage 3: every byte of the system changed, past what
+    // two roots of parity repair -- each codeword wrong in every byte. Under
+    // the policy the table is loaded with -- dm-verity's own, no restart and
+    // no panic -- a block that is neither the tree's nor repairable is an
+    // I/O error: the root is never mounted, and the init says why and stops,
+    // at the rescue shell a test image asks for.
+    let at = workspace("spoiled-system");
+    let disk = with_its_system_spoiled(&at, |system| {
+        for byte in system.iter_mut() {
+            *byte ^= 0xff;
+        }
+    });
+    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
+    let said = plain(&machine.until_any(
+        &["A rescue shell was asked for", "TESTD summary"],
+        Timeout::Boot.duration(),
+    ));
+    assert!(
+        !said.contains("TESTD summary"),
+        "a spoiled system was started:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("is corrupted"),
+        "dm-verity did not refuse the block:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("cannot start this system")
+            && said.contains("while: mounting the root filesystem"),
+        "the init did not say what it could not do:\n{}",
+        tail(&said)
+    );
+}
+
 #[test]
 fn every_claim_the_flagship_makes_fails_when_broken() {
     // Q-230: the flagship example booted once with `atomos.break`. Every
@@ -2230,8 +2328,10 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         },
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
-    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &fitted).expect("a writable ESP");
-    let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
+    // On a disk around it, the system in its slot (decision 0061).
+    let disk = at.join("breaking.qcow2");
+    around(&disk, &fitted, b"", Some(&output(&at, "efi")));
+    let machine = Machine::boot_disk(&Firmware::find(), Disk::of(&disk), &at, MEMORY);
     let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
     broke_as_it_should(&said);
 }
@@ -2425,8 +2525,8 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
 fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     // V4, the installer's command-line path (docs/planning/the-installer.md's
     // 5a): the machine built bound to its settings, its pool's disk -- a file
-    // of eight gibibytes standing for it, named by its serial -- written as
-    // a disk of its own, and booted as `atomos test` boots a disk image:
+    // standing for it, named by its serial -- written as a disk of its own,
+    // the system in slot A, and booted as `atomos test` boots a disk image:
     // every claim holds on what was installed.
     let at = workspace("atomos-install");
     let project = at.join("box");
@@ -2435,10 +2535,12 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
         std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
     }
     shared_with_every_test(&at.join("cache"));
+    // A boot disk holds the ESP and both slots before its pool (decision
+    // 0061): sparse, so it takes on the host what was written.
     let disk = at.join("disk.raw");
     std::fs::File::create(&disk)
-        .and_then(|file| file.set_len(8 << 30))
-        .expect("a disk of eight gibibytes");
+        .and_then(|file| file.set_len(24 << 30))
+        .expect("a disk of twenty-four gibibytes");
     let named = format!("TEST-DISK-1={}", disk.display());
     let said = atomos_typed(
         &[

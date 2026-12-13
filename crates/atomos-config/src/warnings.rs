@@ -245,8 +245,10 @@ entries! {
     /// at every reboot (Q-172).
     DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
         "PostgreSQL keeps its databases in memory, and loses them at every reboot";
-    /// A boot image large enough that a machine's firmware may find no
-    /// room to start it, or not load it at all (measurement 0089).
+    /// A boot image that carries its system -- a machine's booted over the
+    /// network, which has no slot (Q-404) -- large enough that a machine's
+    /// firmware may find no room to start it, or not load it at all
+    /// (measurement 0089).
     LARGE_BOOT_IMAGE = "large-boot-image", Sense, true, false,
         "The boot image is large enough that a machine may not start it";
     /// A field read in a former spelling and translated (Q-331).

@@ -158,9 +158,15 @@ pub(super) fn workspace(root: &Path) -> Result<PathBuf> {
 
 /// A disk around a UKI, for a machine to start from: an ESP with it where
 /// the firmware looks, and beside it `listed` -- the partitions the machine
-/// may create its pools on, where it has any (Q-370) -- written by the
-/// build's own disk writer, and named after the machine.
-pub(super) fn around(run: &Path, machine: &str, uki: &[u8], listed: &[u8]) -> Result<PathBuf> {
+/// may create its pools on, where it has any (Q-370) -- and `system` in slot
+/// A, which it reads its root from (decision 0061), written by the build's
+/// own disk writer, and named after the machine.
+pub(super) fn around(
+    run: &Path,
+    machine: &str,
+    uki: &[u8],
+    (listed, system): (&[u8], Option<atomos_image::disk::System<'_>>),
+) -> Result<PathBuf> {
     use atomos_image::disk::{self, Layout};
     use atomos_image::gpt::Guid;
     let path = run.join(format!("{machine}.start.qcow2"));
@@ -176,7 +182,7 @@ pub(super) fn around(run: &Path, machine: &str, uki: &[u8], listed: &[u8]) -> Re
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
             beside: if listed.is_empty() { &[] } else { &members },
-            system: None,
+            system,
             data: Vec::new(),
             whole: None,
         },
@@ -237,17 +243,17 @@ mod tests {
             .expect("a directory of the test's own");
         let mut uki = vec![0x5A; 3 * 4096 + 17];
         uki[..2].copy_from_slice(b"MZ");
-        let path = around(temporary.path(), "gw", &uki, b"").expect("written");
+        let path = around(temporary.path(), "gw", &uki, (b"", None)).expect("written");
         assert_eq!(path, temporary.path().join("gw.start.qcow2"));
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.format, atomos_image::read::Format::Qcow2);
         assert!(read.uki == uki, "the UKI it was written around");
         assert!(read.members.is_none(), "no pools, so nothing listed");
         let listed = b"data:1 00000000-0000-0000-0000-000000000000\n";
-        let path = around(temporary.path(), "gw", &uki, listed).expect("written");
+        let path = around(temporary.path(), "gw", &uki, (listed, None)).expect("written");
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.members.as_deref(), Some(listed.as_slice()));
-        assert!(around(&temporary.path().join("absent"), "gw", &uki, b"").is_err());
+        assert!(around(&temporary.path().join("absent"), "gw", &uki, (b"", None)).is_err());
     }
 
     #[test]

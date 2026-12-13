@@ -33,6 +33,19 @@
 //! what an operator's build reaches for, and this reaches for nothing on that
 //! path.
 //!
+//! ## Its own small image, in the initrd
+//!
+//! These guests carry what they start in their initrd -- a squashfs of a few
+//! files, mounted through a loop device -- and boot no slot, where every
+//! image a build makes reads its system from one (decision 0061). Decided on
+//! purpose: the encoders and `atomos-init`'s handover are what is tested
+//! here, of parts taken whole from Debian's packages, and a slot's drivers
+//! need the `modules.dep` that only `depmod` in a built image writes -- a
+//! table written here by hand would be a second truth about Debian's kernel.
+//! The initrd's path is still a machine's, one booted over the network
+//! (Q-404); the slot's is booted by every acceptance test of a built image,
+//! in `atomos-cli`, the production way.
+//!
 //! [Measurement 0003]: ../../../docs/measurements/0003-unprivileged-boot-harness.md
 
 // Behind features rather than #[ignore]: an ignored test is one the mechanism
@@ -867,9 +880,10 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
         "no message a person could act on, or the same one twice -- the console is the \
          init's standard error as well:\n{said}"
     );
+    // Without an image in the initramfs, the init looks for the system in
+    // its slot (decision 0061), and the command line names none.
     assert!(
-        said.contains("while: putting /rootfs.squashfs behind a loop device")
-            || said.contains("while: mounting the root filesystem"),
+        said.contains("while: finding the system"),
         "the message does not say what was being attempted:\n{said}"
     );
     assert!(
@@ -957,7 +971,7 @@ fn boot_expecting_failure(parts: &Parts, at: &Path, until: &[&str]) -> String {
 /// It reports what the kernel sees of the disk it was started from: the
 /// partitions on it, by number, which is the claim the disk makes. The disk's
 /// driver is loaded here like any hardware's; nothing needed it to boot, since
-/// the root filesystem is inside the UKI.
+/// this guest is its initrd alone.
 const DISK_GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
@@ -1020,8 +1034,8 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
 }
 
 /// The archive of a guest that runs `script` as its `/init` off a disk: the
-/// disk's driver beside it, which nothing needed to start, since the root
-/// filesystem is inside the UKI.
+/// disk's driver beside it, which nothing needed to start, since the guest is
+/// its initrd alone.
 fn disk_guest(parts: &Parts, script: &str) -> Initramfs {
     let mut fs = Initramfs::new();
     fs.add("init", 0o755, Entry::File(script.as_bytes().to_vec()))

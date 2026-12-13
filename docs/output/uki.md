@@ -14,7 +14,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | Section | Contents |
 | --- | --- |
 | `.linux` | The kernel image |
-| `.initrd` | [The initramfs](initramfs.md), which holds the whole root filesystem as squashfs -- until `atomos-init` mounts it from its slot ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) |
+| `.initrd` | [The initramfs](initramfs.md): the init and the drivers that find the system's slot and read it through dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)); for a machine booted over the network, the whole root filesystem as squashfs (Q-404) |
 | `.cmdline` | The kernel command line, as text: among it the system's root hash and how it is read through dm-verity, so that Secure Boot covers every block of the system ([below](#the-root-hash-on-the-command-line)) |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
@@ -31,7 +31,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | Section | Where it comes from |
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
-| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the rescue shell, the drivers that mount the root, and the squashfs |
+| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the rescue shell and the drivers that find and mount the root -- and, booted over the network, the squashfs |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
@@ -140,15 +140,17 @@ what a test boots is the system that ships.
 
 ## The size limit
 
-**4 GiB − 1 byte**, enforced as a hard failure -- for as long as the UKI
-carries the system in its initramfs; with the system in its slot alone it is
-a kernel, a small initramfs and a command line, and decision 0061 supersedes
-0002. The ESP it is placed on is 1 GiB, and a disk refuses a UKI it cannot
-hold. This is not a threshold anybody
-chose and there is no second, softer one: the UKI lives on the EFI System
-Partition, an ESP is FAT32, and FAT32 cannot hold a file of 4 GiB or more. A
-larger image could not exist in the only place it would ever be read from. See
-[decision 0002](../decisions/0002-efi-size-limit.md).
+**4 GiB − 1 byte**, enforced as a hard failure: a PE image says where its
+sections are in the file in 32-bit numbers, so a larger one cannot describe
+itself. Nobody chose it. FAT32's largest file is the same number, and was the
+reason once ([decision 0002](../decisions/0002-efi-size-limit.md)); since the
+system left the UKI for its slot
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+a UKI is a kernel, a small initramfs and a command line -- about forty
+megabytes -- and nothing a build makes comes near it. The ESP it is placed on
+is 1 GiB, and a disk refuses a UKI it cannot hold. A UKI that carries its
+system, a machine's booted over the network (Q-404), is said to be large
+from 640 MiB on ([`large-boot-image`](../warnings/large-boot-image.md)).
 
 The size is checked twice — once from the declared payload lengths, before
 anything is laid out, and once section by section as it is, because alignment
@@ -201,7 +203,7 @@ about bytes: the QEMU acceptance tests, which boot the result.
 
 ## Related
 
-- [decision 0002](../decisions/0002-efi-size-limit.md) — where the size limit comes from
+- [decision 0002](../decisions/0002-efi-size-limit.md) — where the size limit once came from
 - [decision 0005](../decisions/0005-own-squashfs-writer.md) — the same reasoning, applied to squashfs
 - [The initramfs](initramfs.md) — what goes into `.initrd`
 - [The schema](../schema/README.md) — where `outputs` decides whether a UKI is shipped on its own

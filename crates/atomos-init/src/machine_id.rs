@@ -31,7 +31,7 @@ const RANDOM: &str = "/dev/random";
 
 /// Why the ID, or the name from it, could not be kept.
 #[derive(Debug, thiserror::Error)]
-enum Error {
+pub(crate) enum Error {
     /// A file could not be read.
     #[error("reading {}: {why}", path.display())]
     Unread {
@@ -467,7 +467,7 @@ fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
 
 /// The partition with this GUID: the drivers for whatever stores data loaded
 /// until a disk with it is there, or the patience is spent.
-fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error> {
+pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error> {
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
     loop {
@@ -559,14 +559,17 @@ fn number_on(disk: &str, wanted: [u8; 16]) -> Option<u32> {
 }
 
 /// The image's kernel modules: where they are, and what `depmod` said of them.
-struct Modules {
+pub(crate) struct Modules {
     directory: PathBuf,
     dependencies: String,
     aliases: Vec<(String, String)>,
 }
 
 impl Modules {
-    fn of(directory: &Path) -> Result<Self, Error> {
+    /// The modules below `directory` and what its `modules.dep` and
+    /// `modules.alias` say of them: the image's, or the initramfs's own for
+    /// the disks (decision 0061).
+    pub(crate) fn of(directory: &Path) -> Result<Self, Error> {
         let read = |name: &str| {
             let path = directory.join(name);
             match std::fs::read_to_string(&path) {
@@ -592,7 +595,7 @@ impl Modules {
 
     /// Load a module and what it needs. One built into the kernel is not in
     /// `modules.dep`, and is there already; one loaded already is too.
-    fn load(&self, module: &str) -> Result<(), Error> {
+    pub(crate) fn load(&self, module: &str) -> Result<(), Error> {
         let Some(order) = esp::load_order(&self.dependencies, module) else {
             return Ok(());
         };

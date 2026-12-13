@@ -192,6 +192,7 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
         )
         .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
         &listed_on(file),
+        None,
     );
     let machine =
         Machine::boot_disk_on_a_bench(&Firmware::find(), tested(file, &breaking), beside, at, 2048);

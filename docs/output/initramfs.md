@@ -2,9 +2,15 @@
 
 What the kernel unpacks into a tmpfs before anything else runs: `atomos-init`
 as PID 1, the handful of kernel modules needed to reach a squashfs on a loop
-device, the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
-[the init](../boot/atomos-init.md)), the root filesystem itself — and, first of
-all, the processor's microcode.
+device, the drivers that find the system's slot on any disk and read it
+through dm-verity -- below `modules/disks`, with their own `modules.dep` and
+`modules.alias`, about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
+decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
+[the init](../boot/atomos-init.md)) — and, first of all, the processor's
+microcode. The root filesystem is not in it: it lies in its slot on the disk
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
+but for a machine booted over the network, which has no disk, and whose
+initramfs carries it as its last file (Q-404).
 
 It travels inside the [UKI](uki.md) as the `.initrd` section, so it is never a
 file on a disk anywhere.
@@ -52,13 +58,12 @@ run          declared 1777  ->  drwxrwxrwt
 run/lock     implied        ->  drwxr-xr-x
 ```
 
-## Written in place, the one way
+## Written in place
 
-The archive is written once, where it stays: its entries first, then the header
-of the last file — the root filesystem — whose contents the squashfs writer
-appends straight into the image, and then the trailer, once that file's size is
-known. There is no second way to write one, so every test that boots an image
-boots what ships rather than a variant of it.
+The archive is written once, where it stays, straight into the image. Where it
+carries the root filesystem -- a machine booted over the network's -- its
+entries come first, then the header of that last file, whose contents follow
+it into the image, and then the trailer, once that file's size is known.
 
 ## What is refused
 
@@ -88,9 +93,9 @@ with the right modes, sizes, owners and symlink targets.
 
 ## It is not compressed, and that is measured
 
-Almost all of an initramfs here is the squashfs, which was already compressed
-at level 15; compressing it again buys **0.67 % for twenty-eight seconds of
-every build**
+Most of an initramfs here is already compressed -- the kernel's modules, and
+the squashfs where it carries one, at level 15; compressing it again bought
+**0.67 % for twenty-eight seconds of every build**
 ([measurement 0007](../measurements/0007-the-initramfs-compressor.md)) and costs
 the machine the same work again at every boot. The writer once offered zstd at
 level 19 behind a trait, and only the boot tests used it; they now build their

@@ -117,9 +117,11 @@ pub const SNAKEOIL_PASSPHRASE: &str = "snakeoil";
 
 /// How much memory a machine gets when nobody says, in megabytes.
 ///
-/// Enough for the kernel to unpack an initramfs with a whole root filesystem
-/// in it and still have somewhere to put the overlay. A test booting something
-/// smaller can say so and get its memory back.
+/// Enough for a machine booted over the network, whose UKI carries its whole
+/// root filesystem (Q-404), to unpack it and still have somewhere to put the
+/// overlay -- and more than one that reads its system from its slot needs
+/// (decision 0061). A test booting something smaller can say so and get its
+/// memory back.
 pub const MEMORY: u32 = 4096;
 
 /// A network card of a machine, and the QEMU network it is on.
@@ -378,7 +380,9 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// Start a machine whose EFI System Partition is a directory.
+    /// Start a machine whose EFI System Partition is a directory, with
+    /// `megabytes` of memory: a guest whose UKI carries what it starts,
+    /// which no disk has to hold.
     ///
     /// A directory rather than a filesystem image: QEMU serves one as FAT
     /// itself, so nothing here needs `mkfs` or a loop device on the host.
@@ -387,16 +391,6 @@ impl Machine {
     ///
     /// If the firmware variables cannot be copied, or QEMU is not installed —
     /// both of which the `effect` stage checks for before it runs anything.
-    #[must_use]
-    pub fn boot(firmware: &Firmware, esp: &Path, workspace: &Path) -> Self {
-        Self::with_memory(firmware, esp, workspace, MEMORY)
-    }
-
-    /// The same, for a machine that needs less than [`MEMORY`].
-    ///
-    /// # Panics
-    ///
-    /// As [`Self::boot`].
     #[must_use]
     pub fn with_memory(firmware: &Firmware, esp: &Path, workspace: &Path, megabytes: u32) -> Self {
         Self::start(
@@ -418,7 +412,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk(
         firmware: &Firmware,
@@ -441,7 +435,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_credited(
         firmware: &Firmware,
@@ -466,7 +460,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_beside(
         firmware: &Firmware,
@@ -490,7 +484,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_on_a_bench(
         firmware: &Firmware,
@@ -516,7 +510,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_wired(
         firmware: &Firmware,
@@ -539,7 +533,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_disk_handed(
         firmware: &Firmware,
@@ -579,7 +573,7 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// As [`Self::boot`].
+    /// As [`Self::with_memory`].
     #[must_use]
     pub fn boot_network(firmware: &Firmware, url: &str, workspace: &Path, megabytes: u32) -> Self {
         Self::start(

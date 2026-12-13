@@ -117,6 +117,24 @@ mod raw {
         Ok(returned)
     }
 
+    /// `ioctl(2)` with a request the kernel reads and answers in place: the
+    /// device-mapper's.
+    pub(super) fn ioctl_request(
+        file: &OwnedFd,
+        request: super::IoctlRequest,
+        buffer: &mut [u8],
+    ) -> io::Result<()> {
+        // SAFETY: a descriptor borrowed for the call and a buffer borrowed
+        // mutably for it. A device-mapper request says its own length in its
+        // header, which `atomos_init::verity` sets to the buffer's: the
+        // kernel reads and writes no further than that.
+        let returned = unsafe { libc::ioctl(file.as_raw_fd(), request, buffer.as_mut_ptr()) };
+        if returned < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     /// `switch_root`'s order: into the new root, the new root moved onto `/`,
     /// and only then `chroot(".")` and `chdir("/")`.
     ///
@@ -374,6 +392,33 @@ pub(crate) fn attach_loop(image: &Path) -> io::Result<PathBuf> {
         )
     })?;
     Ok(device)
+}
+
+/// `DM_DEV_CREATE`: a device of the device-mapper, by its name.
+pub(crate) const DM_DEV_CREATE: IoctlRequest = 0xC138_FD03;
+
+/// `DM_DEV_SUSPEND`: suspend a device, or -- without the flag -- make its
+/// loaded table live.
+pub(crate) const DM_DEV_SUSPEND: IoctlRequest = 0xC138_FD06;
+
+/// `DM_TABLE_LOAD`: load a device's table.
+pub(crate) const DM_TABLE_LOAD: IoctlRequest = 0xC138_FD09;
+
+/// One request to the device-mapper, through its control device: `request`
+/// as `atomos_init::verity` writes it.
+///
+/// # Errors
+///
+/// Whatever the kernel said, or that the control device is not there -- the
+/// device-mapper not loaded.
+pub(crate) fn device_mapper(kind: IoctlRequest, request: &mut [u8]) -> io::Result<()> {
+    let control = OwnedFd::from(
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/mapper/control")?,
+    );
+    raw::ioctl_request(&control, kind, request)
 }
 
 /// Make a directory the root, and put the working directory inside it.

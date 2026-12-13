@@ -1,6 +1,17 @@
 # 0089 -- The memory a large UKI boots in
 
 **Date:** 2026-12-12
+
+> **Changed 2026-12-13** (Q-403, [decision
+> 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)): the
+> system left the UKI for a slot of its own, and a UKI that starts from one is
+> a kernel, a small initramfs and a command line, about forty megabytes. The
+> memory rule below holds only for a UKI that still carries its system -- a
+> machine's booted over the network, which has no slot (Q-404) -- and
+> `large-boot-image` is raised for that one alone. A machine that reads its
+> system from its slot gets what it needs, as Q-289 had it: the boot image
+> three times and a gibibyte to run in (`testing::plan::memory`). The
+> measurement stands as it was taken.
 **Question:** `atomos test` gave an image three times its UKI and a
 gibibyte. A laptop's UKI of 834 MB got 3584 MiB, where QEMU's PC puts 3 GiB
 below 4 GiB and half of one above; it booted once and, on the breaking run's

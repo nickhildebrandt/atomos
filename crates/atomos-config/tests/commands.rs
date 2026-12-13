@@ -18,6 +18,9 @@ use common::configurations;
 /// names only what is asked: one nothing asks any more comes off it.
 const PROGRAMS: &[(&str, &str)] = &[
     ("/usr/sbin/modprobe", "kmod"),
+    // The root's claims (decision 0061): Debian's essential shell, whose
+    // `printf '%b'` writes a salt's bytes, NUL among them.
+    ("bash", "bash"),
     ("busctl", "systemd"),
     ("cat", "coreutils"),
     ("chronyc", "chrony"),
@@ -78,8 +81,9 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
                     strangers.insert(format!("{} runs {program:?}, as {from} makes it", claim.id));
                 }
             }
-            // A script is a script: `sh -c` and something for it to run.
-            if program == "sh" {
+            // A script is a script: `sh -c` or `bash -c` and something for
+            // it to run.
+            if program == "sh" || program == "bash" {
                 assert!(
                     argv.len() >= 3 && argv[1] == "-c" && !argv[2].trim().is_empty(),
                     "{} in {from}: {argv:?}",

@@ -397,9 +397,9 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 /// counted from one: the rest of the disk, empty and marked, which the
 /// machine creates the pool on at its first start (Q-370), its GUID
 /// `partition`. A disk of `bytes` that does not hold that, with the least a
-/// pool is, is refused (Q-070). Its slots are empty until the installer
-/// writes the system into them (roadmap M8.15): the system still travels in
-/// the UKI.
+/// pool is, is refused (Q-070). `system` in slot A, as every boot disk
+/// carries it, B empty (decision 0061): a disk of its own, laid out whole;
+/// beside other systems is the installer's (roadmap M8.15).
 ///
 /// The disk's and its ESP's identifiers are derived as a virtual machine's
 /// disk's are, from the machine -- its name, `machine` -- and the disk's
@@ -413,6 +413,7 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 pub fn installed_disk<'a>(
     config: &Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    system: Option<disk::System<'a>>,
     (pool, member, bytes, partition): (&str, u32, u64, atomos_image::gpt::Guid),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
@@ -440,7 +441,7 @@ pub fn installed_disk<'a>(
         esp: named.guid("esp"),
         uki,
         beside,
-        system: None,
+        system,
         data,
         // The backup table at the disk's own last sector, as firmware looks
         // for it there: a real disk is seldom whole mebibytes.
@@ -577,10 +578,16 @@ storage:
         let disk = installed_disk(
             &config,
             (b"a uki", &beside),
+            Some(system()),
             ("data", 1, bytes, drawn(1)),
             ("gw", "S1"),
         )
         .expect("laid out");
+        assert_eq!(
+            disk.system.map(|slot| slot.held),
+            Some(system().held),
+            "the system in slot A"
+        );
         assert_eq!(disk.data.len(), 1);
         assert_eq!(disk.data[0].name, "data:1");
         assert_eq!(disk.data[0].guid, drawn(1), "the member's GUID, as drawn");
@@ -597,6 +604,7 @@ storage:
         let other = installed_disk(
             &config,
             (b"a uki", &beside),
+            None,
             ("data", 2, bytes, drawn(2)),
             ("gw", "S2"),
         )
@@ -609,6 +617,7 @@ storage:
             installed_disk(
                 &config,
                 (b"a uki", &beside),
+                None,
                 ("data", 1, 16 << 30, drawn(1)),
                 ("gw", "S1")
             ),
@@ -618,6 +627,7 @@ storage:
             installed_disk(
                 &config,
                 (b"a uki", &beside),
+                None,
                 ("cache", 1, bytes, drawn(1)),
                 ("gw", "S1")
             ),

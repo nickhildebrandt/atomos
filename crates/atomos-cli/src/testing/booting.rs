@@ -326,7 +326,7 @@ impl Boot<'_> {
         // test image's UKI.
         let prober = self
             .prober
-            .map(|(disk, fitted)| anyhow::Ok((disk, around(at, "prober", fitted, &[])?)))
+            .map(|(disk, fitted)| anyhow::Ok((disk, around(at, "prober", fitted, (&[], None))?)))
             .transpose()?;
         let credential = at.join("vault.credential");
         let opened = self
@@ -478,7 +478,7 @@ impl Boot<'_> {
                 disk: &disk,
                 format: qemu_format(carried.image.format),
                 disk_slot,
-                memory: plan::memory(carried.image.uki.len() as u64),
+                memory: carried.memory,
                 clock: qemu::Clock::under_test(),
                 cards: cards.clone(),
                 handed: Vec::new(),
@@ -640,7 +640,7 @@ fn machines<'a>(
         disk,
         format: qemu_format(carried.image.format),
         disk_slot,
-        memory: memory.unwrap_or_else(|| plan::memory(carried.image.uki.len() as u64)),
+        memory: memory.unwrap_or(carried.memory),
         clock: qemu::Clock::under_test(),
         cards: carried
             .wires

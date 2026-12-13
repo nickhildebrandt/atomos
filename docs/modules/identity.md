@@ -87,6 +87,14 @@ and a system file is `0644` with no argument to say otherwise.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build — `os-release` is read as written by every tool that asks. Level one, because it is the module's own file read back: the tool that would report it otherwise, `hostnamectl`, asks over a bus the image does not have |
 | `identity:pretty_name` | L1 | `/usr/lib/os-release` contains `PRETTY_NAME="<description>"`, escaped the way the module writes it | The name a person sees in a boot menu is this one. Derived only with a `description` |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
+| `target:root/verified` | L2 | A live device-mapper device `root`, whose squashfs, mounted a second time read-only, holds the `os-release` `/` shows | The root is read through dm-verity from the system's slot ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). Unbreakable: the device the root stands on, made before it was entered |
+| `target:root/hash` | L2 | SHA-256 of the salt and the top block of the tree on the verity partition the command line names equals its `roothash=` | The root hash the kernel holds every block to is the signed command line's: a block read is one held to it. Broken by a copy of the command line with another root hash, bound over `/proc/cmdline` for the moment |
+| `target:root/parity` | L2 | The command line's verity options name the parity on the verity partition at two roots, and the kernel keeps `dm_verity_fec_buffers`, which dm-verity makes only for a table with forward error correction | A damaged block is repaired, not refused. Unbreakable: the table loaded at the start |
+| `target:root/slot` | L2 | The device `root` stands on exactly the two partitions the command line names, by their GUIDs | The slot the machine read is the one its boot entry's UKI names. Broken by a copy of the command line naming another partition |
+
+The four of the root are claimed by every machine on a disk -- `vm` and
+`installation` -- and not by one booted over the network, whose UKI carries
+its system and names no slot (Q-404).
 
 Whether the first boot is remembered follows from the configuration, not the
 delivery (Q-114): a machine with a storage pool has somewhere to remember it and

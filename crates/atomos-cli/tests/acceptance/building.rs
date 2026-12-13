@@ -169,7 +169,12 @@ pub(crate) fn built_answering(
     if first == "efi" {
         return fitted;
     }
-    around(&started_from(at), &fitted, &listed_on(&output(at, first)));
+    around(
+        &started_from(at),
+        &fitted,
+        &listed_on(&output(at, first)),
+        None,
+    );
     bytes
 }
 
@@ -212,22 +217,44 @@ pub(crate) fn listed_on(image: &Path) -> Vec<u8> {
 
 /// A disk around a UKI, as `atomos test` wraps one: an ESP with it where the
 /// firmware looks, and `listed` beside it -- the partitions the machine may
-/// create its pools on (Q-370) -- written by the build's own disk writer.
-pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8]) {
-    use atomos_image::disk::{Layout, MEMBERS_FILE, write};
+/// create its pools on (Q-370) -- written by the build's own disk writer;
+/// and, where the build wrote a UKI at `built` rather than a disk, the
+/// system it wrote beside it in slot A, which the machine reads its root
+/// from, as its command line names it (decision 0061). A disk the build
+/// wrote holds its own, and the machine finds it there.
+pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], built: Option<&Path>) {
+    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
     let members = [atomos_image::fat::File {
         path: MEMBERS_FILE,
         contents: listed,
     }];
+    let slot = built.map(|built| {
+        let read = |ending: &str| {
+            std::fs::read(built.with_extension(ending))
+                .unwrap_or_else(|why| panic!("the {ending} beside {}: {why}", built.display()))
+        };
+        (read("root.raw"), read("root-verity.raw"))
+    });
+    let cmdline = String::from_utf8_lossy(
+        atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
+            .expect("a command line"),
+    )
+    .into_owned();
+    let system = slot.as_ref().map(|(image, verity)| System {
+        image,
+        verity,
+        held: atomos_image::verity::named(&cmdline, verity)
+            .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
+    });
     write(
         &Layout {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
             beside: if listed.is_empty() { &[] } else { &members },
-            system: None,
+            system,
             data: Vec::new(),
             whole: None,
         },

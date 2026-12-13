@@ -163,9 +163,25 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         image.len() as u64,
         "the size a person is told is the file they get"
     );
-    // The memory it needs (Q-289, measurement 0089): 3.5 GiB and the image
-    // twice, in quarters of a gibibyte -- what this very test boots it in.
-    let needed = image.len() as u64 * 2 + (7 << 29);
+    // Whether the system is in its slot (decision 0061), which the command
+    // line names by its root hash, or travels inside the UKI, as a machine
+    // booted over the network has it (Q-404).
+    let cmdline = String::from_utf8_lossy(
+        atomos_image::uki::carried(image, atomos_image::uki::Section::Cmdline)
+            .expect("a command line"),
+    )
+    .into_owned();
+    let in_its_slot = cmdline
+        .split_ascii_whitespace()
+        .any(|word| word.starts_with("roothash="));
+    // The memory it needs (Q-289): in its slot, the image three times and a
+    // gibibyte; carried, 3.5 GiB and the image twice (measurement 0089) --
+    // in quarters of a gibibyte, what this very test boots it in.
+    let needed = if in_its_slot {
+        image.len() as u64 * 3 + (1 << 30)
+    } else {
+        image.len() as u64 * 2 + (7 << 29)
+    };
     let mebibytes = needed.div_ceil(256 << 20) * 256;
     assert!(
         report_line(said, "Memory").starts_with(&format!("{mebibytes} MiB to boot and run")),
@@ -174,11 +190,19 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     );
     // `18706 paths, 234.4 MiB (245833728 bytes)`
     let root = bytes_in(report_line(said, "Root filesystem"));
-    assert!(
-        root < image.len() as u64,
-        "the root filesystem travels inside it: {root} in {}",
-        image.len()
-    );
+    if in_its_slot {
+        assert!(
+            root > image.len() as u64,
+            "the root filesystem is in its slot, not in the UKI: {root} beside {}",
+            image.len()
+        );
+    } else {
+        assert!(
+            root < image.len() as u64,
+            "the root filesystem travels inside it: {root} in {}",
+            image.len()
+        );
+    }
 }
 
 /// The root laid from Debian's packages before anything else was installed

@@ -6,8 +6,16 @@ Category: configuration sense · Acknowledgeable: Yes, with a reason —
 
 ## What it says
 
-The boot image -- the UKI, with the root filesystem inside it -- is more than
-640 MiB; or 1 GiB or more, which it says apart.
+The boot image of a machine booted over the network -- the UKI, with the root
+filesystem inside it -- is more than 640 MiB; or 1 GiB or more, which it says
+apart.
+
+Raised for that machine alone. Every other machine reads its system from its
+slot on a disk ([decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md)), and its UKI
+is a kernel, a small initramfs and a command line, about forty megabytes. A
+machine booted over the network has no disk and so no slot, and its UKI
+carries the system as every UKI did before (Q-404).
 
 ## Why it warns
 
@@ -33,9 +41,8 @@ larger ones, since the kernel's copy goes there.
 From 1 GiB on, OVMF -- the firmware `atomos test` starts its machines on,
 and that of most hypervisors -- does not load the image at all
 (`BdsDxe: failed to load Boot0001 ... Not Found`), whatever memory the
-machine has; a real machine's firmware may refuse it too. [Decision
-0002](../decisions/0002-efi-size-limit.md) allows a UKI up to FAT32's
-4 GiB.
+machine has; a real machine's firmware may refuse it too. A PE image itself
+can be 4 GiB less a byte.
 
 ## What to do
 

@@ -22,6 +22,9 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What writes the command line this reads the verified root from (decision
+# 0061): one set of words on both sides.
+atomos-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the

@@ -421,4 +421,15 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-No question is open.
+## Q-404 -- How does a machine booted over the network get its system?
+
+| Field | Content |
+| --- | --- |
+| Date | 2026-12-13 |
+| Area | `network_boot` (§14a), decision 0061, `atomos-engine::deliver`, `atomos-init` |
+| Question | Q-403 takes the system out of the UKI into slots on a disk. A `network_boot` machine fetches one file over UEFI HTTP boot and has no disk to hold a slot: where does its system come from? |
+| Context | Everything delivered on a disk -- `vm`, `installation` -- now boots its system from slot A through dm-verity, the UKI a kernel, a small initramfs and a command line. The kiosk example and its acceptance test boot over the network: their UKI is all the machine is given. |
+| Options | **(a)** The UKI keeps carrying the system in its initramfs for `network_boot` alone, as every UKI did before: one file, signed whole; but the firmware's 1 GiB load limit and the memory below 4 GiB stay its bounds (measurement 0089), and `large-boot-image` stays for it. **(b)** UEFI HTTP boot of a disk image: the firmware takes an image (`application/vnd.efi-img`) into a RAM disk it publishes to the OS through ACPI's NFIT, and `atomos-init` finds slot A on `/dev/pmem0` by its GUIDs like any disk's -- one boot path for every machine, but a compact layout of its own (the fixed 17.5 GiB is a boot disk's), the whole image in memory, and the `nfit` and `nd_pmem` drivers in the initramfs; untried with OVMF here. **(c)** `atomos-init` fetches the system image over HTTPS itself and holds it to the root hash on the signed command line -- the system never trusted before it is verified, but a network stack, DHCP and an HTTP client in PID 1. |
+| Your recommendation | (b), measured first in QEMU on stage 3: one way to read a system on every machine, the same claims, and the firmware does the fetching it does already. (a) until then. |
+| Interim approach | (a), built: `deliver::Root::Carried` for `network_boot`, its command line naming no verified root; `atomos-init` keeps the loop path for it; `large-boot-image` and measurement 0089's memory rule apply to such a UKI alone. |
+| Status | open |
