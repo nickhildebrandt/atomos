@@ -31,7 +31,8 @@ finds this, and runs it. What it does is short and in one order:
    `/etc/modprobe.d/atomos-zfs.conf` as a plain `options` line before
    anything loads ZFS ([storage](../modules/storage.md)); and its ESP mounted at
    `/efi`, and the version and the slot it booted from told the
-   running machine ([below](#the-slot-it-booted-from)).
+   running machine ([below](#the-slot-it-booted-from)), and the image's
+   signed PCR policy handed to systemd ([below](#the-signed-pcr-policy)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach. They
@@ -99,11 +100,14 @@ A machine started from a slot is told two things of it before systemd starts
   it said of either, is written to `/etc/os-release` in the writable layer:
   what `hostnamectl` shows, and what an update protects (`%A`).
 - **The disk the root was laid over**: the root is an overlay over the system
-  read through dm-verity, which no program can trace to a disk. A `/run` is
-  mounted in the new root as systemd mounts it -- systemd keeps one it finds
-  -- and `/run/systemd/volatile-root` points at the slot's partition by its
+  read through dm-verity, which no program can trace to a disk.
+  `/run/systemd/volatile-root` points at the slot's partition by its
   numbers, `/dev/block/8:2`, as `systemd-volatile-root` writes it for a root
-  it lays over itself.
+  it lays over itself -- on the `/run` mounted in the new root in a step of
+  its own before it, as systemd mounts it, which systemd keeps where it
+  finds one. A `/run` that cannot be mounted is said as a warning, and
+  neither this nor the signed PCR policy is written beneath it, where
+  systemd's own would hide it.
 
 Neither stops the boot: a machine that cannot say its version, or where its
 root came from, runs and cannot be updated, and says so as a warning. The
@@ -114,6 +118,28 @@ system may keep its swap and its home -- the ESP is mounted here.
 ```
 atomos-init: the version is 20261209T0130Z, the name of its slot
 atomos-init: the root was laid over /dev/block/253:2, as systemd is told
+```
+
+## The signed PCR policy
+
+systemd's stub lays what the UKI carries in `.pcrsig` and `.pcrpkey` into
+the initramfs, as `/.extra/tpm2-pcr-signature.json` and
+`/.extra/tpm2-pcr-public-key.pem` ([the UKI](../output/uki.md#the-signed-pcr-policy),
+[decision 0065](../decisions/0065-the-signed-pcr-policy.md)). systemd reads
+them there only while it runs in an initramfs, which on an atomos machine it
+never does, so `atomos-init` copies both, read-only, to the new root's
+`/run/systemd/` -- on the `/run` it mounted, never without it -- before it frees
+the initramfs (`atomos_init::policy`), as systemd's own `tmpfiles.d` line
+does in an initramfs of systemd's. There `systemd-creds` and the service
+manager find them: the signature that opens what is sealed to the key, and
+the key a secret is sealed to. Both or neither -- an image fitted for a test
+carries neither, and that is said at the notice level; one without the
+other, or one that cannot be copied, is said as a warning and stops
+nothing: what is sealed to the policy does not open then, and says so where
+it is asked.
+
+```
+atomos-init: the image's signed PCR policy is handed to systemd
 ```
 
 ## The machine's ID

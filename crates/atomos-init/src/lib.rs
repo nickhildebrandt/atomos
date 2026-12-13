@@ -16,5 +16,6 @@ pub mod arc;
 pub mod boot;
 pub mod esp;
 pub mod host;
+pub mod policy;
 pub mod slot;
 pub mod verity;

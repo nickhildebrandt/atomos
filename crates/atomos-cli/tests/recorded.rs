@@ -127,7 +127,7 @@ fn a_record_of_another_atomos_is_refused_naming_both() {
 #[test]
 fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_fetched() {
     let at = project_of("plan", &["gw"]);
-    common::a_db_key(&at.join("atomos.project.keys/gw"));
+    common::signing_keys(&at.join("atomos.project.keys/gw"));
     record(&at, env!("CARGO_PKG_VERSION"));
     let (ok, said) = build(
         &at,

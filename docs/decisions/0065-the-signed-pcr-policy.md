@@ -1,0 +1,225 @@
+# 0065 -- The signed PCR policy
+
+**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
+the implementation of roadmap M8.13 under Q-343 and Q-405; built but for
+the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4, §12
+("Secure Boot and TPM in the first release"), §13
+
+## Context
+
+Decision 0063 made the TPM the way every machine's vault opens, and Q-399
+the way a pool's early key does. A secret sealed to a TPM is bound to PCR
+values. Bound to their values as they are at sealing, it would not open
+after the next update, whose UKI measures differently; bound to nothing but
+the TPM, any image that boots on the machine -- another machine's of the
+project, signed with the same db key, or one with a rescue shell on its
+command line -- could open it. What every machine of a systemd distribution
+does instead is the **signed PCR policy**: the secret is sealed to a public
+key, and the TPM opens it wherever PCR 11 holds a value that key signed. The
+UKI carries the key's public half in `.pcrpkey` and the signed values in
+`.pcrsig`; `systemd-creds` seals to the one and the service manager opens
+with the other.
+
+systemd builds the signature with `systemd-measure` or `ukify`. Neither can
+run on atomos's build path (§3), so the measurement and the policy are
+worked out here and the signature made with OpenSSL (§4).
+
+What follows was read in systemd 257.13's own source, Debian's
+`systemd_257.13.orig.tar.gz`, and in the units Debian's `systemd` 257.13
+installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
+`src/shared/tpm2-util.c`, `src/shared/creds-util.c`, `src/creds/creds.c`,
+`src/measure/measure.c`.
+
+## Decision
+
+- **Every image the build ships carries a signed PCR policy**: `.pcrpkey`,
+  the public half of the key, in PEM; `.pcrsig`, PCR 11 as systemd 257's
+  stub leaves it once it has measured this image, signed, in
+  systemd-measure's short JSON. The image is laid out without `.pcrsig`,
+  measured, signed and laid out again with it, which the stub does not
+  measure (`atomos_image::pcr`, `atomos_engine::pcr_policy`,
+  `atomos_engine::deliver::bootable`).
+- **What the stub measures** is worked out from the finished file: every
+  section systemd's stub knows, in its own order -- the stub's own `.sbat`
+  among them -- that is not empty loaded (`PE_SECTION_VECTOR_IS_SET`), each
+  as its name with a nought and then its bytes as loaded, extended into PCR
+  11 from noughts. A measured section larger loaded than stored is refused
+  rather than guessed at. **Only systemd 257's stub is signed for**: its
+  `.sdmagic` names `systemd-stub 257…`, or the image is refused -- another
+  release measures other sections (258 adds `.efifw`), and a policy signed
+  for the wrong ones would open nothing on the machine and say so nowhere.
+- **Signed for one moment: PCR 11 as the stub leaves it.** `atomos-init` is
+  the initramfs and extends no phase; systemd extends `sysinit` by
+  `systemd-pcrphase-sysinit.service`, which Debian orders
+  `After=sysinit.target` and `Before=basic.target`. So what is sealed opens
+  in the initramfs and in the early units alone, and no longer once
+  anything with systemd's default dependencies starts -- every daemon that
+  listens on a network, NetworkManager (decision 0032) and the socket
+  services among them, which wait for `basic.target`. **Every unit that
+  opens a sealed secret is ordered before `sysinit.target`**, with
+  `DefaultDependencies=no` and after `tpm2.target`, as
+  `atomos-early-unlock.service` already is (Q-399); what the vault needs is
+  opened there and given to `atomos-keyring.service` as the early unit
+  gives it the passphrase today, never opened by the keyring itself, which
+  starts after `basic.target` (M8.4).
+- **The barrier holds, or the machine stops** (M8.4, with the first unit
+  that opens a sealed secret): a drop-in on
+  `systemd-pcrphase-sysinit.service` -- `FailureAction=halt`, since a
+  `sysinit` that could not be extended leaves the moment open while the
+  network comes up, and `Before=network-pre.target`, so that a unit that
+  configures a network without default dependencies -- systemd-networkd's,
+  were an image to carry it -- waits for it too; and a claim on the booted
+  machine that PCR 11 no longer holds the signed value by the time the
+  claims are asked, and that PCR 12 holds noughts.
+- **Sealed to PCR 7 and PCR 12 too**, by their values, beside the signed
+  PCR 11. PCR 7: a db with another key in it, or Secure Boot off, opens
+  nothing; a firmware update that changes it is a machine opened by its
+  recovery path once and sealed again (M8.4, M18.28). PCR 12 (systemd's
+  `TPM2_PCR_KERNEL_CONFIG`): the stub measures into it what configures the
+  kernel from outside the image -- the command line of a signed add-on
+  (`\loader\addons\*.addon.efi`, `<uki>.extra.d\`), credentials and
+  configuration extensions from the ESP, a command line passed where Secure
+  Boot is off -- and systemd-boot an edited one. An add-on signed with the
+  project's db key passes Secure Boot and leaves PCR 7 and PCR 11 as they
+  were; with `rdinit=` on its command line it would run a shell where the
+  policy opens. An atomos boot measures nothing into PCR 12, so it is sealed
+  at noughts. `systemd-creds` 257 takes `--tpm2-pcrs` as a mask and binds
+  each PCR to its value at sealing (`tpm2_parse_pcr_argument_to_mask`), so
+  **the sealer reads PCR 12 first and refuses to seal where it is not
+  noughts**: a machine whose boot measured something there is one to look
+  at, never one to seal to it.
+- **The key is the machine's own**: `pcr-policy.key` in its directory of the
+  project's keys, as PKCS #8, read, trusted as every private key there is,
+  by every build. Never the db key, which every machine of a project
+  shares: an image of another machine of the project would open what this
+  one sealed. **`atomos init` makes the first machine's, and no build makes
+  one unasked**: a build of a machine without the key is refused, saying
+  how one is made -- a key made where the machine's was lost would ship an
+  update that no installed machine opens its sealed secrets under, and
+  nobody would be told until it stopped at its next start. `atomos build
+  --new-pcr-policy-key` makes one where none is, for one machine: another
+  machine's first build, or a key knowingly replaced. Where one is there it
+  is refused; a key is never replaced. The build cannot tell a machine
+  never built from one whose keys directory was made again from the db
+  pair alone, so it does not try.
+- **RSA-2048 with the exponent 65537, PKCS #1 v1.5 over SHA-256** -- Q-202's
+  exception to the strongest choice, forced twice. systemd 257 hands the TPM
+  an RSASSA signature over SHA-256 and no other kind in `PolicyAuthorize`
+  (`tpm2_policy_authorize`, `.sigAlg = TPM2_ALG_RSASSA`), so no elliptic
+  curve: P-256 would be refused at every start. And the PC Client TPM
+  profile has every TPM load RSA-2048 with that exponent and leaves RSA-3072
+  optional -- swtpm loads it, not every TPM in a machine does -- and a
+  machine whose TPM does not load the key opens nothing. A key of another
+  size or exponent is refused. The scheme is deterministic too: the same
+  image is signed into the same bytes (§13).
+- **Handed to systemd by `atomos-init`**: the stub lays both into the
+  initramfs under `/.extra/`, where systemd reads them only in an initramfs
+  of its own; `atomos-init` copies them to the new root's `/run/systemd/`,
+  on the `/run` it mounts there in a step of its own (`atomos_init::policy`).
+- **A test image carries none**: `atomos_engine::deliver::tested` leaves both
+  sections out, as it leaves the db key's signature, so that nothing a test
+  makes opens what a machine sealed. A test that boots the TPM path signs a
+  policy with a key of its run's own (M20.4).
+- **Sealing**, on the machine: `systemd-creds encrypt
+  --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11
+  --tpm2-pcrs=7+12`, the public key the one `atomos-init` handed on, PCR 12
+  read as noughts first; opening, `systemd-creds decrypt` or the service
+  manager's `LoadCredentialEncrypted=` in a unit before `sysinit.target`,
+  with the signature found where `atomos-init` put it. Which secret is
+  sealed when is M8.4's.
+
+## The gap accepted: no rollback binding (Q-383)
+
+Every image ever signed with the machine's key opens what it sealed --
+an old one with a known hole among them, booted from the ESP by anyone at
+the machine. Q-383 decides a TPM-anchored minimum version against that, and
+M9.19 builds it. **It is not in the sealing policy, and is accepted as a
+named gap until M9.19**, for these reasons, read in systemd 257:
+
+- `systemd-creds` 257 seals to a public key, to PCRs by their values and to
+  a PIN, and to nothing in the TPM's NV memory: its call passes
+  `pcrlock_policy = NULL` (`src/shared/creds-util.c`), and `systemd-pcrlock`'s
+  `PolicyAuthorizeNV` reaches LUKS alone, which atomos's pools do not use
+  (Q-369) -- and even there not beside a signed policy: "Policies with both
+  signed PCR and pcrlock are currently not supported"
+  (`tpm2_make_policy_session`).
+- The unsealing runs `PolicyPCR` and then `PolicyAuthorize` and nothing
+  between, so a `PolicyNV` on a version counter signed into the policy --
+  "this image's version is at least the counter" -- is a branch systemd never
+  satisfies: the secret would open nowhere.
+- A sealing and an unsealing of atomos's own, with an NV counter, is the
+  mechanism of its own Q-383 rules out ("standard facilities").
+
+**How it closes.** Not without sealing every machine's secrets again: no
+seal systemd 257 makes can take a rollback binding later. What M8.4 builds
+makes that sealing no person's work: the keyring holds the vault's secret
+-- and the runtime vault the early key (Q-399) -- once the moment has
+passed, and sealing needs no moment, only the public key and PCR 7 and 12
+as they are. So M9.19, once systemd's credentials take an NV-bound policy
+(`PolicyAuthorizeNV`, as `systemd-pcrlock` defines it) beside a signed one,
+ships an image whose
+keyring seals each secret anew beside the old one, under the policy with
+the minimum version in NV, and drops the old seal once the new one has
+opened at a start: every machine moves itself, at its first start of that
+image, and from then on a version marked good raises the minimum by
+rewriting the NV policy, never the secrets.
+
+## Alternatives
+
+- **`systemd-measure` or `ukify` in the build.** An external command on the
+  build path (§3).
+- **The db key as the policy key.** One key fewer, and every machine of the
+  project opening every other's secrets with its own images.
+- **Seal to PCR 11's value at sealing time, resealed at every update.**
+  `systemd-pcrlock`'s way: a policy kept in the TPM's NV memory, predicted
+  from an event log, every update a resealing that can fail halfway. The
+  signed policy needs nothing written to the TPM after the first sealing.
+- **Sign the moment with `sysinit` too.** It lasts from
+  `systemd-pcrphase-sysinit.service` to `systemd-pcrphase.service`, which
+  Debian orders only after `remote-fs.target` and before
+  `systemd-user-sessions.service`: every daemon of `multi-user.target`
+  starts and listens inside it, and one taken over there opens the vault.
+- **Keep that moment and move `ready` before `sockets.target` and
+  `network-pre.target` by a drop-in.** The keyring starts after
+  `basic.target`, which comes after `sockets.target`, so `ready` before
+  `sockets.target` would leave the keyring nothing to open; and the moment
+  would end at an ordering among many units rather than at the one barrier
+  systemd already has.
+- **Sign the moments after `ready` too.** What is sealed would open on a
+  running system, which is the moment an attacker has.
+- **A PCR 12 left out.** The db key is the project's, and every machine of
+  it holds a copy: one add-on signed with it would be a shell where any
+  machine's policy opens.
+- **P-256 or RSA-3072.** Refused by systemd 257's `PolicyAuthorize`, and not
+  loaded by every TPM, respectively.
+
+## Consequences
+
+- Every update's UKI opens what the machine sealed, without a reseal; a
+  changed byte of the image, another key's signature, a command line from
+  outside the image or another Secure Boot state opens nothing.
+- `systemd-measure sign` -- told of every section of the image it has an
+  option for, read off the image's own section table -- writes the same
+  `.pcrsig` for the same image on Debian's stub, byte for byte; and a
+  software TPM, its PCR 11 extended with what the stub measures and held to
+  `systemd-measure calculate`'s value, opens what `systemd-creds` sealed to
+  the image's key and to PCR 7 and 12 as the stub leaves it, and refuses it
+  once `sysinit` is extended, once PCR 12 holds an add-on's command line,
+  and under another PCR 7: the oracles in
+  `crates/atomos-engine/tests/deliver.rs`, which need `swtpm`, `tpm2-tools`
+  and `systemd-boot-efi` (`ci/host-setup.sh`) and run in groups of their own
+  in the mechanism stage.
+- Each build signs twice in effect -- the policy, then Authenticode over the
+  whole -- and lays the UKI out twice: a kernel and an initramfs copied once
+  more, milliseconds.
+- A systemd update in the image to another release is refused at the build
+  until the stub's sections and order are read again here.
+- **TPM and PIN** where the risk analysis asks is not built: `systemd-creds`
+  257 seals with no PIN, the risk analysis names no criterion for one yet,
+  and a PIN typed at every start is a person at every start, which decision
+  0063 rules out as the regular way. It needs a decision of its own.
+- **Losing `pcr-policy.key`** stops the next build, never the machine: the
+  key is put back from where the keys are kept, or, knowingly, made anew
+  with `--new-pcr-policy-key` -- and then every installed machine whose
+  secrets were sealed to the old one is opened by its recovery path once
+  and sealed again. It is material, kept as the db key is.

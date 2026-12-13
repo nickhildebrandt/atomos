@@ -49,6 +49,10 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     assert_eq!(mode(&machine_keys.join("secure-boot-db.key")), 0o600);
     assert_eq!(mode(&machine_keys.join("secure-boot-db.crt")), 0o644);
     assert!(said.contains("db key and certificate made in"), "{said}");
+    // And its own PCR policy key (decision 0065): what its images sign the
+    // policy with, made here so that no build makes one unasked.
+    assert_eq!(mode(&machine_keys.join("pcr-policy.key")), 0o600);
+    assert!(said.contains("pcr-policy.key made in"), "{said}");
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         "target/\n# The private halves of the keys atomos makes.\n/atomos.project.keys/\n",

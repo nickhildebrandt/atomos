@@ -12,6 +12,7 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
+use atomos_image::pcr;
 use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, carried, open, stub_of};
 
 /// What a build makes of these: every payload but the last laid out by
@@ -908,5 +909,248 @@ fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
     match unsigned(image) {
         Err(Refused::NotAnImage(why)) => assert!(why.contains("no data-directory entry"), "{why}"),
         other => panic!("{other:?}"),
+    }
+}
+
+// --- what the stub will measure (decision 0065) -------------------------
+
+/// `pcr` extended with `event`, as a TPM extends the SHA-256 bank.
+fn extended(pcr: [u8; 32], event: &[u8]) -> [u8; 32] {
+    let mut hasher = openssl::sha::Sha256::new();
+    hasher.update(&pcr);
+    hasher.update(&openssl::sha::sha256(event));
+    hasher.finish()
+}
+
+/// The magic Debian's systemd-boot-efi 257.13 stub carries in `.sdmagic`.
+const DEBIAN_MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
+
+/// A stub whose sections are `sections`, each named, holding its data, and
+/// loaded as the size given.
+fn stub_holding(sections: &[(&str, &[u8], u32)]) -> Vec<u8> {
+    let mut stub = Stub::new(u16::try_from(sections.len()).expect("few"), 67).bytes;
+    for (index, (word, data, loaded)) in sections.iter().enumerate() {
+        let entry = SECTION_TABLE + index * 40;
+        let mut name = [0u8; 8];
+        name[..word.len()].copy_from_slice(word.as_bytes());
+        stub[entry..entry + 8].copy_from_slice(&name);
+        put32(&mut stub, entry + 8, *loaded);
+        let at = get32(&stub, entry + 20) as usize;
+        stub[at..at + data.len()].copy_from_slice(data);
+    }
+    stub
+}
+
+/// A stub of systemd 257's that says so, its own `.sbat` holding `sbat`,
+/// loaded as `loaded` bytes.
+fn stub_with(sbat: &[u8], loaded: u32) -> Vec<u8> {
+    stub_holding(&[(".sdmagic", DEBIAN_MAGIC, 51), (".sbat", sbat, loaded)])
+}
+
+#[test]
+fn pcr_11_is_every_section_the_stub_knows_in_its_order_the_stub_s_own_among_them() {
+    // The stub's `.sbat` is measured, its `.sdmagic` is not; the UKI's own
+    // in the stub's order, whatever order the file has them in; `.pcrsig`
+    // and what the stub does not know -- the claims -- never.
+    let stub = stub_with(b"sbat,1,SBAT\n", 12);
+    let image = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::Claims,
+                data: b"the claims",
+            },
+            Payload {
+                section: Section::PcrSignature,
+                data: b"{}",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"quiet",
+            },
+            Payload {
+                section: Section::PcrPublicKey,
+                data: b"a key",
+            },
+            Payload {
+                section: Section::Linux,
+                data: b"a kernel",
+            },
+            Payload {
+                section: Section::Initrd,
+                data: b"an archive",
+            },
+        ],
+    )
+    .expect("an image");
+    let mut expected = [0u8; 32];
+    for (word, data) in [
+        (".linux", b"a kernel".as_slice()),
+        (".cmdline", b"quiet"),
+        (".initrd", b"an archive"),
+        (".sbat", b"sbat,1,SBAT\n"),
+        (".pcrpkey", b"a key"),
+    ] {
+        expected = extended(expected, format!("{word}\0").as_bytes());
+        expected = extended(expected, data);
+    }
+    assert_eq!(pcr::measured(&image).expect("measured"), expected);
+    // The signature is not measured, so the image signed and unsigned
+    // measure the same.
+    let unsigned = assemble(
+        &stub,
+        &[
+            Payload {
+                section: Section::Claims,
+                data: b"other claims",
+            },
+            Payload {
+                section: Section::Cmdline,
+                data: b"quiet",
+            },
+            Payload {
+                section: Section::PcrPublicKey,
+                data: b"a key",
+            },
+            Payload {
+                section: Section::Linux,
+                data: b"a kernel",
+            },
+            Payload {
+                section: Section::Initrd,
+                data: b"an archive",
+            },
+        ],
+    )
+    .expect("an image");
+    assert_eq!(pcr::measured(&unsigned).expect("measured"), expected);
+    // And the policy signed is the policy of PCR 11 then.
+    assert_eq!(
+        pcr::policy_of(&image).expect("measured"),
+        pcr::policy(&expected)
+    );
+}
+
+#[test]
+fn a_section_empty_loaded_is_passed_over_as_the_stub_passes_it_over() {
+    // systemd 257's `PE_SECTION_VECTOR_IS_SET` is a size loaded that is not
+    // nought: a `.splash` of nought bytes loaded, whatever the file holds of
+    // it, is measured as no section -- name and all.
+    let with_an_empty_splash = stub_holding(&[
+        (".sdmagic", DEBIAN_MAGIC, 51),
+        (".splash", b"a picture", 0),
+        (".sbat", b"sbat,1\n", 7),
+    ]);
+    let without = stub_with(b"sbat,1\n", 7);
+    let kernel = [Payload {
+        section: Section::Linux,
+        data: b"a kernel",
+    }];
+    assert_eq!(
+        pcr::measured(&assemble(&with_an_empty_splash, &kernel).expect("an image"))
+            .expect("measured"),
+        pcr::measured(&assemble(&without, &kernel).expect("an image")).expect("measured"),
+    );
+    // Loaded as a byte, it is measured.
+    let with_a_splash = stub_holding(&[
+        (".sdmagic", DEBIAN_MAGIC, 51),
+        (".splash", b"a picture", 1),
+        (".sbat", b"sbat,1\n", 7),
+    ]);
+    assert_ne!(
+        pcr::measured(&assemble(&with_a_splash, &kernel).expect("an image")).expect("measured"),
+        pcr::measured(&assemble(&without, &kernel).expect("an image")).expect("measured"),
+    );
+}
+
+#[test]
+fn a_stub_of_another_systemd_or_of_none_is_refused_naming_what_it_is() {
+    // Another release measures other sections -- 258 adds `.efifw` -- and a
+    // policy signed for the wrong ones opens nothing.
+    let kernel = [Payload {
+        section: Section::Linux,
+        data: b"a kernel",
+    }];
+    let refused = |stub: &[u8]| match pcr::measured(&assemble(stub, &kernel).expect("an image")) {
+        Err(error @ pcr::Error::Stub { .. }) => error.to_string(),
+        other => panic!("measured: {other:?}"),
+    };
+    let said = refused(&stub_holding(&[(
+        ".sdmagic",
+        b"#### LoaderInfo: systemd-stub 258.1-1 ####",
+        41,
+    )]));
+    assert!(
+        said.contains("systemd-stub 258.1-1") && said.contains("systemd 257's"),
+        "{said}"
+    );
+    let said = refused(&stub_holding(&[(".sbat", b"sbat,1\n", 7)]));
+    assert!(said.contains("carries no .sdmagic"), "{said}");
+    let said = refused(&stub_holding(&[(
+        ".sdmagic",
+        b"#### LoaderInfo: systemd-boot 257.13 ####",
+        41,
+    )]));
+    assert!(said.contains("names no systemd-stub"), "{said}");
+}
+
+#[test]
+fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
+    // The stub would measure noughts the file does not hold: no image of
+    // atomos's has such a section, and none is signed as if it had not.
+    let stub = stub_with(b"sbat", 600);
+    let image = assemble(
+        &stub,
+        &[Payload {
+            section: Section::Linux,
+            data: b"a kernel",
+        }],
+    )
+    .expect("an image");
+    let Err(pcr::Error::Padded {
+        word,
+        loaded,
+        stored,
+    }) = pcr::measured(&image)
+    else {
+        panic!("measured");
+    };
+    assert_eq!((word, loaded, stored), (".sbat", 600, 512));
+    let said = pcr::measured(&image).expect_err("refused").to_string();
+    assert!(said.contains(".sbat") && said.contains("600"), "{said}");
+}
+
+#[test]
+fn what_is_no_image_is_not_measured() {
+    for bytes in [b"".as_slice(), b"#!/bin/sh\n", b"MZ"] {
+        assert!(matches!(
+            pcr::measured(bytes),
+            Err(pcr::Error::Uki(Error::Unreadable(_)))
+        ));
+        assert!(pcr::policy_of(bytes).is_err());
+    }
+}
+
+proptest::proptest! {
+    /// Whatever the bytes, what the stub would measure of them is worked
+    /// out or refused, never a panic: the section table is read as anyone's.
+    #[test]
+    fn any_bytes_are_measured_or_refused(bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..2048)) {
+        let _ = pcr::policy_of(&bytes);
+    }
+
+    /// A UKI's section table cut short anywhere is measured or refused.
+    #[test]
+    fn an_image_cut_short_is_measured_or_refused(cut in 0usize..4096) {
+        let stub = stub_with(b"sbat,1\n", 7);
+        let image = assemble(
+            &stub,
+            &[Payload {
+                section: Section::Linux,
+                data: b"a kernel",
+            }],
+        )
+        .expect("an image");
+        let _ = pcr::measured(&image[..cut.min(image.len())]);
     }
 }

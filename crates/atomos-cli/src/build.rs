@@ -52,9 +52,8 @@ struct Ready {
     store: Cache,
     sandbox: atomos_engine::sandbox::Sandbox,
     kept_in: PathBuf,
-    /// The Secure Boot db key the UKI, its boot loader and its kernel
-    /// modules are signed with (Q-137, Q-405).
-    signer: atomos_engine::secure_boot::Signer,
+    /// What the build signs with.
+    keys: Signing,
     wants: Vec<atomos_engine::material::Want>,
     /// The devices whose pair the build made, and the public half of each
     /// one's server, for the files they are handed.
@@ -64,6 +63,16 @@ struct Ready {
     prepared: atomos_engine::build::Prepared,
     /// The project's lock list, as this build takes it.
     taking: Option<crate::lock::Taking>,
+}
+
+/// The two keys a build signs with.
+struct Signing {
+    /// The Secure Boot db key the UKI, its boot loader and its kernel
+    /// modules are signed with (Q-137, Q-405).
+    db: atomos_engine::secure_boot::Signer,
+    /// The machine's own key the UKI's PCR policy is signed with (decision
+    /// 0065).
+    policy: atomos_engine::pcr_policy::PolicyKey,
 }
 
 /// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
@@ -321,6 +330,24 @@ fn testable(wanted: Wanted<'_>) -> Result<()> {
     Ok(())
 }
 
+/// The two keys a build signs with, from `kept_in`: the db key -- every
+/// build signs with it, and none is built without it (Q-405, decision 0063)
+/// -- and the machine's own PCR policy key (decision 0065), made only where
+/// `new` asks and there is none.
+fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Signing> {
+    let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
+    let db = atomos_engine::secure_boot::Signer::new(&key, &certificate)
+        .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
+    if new {
+        route.step(
+            format!("Make a PCR policy key in {}", kept_in.display()),
+            || material::new_pcr_policy_key(kept_in),
+        )?;
+    }
+    let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
+    Ok(Signing { db, policy })
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -412,11 +439,7 @@ fn ready(
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
     })?;
 
-    // The db key: every build signs with it, and none is built without it
-    // (Q-405, decision 0063).
-    let (key, certificate) = material::secure_boot(&kept_in).with_context(|| display.clone())?;
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate)
-        .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
+    let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
     let sources = crate::sources_beside(place.file());
     let prepared = route.step("Derive build plan", || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
@@ -439,7 +462,7 @@ fn ready(
         store,
         sandbox,
         kept_in,
-        signer,
+        keys,
         wants,
         handed,
         servers,
@@ -550,7 +573,7 @@ pub(crate) fn build(
         store,
         sandbox,
         kept_in,
-        signer,
+        keys,
         wants,
         handed,
         servers,
@@ -583,7 +606,8 @@ pub(crate) fn build(
             members: pools.members.as_ref(),
             variables: &read.variables.how,
             progress: &leg,
-            signer: &signer,
+            signer: &keys.db,
+            policy: &keys.policy,
             ends: Some(&ends),
         },
         &mut placing::Opening {

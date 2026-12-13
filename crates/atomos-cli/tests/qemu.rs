@@ -40,9 +40,9 @@ use acceptance::booted::{
     pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    CONFIGURATION, SIGNED_CONFIGURATION, a_db_key, around, atomos_build, build_for, build_from,
+    CONFIGURATION, SIGNED_CONFIGURATION, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, enrolled_firmware, listed_on, output, shipped,
-    signed_as_built, started_from, tested, wire,
+    signed_as_built, signing_keys, started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -91,7 +91,7 @@ fn a_configuration_becomes_a_machine_that_starts() {
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let image = build_the_image(&at);
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
 
@@ -205,7 +205,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let disk = build_from(&at, &configuration.display().to_string());
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     let file = at.join("runner.qcow2");
@@ -855,7 +855,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // enrols it.
     let at = workspace("built-kept");
     let configuration = kept_in_its_project(&at, |fixture| fixture);
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let disk = built_answering(
         &at,
         &configuration.display().to_string(),
@@ -977,7 +977,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             "      mirrored: false\n      encrypted: true\n",
         )
     });
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let disk = built_answering(
         &at,
         &configuration.display().to_string(),
@@ -1334,7 +1334,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // why there is no dm-verity.
     let at = workspace("built-signed");
     let keys = at.join("keys");
-    a_db_key(&keys);
+    signing_keys(&keys);
     let key = keys.join("secure-boot-db.key");
     let configuration = as_a_project(&at, SIGNED_CONFIGURATION);
     built(&at, &configuration.display().to_string(), false, None);
@@ -1457,7 +1457,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
         ],
         &[PASSPHRASE, PASSPHRASE],
     );
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     // Built for a test: the image made from it for one is signed with the
     // same key, as the signed image's test signs its own.
     built_answering(
@@ -1696,7 +1696,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     let configuration = as_a_project(&at, TESTED_CONFIGURATION);
     // Every machine is tested under Secure Boot (M0.47): the build's keys
     // hold a db key.
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let report = at.join("report.xml");
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .arg("--test")

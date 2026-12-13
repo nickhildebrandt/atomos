@@ -31,14 +31,28 @@ impl std::ops::Deref for Workspace {
     }
 }
 
-/// A db key of the test's own in `keys`, and its certificate, as `atomos
-/// init` makes a project's (Q-405) -- unless one is there already: every
-/// build signs with one, and none builds without it. The directory and the
-/// key the builder's alone.
-pub(crate) fn a_db_key(keys: &Path) {
+/// The two keys a build signs with, of the test's own, in `keys`, as `atomos
+/// init` makes a project's first machine's: a db key and its certificate
+/// (Q-405), and a PCR policy key (decision 0065) -- each unless one is there
+/// already: every build signs with them, and none builds without them. The
+/// directory and the keys the builder's alone.
+pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
+    let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
+    if !policy.exists() {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(keys)
+            .expect("a keys directory");
+        let made =
+            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+        std::fs::write(&policy, made.private_pem().expect("written").as_bytes())
+            .expect("the policy key");
+        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    }
     if key.exists() {
         return;
     }

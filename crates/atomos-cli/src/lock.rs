@@ -444,6 +444,7 @@ fn raise(
                 cache_size: *cache_size,
                 keys: None,
                 settings: None,
+                new_policy_key: false,
             },
             Inputs {
                 fresh: false,

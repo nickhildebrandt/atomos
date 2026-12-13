@@ -43,6 +43,7 @@ operation:
 | The internal CA, X.509 | `atomos-engine` | `rcgen`, `time` | `openssl::x509`, P-384 (Q-202) |
 | Authenticode's signature | `atomos-engine` | `ring`, `yasna`, `pem` | `openssl::sign`, PEM by `openssl`; the `SignedData` structure stays ours |
 | Secure Boot's keys | `atomos keys secure-boot` | made elsewhere | `openssl::rsa`, RSA-2048 (Q-163, Q-202) |
+| The PCR policy key and its signature | `atomos-engine` | -- | `openssl::rsa`, RSA-2048 with the exponent 65537, PKCS #1 v1.5 over SHA-256 by `openssl::sign` ([decision 0065](0065-the-signed-pcr-policy.md)): Q-202's exception, as systemd 257 hands the TPM nothing but RSASSA over SHA-256 in `PolicyAuthorize`, and the PC Client TPM profile makes RSA-2048 the one size every TPM loads |
 | The release files' signatures | `atomos-engine`'s OpenPGP verifier | `ring` | `openssl::sign::Verifier`; the packet reader stays ours |
 | SSH keys | `atomos-engine` | `ssh-key` | Ed25519 by `openssl::pkey`; OpenSSH's file written here |
 | WireGuard keys | `atomos-engine` | `x25519-dalek` | X25519 by `openssl::pkey` |

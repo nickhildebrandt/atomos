@@ -277,6 +277,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     // the delivery carries no private half at all; the init is said by its
     // size, not printed byte by byte.
     let signer = atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key");
+    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key");
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         pools: None,
@@ -287,6 +288,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         variables: &[],
         progress: &atomos_engine::progress::Silent,
         signer: &signer,
+        policy: &policy,
         ends: None,
     };
     let printed = format!("{delivery:?}");
@@ -295,6 +297,8 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     // And the key of the members' GUIDs by its name alone.
     assert!(printed.contains("members: Some(MembersKey)"), "{printed}");
     assert!(!printed.contains("7, 7"), "{printed}");
+    // And the PCR policy key by its name alone.
+    assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");
 }
 
 // --- a WireGuard peer's ------------------------------------------------

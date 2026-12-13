@@ -179,7 +179,7 @@ pub(crate) fn built_answering(
 }
 
 /// The test image `fitted`, signed with the db key the build in `at` signed
-/// with -- [`a_db_key`]'s, which [`enrolled_firmware`] trusts: the image made
+/// with -- [`signing_keys`]'s, which [`enrolled_firmware`] trusts: the image made
 /// for a test is another UKI than the one the build signed, and Secure Boot
 /// starts neither unsigned.
 pub(crate) fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
@@ -294,7 +294,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
 
     let image = at.join("image");
     // Every build signs with its project's db key (Q-405): the test's own.
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
     build.env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY);
     build.arg("build").arg(&source);
@@ -324,14 +324,29 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     build
 }
 
-/// A db key of the test's own in `keys`, as `atomos init` makes a project's
-/// (Q-405): RSA-2048, its certificate self-signed beside it, the key PKCS #8
-/// and the builder's alone -- unless a db key is there already. Nothing
-/// trusts it but the firmware [`enrolled_firmware`] enrols it in.
-pub(crate) fn a_db_key(keys: &Path) {
+/// The two keys a build signs with, of the test's own, in `keys`, as `atomos
+/// init` makes a project's first machine's: a db key (Q-405), RSA-2048, its
+/// certificate self-signed beside it, the key PKCS #8 and the builder's
+/// alone -- which nothing trusts but the firmware [`enrolled_firmware`]
+/// enrols it in -- and a PCR policy key (decision 0065); each unless one is
+/// there already.
+pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
+    let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
+    if !policy.exists() {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(keys)
+            .expect("a keys directory");
+        let made =
+            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+        std::fs::write(&policy, made.private_pem().expect("written").as_bytes())
+            .expect("the policy key");
+        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    }
     if key.exists() {
         return;
     }
@@ -349,7 +364,7 @@ pub(crate) fn a_db_key(keys: &Path) {
 }
 
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol
-/// the db certificate in `keys` -- [`a_db_key`]'s -- in PK, KEK and db, as
+/// the db certificate in `keys` -- [`signing_keys`]'s -- in PK, KEK and db, as
 /// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
 /// store written into `workspace`.
 pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {

@@ -661,7 +661,17 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
   internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;
-  SSH, WireGuard, TSIG and the vault unchanged.
+  SSH, WireGuard, TSIG and the vault unchanged. **The PCR policy key**
+  (2026-12-13, [decision 0065](../decisions/0065-the-signed-pcr-policy.md)):
+  RSA-2048 with the exponent 65537, PKCS #1 v1.5 over SHA-256 -- an
+  exception to "the strongest", forced twice: systemd 257 hands the TPM an
+  RSASSA signature over SHA-256 and no other kind in `PolicyAuthorize`
+  (`tpm2_policy_authorize` in `src/shared/tpm2-util.c`), so no elliptic
+  curve; and the PC Client TPM profile has every TPM load RSA-2048 and leaves
+  RSA-3072 optional (swtpm loads it; not every TPM in a machine does), and a
+  machine whose TPM does not load the key opens nothing. Raised when systemd
+  takes another signature and every supported TPM loads it -- a new key, and
+  every machine's secrets sealed again by their recovery path once.
 
 ### Keys
 
@@ -671,7 +681,10 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Superseded 2026-12-13** (Q-405): every project has its keys, and no
   build is unsigned. **Built 2026-12-13** (roadmap M20.5): `atomos init`
   makes the machine's db key and certificate, RSA-2048 (Q-202), and a build
-  without them is refused.
+  without them is refused. **And the PCR policy key** (2026-12-13, decision
+  0065): `atomos init` makes the first machine's `pcr-policy.key`; a build
+  never makes one unasked, and refuses a machine without one -- another
+  machine's first build, or a key lost, takes `--new-pcr-policy-key`.
 - **Every key and artifact a build makes is tested on the user's side**, and a
   test prefers the user's own keys and artifacts to keys of its own (Q-159,
   Q-170): the generated WireGuard files, the CA's certificates, the SSH keys.

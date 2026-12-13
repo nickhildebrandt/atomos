@@ -223,9 +223,27 @@ fn run() -> Result<(), Failure> {
     load_drivers()?;
     let slot = mount_root(&cmdline, options.upper_size)?;
     lay_over_a_test()?;
+    // `/run` in the new root, in a step of its own: what is handed to
+    // systemd there is handed only on it, never into the root beneath it,
+    // where the tmpfs systemd mounts would hide it.
+    let run = run_mounted();
+    if let Err(why) = &run {
+        say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: /run is not mounted in the new root, so systemd is told neither \
+                 the disk the root was laid over nor the image's signed PCR policy: {why}\n"
+            ),
+        );
+    }
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    told_of_the_slot(&slot);
+    told_of_the_slot(&slot, run.is_ok());
+    // Before systemd reads it and before the initramfs is freed: the image's
+    // signed PCR policy (decision 0065).
+    if run.is_ok() {
+        handed_the_policy();
+    }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
@@ -342,12 +360,12 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
 
 /// What the running machine is told of the slot it booted from, `slot` the
 /// partition the system was read from (decision 0061): its version in
-/// `/etc/os-release`, and the partition as `/run/systemd/volatile-root`, on
-/// a `/run` mounted here as systemd mounts it -- which then keeps it
-/// ([`atomos_init::slot`]). Never a reason to stop the boot: a machine that
-/// cannot say its version, or where its root came from, runs and cannot be
-/// updated, and says so.
-fn told_of_the_slot(slot: &Path) {
+/// `/etc/os-release`, and the partition as `/run/systemd/volatile-root`
+/// where `run` says [`run_mounted`] mounted `/run` -- which systemd then
+/// keeps ([`atomos_init::slot`]). Never a reason to stop the boot: a machine
+/// that cannot say its version, or where its root came from, runs and cannot
+/// be updated, and says so.
+fn told_of_the_slot(slot: &Path, run: bool) {
     let block = slot.file_name().map_or_else(PathBuf::new, |name| {
         Path::new("/sys/class/block").join(name)
     });
@@ -365,6 +383,9 @@ fn told_of_the_slot(slot: &Path) {
             ),
         ),
     }
+    if !run {
+        return;
+    }
     match told_its_disk(&block) {
         Ok(target) => say(
             Priority::Info,
@@ -376,6 +397,31 @@ fn told_of_the_slot(slot: &Path) {
                 "atomos-init: systemd is not told the root was laid over {}, and an update \
                  cannot find the disk: {why}\n",
                 slot.display()
+            ),
+        ),
+    }
+}
+
+/// The image's signed PCR policy, which systemd's stub laid into the
+/// initramfs, handed to systemd in the new root ([`atomos_init::policy`]).
+/// Never a reason to stop the boot: nothing sealed to the policy opens
+/// without it, and that is said where it is asked.
+fn handed_the_policy() {
+    use atomos_init::policy;
+    match policy::hand(Path::new(policy::FROM), Path::new(MERGED)) {
+        Ok(true) => say(
+            Priority::Info,
+            "atomos-init: the image's signed PCR policy is handed to systemd\n",
+        ),
+        Ok(false) => say(
+            Priority::Notice,
+            "atomos-init: the image carries no signed PCR policy, so nothing sealed to one opens\n",
+        ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the image's signed PCR policy is not handed to systemd, so nothing \
+                 sealed to it opens: {why}\n"
             ),
         ),
     }
@@ -400,7 +446,19 @@ fn told_its_version(block: &Path) -> Result<String, Untold> {
     Ok(version)
 }
 
-/// `/run` in the new root, mounted as systemd mounts it, and on it
+/// `/run` in the new root, mounted as systemd mounts it -- which it then
+/// mounts nothing over -- for what is handed to systemd there.
+fn run_mounted() -> Result<(), Untold> {
+    let run = Path::new(MERGED).join("run");
+    std::fs::create_dir_all(&run).map_err(|why| Untold::Unwritten {
+        path: run.clone(),
+        why,
+    })?;
+    sys::mount_pseudo("tmpfs", &run, "tmpfs", sys::Pseudo::Run)
+        .map_err(|why| Untold::Unmounted { why })
+}
+
+/// On `/run` in the new root, mounted by [`run_mounted`],
 /// `/run/systemd/volatile-root` pointing at the partition the kernel shows
 /// at `block`; what it points at.
 fn told_its_disk(block: &Path) -> Result<String, Untold> {
@@ -410,13 +468,6 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
     let target = atomos_init::slot::volatile_root(&numbers).ok_or_else(|| Untold::Unnumbered {
         numbers: numbers.trim().to_owned(),
     })?;
-    let run = merged.join("run");
-    std::fs::create_dir_all(&run).map_err(|why| Untold::Unwritten {
-        path: run.clone(),
-        why,
-    })?;
-    sys::mount_pseudo("tmpfs", &run, "tmpfs", sys::Pseudo::Run)
-        .map_err(|why| Untold::Unmounted { why })?;
     let link = merged.join(atomos_init::slot::VOLATILE_ROOT);
     let made = link
         .parent()
