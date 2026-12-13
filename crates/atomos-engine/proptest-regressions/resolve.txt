@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ce6d5b64014f24c5cd1576abec946b6505732ba5cdd5176b25f8e8c9a706a19a # shrinks to stanzas = ["Package: p0\nPriority: required\nDepends: p5", "Package: p1\nPriority: required", "Package: p2\nPriority: required", "Package: p3\nPriority: required", "Package: p4\nPriority: required", "Package: p5\nPriority: required\nPre-Depends: virtual\nProvides: virtual", "Package: p6\nPriority: required", "Package: p7\nPriority: required", "Package: p8\nPriority: required", "Package: p9\nPriority: required", "Package: p10\nPriority: required", "Package: p11\nPriority: required"], wanted = [0]

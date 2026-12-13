@@ -4,14 +4,13 @@
 //!
 //! The same configuration a week later is a different image — packages come
 //! from outside, on somebody else's schedule, and an update of Debian is a
-//! new input. It has to be **explainable**: which base image it was built
-//! on, what state the archive was in, which steps ran and which came from
-//! the cache, and every package it carries. That is this record, written
+//! new input. It has to be **explainable**: which Debian release it was
+//! laid from, what state the archive was in, which steps ran and which came
+//! from the cache, and every package it carries. That is this record, written
 //! beside the image by whoever writes the image.
 //!
-//! It is the build's **lock list** as well (Q-328): the base image by its
-//! digest, the archive's state with every release file and index it is made
-//! of, every package by version and SHA-256, the variables as they were
+//! It is the build's **lock list** as well (Q-328): the archive's state with
+//! every release file and index it is made of, every package by version and SHA-256, the variables as they were
 //! filled and every step by its key. `atomos build --from-record` reads it
 //! back and builds from exactly those inputs ([`crate::recorded`]). It is
 //! plain JSON, which carries no version (§13a).
@@ -41,8 +40,9 @@ pub struct Manifest {
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
     pub outputs: Vec<Output>,
-    /// What it was built on.
-    pub base: Base,
+    /// The Debian release its root was laid from, by its codename, as the
+    /// image's own `os-release` says.
+    pub release: String,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the configuration was rendered with, and where each one
@@ -52,10 +52,6 @@ pub struct Manifest {
     pub steps: Vec<Step>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
-    /// Every package the base image brought that the image holds at another
-    /// version: what was upgraded to the versions the archive's verified
-    /// indexes name, by the first package step or by one after it (Q-284).
-    pub upgraded: Vec<Upgraded>,
     /// Every package the initramfs carries something of, which no root
     /// filesystem has installed: the rescue shell's (Q-094).
     pub initramfs: Vec<Package>,
@@ -97,17 +93,6 @@ pub struct Output {
     pub bytes: u64,
     /// Its SHA-256: what `sha256sum` says of the file.
     pub sha256: String,
-}
-
-/// What a build stood on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Base {
-    /// The image as a build names it.
-    pub reference: &'static str,
-    /// The digest its manifest was served under.
-    pub digest: String,
-    /// Which Debian release `stable` meant, as the image says.
-    pub release: String,
 }
 
 /// What a build knew about the archive (Q-079).
@@ -173,20 +158,6 @@ pub struct Package {
     pub sha256: Option<String>,
     /// Where that `.deb` is in the archive.
     pub url: Option<String>,
-}
-
-/// One package of the base image's, at the version it came with and the one
-/// the image holds.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub struct Upgraded {
-    /// Its name.
-    pub name: String,
-    /// The architecture it was built for.
-    pub architecture: String,
-    /// The version the base image brought.
-    pub from: String,
-    /// The version the image holds.
-    pub to: String,
 }
 
 /// What `dpkg` says is installed: each package's version, by its name and the
@@ -311,26 +282,6 @@ pub fn versions(image: &Rootfs) -> Versions {
                 (field("Package")?, field("Architecture")?),
                 field("Version")?,
             ))
-        })
-        .collect()
-}
-
-/// Every package of `base` -- what the base image held, as [`versions`] read
-/// it before any step ran -- that `image` holds at another version, with
-/// both (Q-284). A package taken out since is not one upgraded, and is not
-/// here.
-#[must_use]
-pub fn upgraded(base: &Versions, image: &Rootfs) -> Vec<Upgraded> {
-    let now = versions(image);
-    base.iter()
-        .filter_map(|((name, architecture), from)| {
-            let to = now.get(&(name.clone(), architecture.clone()))?;
-            (to != from).then(|| Upgraded {
-                name: name.clone(),
-                architecture: architecture.clone(),
-                from: from.clone(),
-                to: to.clone(),
-            })
         })
         .collect()
 }

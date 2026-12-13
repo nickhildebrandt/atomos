@@ -163,7 +163,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | The first pool's filesystem holds the subvolume, the second's does not | Made where the pool is made |
 | `keep` that is not days, `size` without a unit or under 64 MiB, `size` without a pool, a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
-| After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file the base image did not have | The package step keeps to the rule |
+| After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
 
 | Claim | Level | What is asked |
 | --- | --- | --- |

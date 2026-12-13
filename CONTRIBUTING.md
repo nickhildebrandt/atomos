@@ -160,9 +160,9 @@ exists on most machines.
 
 A module whose **declared purpose is the controlled execution of foreign
 software** is a different thing. Installing Debian packages means running
-`dpkg` -- and, until atomos's own extractor replaces it (decision 0055), `apt`
--- and running them means running the maintainer scripts the packages
-carry — `preinst`, `postinst`, `ldconfig`, `update-alternatives`, unit presets,
+`dpkg` -- apt runs nowhere: atomos's own extractor fetches, verifies, caches
+and orders the packages (decision 0055) -- and running it means running the
+maintainer scripts the packages carry — `preinst`, `postinst`, `ldconfig`, `update-alternatives`, unit presets,
 the whole trigger mechanism. There is no version of that which does not run
 somebody else's program, short of reimplementing all of Debian. Wrapping those
 commands is the module's *work*, not a way around this paragraph.
@@ -313,7 +313,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in |
-| `atomos-oci` | Fetching and unpacking the base image from its registry, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
+| `atomos-oci` | Fetching container images by digest from their registries (Q-377), and fetching what Debian's archive signs about itself: the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image |
@@ -449,7 +449,7 @@ each other rather than repeating each other, and the build's flow and plan of
 execution are optimised across all of them.
 
 Anything two modules both need — writing a systemd unit, installing packages
-with apt, placing a system configuration file — is **one module**, and that
+with dpkg, placing a system configuration file — is **one module**, and that
 module is addressable from the configuration like any other. There is no second
 implementation of it anywhere, and no private helper that does the same job
 slightly differently.
@@ -1307,7 +1307,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   tell it from the code — a boundary nothing can stand on, a change in how
   long something takes rather than in what it does.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
-  seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
+  seconds; `dpkg` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one. The categories are the
   testkit's `Timeout`, named for what is waited for: `Answer`, something
   already running here answers (half a minute, the strictest); `Start`, a
@@ -2087,7 +2087,7 @@ A module writes a file; a package installed afterwards replaces it; nothing
 says so. That happened — Debian's `tmpfiles` rules replace `/etc/vconsole.conf`
 with a symbolic link on every package install, and a keymap written into it
 disappeared without a word. Every test in this repository agreed with the
-module, because they all look at the tree before the next `apt` run.
+module, because they all look at the tree before the next `dpkg` run.
 
 So the build watches for it. When the package module reads the tree back out of
 the sandbox, it compares what it received against what earlier steps wrote, and
@@ -2403,9 +2403,9 @@ from decides; whether its source is open does not.
 **One atomos version builds on exactly one Debian version** (round 15's 3.5,
 [decision 0044](docs/decisions/0044-one-debian-trixie.md)): trixie, Debian 13,
 by its name in one place (`atomos_config::debian`), and an image that says
-it is another refused, naming both. Its base is `debian:trixie-slim` today,
-and will be laid by atomos's own extractor from the lock list, with no apt
-and no registry ([decision
+it is another refused, naming both. Its root is laid by atomos's own
+extractor from Debian's essential and required packages at the lock list's
+state, with no apt and no registry ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md),
 roadmap M15.28). There is no field for another release, and its point releases are no
 other Debian. A new Debian is a **prepared port**: a branch of its own, the
@@ -2553,7 +2553,7 @@ the packages a mirror serves today -- which made packages a permanent
 exception to byte identity. The list is **`atomos.project.lock`**, beside
 the project's file in its repository, every machine's packages in one file
 ([the packages](docs/build/packages.md#the-projects-lock-list), M15.22): a
-build takes the base image by its digest and the archive at the list's
+build takes the archive at the list's
 state -- from snapshot.debian.org where the archive has moved on -- adds
 what it installs beyond the list and says so, and with `--locked` (CI, and
 what is published) takes the list and nothing beyond it; `atomos lock
@@ -2692,16 +2692,16 @@ builds of the flagship example are the same bytes.
 ### Two caches across every build, and never a stale one
 
 Besides the store of step results there are **two global caches, shared by every
-build on the machine**: one for the base image, one for Debian's packages. Both
-exist because fetching the same bytes twice is waste, and neither may ever be
-the reason a build uses something old:
+build on the machine**: one for container images, by digest, one for Debian's
+packages. Both exist because fetching the same bytes twice is waste, and
+neither may ever be the reason a build uses something old:
 
-- **Each is checked for freshness every time** -- today. The registry is asked
-  which image the tag means now; the mirror is asked what the current
-  packages are. What is newer is fetched at once, and what is cached is used
-  only because it *is* the current thing. With the lock list (above), what is
-  current is what the list names, and freshness is the daily check that
-  raises it; the base image becomes packages of the list, in the same cache.
+- **Each is checked for freshness every time.** The mirror is asked what the
+  current packages are; a container image is named by its digest, which
+  does not go stale. What is newer is fetched at once, and what is cached is
+  used only because it *is* the current thing. With the lock list (above),
+  what is current is what the list names, and freshness is the daily check
+  that raises it; the root is packages of the list, in the same cache.
 - **Each build gets its own copy.** What a build takes from a cache shared
   with other projects is cloned where the filesystem can and copied where it
   cannot, never hard-linked: through a hard link a maintainer script of one
@@ -2710,8 +2710,8 @@ the reason a build uses something old:
   by the hash the signed index names. A cache that hands over bytes nobody
   checked is a supply chain with a hole in it.
 
-The store of step results holds atomos's own derived output — a step's layer,
-and the base image folded into a tree — and is checked against nothing anyone
+The store of step results holds atomos's own derived output — a step's
+layer — and is checked against nothing anyone
 else signed, because nobody else has seen those bytes. What it can check
 cheaply it does: a hash noted when an entry was kept, and every path back
 through the tree's own checks. Somebody who can rewrite an entry and its hash
@@ -2721,8 +2721,8 @@ together is already on the build machine.
 
 **Whatever atomos takes from outside with a signature on it is verified before
 it is used — always, with no switch to skip it.** The key it is checked against
-is one the image already trusts — Debian's archive keyring from the base image,
-for Debian's archive — and never one that arrived with the thing being checked.
+is one atomos carries — Debian's archive keyring, beside the package module's
+code, for Debian's archive — and never one that arrived with the thing being checked.
 A signed file past its `Valid-Until` is refused like a forged one: the signature
 says who said it, `Valid-Until` says they still say it, and an answer that was
 true last month is how a security update is kept away from a machine.
@@ -2739,21 +2739,16 @@ in the image. The list's archive state is an input of every step that
 installs packages, so exactly those steps run again when the list is raised
 and nothing else does.
 
-**Until M15.21 lands, apt does that work, as follows.** atomos relies on apt's
-own facilities for caching and freshness: an archive directory that persists
-across builds, and the state of its lists. atomos decides two things alone:
-whether apt runs, and whether a step refreshes apt's lists once a step of the
-same build has. The digest of the signed `InRelease` files of the configured
-suites is an input of every step that installs packages, because the step
-cache sits outside apt and would otherwise skip it without a word. A security
-update changes `InRelease`, so exactly the steps that install packages run
-again; the first package step that runs in a build refreshes apt's lists,
-and a later one installs from them as long as they still hash to the state
-this build verified (Q-117) -- for a machine of a project, the state its
-lock list names. The build fetches every file apt names for it
-([decision 0034](docs/decisions/0034-apt-reaches-no-network.md)), and with
-`--locked` only a file the lock list pins; once apt runs, it decides
-everything else.
+The extractor resolves what a step installs itself
+([`atomos_engine::resolve`](crates/atomos-engine/src/resolve.rs)): Debian's
+semantics -- `Essential`, `Priority: required`, `Provides`, `Depends` and
+`Pre-Depends` -- read from the indexes this build verified, each package's
+one candidate, deterministic, property-tested and fuzzed. dpkg installs in
+the order dpkg needs, as debootstrap does: the essential packages' files
+laid, then one `dpkg --install --force-depends` of them, then one call per
+level of `Pre-Depends` ([measurement
+0091](docs/measurements/0091-a-root-from-debians-packages.md)). Each build
+is handed its own copy of every package, never a hard link.
 
 The two caches cover different holes, which is why both stay: the step cache the
 case "everything is the same", the package cache the case "a step runs after
@@ -2821,7 +2816,8 @@ waits on processes, not on network I/O; an async runtime buys nothing here and
 costs readability and debuggability. A stack trace through a synchronous call
 chain is a stack trace; through an executor it is a puzzle.
 
-atomos's own HTTP is encapsulated: the base image in `atomos-oci`, and
+atomos's own HTTP is encapsulated: container images and the archive's
+signed files in `atomos-oci`, and
 nothing else speaks HTTP without the same treatment — no async type crosses the
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is Debian's packages, which the build fetches itself and the sandbox never
@@ -2838,11 +2834,10 @@ The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
 Linearly within one build. **Builds of different configurations run on one
-machine at once**, sharing the downloads — the base image and Debian's
-packages — and nothing else: each build's working area is its own, and
-what a build takes from the shared caches is its own copy, never a hard
-link. While apt still runs, the one thing that queues is apt in front of the
-shared package cache. Two builds
+machine at once**, sharing the downloads — Debian's packages and container
+images — and nothing else: each build's working area is its own, and what
+a build takes from the shared caches is its own copy, never a hard link, so
+nothing queues. Two builds
 of the same configuration at once are not a case this has to serve.
 
 ### The build sandbox
@@ -2982,7 +2977,7 @@ There are exactly **ten** granted exceptions, and all ten are named here —
 under the numbers they were granted with, so that what cites one by its number
 still finds it; the eighth and the tenth places are withdrawn ones. The fourth
 was withdrawn and is granted again, the eleventh and twelfth are granted and
-not built yet, and the fifth narrows once apt leaves:
+not built yet, and the fifth narrowed to dpkg when apt left:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -3004,13 +2999,14 @@ not built yet, and the fifth narrows once apt leaves:
    0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)), and
    built: the owners emulation 0050 brought is gone (§14).
 
-5. **The package module may invoke `apt` and `dpkg`** — and what they run,
-   which is the maintainer scripts the packages carry — under the four
-   conditions in [§3](#3-unsafe-and-the-no-c-policy): inside the build sandbox,
-   from the image being built, with no network beyond the configured mirror —
-   none of their own at all: the build fetches from it for them — and in an
-   environment the module fixes. Once atomos's own extractor fetches and
-   lays out the packages (M15.21), the grant narrows to `dpkg` alone.
+5. **The package module may invoke `dpkg`** — and what it runs, which is
+   the maintainer scripts the packages carry — under the four conditions in
+   [§3](#3-unsafe-and-the-no-c-policy): inside the build sandbox, from the
+   image being built, with no network of its own at all — the build fetches
+   from the configured mirror for it — and in an environment the module
+   fixes, with atomos's own `policy-rc.d` forbidding every service to start
+   while it runs (M15.30). atomos's own extractor fetches, verifies, caches
+   and orders the packages (M15.21); `apt` is invoked nowhere.
 
    The justification is that this module's declared work *is* the controlled
    execution of foreign software, and the only alternative is reimplementing
@@ -3104,11 +3100,11 @@ not built yet, and the fifth narrows once apt leaves:
       checksums, under the release key atomos carries and holds to a
       fingerprint written beside it; fetched over HTTPS once, and kept
       with the downloads.
-    - **The environment** is the base image the build started from --
-      never the image -- brought up to the archive and given the recipe's
-      packages by apt, under the same rules as every package step, then
-      held to exactly the packages, versions and checksums the verified
-      indexes named for it.
+    - **The environment** is a root of Debian's essential and required
+      packages at the lock list's state (Q-400) -- never the image -- given
+      the recipe's packages by dpkg, under the same rules as every package
+      step, the extractor resolving them; so it is held to exactly the
+      packages, versions and checksums the verified indexes named for it.
     - **The commands** are the recipe's, fixed in the code: no shell, no
       network, under subordinate ids, the step's time limit.
     - **What leaves it** is what the recipe takes from its declared output

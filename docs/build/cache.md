@@ -44,37 +44,29 @@ setuid bits a tree once lost on the way back out of the sandbox were such a
 change — so that source gets an epoch of its own, computed the same way, and it
 is part of **where** every result is kept. Changing it runs every step once.
 
-**And on the base image it was built on.** A key covers what the configuration
-says and nothing about the base image — the plan is derived before the registry
-is asked, so that `atomos validate --plan` needs no network. The manifest's
-digest goes into **where** the result is kept instead: the file is named by the
-digest and the key together ([Q-078](../QUESTIONS.md)). When Debian rebuilds
-`trixie-slim`, every step runs again, rather than laying what apt did on the old
-image over the new one; the keys a plan prints stay what they were. The epoch of
-the code that folds the image's layers into one tree goes in beside the digest:
-the same manifest folded by changed code is another tree, and a step's result is
-only ever served on the tree it was made on. A cache the
-build did not tell its base keeps nothing and serves nothing, and says so in the
-build report — forgetting it fails towards doing the work.
+**And on nothing below the first step.** Until Q-375 a key covered what the
+configuration says and nothing about the base image it was laid on, so the
+base image's digest went into **where** a result was kept (Q-078). No image
+starts from one any more: the first step lays the root from nothing, and
+where a result is kept is its key and the epoch of the code that ran it,
+named as a step from nothing. The keys a plan prints are what they were.
 
 **And, from the first step that installs packages, on the state of the
 archive** ([Q-079](../QUESTIONS.md), [§13](../../CONTRIBUTING.md)). A step that
-installs packages and was kept yesterday would otherwise be served today, apt
-would never be asked, and this morning's security update would never arrive. So
-the module that installs packages says what to ask — the `InRelease` of the
-image's release, its updates and its security suite, and the keyring the base
-image ships — and the engine fetches each, **checks its signature against that
+installs packages and was kept yesterday would otherwise be served today, and
+this morning's security update would never arrive. So the module that installs
+packages says what to ask — the `InRelease` of the image's release, its updates
+and its security suite, and Debian's archive keyring, which it carries — and
+the engine fetches each, **checks its signature against that
 keyring** ([decision 0024](../decisions/0024-a-verifier-of-our-own.md)), refuses
 one past its `Valid-Until` or dated in the future, and makes a digest of the
 hashes it names for every component's package index. The results of the first
 package step and of every step after it are kept under that state as well. When the archive
-changes, those steps run again; the ones before the first package step do not,
-and apt, once it runs, decides everything else. In every image the first
-package step is the [apt module's own](../modules/apt.md): the base image's
-packages upgraded to the versions the verified indexes name, before anything
-else is installed ([Q-284](../QUESTIONS.md)) -- so a build at the same state
-takes the upgrade from the cache with the rest, and a new state upgrades again
-before it installs again.
+changes, those steps run again; the ones before the first package step do not.
+In every image the first package step is the [package module's
+own](../modules/apt.md): the root laid from Debian's essential and required
+packages at that state (Q-375) -- so a build at the same state takes the root
+from the cache with the rest, and a new state lays it again.
 
 **For a machine of a project the state is the lock list's** (stage 2 of
 [the packages](packages.md#the-projects-lock-list)): the archive is still
@@ -87,23 +79,19 @@ lock list is identical inputs; a security update reaches the image when
 Asked only when a step installs packages. When it cannot be answered, the last
 checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the
-cache nor go into it, and none of them can run: apt reaches no network
+cache nor go into it, and none of them can run: dpkg reaches no network
 ([decision 0034](../decisions/0034-apt-reaches-no-network.md)), and there is no
 verified index to fetch its packages from.
 
-**That is what runs today, and it changes with the lock list**
+**What is current is decided once a day**, not during a build
 ([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
-Q-372, roadmap M15.21-M15.22). A build will no longer ask the archive what is
-current: the lock list names every package with its version, its SHA-256 and
-the archive's state, and that state is what the package steps are kept
-under. What is current is decided once a day, when atomos checks
-trixie-security and raises the list if something is new (Q-390) -- never
-during a build. apt leaves with it: atomos's own extractor fetches what the
-list names, and dpkg installs. And what a build takes from the shared
-package cache becomes its own copy -- a clone where the filesystem can make
-one, a copy where it cannot, **never a hard link**, since a maintainer
-script of one build could otherwise change a package file another
-project's build is installing at the same time.
+Q-372, Q-390): atomos checks trixie-security and raises the lock list if
+something is new. atomos's own extractor fetches what the list names, and
+dpkg installs. What a build takes from the shared package cache is its own
+copy -- a clone where the filesystem can make one, a copy where it cannot,
+**never a hard link**, since a maintainer script of one build could
+otherwise change a package file another project's build is installing at
+the same time.
 
 **What was read of the indexes is kept too**, under each index's hash: each
 package's name, version, architecture, checksum and file
@@ -183,7 +171,7 @@ One thing is neither a hit nor a miss: a layer read back whole that the image
 then cannot take part of the way through. The image is changed by then, and
 running the step over a half-changed tree builds on a state nobody described, so
 **the build stops** and names the step. Not a case a build meets: the entry's
-address covers every step before it, the base image and the archive, so the tree
+address covers every step before it and the archive, so the tree
 it is applied to is the one it was made on — and its hash was checked before
 anything was put back.
 
@@ -197,8 +185,7 @@ is slow for a reason nobody can see.
 `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — each only when it is an
 absolute path; with neither, the build refuses and asks for `--cache`, rather
 than guessing a directory the machine may clear — and five directories in it:
-`steps` for what steps produced (and the folded base image), `blobs` for what
-the registry served, `recipes` for what the build facility built, `packages`
+`steps` for what steps produced, `blobs` for what a registry served, `recipes` for what the build facility built, `packages`
 for Debian's packages, and `sandbox` for every running build's working
 area. A cache belongs where the operating system
 expects one, because that is what makes "the system may clear it" true rather
@@ -250,7 +237,7 @@ build finds there and hands over is used, as an entry read is.
 
 A package step's layer is tens of megabytes and every other step's is a couple
 of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)), a
-base image a few hundred megabytes: fifty gibibytes is months of a build
+root's packages a few hundred megabytes: fifty gibibytes is months of a build
 machine's work. Walking that many entries takes a quarter of a second,
 once per build ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
 

@@ -816,7 +816,7 @@ impl Progress for Leg<'_> {
 ///
 /// With Debian's packages kept between builds and shared by all of them (§13) —
 /// but not for a build told to be fresh: that is a build that distrusts what is
-/// stored, and it fetches the base image again too.
+/// stored, and it fetches every package again too.
 fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandbox> {
     let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
         .context("preparing the build sandbox")?;
@@ -898,7 +898,6 @@ fn summary(
 ) -> Summary {
     let mut summary = Summary::new("Build complete");
     summary.row(["Configuration", display]);
-    summary.row(["Base image", built.base.as_str()]);
     if !built.release.is_empty() {
         summary.row([
             "Debian",
@@ -916,7 +915,7 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
-    summary.row(["From base", &from_base_said(built)]);
+    summary.row(["Packages", &packages_said(built)]);
     summary.row([
         "Root filesystem",
         &format!("{} paths, {}", built.entries, sized(built.root)),
@@ -991,14 +990,12 @@ fn files_said(
     rows
 }
 
-/// What the summary says the base image brought: its paths, and how many of
-/// its packages were upgraded to the archive's before anything was installed
-/// (Q-284) -- the record names each.
-fn from_base_said(built: &atomos_engine::build::Built) -> String {
+/// What the summary says of the packages: how many dpkg installed, the
+/// root's among them (Q-375) -- the record names each.
+fn packages_said(built: &atomos_engine::build::Built) -> String {
     format!(
-        "{} paths; {} of its packages upgraded to the archive's",
-        built.from_base,
-        built.manifest.upgraded.len()
+        "{} installed by dpkg, the root's among them; each in the record by version and SHA-256",
+        built.manifest.packages.len()
     )
 }
 
@@ -1073,7 +1070,7 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-        Made, archive_said, beside_the_images, files_said, from_base_said, placing, ran_because,
+        Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
         sized, why_ran,
     };
 
@@ -1169,8 +1166,6 @@ mod tests {
             from_cache,
         };
         Built {
-            base: "sha256:base".to_owned(),
-            from_base: 3,
             report: Report {
                 ran: vec!["Write files".to_owned()],
                 reused: vec!["Add users".to_owned()],
@@ -1208,11 +1203,7 @@ mod tests {
                     root_hash: "cd".repeat(32),
                 },
                 outputs: Vec::new(),
-                base: manifest::Base {
-                    reference: "docker.io/library/debian:stable",
-                    digest: "sha256:base".to_owned(),
-                    release: "trixie".to_owned(),
-                },
+                release: "trixie".to_owned(),
                 archive: None,
                 variables: Vec::new(),
                 steps: vec![
@@ -1220,7 +1211,6 @@ mod tests {
                     step("Write files", "2", false),
                 ],
                 packages: Vec::new(),
-                upgraded: Vec::new(),
                 initramfs: Vec::new(),
                 warnings: Vec::new(),
             },
@@ -1282,21 +1272,15 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_says_what_the_base_brought_and_how_much_of_it_was_upgraded() {
-        let mut built = built();
+    fn the_summary_says_how_many_packages_dpkg_installed() {
+        let built = built();
         assert_eq!(
-            from_base_said(&built),
-            "3 paths; 0 of its packages upgraded to the archive's"
-        );
-        built.manifest.upgraded.push(manifest::Upgraded {
-            name: "libc6".to_owned(),
-            architecture: "amd64".to_owned(),
-            from: "2.41-12+deb13u5".to_owned(),
-            to: "2.41-12+deb13u6".to_owned(),
-        });
-        assert_eq!(
-            from_base_said(&built),
-            "3 paths; 1 of its packages upgraded to the archive's"
+            packages_said(&built),
+            format!(
+                "{} installed by dpkg, the root's among them; each in the record by version and \
+                 SHA-256",
+                built.manifest.packages.len()
+            )
         );
     }
 

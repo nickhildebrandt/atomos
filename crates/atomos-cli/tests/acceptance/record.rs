@@ -181,11 +181,10 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     );
 }
 
-/// The base image's packages brought up to the archive before anything was
-/// installed (Q-284): the first step of the plan, and each package it upgraded
-/// recorded at the version the image holds, which the index names -- as many
-/// as the report says.
-fn the_base_image_was_upgraded_first(manifest: &serde_json::Value, said: &str) {
+/// The root laid from Debian's packages before anything else was installed
+/// (Q-375): the first step of the plan, and every package the image holds
+/// recorded with the SHA-256 the index names -- as many as the report says.
+fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
     let packages = manifest["packages"].as_array().expect("a list of packages");
     let steps = manifest["steps"].as_array().expect("a list of steps");
     assert_eq!(
@@ -194,70 +193,30 @@ fn the_base_image_was_upgraded_first(manifest: &serde_json::Value, said: &str) {
             .map(|step| (&step["module"], &step["summary"])),
         Some((
             &serde_json::json!("apt"),
-            &serde_json::json!("Upgrade the base image's packages")
+            &serde_json::json!("Lay the root filesystem: Debian's essential and required packages")
         )),
-        "the upgrade comes first: {steps:?}"
+        "the root comes first: {steps:?}"
     );
-    let upgraded = manifest["upgraded"].as_array().expect("a list of upgrades");
-    for one in upgraded {
-        assert!(
-            one["from"] != one["to"]
-                && packages.iter().any(|package| {
-                    package["name"] == one["name"]
-                        && package["version"] == one["to"]
-                        && package["sha256"].is_string()
-                }),
-            "{one} is in the image at the version the index names"
-        );
-    }
     assert!(
-        report_line(said, "From base").ends_with(&format!(
-            "; {} of its packages upgraded to the archive's",
-            upgraded.len()
+        packages
+            .iter()
+            .all(|package| package["sha256"].is_string() && package["url"].is_string()),
+        "every package by the file the index names: {packages:?}"
+    );
+    assert!(
+        report_line(said, "Packages").starts_with(&format!(
+            "{} installed by dpkg, the root's among them",
+            packages.len()
         )),
         "{}",
-        report_line(said, "From base")
+        report_line(said, "Packages")
     );
 }
 
-/// The record a build writes beside the image (§13) is about that image and
-/// what is in it, rather than about some build.
-pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
-    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
-    assert!(
-        manifest.get("manifest").is_none(),
-        "a record carries no version (§13a)"
-    );
-    assert_eq!(
-        manifest["image"]["bytes"],
-        bytes_in(report_line(said, "Boot image")),
-        "the UKI, which every file carries"
-    );
-    assert_eq!(manifest["base"]["digest"], report_line(said, "Base image"));
-
-    let steps = manifest["steps"].as_array().expect("a list of steps");
-    assert_eq!(
-        report_line(said, "Steps"),
-        format!("{} run, 0 from the cache", steps.len()),
-        "every step of the plan, once, and each one run"
-    );
-    assert!(
-        steps.iter().all(|step| step["from_cache"] == false),
-        "nothing was kept, so nothing came from the cache"
-    );
-    let packages = manifest["packages"].as_array().expect("a list of packages");
-    for package in ["base-files", "systemd", "linux-image-amd64"] {
-        assert!(
-            packages
-                .iter()
-                .any(|installed| installed["name"] == package),
-            "{package} is installed, so it is recorded"
-        );
-    }
-    the_base_image_was_upgraded_first(&manifest, said);
-    // Each with the checksum of its `.deb`, as the archive's signed index
-    // names it (Q-084) -- every one, or the build said which not: a package
-    // the archive no longer has at all, which no upgrade brings up to it.
+/// Each package with the checksum of its `.deb`, as the archive's signed
+/// index names it (Q-084) -- every one, or the build said which not: a
+/// package the archive no longer has at all, which no upgrade brings up to it.
+fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str) {
     let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
@@ -292,6 +251,52 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             }
         }
     }
+}
+
+/// The record a build writes beside the image (§13) is about that image and
+/// what is in it, rather than about some build.
+pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
+    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    assert!(
+        manifest.get("manifest").is_none(),
+        "a record carries no version (§13a)"
+    );
+    assert_eq!(
+        manifest["image"]["bytes"],
+        bytes_in(report_line(said, "Boot image")),
+        "the UKI, which every file carries"
+    );
+    assert_eq!(
+        manifest["release"],
+        report_line(said, "Debian")
+            .split(',')
+            .next()
+            .unwrap_or_default(),
+        "the one Debian, as the report names it"
+    );
+    assert!(manifest.get("base").is_none(), "no base image (Q-375)");
+
+    let steps = manifest["steps"].as_array().expect("a list of steps");
+    assert_eq!(
+        report_line(said, "Steps"),
+        format!("{} run, 0 from the cache", steps.len()),
+        "every step of the plan, once, and each one run"
+    );
+    assert!(
+        steps.iter().all(|step| step["from_cache"] == false),
+        "nothing was kept, so nothing came from the cache"
+    );
+    let packages = manifest["packages"].as_array().expect("a list of packages");
+    for package in ["base-files", "systemd", "linux-image-amd64"] {
+        assert!(
+            packages
+                .iter()
+                .any(|installed| installed["name"] == package),
+            "{package} is installed, so it is recorded"
+        );
+    }
+    the_root_was_laid_first(&manifest, said);
+    every_package_checksummed_or_said(packages, said);
     // And the rescue shell's package, which no root filesystem installs (Q-094).
     let initramfs = manifest["initramfs"].as_array().expect("the initramfs's");
     assert!(

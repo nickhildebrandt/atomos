@@ -2,14 +2,16 @@
 
 //! Installing packages, without installing packages.
 //!
-//! What the module decides is what it asks the sandbox for: which binary, with
-//! which arguments, in which environment, and what the image says about where
-//! packages come from. All of that is checkable without a network and without
-//! a namespace, by handing the module a sandbox that writes down what it was
+//! What the module decides is what it asks the extractor and the sandbox for:
+//! which packages, handed over where, dpkg with which arguments, in which
+//! environment, under which policy for services, and what it takes away
+//! again. All of that is checkable without a network and without a
+//! namespace, by handing the module a sandbox that writes down what it was
 //! asked and hands back a tree.
 //!
-//! What only a real one can answer — that apt is content with the tree it is
-//! given — is the network test next door.
+//! What only a real one can answer -- that dpkg is content with the tree it
+//! is given -- is the network test next door, and the offline build of the
+//! engine's own test archive.
 
 mod common;
 
@@ -20,23 +22,38 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
+use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 
 use common::build;
+use common::sandboxes::{Chooses, handed};
+
+/// Where atomos's policy for services is, while dpkg runs.
+const POLICY: &str = "/usr/sbin/policy-rc.d";
+
+/// What the policy for services held, and its mode.
+type Policy = (Vec<u8>, u32);
 
 /// A sandbox that runs nothing and remembers everything, and produces the
-/// tree a real one leaves: what it is told to install, and apt's leftovers.
+/// tree a real one leaves: what it is told to install, and dpkg's leftovers.
 #[derive(Default)]
 struct Producing {
     asked: Mutex<Vec<Vec<String>>>,
     environment: Mutex<BTreeMap<String, String>>,
+    /// What the policy for services said each time a run began, if it was
+    /// there.
+    policies: Mutex<Vec<Option<Policy>>>,
     /// What it hands back, on top of the image it was given.
     installs: Vec<(String, String)>,
 }
 
 impl Sandbox for Producing {
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(&Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -54,6 +71,13 @@ impl Sandbox for Producing {
             .lock()
             .expect("nothing else holds it")
             .clone_from(environment);
+        self.policies
+            .lock()
+            .expect("nothing else holds it")
+            .push(image.entry(POLICY).and_then(|entry| match &entry.content {
+                Content::File(bytes) => Some((bytes.clone(), entry.mode)),
+                _ => None,
+            }));
 
         // What a real one leaves: the tree as the program left it.
         let mut produced =
@@ -63,12 +87,12 @@ impl Sandbox for Producing {
                 .restore(path, Entry::file(contents.clone(), 0o755))
                 .expect("written");
         }
-        // And the things apt leaves behind, which the module has to take out.
+        // And the things dpkg and the scripts leave behind, which the module
+        // has to take out.
         for leftover in [
-            "/var/lib/apt/lists/deb.debian.org_dists_trixie_Release",
-            "/var/cache/apt/archives/vim_2%3a9.1.deb",
-            "/var/cache/apt/archives/partial/vim_2%3a9.1.deb",
-            "/var/log/apt/history.log",
+            "/var/cache/debconf/config.dat",
+            "/var/cache/debconf/templates.dat",
+            "/etc/passwd-",
             "/var/log/dpkg.log",
         ] {
             produced
@@ -90,7 +114,7 @@ fn the_install_of(sandbox: &Producing, package: &str) -> Vec<String> {
         .lock()
         .expect("nothing else holds it")
         .iter()
-        .find(|command| command.contains(&package.to_owned()))
+        .find(|command| handed(std::slice::from_ref(command)).contains(&package.to_owned()))
         .unwrap_or_else(|| panic!("nothing installed {package}"))
         .clone()
 }
@@ -100,45 +124,50 @@ const TWO: &str = "name: gw\npackages:\n  - vim\n  - tcpdump\n";
 // --- what it asks for --------------------------------------------------
 
 #[test]
-fn the_packages_are_installed_and_nothing_refreshes_the_index() {
+fn the_packages_are_installed_by_dpkg_from_what_the_build_handed_it() {
     let sandbox = Producing::default();
     build(TWO, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    // One per call, the first the upgrade of the base image's packages
-    // (Q-284), and the firewall makes one of its own -- what matters is that
-    // each call is the work alone rather than a shell line, with no tidying
-    // after it -- apt's archives are the build's own and go with it -- and
-    // that no call refreshes the indexes: the ones apt reads are the ones the
-    // build verified (§15.5).
-    assert_eq!(asked[0][0], "/usr/bin/apt-get", "from the image, by path");
-    assert_eq!(asked[0][1], "upgrade");
-    assert_eq!(asked[1][1], "install");
-    assert!(
-        asked.iter().all(|command| command[1] != "autoclean"),
-        "{asked:?}"
-    );
-    assert!(
-        asked.iter().all(|command| command[1] != "update"),
-        "{asked:?}"
-    );
+    // One per batch, the first the root's essential packages (Q-375), and
+    // the firewall makes one of its own -- what matters is that each is dpkg
+    // alone, from the image, by path, on files the build handed over: no
+    // apt, no shell line, nothing that reaches a network (§15.5).
+    for command in &asked {
+        assert_eq!(command[..2], ["/usr/bin/dpkg", "--install"], "{command:?}");
+        assert!(
+            command[2..]
+                .iter()
+                .all(|argument| argument.starts_with("--")
+                    || argument.starts_with("/var/cache/atomos/packages/")),
+            "{command:?}"
+        );
+    }
+    assert_eq!(handed(&asked[..1]), ["base-files"], "the root first");
 }
 
 #[test]
 fn what_no_caller_can_ask_for_is_on_every_command_line() {
     // §5a: the standards live in the module, so there is no argument for them
-    // and no way to leave one out.
+    // and no way to leave one out -- and only the root's essential packages,
+    // whose files are all there, are installed taking no dependency for
+    // granted.
     let sandbox = Producing::default();
     build(TWO, &sandbox);
 
-    let install = the_install_of(&sandbox, "vim");
-    for standard in [
-        "--no-install-recommends",
-        "--no-install-suggests",
-        "--assume-yes",
-    ] {
-        assert!(install.contains(&standard.to_owned()), "{install:?}");
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    for command in &asked {
+        assert!(
+            command.contains(&"--force-confold".to_owned()),
+            "{command:?}"
+        );
     }
+    let forced: Vec<Vec<String>> = asked
+        .iter()
+        .filter(|command| command.contains(&"--force-depends".to_owned()))
+        .map(|command| handed(std::slice::from_ref(command)))
+        .collect();
+    assert_eq!(forced, [["base-files"]]);
 }
 
 #[test]
@@ -146,8 +175,7 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
     let sandbox = Producing::default();
     build(TWO, &sandbox);
     let install = the_install_of(&sandbox, "vim");
-    let names: Vec<&String> = install.iter().rev().take(2).collect();
-    assert_eq!(names, [&"vim".to_owned(), &"tcpdump".to_owned()]);
+    assert_eq!(handed(&[install]), ["tcpdump", "vim"]);
 
     // The same set written the other way round is the same step, and therefore
     // the same cache key (§13).
@@ -169,6 +197,33 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
 }
 
 #[test]
+fn no_service_starts_while_dpkg_runs_and_no_image_forbids_one_to() {
+    // M15.30: a maintainer script that starts its service asks
+    // `invoke-rc.d`, which asks this policy first -- atomos's own, there for
+    // every run of dpkg, and taken away after it.
+    let sandbox = Producing::default();
+    let image = build(TWO, &sandbox);
+
+    let policies = sandbox
+        .policies
+        .lock()
+        .expect("nothing else holds it")
+        .clone();
+    assert!(policies.len() >= 2, "the root and an install at least");
+    for policy in &policies {
+        let (said, mode) = policy.as_ref().expect("there while dpkg ran");
+        let said = String::from_utf8_lossy(said);
+        assert!(said.starts_with("#!/bin/sh\n"), "{said}");
+        assert!(
+            said.ends_with("exit 101\n"),
+            "forbidden, every action: {said}"
+        );
+        assert_eq!(*mode, 0o755, "a program invoke-rc.d can run");
+    }
+    assert!(!image.exists(POLICY), "and gone from the image");
+}
+
+#[test]
 fn nothing_may_ask_a_question() {
     // A build that stops on one hangs in somebody's pipeline at three in the
     // morning.
@@ -181,7 +236,6 @@ fn nothing_may_ask_a_question() {
         .expect("nothing else holds it")
         .clone();
     assert_eq!(environment["DEBIAN_FRONTEND"], "noninteractive");
-    assert_eq!(environment["APT_LISTCHANGES_FRONTEND"], "none");
     assert_eq!(
         environment["LC_ALL"], "C.UTF-8",
         "one locale, not the machine's"
@@ -192,57 +246,12 @@ fn nothing_may_ask_a_question() {
 // --- what it writes ----------------------------------------------------
 
 #[test]
-fn the_image_says_where_its_packages_came_from() {
-    // "No network beyond the configured mirror" is a fact about the image
-    // rather than a hope about the machine (§15.5).
-    let sandbox = Producing::default();
-    let image = build(TWO, &sandbox);
-
-    let sources = String::from_utf8(
-        image
-            .read("/etc/apt/sources.list.d/debian.sources")
-            .expect("the sources file")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(
-        sources.contains("URIs: http://deb.debian.org/debian"),
-        "{sources}"
-    );
-    assert!(
-        sources.contains("Suites: trixie trixie-updates"),
-        "the release the image says it is, not one the configuration asked for:\n{sources}"
-    );
-    // Every component Debian has (§12c): hardware support matters more than a
-    // purity argument nobody at a console cares about.
-    assert!(
-        sources.contains("Components: main contrib non-free non-free-firmware"),
-        "{sources}"
-    );
-    assert!(sources.contains("trixie-security"), "{sources}");
-    assert!(
-        sources.contains("Signed-By:"),
-        "unsigned sources: {sources}"
-    );
-}
-
-#[test]
 fn how_a_package_is_installed_is_this_projects_decision() {
-    // The base image ships six files that decide it -- no fsync, no
-    // translations, and a `path-exclude` list that strips the manual pages out
-    // of everything installed after it. The effects are mostly right and the
-    // decisions are not ours (Q-055).
+    // Written before the root's first package is unpacked, so that what
+    // dpkg leaves out of a package is this project's answer from the first
+    // file on (Q-055).
     let sandbox = Producing::default();
     let image = build(TWO, &sandbox);
-
-    for gone in [
-        "/etc/dpkg/dpkg.cfg.d/docker",
-        "/etc/dpkg/dpkg.cfg.d/docker-apt-speedup",
-        "/etc/apt/apt.conf.d/docker-clean",
-        "/etc/apt/apt.conf.d/docker-no-languages",
-    ] {
-        assert!(!image.exists(gone), "{gone} decides this for us");
-    }
 
     let dpkg = String::from_utf8(
         image
@@ -253,6 +262,10 @@ fn how_a_package_is_installed_is_this_projects_decision() {
     .expect("text");
     assert!(dpkg.contains("force-unsafe-io"), "{dpkg}");
     assert!(dpkg.contains("path-exclude /usr/share/locale/*"), "{dpkg}");
+    assert!(
+        dpkg.contains("path-include /usr/share/locale/all_languages"),
+        "{dpkg}"
+    );
     assert!(
         !dpkg.contains("path-exclude /usr/share/man"),
         "the manual pages stay: an atomos machine is one where `man nft` works\n{dpkg}"
@@ -269,8 +282,53 @@ fn how_a_package_is_installed_is_this_projects_decision() {
             .to_vec(),
     )
     .expect("text");
-    assert!(apt.contains("Acquire::Languages \"none\""), "{apt}");
-    assert!(apt.contains("Dir::Cache::pkgcache \"\""), "{apt}");
+    assert!(apt.contains("APT::Periodic::Enable \"0\""), "{apt}");
+    assert!(apt.contains("Dir::Log::History \"\""), "{apt}");
+}
+
+/// Install tcpdump into `image` with a sandbox that installs nothing, and
+/// answer the error it ends in, and whether dpkg was asked anything.
+fn refused_on(mut image: Rootfs) -> (String, bool) {
+    let sandbox = Producing::default();
+    let Err(error) = atomos_modules::apt::install(
+        &mut atomos_modulekit::build::Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+        &atomos_modules::apt::Request {
+            packages: vec!["tcpdump".to_owned()],
+        },
+    ) else {
+        panic!("the install went ahead");
+    };
+    let asked = !sandbox.asked.lock().expect("nothing holds it").is_empty();
+    (error.to_string(), asked)
+}
+
+#[test]
+fn a_tree_that_cannot_hold_dpkg_s_database_or_the_policy_says_which_before_dpkg_runs() {
+    use atomos_modulekit::rootfs::Owner;
+
+    // dpkg's database where a link is: the empty one is not written through
+    // it, to wherever it leads.
+    let mut image = common::image();
+    image.remove("/var/lib/dpkg").expect("taken away");
+    image.link("/var/lib/dpkg", "/elsewhere").expect("linked");
+    let (error, asked) = refused_on(image);
+    assert!(error.contains("writing /var/lib/dpkg/status"), "{error}");
+    assert!(!asked, "dpkg ran without its database");
+
+    // The policy for services where a directory is: dpkg would start what it
+    // installs.
+    let mut image = common::image();
+    image
+        .directory(POLICY, 0o755, Owner::ROOT)
+        .expect("something else is there");
+    let (error, asked) = refused_on(image);
+    assert!(error.contains(&format!("writing {POLICY}")), "{error}");
+    assert!(!asked, "dpkg ran with no policy for services");
 }
 
 #[test]
@@ -312,10 +370,10 @@ fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
     let image = build(TWO, &sandbox);
 
     for gone in [
-        "/var/lib/apt/lists/deb.debian.org_dists_trixie_Release",
-        "/var/cache/apt/archives/vim_2%3a9.1.deb",
-        "/var/cache/apt/archives/partial/vim_2%3a9.1.deb",
-        "/var/log/apt/history.log",
+        "/var/cache/debconf/config.dat",
+        "/var/cache/debconf/templates.dat",
+        "/etc/passwd-",
+        "/var/cache/atomos",
     ] {
         assert!(!image.exists(gone), "{gone} is still in the image");
     }
@@ -335,13 +393,10 @@ fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
     }
     // The directories are the packages' own, so they stay, the ones beneath
     // them too (§12a).
-    for kept in [
-        "/var/lib/apt/lists",
-        "/var/cache/apt/archives/partial",
-        "/var/log/apt",
-    ] {
-        assert!(image.exists(kept), "{kept} went with what was in it");
-    }
+    assert!(
+        image.exists("/var/cache/debconf"),
+        "/var/cache/debconf went with what was in it"
+    );
 }
 
 #[test]
@@ -357,7 +412,7 @@ fn what_the_sandbox_produced_is_what_the_image_became() {
 // --- what is refused ---------------------------------------------------
 
 #[test]
-fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
+fn a_build_with_nothing_to_choose_packages_from_says_so_rather_than_installing_nothing() {
     use atomos_modulekit::sandbox::Refusing;
 
     let config = read("gw.yaml", TWO).expect("the fixture parses");
@@ -375,13 +430,13 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
     ) else {
         panic!("a build with no sandbox cannot install packages");
     };
-    // The first step that installs anything says it, whichever that is.
+    // The root, the first step that installs anything, says it.
     let rendered = atomos_journal::said(&error);
-    assert!(rendered.contains("no sandbox"), "{rendered}");
     assert!(
-        rendered.contains("/usr/bin/apt-get cannot be run"),
+        rendered.contains("verified no index of the archive to choose packages from"),
         "{rendered}"
     );
+    assert!(rendered.contains("laying the root"), "{rendered}");
 }
 
 #[test]
@@ -392,12 +447,7 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     build("name: gw\n", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    assert!(
-        asked
-            .iter()
-            .all(|command| !command.contains(&"vim".to_owned())),
-        "{asked:?}"
-    );
+    assert!(!handed(&asked).contains(&"vim".to_owned()), "{asked:?}");
 
     let config = read("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
@@ -437,7 +487,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
-fn the_base_module_refuses_a_step_that_is_not_its_upgrade() {
+fn the_base_module_refuses_a_step_that_is_not_its_root() {
     // Nothing produces one: the packages block asks for software, and that
     // module calls this one (§5a).
     use atomos_modulekit::build::Build;
@@ -461,9 +511,9 @@ fn the_base_module_refuses_a_step_that_is_not_its_upgrade() {
         ),
         &mut build,
     ) else {
-        panic!("a step other than the upgrade, its one, should be refused");
+        panic!("a step other than the root, its one, should be refused");
     };
-    assert!(error.to_string().contains("not the upgrade"), "{error}");
+    assert!(error.to_string().contains("not the root"), "{error}");
     assert!(error.to_string().contains("apt::install"), "{error}");
 }
 
@@ -491,259 +541,300 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
             .expect("nothing else holds it")
             .is_empty()
     );
-    assert!(!image.exists("/etc/apt/sources.list.d/debian.sources"));
+    assert!(!image.exists("/etc/dpkg/dpkg.cfg.d/99-atomos"));
+}
+
+/// A sandbox whose extractor and whose programs say, in order, what each
+/// was asked: what a step's install comes to, step by step.
+#[derive(Default)]
+struct Ordered(Mutex<Vec<String>>);
+
+impl Ordered {
+    fn said(&self, what: String) {
+        self.0.lock().expect("nothing else holds it").push(what);
+    }
+}
+
+impl Packages for Ordered {
+    fn root(&self) -> Result<Root, Refusal> {
+        Chooses.root()
+    }
+
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        self.said(format!("resolve {}", names.join(" ")));
+        Chooses.resolve(held, names)
+    }
+
+    fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        let names: Vec<&str> = packages.iter().map(|one| one.name.as_str()).collect();
+        self.said(format!("extract {}", names.join(" ")));
+        Chooses.extract(image, packages)
+    }
+}
+
+impl Sandbox for Ordered {
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(self)
+    }
+
+    fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
+        let files: Vec<&str> = wanted.iter().map(|one| one.file.as_str()).collect();
+        self.said(format!("fetch {}", files.join(" ")));
+        Ok(())
+    }
+
+    fn run(
+        &self,
+        _: &mut Rootfs,
+        commands: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.said(format!("dpkg {}", handed(commands).join(" ")));
+        Ok(())
+    }
 }
 
 #[test]
-fn a_tree_that_refuses_the_sources_file_says_which_file() {
+fn the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order() {
+    // §15.5: dpkg reaches no network. The extractor says what to install,
+    // the build fetches every file of it before dpkg runs, and dpkg is handed
+    // what was fetched -- for the root, the essential packages' files laid
+    // first, so that dpkg can run at all.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::rootfs::Rootfs as Tree;
-    use atomos_modulekit::sandbox::Refusing;
 
-    let mut image = Tree::new();
-    image
-        .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
-        .expect("the image says which release it is, so the sources file is next");
-    image.link("/etc", "usr/etc").expect("a link");
+    let sandbox = Ordered::default();
+    let mut image = Rootfs::new();
+    let written = atomos_modulekit::written::Written::default();
+    let sources = Sources::new("/nonexistent");
     let mut build = Build {
         image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &Refusing,
-        written: &atomos_modulekit::written::Written::default(),
+        sources: &sources,
+        sandbox: &sandbox,
+        written: &written,
     };
-
-    let Err(error) = atomos_modules::apt::install(
+    atomos_modules::apt::lay(&mut build).expect("laid");
+    atomos_modules::apt::install(
         &mut build,
         &atomos_modules::apt::Request {
-            packages: vec!["vim".to_owned()],
+            packages: vec!["vim".to_owned(), "tcpdump".to_owned(), "vim".to_owned()],
         },
-    ) else {
-        panic!("nothing can be written through a link");
-    };
-    assert!(error.to_string().contains("sources"), "{error}");
+    )
+    .expect("installed");
+    assert_eq!(
+        sandbox.0.into_inner().expect("nothing else holds it"),
+        [
+            "fetch base-files_1_amd64.deb",
+            "extract base-files",
+            "dpkg base-files",
+            "resolve tcpdump vim",
+            "fetch tcpdump_1_amd64.deb vim_1_amd64.deb",
+            "dpkg tcpdump vim",
+        ]
+    );
 }
 
 #[test]
-fn the_sources_name_the_release_the_image_actually_is() {
-    // Every build starts from the one Debian this atomos builds on (§12c,
-    // decision 0044), and the module names the sources after the codename
-    // the image says rather than assume it -- here, the next Debian, which
-    // the build then refuses -- and an image that says nothing about itself
-    // is one no package may be installed into.
-    use atomos_modulekit::rootfs::Entry;
+fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
+    use atomos_modulekit::build::Build;
 
-    let mut image = common::image();
-    image
-        .put(
-            "/usr/lib/os-release",
-            Entry::file("ID=debian\nVERSION_CODENAME=forky\n", 0o644),
-        )
-        .expect("the image says what it is");
+    struct Empty;
+    impl Packages for Empty {
+        fn root(&self) -> Result<Root, Refusal> {
+            Ok(Root::default())
+        }
+        fn resolve(&self, _: &Rootfs, _: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+            Ok(Vec::new())
+        }
+        fn extract(&self, _: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+            Ok(Vec::new())
+        }
+    }
+    impl Sandbox for Empty {
+        fn packages(&self) -> Option<&dyn Packages> {
+            Some(self)
+        }
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Err(Refusal("nothing should have run".to_owned()))
+        }
+    }
+    let mut image = Rootfs::new();
+    let refused = atomos_modules::apt::lay(&mut Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Empty,
+        written: &atomos_modulekit::written::Written::default(),
+    })
+    .expect_err("no essential package");
+    assert!(
+        atomos_journal::said(&refused).contains("name no essential package"),
+        "{refused}"
+    );
+}
 
-    let sandbox = Producing::default();
+/// A sandbox whose extractor lays one essential package's files -- what
+/// dpkg's filters keep out of a package among them -- and whose dpkg lists
+/// them all as the package's, as Debian's does whatever it left out.
+struct Laying;
+
+/// What the essential package ships, and whether a root keeps it.
+const SHIPPED: [(&str, bool); 6] = [
+    ("usr/share/locale/de/LC_MESSAGES/coreutils.mo", false),
+    ("usr/share/locale/all_languages", true),
+    ("usr/share/lintian/overrides/coreutils", false),
+    ("usr/share/man/man1/ls.1.gz", true),
+    ("usr/share/doc/coreutils/copyright", true),
+    ("usr/bin/ls", true),
+];
+
+impl Packages for Laying {
+    fn root(&self) -> Result<Root, Refusal> {
+        Chooses.root()
+    }
+
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        Chooses.resolve(held, names)
+    }
+
+    fn extract(&self, image: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        let mut laid = Vec::new();
+        for (path, _) in SHIPPED {
+            image
+                .write(&format!("/{path}"), b"shipped", 0o644)
+                .map_err(|error| Refusal(error.to_string()))?;
+            laid.push(path.to_owned());
+        }
+        for directory in [
+            "usr/share/locale/de/LC_MESSAGES",
+            "usr/share/locale/de",
+            "usr/share/locale",
+            "usr/share/lintian/overrides",
+        ] {
+            laid.push(directory.to_owned());
+        }
+        Ok(laid)
+    }
+}
+
+impl Sandbox for Laying {
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(self)
+    }
+
+    fn run(
+        &self,
+        image: &mut Rootfs,
+        _: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        let list = SHIPPED.iter().fold(String::new(), |mut list, (path, _)| {
+            list.push('/');
+            list.push_str(path);
+            list.push('\n');
+            list
+        });
+        image
+            .write("/var/lib/dpkg/info/base-files.list", list.as_bytes(), 0o644)
+            .map_err(|error| Refusal(error.to_string()))
+    }
+}
+
+#[test]
+fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
+    // Q-055: dpkg's filters keep translations and lintian's overrides out of
+    // every package it unpacks, and documentation and manual pages in. The
+    // extractor lays the essential packages before dpkg runs, and dpkg leaves
+    // a file that is there as it is -- so what its filters exclude is left
+    // out as it is laid.
+    use atomos_modulekit::build::Build;
+
+    let mut image = Rootfs::new();
+    atomos_modules::apt::lay(&mut Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Laying,
+        written: &atomos_modulekit::written::Written::default(),
+    })
+    .expect("laid");
+    for (path, kept) in SHIPPED {
+        assert_eq!(image.exists(&format!("/{path}")), kept, "/{path}");
+    }
+    assert!(
+        !image.exists("/usr/share/locale/de"),
+        "an emptied directory goes"
+    );
+    assert!(
+        image.exists("/usr/share/locale"),
+        "one a kept file is in stays"
+    );
+}
+
+/// A sandbox whose extractor finds every package asked for installed
+/// already, and whose programs say what they were asked to run.
+#[derive(Default)]
+struct AllHeld(Mutex<Vec<Vec<String>>>);
+
+impl Packages for AllHeld {
+    fn root(&self) -> Result<Root, Refusal> {
+        Chooses.root()
+    }
+
+    fn resolve(&self, _: &Rootfs, _: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        Ok(Vec::new())
+    }
+
+    fn extract(&self, _: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        Ok(Vec::new())
+    }
+}
+
+impl Sandbox for AllHeld {
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(self)
+    }
+
+    fn run(
+        &self,
+        _: &mut Rootfs,
+        commands: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.0
+            .lock()
+            .expect("nothing else holds it")
+            .extend(commands.iter().cloned());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_step_whose_packages_are_all_installed_asks_dpkg_that_none_is_half_installed() {
+    // A package step runs a program, which is how the engine knows it may
+    // write anywhere (Q-106); with nothing left to install, the program is
+    // dpkg asked whether every package is wholly installed -- what the step
+    // stands on -- and nothing is installed.
+    use atomos_modulekit::build::Build;
+
+    let sandbox = AllHeld::default();
+    let mut image = Rootfs::new();
     atomos_modules::apt::install(
-        &mut atomos_modulekit::build::Build {
+        &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
+            packages: vec!["libdbus-1-3".to_owned()],
         },
     )
-    .expect("it installs");
-
-    let sources = String::from_utf8(
-        image
-            .read("/etc/apt/sources.list.d/debian.sources")
-            .expect("the sources file")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(sources.contains("Suites: forky forky-updates"), "{sources}");
-    assert!(
-        sources.contains("Components: main contrib non-free non-free-firmware"),
-        "all four components, always:\n{sources}"
-    );
-}
-
-#[test]
-fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
-    use atomos_modulekit::rootfs::Entry;
-
-    let mut image = common::image();
-    image
-        .put("/usr/lib/os-release", Entry::file("ID=debian\n", 0o644))
-        .expect("an image with no codename in it");
-
-    let Err(error) = atomos_modules::apt::install(
-        &mut atomos_modulekit::build::Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &Producing::default(),
-            written: &atomos_modulekit::written::Written::default(),
-        },
-        &atomos_modules::apt::Request {
-            packages: vec!["tcpdump".to_owned()],
-        },
-    ) else {
-        panic!("a sources file naming a release the tree is not installs from another one");
-    };
-    assert!(error.to_string().contains("VERSION_CODENAME"), "{error}");
-}
-
-/// A sandbox that answers what apt would fetch as apt answers it, and
-/// remembers what it was asked and what it was asked to fetch.
-struct Answering {
-    answer: &'static str,
-    recording: Producing,
-    asked: Mutex<Vec<Vec<String>>>,
-    fetched: Mutex<Vec<atomos_modulekit::sandbox::Wanted>>,
-}
-
-impl Answering {
-    fn saying(answer: &'static str) -> Self {
-        Self {
-            answer,
-            recording: Producing::default(),
-            asked: Mutex::new(Vec::new()),
-            fetched: Mutex::new(Vec::new()),
-        }
-    }
-}
-
-impl Sandbox for Answering {
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.recording.run(image, commands, environment)
-    }
-    fn ask(
-        &self,
-        _: &mut Rootfs,
-        command: &[String],
-        _: &BTreeMap<String, String>,
-    ) -> Result<Vec<u8>, Refusal> {
-        self.asked
-            .lock()
-            .expect("nothing else holds it")
-            .push(command.to_vec());
-        Ok(self.answer.as_bytes().to_vec())
-    }
-    fn fetch(&self, wanted: &[atomos_modulekit::sandbox::Wanted]) -> Result<(), Refusal> {
-        self.fetched
-            .lock()
-            .expect("nothing else holds it")
-            .extend(wanted.iter().cloned());
-        Ok(())
-    }
-}
-
-/// Install `vim` through `sandbox`.
-fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::module::Error> {
-    let mut image = common::image();
-    let written = atomos_modulekit::written::Written::default();
-    let sources = Sources::new("/nonexistent");
-    let mut build = atomos_modulekit::build::Build {
-        image: &mut image,
-        sources: &sources,
-        sandbox,
-        written: &written,
-    };
-    atomos_modules::apt::install(
-        &mut build,
-        &atomos_modules::apt::Request {
-            packages: vec!["vim".to_owned()],
-        },
-    )
-}
-
-/// What apt says for `--print-uris`: each file it would download, its
-/// address quoted, and a hash at the end.
-const WOULD_FETCH: &str = "\
-'http://deb.debian.org/debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb' vim_9.1.1230-2_amd64.deb 1874504 MD5Sum:0f4f1cfb8fd3c3ad4b2b7f2c38b0e0d1
-'http://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb' libc6_2.41-12+deb13u4_amd64.deb 2846580 MD5Sum:5559581916477ef1f57ea9f82cecf22e
-";
-
-#[test]
-fn apt_says_what_it_would_fetch_and_the_build_fetches_it_before_the_install() {
-    // §15.5: apt reaches no network. It is asked, with the install's own
-    // arguments, which files the install would download; the build fetches
-    // those for it; then it installs from what is there.
-    let sandbox = Answering::saying(WOULD_FETCH);
-    install_vim(&sandbox).unwrap_or_else(|error| panic!("{error}"));
-
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    let installed = sandbox
-        .recording
-        .asked
-        .lock()
-        .expect("nothing else holds it")
-        .clone();
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    let mut install = installed[0].clone();
-    install.retain(|argument| argument != "vim");
-    let mut question = asked[0].clone();
-    question.retain(|argument| !["vim", "--print-uris", "--quiet=2"].contains(&argument.as_str()));
-    assert_eq!(question, install, "the same arguments as the install's");
-    assert!(asked[0].contains(&"--print-uris".to_owned()), "{asked:?}");
-    assert_eq!(installed[0].last().map(String::as_str), Some("vim"));
-
-    let fetched = sandbox
-        .fetched
-        .lock()
-        .expect("nothing else holds it")
-        .clone();
+    .expect("nothing to install is no failure");
     assert_eq!(
-        fetched,
-        [
-            atomos_modulekit::sandbox::Wanted {
-                url: "http://deb.debian.org/debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb"
-                    .to_owned(),
-                file: "vim_9.1.1230-2_amd64.deb".to_owned(),
-                size: 1_874_504,
-            },
-            atomos_modulekit::sandbox::Wanted {
-                url: "http://deb.debian.org/debian/pool/main/g/glibc/\
-                      libc6_2.41-12%2bdeb13u4_amd64.deb"
-                    .to_owned(),
-                file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
-                size: 2_846_580,
-            },
-        ]
+        sandbox.0.into_inner().expect("nothing else holds it"),
+        [vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]]
     );
-}
-
-#[test]
-fn what_apt_says_it_would_fetch_and_is_not_a_file_is_refused() {
-    // What apt says is what the build fetches: a line read wrong would be a
-    // file fetched wrong, or one put where it does not belong.
-    for said in [
-        "http://x/a.deb a.deb 1 MD5Sum:00\n",
-        "'http://x/a.deb' a.deb\n",
-        "'http://x/a.deb' a.deb many MD5Sum:00\n",
-        "'http://x/a.deb' ../a.deb 1 MD5Sum:00\n",
-        "'http://x/a' a.tar 1 MD5Sum:00\n",
-    ] {
-        let sandbox = Answering::saying(Box::leak(said.to_owned().into_boxed_str()));
-        let refused = install_vim(&sandbox).expect_err(said);
-        assert!(
-            refused
-                .to_string()
-                .contains("which is not a file and its size"),
-            "{said:?}: {refused}"
-        );
-        assert!(
-            sandbox
-                .fetched
-                .lock()
-                .expect("nothing else holds it")
-                .is_empty(),
-            "nothing fetched for {said:?}"
-        );
-    }
 }

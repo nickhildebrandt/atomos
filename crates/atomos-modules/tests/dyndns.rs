@@ -211,7 +211,7 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
     let asked = |source: &str, package: &str| {
         let sandbox = Recording::default();
         build(source, &sandbox);
-        let asked = sandbox.calls();
+        let asked = sandbox.installs();
         asked
             .iter()
             .find(|step| step.iter().any(|word| word == "libssl3t64"))

@@ -9,13 +9,13 @@
 //! - **Answered.** The results of every step from the first one that installs
 //!   packages are kept under the answer as well as their key. When Debian
 //!   publishes a security update, the answer changes, those steps run again,
-//!   and apt — which then decides everything else (§13) — installs it.
+//!   and the extractor chooses it and dpkg installs it.
 //! - **Not answered, but answered before.** The build uses the last checked
 //!   answer and **says so, loudly** (Q-082): the packages in this image are as of
 //!   that answer, and a person has to know that.
 //! - **Never answered.** Those steps neither come from the cache nor go into
-//!   it, and none of them can run: apt reaches no network (§15.5), and there
-//!   is no verified index to fetch its packages from.
+//!   it, and none of them can run: dpkg reaches no network (§15.5), and there
+//!   is no verified index to choose its packages from.
 //!
 //! Asked only when a step installs packages: a build that installs nothing
 //! makes no request at all.
@@ -25,13 +25,10 @@
 //! from snapshot.debian.org as they were, and holds them to the recorded state.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::registry::Registry;
-use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::upstream::{Archive, Release};
 use openssl::sha::Sha256;
 use serde::{Deserialize, Serialize};
@@ -73,8 +70,7 @@ pub enum Unfetched {
     },
 }
 
-/// Why the archive could not be asked, its files not kept where apt reads
-/// them, or the state a record names not had.
+/// Why the archive could not be asked, or the state a record names not had.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// What the module says of why its archive cannot be asked.
@@ -86,8 +82,8 @@ pub enum Error {
     /// A release file could not be fetched.
     #[error(transparent)]
     Unfetched(#[from] Unfetched),
-    /// The keys the base image trusts do not read.
-    #[error("the keys the base image trusts could not be read: {why}")]
+    /// The keys a module carries to check its archive with do not read.
+    #[error("the keys the archive is checked against could not be read: {why}")]
     Keyring {
         /// What reading them said.
         why: crate::openpgp::Error,
@@ -140,21 +136,13 @@ pub enum Error {
         /// When it stopped being good.
         until: SystemTime,
     },
-    /// A file in apt's lists could not be written or taken away.
-    #[error("{}: {why}", path.display())]
-    Lists {
-        /// The file, or the lists' directory.
-        path: std::path::PathBuf,
-        /// What the filesystem said.
-        why: std::io::Error,
-    },
     /// An index could not be had.
     #[error(transparent)]
     Index(#[from] crate::index::Error),
     /// The build asks for a release file the record does not name.
     #[error(
-        "this build asks for {url}, which the record does not name: the modules or the base \
-         image are not those it was built with"
+        "this build asks for {url}, which the record does not name: the modules are not those \
+         it was built with"
     )]
     Unrecorded {
         /// The release file's address.
@@ -162,8 +150,8 @@ pub enum Error {
     },
     /// The record names a release file the build does not ask for.
     #[error(
-        "the record names {url}, which this build does not ask for: the modules or the base \
-         image are not those it was built with"
+        "the record names {url}, which this build does not ask for: the modules are not those \
+         it was built with"
     )]
     Unasked {
         /// The release file's address.
@@ -351,133 +339,6 @@ pub struct Heard {
     /// package's checksum (Q-084): this answer's, or the remembered one's;
     /// none when there is neither.
     pub indexes: Vec<Index>,
-    /// The state this build established by asking, with what was asked: what
-    /// the package indexes apt keeps are held to (Q-117). None unless the
-    /// archive answered this build.
-    pub established: Option<Established>,
-}
-
-/// The state of the archive a build established by asking it, and what it
-/// asked.
-///
-/// A package step refreshes apt's indexes so that it installs from the archive
-/// as it is. Once one step of a build has, a later one need not do it again:
-/// the indexes apt keeps say what state they are of in the same signed release
-/// files this build asked about, and when those hash to the state the build
-/// established, they are that state -- found out once rather than at every
-/// step (Q-117). A file that does not verify, or says another state, is not.
-#[derive(Debug, Clone)]
-pub struct Established {
-    upstreams: Vec<atomos_modulekit::upstream::Upstream>,
-    state: [u8; 32],
-    /// When each was verified: what the kept files are verified as of,
-    /// being the same files when they say the same state.
-    at: Moments,
-    /// The release files as fetched, each verified: what apt is given to read
-    /// in place of fetching them itself.
-    files: Vec<(String, Vec<u8>)>,
-}
-
-impl Established {
-    /// Whether the release files apt keeps in `lists`, named as apt names
-    /// them, say the archive is in this state.
-    #[must_use]
-    pub fn held_by(&self, lists: &std::path::Path) -> bool {
-        let fetch = |url: &str| {
-            std::fs::read(lists.join(kept_as(url))).map_err(|why| Unfetched::Unkept {
-                url: url.to_owned(),
-                why,
-            })
-        };
-        digest(&self.upstreams, &fetch, &self.at).is_ok_and(|(state, _)| state == self.state)
-    }
-
-    /// Puts into `lists` what apt reads in place of asking the archive itself
-    /// (§15.5): each release file this build verified, and each index it names
-    /// in the xz form it names, under the names apt gives them. An index there
-    /// already with the bytes named is not fetched again; another form of it
-    /// is taken away, so that the one apt reads is this one.
-    ///
-    /// apt trusts what it finds there as it would trust what it had fetched
-    /// and verified itself: every byte of it was verified here first.
-    ///
-    /// # Errors
-    ///
-    /// Why a file could not be fetched, was not the one named, or could not
-    /// be written.
-    pub fn keep(&self, lists: &Path, indexes: &[Index], fetch: Fetch<'_>) -> Result<(), Error> {
-        std::fs::create_dir_all(lists).map_err(|why| Error::Lists {
-            path: lists.to_owned(),
-            why,
-        })?;
-        for (url, bytes) in &self.files {
-            // Not written again when it is there as it is: apt keeps what it
-            // read of the indexes until a file of them changes, and a file
-            // written anew is one that changed.
-            let name = kept_as(url);
-            if std::fs::read(lists.join(&name)).is_ok_and(|kept| kept == *bytes) {
-                continue;
-            }
-            put(lists, &name, bytes)?;
-        }
-        for index in indexes {
-            let name = kept_as(&format!("{}/{}.xz", index.dists, index.path));
-            let held =
-                std::fs::read(lists.join(&name)).is_ok_and(|kept| index.is_compressed(&kept));
-            if !held {
-                put(lists, &name, &crate::index::compressed(index, fetch)?)?;
-            }
-            let stem = kept_as(&format!("{}/{}", index.dists, index.path));
-            for other in OTHER_FORMS {
-                let path = lists.join(format!("{stem}{other}"));
-                match std::fs::remove_file(&path) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(Error::Lists { path, why: error });
-                    }
-                    _ => {}
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The forms of an index apt may have kept besides the xz one: unpacked, and
-/// each compression it knows.
-const OTHER_FORMS: &[&str] = &["", ".lz4", ".gz", ".bz2", ".lzma", ".zst"];
-
-/// Writes `bytes` as `name` in `lists`, whole or not at all: to a file beside
-/// it, then over it.
-fn put(lists: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
-    let path = lists.join(name);
-    let fresh = lists.join(format!(".{name}.atomos"));
-    std::fs::write(&fresh, bytes)
-        .and_then(|()| std::fs::rename(&fresh, &path))
-        .map_err(|why| Error::Lists { path, why })
-}
-
-/// The name apt keeps a fetched file under in its lists: the address without
-/// its scheme, every character apt quotes quoted as `%xx`, and the slashes
-/// turned into underscores -- apt's own `URItoFileName`.
-fn kept_as(url: &str) -> String {
-    let address = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let mut name = String::with_capacity(address.len());
-    for character in address.chars() {
-        match character {
-            '/' => name.push('_'),
-            character
-                if "\\|{}[]<>\"^~_=!@#$%&*".contains(character)
-                    || !character.is_ascii_graphic() =>
-            {
-                let mut bytes = [0u8; 4];
-                for byte in character.encode_utf8(&mut bytes).bytes() {
-                    let _ = write!(name, "%{byte:02x}");
-                }
-            }
-            character => name.push(character),
-        }
-    }
-    name
 }
 
 /// One release file as a build verified it: what of it the archive's state
@@ -584,21 +445,18 @@ impl Moments {
     }
 }
 
-/// What release files said: each as verified, the indexes they name, and the
-/// files themselves as fetched -- each one verified before anything was read
-/// of it.
+/// What release files said: each as verified, and the indexes they name --
+/// each file verified before anything was read of it.
 #[derive(Debug, Default)]
 struct Said {
     releases: Vec<ReleaseFile>,
     indexes: Vec<Index>,
-    files: Vec<(String, Vec<u8>)>,
 }
 
 impl Said {
     fn add(&mut self, other: Self) {
         self.releases.extend(other.releases);
         self.indexes.extend(other.indexes);
-        self.files.extend(other.files);
     }
 }
 
@@ -635,7 +493,7 @@ fn digest(
 ///
 /// `installs` is whether any step of the plan installs packages: when none
 /// does, nothing is asked at all. Each archive's signed release files are
-/// fetched with `fetch` and checked against the keys the base image trusts, as
+/// fetched with `fetch` and checked against the keys its module carries, as
 /// of `now`; a state is made only from files that verified (§13). Answers as
 /// well what could not be kept for a later build -- an answer the cache
 /// refused to remember -- which costs that later build its fallback and is
@@ -643,7 +501,6 @@ fn digest(
 #[must_use]
 pub fn ask(
     registry: &Registry,
-    base: &Rootfs,
     cache: &Cache,
     installs: bool,
     fetch: Fetch<'_>,
@@ -653,26 +510,18 @@ pub fn ask(
         asked: Asked::Nothing,
         unkept: None,
         indexes: Vec::new(),
-        established: None,
     };
     if !installs {
         return nothing();
     }
-    let upstreams = upstreams_of(registry, base);
+    let upstreams = upstreams_of(registry);
     if upstreams.is_empty() {
         return nothing();
     }
 
     let source = source_of(&upstreams);
     let refused = match digest(&upstreams, fetch, &Moments::now(now)) {
-        Ok((
-            state,
-            Said {
-                releases,
-                indexes,
-                files,
-            },
-        )) => {
+        Ok((state, Said { releases, indexes })) => {
             // Kept for a later build that cannot ask; a cache that cannot keep it
             // costs that later build its fallback, not this one anything.
             let unkept = cache
@@ -698,12 +547,6 @@ pub fn ask(
                 },
                 unkept,
                 indexes,
-                established: Some(Established {
-                    upstreams,
-                    state,
-                    at: Moments::now(now),
-                    files,
-                }),
             };
         }
         Err(refused) => refused,
@@ -728,13 +571,11 @@ pub fn ask(
             },
             unkept: None,
             indexes,
-            established: None,
         },
         None => Heard {
             asked: Asked::Unknown { source, why },
             unkept: None,
             indexes: Vec::new(),
-            established: None,
         },
     }
 }
@@ -742,7 +583,7 @@ pub fn ask(
 /// The archive as an earlier build's record names it (Q-328): the release
 /// files every module asks for, each taken from the import of
 /// snapshot.debian.org it is in ([`Snapshot`]), verified with the keys the
-/// base image trusts as of that import, and held to the state the record
+/// module carries as of that import, and held to the state the record
 /// names. Nothing is asked of the archive as it is now, and nothing is kept
 /// for a later build that cannot ask: this is no answer of the archive's.
 ///
@@ -757,11 +598,10 @@ pub fn ask(
 /// verify; or one that says another state than the record's.
 pub fn recall(
     registry: &Registry,
-    base: &Rootfs,
     (state, recorded): (&[u8; 32], &[ReleaseFile]),
     fetch: Fetch<'_>,
 ) -> Result<(Heard, Snapshot), Error> {
-    let upstreams = upstreams_of(registry, base);
+    let upstreams = upstreams_of(registry);
     let asked: Vec<&str> = upstreams
         .iter()
         .filter_map(|upstream| upstream.asking.as_ref().ok())
@@ -817,12 +657,6 @@ pub fn recall(
             },
             unkept: None,
             indexes: said.indexes,
-            established: Some(Established {
-                upstreams,
-                state: found,
-                at,
-                files: said.files,
-            }),
         },
         snapshot,
     ))
@@ -850,12 +684,12 @@ fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot)
 /// Every module's outside, in the order the modules run in, so that the same
 /// registry gives the same digest. A registry that cannot be ordered has
 /// already refused to plan.
-fn upstreams_of(registry: &Registry, base: &Rootfs) -> Vec<atomos_modulekit::upstream::Upstream> {
+fn upstreams_of(registry: &Registry) -> Vec<atomos_modulekit::upstream::Upstream> {
     registry
         .ordered()
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|module| module.upstream(base))
+        .filter_map(atomos_modulekit::module::Module::upstream)
         .collect()
 }
 
@@ -873,8 +707,7 @@ pub const LARGEST_RELEASE: u64 = 16 << 20;
 
 /// What the archive's release files say: each one's address and, for each
 /// index that counts, its hash and size as the verified file names them --
-/// or that it names none. And those indexes, to read later, and the files,
-/// to keep where apt reads them.
+/// or that it names none. And those indexes, to read later.
 fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Error> {
     let mut keyring = Keyring::default();
     keyring
@@ -999,29 +832,5 @@ fn one(
     Ok(Said {
         releases: vec![verified],
         indexes,
-        files: vec![(url.clone(), bytes)],
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::kept_as;
-
-    #[test]
-    fn a_release_file_is_kept_under_the_name_apt_gives_it() {
-        // apt's URItoFileName: no scheme, `_` and the other characters it
-        // quotes as `%xx`, slashes as underscores.
-        assert_eq!(
-            kept_as("http://deb.debian.org/debian/dists/trixie/InRelease"),
-            "deb.debian.org_debian_dists_trixie_InRelease"
-        );
-        assert_eq!(
-            kept_as("http://deb.debian.org/debian-security/dists/trixie-security/InRelease"),
-            "deb.debian.org_debian-security_dists_trixie-security_InRelease"
-        );
-        assert_eq!(
-            kept_as("http://mirror.example/a_b/~c/InRelease"),
-            "mirror.example_a%5fb_%7ec_InRelease"
-        );
-    }
 }

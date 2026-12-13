@@ -74,7 +74,7 @@ impl Module for Timezone {
 
         Ok(vec![
             Step::new(ID, format!("Set timezone: {zone}"), crate::limits::WRITES)
-                // The zone's file comes from the base image or a package, and
+                // The zone's file comes from `tzdata`, a package, and
                 // is looked at before the link is made to it.
                 .reads(Place::path(format!("{ZONEINFO}/{zone}")))
                 .writes(Place::path(LOCALTIME))
@@ -129,8 +129,8 @@ impl Module for Timezone {
             });
         }
 
-        // Absolute, which is what the base image's own link is and what every
-        // tool that rewrites it writes.
+        // Absolute, which is what tzdata's own link is and what every tool
+        // that rewrites it writes.
         systemfile::link(
             rootfs,
             &SystemLink {

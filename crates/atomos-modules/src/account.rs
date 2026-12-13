@@ -473,8 +473,7 @@ fn write_line(
     replace(rootfs, path, mode, &contents)
 }
 
-/// Write one of the four files back, keeping what the base image said about
-/// it.
+/// Write one of the four files back, keeping what the root said about it.
 ///
 /// `/etc/shadow` is `0640` and belongs to `root:shadow` in a Debian image, and
 /// a module that rewrote it with a mode of its own would be handing the

@@ -27,10 +27,10 @@
 //!    the archive's whole state: a security update to a package the
 //!    environment does not hold rebuilds nothing, and one to the compiler or
 //!    the headers rebuilds exactly this.
-//! 3. **On a miss, the environment**: the base image the build started
-//!    from -- never the image, which no compiler and no header ever enters
-//!    -- brought up to the archive and given the build's packages, then held
-//!    to the list its key was made from. Into it the release, fetched once,
+//! 3. **On a miss, the environment**: a root of its own, laid as every
+//!    image's is -- never the image, which no compiler and no header ever
+//!    enters, and no OCI image (Q-400) -- given the build's packages, then
+//!    held to the list its key was made from. Into it the release, fetched once,
 //!    held to its hash and its project's signature, and kept with the
 //!    downloads.
 //! 4. **The build**, one sandbox run of fixed commands, no shell: unpack,
@@ -282,16 +282,15 @@ impl Module for Zfs {
             let doing = doing.to_owned();
             move |refusal| Error::sandboxed(ID, doing, refusal)
         };
-        let base = facility.base().map_err(refused("making the environment"))?;
         let named = environment(&kernel);
         let packages = facility
-            .packages(&base, &named)
+            .packages(&named)
             .map_err(refused("naming the environment's packages"))?;
         let key = key(self.cache_epoch(), &kernel, &packages);
         let (results, from) = if let Some(results) = facility.built(&key) {
             (results, "kept")
         } else {
-            let results = built(facility, (base, &named, &packages), build)?;
+            let results = built(facility, (&named, &packages), build)?;
             facility.keep(&key, &results);
             (results, "built")
         };
@@ -371,16 +370,17 @@ fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
     hasher.finish()
 }
 
-/// Build OpenZFS in an environment made of `base` with `named` installed,
-/// held to `packages`: the results -- the two modules, stripped and not yet
-/// signed, under [`MODULES`], and what the package ships of the rest, where
-/// it goes.
+/// Build OpenZFS in an environment of its own -- a root with `named`
+/// installed -- held to `packages`: the results -- the two modules, stripped
+/// and not yet signed, under [`MODULES`], and what the package ships of the
+/// rest, where it goes.
 fn built(
     facility: &dyn Facility,
-    (mut environment, named, packages): (Rootfs, &[String], &[Package]),
+    (named, packages): (&[String], &[Package]),
     build: &Build<'_>,
 ) -> Result<Rootfs, Error> {
     let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
+    let mut environment = Rootfs::new();
     {
         let unwritten = Written::default();
         let mut beside = Build {
@@ -389,7 +389,7 @@ fn built(
             sandbox: facility.environment(),
             written: &unwritten,
         };
-        apt::upgrade(&mut beside)?;
+        apt::lay(&mut beside)?;
         apt::install(
             &mut beside,
             &Request {
@@ -733,8 +733,9 @@ mod tests {
     use atomos_modulekit::facility::{Facility, Package, Pinned};
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
+    use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-    use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
     use proptest::prelude::*;
@@ -769,6 +770,76 @@ mod tests {
         refuses: bool,
         asked: Mutex<Vec<Vec<String>>>,
         dated: Mutex<Option<String>>,
+        root: Root,
+    }
+
+    /// The environment's root, standing in: what Debian's essential and
+    /// required packages hold of what the recipe reads -- the release, the
+    /// headers' trees unless the case says otherwise, and a file where the
+    /// release is laid where it says so -- laid by the extractor and listed
+    /// as one package's by dpkg; and every package named chosen in one
+    /// batch, as [`crate`]'s tests' stand-in chooses them.
+    #[derive(Default)]
+    struct Root {
+        refusing: bool,
+        no_headers: bool,
+        occupied: bool,
+    }
+
+    /// A package of `name` as [`Root`] chooses it.
+    fn chosen(name: &str) -> Chosen {
+        let file = format!("{name}_1_amd64.deb");
+        Chosen {
+            name: name.to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            file: Wanted {
+                url: format!("http://deb.debian.org/debian/pool/main/{file}"),
+                file,
+                size: 0,
+            },
+        }
+    }
+
+    impl Packages for Root {
+        fn root(&self) -> Result<atomos_modulekit::packages::Root, Refusal> {
+            if self.refusing {
+                return Err(Refusal("refused at root".to_owned()));
+            }
+            Ok(atomos_modulekit::packages::Root {
+                essential: vec![chosen("base-files")],
+                rest: Vec::new(),
+            })
+        }
+
+        fn resolve(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+            Ok(vec![names.iter().map(|name| chosen(name)).collect()])
+        }
+
+        fn extract(&self, image: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+            image
+                .write("/usr/lib/os-release", OS_RELEASE, 0o644)
+                .expect("written");
+            let mut laid = vec!["usr/lib/os-release".to_owned()];
+            if self.occupied {
+                image
+                    .write("/usr/src/atomos-zfs", b"a file", 0o644)
+                    .expect("written");
+                laid.push("usr/src/atomos-zfs".to_owned());
+            }
+            if !self.no_headers {
+                for tree in [
+                    format!("usr/src/linux-headers-{KERNEL}"),
+                    "usr/src/linux-headers-6.12.121+deb13-common".to_owned(),
+                ] {
+                    image
+                        .directory(&format!("/{tree}"), 0o755, Owner::ROOT)
+                        .expect("made");
+                    laid.push(tree);
+                }
+            }
+            Ok(laid)
+        }
     }
 
     impl Sandbox for Compiler {
@@ -778,12 +849,32 @@ mod tests {
             commands: &[Vec<String>],
             environment: &BTreeMap<String, String>,
         ) -> Result<(), Refusal> {
-            if commands
+            let first = commands
                 .first()
                 .and_then(|command| command.first())
-                .map(String::as_str)
-                != Some("tar")
-            {
+                .map(String::as_str);
+            // dpkg, standing in: what was laid is base-files' now.
+            if first == Some("/usr/bin/dpkg") {
+                let listed = image
+                    .entries()
+                    .keys()
+                    .filter(|path| path.starts_with("usr/"))
+                    .fold(String::new(), |mut listed, path| {
+                        listed.push('/');
+                        listed.push_str(path);
+                        listed.push('\n');
+                        listed
+                    });
+                image
+                    .write(
+                        "/var/lib/dpkg/info/base-files.list",
+                        listed.as_bytes(),
+                        0o644,
+                    )
+                    .expect("written");
+                return Ok(());
+            }
+            if first != Some("tar") {
                 return Ok(());
             }
             self.asked
@@ -799,6 +890,10 @@ mod tests {
                 laid(image);
             }
             Ok(())
+        }
+
+        fn packages(&self) -> Option<&dyn Packages> {
+            Some(&self.root)
         }
     }
 
@@ -864,8 +959,6 @@ mod tests {
     struct Workshop {
         refusing: Option<&'static str>,
         kept: Option<BTreeMap<String, Entry>>,
-        no_headers: bool,
-        occupied: bool,
         unsigned: bool,
         compiler: Compiler,
         keys: Mutex<Vec<[u8; 32]>>,
@@ -881,27 +974,7 @@ mod tests {
     }
 
     impl Facility for Workshop {
-        fn base(&self) -> Result<Rootfs, Refusal> {
-            self.at("base")?;
-            let mut base = Rootfs::new();
-            base.write("/usr/lib/os-release", OS_RELEASE, 0o644)
-                .expect("written");
-            if self.occupied {
-                base.write("/usr/src/atomos-zfs", b"a file", 0o644)
-                    .expect("written");
-            }
-            if !self.no_headers {
-                for tree in [
-                    format!("/usr/src/linux-headers-{KERNEL}"),
-                    "/usr/src/linux-headers-6.12.121+deb13-common".to_owned(),
-                ] {
-                    base.directory(&tree, 0o755, Owner::ROOT).expect("made");
-                }
-            }
-            Ok(base)
-        }
-
-        fn packages(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
+        fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
             self.at("packages")?;
             Ok(names
                 .iter()
@@ -983,6 +1056,14 @@ mod tests {
 
         fn facility(&self) -> Option<&dyn Facility> {
             self.facility.map(|facility| facility as &dyn Facility)
+        }
+
+        fn packages(&self) -> Option<&dyn Packages> {
+            Some(&Root {
+                refusing: false,
+                no_headers: false,
+                occupied: false,
+            })
         }
     }
 
@@ -1191,8 +1272,22 @@ mod tests {
             &[KERNEL, "6.12.122+deb13-amd64"],
             "carries 2 kernels (6.12.121+deb13-amd64, 6.12.122+deb13-amd64)",
         );
+        let rootless = Workshop {
+            compiler: Compiler {
+                root: Root {
+                    refusing: true,
+                    ..Root::default()
+                },
+                ..Compiler::default()
+            },
+            ..Workshop::default()
+        };
+        refused(
+            Some(&rootless),
+            &[KERNEL],
+            "laying the root: Debian's essential and required packages",
+        );
         for (part, said) in [
-            ("base", "making the environment"),
             ("packages", "naming the environment's packages"),
             ("holding", "holding the environment to its key"),
             ("source", "fetching OpenZFS"),
@@ -1205,7 +1300,13 @@ mod tests {
             refused(Some(&workshop), &[KERNEL], said);
         }
         let headless = Workshop {
-            no_headers: true,
+            compiler: Compiler {
+                root: Root {
+                    no_headers: true,
+                    ..Root::default()
+                },
+                ..Compiler::default()
+            },
             ..Workshop::default()
         };
         refused(
@@ -1239,16 +1340,26 @@ mod tests {
             "no headers of an amd64 kernel",
         );
         let occupied = Workshop {
-            occupied: true,
+            compiler: Compiler {
+                root: Root {
+                    occupied: true,
+                    ..Root::default()
+                },
+                ..Compiler::default()
+            },
             ..Workshop::default()
         };
         refused(Some(&occupied), &[KERNEL], "laying the release down");
-        // What the image's sandbox refuses: the libraries the package needs,
-        // and the package.
+    }
+
+    #[test]
+    fn what_the_image_s_sandbox_refuses_says_what_was_being_installed() {
+        // The libraries the package needs, and the package.
+        let workshop = Workshop::default();
         for (word, said) in [
-            ("apt-get", "kmod"),
+            ("kmod_1_amd64.deb", "installing kmod"),
             (
-                "dpkg --install",
+                "atomos-openzfs_2.4.5_amd64.deb",
                 "atomos-openzfs_2.4.5_amd64.deb, which atomos built",
             ),
         ] {

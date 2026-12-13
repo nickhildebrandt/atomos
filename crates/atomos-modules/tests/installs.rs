@@ -5,11 +5,11 @@
 //! Every name a step declares is looked up in the archive's index before any
 //! step runs, so that a typo is refused with every other one before half a
 //! system is installed. A name a step installs without declaring it skips
-//! that, and is apt's to refuse once the steps before it have run. So every
-//! example, and configurations that reach what the examples do not, are built
-//! against a sandbox that writes down what apt is asked to install: the names
-//! of each `apt-get install`, in order, are the names each step that declares
-//! any said it would install.
+//! that, and is the extractor's to refuse once the steps before it have run.
+//! So every example, and configurations that reach what the examples do not,
+//! are built against a sandbox whose extractor writes down what it is asked
+//! to install: the names of each request, in order, are the names each step
+//! that declares any said it would install.
 
 mod common;
 
@@ -17,32 +17,45 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_modulekit::material::Generated;
+use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
-/// A sandbox that runs nothing and writes down what each install asked for.
+/// A sandbox that runs nothing, whose extractor writes down what each
+/// install asked for.
 #[derive(Default)]
 struct Installs(Mutex<Vec<Vec<String>>>);
 
+impl Packages for Installs {
+    fn root(&self) -> Result<Root, Refusal> {
+        common::sandboxes::Chooses.root()
+    }
+
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        self.0
+            .lock()
+            .expect("nothing else holds it")
+            .push(names.to_vec());
+        common::sandboxes::Chooses.resolve(held, names)
+    }
+
+    fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        common::sandboxes::Chooses.extract(image, packages)
+    }
+}
+
 impl Sandbox for Installs {
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(self)
+    }
+
     fn run(
         &self,
         _: &mut Rootfs,
-        commands: &[Vec<String>],
+        _: &[Vec<String>],
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
-        for command in commands {
-            if command.get(1).map(String::as_str) == Some("install") {
-                self.0.lock().expect("nothing else holds it").push(
-                    command[2..]
-                        .iter()
-                        .filter(|argument| !argument.starts_with('-'))
-                        .cloned()
-                        .collect(),
-                );
-            }
-        }
         Ok(())
     }
 
@@ -52,7 +65,7 @@ impl Sandbox for Installs {
 }
 
 /// What the steps of this configuration declare, step by step, and what they
-/// asked apt for.
+/// asked the extractor for.
 fn declared_and_asked(
     name: &str,
     config: &atomos_config::schema::Config,
@@ -73,7 +86,7 @@ fn declared_and_asked(
     )
     .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
 
-    // As apt is asked for them: sorted, each once.
+    // As the extractor is asked for them: sorted, each once.
     let declared = plan
         .steps
         .iter()
@@ -107,9 +120,9 @@ fn every_example_installs_exactly_what_its_steps_declare() {
 }
 
 #[test]
-fn every_example_upgrades_its_base_image_before_anything_is_installed() {
-    // Q-284: the base image's packages brought up to the archive first, once,
-    // and every step of every module that installs after it -- each of which
+fn every_example_lays_its_root_before_anything_is_installed() {
+    // Q-375: Debian's essential and required packages laid first, once, and
+    // every step of every module that installs after it -- each of which
     // names the apt module in its `after`, which is what puts it there.
     for example in [
         "office/gateway.atomos.yaml",
@@ -123,23 +136,20 @@ fn every_example_upgrades_its_base_image_before_anything_is_installed() {
             atomos_engine::plan::gather(&config, &registry, &sources, &Generated::default())
                 .expect("what the steps read");
         let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
-        let upgrades: Vec<usize> = plan
+        let roots: Vec<usize> = plan
             .steps
             .iter()
             .enumerate()
-            .filter(|(_, planned)| planned.step.summary == atomos_modules::apt::UPGRADE)
+            .filter(|(_, planned)| planned.step.summary == atomos_modules::apt::ROOT)
             .map(|(position, _)| position)
             .collect();
-        assert_eq!(upgrades.len(), 1, "{example}: the upgrade, once");
+        assert_eq!(roots.len(), 1, "{example}: the root, once");
         let first = plan
             .steps
             .iter()
             .position(|planned| planned.installs)
             .expect("a step that installs");
-        assert_eq!(
-            upgrades[0], first,
-            "{example}: before anything is installed"
-        );
+        assert_eq!(roots[0], first, "{example}: before anything is installed");
         assert!(
             plan.steps[first].step.installs.is_empty(),
             "{example}: it names nothing to install"

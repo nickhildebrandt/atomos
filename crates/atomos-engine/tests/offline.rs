@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A whole build, from the base image to the file a machine starts from, that
-//! reaches no network ([`common::offline`]): its base image had by its digest
-//! from a cache, its packages from the test archive on the loopback, verified
-//! against the archive's own key, and installed by dpkg in the build sandbox
-//! as a build installs them -- with the subordinate ids mapped, as in
+//! A whole build, from nothing to the file a machine starts from, that
+//! reaches no network ([`common::offline`]): its root and its packages from
+//! the test archive on the loopback, verified against the archive's own key,
+//! chosen and laid by the extractor and installed by dpkg in the build
+//! sandbox as a build installs them -- with the subordinate ids mapped, as in
 //! production. What it says of itself afterwards is what this asks: the
-//! warnings, the lock list it leaves, what it upgraded of the base image, what
-//! the cache could not keep, and each step it said.
+//! warnings, the lock list it leaves, what the cache could not keep, and each
+//! step it said; and that the root it lays is the one dpkg makes given one
+//! package at a time (the differential test, decision 0055).
 //!
 //! This test binary is both halves of the sandbox, as `tests/sandbox.rs` is:
 //! run with the sentinel it is the inside, and without it the test.
@@ -29,13 +30,11 @@ use atomos_engine::variables::Filled;
 use atomos_engine::{deliver, material, outputs};
 use atomos_image::sparse::Sink;
 use atomos_modulekit::module::Module;
+use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 
 use common::modules::Writes;
-use common::offline::{
-    BUSYBOX, GREETING, GREETING_IN_THE_BASE, INSTALLING, Installs, ONLY_IN_THE_BASE, RESCUE,
-    Served, keep_the_base_image,
-};
+use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, Served};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -96,8 +95,9 @@ const TESTS: &[(&str, Test)] = &[
         archive_never_answered,
     ),
     (
-        "a machine that installs nothing asks no archive and carries no rescue shell",
-        installs_nothing,
+        "the root laid and installed a batch at a time is the root dpkg makes a package at a \
+         time",
+        the_same_root_the_slow_way,
     ),
     (
         "a vault that opens at boot goes into the image, and one not handed over is refused",
@@ -111,12 +111,6 @@ fn main() -> ExitCode {
         return common::sandbox_inside(&arguments);
     }
 
-    // `skipped: ` is the shape the pipeline reports as a named skip: a test
-    // binary with no harness has no other way to say it did not run.
-    if !Path::new(BUSYBOX).exists() {
-        println!("skipped: {BUSYBOX} is not installed, and the base image is made around it");
-        return ExitCode::SUCCESS;
-    }
     // What a build says of what it did is logged, some of it from threads of
     // its own, so whatever listens has to listen everywhere.
     common::heard::listen();
@@ -188,6 +182,8 @@ struct Building {
     lock: Lock,
     mode: Mode,
     vault: Option<&'static str>,
+    reference: bool,
+    seen: Seen,
 }
 
 impl Building {
@@ -202,6 +198,8 @@ impl Building {
             lock,
             mode: Mode::Kept,
             vault: None,
+            reference: false,
+            seen: Seen::default(),
         }
     }
 }
@@ -232,6 +230,8 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             root: asked.root,
             components: asked.components,
             names,
+            reference: asked.reference,
+            seen: asked.seen,
         }));
     }
     modules.push(Box::new(Writes {
@@ -296,12 +296,10 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     }
 }
 
-/// A cache in `work`, with the base image kept in it, and a lock list that
-/// names that base image alone.
-fn cache_with_the_base(work: &Path) -> (Cache, Lock) {
+/// A cache in `work`, empty, and a lock list that names nothing yet.
+fn empty_cache(work: &Path) -> (Cache, Lock) {
     let cache = Cache::at(work.join("cache")).expect("a usable cache");
-    let digest = keep_the_base_image(&cache);
-    (cache, Lock::of(Some(digest), Vec::new(), Vec::new()))
+    (cache, Lock::default())
 }
 
 /// The build, or the test fails saying why it was not.
@@ -363,24 +361,24 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 }
 
 /// What a build of [`Building::of`] told the log, `logged`, of `built`: what
-/// the package step may take besides its limit for what it fetches -- the
-/// greeting once, upgrade and install alike -- how the steps went, what was
-/// upgraded, what was packed and what was written.
+/// each package step may take besides its limit for what it fetches -- the
+/// root's packages on the first, the greeting on the second -- how the steps
+/// went, what was packed and what was written.
 fn the_log_said(logged: &[String], built: &Built) {
     let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
     assert!(
+        line(&format!("step 1: {} package(s), ", ROOT.len())),
+        "{logged:#?}"
+    );
+    assert!(
         line(&format!(
-            "step 1: 1 package(s), {} bytes fetched",
+            "step 2: 1 package(s), {} bytes fetched",
             GREETING.size()
         )),
         "{logged:#?}"
     );
     assert!(
-        line("the steps: 2 ran, 0 from the cache, in "),
-        "{logged:#?}"
-    );
-    assert!(
-        line("1 of the base image's 2 packages upgraded"),
+        line("the steps: 3 ran, 0 from the cache, in "),
         "{logged:#?}"
     );
     assert!(
@@ -397,30 +395,20 @@ fn the_log_said(logged: &[String], built: &Built) {
 }
 
 /// What a build of [`Building::of`] left in the image, as its record says:
-/// the greeting upgraded by dpkg in the sandbox -- its maintainer script ran
-/// there, or the step would have failed -- the base image's own package,
-/// which no index names, without a checksum, and the rescue shell, out of
+/// the root's packages and the greeting, installed by dpkg in the sandbox --
+/// the greeting's maintainer script ran there, or the step would have failed
+/// -- each with the checksum the index names; and the rescue shell, out of
 /// its package, in the initramfs.
-fn upgraded_the_greeting(built: &Built) {
+fn installed_the_root_and_the_greeting(built: &Built) {
     let mut held = holds(built);
     held.sort();
-    assert_eq!(
-        held,
-        [
-            (ONLY_IN_THE_BASE.to_owned(), "3.6.7".to_owned(), false),
-            (GREETING.name.to_owned(), GREETING.version.to_owned(), true),
-        ]
-    );
-    let upgraded: Vec<(&str, &str, &str)> = built
-        .manifest
-        .upgraded
+    let mut wanted: Vec<(String, String, bool)> = ROOT
         .iter()
-        .map(|one| (one.name.as_str(), one.from.as_str(), one.to.as_str()))
+        .chain(std::iter::once(&(GREETING.name, GREETING.version)))
+        .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), true))
         .collect();
-    assert_eq!(
-        upgraded,
-        [(GREETING.name, GREETING_IN_THE_BASE, GREETING.version)]
-    );
+    wanted.sort();
+    assert_eq!(held, wanted);
     // The rescue shell, out of its package, in the initramfs.
     let initramfs: Vec<(&str, &str)> = built
         .manifest
@@ -435,8 +423,7 @@ fn upgraded_the_greeting(built: &Built) {
 
 fn installs_and_says(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
-    let digest = lock.base().expect("named").to_owned();
+    let (cache, lock) = empty_cache(work);
     let before = common::heard::heard().len();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
@@ -446,15 +433,14 @@ fn installs_and_says(work: &Path) {
         .map(|(_, line)| line)
         .collect();
 
-    // The base image by the digest the lock list names, of the one Debian.
-    assert_eq!(built.base, digest);
+    // Of the one Debian, as the root's own release says.
     assert_eq!(built.release, "trixie");
-    assert_eq!(built.manifest.base.digest, digest);
+    assert_eq!(built.manifest.release, "trixie");
 
     // Every step ran, and said so in its order.
-    assert_eq!(built.report.ran, [INSTALLING, "write marks"]);
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert!(built.report.reused.is_empty(), "{:?}", built.report);
-    assert_eq!(built.report.from_cache, [false, false]);
+    assert_eq!(built.report.from_cache, [false, false, false]);
     assert!(
         built.report.unstored.is_empty(),
         "a cache that keeps everything: {:?}",
@@ -479,20 +465,19 @@ fn installs_and_says(work: &Path) {
         format!("{}/dists/trixie/InRelease", served.root())
     );
 
-    // What the image holds, and what of it was upgraded.
-    upgraded_the_greeting(built);
-
-    // What it says: the installer medium it does not build, and the package
-    // recorded without its checksum -- in the record too, as said.
-    assert_eq!(
-        said_ids(built),
-        ["unbuilt-live-installer", "packages-without-checksum"]
-    );
-    let unnamed = &built.warnings[1].warning.text;
+    // What the image holds: every package with its checksum.
+    installed_the_root_and_the_greeting(built);
+    // The essential files laid for dpkg are dpkg's now: busybox's shell
+    // where base-files' link puts it, and nothing at a path no package
+    // names.
     assert!(
-        unnamed.starts_with("1 installed package(s)") && unnamed.ends_with(ONLY_IN_THE_BASE),
-        "{unnamed}"
+        holds(built).iter().all(|(_, _, checksum)| *checksum),
+        "every package named by an index"
     );
+
+    // What it says: the installer medium it does not build -- in the record
+    // too, as said.
+    assert_eq!(said_ids(built), ["unbuilt-live-installer"]);
     let recorded: Vec<&str> = built.manifest.warnings.iter().map(|one| one.id).collect();
     assert_eq!(
         recorded
@@ -502,28 +487,29 @@ fn installs_and_says(work: &Path) {
         said_ids(built)
     );
 
-    // The lock list it leaves: the base image, the archive's state, and every
-    // package it installs, each for this machine.
+    // The lock list it leaves: the archive's state, and every package it
+    // installs -- the root's among them -- each for this machine.
     let lock = built.lock.as_ref().expect("a build that keeps it");
-    assert_eq!(lock.base(), Some(digest.as_str()));
     assert_eq!(lock.state(), built.upstream.state());
-    let pinned: Vec<(&str, &str, &str)> = lock
+    let pinned: Vec<(&str, &str)> = lock
         .pinned_for("gw")
-        .map(|package| {
-            (
-                package.name.as_str(),
-                package.version.as_str(),
-                package.url.as_str(),
-            )
-        })
+        .map(|package| (package.name.as_str(), package.version.as_str()))
         .collect();
+    let mut wanted: Vec<(&str, &str)> = ROOT
+        .iter()
+        .copied()
+        .chain([
+            (RESCUE.name, RESCUE.version),
+            (GREETING.name, GREETING.version),
+        ])
+        .collect();
+    wanted.sort_unstable();
+    assert_eq!(pinned, wanted);
     let at = |package: &common::offline::Package| format!("{}/{}", served.root(), package.file);
-    assert_eq!(
-        pinned,
-        [
-            (RESCUE.name, RESCUE.version, at(&RESCUE).as_str()),
-            (GREETING.name, GREETING.version, at(&GREETING).as_str()),
-        ]
+    assert!(
+        lock.pinned_for("gw")
+            .any(|package| package.url == at(&GREETING)),
+        "by the address the index names"
     );
 
     // The file a machine starts from, written where it was asked to be, and
@@ -556,14 +542,14 @@ fn installs_and_says(work: &Path) {
 
 fn from_the_cache(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
     let first = finished(&first);
     let second = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&second);
 
     assert!(built.report.ran.is_empty(), "{:?}", built.report);
-    assert_eq!(built.report.reused, [INSTALLING, "write marks"]);
+    assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
     assert!(
         built.manifest.steps.iter().all(|step| step.from_cache),
         "{:?}",
@@ -580,8 +566,7 @@ fn from_the_cache(work: &Path) {
         "{:?}",
         second.watched
     );
-    // What it upgraded is known all the same, and the image is the same one.
-    assert_eq!(built.manifest.upgraded, first.manifest.upgraded);
+    // The image is the same one.
     assert_eq!(holds(built), holds(first));
     assert_eq!(built.lock, first.lock);
     assert_eq!(said_ids(built), said_ids(first));
@@ -594,13 +579,13 @@ fn from_the_cache(work: &Path) {
 
 fn held_to_its_lock_list(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let kept = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let written = finished(&kept).lock.clone().expect("a lock list");
 
     // On a cache of its own, so that its steps run again, held to the list.
     let elsewhere = work.join("elsewhere");
-    let (cache, _) = cache_with_the_base(&elsewhere);
+    let (cache, _) = empty_cache(&elsewhere);
     let held = a_whole_build(
         &elsewhere,
         &cache,
@@ -610,25 +595,21 @@ fn held_to_its_lock_list(work: &Path) {
         },
     );
     let built = finished(&held);
-    assert_eq!(built.report.ran, [INSTALLING, "write marks"]);
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
     assert_eq!(built.lock, None, "held to it, a build writes none back");
     assert_eq!(holds(built), holds(finished(&kept)));
 }
 
 fn held_to_too_little(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let kept = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let written = finished(&kept).lock.clone().expect("a lock list");
     // The archive's state as it was, and no package pinned.
-    let bare = Lock::of(
-        written.base().map(str::to_owned),
-        written.releases().to_vec(),
-        Vec::new(),
-    );
+    let bare = Lock::of(written.releases().to_vec(), Vec::new());
 
     let elsewhere = work.join("elsewhere");
-    let (cache, _) = cache_with_the_base(&elsewhere);
+    let (cache, _) = empty_cache(&elsewhere);
     let refused = a_whole_build(
         &elsewhere,
         &cache,
@@ -643,9 +624,8 @@ fn held_to_too_little(work: &Path) {
     let said = atomos_journal::said(&error);
     assert!(
         said.contains(&format!(
-            "not as locked: the programs want {}/{}",
-            served.root(),
-            GREETING.file
+            "not as locked: the programs want {}/pool/main/",
+            served.root()
         )),
         "{said}"
     );
@@ -657,7 +637,7 @@ fn held_to_too_little(work: &Path) {
 
 fn without_a_rescue_shell(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let outcome = a_whole_build(
         work,
         &cache,
@@ -669,11 +649,7 @@ fn without_a_rescue_shell(work: &Path) {
     let built = finished(&outcome);
     assert_eq!(
         said_ids(built),
-        [
-            "unbuilt-live-installer",
-            "no-rescue-shell",
-            "packages-without-checksum"
-        ]
+        ["unbuilt-live-installer", "no-rescue-shell"]
     );
     let none = &built.warnings[1].warning.text;
     assert!(
@@ -688,12 +664,18 @@ fn without_a_rescue_shell(work: &Path) {
         .pinned_for("gw")
         .map(|package| package.name.as_str())
         .collect();
-    assert_eq!(pinned, [GREETING.name]);
+    let mut wanted: Vec<&str> = ROOT
+        .iter()
+        .map(|(name, _)| *name)
+        .chain([GREETING.name])
+        .collect();
+    wanted.sort_unstable();
+    assert_eq!(pinned, wanted);
     assert_eq!(served.fetched(RESCUE.file), 0);
 }
 
 fn archive_unreachable(work: &Path) {
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let served = Served::start();
     let root = served.root();
     let first = a_whole_build(work, &cache, Building::of(root.clone(), lock.clone()));
@@ -709,11 +691,7 @@ fn archive_unreachable(work: &Path) {
     assert_eq!(Some(*state), first.upstream.state());
     assert_eq!(
         said_ids(built),
-        [
-            "unbuilt-live-installer",
-            "archive-not-asked",
-            "packages-without-checksum"
-        ]
+        ["unbuilt-live-installer", "archive-not-asked"]
     );
     let text = &built.warnings[1].warning.text;
     assert!(
@@ -722,14 +700,14 @@ fn archive_unreachable(work: &Path) {
         "{text}"
     );
     // Every step from the cache, as of that answer, and the same image.
-    assert_eq!(built.report.reused, [INSTALLING, "write marks"]);
+    assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
     assert_eq!(holds(built), holds(first));
     assert_eq!(built.manifest.initramfs, first.manifest.initramfs);
 }
 
 fn unknown_package(work: &Path) {
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     let refused = a_whole_build(
         work,
         &cache,
@@ -756,7 +734,7 @@ fn cache_unkept(work: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
 
     let served = Served::start();
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     // A cache that reads and keeps nothing more: every directory of it.
     let directories: Vec<PathBuf> = walk(&work.join("cache"));
     for directory in &directories {
@@ -775,12 +753,8 @@ fn cache_unkept(work: &Path) {
         .iter()
         .map(|unstored| unstored.summary.as_str())
         .collect();
-    assert!(
-        unstored.contains(&"the base image, folded into a tree")
-            && unstored.contains(&"the packed image"),
-        "{unstored:?}"
-    );
-    assert_eq!(built.report.ran, [INSTALLING, "write marks"]);
+    assert!(unstored.contains(&"the packed image"), "{unstored:?}");
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
 }
 
 /// Every directory under `root`, itself included, deepest last.
@@ -800,7 +774,7 @@ fn walk(root: &Path) -> Vec<PathBuf> {
 }
 
 fn archive_never_answered(work: &Path) {
-    let (cache, lock) = cache_with_the_base(work);
+    let (cache, lock) = empty_cache(work);
     // An archive that was there, and is not: nothing answers at its address,
     // and this cache never heard it.
     let root = Served::start().root();
@@ -830,61 +804,82 @@ fn archive_never_answered(work: &Path) {
     );
 }
 
-fn installs_nothing(work: &Path) {
-    let (cache, lock) = cache_with_the_base(work);
-    let outcome = a_whole_build(
-        work,
-        &cache,
-        Building {
-            names: None,
-            ..Building::of(String::new(), lock)
-        },
-    );
-    let built = finished(&outcome);
-    // No sandbox asked for, no archive asked, no index read.
+fn the_same_root_the_slow_way(work: &Path) {
+    let served = Served::start();
+    let tree = |at: &str, reference: bool| {
+        let work = work.join(at);
+        let (cache, lock) = empty_cache(&work);
+        let seen = Seen::default();
+        let built = a_whole_build(
+            &work,
+            &cache,
+            Building {
+                reference,
+                seen: seen.clone(),
+                ..Building::of(served.root(), lock)
+            },
+        );
+        finished(&built);
+        let tree = seen.lock().expect("held by nobody else").take();
+        tree.expect("the installing step ran")
+    };
+    let (ours, slow) = (tree("ours", false), tree("slow", true));
+    // The same tree: every path, its kind, owner, mode, extended attributes
+    // and contents, the dpkg database among them -- said path by path where
+    // it is not. Two things are dpkg's record of how it got there rather
+    // than of what it made, and are left out of the comparison: its backup
+    // of the database as it was before its last run (`status-old` for
+    // Debian's dpkg, `status.udeb.bak` for busybox's), which a reference that
+    // runs dpkg once a package has by construction; and the order of the
+    // database's paragraphs, which Debian's dpkg writes by name and busybox's
+    // -- the stand-in here -- in the order it last touched them.
+    let normal = |tree: &std::collections::BTreeMap<String, Entry>| -> Vec<(String, String)> {
+        tree.iter()
+            .filter(|(path, _)| {
+                let backup = std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("bak"));
+                !(path.ends_with("-old") || backup)
+            })
+            .map(|(path, entry)| {
+                let said = match (&entry.content, path.as_str()) {
+                    (Content::File(bytes), "var/lib/dpkg/status") => {
+                        let text = String::from_utf8_lossy(bytes);
+                        let mut paragraphs: Vec<&str> = text.split("\n\n").collect();
+                        paragraphs.sort_unstable();
+                        format!("{paragraphs:?} {:o} {:?}", entry.mode, entry.owner)
+                    }
+                    _ => format!("{entry:?}"),
+                };
+                (path.clone(), said)
+            })
+            .collect()
+    };
+    let (ours, slow) = (normal(&ours), normal(&slow));
+    let differ: Vec<String> = ours
+        .iter()
+        .filter(|one| !slow.contains(one))
+        .chain(slow.iter().filter(|one| !ours.contains(one)))
+        .map(|(path, said)| format!("{path}: {said}"))
+        .collect();
     assert!(
-        !outcome
-            .stages
-            .iter()
-            .any(|name| name == "Check build sandbox"),
-        "{:?}",
-        outcome.stages
+        differ.is_empty(),
+        "the root laid a batch at a time is not the one dpkg makes a package at a time: {differ:#?}"
     );
-    assert_eq!(built.upstream, Asked::Nothing);
-    assert_eq!(built.report.ran, ["write marks"]);
-    // So the initramfs has no rescue shell, which is said -- and the
-    // packages are recorded without checksums, which is not: there were no
-    // indexes to have them from.
-    assert_eq!(
-        said_ids(built),
-        ["unbuilt-live-installer", "no-rescue-shell"]
+    assert!(
+        ours.iter()
+            .any(|(path, _)| path == "var/lib/greeting/state"),
+        "the trees compared are the installed ones"
     );
-    assert_eq!(built.manifest.initramfs, Vec::new());
-    assert_eq!(
-        holds(built),
-        [
-            (ONLY_IN_THE_BASE.to_owned(), "3.6.7".to_owned(), false),
-            (
-                GREETING.name.to_owned(),
-                GREETING_IN_THE_BASE.to_owned(),
-                false
-            ),
-        ]
-    );
-    assert_eq!(built.manifest.upgraded, Vec::new());
-    // The lock list it leaves names the base image, and nothing it installs.
-    let lock = built.lock.as_ref().expect("a build that keeps it");
-    assert_eq!(lock.base(), Some(built.base.as_str()));
-    assert_eq!(lock.pinned_for("gw").count(), 0);
 }
 
 fn a_vault_carried(work: &Path) {
-    let (cache, lock) = cache_with_the_base(work);
+    let served = Served::start();
+    let (cache, lock) = empty_cache(work);
     let quiet = |vault| Building {
         machine: VAULTED,
-        names: None,
         vault,
-        ..Building::of(String::new(), lock.clone())
+        ..Building::of(served.root(), lock.clone())
     };
     let outcome = a_whole_build(work, &cache, quiet(Some("the sealed vault")));
     finished(&outcome);

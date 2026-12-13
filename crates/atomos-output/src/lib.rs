@@ -456,7 +456,7 @@ mod tests {
             .step("Derive build plan", || Ok::<_, ()>(()))
             .expect("planned");
         assert_eq!(said(&kept), "", "held until the route's length is known");
-        let fetch = route.add("Fetch base image");
+        let fetch = route.add("Lay the root filesystem");
         let install = route.add("Install packages: vim");
         route.plan();
         route.run(fetch, || Ok::<_, ()>(())).expect("fetched");
@@ -468,7 +468,7 @@ mod tests {
                 "Build gw \u{b7} 4 steps",
                 " \u{2713} [1/4] Read configuration",
                 " \u{2713} [2/4] Derive build plan",
-                " \u{2713} [3/4] Fetch base image",
+                " \u{2713} [3/4] Lay the root filesystem",
                 " \u{2713} [4/4] Install packages: vim",
             ]
         );

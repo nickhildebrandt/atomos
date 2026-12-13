@@ -306,8 +306,8 @@ pub enum Error {
     /// not have.
     #[error(
         "{program} needs {library}, and the image has none: the package it comes in is \
-         installed by the module that puts {program} into the image, and Debian's base image \
-         has the C library's -- an image without it is one something took files out of"
+         installed by the module that puts {program} into the image, and Debian's root has \
+         the C library's -- an image without it is one something took files out of"
     )]
     Library {
         /// Which program.

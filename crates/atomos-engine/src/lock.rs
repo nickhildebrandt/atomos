@@ -6,15 +6,15 @@
 //!
 //! It is a file beside the project's, `atomos.project.lock`, kept in the
 //! project's repository, so that a build is reproducible from the repository
-//! alone: the base image by its digest, each release file of the archive by
-//! what its state is made of, and each package by its name, version,
-//! architecture, SHA-256, size and address, with the images that install it.
+//! alone: each release file of the archive by what its state is made of, and
+//! each package by its name, version, architecture, SHA-256, size and
+//! address, with the images that install it -- the root's packages among
+//! them, since every image is laid from Debian's packages (Q-375).
 //!
 //! - **A build takes it by default.** The archive is the state it names --
 //!   from the archive as it is now where that is the same state, and from
 //!   snapshot.debian.org at that state where it has moved on
-//!   ([`heard`]); the base image is the one it names by digest ([`base`]).
-//!   The steps' result is kept under that state, so the same lock list is the
+//!   ([`heard`]). The steps' result is kept under that state, so the same lock list is the
 //!   same inputs, and a build of it the same keys.
 //! - **What a build installs beyond it** is added to it and said
 //!   ([`Mode::Kept`]); a build held to it (`--locked`, [`Mode::Held`])
@@ -91,8 +91,16 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// A line no lock list has.
-    #[error("a line that is none of `base`, `archive`, `release`, `index` and `package`")]
+    #[error("a line that is none of `archive`, `release`, `index` and `package`")]
     Unknown,
+    /// A `base` line: an OCI base image's digest, which a lock list written
+    /// before Q-375 names, and no image starts from any more.
+    #[error(
+        "a `base` line, naming a base image: no image starts from one any more, its root is \
+         laid from Debian's packages (Q-375). `atomos lock update` writes the lock list again \
+         without it, with the root's packages pinned"
+    )]
+    Base,
     /// A field that is empty, or holds white space or a control character.
     #[error("a field that is empty, or holds white space or a control character")]
     Field,
@@ -105,8 +113,8 @@ pub enum Malformed {
     /// An index before any release file.
     #[error("an index before the release file that names it")]
     Orphan,
-    /// The base image or the archive's state said twice.
-    #[error("a `base` or an `archive` line said a second time")]
+    /// The archive's state said twice.
+    #[error("an `archive` line said a second time")]
     Twice,
     /// The archive's state with no release file to make it, or release files
     /// with no state.
@@ -162,19 +170,17 @@ impl Pinned {
 /// own rather than a record.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lock {
-    base: Option<String>,
     releases: Vec<ReleaseFile>,
     packages: Vec<Pinned>,
 }
 
 impl Lock {
-    /// A lock list of these: the base image by its digest, the archive's
-    /// release files in the order the build asks them, and every package --
-    /// one pinned twice is one, installed by the images of both.
+    /// A lock list of these: the archive's release files in the order the
+    /// build asks them, and every package -- one pinned twice is one,
+    /// installed by the images of both.
     #[must_use]
-    pub fn of(base: Option<String>, releases: Vec<ReleaseFile>, packages: Vec<Pinned>) -> Self {
+    pub fn of(releases: Vec<ReleaseFile>, packages: Vec<Pinned>) -> Self {
         let mut lock = Self {
-            base,
             releases,
             packages: Vec::with_capacity(packages.len()),
         };
@@ -194,12 +200,6 @@ impl Lock {
             Ok(at) => self.packages[at].images.extend(package.images),
             Err(at) => self.packages.insert(at, package),
         }
-    }
-
-    /// The base image's digest, where it names one.
-    #[must_use]
-    pub fn base(&self) -> Option<&str> {
-        self.base.as_deref()
     }
 
     /// Each release file the archive's state is made of, in the order the
@@ -282,9 +282,6 @@ impl Lock {
             text.push_str(&words.join(" "));
             text.push('\n');
         };
-        if let Some(base) = &self.base {
-            line(&["base", base]);
-        }
         if let Some(state) = self.state() {
             line(&["archive", &hex::encode(state)]);
         }
@@ -322,7 +319,6 @@ impl Lock {
     pub fn changes(&self, later: &Self) -> Changes {
         let security = security_roots(&later.releases);
         let mut changes = Changes {
-            base: (self.base != later.base).then(|| (self.base.clone(), later.base.clone())),
             moved: moved(&self.releases, &later.releases),
             ..Changes::default()
         };
@@ -395,8 +391,6 @@ pub struct Upgrade {
 /// What changed between two lock lists.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Changes {
-    /// The base image's digest, before and after, where it is another.
-    pub base: Option<(Option<String>, Option<String>)>,
     /// Each release file, by its address, whose state is another -- or that
     /// one of the two does not name.
     pub moved: Vec<String>,
@@ -417,8 +411,7 @@ impl Changes {
     /// nothing to build.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.base.is_none()
-            && self.moved.is_empty()
+        self.moved.is_empty()
             && self.upgraded.is_empty()
             && self.added.is_empty()
             && self.removed.is_empty()
@@ -516,16 +509,7 @@ fn took(
         return Err(malformed(Malformed::Field));
     }
     match words.as_slice() {
-        ["base", digest] => {
-            if lock.base.is_some() {
-                return Err(malformed(Malformed::Twice));
-            }
-            let hash = digest
-                .strip_prefix("sha256:")
-                .ok_or(malformed(Malformed::Digest))?;
-            sha256(hash).ok_or(malformed(Malformed::Digest))?;
-            lock.base = Some((*digest).to_owned());
-        }
+        ["base", ..] => return Err(malformed(Malformed::Base)),
         ["archive", state] => {
             if named.is_some() {
                 return Err(malformed(Malformed::Twice));
@@ -695,28 +679,6 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
         })
 }
 
-/// The base image as a build fetches it: by the digest a record names, or
-/// the lock list; by its tag, asked what it names now, where neither names
-/// one.
-///
-/// # Errors
-///
-/// [`Unlocked`], for a build held to a lock list that names no base image.
-pub fn base(recorded: Option<&Recorded>, locking: Option<&Locking>) -> Result<String, Unlocked> {
-    if recorded.is_some() {
-        return Ok(crate::recorded::base(recorded));
-    }
-    match locking.map(|locking| (locking.lock.base(), locking.mode)) {
-        Some((Some(digest), _)) => Ok(crate::recorded::by_digest(digest)),
-        Some((None, Mode::Held)) => Err(Unlocked(
-            "the lock list names no base image, and a build held to it builds on none it does \
-             not name"
-                .to_owned(),
-        )),
-        Some((None, Mode::Kept)) | None => Ok(crate::recorded::base(None)),
-    }
-}
-
 /// What a build hears of the archive it installs from, and where it takes
 /// the indexes and packages from: as an earlier build's record names it
 /// ([`crate::recorded::heard`]); as the lock list names it; or, where
@@ -737,7 +699,7 @@ pub fn base(recorded: Option<&Recorded>, locking: Option<&Locking>) -> Result<St
 /// had, as [`Unlocked`].
 pub fn heard(
     (recorded, locking): (Option<&Recorded>, Option<&Locking>),
-    (registry, base, cache): (&Registry, &Rootfs, &Cache),
+    (registry, cache): (&Registry, &Cache),
     installs: bool,
     fetch: Fetch<'_>,
     now: SystemTime,
@@ -746,14 +708,14 @@ pub fn heard(
         (None, Some(locking)) if installs => locking,
         _ => {
             let (heard, origin) =
-                crate::recorded::heard(recorded, (registry, base, cache), installs, fetch, now)?;
+                crate::recorded::heard(recorded, (registry, cache), installs, fetch, now)?;
             return Ok((heard, origin, None));
         }
     };
     let Some(state) = locking.lock.state() else {
         return match locking.mode {
             Mode::Kept => Ok((
-                upstream::ask(registry, base, cache, true, fetch, now),
+                upstream::ask(registry, cache, true, fetch, now),
                 Origin::Archive,
                 None,
             )),
@@ -765,15 +727,13 @@ pub fn heard(
             .into()),
         };
     };
-    let asked = upstream::ask(registry, base, cache, true, fetch, now);
+    let asked = upstream::ask(registry, cache, true, fetch, now);
     if asked.asked.state() == Some(state) {
         return Ok((asked, Origin::Archive, None));
     }
     let said = behind(&locking.lock, &asked.asked);
-    let (heard, snapshot) =
-        upstream::recall(registry, base, (&state, &locking.lock.releases), fetch).map_err(
-            |error| Unlocked(format!("the archive's state the lock list names: {error}")),
-        )?;
+    let (heard, snapshot) = upstream::recall(registry, (&state, &locking.lock.releases), fetch)
+        .map_err(|error| Unlocked(format!("the archive's state the lock list names: {error}")))?;
     Ok((heard, Origin::Pinned(snapshot), said))
 }
 
@@ -812,12 +772,11 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// the lock list as the build leaves it: for a build held to it, nothing
 /// else, or refused; for a build that keeps it, the image as installing what
 /// it holds -- each package the indexes it verified name, and the rescue
-/// shell's -- with the base image and the archive's state it was built on
-/// where the lock list named none. Asked once the steps have run, before
-/// anything is packed.
+/// shell's -- with the archive's state it was built on where the lock list
+/// named none. Asked once the steps have run, before anything is packed.
 ///
-/// A package the indexes do not name -- the base image's, which the archive
-/// no longer has -- is pinned by the base image's digest, and not here.
+/// A package the indexes do not name -- one atomos built, such as
+/// `atomos-openzfs` -- is pinned by what it was built from, and not here.
 ///
 /// # Errors
 ///
@@ -827,7 +786,7 @@ pub fn held(
     locking: Option<&Locking>,
     tree: &Rootfs,
     (catalogue, rescue): (&Catalogue, Option<&crate::rescue::Shell>),
-    (asked, base): (&Asked, &str),
+    asked: &Asked,
 ) -> Result<Option<Lock>, Unlocked> {
     let Some(locking) = locking else {
         return Ok(None);
@@ -875,9 +834,6 @@ pub fn held(
     }
     let mut lock = locking.lock.clone();
     lock.pin(image, holds);
-    if lock.base.is_none() {
-        lock.base = Some(base.to_owned());
-    }
     if lock.releases.is_empty()
         && let Some(archive) = crate::manifest::Archive::of(asked)
     {
@@ -948,7 +904,7 @@ mod tests {
     fn an_index_named_by_half_is_written_as_absent_as_the_state_counts_it() {
         let mut half = release();
         half.indexes[0].size = None;
-        let lock = Lock::of(None, vec![half], Vec::new());
+        let lock = Lock::of(vec![half], Vec::new());
         assert!(
             lock.text()
                 .contains("\nindex main/binary-amd64/Packages absent\n"),
@@ -971,7 +927,7 @@ mod tests {
             url: "http://deb.debian.org/debian/pool/main/v/vim/vim.deb".to_owned(),
             images: BTreeSet::from([image.to_owned()]),
         };
-        let lock = Lock::of(None, Vec::new(), vec![package("gw"), package("nas")]);
+        let lock = Lock::of(Vec::new(), vec![package("gw"), package("nas")]);
         assert_eq!(lock.packages().len(), 1);
         assert_eq!(
             lock.packages()[0].images,
@@ -983,9 +939,16 @@ mod tests {
     #[test]
     fn a_line_after_the_last_or_one_short_is_not_as_atomos_writes_it() {
         let lock = Lock::of(
-            Some(format!("sha256:{}", "c".repeat(64))),
             Vec::new(),
-            Vec::new(),
+            vec![Pinned {
+                name: "vim".to_owned(),
+                version: "2:9.1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: "1".repeat(64),
+                size: 7,
+                url: "http://deb.debian.org/debian/pool/main/v/vim/vim.deb".to_owned(),
+                images: BTreeSet::from(["gw".to_owned()]),
+            }],
         );
         let written = lock.text();
         // A comment of somebody's own after the last line.
@@ -1004,12 +967,24 @@ mod tests {
         );
         // Nothing at all: not even the header.
         assert_eq!(read(""), Err(Error::Unordered { line: 1 }));
+        // A lock list written before Q-375 names its base image: refused,
+        // saying what writes it again.
+        let based = read(&written.replacen(
+            "# repository. Not edited by hand.\n",
+            "# repository. Not edited by hand.\nbase sha256:x\n",
+            1,
+        ));
         assert_eq!(
-            read("base sha256:x\n"),
+            based,
             Err(Error::Malformed {
-                line: 1,
-                why: Malformed::Digest
+                line: written
+                    .lines()
+                    .position(|line| !line.starts_with('#'))
+                    .unwrap_or(0)
+                    + 1,
+                why: Malformed::Base
             })
         );
+        assert!(Malformed::Base.to_string().contains("atomos lock update"));
     }
 }

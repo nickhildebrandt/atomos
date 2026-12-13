@@ -47,9 +47,6 @@ secrecy = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-# A base image a test keeps in the build cache is kept under its digest, as
-# a build keeps one. Already in the build through atomos-engine.
-atomos-oci = { workspace = true }
 # What reads the pools' members a stand-in disk is marked as (Q-370): the
 # disk read back by the machine's own reader.
 atomos-pools = { workspace = true }

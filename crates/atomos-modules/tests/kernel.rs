@@ -33,6 +33,10 @@ impl KernelPackaging {
 }
 
 impl Sandbox for KernelPackaging {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -40,9 +44,8 @@ impl Sandbox for KernelPackaging {
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
+        // What dpkg was handed, by name, and what it ran with.
+        asked.extend(common::sandboxes::handed(commands));
         asked.extend(
             environment
                 .iter()
@@ -50,10 +53,9 @@ impl Sandbox for KernelPackaging {
         );
 
         let mut entries = image.entries().clone();
-        if commands
+        if common::sandboxes::handed(commands)
             .iter()
-            .flatten()
-            .any(|word| word == "linux-image-amd64")
+            .any(|name| name == "linux-image-amd64")
         {
             entries.insert("boot".to_owned(), Entry::directory(0o755));
             entries.insert(

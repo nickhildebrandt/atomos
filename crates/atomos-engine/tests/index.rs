@@ -181,16 +181,11 @@ fn record() -> atomos_engine::manifest::Manifest {
                     sha256: "ef".repeat(32),
                 },
             ],
-            base: atomos_engine::manifest::Base {
-                reference: "docker.io/library/debian:stable",
-                digest: "sha256:base".to_owned(),
-                release: "trixie".to_owned(),
-            },
+            release: "trixie".to_owned(),
             archive: None,
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
-            upgraded: Vec::new(),
             initramfs: vec![atomos_engine::manifest::Package {
                 name: "busybox-static".to_owned(),
                 version: "1:1.37.0-6+b9".to_owned(),

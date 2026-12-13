@@ -13,8 +13,8 @@ use super::record::report_line;
 /// of the build (Q-277): every account `useradd` or `systemd-sysusers` made
 /// says in `/etc/shadow` that it was made on the day of the archive's
 /// moment, which the record names -- so that two builds of one state a day
-/// apart are one image without waiting for midnight to show it. The base
-/// image's own accounts, `root`'s day, are as the base image made them.
+/// apart are one image without waiting for midnight to show it. The root's
+/// own account, `root`, is dated as the root's scripts dated it.
 pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path, uki: &[u8]) {
     let epoch = record_of(at)["archive"]["epoch"]
         .as_u64()
@@ -49,7 +49,7 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path, uki: &[u8])
         .iter()
         .find(|(account, _)| *account == "root")
         .map(|(_, changed)| *changed)
-        .expect("root, which the base image made");
+        .expect("root, which the root's packages made");
     let made: Vec<_> = dated
         .iter()
         .filter(|(_, changed)| *changed != base)

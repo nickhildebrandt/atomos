@@ -6,20 +6,77 @@
 //!
 //! Both give the build facility that builds nothing ([`StandIn`]): a machine
 //! with a pool has a step that builds OpenZFS, and a test that is not about
-//! it builds through it the way it installs through apt -- what a real build
-//! makes is `tests/zfs_built.rs`'s.
+//! it builds through it the way it installs through dpkg -- what a real build
+//! makes is `tests/zfs_built.rs`'s. And both give the extractor that chooses
+//! every package named and nothing else ([`Chooses`]): what a real one
+//! chooses is the engine's resolver's, tested there.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+
+/// Where the package module hands dpkg the packages, in the tree.
+const HANDED: &str = "/var/cache/atomos/packages/";
+
+/// Every package `commands` hand dpkg, by name, as [`Chooses`] names their
+/// files.
+pub(crate) fn handed(commands: &[Vec<String>]) -> Vec<String> {
+    commands
+        .iter()
+        .flatten()
+        .filter_map(|word| word.strip_prefix(HANDED)?.strip_suffix("_1_amd64.deb"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// An extractor that chooses every package named, at version 1, in one
+/// batch, and a root of `base-files` alone, whose files it lays none of: the
+/// packages a test's modules ask for, and nothing they would bring.
+pub(crate) struct Chooses;
+
+/// A package of `name` as [`Chooses`] chooses it.
+fn chosen(name: &str) -> Chosen {
+    let file = format!("{name}_1_amd64.deb");
+    Chosen {
+        name: name.to_owned(),
+        version: "1".to_owned(),
+        architecture: "amd64".to_owned(),
+        file: Wanted {
+            url: format!("http://deb.debian.org/debian/pool/main/{file}"),
+            file,
+            size: 0,
+        },
+    }
+}
+
+impl Packages for Chooses {
+    fn root(&self) -> Result<Root, Refusal> {
+        Ok(Root {
+            essential: vec![chosen("base-files")],
+            rest: Vec::new(),
+        })
+    }
+
+    fn resolve(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        let mut names: Vec<&String> = names.iter().collect();
+        names.sort();
+        names.dedup();
+        Ok(vec![names.into_iter().map(|name| chosen(name)).collect()])
+    }
+
+    fn extract(&self, _: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        Ok(Vec::new())
+    }
+}
 
 /// A sandbox that runs nothing and hands the image straight back.
 ///
 /// Every image installs at least one package -- the firewall is always on and
-/// `nftables` is not in the base image -- so every build needs a sandbox, and a
+/// `nftables` is not in the root -- so every build needs a sandbox, and a
 /// test that is not about installing needs one that does nothing. What a
 /// module asks a sandbox for is checked where that is the point.
 pub(crate) struct Nothing;
@@ -37,6 +94,10 @@ impl Sandbox for Nothing {
     fn facility(&self) -> Option<&dyn Facility> {
         Some(&StandIn)
     }
+
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(&Chooses)
+    }
 }
 
 /// A build facility that builds nothing: every package named is there, and
@@ -45,11 +106,7 @@ impl Sandbox for Nothing {
 pub(crate) struct StandIn;
 
 impl Facility for StandIn {
-    fn base(&self) -> Result<Rootfs, Refusal> {
-        Ok(Rootfs::new())
-    }
-
-    fn packages(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
+    fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
         Ok(names
             .iter()
             .map(|name| Package {
@@ -115,13 +172,15 @@ impl Recording {
         self.asked().iter().flatten().flatten().cloned().collect()
     }
 
-    /// Each time it was asked: every word of the commands it was given at
-    /// once, as one list.
-    pub(crate) fn calls(&self) -> Vec<Vec<String>> {
-        self.asked()
-            .iter()
-            .map(|call| call.iter().flatten().cloned().collect())
-            .collect()
+    /// Every package dpkg was handed, by name, in order.
+    pub(crate) fn installed(&self) -> Vec<String> {
+        self.installs().into_iter().flatten().collect()
+    }
+
+    /// Each time it was asked: every package dpkg was handed in the
+    /// commands it was given at once, by name.
+    pub(crate) fn installs(&self) -> Vec<Vec<String>> {
+        self.asked().iter().map(|call| handed(call)).collect()
     }
 
     fn asked(&self) -> std::sync::MutexGuard<'_, Vec<Vec<Vec<String>>>> {
@@ -142,5 +201,9 @@ impl Sandbox for Recording {
 
     fn facility(&self) -> Option<&dyn Facility> {
         Some(&StandIn)
+    }
+
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(&Chooses)
     }
 }

@@ -46,7 +46,7 @@ fn the_timezone_is_the_link_the_c_library_follows() {
 
 #[test]
 fn the_timezone_defaults_to_utc_and_replaces_what_the_image_had() {
-    // The base image ships /etc/localtime pointing at Etc/UTC. A module that
+    // tzdata makes /etc/localtime point at Etc/UTC. A module that
     // could not replace a link would leave the image's answer in place and
     // report success.
     let rootfs = build("name: gw\n", &Nothing);
@@ -194,6 +194,10 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
     // the sandbox here (Q-031).
     struct Recording(std::sync::Mutex<Vec<String>>);
     impl atomos_modulekit::sandbox::Sandbox for Recording {
+        fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+            Some(&common::sandboxes::Chooses)
+        }
+
         fn run(
             &self,
             _: &mut Rootfs,
@@ -201,7 +205,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
             _: &std::collections::BTreeMap<String, String>,
         ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
             let mut asked = self.0.lock().expect("nothing else holds it");
-            asked.extend(commands.iter().flatten().cloned());
+            asked.extend(common::sandboxes::handed(commands));
             Ok(())
         }
     }
@@ -325,7 +329,7 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
 
 #[test]
 fn a_tree_that_refuses_the_hostname_says_which_file() {
-    // `/etc` as a link is how a base image would make a write land somewhere
+    // `/etc` as a link is how a package would make a write land somewhere
     // else, and it is refused rather than followed -- with the file named, so
     // the failure says which of the machine's names could not be written.
     use atomos_modulekit::build::Build;

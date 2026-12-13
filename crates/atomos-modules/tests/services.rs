@@ -126,13 +126,20 @@ struct Enabling;
 const ENABLED: &str = "/etc/systemd/system/multi-user.target.wants/nginx.service";
 
 impl Sandbox for Enabling {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
-        if commands.iter().flatten().any(|word| word == "nginx") {
+        if common::sandboxes::handed(commands)
+            .iter()
+            .any(|name| name == "nginx")
+        {
             image
                 .link(ENABLED, "/usr/lib/systemd/system/nginx.service")
                 .expect("the link");

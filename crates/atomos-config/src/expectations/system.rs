@@ -24,7 +24,35 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(locale(system));
     out.extend(sleep(system));
     out.push(root_cannot_be_logged_into());
+    out.push(no_policy_against_starting_services());
     out
+}
+
+/// No `policy-rc.d` on any image: `invoke-rc.d` and `deb-systemd-invoke` ask
+/// that file before they start, stop or restart a service, and one that
+/// answers "forbidden" makes every such action on the machine a silent no.
+///
+/// Docker's `debian:trixie-slim` carried one, `exit 101`, and every image
+/// built on it shipped it until 2026-12-13 (measurement 0091). The package
+/// module writes its own for the length of each run of dpkg in the build
+/// sandbox and takes it away again (M15.30); this is the claim that it is
+/// gone. Derived from no declaration: true of every image.
+fn no_policy_against_starting_services() -> Expectation {
+    Expectation {
+        // Docker's file, put back for a moment.
+        breaker: Breaker::Commands {
+            breaks: "printf '#!/bin/sh\\nexit 101\\n' > /usr/sbin/policy-rc.d && chmod 755 \
+                     /usr/sbin/policy-rc.d"
+                .to_owned(),
+            mends: "rm /usr/sbin/policy-rc.d".to_owned(),
+        },
+        id: "system:services/no_start_policy".to_owned(),
+        level: Level::One,
+        origin: Origin::defaulted("(always)"),
+        check: Check::CommandSucceeds {
+            argv: argv(&["sh", "-c", "test ! -e /usr/sbin/policy-rc.d"]),
+        },
+    }
 }
 
 /// Nobody logs in as `root` with a password, on any image, ever.

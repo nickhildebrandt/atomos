@@ -23,6 +23,7 @@
 use std::collections::BTreeMap;
 
 use crate::facility::Facility;
+use crate::packages::Packages;
 use crate::rootfs::Rootfs;
 
 /// What a sandbox could not do, in the words it said it in.
@@ -74,8 +75,8 @@ pub trait Sandbox: Sync {
     /// that needs one starts.
     ///
     /// A sandbox that cannot be made is otherwise found at the first step that
-    /// installs packages — after the base image was fetched and the steps
-    /// before it ran — and a build that is going to fail should say so before
+    /// installs packages — after the archive was asked and its indexes read —
+    /// and a build that is going to fail should say so before
     /// it does work it will throw away (§13: both paths). What it cannot tell
     /// without running something, it does not claim: ready is not a promise.
     ///
@@ -86,10 +87,9 @@ pub trait Sandbox: Sync {
         Ok(())
     }
 
-    /// Where the packages its programs install from are kept from one run
-    /// to the next -- `lists/` the indexes, `pool/` the files by their hash
-    /// -- the build puts there what the programs read, since they reach no
-    /// network (§15.5). None for a sandbox that runs no such program.
+    /// Where the packages its programs install are kept from one run to the
+    /// next -- `pool/`, the files by their hash -- since the programs reach
+    /// no network (§15.5). None for a sandbox that runs no such program.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         None
     }
@@ -147,6 +147,13 @@ pub trait Sandbox: Sync {
     /// The build facility a recipe is built with ([`crate::facility`]):
     /// none for a sandbox that a build gives nothing more than itself.
     fn facility(&self) -> Option<&dyn Facility> {
+        None
+    }
+
+    /// The extractor ([`crate::packages`]): which packages, in which order,
+    /// and the essential ones' files laid out. None for a sandbox a build
+    /// gave no verified index, which has nothing to choose a package from.
+    fn packages(&self) -> Option<&dyn Packages> {
         None
     }
 }
@@ -213,10 +220,26 @@ mod tests {
         assert!(Willing.fetch(&[]).is_ok());
         assert_eq!(Willing.archives(), None);
         assert!(Willing.facility().is_none(), "nothing more than a sandbox");
+        assert!(Willing.packages().is_none(), "no index to choose from");
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));
         // The one a build has when it has none refuses even to be ready.
         assert!(Refusing.ready().is_err());
+    }
+
+    #[test]
+    fn the_sandbox_a_build_has_when_it_has_none_names_what_it_was_asked_to_run() {
+        let refused = |commands: &[Vec<String>]| {
+            let Err(Refusal(why)) = Refusing.run(&mut Rootfs::new(), commands, &BTreeMap::new())
+            else {
+                panic!("a build with no sandbox ran {commands:?}");
+            };
+            why
+        };
+        let why = refused(&[vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]]);
+        assert!(why.contains("so /usr/bin/dpkg cannot be run"), "{why}");
+        let why = refused(&[]);
+        assert!(why.contains("so a program cannot be run"), "{why}");
     }
 }

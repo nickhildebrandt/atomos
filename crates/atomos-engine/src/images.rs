@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base image: what its reference names, fetched (Q-142).
+//! An OCI image a registry serves: what its reference names, fetched (Q-142).
 //!
-//! What the reference names is asked of its registry on every build (§13,
-//! Q-260), with a `HEAD` a registry does not count as a pull; what that names
-//! is addressed by digest and kept like a layer, so a build that already holds
-//! it fetches nothing; every blob is held to its digest.
+//! No root starts from one any more -- an image's and a build environment's
+//! are laid from Debian's packages (Q-375, Q-400). What stays is what a
+//! foreign image needs, taken by digest only, and a container image atomos
+//! makes (Q-377): what the reference names is asked of its registry on every
+//! build (§13, Q-260), with a `HEAD` a registry does not count as a pull; what
+//! that names is addressed by digest and kept like a layer, so a build that
+//! already holds it fetches nothing; every blob is held to its digest.
 
 use std::collections::BTreeMap;
 

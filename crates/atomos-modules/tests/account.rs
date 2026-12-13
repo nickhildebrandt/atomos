@@ -188,7 +188,7 @@ fn the_password_file_keeps_the_mode_and_owner_the_image_gave_it() {
 #[test]
 fn what_was_in_the_files_is_still_in_them() {
     // Appending, not rewriting: an account module that replaced /etc/passwd
-    // would take the base image's own accounts with it, and the first thing to
+    // would take the root's own accounts with it, and the first thing to
     // fail would be something unrelated.
     let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
@@ -346,7 +346,7 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
     assert_eq!(line(&rootfs, "/etc/group", "sudo")[3], "ada");
     assert_eq!(line(&rootfs, "/etc/group", "adm")[3], "ada");
     // And the other half of the group says the same, as `grpck` asks -- in a
-    // file that keeps the base image's mode and owner.
+    // file that keeps the root's mode and owner.
     assert_eq!(line(&rootfs, "/etc/gshadow", "adm")[3], "ada");
     let gshadow = rootfs.entry("/etc/gshadow").expect("there");
     assert_eq!(
@@ -381,8 +381,8 @@ fn a_second_member_joins_the_first_rather_than_replacing_them() {
 fn an_account_the_image_already_has_is_refused_by_name() {
     // Two accounts of one name are the same account only by coincidence.
     let mut rootfs = common::image();
-    let error = account::install(&mut rootfs, &Account::person("daemon"))
-        .expect_err("the base image has daemon");
+    let error =
+        account::install(&mut rootfs, &Account::person("daemon")).expect_err("the root has daemon");
 
     let rendered = error.to_string();
     assert!(rendered.contains("daemon"), "{rendered}");
@@ -395,7 +395,7 @@ fn a_name_the_image_has_as_a_group_is_refused_too() {
     // in /etc/group, and a tool believes whichever line it reads first.
     let mut rootfs = common::image();
     let error = account::install(&mut rootfs, &Account::person("adm"))
-        .expect_err("the base image has a group adm");
+        .expect_err("the root has a group adm");
     let rendered = error.to_string();
     assert!(rendered.contains("group called \"adm\""), "{rendered}");
     assert_eq!(
@@ -501,7 +501,7 @@ fn a_file_that_does_not_end_in_a_newline_still_gets_its_line() {
 
 #[test]
 fn a_tree_that_refuses_the_write_says_which_file() {
-    // /etc as a symbolic link is what a base image would have to ship for an
+    // /etc as a symbolic link is what a package would have to ship for an
     // account to be written somewhere else, and it is refused rather than
     // followed.
     let mut rootfs = Rootfs::new();

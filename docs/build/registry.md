@@ -1,20 +1,16 @@
-# The base image
+# Images from a registry
 
-*Transitional: what this page describes is what runs today. It is decided
-that the base comes from atomos's own extractor instead -- the lock list's
-essential and required packages, fetched, verified and installed by dpkg like
-every other package, with no registry and no apt on an OS image's build path
-([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
-roadmap M15.28). The registry client stays for container images.*
+**No image atomos builds starts from a base image** (Q-375, Q-400): an
+image's root, and a build environment's, are laid from Debian's packages
+([the packages](packages.md#5-the-root-and-the-order-dpkg-installs-in)).
+Until 2026-12-13 every build started from `debian:trixie-slim`; [measurement
+0091](../measurements/0091-a-root-from-debians-packages.md) says what that
+image carried without saying so.
 
-Every build starts from a Debian root filesystem pulled from a registry, and
-**it is always `debian:trixie-slim`** ([§12c](../../CONTRIBUTING.md), round
-15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)): the one Debian
-this atomos builds on, by its name -- not `stable`, which is another Debian the
-day Debian releases one. Neither the distribution nor the release is
-configurable, and a new Debian is a port and a new atomos. The codename is read
-back out of the image, and an image of another Debian is refused, naming both
-([the schema](../schema/README.md#which-debian-and-how-much-of-it)).
+What stays is the registry client (`atomos-oci`), for the images atomos
+takes from a registry and the ones it makes: a foreign image a configuration
+names, taken by digest only, and a container image atomos builds (Q-377).
+This page is how it names, asks, verifies and keeps them.
 
 ## Naming it
 
@@ -29,24 +25,8 @@ So a reference is expanded once, and everything afterwards works with the
 parts. A string that is passed around and re-split gets split differently in
 two places eventually.
 
-A **digest** pins content and a **tag** does not, which is why a build's
-manifest records the first. Today nothing pins the base image between
-builds: what `trixie-slim` means is asked every time, because Debian
-rebuilding it is how security updates in the base arrive. That ends with the
-lock list (§13): the base becomes packages the list pins, raised when the
-daily check finds a security update, and a build takes exactly what the list
-names.
-
-Nor does a build wait for that. The image is rebuilt on its maintainers'
-schedule, the archive on Debian's, and a security update published between the
-two would reach every package but the base image's own. So the first package
-step of every build upgrades the base image's packages to the versions the
-archive's verified indexes name, before anything else is installed
-([Q-284](../QUESTIONS.md), [the apt module](../modules/apt.md)), and is kept
-under the archive's state like every package step
-([the cache](cache.md#what-it-is-stored-under)); the record names each package
-it upgraded, from the base image's version to the image's
-([the manifest](manifest.md)).
+A **digest** pins content and a **tag** does not, which is why what a build
+records is the first, and why a foreign image is taken by digest only.
 
 ## The conversation with a registry
 
@@ -112,8 +92,8 @@ makes verification cheap and makes skipping it invisible. So there is no way to
 ask for a blob without it: the only function that hands back bytes is the one
 that has already checked them.
 
-A registry is a third party, a mirror is a fourth, and the base image is the
-root of everything the build produces. An unverified layer is arbitrary code in
+A registry is a third party, a mirror is a fourth, and an image is code that
+runs on the machine. An unverified layer is arbitrary code in
 the image, delivered over a connection somebody else terminates.
 
 The refusal deliberately says nothing about what the bytes *are*. Printing the
@@ -155,7 +135,7 @@ the digest in its headers is asked for the index by tag, as before.
 A layer is a gzip-compressed tar, and applying several in order is what makes a
 root filesystem. atomos reads one and hands back what it contains; it writes
 nothing. Layers that unpack to more than two gigabytes together are refused —
-Debian's slim image unpacks to about eighty megabytes, and a few kilobytes of
+Debian's slim image unpacked to about eighty megabytes, and a few kilobytes of
 gzip can unpack to more than a machine has — and so are layers that together
 are more than that to fetch, by the sizes the manifest gives, before they are
 fetched: gzip's header comments and empty members are bytes that unpack to
@@ -176,7 +156,7 @@ have had to choose.
 | `.wh..wh..opq` | *This directory is emptied* — the directory stays, its contents do not |
 | A device node, socket or named pipe | Refused, by name. The build sandbox cannot create one and the packer cannot describe one, so an image would otherwise be quietly missing it |
 
-Extended attributes are kept. A base image ships capabilities on binaries, and
+Extended attributes are kept. An image ships capabilities on binaries, and
 an image that dropped them would fail at runtime in a way nothing in the build
 could explain. The folded tree keeps the ones an image carries — a file's
 capabilities and the `user.` namespace — and none on a link: exactly what a
@@ -192,27 +172,10 @@ because a directory left half-removed is a tree nothing can reach. Emptying
 name would.
 
 This happens in memory, whole, which is deliberate and is the first thing to
-revisit if a base image ever grows enough to notice
+revisit if an image ever grows enough to notice
 ([Q-029](../QUESTIONS.md)).
-
-## What the base image brings that is not a description of a system
-
-`debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's resolvers.
-For somebody running a container that is a convenience; for an image this
-project builds it is a third party's resolver on every machine, asked for every
-name, with nothing in the configuration saying so — and Q-035 is explicit that
-where a machine asks is the operator's decision and never a default.
-
-So the file is **emptied** as the layers become a tree. Emptied rather than
-removed, because emptied is what glibc reads as "ask the local machine" — and
-the programs the [sandbox](sandbox.md) runs reach no network to ask anyway.
-What finally belongs in it is the network phase's ([Q-053](../QUESTIONS.md)).
-
-This is the only such file today. The list is in the code beside the folding,
-because the next one will be found the same way this one was: by asking what an
-image carries that nobody put there.
 
 ## Related
 
-- [The plan](plan.md) — what runs against the tree this produces
+- [The packages](packages.md) — where an image's root comes from instead
 - [The squashfs image](../output/squashfs.md) — where it ends up

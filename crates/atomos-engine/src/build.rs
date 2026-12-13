@@ -2,9 +2,10 @@
 
 //! One configuration, one image.
 //!
-//! The five pieces in order, and nothing else: the base image is fetched and
-//! folded into a tree, the plan is derived, the steps run, the tree is packed,
-//! and the packed tree becomes something a machine can be started from. Each
+//! The four pieces in order, and nothing else: the plan is derived, the steps
+//! run -- the first of them laying a root of Debian's packages into a tree
+//! that starts empty (Q-375) -- the tree is packed, and the packed tree
+//! becomes something a machine can be started from. Each
 //! of those is somewhere else and testable on its own; what lives here is only
 //! the order they go in.
 //!
@@ -40,10 +41,6 @@ use crate::{audit, bootstrap, deliver, plan, run};
 /// able to ask the first without the second (§7).
 #[derive(Debug)]
 pub struct Assembled {
-    /// The digest the base image's manifest was served under.
-    pub base: String,
-    /// What the base image brought, before any step ran.
-    pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
@@ -55,9 +52,6 @@ pub struct Assembled {
     pub catalogue: crate::index::Catalogue,
     /// What a person has to be told about how this build came about (§6a).
     pub warnings: Vec<Warning>,
-    /// Every package of the base image's the steps left at another version:
-    /// upgraded to the archive's (Q-284), for the record.
-    pub upgraded: Vec<manifest::Upgraded>,
     /// What the steps were, for the record (§13).
     pub plan: plan::Plan,
     /// The project's lock list as this build leaves it, for a build that
@@ -79,12 +73,6 @@ pub struct Assembled {
 /// to keep.
 #[derive(Debug)]
 pub struct Built {
-    /// The digest the base image's manifest was served under — what the
-    /// build's record names, because a tag can be moved under a build and a
-    /// digest cannot (§13).
-    pub base: String,
-    /// What the base image brought, before any step ran.
-    pub from_base: usize,
     /// What the build did and did not have to do.
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-082).
@@ -127,9 +115,9 @@ pub struct Built {
 /// before it says anything else (§6).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The base image could not be had.
+    /// The root filesystem could not be turned into what the packer writes.
     #[error(transparent)]
-    Base(#[from] bootstrap::Error),
+    Tree(#[from] bootstrap::Error),
 
     /// The configuration could not be turned into a plan.
     #[error(transparent)]
@@ -173,10 +161,6 @@ pub enum Error {
          names (§15.5). Build again once the archive can be reached"
     )]
     IndexesUnread(String),
-
-    /// The archive's indexes could not be put where apt reads them.
-    #[error("the package indexes this build verified could not be put where apt reads them: {0}")]
-    Indexes(String),
 
     /// The tree could not be packed.
     #[error("packing the image")]
@@ -334,8 +318,7 @@ impl Prepared {
     }
 
     /// The same build, of the project's lock list where there is one: its
-    /// base image, its archive's state and its packages taken as `locking`
-    /// says ([`crate::lock`]). A build from a record takes the record's.
+    /// archive's state and its packages taken as `locking` says ([`crate::lock`]). A build from a record takes the record's.
     #[must_use]
     pub fn locked(self, locking: Option<crate::lock::Locking>) -> Self {
         Self { locking, ..self }
@@ -542,8 +525,6 @@ fn held(
     );
 
     Ok(Built {
-        base: assembled.base,
-        from_base: assembled.from_base,
         report: assembled.report,
         upstream: assembled.upstream,
         warnings: said,
@@ -725,11 +706,7 @@ fn the_record(
         built: manifest::now(),
         image,
         outputs,
-        base: manifest::Base {
-            reference: bootstrap::BASE_IMAGE,
-            digest: assembled.base.clone(),
-            release: release.to_owned(),
-        },
+        release: release.to_owned(),
         archive: manifest::Archive::of(&assembled.upstream),
         variables: delivery
             .variables
@@ -753,7 +730,6 @@ fn the_record(
             })
             .collect(),
         packages,
-        upgraded: assembled.upgraded.clone(),
         initramfs: assembled
             .rescue
             .iter()
@@ -775,8 +751,8 @@ fn the_record(
 /// an image of another release than the accounts the check step knew.
 fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<Warning> {
     let mut told = Vec::new();
-    // A package the indexes do not name -- a base image's, superseded since
-    // -- is recorded without a checksum.
+    // A package the indexes do not name -- one a step took from the cache,
+    // superseded in the archive since -- is recorded without a checksum.
     let unnamed: Vec<&str> = packages
         .iter()
         .filter(|package| package.sha256.is_none())
@@ -857,8 +833,8 @@ fn oversized(bytes: u64) -> Option<Warning> {
 }
 
 /// The declared accounts that do not have the id their names and the others'
-/// lead to, because an account the image already had -- the base image's, or
-/// one a package made -- held it (Q-125). Said from the finished tree, so that
+/// lead to, because an account the image already had -- the root's, or one a
+/// package made -- held it (Q-125). Said from the finished tree, so that
 /// it is said by every build and not only by the one whose step ran.
 fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     let passwd = rootfs
@@ -1332,7 +1308,7 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
      [Service]\n\
      ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n";
 
-/// Fetch the base image, derive the plan, and run the steps.
+/// Derive the plan, and run the steps on a tree that starts empty.
 ///
 /// Everything [`build`] does except making something of the result.
 ///
@@ -1392,30 +1368,24 @@ pub fn assemble_signed(
 /// besides its own limit: what they weigh, what an earlier step installs
 /// counted there (decision 0051). `first` is the first step's stage.
 ///
-/// The first step that installs is allowed besides what the base image holds
-/// that the indexes have a newer version of: the base image's packages are
-/// upgraded before anything else is installed (Q-284), by whichever step
-/// that is -- the apt module's own, in every image this project builds.
+/// The first step that installs is allowed besides every package of the
+/// root: it is laid before anything else is installed (Q-375), by whichever
+/// step that is -- the apt module's own, in every image this project builds.
 fn allowed(
     plan: &plan::Plan,
-    (catalogue, base): (&crate::index::Catalogue, &manifest::Versions),
+    (catalogue, root): (&crate::index::Catalogue, &[String]),
     progress: &dyn Progress,
     first: usize,
 ) {
     let mut counted = std::collections::BTreeSet::new();
-    let mut superseded = Some(superseded(catalogue, base));
+    let mut laid = Some(root);
     for (index, planned) in plan.steps.iter().enumerate() {
-        let upgrades = planned
+        let root = planned
             .installs
-            .then(|| superseded.take())
+            .then(|| laid.take())
             .flatten()
             .unwrap_or_default();
-        let installs = planned
-            .step
-            .installs
-            .iter()
-            .chain(&upgrades)
-            .map(String::as_str);
+        let installs = planned.step.installs.iter().chain(root).map(String::as_str);
         let weight = catalogue.weight(installs, crate::rescue::ARCHITECTURE, &mut counted);
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
@@ -1431,21 +1401,6 @@ fn allowed(
             progress.allows(first + index, more);
         }
     }
-}
-
-/// The packages of the base image's the indexes have a newer version of, by
-/// name: what an upgrade will fetch and install.
-fn superseded(catalogue: &crate::index::Catalogue, base: &manifest::Versions) -> Vec<String> {
-    base.iter()
-        .filter(|((name, architecture), version)| {
-            catalogue
-                .newest(name, architecture)
-                .is_some_and(|(newest, _)| {
-                    crate::version::compare(newest, version) == std::cmp::Ordering::Greater
-                })
-        })
-        .map(|((name, _), _)| name.clone())
-        .collect()
 }
 
 /// Whether a step of the plan builds from source, which is what signs a
@@ -1471,74 +1426,62 @@ fn assembled(
     let locking = prepared.locking.take();
     let Prepared { material, plan, .. } = prepared;
     let from_source = builds_from_source(&plan, registry);
-    // Before the base image is fetched: a build whose first package step cannot
+    // Before the archive is asked: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
     if let Some(stage) = at.sandbox {
         progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
     }
 
-    let base = progress::stage(progress, at.fetch, || {
-        let base = crate::lock::base(recorded.as_ref(), locking.as_ref())?;
-        bootstrap::fetch(&base, cache).map_err(Error::from)
-    })?;
-    let digest = base.digest.clone();
-    let mut unkept = base.unkept;
-    let mut rootfs = base.rootfs;
-    let from_base = rootfs.len();
-    // The base image as it is before any step, for a plan with a step that
-    // builds from source: what its environment is made from (decision 0056).
-    let base_tree = from_source.then(|| rootfs.entries().clone());
-    // What the base image holds, so that what the steps upgraded of it is
-    // known whether they ran or came from the cache (Q-284).
-    let base_versions = manifest::versions(&rootfs);
-
-    // Every step's result is kept and found on the base it was built on, and
-    // from the first step that installs packages on, on the state of the archive
-    // too — asked only when some step does install (Q-079).
-    let cache = cache.on(&digest);
+    // Every root is laid from nothing (Q-375): what the steps make is all
+    // there is, and from the first step that installs packages on, it is
+    // kept under the state of the archive too -- asked only when some step
+    // does install (Q-079).
+    let mut rootfs = Rootfs::new();
+    let mut unkept = Vec::new();
     let archive = atomos_oci::archive::Archive::default();
     let fetch = files_from(&archive);
     let (heard, origin, behind) = progress::stage(progress, at.release, || {
         let now = std::time::SystemTime::now();
-        let around = (registry, &rootfs, &cache);
         let taken = (recorded.as_ref(), locking.as_ref());
-        crate::lock::heard(taken, around, plan.installs(), &fetch, now)
+        crate::lock::heard(taken, (registry, cache), plan.installs(), &fetch, now)
     })?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
     let fetch = |url: &str| origin.fetch(url, &fetch);
     let upstream = heard.asked;
-    let established = heard.established;
     unkept.extend(heard.unkept);
     let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
-        let read = catalogue((&heard.indexes, &upstream), &cache, &fetch, &plan)?;
-        if let Some(established) = &established {
-            given_to_apt(established, sandbox, &heard.indexes, &fetch)?;
-        }
-        Ok::<_, Error>(read)
+        catalogue((&heard.indexes, &upstream), cache, &fetch, &plan)
     })?;
-    allowed(&plan, (&catalogue, &base_versions), progress, at.steps);
+    // What the resolver reads of the indexes: each package's one candidate.
+    let universe = crate::resolve::Universe::of(&catalogue);
+    let root: Vec<String> = crate::resolve::root(&universe).map_or_else(
+        |_| Vec::new(),
+        |root| root.all().map(|chosen| chosen.name.clone()).collect(),
+    );
+    allowed(&plan, (&catalogue, &root), progress, at.steps);
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&catalogue, &cache, &fetch))
+        Ok::<_, Error>(rescue_shell(&catalogue, cache, &fetch))
     })?;
     unkept.extend(index_unkept.into_iter().chain(rescue_unkept));
     let cache = match upstream {
-        Asked::Nothing => cache,
+        Asked::Nothing => cache.clone(),
         _ => cache.beyond(upstream.state()),
     };
     let downloaded = packages_from(&archive);
     let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
-    // the base image as it was before any step, the store, the db key, and
-    // its sources fetched over HTTPS as the packages are.
-    let recipes = crate::facility::Recipes::new(base_tree.as_ref(), &cache, signer, &downloaded);
+    // the store, the db key, and its sources fetched over HTTPS as the
+    // packages are. Its environment is laid as every root is.
+    let recipes = crate::facility::Recipes::new(&cache, signer, &downloaded);
     let supplies = run::Supplies {
         catalogue: &catalogue,
+        universe: &universe,
         fetch: &packages,
         epoch: upstream.epoch(),
         admitted: admitted.as_ref(),
-        recipes: base_tree.is_some().then_some(&recipes),
+        recipes: from_source.then_some(&recipes),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1554,11 +1497,12 @@ fn assembled(
         },
     )
     .map_err(Box::new)?;
+    // What the resolver read of the indexes is done with: the indexes go on.
+    drop(universe);
     crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
     let shipped = (&catalogue, rescue.as_ref());
-    let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, (&upstream, &digest))?;
+    let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, &upstream)?;
     tracing::info!("{}", steps_said(&report, started.elapsed()));
-    let upgraded = upgraded(&base_versions, &rootfs);
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
     report.unstored.splice(0..0, unkept);
@@ -1574,14 +1518,11 @@ fn assembled(
         .collect();
 
     Ok(Assembled {
-        base: digest,
-        from_base,
         report,
         upstream,
-        catalogue,
         rescue,
+        catalogue,
         warnings,
-        upgraded,
         plan,
         lock,
         rootfs,
@@ -1597,18 +1538,6 @@ fn steps_said(report: &crate::run::Report, took: std::time::Duration) -> String 
         report.ran.len(),
         report.reused.len(),
     )
-}
-
-/// The base image's packages the steps left at another version (Q-284), and
-/// how many, said in the log: the record names each.
-fn upgraded(base: &manifest::Versions, rootfs: &Rootfs) -> Vec<manifest::Upgraded> {
-    let upgraded = manifest::upgraded(base, rootfs);
-    tracing::info!(
-        "{} of the base image's {} packages upgraded",
-        upgraded.len(),
-        base.len()
-    );
-    upgraded
 }
 
 /// The archive's other files -- its release files, its indexes -- fetched
@@ -1683,34 +1612,6 @@ fn rescue_shell(
             )),
             None,
         ),
-    }
-}
-
-/// The indexes this build verified, put where the sandbox keeps what apt
-/// reads, before a step runs: apt reads them rather than fetching its own
-/// (§15.5).
-fn given_to_apt(
-    established: &upstream::Established,
-    sandbox: &dyn Sandbox,
-    indexes: &[crate::index::Index],
-    fetch: upstream::Fetch<'_>,
-) -> Result<(), Error> {
-    let Some(packages) = sandbox.kept_packages() else {
-        return Ok(());
-    };
-    let lists = packages.join("lists");
-    established
-        .keep(&lists, indexes, fetch)
-        .map_err(|error| Error::Indexes(error.to_string()))?;
-    // What apt will read is, as apt reads it, the state this build verified --
-    // asked of the files where they are, not assumed.
-    if established.held_by(&lists) {
-        Ok(())
-    } else {
-        Err(Error::Indexes(format!(
-            "{} does not say the state of the archive this build verified",
-            lists.display()
-        )))
     }
 }
 
@@ -1817,7 +1718,7 @@ mod tests {
 
     mod allowances {
         //! What each step that installs may take besides its limit, the
-        //! base image's upgrade counted on the first (Q-284).
+        //! root's packages counted on the first (Q-375).
 
         use std::sync::Mutex;
         use std::time::Duration;
@@ -1827,7 +1728,6 @@ mod tests {
 
         use crate::index::Catalogue;
         use crate::keys::Key;
-        use crate::manifest::Versions;
         use crate::plan::{Plan, Planned};
         use crate::progress::Progress;
 
@@ -1855,26 +1755,17 @@ mod tests {
         }
 
         #[test]
-        fn the_base_image_s_superseded_packages_are_allowed_on_the_first_step_that_installs() {
-            // An index naming a newer zlib1g than the base image's, base-files
-            // as the base has it, and vim: 3 MiB, 2 MiB and 1 MiB to fetch.
+        fn the_root_s_packages_are_allowed_on_the_first_step_that_installs() {
+            // The root's zlib1g and base-files, and vim: 3 MiB, 2 MiB and 1
+            // MiB to fetch.
             let catalogue = Catalogue::of(
-                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\n\
-                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\n\
-                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\n",
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\t\t\tno\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\n",
                 "http://archive/debian",
             )
             .expect("a kept table");
-            let base: Versions = [
-                ("zlib1g", "1:1.3-1"),
-                ("base-files", "13.8"),
-                // One the archive no longer has: nothing to upgrade it to.
-                ("libgone1", "1.0"),
-            ]
-            .into_iter()
-            .map(|(name, version)| ((name.to_owned(), "amd64".to_owned()), version.to_owned()))
-            .collect();
-            assert_eq!(super::super::superseded(&catalogue, &base), ["zlib1g"]);
+            let root = ["zlib1g".to_owned(), "base-files".to_owned()];
 
             let plan = Plan {
                 steps: vec![
@@ -1884,7 +1775,7 @@ mod tests {
                 ],
             };
             let progress = Allowing::default();
-            super::super::allowed(&plan, (&catalogue, &base), &progress, 10);
+            super::super::allowed(&plan, (&catalogue, &root), &progress, 10);
             let fetching = |bytes| {
                 crate::watchdog::allowance(crate::index::Weight {
                     packages: 1,
@@ -1894,9 +1785,9 @@ mod tests {
             };
             assert_eq!(
                 progress.0.into_inner().expect("held by nobody else"),
-                [(11, fetching(3 << 20)), (12, fetching(1 << 20))],
-                "the upgrade what it fetches, and the install its own; nothing for a step \
-                 that installs nothing"
+                [(11, fetching(5 << 20)), (12, fetching(1 << 20))],
+                "the root what it fetches, and the install its own; nothing for a step that \
+                 installs nothing"
             );
         }
     }

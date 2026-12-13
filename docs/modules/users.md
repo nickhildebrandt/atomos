@@ -52,7 +52,7 @@ there is no `useradd` to run, because the image is assembled as data and nothing
 in it is executing ([decision 0010](../decisions/0010-the-tree-is-data.md)).
 
 Every group in `groups` has to be in the image when the step runs. Debian's
-base image brings the usual ones — `sudo`, `video`, `audio` and their
+root brings the usual ones — `sudo`, `video`, `audio` and their
 neighbours — and every account brings its own. A group a package creates is
 there too: the step reads the account files a package's scripts write, so every
 step that installs packages comes before it
@@ -138,7 +138,7 @@ users:
     shell: /bin/bash
 ```
 
-**A name the base image already uses.** `backup`, `www-data`, `nobody` and the
+**A name the root already uses.** `backup`, `www-data`, `nobody` and the
 rest of base-passwd's accounts and groups are refused by the check step, with
 the id base-passwd gives the name: every image has them, and an account
 comes with a group of its own name ([accounts](../build/accounts.md)). An

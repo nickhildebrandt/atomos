@@ -2,7 +2,7 @@
 
 //! What the module tests share.
 //!
-//! First a small stand-in for the base image. Modules read what is already
+//! First a small stand-in for the root. Modules read what is already
 //! there -- the accounts a distribution ships, the zones it compiled, the mode
 //! it gave `/etc/shadow` -- so a test against an empty tree tests a situation
 //! that never happens. This is the smallest tree that is still recognisably a
@@ -20,6 +20,7 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
+pub(crate) mod debian;
 pub(crate) mod files;
 pub(crate) mod sandboxes;
 
@@ -57,7 +58,7 @@ const GSHADOW: &str =
 /// The zones a test is likely to ask for. The real image has a few hundred.
 const ZONES: &[&str] = &["UTC", "Etc/UTC", "Europe/Berlin", "America/Sao_Paulo"];
 
-/// A tree with the parts of a base image that modules read.
+/// A tree with the parts of a root that modules read.
 #[must_use]
 pub(crate) fn image() -> Rootfs {
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
@@ -128,7 +129,7 @@ pub(crate) fn image() -> Rootfs {
             .entry(directory.to_owned())
             .or_insert_with(|| Entry::directory(0o755));
     }
-    // Root's home, closed, as Debian's base image has it.
+    // Root's home, closed, as Debian's root has it.
     entries.insert("root".to_owned(), Entry::directory(0o700));
 
     Rootfs::seeded(entries).expect("a tree the image can hold")
@@ -270,7 +271,7 @@ pub(crate) fn build_into(
         sandbox,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 /// A configuration built in process against the stand-in image: its plan, the
@@ -506,9 +507,11 @@ impl Built {
         files::text(&self.image, path)
     }
 
-    /// Whether apt was asked to install `package`.
+    /// Whether dpkg was handed `package` to install.
     pub(crate) fn installs(&self, package: &str) -> bool {
-        self.asked.iter().flatten().any(|word| word == package)
+        sandboxes::handed(&self.asked)
+            .iter()
+            .any(|name| name == package)
     }
 
     /// Every module that wrote anything itself, once each, in the plan's

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the extractor gives the package module ([decision 0055]).
+//!
+//! **The extractor** is atomos's own half of installing a Debian package:
+//! it works out which packages, fetches them, holds each to the SHA-256 the
+//! verified index names, keeps them in the content-addressed cache and puts
+//! them in the order dpkg needs. dpkg is the other half: it installs every
+//! one of them, maintainer scripts and triggers included, in the build
+//! sandbox. Between the two, the extractor lays one thing itself: the files
+//! of the essential packages, so that a tree with nothing in it has the
+//! shell and the dpkg that install them for real -- as debootstrap and
+//! mmdebstrap lay theirs ([`Packages::extract`]).
+//!
+//! The engine has the indexes and the cache, and a module may reach neither
+//! (§5): so this is the interface and the engine has the implementation, as
+//! for [`crate::sandbox`] and [`crate::facility`].
+//!
+//! [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
+
+use crate::rootfs::Rootfs;
+use crate::sandbox::{Refusal, Wanted};
+
+/// One package the extractor chose, as the verified indexes name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    /// Its name.
+    pub name: String,
+    /// Its version, as Debian writes it.
+    pub version: String,
+    /// The architecture it is built for, or `all`.
+    pub architecture: String,
+    /// Its file: where the archive has it, the name it is handed to dpkg
+    /// under, and its size -- what [`crate::sandbox::Sandbox::fetch`] takes.
+    pub file: Wanted,
+}
+
+/// The packages of a root filesystem, in the order dpkg installs them
+/// (debootstrap's and mmdebstrap's).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Root {
+    /// Every package `Essential: yes` names and what it needs, within the
+    /// set: laid first as files, then installed by one `dpkg --install`
+    /// that takes no dependency for granted, since the files of the rest of
+    /// them are there already.
+    pub essential: Vec<Chosen>,
+    /// The rest of `Priority: required` and what it needs, each batch one
+    /// `dpkg --install` after the one before it ([`Packages::resolve`]).
+    pub rest: Vec<Vec<Chosen>>,
+}
+
+impl Root {
+    /// Every package of it, the essential first.
+    pub fn all(&self) -> impl Iterator<Item = &Chosen> {
+        self.essential.iter().chain(self.rest.iter().flatten())
+    }
+}
+
+/// What the engine gives the package module: which packages, and in which
+/// order ([decision 0055]).
+///
+/// [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
+pub trait Packages: Sync {
+    /// The packages of a root filesystem: Debian's essential and required
+    /// packages, as the lock list's state of the archive names them, and
+    /// what they need.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], naming a relationship nothing in the indexes satisfies.
+    fn root(&self) -> Result<Root, Refusal>;
+
+    /// What installing `names` into `held` installs: each package not
+    /// there yet, or there at an older version than the indexes name, with
+    /// what it needs that `held` does not satisfy -- in batches, each one
+    /// `dpkg --install`, a batch's `Pre-Depends` configured by the batches
+    /// before it and its `Depends` within it or before it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], naming a package no index names or a relationship
+    /// nothing satisfies.
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal>;
+
+    /// Lay the files `packages` hold into `image` as their `data.tar` has
+    /// them, the paths through the links they ship, and answer every path
+    /// laid: what dpkg starts from in a tree that has nothing yet. Each
+    /// package is read from where [`crate::sandbox::Sandbox::fetch`] handed
+    /// it over, held to its SHA-256 again.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], naming a package that was not handed over, does not read,
+    /// or holds what no tree can.
+    fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal>;
+}

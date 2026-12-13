@@ -557,8 +557,8 @@ impl Module for Networks {
             // name, and NetworkManager writes that into a file of its own
             // under /run: the machine's resolver file is a link to it, made
             // here, so that NetworkManager never has to write into /etc --
-            // which its confinement does not let it (Q-091). The base image's
-            // file is no package's, and is replaced on purpose.
+            // which its confinement does not let it (Q-091). A file there is
+            // no package's, and is replaced on purpose.
             return systemfile::replace(
                 build.image,
                 &SystemLink {

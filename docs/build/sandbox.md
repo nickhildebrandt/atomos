@@ -7,7 +7,7 @@ Where somebody else's program is allowed to run.
 [§3](../../CONTRIBUTING.md) forbids a build depending on a program being
 installed on the operator's machine, and the [package module](../QUESTIONS.md)
 is the one thing that cannot obey it: installing Debian packages means running
-`apt`, `dpkg` and the maintainer scripts the packages carry, and there is no
+`dpkg` and the maintainer scripts the packages carry, and there is no
 version of that which does not run somebody else's program.
 
 §15.5 grants exactly that, under four conditions — **in the sandbox, from the
@@ -21,25 +21,23 @@ the directories maintainer scripts made — and the tree's root, which is no pat
 of the image, is 0755 rather than whatever the builder's umask made it: under
 077, a script that dropped to its own account could not enter it.
 
-## What is changing
+## What changed
 
-Two things on this page are transitional, decided on 2026-12-12 and not
-built yet ([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
-roadmap M15.21-M15.22 and M15.28). This page describes what runs today, and
-says where each part goes:
+Decided on 2026-12-12 and built
+([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
+roadmap M15.21-M15.22 and M15.28):
 
-- **apt.** Today apt resolves and installs, from indexes and packages the
-  build fetched for it. atomos's own extractor replaces it: every package
-  the lock list names, fetched in parallel, verified, cached by content and
-  laid out for dpkg, which installs it for real; the base image comes from
-  the same list, so `debian:trixie-slim` goes too ([the base
-  image](base-image.md)).
-- **The shared package cache.** Today it is bound into the sandbox for apt.
-  It becomes the extractor's, and a build takes its own copy of what it
-  needs -- a clone where the filesystem can, a copy where it cannot, never a
-  hard link ([the cache](cache.md)).
+- **No apt.** atomos's own extractor resolves, fetches in parallel,
+  verifies, caches by content and orders every package the lock list names;
+  dpkg installs it, for real. No image starts from a base image: the root is
+  laid from Debian's essential and required packages like every other
+  ([the packages](packages.md#5-the-root-and-the-order-dpkg-installs-in)).
+- **No shared directory in the tree.** A build is handed its own copy of
+  what it installs -- a clone where the filesystem can, a copy where it
+  cannot, never a hard link ([the cache](cache.md)); no build waits for
+  another's programs.
 
-What stays: the overlay, the namespaces and their range of subordinate ids,
+What stayed: the overlay, the namespaces and their range of subordinate ids,
 no network, the `/dev`, `/sys` and `/proc` rules, one directory per build,
 and a program that fails changing nothing.
 
@@ -277,11 +275,10 @@ view, so anything it could reach would be theirs to lose.
   machine's path: every path into the kept tree is checked a directory at a
   time without following one — nothing runs while it is, so the answer holds —
   a directory the programs replaced a link with hides nothing below the link,
-  the package cache is handed back where it is rather than where it was bound,
   and what is removed or put back in the tree is resolved inside it.
 - **Every place something is mounted is checked a part at a time.** The tree is
-  the image's, and a link in it — `var/cache/apt` pointing at a directory of
-  the build machine's, say — would put a mount wherever it pointed; a mount
+  the image's, and a link in it — `var/cache/atomos` pointing at a directory
+  of the build machine's, say — would put a mount wherever it pointed; a mount
   point that is not a directory all the way stops the build, naming it. The
   machine's name is read once the tree is the root, so an `/etc/hostname` that
   is a link leads somewhere in the image.
@@ -309,9 +306,9 @@ network, so they are given no resolver. It once was the build machine's, bound
 over the image's for the run, because apt resolved the mirror from in here;
 before even that, `debian:trixie-slim`'s own file named Cloudflare, so every
 build resolved through a third party nobody had asked, and every image shipped
-that third party as its resolver. The file is emptied when the base image
-[becomes a tree](base-image.md), and a test asserts that what comes back out of
-a real package install is still empty.
+that third party as its resolver. No package ships one now, and a test
+asserts that what comes back out of a real package install has none, or an
+empty one.
 
 ## The mode goes on after the ownership
 
@@ -329,8 +326,8 @@ binary's capabilities are set last.
 
 Two tests say so: one in the sandbox itself, where a fixture file goes in setuid
 and has to come back setuid, and one over a real package install, where every
-setuid and setgid file the base image ships — eleven in Debian's slim image
-today — has to still be what it was.
+setuid and setgid file Debian's root ships — `su`, `mount`, `passwd` and the
+rest — has to still be what its package says.
 
 ## It takes its tree away again
 
@@ -363,64 +360,37 @@ with it when it ends. Making a directory and locking it happen under one more
 lock, beside them all, so no build ever sees another's directory in between and
 mistakes it for left behind.
 
-Nothing else is per build. The downloads — the base image's layers and Debian's
-packages — are what builds are meant to share.
+Nothing else is per build. The downloads — Debian's packages, in the pool —
+are what builds are meant to share.
 
 ## Debian's packages are kept between builds
 
-*Transitional: apt and its directories leave the build with M15.21; the
-packages stay shared between builds, in the content-addressed pool, and each
-build takes its own copy, never a hard link
-([above](#what-is-changing)).*
-
 A directory beside the step cache — `<cache>/packages` — holds the archive's
-indexes and, in its pool, the packages by their hash, and every build on the
-machine shares it (§13, [the packages](packages.md)). The indexes are bound
-over `/var/lib/apt/lists` for as long as apt runs, and apt's archives,
-`/var/cache/apt/archives`, are a directory of the build's own beside its tree,
-which the build fills from the pool; both are taken away before the upper
-layer is read back, so nothing of either is in any image.
+indexes as tables and, in its pool, the packages by their hash, and every
+build on the machine shares it (§13, [the packages](packages.md)). **No
+program sees it.** Before a run, the build hands what the step installs to a
+directory of its own beside its tree — each file a copy of its own, cloned
+where the filesystem can and never a second name of the pool's — and binds
+that at `/var/cache/atomos/packages` for as long as the programs run; it is
+taken away before the upper layer is read back, so nothing of it is in any
+image.
 
-It cannot be stale. **The indexes are the build's, not apt's** (§15.5): before
-any step runs, the build puts there the release files it fetched and verified
-itself — against the keys the base image trusts, held to their dates — and each
-index they name in the xz form they name, checked against its hash, under the
-names apt gives them; another form of the same index, one apt kept, is taken
-away. apt trusts what it finds there as it would trust what it had fetched and
-verified, and never refreshes it: each step finds the indexes of exactly the
-state of the archive the build established, which is the state its cache key
-is built on (Q-082, Q-117). An index there already with the bytes named is not
-fetched again. Every `.deb` is checked against the hash the signed index
-names, cached or not, and the pool is kept under the cache's one ceiling
-([the cache](cache.md#it-does-not-grow-without-bound)); apt's archives go with
-the build, so nothing has to tidy them.
+It cannot be stale. **The indexes are the build's** (§15.5): the build
+fetches and verifies the release files itself — against Debian's archive
+keyring, which atomos carries, held to their dates — and each index they
+name in the xz form they name, checked against its hash, and reads them into
+the table the extractor resolves from: each step installs from exactly the
+state of the archive the build established, which is the state its cache
+key is built on (Q-082, Q-117). Every `.deb` is checked against the hash the
+signed index names, cached or not, and the pool is kept under the cache's
+one ceiling ([the cache](cache.md#it-does-not-grow-without-bound)).
 
-**And the packages are the build's too.** apt is asked first, with the
-install's own arguments and `--print-uris`, which files the install would
-download — the answer comes back through a file the sandbox's own code opens,
-not through the log — and the build hands each one over in the build's
-archives: only a file an index it verified names, by its address, held to the
-hash that index names before apt sees it, taken from the pool where it is
-there and fetched into it, several at once, where it is not
-([the packages](packages.md#3-fetched-at-once-from-the-one-mirror)). Then apt
-installs, from what is there, with no network: a file the build did not hand
-over is one apt cannot have.
+Details that were decided rather than found:
 
-Three details that were decided rather than found:
-
-- **It is handed back.** apt makes what it keeps there — its partial
-  directory, its own cache of the indexes — as its own `_apt` account, which on
-  the host is a subordinate id the person building cannot delete files as.
-  Before the cache is unmounted, everything in it is given to root inside the
-  namespace — who is that person outside — so the directory stays theirs.
-- **One build's programs at a time.** apt keeps locks of its own in the cache,
-  and what two apts from two builds do when they meet there is not something to
-  leave to them (Q-077). So the sandbox holds
-  a lock at the top of the cache while the programs run, and only then: the tree
-  going in and out, which takes longest, is each build's own and does not wait.
-  A build that waits says so, as a warning — the one line a person sees
-  without asking for more — rather than standing silent for as long as the
-  other build's package step takes.
+- **No build waits for another.** Nothing two builds share is in any tree,
+  so no lock is held while the programs run: two builds' package steps run
+  at once ([Q-077](../QUESTIONS.md)). A test runs two at once and finds
+  neither waited (`each_its_own`, `crates/atomos-engine/tests/sandbox.rs`).
 - **A failed unmount stops the sandbox.** The overlay is taken down with
   everything still mounted in it, and what is read back then would be read
   through a bind of the build machine's. So no unmount is best effort: one that
@@ -434,26 +404,20 @@ Three details that were decided rather than found:
   namespace: its files belong to ids that exist only inside one, and a failed
   package step once left such a tree in every test's cache, there until
   somebody entered a namespace to delete it.
+- **A mount point the sandbox had to make is taken away again** once nothing
+  is mounted on it, so whether a cache was used shows nowhere in the image
+  (Q-103, [measurement 0022](../measurements/0022-what-changes-the-image.md)).
 
-- **Bound without a cache too.** A build without one has a directory of its
-  own beside its tree, for as long as the build lasts and taken away with it,
-  bound in the same places — the build puts the indexes and the packages there
-  as it would in the shared one — so apt's directories are never the image's,
-  cached or not; and a mount point the sandbox had to make — the base image has
-  no `var/cache/apt/archives` — is taken away again once nothing is mounted on
-  it. The image is then the same whether a cache was used: before this, a
-  fresh build kept the directories apt made and a cached one did not (Q-103,
-  [measurement 0022](../measurements/0022-what-changes-the-image.md)).
-
-`--fresh` builds without it, as it builds without the cached base image: a fresh
-build is one that distrusts what is stored. What it is worth is
+`--fresh` builds without the shared pool: a build of its own keeps one beside
+its tree for as long as it lasts — a fresh build is one that distrusts what
+is stored. What the pool is worth is
 [measurement 0009](../measurements/0009-the-package-cache.md): the downloads,
-about nine seconds of a fifty-second rebuild here, and a byte-identical image.
+about nine seconds of a fifty-second rebuild there, and a byte-identical image.
 
 ## Related
 
 - [What it protects, and from what](sandbox-security.md) — the security analysis: boundaries, residuals, and how each is handled
-- [decision 0034](../decisions/0034-apt-reaches-no-network.md) — why the programs reach no network, and what it costs
+- [decision 0034](../decisions/0034-apt-reaches-no-network.md) — why the programs reach no network, and what it costs (its apt half superseded by 0055)
 - [decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) — the extractor, dpkg under subordinate ids, and the end of the owners emulation
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all

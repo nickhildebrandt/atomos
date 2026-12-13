@@ -3,18 +3,16 @@
 //! A configuration, all the way to an image.
 //!
 //! The four pieces are tested where they live. What only this can answer is
-//! whether they fit: a real base image, folded into a tree, written into, and
-//! packed by the real packer, with the result being a filesystem rather than a
-//! plausible pile of bytes.
+//! whether they fit: a tree begun from nothing (Q-375), written into by a
+//! step, and packed by the real packer, with the result being a filesystem
+//! rather than a plausible pile of bytes.
 //!
 //! The module here is the test's own, not the standard library's — the engine
 //! does not know a concrete module and this test does not teach it one (§5).
 //! What is being tested is the order the four pieces go in.
 //!
-//! Behind the `network` feature, because the base image comes from a registry.
-//! An ordinary test run needs no network.
-
-#![cfg(feature = "network")]
+//! Nothing here installs a package, so nothing reaches a network: a whole
+//! build from the test archive is `tests/offline.rs`.
 
 use std::io::Cursor;
 
@@ -32,7 +30,7 @@ use atomos_modulekit::step::Step;
 /// The magic at the front of every squashfs image: `hsqs`, little-endian.
 const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
 
-/// A module that writes one file the base image does not have.
+/// A module that writes one file.
 #[derive(Debug)]
 struct Sentinel;
 
@@ -73,7 +71,7 @@ impl Module for Sentinel {
 }
 
 #[test]
-fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
+fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let mut registry = Registry::new();
     registry.add(Box::new(Sentinel)).expect("one module");
@@ -91,21 +89,18 @@ fn a_configuration_becomes_a_filesystem_with_the_base_image_in_it() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
-    assert!(
-        built.base.starts_with("sha256:") && built.base.len() == 71,
-        "the digest a lockfile would pin to: {}",
-        built.base
-    );
-    assert!(
-        built.from_base > 1000,
-        "a Debian root filesystem is thousands of paths, not {}",
-        built.from_base
-    );
+    // From nothing (Q-375): no base image, and no step here lays a root --
+    // the package module does that -- so the tree is what the step wrote.
     assert_eq!(built.report.ran, ["mark the image gw"]);
     assert_eq!(
-        built.rootfs.len(),
-        built.from_base + 1,
-        "the base image, plus the one file the step wrote"
+        built.rootfs.read("/etc/atomos-built-by"),
+        Some(&b"gw"[..]),
+        "the one file the step wrote"
+    );
+    assert!(
+        built.rootfs.len() < 10,
+        "nothing but it and its directories: {} paths",
+        built.rootfs.len()
     );
 
     // And it packs into something a kernel would recognise. The delivery step

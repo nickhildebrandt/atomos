@@ -12,7 +12,7 @@ a gain (§13).
 | What | Measured | Where |
 | --- | --- | --- |
 | Debian's packages cached across builds, never stale | A full rebuild of the example from ~50 s to ~41 s; image byte-identical | [measurement 0009](../measurements/0009-the-package-cache.md) |
-| The base image's layers kept by digest | Already in place before this log: a warm build fetches only the manifest | [the base image](../build/base-image.md) |
+| The base image's layers kept by digest | Already in place before this log: a warm build fetches only the manifest | [the base image](../build/registry.md) |
 | The manifest an index names kept by digest, like a layer | About 170 ms of every warm build: 1.05 s to 0.88 s for the base image | [measurement 0010](../measurements/0010-the-manifest-by-digest.md) |
 | The acceptance tests share their downloads under `target/` (Q-081) | About 8 s of a `merge` run: the two QEMU acceptance tests from 113.8 s with nothing downloaded to 106.1 s with 29 MB of blobs and 202 MB of packages kept. Small, because booting and apt's own work dominate — and the two tests now queue at the shared package cache | This log; `cargo test -p atomos-cli --test qemu --features atomos-cli/qemu`, timed twice in a row |
 | What is compiled: x86-64-v3 for Rust and C, fat LTO, `atomos-init` for size | No speed change measurable on the heavy paths — they are dispatched at run time or bound by memory; `atomos` 7 % smaller, `atomos-init` 3 % | [measurement 0012](../measurements/0012-what-is-compiled.md) |

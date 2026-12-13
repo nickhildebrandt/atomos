@@ -18,7 +18,6 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_testkit::timeout::Timeout;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -119,15 +118,12 @@ const TESTS: &[(&str, Test)] = &[
         left_behind,
     ),
     (
-        "one build's programs at a time run against the package cache",
-        one_at_a_time,
+        "two builds sharing a package cache are each handed packages of their own, at once",
+        each_its_own,
     ),
     (
-        "a build that waits for the package cache says so",
-        waits_and_says_so,
-    ),
-    (
-        "apt's downloads are nowhere in the image, with a cache or without",
+        "what the programs leave with the packages is nowhere in the image, with a cache or \
+         without",
         downloads_nowhere,
     ),
     (
@@ -1171,9 +1167,9 @@ fn answers(work: &Path) {
 }
 
 /// A build without the shared cache (`--fresh`) has a package directory of
-/// its own for as long as it lasts: what one run left there, the next finds
-/// -- the indexes and packages the build puts there before a run (§15.5) --
-/// and none of it is in the image; it goes when the build does.
+/// its own for as long as it lasts: what one run left where the packages are
+/// handed over, the next finds -- the packages the build puts there before a
+/// run (§15.5) -- and none of it is in the image; it goes when the build does.
 fn its_own_packages_last_the_build(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
@@ -1183,28 +1179,20 @@ fn its_own_packages_last_the_build(work: &Path) {
     let first = sandbox
         .ran(
             with_a_shell(),
-            &shell(
-                "echo kept > /var/cache/apt/archives/one.deb \
-                 && echo listed > /var/lib/apt/lists/one_Packages",
-            ),
+            &shell("echo kept > /var/cache/atomos/packages/one.deb"),
             &path_only(),
         )
         .expect("it ran");
     assert!(archives.join("one.deb").exists(), "kept outside the tree");
-    assert!(
-        kept.join("lists/one_Packages").exists(),
-        "kept outside the tree"
-    );
     let second = sandbox
         .ran(
             first,
-            &shell("cat /var/cache/apt/archives/one.deb /var/lib/apt/lists/one_Packages > /seen"),
+            &shell("cat /var/cache/atomos/packages/one.deb > /seen"),
             &path_only(),
         )
         .expect("it ran");
-    assert_eq!(second.read("/seen"), Some(&b"kept\nlisted\n"[..]));
-    assert!(second.read("/var/cache/apt/archives/one.deb").is_none());
-    assert!(second.read("/var/lib/apt/lists/one_Packages").is_none());
+    assert_eq!(second.read("/seen"), Some(&b"kept\n"[..]));
+    assert!(second.read("/var/cache/atomos/packages/one.deb").is_none());
     drop(sandbox);
     assert!(!kept.exists(), "and gone with the build");
     assert!(!archives.exists(), "and gone with the build");
@@ -1212,7 +1200,7 @@ fn its_own_packages_last_the_build(work: &Path) {
 
 /// The pool, through the sandbox a build really runs: a package an index
 /// names is fetched once into the shared cache's pool, handed to the
-/// programs where apt reads its archives, and read there; another build
+/// programs where dpkg is given them, and read there; another build
 /// finds it in the pool and fetches nothing, and once both are gone the
 /// pool still holds it and no build's archives are left. Each build's program
 /// writes over the package where it was handed it, as a maintainer script
@@ -1225,7 +1213,7 @@ fn handed_over_from_the_pool(work: &Path) {
     const DEB: &[u8] = b"the package's bytes\n";
     let digest = hex::encode(openssl::sha::sha256(DEB));
     let catalogue = atomos_engine::index::Catalogue::of(
-        &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\n"),
+        &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\n"),
         "http://archive/debian",
     )
     .expect("a kept table");
@@ -1235,8 +1223,10 @@ fn handed_over_from_the_pool(work: &Path) {
         *asked.lock().expect("held by nobody") += 1;
         Ok(DEB.to_vec())
     };
+    let universe = atomos_engine::resolve::Universe::of(&catalogue);
     let supplies = Supplies {
         catalogue: &catalogue,
+        universe: &universe,
         fetch: &fetch,
         epoch: None,
         admitted: None,
@@ -1265,14 +1255,17 @@ fn handed_over_from_the_pool(work: &Path) {
             .run(
                 &mut tree,
                 &shell(
-                    "cat /var/cache/apt/archives/one_1_all.deb > /seen \
-                     && echo written over > /var/cache/apt/archives/one_1_all.deb",
+                    "cat /var/cache/atomos/packages/one_1_all.deb > /seen \
+                     && echo written over > /var/cache/atomos/packages/one_1_all.deb",
                 ),
                 &path_only(),
             )
             .unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(tree.read("/seen"), Some(DEB), "{build}");
-        assert!(tree.read("/var/cache/apt/archives/one_1_all.deb").is_none());
+        assert!(
+            tree.read("/var/cache/atomos/packages/one_1_all.deb")
+                .is_none()
+        );
     }
     assert_eq!(*asked.lock().expect("held by nobody"), 1, "fetched once");
     assert_eq!(std::fs::read(&kept).expect("kept in the pool"), DEB);
@@ -1446,35 +1439,43 @@ fn left_behind(work: &Path) {
     );
 }
 
-/// Two builds sharing a package cache: their programs run one after the
-/// other, and each build's tree still goes in and out on its own (Q-077).
-fn one_at_a_time(work: &Path) {
+/// Two builds sharing a package cache: each is handed packages of its own,
+/// so their programs run at once and neither sees what the other's left --
+/// nothing shared is in any tree, so no build waits for another (M15.28).
+fn each_its_own(work: &Path) {
     let packages = work.join("packages");
     std::fs::create_dir_all(&packages).expect("a package cache");
     let beside = work.join("sandboxes");
-    // Each marks the shared cache -- the indexes, which builds share -- as
-    // busy for a second, and fails if it finds the other's mark.
-    let script = "cd /var/lib/apt/lists && test ! -e busy && touch busy \
-                  && sleep 1 && rm busy";
-    let run = || {
+    // Each marks where its packages are handed over, waits for the other to
+    // have started, and fails if it finds the other's mark.
+    let started = work.join("started");
+    std::fs::create_dir_all(&started).expect("a directory");
+    let run = |mark: &str| {
+        let script = format!(
+            "cd /var/cache/atomos/packages && test ! -e mine && touch mine && sleep 1 \
+             && test -e mine && rm mine && echo {mark} > /ran"
+        );
         sandbox_in(&beside).with_packages(&packages).ran(
             with_a_shell(),
-            &shell(script),
+            &shell(&script),
             &path_only(),
         )
     };
     let (one, other) = std::thread::scope(|scope| {
-        let one = scope.spawn(run);
-        let other = scope.spawn(run);
+        let one = scope.spawn(|| run("one"));
+        let other = scope.spawn(|| run("other"));
         (one.join(), other.join())
     });
-    one.expect("a thread")
-        .unwrap_or_else(|error| panic!("{error}"));
-    other
+    let one = one
         .expect("a thread")
         .unwrap_or_else(|error| panic!("{error}"));
-    // The cache holds what the programs wrote under the ids of the range: the
-    // person building's alone, as the sandbox's own directory is.
+    let other = other
+        .expect("a thread")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(one.read("/ran"), Some(&b"one\n"[..]));
+    assert_eq!(other.read("/ran"), Some(&b"other\n"[..]));
+    // The cache is the person building's alone, as the sandbox's own
+    // directory is.
     assert_eq!(
         std::fs::metadata(&packages)
             .map(
@@ -1486,52 +1487,14 @@ fn one_at_a_time(work: &Path) {
     );
 }
 
-/// A build whose programs wait for another's to finish with the package cache
-/// says so as what its step is doing -- the line a person watching sees under
-/// the step -- rather than standing silent for as long as the other build
-/// takes. Not as a warning: nothing is wrong (decision 0042).
-fn waits_and_says_so(work: &Path) {
-    let packages = work.join("packages");
-    std::fs::create_dir_all(&packages).expect("a package cache");
-    let beside = work.join("sandboxes");
-    let run = |script: &str| {
-        sandbox_in(&beside)
-            .with_packages(&packages)
-            .ran(with_a_shell(), &shell(script), &path_only())
-            .unwrap_or_else(|error| panic!("{error}"))
-    };
-    let started = packages.join("lists/started");
-    std::thread::scope(|scope| {
-        let first = scope.spawn(|| run("touch /var/lib/apt/lists/started && sleep 2"));
-        let deadline = std::time::Instant::now() + Timeout::Start.duration();
-        while !started.exists() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the first build never started"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        run("true");
-        first.join().expect("a thread");
-    });
-    let heard = common::heard::heard();
-    assert!(
-        heard
-            .iter()
-            .any(|(level, line)| *level == tracing::Level::INFO
-                && line.contains("another build is using the shared package cache")),
-        "{heard:?}"
-    );
-}
-
-/// Q-103: what apt downloads goes where the cache would be, cached or not, and
-/// the mount points the sandbox had to make for it go too -- so the image is
-/// the same either way, and has none of it.
+/// Q-103: what the programs leave where the packages are handed over goes
+/// with the build, cached or not, and the mount point the sandbox had to
+/// make for it goes too -- so the image is the same either way, and has none
+/// of it.
 fn downloads_nowhere(work: &Path) {
     let packages = work.join("packages");
-    let script = "echo deb > /var/cache/apt/archives/one.deb \
-                  && mkdir /var/cache/apt/archives/partial /var/lib/apt/lists/partial \
-                  && echo index > /var/lib/apt/lists/an_index";
+    let script = "echo deb > /var/cache/atomos/packages/one.deb \
+                  && mkdir /var/cache/atomos/packages/partial";
     let cached = sandbox_in(&work.join("cached"))
         .with_packages(&packages)
         .ran(with_a_shell(), &shell(script), &path_only())
@@ -1541,27 +1504,24 @@ fn downloads_nowhere(work: &Path) {
         .unwrap_or_else(|error| panic!("{error}"));
 
     for tree in [&cached, &fresh] {
-        let apt: Vec<&String> = tree
+        let var: Vec<&String> = tree
             .entries()
             .keys()
             .filter(|path| *path == "var" || path.starts_with("var/"))
             .collect();
-        assert!(apt.is_empty(), "the image had no /var, and has {apt:?}");
+        assert!(var.is_empty(), "the image had no /var, and has {var:?}");
     }
     assert_eq!(
         cached.entries().keys().collect::<Vec<_>>(),
         fresh.entries().keys().collect::<Vec<_>>(),
         "the same tree whether a cache was used"
     );
+    // What the programs were handed was the build's own, gone with it: the
+    // cache keeps packages in its pool, which no program sees.
     assert!(
-        packages.join("lists/an_index").exists(),
-        "the cached index is kept in the cache"
-    );
-    // And what apt read the packages from was the build's own, gone with it:
-    // the cache keeps them in its pool, which no program sees.
-    assert!(
-        !packages.join("archives").exists(),
-        "apt's archives are no part of the shared cache"
+        std::fs::read_dir(&packages).map_or(true, |mut entries| entries
+            .all(|entry| entry.is_ok_and(|entry| entry.file_name() == "pool"))),
+        "what the programs left is no part of the shared cache"
     );
 }
 
@@ -1891,8 +1851,8 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
     let outside = outside(work);
     let packages = work.join("packages");
     let script = format!(
-        "umount /var/cache/apt/archives; rm -rf /var/cache/apt/archives && \
-         ln -s {} /var/cache/apt/archives",
+        "umount /var/cache/atomos/packages; rm -rf /var/cache/atomos/packages && \
+         ln -s {} /var/cache/atomos/packages",
         outside.display()
     );
     let ran = sandbox_in(&work.join("sandboxes"))

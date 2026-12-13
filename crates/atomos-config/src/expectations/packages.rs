@@ -4,7 +4,7 @@
 //!
 //! A declared package makes two claims: that dpkg believes it is installed, and
 //! that it is installed *from* the archive rather than left half-configured.
-//! The second is the one that catches a build where `apt-get` reported success
+//! The second is the one that catches a build where dpkg reported success
 //! and something downstream unpacked without configuring.
 
 use serde_saphyr::Spanned;

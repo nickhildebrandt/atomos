@@ -36,7 +36,10 @@ fn a_machine_with_a_network_gets_the_backend_and_starts_it() {
     let image = build(MACHINE, &sandbox);
 
     assert!(
-        sandbox.words().iter().any(|word| word == "network-manager"),
+        sandbox
+            .installed()
+            .iter()
+            .any(|word| word == "network-manager"),
         "the package is installed by the module that needs it, not by the operator"
     );
     assert!(
@@ -65,7 +68,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     let sandbox = Recording::default();
     let image = build(&dialling, &sandbox);
     assert!(
-        sandbox.words().iter().any(|word| word == "ppp"),
+        sandbox.installed().iter().any(|word| word == "ppp"),
         "pppd is installed with NetworkManager"
     );
     let confined = hardening(&image);
@@ -74,7 +77,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
 
     let sandbox = Recording::default();
     let image = build(MACHINE, &sandbox);
-    assert!(!sandbox.words().iter().any(|word| word == "ppp"));
+    assert!(!sandbox.installed().iter().any(|word| word == "ppp"));
     let confined = hardening(&image);
     assert!(!confined.contains("/dev/ppp"), "{confined}");
     assert!(!confined.contains("AF_PPPOX"), "{confined}");
@@ -87,7 +90,7 @@ fn a_machine_with_a_resolver_gets_something_to_ask_it_with() {
     // hand is a machine nobody can diagnose at three in the morning.
     let sandbox = Recording::default();
     let _ = build(MACHINE, &sandbox);
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(asked.iter().any(|word| word == "dnsmasq"), "{asked:?}");
     assert!(
         asked.iter().any(|word| word == "bind9-dnsutils"),

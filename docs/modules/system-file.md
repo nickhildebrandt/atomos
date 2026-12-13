@@ -137,7 +137,7 @@ the system read what this module wrote belong to its callers — for example
   `#` as a comment; a file that is a value goes through `install_value`.
 - **The tree refuses rather than guesses.** A directory where a file goes, a file
   where a link goes, and a symbolic link anywhere above the path are each an
-  error naming the path — a base image that made `/etc` a link would otherwise
+  error naming the path — a package that made `/etc` a link would otherwise
   have every file land somewhere else.
 
 ## Example

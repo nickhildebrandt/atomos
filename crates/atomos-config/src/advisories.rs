@@ -78,7 +78,7 @@ fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
             crate::country::tzdata_release()
         ),
         because: "a zone newer than that copy is real, and the build decides against the \
-                  image's own zoneinfo -- after the base image and the packages. A name is \
+                  image's own zoneinfo -- after the packages are installed. A name is \
                   spelled the way the zone directory spells it: Europe/Berlin, \
                   America/Sao_Paulo"
             .to_owned(),

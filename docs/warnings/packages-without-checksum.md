@@ -6,10 +6,10 @@ Acknowledgeable: No: it is about one build, not about the configuration.
 ## What it says
 
 Packages are installed that the archive's current indexes do not name, and the
-record has no checksum for them. The base image's packages are upgraded to the
-archive's versions before anything is installed ([Q-284](../QUESTIONS.md)), so
-what is left is a package the archive no longer has at all -- taken out of the
-release, or renamed -- or a build whose upgrade could not bring one up.
+record has no checksum for them. Every package from the archive, the root's
+among them, is installed from the indexes the build verified, so what is left
+is a package atomos built itself and installed -- `atomos-openzfs`, whose
+pedigree is roadmap M15.25 -- or one the archive no longer has at all.
 
 ## Why it warns
 
@@ -22,5 +22,5 @@ archive signed.
 
 Read which packages it names. One the archive has dropped is one Debian no
 longer maintains in this release: install its successor in the configuration
-if the image needs what it did, or build again once the base image no longer
-carries it.
+if the image needs what it did. One atomos built is said until its own
+record is written (M15.25).

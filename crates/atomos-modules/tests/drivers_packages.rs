@@ -9,7 +9,7 @@
 
 /// The one thing this file cannot answer on its own: a name in a list is a name
 /// somebody typed, and a typo in one is a build that fails after it has already
-/// downloaded a base image and installed half of a system. So the names are
+/// laid a root and installed half of a system. So the names are
 /// asked of a real package index — §7's rule, and the same reason `nft --check`
 /// is asked about a ruleset.
 ///

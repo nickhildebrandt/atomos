@@ -13,8 +13,8 @@ explains it.
 It is the lock list of the one build as well (Q-328) -- the project's
 [lock list](packages.md#the-projects-lock-list), `atomos.project.lock`, is
 every machine's, and what a build takes by default: every input the build took --
-the atomos, the variables as they were filled, every step by its key, the base
-image by its digest, the archive's state with each release file and index it is
+the atomos, the variables as they were filled, every step by its key, the
+archive's state with each release file and index it is
 made of, every package by version and SHA-256. `atomos build --from-record`
 reads it back and builds from exactly those inputs, the archive's from
 snapshot.debian.org as it was, and refuses where one cannot be had as recorded
@@ -34,13 +34,12 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `built` | When the build finished, RFC 3339 in UTC |
 | `image` | The UKI's size and SHA-256: the system itself, which every file the build wrote carries; and `root_hash`, the root hash of the system image's hash tree its command line carries, which a slot's image is held to ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) |
 | `outputs` | Every file written, one per format the configuration names — `uki`, `qcow2`, `vmdk`, `vhd`, `raw` — and the system for a slot, `root` and `root-verity` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)), each with its size and the SHA-256 `sha256sum` gives it, the holes of a sparse disk included. What says that this record is about those files ([the disks](../output/disks.md)) |
-| `base` | `debian:trixie-slim`, the digest its manifest was served under, and the release the image says it is |
+| `release` | The Debian release the image says it is, `trixie`: no image starts from a base image (Q-375), so there is no digest of one. A record written before Q-375 names a `base`, and is refused as one of other inputs, as `--from-record` refuses one of another atomos |
 | `archive` | What the archive packages came from was asked, whether this build got an answer, the state it was in, and — when the answer was an earlier one — when that was ([Q-079](../QUESTIONS.md)); and `epoch`, the moment the build stamped for now, in seconds since the epoch: the date of the signed release file of the release's own suite -- trixie's own `InRelease`, the one Debian release atomos builds on, which Debian signs again only when what it names changes, where the security and updates suites are signed again to stay valid whether anything changed or not -- which the state holds and every program a step runs is given as `SOURCE_DATE_EPOCH`, so that what a package's scripts date -- the day `/etc/shadow` says an account was made, say -- is the same on any day the same state is built ([Q-277](../QUESTIONS.md)). `releases`: each release file the state is made of, as the build verified it -- its `url` in the archive, its own `date` in seconds since the epoch, and each index the build reads of it by its `path`, with the `sha256` and `size` the file names, both `null` where it names none; and, for a build from a record, `snapshot`: the import of snapshot.debian.org it was taken from. The state is the SHA-256 of what they say, so a record whose release files do not make its state is one somebody changed. `null` for a build that installs nothing |
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package the index does not name has neither, and the build says which |
-| `upgraded` | Every package the base image brought that the image holds at another version -- `name`, `architecture`, `from`, the base image's version, and `to`, the image's: what was brought up to the archive's verified indexes before anything was installed ([Q-284](../QUESTIONS.md), [the apt module](../modules/apt.md)), or by a package step after it. Read from the base image before any step ran and from the finished tree, so a build whose steps came from the cache names the same. The build's summary says how many |
 | `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, and `acknowledged`, the configuration's reason, where it acknowledged it. Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 
 The packages are read from the image, not from the configuration: what was
@@ -54,9 +53,9 @@ index names it — the one anybody outside can check, against the archive or
 what it read of it, so that the index is fetched once per change of the
 archive.
 
-Since the base image's packages are upgraded before anything is installed
-(Q-284), every package whose version the archive still has is one its index
-names. What is left without a checksum is a package the archive no longer has
+Since every package, the root's among them, is installed from the indexes
+the build verified, every package whose version the archive still has is
+one its index names. What is left without a checksum is a package the archive no longer has
 at all -- taken out of the release, or renamed -- and the build says which
 ([`packages-without-checksum`](../warnings/packages-without-checksum.md)).
 
@@ -79,4 +78,4 @@ made.
 ## Related
 
 - [The cache](cache.md) — the keys the steps are recorded with
-- [The base image](base-image.md) — the digest
+- [The packages](packages.md) — the root's packages, each by its SHA-256

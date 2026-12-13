@@ -28,7 +28,6 @@ use atomos_modulekit::upstream::{Archive, Release, Upstream};
 use tempfile::TempDir;
 
 use common::modules::Writes;
-use common::sha256;
 
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.
@@ -144,7 +143,7 @@ fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
 
 #[test]
 fn a_build_that_asked_nothing_keeps_everything_under_its_key_alone() {
-    let cache = Cache::none().on("sha256:any");
+    let cache = Cache::none();
     let key = Key::root();
     assert_eq!(cache.stored_under(&key, true), Some(key));
     assert_eq!(cache.stored_under(&key, false), Some(key));
@@ -184,9 +183,7 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     // Told to be fresh, the cache is not asked at all.
     let fresh = build(
         &registry,
-        &Cache::fresh(workspace.path())
-            .expect("a usable cache")
-            .on("sha256:the-stand-in-base"),
+        &Cache::fresh(workspace.path()).expect("a usable cache"),
     );
     assert_eq!(fresh.missed, [Miss::Unasked, Miss::Unasked, Miss::Unasked]);
 }
@@ -240,7 +237,7 @@ impl Module for &'static TestArchive {
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
-    fn upstream(&self, _: &Rootfs) -> Option<Upstream> {
+    fn upstream(&self) -> Option<Upstream> {
         self.asked.fetch_add(1, Ordering::Relaxed);
         Some(Upstream {
             source: "the test archive".to_owned(),
@@ -316,7 +313,7 @@ fn ask_at(
             Served::Nothing(why) => Err(unfetched(url, why)),
         }
     };
-    let heard = upstream::ask(registry, &Rootfs::new(), cache, true, &fetch, now);
+    let heard = upstream::ask(registry, cache, true, &fetch, now);
     (heard.asked, heard.unkept)
 }
 
@@ -350,7 +347,6 @@ fn a_build_that_installs_nothing_asks_nothing() {
     let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("not one request") };
     let asked = upstream::ask(
         &registry_of(answering),
-        &Rootfs::new(),
         &Cache::none(),
         false,
         &fetch,
@@ -523,14 +519,14 @@ fn a_release_file_past_what_one_is_is_no_answer_and_not_read() {
 fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() {
     let unable = Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
-        unable: Some("the base image has no keyring"),
+        unable: Some("the module carries no keyring"),
         keyring: "debian-archive-keyring.pgp",
     }));
     let asked = ask(&registry_of(unable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);
     let warning = asked.warning().expect("said").text;
     assert!(
-        warning.contains("the base image has no keyring"),
+        warning.contains("the module carries no keyring"),
         "{warning}"
     );
     assert!(warning.contains("never been answered"), "{warning}");
@@ -547,7 +543,7 @@ fn keys_that_do_not_read_are_no_answer_and_are_said() {
     assert_eq!(asked.state(), None);
     let warning = asked.warning().expect("said").text;
     assert!(
-        warning.contains("the keys the base image trusts could not be read: "),
+        warning.contains("the keys the archive is checked against could not be read: "),
         "{warning}"
     );
 }
@@ -600,7 +596,6 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     let heard = |served: &'static Served| {
         upstream::ask(
             &registry,
-            &Rootfs::new(),
             &common::cache(workspace.path()),
             true,
             &fetch(served),
@@ -723,8 +718,7 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
 #[test]
 fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // §13, both paths: the first package step is where a missing sandbox used
-    // to be found -- after the base image was fetched and the steps before it
-    // ran. Asked first now, so this test needs no network: it never gets as far
+    // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
     // as asking a registry.
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let started = std::time::Instant::now();
@@ -772,57 +766,6 @@ fn an_answer_the_cache_cannot_keep_is_said() {
     );
 }
 
-#[test]
-fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
-    // Q-117: what a step installs from without refreshing is apt's kept
-    // release files, held to the state this build verified from the archive.
-    let workspace = common::directory("established");
-    let registry = registry_of(archive());
-    let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> {
-        Ok(openpgp("trixie-updates.InRelease"))
-    };
-    let heard = upstream::ask(
-        &registry,
-        &Rootfs::new(),
-        &common::cache(workspace.path()),
-        true,
-        &fetch,
-        common::then(),
-    );
-    let established = heard.established.expect("an answer establishes a state");
-
-    let lists = workspace.path().join("lists");
-    std::fs::create_dir_all(&lists).expect("a directory");
-    assert!(!established.held_by(&lists), "nothing kept, nothing held");
-    // Kept as apt keeps it: the address without its scheme, the slashes made
-    // underscores.
-    let kept = lists.join("archive_dists_trixie_InRelease");
-    std::fs::write(&kept, openpgp("trixie-updates.InRelease")).expect("written");
-    assert!(established.held_by(&lists), "the same release file");
-    std::fs::write(&kept, openpgp("trixie-security.InRelease")).expect("written");
-    assert!(
-        !established.held_by(&lists),
-        "a release file of another state"
-    );
-    std::fs::write(&kept, b"not signed").expect("written");
-    assert!(!established.held_by(&lists), "one that does not verify");
-
-    // An archive that could not be asked establishes nothing, even where an
-    // earlier answer stands in for it.
-    let silent =
-        |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { Err(unfetched(url, "down")) };
-    let remembered = upstream::ask(
-        &registry,
-        &Rootfs::new(),
-        &common::cache(workspace.path()),
-        true,
-        &silent,
-        common::then(),
-    );
-    assert!(matches!(remembered.asked, Asked::Remembered { .. }));
-    assert!(remembered.established.is_none());
-}
-
 /// What fetching `url` says when it gets nothing, in `words`.
 fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
     atomos_oci::archive::Error::Unfetched {
@@ -830,145 +773,4 @@ fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
         why: words.to_owned(),
     }
     .into()
-}
-
-/// What a build established of the test archive serving `release`, with
-/// `workspace`'s cache, and an index of it whose xz form is `packed`.
-fn established(
-    workspace: &TempDir,
-    release: &[u8],
-    packed: &[u8],
-) -> (upstream::Established, atomos_engine::index::Index) {
-    let served = release.to_vec();
-    let established = upstream::ask(
-        &registry_of(archive()),
-        &Rootfs::new(),
-        &common::cache(workspace.path()),
-        true,
-        &move |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(served.clone()) },
-        common::then(),
-    )
-    .established
-    .expect("established");
-    let index = atomos_engine::index::Index {
-        archive: "test://archive".to_owned(),
-        dists: "test://archive/dists/trixie".to_owned(),
-        path: "main/binary-amd64/Packages".to_owned(),
-        sha256: sha256(b"an index"),
-        size: 8,
-        xz_sha256: sha256(packed),
-        xz_size: packed.len() as u64,
-    };
-    (established, index)
-}
-
-#[test]
-fn the_build_puts_what_it_verified_where_apt_reads_it() {
-    // §15.5: apt does not ask the archive. The release file the build
-    // verified, and each index it names in its xz form, go where apt reads
-    // them, under the names it gives them; another form of an index goes, so
-    // that apt reads this one; an index there already is not fetched again.
-    let workspace = common::directory("kept-lists");
-    let release = openpgp("trixie-updates.InRelease");
-    let packed = b"an index, compressed".to_vec();
-    let (established, index) = established(&workspace, &release, &packed);
-    let lists = workspace.path().join("lists");
-    std::fs::create_dir_all(&lists).expect("a directory");
-    let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
-    for other in ["", ".lz4"] {
-        std::fs::write(format!("{}{other}", stem.display()), b"apt's own").expect("written");
-    }
-
-    let asked = std::sync::Mutex::new(Vec::new());
-    let fetch = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
-        asked.lock().expect("held by nobody").push(url.to_owned());
-        Ok(packed.clone())
-    };
-    established
-        .keep(&lists, std::slice::from_ref(&index), &fetch)
-        .expect("kept");
-    assert_eq!(
-        std::fs::read(lists.join("archive_dists_trixie_InRelease")).expect("the release file"),
-        release
-    );
-    assert_eq!(
-        std::fs::read(format!("{}.xz", stem.display())).expect("the index"),
-        packed
-    );
-    for other in ["", ".lz4"] {
-        assert!(
-            !std::path::Path::new(&format!("{}{other}", stem.display())).exists(),
-            "{other:?} is gone"
-        );
-    }
-    assert!(established.held_by(&lists), "and they are the state");
-    assert_eq!(
-        asked.lock().expect("held by nobody").as_slice(),
-        [format!(
-            "test://archive/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
-            index.xz_sha256
-        )]
-    );
-
-    // Again: the index is there with the bytes named, and nothing is fetched.
-    established
-        .keep(&lists, std::slice::from_ref(&index), &fetch)
-        .expect("kept");
-    assert_eq!(asked.lock().expect("held by nobody").len(), 1);
-
-    // An index that comes back as other bytes than the ones named is not
-    // kept, and says so.
-    std::fs::remove_file(format!("{}.xz", stem.display())).expect("removed");
-    let refused = established
-        .keep(&lists, std::slice::from_ref(&index), &|_: &str| {
-            Ok(b"something else".to_vec())
-        })
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        refused.contains("is not the file its release file names"),
-        "{refused}"
-    );
-    assert!(!std::path::Path::new(&format!("{}.xz", stem.display())).exists());
-}
-
-#[test]
-fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
-    // Another form of the index that cannot be taken away, lists that cannot
-    // be made, and a release file that cannot be written.
-    let workspace = common::directory("unkept-lists");
-    let packed = b"an index, compressed".to_vec();
-    let (established, index) =
-        established(&workspace, &openpgp("trixie-updates.InRelease"), &packed);
-    let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(packed.clone()) };
-    let lists = workspace.path().join("lists");
-    let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
-    let gz = format!("{}.gz", stem.display());
-    std::fs::create_dir_all(format!("{gz}/inside")).expect("a directory");
-    let unremoved = established
-        .keep(&lists, std::slice::from_ref(&index), &fetch)
-        .expect_err("not taken away")
-        .to_string();
-    assert!(unremoved.starts_with(&gz), "{unremoved}");
-    let file = workspace.path().join("a-file");
-    std::fs::write(&file, b"").expect("written");
-    let unmade = established
-        .keep(&file.join("lists"), &[], &fetch)
-        .expect_err("no directory")
-        .to_string();
-    assert!(
-        unmade.starts_with(&file.join("lists").display().to_string()),
-        "{unmade}"
-    );
-    let blocked = workspace.path().join("blocked");
-    let taken = blocked.join("archive_dists_trixie_InRelease");
-    std::fs::create_dir_all(taken.join("inside")).expect("a directory");
-    let unwritten = established
-        .keep(&blocked, &[], &fetch)
-        .expect_err("not written")
-        .to_string();
-    assert!(
-        unwritten.starts_with(&taken.display().to_string()),
-        "{unwritten}"
-    );
 }

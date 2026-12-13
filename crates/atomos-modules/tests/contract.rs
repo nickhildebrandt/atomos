@@ -567,7 +567,12 @@ const NO_MODULE_S: &[(&str, &str)] = &[
     ("tests:", "the operator's own tests, written under `tests:`"),
     (
         "system:root",
-        "the base image's own: Debian's root account, with no password, which no module sets",
+        "the root's own: Debian's root account, with no password, which no module sets",
+    ),
+    (
+        "system:services/no_start_policy",
+        "every image's: the policy the package step holds dpkg's scripts to and takes away \
+         again (M15.30), which no configuration names",
     ),
 ];
 

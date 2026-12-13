@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Fetching and unpacking the base image from its registry, and fetching what Debian's archive signs about itself: the one place with network load (§14)"
+description = "Fetching container images by digest from their registries (Q-377), and fetching what Debian's archive signs about itself: the one place with network load (§14). No image starts from a base image (Q-375, Q-400)"
 
 [dependencies]
 # The one place in the project with network load (§14): HTTP over the one

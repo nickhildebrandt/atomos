@@ -4,7 +4,7 @@
 //!
 //! A build takes a minute, and a minute of nothing on a terminal is a minute of
 //! wondering whether it hangs. So a build works out every stage it will go
-//! through before it begins the first -- the base image, the archive, each
+//! through before it begins the first -- the archive, each
 //! step of the plan, the packing, each file it writes -- as its [`Stages`],
 //! and says to the [`Progress`] its caller hands it as each begins and ends.
 //! The command line draws that as the route; a test records it; a caller that
@@ -31,8 +31,6 @@ mod limits {
 
     /// One sandbox started and asked a question: under a second.
     pub(super) const SANDBOX: Limit = Limit::seconds(30);
-    /// The base image, about thirty mebibytes.
-    pub(super) const FETCH: Limit = Limit::minutes(2);
     /// The release file, a few hundred kilobytes.
     pub(super) const RELEASE: Limit = Limit::seconds(30);
     /// The indexes, about ten mebibytes compressed and fifty-six unpacked.
@@ -109,7 +107,6 @@ pub struct Stages {
 pub(crate) struct At {
     /// Asking whether the sandbox can be made, for a plan that installs.
     pub(crate) sandbox: Option<usize>,
-    pub(crate) fetch: usize,
     pub(crate) release: usize,
     pub(crate) indexes: usize,
     pub(crate) rescue: usize,
@@ -136,10 +133,6 @@ impl Stages {
         let sandbox = plan
             .installs()
             .then(|| next("Check build sandbox", limits::SANDBOX));
-        let fetch = next(
-            &format!("Fetch base image {}", crate::bootstrap::BASE_IMAGE),
-            limits::FETCH,
-        );
         let release = next("Verify signed Debian archive release", limits::RELEASE);
         let indexes = next("Read package indexes", limits::INDEXES);
         let rescue = next("Fetch rescue shell (busybox-static)", limits::RESCUE);
@@ -185,7 +178,6 @@ impl Stages {
             bounds,
             at: At {
                 sandbox,
-                fetch,
                 release,
                 indexes,
                 rescue,

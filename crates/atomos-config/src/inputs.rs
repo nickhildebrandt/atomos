@@ -5,7 +5,7 @@
 //! Levels one and two ask whether the file is well formed and whether it
 //! contradicts itself. Both are questions about the text. This one is not: it
 //! resolves every path the configuration names and looks at it, so that a typo
-//! in a source path fails in seconds rather than after `apt-get` has run.
+//! in a source path fails in seconds rather than after dpkg has run.
 //!
 //! `atomos validate` is therefore deliberately not a pure text check. It
 //! answers the question **"would this build run through, here and now"**.

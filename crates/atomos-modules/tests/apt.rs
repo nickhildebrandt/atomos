@@ -3,10 +3,12 @@
 //! Installing a package, for real.
 //!
 //! Everything about what the module asks for is checked next door without a
-//! network. What only this can answer is whether apt is content with the tree
-//! it is handed: whether a root filesystem materialised out of an image, owned
-//! by ids a user namespace made up, with `/proc` bound in from the machine
-//! outside, is a system `dpkg` will install into.
+//! network. What only this can answer is whether dpkg is content with the
+//! tree it is handed: whether a root filesystem laid from Debian's own
+//! packages (Q-375), owned by ids a user namespace made up, with `/proc`
+//! bound in from the machine outside, is a system `dpkg` will install into --
+//! and that no service starts while it does, and no policy that forbids one
+//! is left behind (M15.30).
 //!
 //! Like the sandbox's own test, this binary is **both halves** — run with the
 //! sentinel it is the inside of a sandbox — so it has a `main` rather than the
@@ -24,8 +26,8 @@ const SENTINEL: &str = "__sandbox";
 
 /// What is installed: small, with one dependency nobody named.
 ///
-/// The question here is whether apt is content with the tree it is handed, not
-/// how long a big package takes.
+/// The question here is whether dpkg is content with the tree it is handed,
+/// not how long a big package takes.
 const PACKAGES: &[&str] = &["tcpdump"];
 
 fn main() -> ExitCode {
@@ -67,8 +69,8 @@ fn what_the_package_left(
         ),
         (
             // tcpdump cannot capture anything without libpcap, and nothing in
-            // the configuration mentioned it: what is being checked is that apt
-            // resolved rather than that a name was copied.
+            // the configuration mentioned it: what is being checked is that the
+            // resolver chose rather than that a name was copied.
             "its dependencies came with it",
             image.len() > base.len() && image.entries().keys().any(|path| path.contains("libpcap")),
         ),
@@ -77,23 +79,17 @@ fn what_the_package_left(
             !holds_files(image, "/var/lib/apt/lists"),
         ),
         (
-            "and neither do the archives it was unpacked from",
-            !holds_files(image, "/var/cache/apt/archives"),
+            // Where the build handed dpkg the packages is bound over the tree
+            // for the run alone, and its mount point goes too (Q-103).
+            "neither do the packages it was installed from, nor where they were handed over",
+            !image.exists("/var/cache/atomos") && !base.contains_key("var/cache/atomos"),
         ),
         (
-            // What apt downloads goes where the cache would be, cached or not,
-            // so its directories are the base image's: the base has neither
-            // `archives/` nor the `partial/` directories, and the image does
-            // not gain them (Q-103).
-            "apt's download directories are the base image's",
-            [
-                "var/cache/apt/archives",
-                "var/cache/apt/archives/partial",
-                "var/lib/apt/lists/partial",
-                "var/lib/apt/lists/auxfiles",
-            ]
-            .iter()
-            .all(|path| image.exists(&format!("/{path}")) == base.contains_key(*path)),
+            // atomos's own policy-rc.d, there for every run of dpkg so that no
+            // script starts a service in the sandbox, and taken away after it
+            // (M15.30): no image forbids its services to start.
+            "no policy that forbids starting a service is left behind",
+            !image.exists("/usr/sbin/policy-rc.d") && !base.contains_key("usr/sbin/policy-rc.d"),
         ),
         (
             "the binary belongs to root, as the package says",
@@ -113,8 +109,8 @@ fn what_the_package_left(
             // kernel clears set-user-ID on every chown of a file -- so without
             // the mode being applied again afterwards, `su` and `mount` come
             // back as 0755 on every build that installs anything, silently.
-            // Every one the base image had, not a few by name.
-            "every setuid and setgid file of the base image keeps its bits",
+            // Every one the root had, not a few by name.
+            "every setuid and setgid file of the root keeps its bits",
             privileged_lost(base, image).is_some_and(|lost| lost.is_empty()),
         ),
         (
@@ -167,15 +163,12 @@ fn what_the_package_left(
                 .contains("APT::Periodic::Unattended-Upgrade \"0\""),
         ),
         (
-            // And the sharpest case of it. apt had to resolve the mirror, which
-            // it did through the builder's own resolver, bound over the image's
-            // for the duration -- so what the image carries is the empty file
-            // the base image's Cloudflare one was replaced with, and not a
-            // resolver anybody inherited.
+            // The build reached the mirror, and dpkg reached nothing: what the
+            // image carries is no resolver anybody inherited.
             "the resolver the build used is not the image's resolver",
             image
                 .read("/etc/resolv.conf")
-                .is_some_and(|holds| holds.trim_ascii().is_empty()),
+                .is_none_or(|holds| holds.trim_ascii().is_empty()),
         ),
     ]
 }
@@ -208,7 +201,7 @@ fn what_it_logged(
         ),
         (
             // And no file of anybody's own is left under /var/log by
-            // installing something -- what is there, the base image had.
+            // installing something -- what is there, the root had.
             "installing writes no log file",
             image.entries().iter().all(|(path, entry)| {
                 !path.starts_with("var/log/")
@@ -217,60 +210,6 @@ fn what_it_logged(
             }),
         ),
     ]
-}
-
-/// What a build gives its package steps in place of a network (§15.5),
-/// found out as a build does: the archive asked about the base image's
-/// suites, its release files verified and its indexes read.
-struct Archive {
-    established: atomos_engine::upstream::Established,
-    indexes: Vec<atomos_engine::index::Index>,
-    catalogue: atomos_engine::index::Catalogue,
-    /// The moment its release files carry, every program's
-    /// `SOURCE_DATE_EPOCH` as a build gives it (Q-277).
-    epoch: Option<u64>,
-}
-
-impl Archive {
-    fn asked(
-        base: &atomos_modulekit::rootfs::Rootfs,
-        fetch: atomos_engine::upstream::Fetch<'_>,
-    ) -> Self {
-        let registry = atomos_modules::registry().expect("it registers");
-        let cache = atomos_engine::store::Cache::none();
-        let heard = atomos_engine::upstream::ask(
-            &registry,
-            base,
-            &cache,
-            true,
-            fetch,
-            std::time::SystemTime::now(),
-        );
-        let (catalogue, _) =
-            atomos_engine::index::read(&heard.indexes, &cache, fetch).expect("the indexes");
-        Self {
-            established: heard.established.expect("the archive answered"),
-            indexes: heard.indexes,
-            catalogue,
-            epoch: heard.asked.epoch(),
-        }
-    }
-
-    /// Put the indexes where `sandbox` keeps what apt reads, as a build does
-    /// before its first step.
-    fn given_to(
-        &self,
-        sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
-        fetch: atomos_engine::upstream::Fetch<'_>,
-    ) {
-        let lists = sandbox
-            .kept_packages()
-            .expect("a sandbox that keeps packages")
-            .join("lists");
-        self.established
-            .keep(&lists, &self.indexes, fetch)
-            .expect("the indexes, where apt reads them");
-    }
 }
 
 /// One request, on a tree of its own.
@@ -803,7 +742,7 @@ const ANSWERS: &[(&str, &str, &str)] = &[
 /// or as `dpkg-statoverride` says (M15.6), by what the build asks after a
 /// step: every path of the image held to the packages dpkg lists for it,
 /// each `.deb` in the cache first held to the SHA-256 the indexes the test
-/// verified give it, and a package passed over only if the base image had
+/// verified give it, and a package passed over only if the root had
 /// it -- `given`, at the same version.
 fn as_their_packages_say(
     tree: &atomos_modulekit::rootfs::Rootfs,
@@ -872,7 +811,7 @@ fn what_owners_debian_gives(
     supplied: &atomos_engine::run::Supplied<'_>,
 ) -> Vec<(String, bool)> {
     let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = supplied;
-    // What the base image had, which the build was given rather than
+    // What the root had, which the build was given rather than
     // fetched as packages.
     let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone())
         .map_or_default(|base| atomos_engine::integrity::installed(&base));
@@ -963,17 +902,6 @@ fn what_owners_debian_gives(
     ]
 }
 
-/// The real base image, because the question is whether apt is content with a
-/// root filesystem this project produced.
-fn the_base_image() -> atomos_modulekit::rootfs::Rootfs {
-    atomos_engine::bootstrap::fetch(
-        atomos_engine::bootstrap::BASE_IMAGE,
-        &atomos_engine::store::Cache::none(),
-    )
-    .expect("the base image")
-    .rootfs
-}
-
 /// A machine identity in a tree, if there is one.
 ///
 /// Two files, and neither may travel: a build machine's idea of who it is,
@@ -1027,11 +955,7 @@ fn differ(
 fn through_the_cache(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     work: &std::path::Path,
-    (archive, supplies, fetch): (
-        &Archive,
-        &atomos_engine::run::Supplies<'_>,
-        atomos_engine::upstream::Fetch<'_>,
-    ),
+    supplies: &atomos_engine::run::Supplies<'_>,
 ) -> Vec<(String, bool)> {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-packages-")
@@ -1047,7 +971,6 @@ fn through_the_cache(
     )
     .expect("a sandbox of its own")
     .with_packages(packages);
-    archive.given_to(&cached, fetch);
     let cached = atomos_engine::run::Supplied {
         sandbox: &cached,
         supplies: Some(supplies),
@@ -1064,7 +987,6 @@ fn through_the_cache(
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    archive.given_to(&fresh, fetch);
     let fresh = atomos_engine::run::Supplied {
         sandbox: &fresh,
         supplies: Some(supplies),
@@ -1087,8 +1009,7 @@ fn through_the_cache(
             ),
             (
                 "and nothing of it is in the image".to_owned(),
-                !holds_files(&one, "/var/cache/apt/archives")
-                    && !holds_files(&two, "/var/lib/apt/lists"),
+                !holds_files(&one, "/var/cache/atomos") && !holds_files(&two, "/var/cache/atomos"),
             ),
             match &without {
                 Ok(without) => {
@@ -1171,7 +1092,7 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
     })
 }
 
-/// Which of the base image's setuid and setgid files came back without
+/// Which of the root's setuid and setgid files came back without
 /// their bits; `None` when it had none, which would make the question empty.
 fn privileged_lost(
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -1215,37 +1136,34 @@ fn run() -> ExitCode {
     )
     .expect("a sandbox of its own");
 
-    // Kept so that the second run below starts from the same tree rather than
-    // from a second download.
-    let base = the_base_image();
-    let base_entries = base.entries().clone();
-
     // What a build gives its package steps in place of a network (§15.5),
     // found out as a build does.
-    let client = atomos_oci::archive::Archive::default();
-    let fetch = |url: &str| {
-        client
-            .fetch(url, 64 << 20)
-            .map_err(atomos_engine::upstream::Unfetched::from)
-    };
-    let packages = |url: &str, size: u64| {
-        client
-            .fetch(url, size.saturating_add(1))
-            .map_err(atomos_engine::upstream::Unfetched::from)
-    };
-    let archive = Archive::asked(&base, &fetch);
+    let debian = common::debian::Debian::asked();
+    let packages = |url: &str, size: u64| debian.fetch(url, size);
+    let universe = atomos_engine::resolve::Universe::of(&debian.catalogue);
     let supplies = atomos_engine::run::Supplies {
-        catalogue: &archive.catalogue,
+        catalogue: &debian.catalogue,
+        universe: &universe,
         fetch: &packages,
-        epoch: archive.epoch,
+        epoch: debian.epoch,
         admitted: None,
         recipes: None,
     };
-    archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: Some(&supplies),
     };
+
+    // The root a build lays, kept so that every run below starts from the
+    // same tree rather than from a second download.
+    let base = match common::debian::root(&given) {
+        Ok(tree) => tree,
+        Err(error) => {
+            println!("FAILED: laying the root: {}", why(&error));
+            return ExitCode::FAILURE;
+        }
+    };
+    let base_entries = base.entries().clone();
 
     // One small package with one dependency, so the test is about the
     // mechanism rather than about how long a big package takes.
@@ -1296,7 +1214,7 @@ fn run() -> ExitCode {
         check(&claim, ok);
     }
 
-    for (claim, ok) in through_the_cache(for_cache, work, (&archive, &supplies, &fetch)) {
+    for (claim, ok) in through_the_cache(for_cache, work, &supplies) {
         check(&claim, ok);
     }
     // Last: every install above goes through it.

@@ -10,7 +10,7 @@
 //!
 //! So a module that installs from somewhere outside says what to ask about it:
 //! the signed files that say what it holds, which of their lines count, and
-//! the keys the base image trusts to have signed them. The engine asks,
+//! the keys it carries to check that they signed them (§13). The engine asks,
 //! checks each signature against those keys, and keeps the results of every
 //! step from the first one that installs packages under what it heard. When
 //! the archive changes, those steps run again and the ones before them do not.
@@ -30,8 +30,8 @@ pub struct Upstream {
 /// A Debian archive, as it says what it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Archive {
-    /// The keys its release files are checked against: a key file as the
-    /// base image ships it, never one that arrived with the files (§13).
+    /// The keys its release files are checked against: a key file atomos
+    /// carries, never one that arrived with the files (§13).
     pub keyring: Vec<u8>,
     /// Each signed release file, by address, and the indexes in it whose
     /// state counts.

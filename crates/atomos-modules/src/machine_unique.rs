@@ -380,7 +380,7 @@ pub const CATALOGUE: &[Made] = &[
 /// step ([`crate::apt`]).
 ///
 /// The machine's identity is forgotten whether or not a script made one --
-/// the base image brings one too -- and a unit that makes the machine's own
+/// the tree may hold one already -- and a unit that makes the machine's own
 /// is written where what it makes was found.
 ///
 /// # Errors
@@ -586,8 +586,8 @@ mod tests {
         forget(&mut image).expect("forgotten");
         assert!(!image.exists("/etc/systemd/system/atomos-snakeoil.service"));
         assert!(!image.exists("/etc/atomos/debconf-in-memory.conf"));
-        // And the identity is the machine's all the same: the base image
-        // brings one.
+        // And the identity is the machine's all the same, whoever made the
+        // one there.
         assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
         // Asked again, nothing changes.
         let before = image.entries().clone();

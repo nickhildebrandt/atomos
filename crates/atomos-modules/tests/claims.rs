@@ -50,6 +50,9 @@ fn holds(image: &Rootfs, check: &Check) -> Option<bool> {
             .filter(|entry| !matches!(entry.content, Content::Symlink(_)))
     };
     match check {
+        // dpkg's database: the package module begins it empty, and only dpkg,
+        // which the stand-in sandbox does not run, writes into it.
+        Check::FileContains { path, .. } if path == "/var/lib/dpkg/status" => None,
         Check::FileContains { path, needle } => text(path).map(|found| found.contains(needle)),
         Check::FileEquals { path, content } => text(path).map(|found| found.trim() == content),
         Check::PathIs { path, kind } => image.entry(path).map(|entry| match kind {

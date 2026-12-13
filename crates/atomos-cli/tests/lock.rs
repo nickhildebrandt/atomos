@@ -3,10 +3,10 @@
 //! The project's lock list through the binary: `atomos build --locked` and
 //! `atomos lock update` refuse what they cannot build from before anything
 //! is fetched -- no lock list, one that does not read, no project -- and a
-//! build held to one takes its base image by the digest it names, from the
-//! cache, before it is refused an archive the lock list names no state of. What a
-//! build takes of the archive by it is the engine's, tested there against
-//! snapshot.debian.org's fixtures; what it writes back and says, the
+//! build held to one is refused an archive the lock list names no state of,
+//! and one that names a base image, as lock lists written before Q-375 did.
+//! What a build takes of the archive by it is the engine's, tested there
+//! against snapshot.debian.org's fixtures; what it writes back and says, the
 //! command's own tests.
 
 #[expect(
@@ -19,9 +19,6 @@ use std::path::Path;
 use std::process::Command;
 
 use atomos_engine::lock::Lock;
-use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::Rootfs;
-use atomos_oci::digest::Digest;
 
 use common::Workspace;
 
@@ -132,49 +129,12 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
     assert!(!alone.join("atomos.project.lock").exists(), "{said}");
 }
 
-/// A base image kept in the cache at `cache` as a build keeps one -- its
-/// manifest under its digest, and the tree it folds to -- so that a build
-/// naming it by that digest asks no registry. Answers the digest.
-fn a_base_image_kept_in(cache: &Path) -> String {
-    let config =
-        br#"{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]}}"#;
-    let manifest = format!(
-        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:{}","size":{}}},"layers":[]}}"#,
-        hex::encode(atomos_engine::keys::digest(config)),
-        config.len()
-    );
-    let digest = format!(
-        "sha256:{}",
-        hex::encode(atomos_engine::keys::digest(manifest.as_bytes()))
-    );
-    let kept = Cache::within(cache, 1 << 30).expect("a cache");
-    kept.keep_blob(
-        &Digest::read(&digest).expect("a digest"),
-        manifest.as_bytes(),
-    )
-    .expect("kept");
-    let mut tree = Rootfs::new();
-    tree.write(
-        "/usr/lib/os-release",
-        b"ID=debian\nVERSION_CODENAME=trixie\n",
-        0o644,
-    )
-    .expect("written");
-    kept.keep_base_tree(&digest, &tree).expect("kept");
-    digest
-}
-
 #[test]
-fn a_build_held_to_a_lock_list_takes_its_base_image_by_digest_and_its_archive_s_state_alone() {
+fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothing() {
     let at = project_saying("held", &["gw"], "users:\n  - name: nick\n");
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let digest = a_base_image_kept_in(&at.join("cache"));
-    // A lock list of the base image alone: nothing of the archive.
-    std::fs::write(
-        at.join("atomos.project.lock"),
-        Lock::of(Some(digest.clone()), Vec::new(), Vec::new()).text(),
-    )
-    .expect("written");
+    // A lock list of nothing: no state of the archive.
+    std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
     let (code, said) = exited_and_said(
         &at,
         &[
@@ -188,7 +148,6 @@ fn a_build_held_to_a_lock_list_takes_its_base_image_by_digest_and_its_archive_s_
         ],
     );
     assert_eq!(code, Some(1), "{said}");
-    assert!(said.contains("Fetch base image"), "{said}");
     assert!(
         said.contains(
             "not as locked: this image installs packages, and the lock list names no state of \
@@ -199,7 +158,35 @@ fn a_build_held_to_a_lock_list_takes_its_base_image_by_digest_and_its_archive_s_
     // Held to it, the build writes nothing back, and places nothing.
     assert_eq!(
         std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
-        Lock::of(Some(digest), Vec::new(), Vec::new()).text()
+        Lock::default().text()
     );
     assert!(!at.join("gw.efi").exists(), "{said}");
+}
+
+#[test]
+fn a_lock_list_that_names_a_base_image_is_refused_saying_how_to_write_it_again() {
+    // Written before Q-375, when every image started from one.
+    let at = project_saying("based", &["gw"], "users:\n  - name: nick\n");
+    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let written = format!("{}base sha256:{}\n", Lock::default().text(), "c".repeat(64));
+    std::fs::write(at.join("atomos.project.lock"), &written).expect("written");
+    let (code, said) = exited_and_said(
+        &at,
+        &[
+            "build",
+            "gw.atomos.yaml",
+            "--locked",
+            "--init",
+            "program",
+            "--cache",
+            "cache",
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("atomos lock update"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
+        written,
+        "and leaves it as it was"
+    );
 }

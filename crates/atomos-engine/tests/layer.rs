@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_engine::layer;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
-/// An image with something already in it, as a base image would be.
+/// An image with something already in it, as a laid root would be.
 fn before() -> Rootfs {
     Rootfs::seeded(
         [

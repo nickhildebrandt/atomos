@@ -130,9 +130,10 @@ apps:
   project's release key (RSA, `108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B
   E5FE`) and the archive's SHA-256 in it. Each kept in the global cache by
   its digest, and read by atomos's own readers -- the zip and the tar.
-- **A build environment** is a tree made from the build's own base image:
+- **A build environment** is a root laid from Debian's essential and
+  required packages at the lock list's state (Q-400):
   the runtime unpacked into it under `/usr/local`, with the files of the
-  Debian packages its program needs as the image's apt installed them --
+  Debian packages its program needs as dpkg installed them --
   Node's `libatomic1` -- and for Rust, Debian's
   `build-essential` and `pkg-config`, installed as any package step installs
   them -- kept in the cache by the digest of what made it.

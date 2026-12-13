@@ -23,10 +23,10 @@ The check step looks at the **shape** of the name only. Whether the zone exists
 is decided at build time, against the image's own zone directory, because that
 is the only list that matters.
 
-The link is absolute — `/usr/share/zoneinfo/Europe/Berlin` — which is what the
-base image's own link is and what every tool that rewrites it writes. For a
-site on `UTC` it points at `/usr/share/zoneinfo/UTC`, replacing the base
-image's `Etc/UTC`.
+The link is absolute — `/usr/share/zoneinfo/Europe/Berlin` — which is what
+`tzdata`'s own link is and what every tool that rewrites it writes. For a
+site on `UTC` it points at `/usr/share/zoneinfo/UTC`, replacing `tzdata`'s
+`Etc/UTC`.
 
 ## Prerequisites
 
@@ -58,7 +58,7 @@ rather than administered never runs.
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 link is the absolute path the C library follows, the default is UTC and
-replaces what the base image had, `/etc/timezone` is not written, and a zone
+replaces what `tzdata` made, `/etc/timezone` is not written, and a zone
 the image does not have is refused with a message naming it.
 
 **The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):

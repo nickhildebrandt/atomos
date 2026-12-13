@@ -92,8 +92,8 @@ hardened Debian system that boots to a console.
 ## Which Debian, and how much of it
 
 **One Debian, trixie, and nothing else** — there is no field for it. Every
-build starts from `debian:trixie-slim`, and an image that says it is another is
-refused (round 15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)):
+image's root is laid from trixie's own essential and required packages, and an
+image that says it is another is refused (round 15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)):
 the next Debian is a port, made on a branch with the whole suite green on it,
 and a new atomos -- the break is accepted rather than softened with a
 compatibility layer for the release before (§12c). A build says so from half a

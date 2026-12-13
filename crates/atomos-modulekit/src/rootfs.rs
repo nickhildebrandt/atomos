@@ -20,7 +20,7 @@
 //! Two further things fall out of it rather than being designed in:
 //!
 //! - **A build never touches the disk** between the registry and the image.
-//! - **A symbolic link the base image shipped cannot redirect a write.** The
+//! - **A symbolic link a package shipped cannot redirect a write.** The
 //!   tree knows what `/lib` is, so a module writing to `/lib/systemd/system`
 //!   is refused rather than quietly writing through to `/usr/lib`.
 //!
@@ -86,7 +86,7 @@ pub struct Entry {
     pub owner: Owner,
     /// Extended attributes, by full name — `security.capability` and the like.
     ///
-    /// A base image ships capabilities on binaries, and an image that dropped
+    /// Debian's packages ship capabilities on binaries, and an image that dropped
     /// them would fail at runtime in a way nothing in the build could explain.
     pub xattrs: BTreeMap<String, Vec<u8>>,
 }
@@ -226,7 +226,7 @@ pub enum Error {
     /// A path that goes through a symbolic link.
     #[error(
         "rootfs: {path:?} passes through {link:?}, which is a symbolic link to {target:?}. \
-         Following it would let the base image decide where this is written"
+         Following it would let a package decide where this is written"
     )]
     ThroughLink {
         /// The path as the module gave it.
@@ -278,8 +278,8 @@ impl Rootfs {
         Self::default()
     }
 
-    /// An image that already contains something: the base image's layers
-    /// folded together, or a tree read back from the build sandbox.
+    /// An image that already contains something: a tree read back from the
+    /// build sandbox, or a cached step's result put back.
     ///
     /// Takes the entries rather than copying them: a Debian root filesystem is
     /// several hundred megabytes. And holds them to what every other way in
@@ -318,8 +318,8 @@ impl Rootfs {
         }
         Ok(Self {
             entries,
-            // What the base image brought is not something a step did, so it
-            // is not a change: the first step's layer holds what that step
+            // What the tree held already is not something a step did, so it
+            // is not a change: the next step's layer holds what that step
             // wrote and nothing else.
             changed: BTreeSet::new(),
             by_modules: BTreeSet::new(),
@@ -503,7 +503,7 @@ impl Rootfs {
                 });
             }
             // A link at the destination is the classic way to have a write
-            // land somewhere else, and the base image is what shipped it.
+            // land somewhere else, and a package is what shipped it.
             Some(Content::Symlink(target)) => {
                 return Err(Error::ThroughLink {
                     path: path.to_owned(),
@@ -694,7 +694,7 @@ impl Rootfs {
 
     /// Make a directory, with the directories above it.
     ///
-    /// A directory that is already there keeps what it is: the base image's
+    /// A directory that is already there keeps what it is: `base-files`'
     /// `/etc` is not replaced by a module that happens to write into it.
     ///
     /// # Errors
@@ -758,8 +758,8 @@ impl Rootfs {
             Entry {
                 content: Content::Symlink(target.to_owned()),
                 // The mode of a symbolic link is not consulted by anything;
-                // 0777 is what every tool writes and what the base image's own
-                // links carry.
+                // 0777 is what every tool writes and what Debian's own links
+                // carry.
                 mode: 0o777,
                 owner: Owner::ROOT,
                 xattrs: BTreeMap::new(),

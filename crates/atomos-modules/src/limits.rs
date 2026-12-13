@@ -20,9 +20,8 @@ pub const WRITES: Limit = Limit::seconds(30);
 /// kernel's with its microcode, took 17 seconds.
 pub const INSTALLS: Limit = Limit::minutes(2);
 
-/// The upgrade of the base image's packages (Q-284), besides what the
-/// packages it upgrades add: the build counts, as an allowance on the first
-/// step that installs, every package of the base image the archive's indexes
-/// have a newer version of. Their maintainer scripts are the base system's
-/// own -- the C library's, `dpkg`'s -- and the floor is a step that installs.
-pub const UPGRADES: Limit = INSTALLS;
+/// Laying the root (Q-375): about eighty packages, laid and installed by two
+/// or three runs of dpkg -- 3.3 seconds measured in the sandbox's overlay,
+/// 21 on btrfs without one (measurement 0091). The limit is that of a step
+/// that installs, a slow machine's tenfold and more.
+pub const ROOT: Limit = Limit::minutes(5);

@@ -3,23 +3,37 @@
 #
 # A Debian archive of a test's own, for a whole build that reaches no
 # network (tests/offline.rs): one suite, `trixie`, in two components --
-# `main`, with the package a step installs, and `rescue`, with the package
-# the initramfs takes its rescue shell from -- signed by a key of its own,
+# `main`, with a root of its own -- the essential and required packages a
+# build lays first, as it lays Debian's -- and the package a step installs,
+# and `rescue`, with the package the initramfs takes its rescue shell from
+# -- signed by a key of its own,
 # whose public half is `signer.pgp`. Laid out as Debian's archive is, so that
 # it is served from a directory as it stands: the release file under
 # `dists/`, each index in its xz form under `by-hash/` too, the packages
 # under `pool/`.
 #
-# Run by hand, once, with GnuPG, dpkg-deb, xz and Python; the files it writes
-# are committed. Nothing builds or runs this. The key and every signature
+# Run by hand, once, with GnuPG, dpkg-deb, xz, Python and a static busybox
+# at /usr/bin/busybox (Debian's busybox-static); the files it writes are
+# committed. Nothing builds or runs this. The key and every signature
 # are dated 2026-10-01 00:00:00 UTC, the release file says so too and names
 # no Valid-Until: what the tests read never expires, and a build verifies it
 # as of its own now, as every build does.
 #
 # The packages:
-#   greeting 2.0-1     a file, and a maintainer script that writes another:
-#                      what a step installs, over the 1.0-1 the test's base
-#                      image holds
+#   busybox            Essential: the shell, and the dpkg that installs
+#                      every package -- busybox's applet, standing in for
+#                      Debian's dpkg, which a test cannot carry with its C
+#                      library and Perl; Debian's own root is laid the same
+#                      way and measured in docs/measurements/0091
+#   base-files         Essential: /bin a link to usr/bin, as trixie's is,
+#                      the accounts and the release this is
+#   init-system-helpers Essential: invoke-rc.d, which asks policy-rc.d
+#                      before it starts a service, as Debian's does
+#   atomos-test-boot   required: the kernel, the stub, the microcode a
+#                      build makes a bootable file of
+#   greeting 2.0-1     a file, and a maintainer script that writes another
+#                      and asks invoke-rc.d to start its service: what a
+#                      step installs
 #   busybox-static     a static program of the smallest kind -- it exits --
 #                      where the rescue shell is: what the initramfs carries
 
@@ -37,24 +51,97 @@ rm -rf "$here/dists" "$here/pool" "$here/signer.pgp"
 "${gpg[@]}" --quick-generate-key 'atomos test archive <archive@atomos.invalid>' ed25519 cert,sign never
 "${gpg[@]}" --export > "$here/signer.pgp"
 
-# A package of `name` at `version`, in `component`, holding what `tree` holds.
+# A package of `name` at `version`, in `component`, holding what `tree` holds,
+# with the control fields `fields` adds -- Essential, Priority, Depends.
 package() {
-    local name="$1" version="$2" component="$3" tree="$4"
+    local name="$1" version="$2" component="$3" tree="$4" fields="${5:-}"
     local file="${name}_${version#*:}_amd64.deb"
     local pool="pool/$component/${name:0:1}/$name"
     mkdir -p "$tree/DEBIAN" "$here/$pool"
-    cat > "$tree/DEBIAN/control" <<CONTROL
-Package: $name
-Version: $version
-Architecture: amd64
-Maintainer: atomos test archive <archive@atomos.invalid>
-Installed-Size: 1
-Description: $name, for a build that reaches no network
- Made by make-fixtures.sh beside it.
-CONTROL
+    {
+        printf 'Package: %s\nVersion: %s\nArchitecture: amd64\n' "$name" "$version"
+        [ -n "$fields" ] && printf '%s\n' "$fields"
+        printf 'Maintainer: atomos test archive <archive@atomos.invalid>\nInstalled-Size: 1\n'
+        printf 'Description: %s, for a build that reaches no network\n' "$name"
+        printf ' Made by make-fixtures.sh beside it.\n'
+    } > "$tree/DEBIAN/control"
     SOURCE_DATE_EPOCH=1790812800 dpkg-deb --root-owner-group -Zxz --build "$tree" \
         "$here/$pool/$file" >/dev/null
 }
+
+# The root: busybox, whose shell and dpkg install everything else.
+tree="$work/busybox"
+mkdir -p "$tree/usr/bin" "$tree/var/lib/dpkg/info" "$tree/var/lib/dpkg/updates"
+cp /usr/bin/busybox "$tree/usr/bin/busybox"
+for applet in sh dpkg; do
+    ln -s busybox "$tree/usr/bin/$applet"
+done
+package busybox 1:1.37.0-6 main "$tree" $'Essential: yes\nPriority: required'
+
+tree="$work/base-files"
+mkdir -p "$tree/etc" "$tree/usr/lib" "$tree/usr/sbin" "$tree/var/lib" "$tree/tmp" "$tree/root"
+chmod 1777 "$tree/tmp"
+ln -s usr/bin "$tree/bin"
+printf 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nID=debian\nVERSION_CODENAME=trixie\n' \
+    > "$tree/usr/lib/os-release"
+ln -s ../usr/lib/os-release "$tree/etc/os-release"
+printf 'root:x:0:0:root:/root:/bin/sh\n' > "$tree/etc/passwd"
+printf 'root:x:0:\n' > "$tree/etc/group"
+package base-files 13.8 main "$tree" $'Essential: yes\nPriority: required\nPre-Depends: busybox'
+
+# invoke-rc.d as init-system-helpers' does it, as far as a test asks: the
+# policy first, and a service started only where it allows it -- here,
+# written down where the tree keeps it.
+tree="$work/init-system-helpers"
+mkdir -p "$tree/usr/sbin"
+cat > "$tree/usr/sbin/invoke-rc.d" <<'INVOKE'
+#!/bin/sh
+service="$1" action="$2"
+if [ -x /usr/sbin/policy-rc.d ]; then
+    /usr/sbin/policy-rc.d "$service" "$action"
+    if [ "$?" = 101 ]; then
+        echo "invoke-rc.d: policy-rc.d denied execution of $action."
+        exit 0
+    fi
+fi
+mkdir -p /var/lib/invoke-rc.d
+echo "$action" > "/var/lib/invoke-rc.d/$service"
+INVOKE
+chmod 755 "$tree/usr/sbin/invoke-rc.d"
+package init-system-helpers 1.69 main "$tree" $'Essential: yes\nPriority: required\nDepends: busybox'
+
+# What a build makes a bootable file of: the kernel, its settings, the stub,
+# the agent a vault's unit starts, and each vendor's microcode.
+tree="$work/atomos-test-boot"
+kernel=6.12.0-atomos-amd64
+mkdir -p "$tree/boot" "$tree/usr/lib/systemd/boot/efi" "$tree/usr/bin" \
+    "$tree/usr/lib/firmware/intel-ucode" "$tree/usr/lib/firmware/amd-ucode"
+printf 'a kernel' > "$tree/boot/vmlinuz-$kernel"
+printf 'CONFIG_BLK_DEV_LOOP=y\nCONFIG_SQUASHFS=y\nCONFIG_OVERLAY_FS=y\nCONFIG_SQUASHFS_ZSTD=y\n' \
+    > "$tree/boot/config-$kernel"
+printf 'an agent' > "$tree/usr/bin/systemd-tty-ask-password-agent"
+chmod 755 "$tree/usr/bin/systemd-tty-ask-password-agent"
+printf 'intel' > "$tree/usr/lib/firmware/intel-ucode/06-8e-0a"
+printf 'amd' > "$tree/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin"
+# The smallest PE file the UKI's assembler accepts, as tests/common/mod.rs's
+# stub() makes it.
+python3 -I - "$tree/usr/lib/systemd/boot/efi/linuxx64.efi.stub" <<'PY'
+import struct, sys
+pe = bytearray(0x400)
+pe[0:2] = b'MZ'
+pe[0x3c:0x40] = struct.pack('<I', 0x80)
+pe[0x80:0x84] = b'PE\0\0'
+pe[0x84:0x86] = struct.pack('<H', 0x8664)
+pe[0x94:0x96] = struct.pack('<H', 240)
+pe[0x96:0x98] = struct.pack('<H', 0x0002)
+pe[0x98:0x9a] = struct.pack('<H', 0x20b)
+pe[0x98 + 32:0x98 + 36] = struct.pack('<I', 0x1000)
+pe[0x98 + 36:0x98 + 40] = struct.pack('<I', 0x200)
+pe[0x98 + 56:0x98 + 60] = struct.pack('<I', 0x1000)
+pe[0x98 + 60:0x98 + 64] = struct.pack('<I', 0x400)
+open(sys.argv[1], 'wb').write(bytes(pe))
+PY
+package atomos-test-boot 1 main "$tree" 'Priority: required'
 
 mkdir -p "$work/greeting/usr/share/greeting"
 printf 'hello, again\n' > "$work/greeting/usr/share/greeting/hello"
@@ -64,9 +151,10 @@ cat > "$work/greeting/DEBIAN/postinst" <<'POSTINST'
 set -e
 mkdir -p /var/lib/greeting
 echo configured > /var/lib/greeting/state
+invoke-rc.d greeting start
 POSTINST
 chmod 755 "$work/greeting/DEBIAN/postinst"
-package greeting 2.0-1 main "$work/greeting"
+package greeting 2.0-1 main "$work/greeting" $'Priority: optional\nDepends: init-system-helpers'
 
 # The smallest static program for x86-64: one segment, `exit(0)`.
 mkdir -p "$work/busybox-static/usr/bin"
@@ -92,8 +180,8 @@ for component in main rescue; do
     : > "$directory/Packages"
     for deb in "$here"/pool/"$component"/*/*/*.deb; do
         relative="${deb#"$here"/}"
-        dpkg-deb --field "$deb" Package Version Architecture Maintainer Installed-Size \
-            Description >> "$directory/Packages"
+        dpkg-deb --field "$deb" Package Version Architecture Essential Priority \
+            Pre-Depends Depends Maintainer Installed-Size Description >> "$directory/Packages"
         printf 'Filename: %s\nSize: %s\nSHA256: %s\n\n' "$relative" \
             "$(stat -c %s "$deb")" "$(sha256sum "$deb" | cut -d' ' -f1)" >> "$directory/Packages"
     done

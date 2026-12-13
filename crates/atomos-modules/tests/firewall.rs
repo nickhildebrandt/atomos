@@ -157,7 +157,7 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     let sandbox = Recording::default();
     build("name: gw\n", &sandbox);
 
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(asked.contains(&"nftables".to_owned()), "{asked:?}");
 }
 
@@ -222,13 +222,21 @@ fn the_step_says_what_the_ruleset_lets_in() {
 struct RefusingTheFirewall;
 
 impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         _: &mut atomos_modulekit::rootfs::Rootfs,
         commands: &[Vec<String>],
         _: &std::collections::BTreeMap<String, String>,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
-        if commands.iter().flatten().any(|word| word == "nftables") {
+        if commands
+            .iter()
+            .flatten()
+            .any(|word| word.ends_with("/nftables_1_amd64.deb"))
+        {
             return Err(atomos_modulekit::sandbox::Refusal(
                 "nftables could not be installed".to_owned(),
             ));

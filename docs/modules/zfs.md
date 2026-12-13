@@ -48,8 +48,9 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
 1. **The kernel**: its release, and the headers by exactly that name,
    `linux-headers-<release>`. A name the archive does not have is a refusal,
    never a build against another kernel.
-2. **The environment's packages**: the base image the build started from,
-   brought up to the archive, with the compiler, the autotools, the
+2. **The environment's packages**: a root of Debian's essential and
+   required packages at the lock list's state (Q-400), as the image's root
+   is laid, with the compiler, the autotools, the
    libraries' development files and the headers -- by name, version and
    checksum, as the build's verified indexes name them.
 3. **The key** of the result: SHA-256 over this module's epoch, the OpenZFS
@@ -59,9 +60,9 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    package the environment does not hold rebuilds nothing; one to the
    compiler or the headers rebuilds exactly this. Not the db key either: the
    result is signed after it is taken.
-4. **On a miss**: the environment made -- a copy of the base image, never
-   the image -- by `apt` in the sandbox, and held to the list its key was
-   made from; the release fetched over HTTPS from GitHub once, held to its
+4. **On a miss**: the environment made -- a root of its own, never the
+   image -- by dpkg in the sandbox, the extractor resolving its packages,
+   and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by
    fingerprint), and kept with the downloads; then one sandbox run of fixed

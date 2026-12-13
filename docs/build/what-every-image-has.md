@@ -18,6 +18,7 @@ from ([the command line](../cli.md)).
 
 | Package | Why | Argued in |
 | --- | --- | --- |
+| Every package `Essential: yes` or `Priority: required`, and what it needs | The root, laid first from Debian's own packages, as debootstrap's `minbase` lays one; no image starts from a base image (Q-375) | [`apt`](../modules/apt.md) |
 | `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; not on a virtual machine's image | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; not on a virtual machine's image (Q-068) | [`kernel`](../modules/kernel.md) |
@@ -34,7 +35,7 @@ from ([the command line](../cli.md)).
 
 ### Accounts
 
-The base image's — `root` and those `base-passwd` fixes — and the ones a
+The root's — `root` and those `base-passwd` fixes — and the ones a
 package's script makes for itself, by name: `_chrony` and `messagebus`
 (D-Bus) on every image, and with the block that installs their package `sshd`,
 `dnsmasq`, the groups `netdev` and `pipewire`. atomos writes
@@ -66,7 +67,7 @@ found by name meanwhile (Q-232).
 | `/etc/localtime` | The zone — UTC unless `system.timezone` says | [`timezone`](../modules/timezone.md) |
 | `/etc/hostname`, `/etc/hosts` | The name — the configuration's `name` unless `system.hostname` says | [`hostname`](../modules/hostname.md) |
 | `/usr/lib/os-release`, `/etc/atomos/target` | What the image is and what it was built for; `/etc/machine-id` emptied, the D-Bus one a link to it | [`identity`](../modules/identity.md) |
-| `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf`, `/var/log/{dpkg,alternatives,fontconfig}.log` as links to `/dev/null` | How packages were installed, and logs of nothing | [`apt`](../modules/apt.md) |
+| `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf`, `/var/log/{dpkg,alternatives,fontconfig}.log` as links to `/dev/null` | How packages were installed, and logs of nothing | [`apt`](../modules/apt.md) |
 
 A directory a file is written into and that is not there is made too, root's
 and `0755`, as `install -D` makes it: `/etc/atomos/` and the drop-in
@@ -89,6 +90,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
 | `getty@tty1.service`, `remote-fs.target`, `systemd-pstore.service` | as systemd's script enables them | [`systemd-unit`](../modules/systemd-unit.md) |
 | every other unit a package's script enabled | disabled: a service runs only through a module (Q-398) | [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
+| every unit `invoke-rc.d` and `deb-systemd-invoke` start | not forbidden: no `/usr/sbin/policy-rc.d` is in the image, which `system:services/no_start_policy` asks; atomos's own forbids them only while dpkg runs in the sandbox (M15.30) | [`apt`](../modules/apt.md) |
 
 ### The boot
 

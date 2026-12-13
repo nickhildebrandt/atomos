@@ -72,8 +72,8 @@ any other step runs is worked out from what it reads and writes (Q-106): a
 [file](files.md) owned by an account the configuration creates comes after the
 step that creates it, because it reads the account files that step writes.
 
-What it needs from the image is the four files as the base image ships them,
-and every group an account joins. A group comes from the base image, from a
+What it needs from the image is the four files as the root's packages make
+them, and every group an account joins. A group comes from the root, from a
 package that was installed by an earlier step, or from an account created
 earlier, since every account brings a group of its own name.
 
@@ -108,17 +108,17 @@ Decided here, and no caller can change it:
   owners as numbers, and the lowest free id, which this was before, moved every
   account after one that was removed. Two declared names that lead to one
   number: the first by name keeps it, the other is given the next free one, and
-  every build says so. An account the image already has — the base image's, or
+  every build says so. An account the image already has — the root's, or
   one a package made — holding the number: the next free one, and the build
   says that too, from the finished tree, every time. Nothing is written down,
-  and the same configuration on the same base image still gives the same ids
+  and the same configuration on the same archive state still gives the same ids
   ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). The accounts
   packages make are theirs: Debian's `adduser` gives them the lowest free
   system id, as it always has.
 - **The files keep the mode and owner the image gave them.** `/etc/shadow` is
   `0640` and `root:shadow` in a Debian image; a module that rewrote it with a
   mode of its own would be handing the password file to everybody. An account's
-  own lines are appended, and of the base image's lines only one field is ever
+  own lines are appended, and of the root's lines only one field is ever
   touched: the member list of a group the account joins, which gains its name.
   Every other account stays as it was.
 
@@ -143,7 +143,7 @@ level one:
 | `a_person_gets_the_id_their_name_leads_to_whoever_came_first`, `an_id_the_image_already_gives_is_passed_for_the_next_free_one` | Each name's own number, in either order; the next free one past an account the image had, or where the configuration moved it |
 | `a_service_account_is_in_the_range_the_system_keeps_for_them`, `a_service_user_is_the_same_six_things_every_time` | The six properties of §12b, one by one |
 | `nothing_can_log_in_with_a_password_because_there_is_none_to_have` | `!` in `shadow` and `gshadow`, empty ageing fields |
-| `the_password_file_keeps_the_mode_and_owner_the_image_gave_it`, `what_was_in_the_files_is_still_in_them` | `0640 root:shadow` survives; the base image's accounts survive |
+| `the_password_file_keeps_the_mode_and_owner_the_image_gave_it`, `what_was_in_the_files_is_still_in_them` | `0640 root:shadow` survives; the root's accounts survive |
 | `a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it`, `keys_land_where_openssh_looks_at_the_permissions_it_insists_on`, `several_keys_are_several_lines_and_no_keys_is_no_file`, `an_account_can_have_its_home_somewhere_else` | The home and the keys, with their modes and owners |
 | `joining_a_group_adds_the_account_to_the_group_that_is_there`, `a_second_member_joins_the_first_rather_than_replacing_them`, `a_group_id_that_is_taken_is_not_handed_out_twice` | Group membership and group ids |
 | `an_account_the_image_already_has_is_refused_by_name`, `a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so`, `a_range_with_nothing_left_in_it_says_which_range_and_how_far` | The refusals, each naming what was wrong |

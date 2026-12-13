@@ -150,7 +150,7 @@ fn truncated() -> io::Error {
 /// decided by order is decided the same.
 ///
 /// [measurement 0020]: ../../../../docs/measurements/0020-the-tree-on-every-core.md
-pub(super) fn on_every_core<T: Sync, R: Send>(
+pub(crate) fn on_every_core<T: Sync, R: Send>(
     items: &[T],
     work: impl Fn(&T) -> R + Sync,
 ) -> Vec<R> {
@@ -306,8 +306,7 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
     // And the mode *after* it. `chown(2)` clears set-user-ID and
     // set-group-ID on every file it touches -- the kernel asks for it
     // unconditionally for anything that is not a directory -- so a tree
-    // written and then given away loses every setuid bit the base image
-    // had. `su`, `mount` and `passwd` came back as 0755 on every build that
+    // written and then given away loses every setuid bit the root had. `su`, `mount` and `passwd` came back as 0755 on every build that
     // installed a package, and nothing said so.
     if let Some(mode) = belongs.mode {
         fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;

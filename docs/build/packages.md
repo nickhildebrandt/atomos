@@ -9,14 +9,17 @@ own -- parallel, cached, installing only what is needed, with no apt in the
 image -- while the maintainer scripts keep running through Debian's own dpkg,
 untranslated; that images are built from a lock list raised every day
 rather than resolved against the mirror as it is; and that the build sandbox
-becomes a facility with a cache per project and one across projects. It comes
-in three stages:
+becomes a facility with a cache per project and one across projects. It came
+in three stages, all built:
 
 | Stage | What | State |
 | --- | --- | --- |
-| 1 | **The fetch side**: verified by atomos, resolved once, fetched at once, kept by content, handed to apt and dpkg | Built, this page |
+| 1 | **The fetch side**: verified by atomos, fetched at once, kept by content, handed to dpkg | Built, this page |
 | 2 | The lock list kept with the project, raised daily, and every build taken from it | Built, [section 2](#2-which-packages-resolved-once-into-a-lock-list) |
-| 3 | atomos's own resolver and unpacking; apt leaves the image; dpkg still runs the scripts | Not started |
+| 3 | **The extractor**: atomos's own resolver and order, and the root laid from Debian's packages with no base image; apt runs nowhere; dpkg runs the scripts | Built (M15.21, M15.28), [section 5](#5-the-root-and-the-order-dpkg-installs-in) |
+
+"The extractor" is the whole of atomos's side: it fetches, verifies,
+caches and orders; dpkg installs.
 
 dpkg installs under the [sandbox](sandbox.md#two-processes-and-a-range-of-ids)'s
 range of subordinate ids; nothing here touches it.
@@ -28,9 +31,10 @@ that arrived with it (§13):
 
 1. **The release files.** `InRelease` of the image's release, its updates and
    its security suite, each verified by atomos's own OpenPGP reading
-   ([decision 0024](../decisions/0024-a-verifier-of-our-own.md)) against the
-   keyring the base image ships -- `debian-archive-keyring.pgp`, the one the
-   sources file names (Q-079). One past its `Valid-Until`, or dated in the
+   ([decision 0024](../decisions/0024-a-verifier-of-our-own.md)) against
+   Debian's archive keyring, `debian-archive-keyring.pgp` as the release's
+   `debian-archive-keyring` package ships it, which atomos carries beside the
+   package module's code (Q-079): no tree is there yet to take it from. One past its `Valid-Until`, or dated in the
    future, is refused like a forged one.
 2. **The indexes.** Each `Packages` index the verified release file names,
    fetched in its xz form by its hash, held to that hash compressed and
@@ -51,29 +55,28 @@ the archive's pool -- together with the state of the archive it was resolved
 against: the release files and each index by hash, which is what the record
 already carries ([the manifest](manifest.md), Q-328).
 
-**The closure is resolved by apt's solver, inside the sandbox, at the time
-the list is made** -- not by a resolver of atomos's own. Three reasons:
+**The closure is resolved by atomos's own resolver**
+([`atomos_engine::resolve`](../../crates/atomos-engine/src/resolve.rs)),
+from the indexes this build verified, with Debian's semantics: each
+package's one candidate, the newest version the suites name for `amd64` or
+`all`; a relationship satisfied by a package the tree holds or one chosen
+already, at a version its constraint allows, a virtual package by one that
+provides it (Debian policy 7.5); of the alternatives of one that nothing
+satisfies, the first that can be installed, a virtual package's provider of
+the highest `Priority` and then by name. Relationships are taken in one
+fixed order, so the same indexes and the same names give the same packages
+on every machine. `Conflicts` and `Breaks` are dpkg's to refuse.
 
-- **One answer.** Until stage 3, apt and dpkg install the packages. A list
-  made by another solver would have to agree with apt's answer at install
-  time, package for package, or the install fails; two solvers are two
-  answers to one question (§5a).
-- **Debian's semantics, not an approximation.** `Pre-Depends`, `Provides`,
-  alternatives, version constraints, `Breaks` and `Conflicts`, and Debian's
-  ordering of versions are apt's to define. `index.rs` reads only the first
-  of each choice, which is enough to weigh an image and not enough to
-  install one.
-- **It needs nothing but the sandbox.** Asking apt what an install would
-  fetch (`--print-uris`) runs no maintainer script and changes no owner; it
-  runs in the sandbox, without a network, as everything apt does.
+It is held to that by property tests (every relationship of what it chooses
+satisfied, the order dpkg needs, the same answer for the same input in any
+order) and fuzzed (`fuzz/targets/resolve.rs`). A **differential test**
+installs the same root through plain dpkg, one package at a time in the
+same order, and holds the two trees to each other
+(`crates/atomos-engine/tests/offline.rs`).
 
-A resolver of atomos's own comes with stage 3, when apt leaves the image and
-nothing is left to ask; apt, asked the same question on the same indexes,
-is then its oracle in the tests.
-
-Each package step resolves its share: apt answers which files the step's
-install takes, given the image as earlier steps left it, and each answer is
-resolved through the verified indexes into the entries above. The build's
+Each package step resolves its share: what the step's install takes, given
+the image as earlier steps left it -- dpkg's own database read from the
+tree -- each an entry above. The build's
 record holds the whole list of one image, and `atomos build --from-record`
 builds from exactly it ([built from a record](../cli.md#built-from-a-record)).
 
@@ -86,7 +89,6 @@ atomos, a line a fact, in one order, so that a change to it is a diff of
 the lines that changed:
 
 ```text
-base sha256:<the base image's digest>
 archive <the archive's state, as the record names it>
 release http://deb.debian.org/debian/dists/trixie/InRelease <its Date>
 index main/binary-amd64/Packages <sha256> <size>
@@ -96,8 +98,6 @@ index ...
 package <name> <version> <architecture> <sha256> <size> <address> <image>...
 ```
 
-- **The base image** by digest: the packages it ships, which no index
-  names, are pinned by it.
 - **The archive's state** is the one the record names (Q-328): each index
   by hash and size, and the date of the image's own suite. A release file's
   date is kept but is no part of the state for the other suites -- the
@@ -105,16 +105,17 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   lock list whose suites only were signed again is unchanged.
 - **Each package** the union of the machines installs, with the images
   that install it: its address in the archive, not only its pool path, says
-  whether it came from the security archive. A package of no checksum (the
-  base image's own) is pinned by the base image.
+  whether it came from the security archive. The root's packages are
+  packages like any other.
 
 `read` takes a lock list only as atomos writes it: a line out of its order,
 a state its release files do not make, or a byte of somebody's own is
 refused naming the line, so that a lock list changed by hand is never
-built from by mistake. The fuzz target `read_lock` feeds it.
+built from by mistake. A lock list written before Q-375, which names a base
+image on a `base` line, is refused saying how to write it again (`atomos
+lock update`). The fuzz target `read_lock` feeds it.
 
-**Every build of a machine takes it.** The base image is the one it names;
-the archive is asked as it is now, and where its state is the lock list's,
+**Every build of a machine takes it.** The archive is asked as it is now, and where its state is the lock list's,
 everything comes from the archive; where the archive moved on, the release
 files, the indexes and each package come from the mirror first and from
 snapshot.debian.org at the lock list's state after it -- each still
@@ -200,39 +201,55 @@ each index's hash).
 A cache from before stage 1 holds `packages/archives`, which nothing reads or
 counts any more; it can be deleted.
 
-## 5. Handed to apt and dpkg as before
+## 5. The root, and the order dpkg installs in
 
-The step's programs still install: apt from the image, in the sandbox, with
-no network ([decision 0034](../decisions/0034-apt-reaches-no-network.md)),
-and dpkg running every maintainer script as it always has. What they install
-from is handed to them in **apt's archives, a directory of the build's own**
-beside its tree, bound at `/var/cache/apt/archives`: each package a copy of
-its own, under the name apt looks for it by -- a clone sharing the pool
+**No image starts from a base image** (Q-375, Q-400). The first step of
+every image lays a **root**: every package the indexes name `Essential: yes`
+or `Priority: required`, and what they need -- the set debootstrap's
+`minbase` and mmdebstrap's `required` install, from which Docker's own
+`debian` images are made. The same root, at the lock list's state, is the
+environment a step that builds from source runs in ([the
+facility](../modules/zfs.md)).
+
+dpkg installs it, and every package after it, as debootstrap does:
+
+1. **The essential packages' files are laid** into the empty tree by the
+   extractor, so that dpkg, the shell and the C library are there to run.
+2. **One `dpkg --install --force-depends`** of the essential packages, in
+   the order of their pre-dependencies: their scripts run, and dpkg's
+   database names them.
+3. **One `dpkg --install` per batch** after them: a package goes in a batch
+   after every package it `Pre-Depends` on, and in no batch before one it
+   `Depends` on, as dpkg needs.
+
+Why dpkg installs every package rather than a faster unpacker of atomos's
+own, and what each phase costs, is
+[measurement 0091](../measurements/0091-a-root-from-debians-packages.md): an
+unpacker of our own was neither identical nor clearly faster, and the
+syncs dpkg makes cost nothing in the sandbox's overlay.
+
+**What the packages are handed over in** is a directory of the build's own
+beside its tree, bound at `/var/cache/atomos/packages`: each package a copy
+of its own, under its file's name in the archive -- a clone sharing the pool
 file's blocks where the filesystem can (ZFS, Btrfs, XFS), which costs
 nothing, and written out where it cannot. Never a second name for the pool's
 file: the programs in the sandbox own what they see, and through a link one
-build's maintainer script could change what another build is handed, in the
-time between apt checking a package and dpkg unpacking it. apt finds every file it wants already
-there, checks it against the same indexes once more, and installs in its own
-order.
+build's maintainer script could change what another build is handed. A test
+plays exactly that attack (`handed_over_from_the_pool`,
+`crates/atomos-engine/tests/sandbox.rs`). Because the directory is the
+build's own, nothing is shared between builds that run at once and nothing
+queues.
 
-Two other ways were weighed and not taken in stage 1:
-
-- **A local repository** (`file:` with a `Packages` of its own) would need the
-  full stanzas of every package, which the build does not keep, and a source
-  apt is told to trust without a signature.
-- **`dpkg -i` in apt's order** needs the order without apt -- unpacking by
-  `Pre-Depends`, configuring by `Depends` -- which is stage 3's resolver.
-
-Because the directory is the build's own, no other build's apt tidies it or
-waits for it, and it goes with the build: there is no `apt-get autoclean`
-after an install any more. The indexes are still shared between builds, and
-one build's programs at a time run against them
-([the sandbox](sandbox.md#debians-packages-are-kept-between-builds)).
+**No service starts while dpkg runs** (M15.30): before every run the
+package module writes its own `/usr/sbin/policy-rc.d`, `exit 101`, which
+`invoke-rc.d` and `deb-systemd-invoke` ask before they start, stop or
+restart anything, and it takes it away after: no step's result, and so no
+image, holds it, and an expectation of every image says so
+(`system:services/no_start_policy`).
 
 What the maintainer scripts enabled does not stay enabled: **a plain package
 brings programs; a service runs only through a module** (Q-398). After every
-install the apt module takes back each link a script made to start a unit --
+install the package module takes back each link a script made to start a unit --
 a service, a socket, a timer, a path unit -- but systemd's own, and a module
 that runs a unit enables it itself
 ([the apt module](../modules/apt.md#a-plain-package-brings-programs)). At its
@@ -250,6 +267,8 @@ only from the script, which validate never reads.
   until then a person reviews the diff `atomos lock update` leaves.
 - **The rescue shell's package** (`busybox-static`, Q-094) is still kept in
   the step store under its hash rather than in the pool.
+- **apt, dpkg, debconf and perl in the finished image** -- taken out by a
+  block of its own; nothing in the image installs a package.
 
 ## Related
 
@@ -257,4 +276,5 @@ only from the script, which validate never reads.
 - [The cache](cache.md) -- the ceiling and where the cache is
 - [The manifest](manifest.md) -- the record, the lock list of one build
 - [`atomos lock update`](../cli.md#atomos-lock-update-project) -- raising the lock list
-- [The apt module](../modules/apt.md) -- what it asks apt, and in what order
+- [The package module](../modules/apt.md) -- how it lays the root and installs
+- [Measurement 0091](../measurements/0091-a-root-from-debians-packages.md) -- the root from Debian's packages, and why dpkg installs

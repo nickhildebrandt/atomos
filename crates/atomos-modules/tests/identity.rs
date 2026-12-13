@@ -13,7 +13,7 @@ use atomos_modulekit::sources::Sources;
 
 use common::files::text;
 
-/// What the base image says before anything of ours is in it.
+/// What the root says before anything of ours is in it.
 const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
                       NAME=\"Debian GNU/Linux\"\n\
                       VERSION_ID=\"13\"\n\
@@ -24,12 +24,12 @@ const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
 /// `source` built on the stand-in image with Debian's os-release in it, as
-/// the base image has it: a file, and a link to it.
+/// the root has it: a file, and a link to it.
 fn build_on_debian(source: &str) -> Rootfs {
     let mut image = common::image();
     image
         .write(OS_RELEASE, DEBIAN.as_bytes(), 0o644)
-        .expect("the base image has one");
+        .expect("the root has one");
     image
         .put(
             "/etc/os-release",
@@ -157,7 +157,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
 
 #[test]
 fn the_image_carries_no_machine_identity_of_its_own() {
-    // The base image ships one, and it is the same one in every copy: every
+    // A root can hold one, and it is the same one in every copy: every
     // machine built from one configuration would answer to the same name on a
     // DHCP lease and in a journal. Empty is systemd's own way of saying "make
     // one on the first boot".
@@ -168,7 +168,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
             b"490263ea89ff4cd4abeeb912c01cd79d\n",
             0o444,
         )
-        .expect("the one the base image ships");
+        .expect("the one the root holds");
 
     let config = read("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
@@ -203,6 +203,10 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {
+        fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+            Some(&common::sandboxes::Chooses)
+        }
+
         fn run(
             &self,
             image: &mut Rootfs,
@@ -249,6 +253,10 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {
+        fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+            Some(&common::sandboxes::Chooses)
+        }
+
         fn run(
             &self,
             image: &mut Rootfs,

@@ -9,7 +9,7 @@ each run reads back only what it changed (below)
 
 ## Context
 
-Three pieces existed and did not meet. [`atomos_oci`](../build/base-image.md)
+Three pieces existed and did not meet. [`atomos_oci`](../build/registry.md)
 reads a layer **as data** and deliberately decides nothing about ownership. The
 [squashfs writer](../output/squashfs.md) takes ownership **as an argument**.
 Between them sat `Rootfs`, the handle a module writes through — and it was a
@@ -94,6 +94,6 @@ found again.
 
 ## Related
 
-- [The base image](../build/base-image.md) — where the entries come from
+- [The base image](../build/registry.md) — where the entries come from
 - [What a module is](../build/modules.md) — the tree a module writes through
 - [Q-029](../QUESTIONS.md) — the memory approach this follows

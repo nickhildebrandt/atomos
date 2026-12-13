@@ -62,7 +62,7 @@ None. Nothing here listens or is reached.
 ## Hardening
 
 Not a hardening module, but the identity it removes is a security property.
-The base image ships a machine ID, and it is the same one in every copy: every
+A root laid in a build sandbox can hold a machine ID, and it is the same one in every copy: every
 machine built from one configuration would answer to the same name on a DHCP
 lease, in a journal, and to anything else that asks systemd who this machine is.
 
@@ -99,8 +99,8 @@ first boot.
 The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the distribution's lines are kept, a
 description replaces Debian's `PRETTY_NAME` rather than adding a second one,
-every `identity:` claim is a line the module actually writes, the machine ID the
-base image shipped is emptied and keeps mode `0444`, one a package made inside
+every `identity:` claim is a line the module actually writes, a machine ID the
+tree held is emptied and keeps mode `0444`, one a package made inside
 the sandbox does not survive, and changing `target` changes the step's cache
 key — a step served from the cache with the previous answer would tell the
 first boot the wrong thing.

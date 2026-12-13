@@ -145,7 +145,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
     );
     for (number, (package, part)) in parts.enumerate() {
         let reference = format!("package-{number}-{}", identifier(&package.name));
-        components.push(debians(&reference, package, &record.base.release, part));
+        components.push(debians(&reference, package, &record.release, part));
         contained.push(reference);
     }
     dependencies.insert(

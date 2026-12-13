@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
+use atomos_engine::resolve::Universe;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::facility::{Package, Pinned};
@@ -47,13 +48,27 @@ fn the_release<'a>(sha256: &'a str, fingerprint: &'a str) -> Pinned<'a> {
 }
 
 /// A catalogue line, as the build keeps an index: name, version,
-/// architecture, checksum, file, size, installed size, depends.
-fn line(name: &str, version: &str, architecture: &str, depends: &str) -> String {
+/// architecture, checksum, file, size, installed size, pre-depends, depends,
+/// provides, essential and priority -- `fields` the last three.
+fn line(
+    name: &str,
+    version: &str,
+    architecture: &str,
+    depends: &str,
+    (provides, essential, priority): (&str, &str, &str),
+) -> String {
     let sha256 = hex::encode(openssl::sha::sha256(format!("{name} {version}").as_bytes()));
     format!(
-        "{name}\t{version}\t{architecture}\t{sha256}\tpool/{name}_{version}.deb\t1\t1\t{depends}\n"
+        "{name}\t{version}\t{architecture}\t{sha256}\tpool/{name}_{version}.deb\t1\t1\t\t{depends}\t\
+         {provides}\t{essential}\t{priority}\n"
     )
 }
+
+/// What most packages of an environment are: optional, providing nothing.
+const OPTIONAL: (&str, &str, &str) = ("", "no", "optional");
+
+/// What a root's packages are: required, and essential or not.
+const REQUIRED: (&str, &str, &str) = ("", "no", "required");
 
 /// A tree whose dpkg holds `installed`: each a name, an architecture and a
 /// version.
@@ -112,49 +127,53 @@ fn package(catalogue: &Catalogue, name: &str, version: &str, architecture: &str)
 }
 
 #[test]
-fn an_environment_is_its_base_brought_up_to_the_archive_and_what_its_packages_need() {
+fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list_s_state() {
+    // Q-400: no base image -- the root's essential and required packages,
+    // and the recipe's with what they need, all from the verified indexes.
     let table = [
-        line("libc6", "2.41-1", "amd64", "libgcc-s1"),
-        line("libc6", "2.41-12", "amd64", "libgcc-s1"),
-        line("libgcc-s1", "14.2.0-19", "amd64", ""),
-        line("base-files", "13.8", "amd64", ""),
+        line("libc6", "2.41-1", "amd64", "libgcc-s1", REQUIRED),
+        line("libc6", "2.41-12", "amd64", "libgcc-s1", REQUIRED),
+        line("libgcc-s1", "14.2.0-19", "amd64", "", REQUIRED),
+        line("base-files", "13.8", "amd64", "", ("", "yes", "required")),
+        line("mawk", "1.3.4", "amd64", "libc6", ("awk", "no", "required")),
         line(
             "gcc-14",
             "14.2.0-19",
             "amd64",
-            "libc6,binutils|binutils-gold",
+            "libc6, binutils | binutils-gold",
+            OPTIONAL,
         ),
-        line("binutils", "2.44-3", "amd64", "awk"),
-        line("make", "4.4.1-2", "amd64", "libc6"),
-        line("tzdata", "2025b", "all", ""),
+        line("binutils", "2.44-3", "amd64", "awk", OPTIONAL),
+        line("make", "4.4.1-2", "amd64", "libc6", OPTIONAL),
+        line("tzdata", "2025b", "all", "", OPTIONAL),
+        line("unasked", "1", "amd64", "", OPTIONAL),
     ]
     .concat();
     let catalogue = Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table");
-    let base = with_dpkg_holding(&[
-        ("libc6", "amd64", "2.41-1"),
-        ("base-files", "amd64", "13.8"),
-        ("gone", "amd64", "1"),
-    ]);
+    let universe = Universe::of(&catalogue);
     let names = ["gcc-14".to_owned(), "make".to_owned(), "tzdata".to_owned()];
-    let packages = facility::packages(&catalogue, &base, &names).expect("named");
+    let packages = facility::packages(&catalogue, &universe, &names).expect("named");
     assert_eq!(
         packages,
         [
             package(&catalogue, "base-files", "13.8", "amd64"),
             package(&catalogue, "binutils", "2.44-3", "amd64"),
             package(&catalogue, "gcc-14", "14.2.0-19", "amd64"),
-            package(&catalogue, "gone", "1", "amd64"),
             package(&catalogue, "libc6", "2.41-12", "amd64"),
             package(&catalogue, "libgcc-s1", "14.2.0-19", "amd64"),
             package(&catalogue, "make", "4.4.1-2", "amd64"),
+            package(&catalogue, "mawk", "1.3.4", "amd64"),
             package(&catalogue, "tzdata", "2025b", "all"),
         ],
-        "the base's libc6 at the archive's version, what it needs with it; `gone`, which no \
-         index names, as the base has it; `awk`, a virtual package, left to what provides it"
+        "the root at the archive's newest, the recipe's packages and what they need; `awk`, a \
+         virtual package, by what provides it; nothing nobody asked for"
     );
-    assert!(packages[3].sha256.is_empty(), "no index names `gone`");
+    assert!(
+        packages.iter().all(|package| !package.sha256.is_empty()),
+        "each with the checksum its index names"
+    );
 
-    let refused = facility::packages(&catalogue, &base, &["clang".to_owned()])
+    let refused = facility::packages(&catalogue, &universe, &["clang".to_owned()])
         .expect_err("a package no index names");
     assert!(refused.0.contains("asks for clang"), "{}", refused.0);
 
@@ -355,15 +374,10 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
 }
 
 #[test]
-fn a_build_without_a_db_key_or_a_base_signs_and_makes_nothing() {
+fn a_build_without_a_db_key_signs_nothing() {
     let cache = Cache::none();
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
-    let unsigned = Recipes::new(None, &cache, None, &fetched);
-    assert!(
-        unsigned
-            .base()
-            .is_err_and(|refusal| refusal.0.contains("kept no base image"))
-    );
+    let unsigned = Recipes::new(&cache, None, &fetched);
     assert!(
         unsigned
             .sign_module(b"\x7fELF")
@@ -379,9 +393,7 @@ fn a_build_without_a_db_key_or_a_base_signs_and_makes_nothing() {
 
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let base = with_dpkg_holding(&[("base-files", "amd64", "13.8")]).into_entries();
-    let keyed = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
-    assert_eq!(keyed.base().expect("the base").entries(), &base);
+    let keyed = Recipes::new(&cache, Some(&signer), &fetched);
     assert!(keyed.sign_module(b"\x7fELF").is_ok_and(|module| {
         module.is_some_and(|module| module.ends_with(b"~Module signature appended~\n"))
     }));
@@ -468,15 +480,24 @@ impl atomos_modulekit::module::Module for Recipe {
             say("no facility");
             return Ok(());
         };
-        let mut base = facility.base().expect("the base");
-        say(format!("base of {} paths", base.len()));
-        let packages = facility
-            .packages(&base, &["make".to_owned()])
-            .expect("named");
+        let packages = facility.packages(&["make".to_owned()]).expect("named");
         say(format!("{} packages", packages.len()));
+        // The environment as the recipe installs it: what was named.
+        let mut tree = with_dpkg_holding(
+            &packages
+                .iter()
+                .map(|package| {
+                    (
+                        package.name.as_str(),
+                        package.architecture.as_str(),
+                        package.version.as_str(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
         say(format!(
             "held: {}",
-            facility.holds_only(&base, &packages).is_ok()
+            facility.holds_only(&tree, &packages).is_ok()
         ));
         let sha256 = hex::encode(openssl::sha::sha256(b"release"));
         let source = facility
@@ -510,10 +531,10 @@ impl atomos_modulekit::module::Module for Recipe {
         let environment = facility.environment();
         let quiet = std::collections::BTreeMap::new();
         environment
-            .run(&mut base, &[vec!["true".to_owned()]], &quiet)
+            .run(&mut tree, &[vec!["true".to_owned()]], &quiet)
             .expect("ran");
         environment
-            .ask(&mut base, &["true".to_owned()], &quiet)
+            .ask(&mut tree, &["true".to_owned()], &quiet)
             .expect("asked");
         environment.fetch(&[]).expect("nothing to fetch");
         environment.running(&mut |_| {});
@@ -547,13 +568,12 @@ impl atomos_modulekit::sandbox::Sandbox for Asked {
 }
 
 /// Where a build of the [`Recipe`] stands: its plan, a store with the
-/// release in it, the indexes and the base image.
+/// release in it, and the indexes.
 struct Bench {
     registry: atomos_modulekit::registry::Registry,
     plan: atomos_engine::plan::Plan,
     directory: tempfile::TempDir,
     catalogue: Catalogue,
-    base: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
 }
 
 /// One test of the [`Recipe`] at a time: what it found is said to one list.
@@ -576,8 +596,9 @@ fn bench() -> Bench {
         )
         .expect("kept");
     let table = [
-        line("make", "4.4.1-2", "amd64", "libc6"),
-        line("libc6", "2.41-12", "amd64", ""),
+        line("make", "4.4.1-2", "amd64", "libc6", OPTIONAL),
+        line("libc6", "2.41-12", "amd64", "", REQUIRED),
+        line("base-files", "13.8", "amd64", "", ("", "yes", "required")),
     ]
     .concat();
     Bench {
@@ -585,7 +606,6 @@ fn bench() -> Bench {
         plan,
         directory,
         catalogue: Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table"),
-        base: with_dpkg_holding(&[("libc6", "amd64", "2.41-12")]).into_entries(),
     }
 }
 
@@ -599,15 +619,16 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         plan,
         directory,
         catalogue,
-        base,
     } = bench();
     let cache = Cache::at(directory.path()).expect("a store");
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
+    let recipes = Recipes::new(&cache, Some(&signer), &fetched);
+    let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
+        universe: &universe,
         fetch: &fetched,
         epoch: Some(1_796_256_000),
         admitted: None,
@@ -632,8 +653,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         said(),
         [
             "ran true dated Some(\"1796256000\")",
-            "base of 4 paths",
-            "2 packages",
+            "3 packages",
             "held: true",
             "release",
             "built before: false",
@@ -672,15 +692,16 @@ fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
         plan,
         directory,
         catalogue,
-        base,
     } = bench();
     let cache = Cache::at(directory.path()).expect("a store");
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
     let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
+    let recipes = Recipes::new(&cache, Some(&signer), &fetched);
+    let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
+        universe: &universe,
         fetch: &fetched,
         epoch: Some(1_796_256_000),
         admitted: None,
@@ -690,8 +711,8 @@ fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
     // Without a db key the module is left as it was built (Q-164), and the
     // step's result is kept under "unsigned": never served to a build that
     // signs, and a signed one never served to a build that does not.
-    let steps = cache.on("sha256:the-base");
-    let unsigned = Recipes::new(Some(&base), &cache, None, &fetched);
+    let steps = cache.clone();
+    let unsigned = Recipes::new(&cache, None, &fetched);
     let reused = |recipes: &Recipes<'_>| {
         let mut image = Rootfs::new();
         let report = atomos_engine::run::watched(

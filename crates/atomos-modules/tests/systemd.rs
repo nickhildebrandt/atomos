@@ -418,7 +418,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
 #[test]
 fn a_unit_that_cannot_be_written_says_which_unit() {
     // A tree the unit cannot be written into: `/etc/systemd` as a symbolic
-    // link, which is what a base image would have to ship for a unit to be
+    // link, which is what a package would have to ship for a unit to be
     // written somewhere else -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
     blocked
@@ -439,7 +439,7 @@ fn a_service_that_starts_nothing_is_given_no_start_line() {
 
 #[test]
 fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
-    // Each `.wants` directory a file, which a base image would have to ship:
+    // Each `.wants` directory a file, which a package would have to ship:
     // nothing is linked through it, and each refusal names what it enables.
     let blocked = || {
         let mut rootfs = Rootfs::new();

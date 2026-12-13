@@ -36,7 +36,7 @@ const THE_X_SERVER: &[&str] = &[
 fn build_asking(source: &str) -> (Rootfs, Vec<String>) {
     let sandbox = Recording::default();
     let image = common::build(source, &sandbox);
-    (image, sandbox.words())
+    (image, sandbox.installed())
 }
 
 #[test]
@@ -293,9 +293,9 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
 
 #[test]
 fn a_tree_that_will_not_take_the_packages_says_so() {
-    // `/etc` as a link is the way a base image makes a write land somewhere
-    // else, which is what the package module refuses -- and the drivers module
-    // says so rather than carrying on.
+    // `/etc` as a link is the way a tree makes a write land somewhere else,
+    // which is what the package module refuses -- and the drivers module says
+    // so rather than carrying on.
     use atomos_modulekit::build::Build;
 
     let mut image = Rootfs::new();
@@ -316,7 +316,10 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
     ) else {
         panic!("nothing can be written through a link");
     };
-    assert!(error.to_string().contains("sources"), "{error}");
+    assert!(
+        error.to_string().contains("/etc/dpkg/dpkg.cfg.d/99-atomos"),
+        "{error}"
+    );
     assert!(!image.exists(MODULES_LOAD));
 }
 

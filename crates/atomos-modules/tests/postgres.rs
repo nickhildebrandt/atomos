@@ -435,6 +435,10 @@ fn whoami() -> String {
 struct DebiansScript;
 
 impl atomos_modulekit::sandbox::Sandbox for DebiansScript {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut atomos_modulekit::rootfs::Rootfs,
@@ -443,10 +447,9 @@ impl atomos_modulekit::sandbox::Sandbox for DebiansScript {
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         use atomos_modulekit::rootfs::{Content, Entry};
         // The module asks for `postgresql`, a plain list for `postgresql-17`.
-        if !commands
+        if !common::sandboxes::handed(commands)
             .iter()
-            .flatten()
-            .any(|word| word == "postgresql" || word == "postgresql-17")
+            .any(|name| name == "postgresql" || name == "postgresql-17")
         {
             return Ok(());
         }

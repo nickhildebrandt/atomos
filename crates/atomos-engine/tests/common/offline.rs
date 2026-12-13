@@ -2,20 +2,21 @@
 
 //! A whole build that reaches no network.
 //!
-//! Three things stand in for the world a build reaches: the base image, kept
-//! in a cache as a build keeps one it pulled -- its manifest and its one
-//! layer, by their digests -- so that a build naming it by its digest asks no
-//! registry; Debian's archive, as the test archive in `tests/fixtures/archive/`
-//! (made by its `make-fixtures.sh`, signed by a key of its own) served over
-//! HTTP on the loopback; and the package module, as a module that fetches what
-//! it installs through the build and installs it with dpkg in the build
-//! sandbox.
+//! Two things stand in for the world a build reaches: Debian's archive, as the
+//! test archive in `tests/fixtures/archive/` (made by its `make-fixtures.sh`,
+//! signed by a key of its own) served over HTTP on the loopback; and the
+//! package module, as a module that lays a root from the archive's essential
+//! and required packages and installs what its step names, each chosen and
+//! fetched by the extractor and installed by dpkg in the build sandbox --
+//! as `atomos_modules::apt` does it, and no more.
 //!
-//! The base image is small and real: busybox, static -- this machine's own,
-//! the sandbox tests' shell -- whose `dpkg` installs the archive's packages and
-//! whose shell runs their maintainer scripts; a package database naming what
-//! it holds; and the kernel, the stub, the microcode and the `os-release` a
-//! build makes a bootable file of.
+//! The root is small and real: busybox, static -- whose `dpkg` applet stands
+//! in for Debian's dpkg, which a test cannot carry with its C library and its
+//! Perl, and whose shell runs the maintainer scripts; `base-files`, `/bin` a
+//! link to `usr/bin` as trixie's is; `init-system-helpers`' `invoke-rc.d`;
+//! and the kernel, the stub, the microcode and the `os-release` a build makes
+//! a bootable file of. Debian's own root is laid the same way, and measured
+//! (docs/measurements/0091).
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -25,23 +26,17 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use atomos_config::schema::Config;
-use atomos_engine::store::Cache;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
-use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Wanted};
+use atomos_modulekit::packages::Chosen;
+use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
-use atomos_oci::digest::Digest;
 use atomos_testkit::timeout::Timeout;
 
-/// The static busybox the base image is made around: this machine's, as the
-/// sandbox's own tests run it.
-pub(crate) const BUSYBOX: &str = "/usr/bin/busybox";
-
-/// The kernel the base image holds, as `uname -r` would say it.
+/// The kernel the root holds, as `uname -r` would say it.
 pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
 
 /// The suite the test archive publishes.
@@ -75,7 +70,8 @@ impl Package {
     }
 }
 
-/// What a step installs: a file, and a maintainer script that writes another.
+/// What a step installs: a file, and a maintainer script that writes another
+/// and asks `invoke-rc.d` to start its service.
 pub(crate) const GREETING: Package = Package {
     name: "greeting",
     version: "2.0-1",
@@ -89,12 +85,13 @@ pub(crate) const RESCUE: Package = Package {
     file: "pool/rescue/b/busybox-static/busybox-static_1.37.0-1_amd64.deb",
 };
 
-/// The version of [`GREETING`] the base image holds, which a step upgrades.
-pub(crate) const GREETING_IN_THE_BASE: &str = "1.0-1";
-
-/// A package the base image holds and the archive does not: recorded
-/// without a checksum.
-pub(crate) const ONLY_IN_THE_BASE: &str = "base-passwd";
+/// Every package of the root, as the test archive names them, by name.
+pub(crate) const ROOT: &[(&str, &str)] = &[
+    ("atomos-test-boot", "1"),
+    ("base-files", "13.8"),
+    ("busybox", "1:1.37.0-6"),
+    ("init-system-helpers", "1.69"),
+];
 
 /// The test archive, served over HTTP on the loopback until this is dropped.
 ///
@@ -213,185 +210,135 @@ fn answer(mut connection: TcpStream, root: &Path) -> std::io::Result<Option<Stri
     Ok(Some(path))
 }
 
-/// The base image kept in `cache` as a build keeps one it pulled -- its one
-/// layer and its manifest, each under its digest -- and its digest, by which
-/// a build has it from there and asks no registry.
-pub(crate) fn keep_the_base_image(cache: &Cache) -> String {
-    let layer = base_layer();
-    let config =
-        br#"{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]}}"#;
-    let manifest = format!(
-        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{}}}]}}"#,
-        digest_of(config),
-        config.len(),
-        digest_of(&layer),
-        layer.len()
-    );
-    for bytes in [&layer[..], manifest.as_bytes()] {
-        cache
-            .keep_blob(&Digest::read(&digest_of(bytes)).expect("a digest"), bytes)
-            .expect("kept");
-    }
-    digest_of(manifest.as_bytes())
-}
-
-/// A digest, as a registry writes one.
-fn digest_of(bytes: &[u8]) -> String {
-    format!("sha256:{}", hex::encode(atomos_engine::keys::digest(bytes)))
-}
-
-/// What the base image is, as one layer compressed as a registry serves one.
-fn base_layer() -> Vec<u8> {
-    let mut tar = tar::Builder::new(Vec::new());
-    for directory in BASE_DIRECTORIES {
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(tar::EntryType::Directory);
-        header.set_mode(if *directory == "tmp" { 0o1777 } else { 0o755 });
-        header.set_size(0);
-        header.set_cksum();
-        tar.append_data(&mut header, directory, std::io::empty())
-            .expect("added");
-    }
-    for (path, link) in [("bin", "usr/bin"), ("usr/bin/sh", "busybox")] {
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(tar::EntryType::Symlink);
-        header.set_mode(0o777);
-        header.set_size(0);
-        tar.append_link(&mut header, path, link).expect("added");
-    }
-    for (path, contents, mode) in base_files() {
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_mode(mode);
-        header.set_size(contents.len() as u64);
-        header.set_cksum();
-        tar.append_data(&mut header, path, contents.as_slice())
-            .expect("added");
-    }
-    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    gzip.write_all(&tar.into_inner().expect("a tar"))
-        .expect("compressed");
-    gzip.finish().expect("compressed")
-}
-
-/// Every directory of the base image, each before what is in it.
-const BASE_DIRECTORIES: &[&str] = &[
-    "boot",
-    "etc",
-    "tmp",
-    "usr",
-    "usr/bin",
-    "usr/lib",
-    "usr/lib/firmware",
-    "usr/lib/firmware/amd-ucode",
-    "usr/lib/firmware/intel-ucode",
-    "usr/lib/systemd",
-    "usr/lib/systemd/boot",
-    "usr/lib/systemd/boot/efi",
-    "usr/share",
-    "usr/share/greeting",
-    "var",
-    "var/cache",
-    "var/cache/apt",
-    "var/cache/apt/archives",
-    "var/lib",
-    "var/lib/apt",
-    "var/lib/apt/lists",
-    "var/lib/dpkg",
-    "var/lib/dpkg/info",
-];
-
-/// Every file of the base image: its path, what it holds, and its mode.
-fn base_files() -> Vec<(String, Vec<u8>, u32)> {
-    let busybox = std::fs::read(BUSYBOX).expect("this machine's busybox");
-    let status = format!(
-        "Package: {ONLY_IN_THE_BASE}\nStatus: install ok installed\nVersion: 3.6.7\n\
-         Architecture: amd64\nMaintainer: atomos\nDescription: the base image's own\n\n\
-         Package: greeting\nStatus: install ok installed\nVersion: {GREETING_IN_THE_BASE}\n\
-         Architecture: amd64\nMaintainer: atomos\nDescription: what a step upgrades\n\n"
-    );
-    let kernel_settings = "CONFIG_BLK_DEV_LOOP=y\nCONFIG_SQUASHFS=y\nCONFIG_OVERLAY_FS=y\n\
-                           CONFIG_SQUASHFS_ZSTD=y\n";
-    vec![
-        ("usr/bin/busybox".to_owned(), busybox, 0o755),
-        ("var/lib/dpkg/status".to_owned(), status.into_bytes(), 0o644),
-        (
-            "usr/share/greeting/hello".to_owned(),
-            b"hello\n".to_vec(),
-            0o644,
-        ),
-        (
-            "usr/lib/os-release".to_owned(),
-            b"PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\nVERSION_CODENAME=trixie\n"
-                .to_vec(),
-            0o644,
-        ),
-        (
-            "etc/passwd".to_owned(),
-            b"root:x:0:0:root:/root:/bin/sh\n".to_vec(),
-            0o644,
-        ),
-        // A container's convenience, and no description of a machine:
-        // emptied on the way into the tree.
-        (
-            "etc/resolv.conf".to_owned(),
-            b"nameserver 1.1.1.1\n".to_vec(),
-            0o644,
-        ),
-        (
-            format!("boot/vmlinuz-{KERNEL}"),
-            b"a kernel".to_vec(),
-            0o644,
-        ),
-        (
-            format!("boot/config-{KERNEL}"),
-            kernel_settings.as_bytes().to_vec(),
-            0o644,
-        ),
-        (
-            "usr/lib/systemd/boot/efi/linuxx64.efi.stub".to_owned(),
-            super::stub(),
-            0o644,
-        ),
-        // What the unit a vault opened by a passphrase brings starts, which
-        // asks for it on the serial line.
-        (
-            "usr/bin/systemd-tty-ask-password-agent".to_owned(),
-            b"an agent".to_vec(),
-            0o755,
-        ),
-        // Each vendor's microcode, which the early loader is handed.
-        (
-            "usr/lib/firmware/intel-ucode/06-8e-0a".to_owned(),
-            b"intel".to_vec(),
-            0o644,
-        ),
-        (
-            "usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin".to_owned(),
-            b"amd".to_vec(),
-            0o644,
-        ),
-    ]
-}
-
 /// The package module, as far as a build is concerned: it says what it
 /// installs from -- the test archive at `root`, the components named -- and
-/// its one step installs the packages named, fetched through the build and
-/// installed by dpkg in the sandbox.
+/// its two steps lay the root and install the packages named, each chosen
+/// and fetched by the extractor and installed by dpkg in the sandbox, as
+/// `atomos_modules::apt` does it.
 pub(crate) struct Installs {
     /// The test archive's root.
     pub(crate) root: String,
     /// The components of the suite it reads the indexes of.
     pub(crate) components: &'static [&'static str],
-    /// What its step installs, by name.
+    /// What its second step installs, by name.
     pub(crate) names: &'static [&'static str],
+    /// Whether it lays the root the slow way, as the differential test's
+    /// reference: dpkg given one package a run, in the same order.
+    pub(crate) reference: bool,
+    /// Where the tree is kept as the installing step left it, for a test
+    /// that compares two.
+    pub(crate) seen: Seen,
 }
 
-/// The module's id, and its step's summary.
+/// The tree as a build's installing step left it, every path's entry.
+pub(crate) type Seen = std::sync::Arc<
+    std::sync::Mutex<Option<std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>>>,
+>;
+
+/// The module's id.
 const INSTALLS: &str = "installs";
+
+/// What the step that lays the root is called.
+pub(crate) const LAYING: &str = "lay the root from the test archive";
 
 /// What the installing step is called.
 pub(crate) const INSTALLING: &str = "install from the test archive";
+
+/// Where the sandbox hands the packages over, in the tree.
+const HANDED: &str = "/var/cache/atomos/packages";
+
+/// `dpkg --install` of `packages`, as they are handed over, with `more`
+/// before them.
+fn dpkg(more: &[&str], packages: &[Chosen]) -> Vec<String> {
+    ["/usr/bin/dpkg", "--install", "--force-confold"]
+        .iter()
+        .chain(more)
+        .map(|argument| (*argument).to_owned())
+        .chain(
+            packages
+                .iter()
+                .map(|chosen| format!("{HANDED}/{}", chosen.file.file)),
+        )
+        .collect()
+}
+
+impl Installs {
+    /// The root: the essential packages' files laid, an empty database, and
+    /// dpkg over them and the rest.
+    fn lay(&self, build: &mut Build<'_>) -> Result<(), Error> {
+        let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
+        let packages = build
+            .sandbox
+            .packages()
+            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
+        let root = packages.root().map_err(refused)?;
+        let files: Vec<_> = root.all().map(|chosen| chosen.file.clone()).collect();
+        build.sandbox.fetch(&files).map_err(refused)?;
+        packages
+            .extract(build.image, &root.essential)
+            .map_err(refused)?;
+        build
+            .image
+            .write("/var/lib/dpkg/status", b"", 0o644)
+            .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
+        let commands: Vec<Vec<String>> = if self.reference {
+            // One package a run, in the same order. Not `--unpack` each and
+            // `--configure` them after, as the reference with Debian's dpkg
+            // does (docs/measurements/0091): busybox's `--configure` writes
+            // back the database without the control fields of what it
+            // configured.
+            root.all()
+                .map(|chosen| dpkg(&["--force-depends"], std::slice::from_ref(chosen)))
+                .collect()
+        } else {
+            std::iter::once(dpkg(&["--force-depends"], &root.essential))
+                .chain(root.rest.iter().map(|batch| dpkg(&[], batch)))
+                .collect()
+        };
+        build
+            .sandbox
+            .run(build.image, &commands, &environment())
+            .map_err(refused)
+    }
+
+    /// `names`, and what they need, into the root.
+    fn install(&self, build: &mut Build<'_>) -> Result<(), Error> {
+        let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
+        let packages = build
+            .sandbox
+            .packages()
+            .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
+        let names: Vec<String> = self.names.iter().map(|name| (*name).to_owned()).collect();
+        let batches = packages.resolve(build.image, &names).map_err(refused)?;
+        let files: Vec<_> = batches
+            .iter()
+            .flatten()
+            .map(|chosen| chosen.file.clone())
+            .collect();
+        build.sandbox.fetch(&files).map_err(refused)?;
+        let commands: Vec<Vec<String>> = batches.iter().map(|batch| dpkg(&[], batch)).collect();
+        build
+            .sandbox
+            .run(build.image, &commands, &environment())
+            .map_err(refused)?;
+        if let Ok(mut seen) = self.seen.lock() {
+            *seen = Some(build.image.entries().clone());
+        }
+        // What the maintainer script wrote, carried back out of the sandbox.
+        match build.image.read("/var/lib/greeting/state") {
+            Some(b"configured\n") => Ok(()),
+            other => Err(refused(Refusal(format!(
+                "the maintainer script left {:?}",
+                other.map(String::from_utf8_lossy)
+            )))),
+        }
+    }
+}
+
+/// What dpkg and the maintainer scripts run with.
+fn environment() -> std::collections::BTreeMap<String, String> {
+    [("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())].into()
+}
 
 impl Module for Installs {
     fn id(&self) -> &'static str {
@@ -403,7 +350,7 @@ impl Module for Installs {
     fn installs_packages(&self) -> bool {
         true
     }
-    fn upstream(&self, _: &Rootfs) -> Option<Upstream> {
+    fn upstream(&self) -> Option<Upstream> {
         Some(Upstream {
             source: "the test archive".to_owned(),
             asking: Ok(Archive {
@@ -421,51 +368,22 @@ impl Module for Installs {
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
+            Step::new(INSTALLS, LAYING, Limit::minutes(1))
+                .with("root", "the test archive's")
+                .reads_nothing()
+                .writes_anything()
+                .installs(std::iter::empty::<String>()),
             Step::new(INSTALLS, INSTALLING, Limit::minutes(1))
                 .installs(self.names.iter().copied())
                 .reads_nothing()
                 .writes_anything(),
         ])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let wanted = Wanted {
-            url: format!("{}/{}", self.root, GREETING.file),
-            file: GREETING
-                .file
-                .rsplit_once('/')
-                .map_or(GREETING.file, |(_, file)| file)
-                .to_owned(),
-            size: GREETING.size(),
-        };
-        build
-            .sandbox
-            .fetch(std::slice::from_ref(&wanted))
-            .map_err(|refusal| Error::sandboxed(INSTALLS, "fetching the package", refusal))?;
-        let environment = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
-        build
-            .sandbox
-            .run(
-                build.image,
-                &[vec![
-                    BUSYBOX.to_owned(),
-                    "dpkg".to_owned(),
-                    "-i".to_owned(),
-                    format!("/var/cache/apt/archives/{}", wanted.file),
-                ]],
-                &environment,
-            )
-            .map_err(|refusal| Error::sandboxed(INSTALLS, "installing the package", refusal))?;
-        // What the maintainer script wrote, carried back out of the sandbox.
-        match build.image.read("/var/lib/greeting/state") {
-            Some(b"configured\n") => Ok(()),
-            other => Err(Error::sandboxed(
-                INSTALLS,
-                "installing the package",
-                Refusal(format!(
-                    "the maintainer script left {:?}",
-                    other.map(String::from_utf8_lossy)
-                )),
-            )),
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.contains_key("root") {
+            self.lay(build)
+        } else {
+            self.install(build)
         }
     }
 }

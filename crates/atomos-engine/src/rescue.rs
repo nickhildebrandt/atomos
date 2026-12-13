@@ -278,7 +278,7 @@ mod tests {
     fn catalogue(deb: &[u8]) -> Catalogue {
         Catalogue::of(
             &format!(
-                "busybox-static\t1:1.37.0-6\tamd64\t{}\t{FILE}\t{}\t0\t\n",
+                "busybox-static\t1:1.37.0-6\tamd64\t{}\t{FILE}\t{}\t0\t\t\t\tno\t\n",
                 hex::encode(openssl::sha::sha256(deb)),
                 deb.len()
             ),

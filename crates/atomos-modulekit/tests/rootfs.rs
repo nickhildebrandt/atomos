@@ -85,7 +85,7 @@ fn ownership_is_something_the_tree_carries_rather_than_something_it_applies() {
 
 #[test]
 fn an_extended_attribute_survives_into_the_tree() {
-    // A base image ships capabilities on binaries. An image that dropped them
+    // Debian's packages ship capabilities on binaries. An image that dropped them
     // would fail at runtime in a way nothing in the build could explain.
     let mut rootfs = Rootfs::new();
     rootfs
@@ -118,7 +118,7 @@ fn writing_again_replaces_rather_than_grows() {
 
 #[test]
 fn a_directory_that_is_already_there_keeps_what_it_is() {
-    // The base image's /etc has a mode and an owner, and a module writing into
+    // base-files' /etc has a mode and an owner, and a module writing into
     // it is not a module redecorating it.
     let mut rootfs = Rootfs::seeded(
         [(
@@ -603,7 +603,7 @@ fn a_refusal_names_the_path_the_module_wrote() {
 
 #[test]
 fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
-    // Following it would let a link the base image shipped decide where a
+    // Following it would let a link a package shipped decide where a
     // module writes -- /lib pointing at usr/lib, say, which is exactly what a
     // Debian root filesystem has.
     let mut rootfs = Rootfs::seeded(
@@ -845,7 +845,7 @@ fn a_file_may_replace_a_file_but_not_a_directory() {
 #[test]
 fn a_link_still_cannot_be_made_through_a_link() {
     // Only the last component is unchecked. A directory on the way that is a
-    // link would still let the base image decide where this lands.
+    // link would still let a package decide where this lands.
     let mut rootfs = Rootfs::new();
     rootfs.link("/etc/elsewhere", "/proc/self").expect("a link");
 
@@ -909,8 +909,8 @@ fn reading_something_that_is_not_a_file_is_nothing_to_read() {
 
 #[test]
 fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
-    // The base image's layers, folded together, are handed over rather than
-    // copied: a Debian root filesystem is several hundred megabytes.
+    // A tree read back from the sandbox is handed over rather than copied: a
+    // Debian root filesystem is several hundred megabytes.
     let rootfs = Rootfs::seeded(
         [
             ("etc".to_owned(), Entry::directory(0o755)),

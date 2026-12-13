@@ -37,10 +37,8 @@ impl CacheDir {
     }
 
     fn cache(&self) -> Cache {
-        // Every build here stands on the same stand-in base image.
-        Cache::at(self.path())
-            .expect("a usable cache")
-            .on("sha256:the-stand-in-base")
+        // Every build here stands on the same stand-in root.
+        Cache::at(self.path()).expect("a usable cache")
     }
 }
 

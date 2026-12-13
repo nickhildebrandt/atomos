@@ -115,4 +115,5 @@ committed because of its size, say precisely how to regenerate it.
 | [0088](0088-zed-confined.md) | How exposed is ZFS's event daemon, `zed`, under atomos's drop-in, against OpenZFS's unit alone (M19.4)? |
 | [0089](0089-the-memory-a-large-uki-boots-in.md) | A UKI of 834 MB booted once in 3.5 GiB and not again: what has to fit below 4 GiB, which machine holds up, and can trixie's kernel take its initrd above 4 GiB? |
 | [0090](0090-interpreters-and-package-tooling.md) | Which interpreters reach an image unneeded, what apt, dpkg, debconf, Perl and the package database weigh in each, what needs them on a running machine, and how the engine takes them out? |
+| [0091](0091-a-root-from-debians-packages.md) | With no base image, which installer lays a root: dpkg made fast, an unpacker of our own, or dpkg replaced? And what did `debian:trixie-slim` give without saying so? |
 | [0092](0092-erofs-or-squashfs.md) | EROFS or squashfs for the system image in its slot -- size per compressor, build time, sequential and random reads through dm-verity, memory, maturity, the writer -- and how large the ESP, the slot, the verity partition and a boot disk must be? |

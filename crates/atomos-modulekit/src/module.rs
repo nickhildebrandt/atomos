@@ -17,7 +17,6 @@ use atomos_config::schema::Config;
 
 use crate::build::Build;
 use crate::material::Generated;
-use crate::rootfs::Rootfs;
 use crate::step::Step;
 
 /// What went wrong inside a module.
@@ -168,14 +167,11 @@ pub trait Module: Sync {
     /// What to ask about the outside this module installs from, if it
     /// installs from one (Q-079).
     ///
-    /// Asked once per build, after the base image is fetched and before any
-    /// step runs, and only when some step installs packages. Given the base
-    /// image, because what is asked depends on it — which release it is, and
-    /// the keys it trusts. Nothing for almost every module; the one that
-    /// talks to the archive says which signed files to fetch, and the engine
-    /// fetches and checks them.
-    fn upstream(&self, base: &Rootfs) -> Option<crate::upstream::Upstream> {
-        let _ = base;
+    /// Asked once per build, before any step runs, and only when some step
+    /// installs packages. Nothing for almost every module; the one that
+    /// talks to the archive says which signed files to fetch and the keys it
+    /// carries to check them with, and the engine fetches and checks them.
+    fn upstream(&self) -> Option<crate::upstream::Upstream> {
         None
     }
 

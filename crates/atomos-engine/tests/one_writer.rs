@@ -141,9 +141,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let workspace = temporary.path();
-    let cache = Cache::at(workspace)
-        .expect("a usable cache")
-        .on("sha256:the-stand-in-base");
+    let cache = Cache::at(workspace).expect("a usable cache");
     let registry = two_on_one_path(Touch::Write);
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
@@ -320,9 +318,7 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let workspace = temporary.path();
-    let cache = Cache::at(workspace)
-        .expect("a usable cache")
-        .on("sha256:the-stand-in-base");
+    let cache = Cache::at(workspace).expect("a usable cache");
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut second = Rootfs::new();
@@ -449,9 +445,7 @@ fn and_a_step_from_the_cache_says_the_same() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let workspace = temporary.path();
-    let cache = Cache::at(workspace)
-        .expect("a usable cache")
-        .on("sha256:the-stand-in-base");
+    let cache = Cache::at(workspace).expect("a usable cache");
     let registry = after_the_installing_one("/etc/ours");
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");

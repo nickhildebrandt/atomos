@@ -12,8 +12,10 @@
 //! Read once: the main suite's index is fifty-six megabytes unpacked, and
 //! unpacking it takes longer than the rest of a warm build. What a build
 //! needs of it -- each package's name, version, architecture, checksum, size
-//! and file -- is kept in the step store under the index's hash, as atomos's
-//! own derived output (§13), and a later build reads that.
+//! and file, and what the resolver reads: its relationships, what it
+//! provides, whether it is essential and its priority ([`crate::resolve`])
+//! -- is kept in the step store under the index's hash, as atomos's own
+//! derived output (§13), and a later build reads that.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -172,9 +174,17 @@ pub struct Entry {
     /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
     /// the index does not say.
     pub installed: u64,
-    /// The packages it needs installed first (`Pre-Depends`) or with it
-    /// (`Depends`): of each choice the first, by name, between commas.
+    /// What it needs configured before it is unpacked, as the index writes
+    /// it (`Pre-Depends`); empty where it names nothing.
+    pub pre_depends: String,
+    /// What it needs configured with it (`Depends`), the same way.
     pub depends: String,
+    /// The virtual packages it provides (`Provides`), the same way.
+    pub provides: String,
+    /// Whether it is `Essential: yes`: part of every Debian system.
+    pub essential: bool,
+    /// Its `Priority`, as the index writes it; empty where it says none.
+    pub priority: String,
 }
 
 /// What installing some packages takes: fetched, and unpacked.
@@ -204,6 +214,18 @@ impl Catalogue {
     pub fn entry(&self, name: &str, version: &str, architecture: &str) -> Option<&Entry> {
         self.entries
             .get(&(name.to_owned(), version.to_owned(), architecture.to_owned()))
+    }
+
+    /// Every package any index names, by name, version and architecture.
+    pub fn packages(&self) -> impl Iterator<Item = ((&str, &str, &str), &Entry)> {
+        self.entries
+            .iter()
+            .map(|((name, version, architecture), entry)| {
+                (
+                    (name.as_str(), version.as_str(), architecture.as_str()),
+                    entry,
+                )
+            })
     }
 
     /// The package whose file is at `url`, if an index names one there.
@@ -259,16 +281,18 @@ impl Catalogue {
             // Of a choice, the first the archive has: a virtual package is
             // provided by another, which an index names only as itself.
             next.extend(
-                entry
-                    .depends
-                    .split(',')
-                    .filter_map(|choice| {
-                        choice
-                            .split('|')
-                            .find(|name| self.names.contains(*name) || counted.contains(*name))
-                    })
-                    .filter(|name| !counted.contains(*name))
-                    .map(str::to_owned),
+                needed([
+                    Some(entry.pre_depends.as_str()),
+                    Some(entry.depends.as_str()),
+                ])
+                .split(',')
+                .filter_map(|choice| {
+                    choice
+                        .split('|')
+                        .find(|name| self.names.contains(*name) || counted.contains(*name))
+                })
+                .filter(|name| !counted.contains(*name))
+                .map(str::to_owned),
             );
             counted.insert(name);
         }
@@ -460,9 +484,11 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
 }
 
 /// What is kept of an index: a line a package, its name, version,
-/// architecture, checksum, file, size, installed size and what it depends on,
+/// architecture, checksum, file, size, installed size, pre-dependencies,
+/// dependencies, what it provides, whether it is essential and its priority,
 /// between tabs -- a table [`Catalogue::of`] reads back, whatever the index
-/// held.
+/// held. A relationship field is kept as the index writes it, its white
+/// space each one space, so that no tab of an index is one in the table.
 ///
 /// # Errors
 ///
@@ -507,7 +533,16 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             })
         };
         let (size, installed) = (number("Size")?, number("Installed-Size")?);
-        let depends = needed([field("Pre-Depends"), field("Depends")]);
+        let spaced = |name: &str| {
+            field(name).map_or_else(String::new, |value| {
+                value.split_whitespace().collect::<Vec<_>>().join(" ")
+            })
+        };
+        let essential = if field("Essential") == Some("yes") {
+            "yes"
+        } else {
+            "no"
+        };
         for value in [
             name,
             version,
@@ -516,7 +551,11 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             file,
             &size.to_string(),
             &installed.to_string(),
-            &depends,
+            &spaced("Pre-Depends"),
+            &spaced("Depends"),
+            &spaced("Provides"),
+            essential,
+            &spaced("Priority"),
         ] {
             out.push_str(value);
             out.push('\t');
@@ -554,13 +593,22 @@ impl Catalogue {
                 file,
                 size,
                 installed,
+                pre_depends,
                 depends,
+                provides,
+                essential,
+                priority,
             ] = fields.as_slice()
             else {
                 return Err(Malformed::KeptNotATable);
             };
             let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
                 return Err(Malformed::KeptNotATable);
+            };
+            let essential = match *essential {
+                "yes" => true,
+                "no" => false,
+                _ => return Err(Malformed::KeptNotATable),
             };
             self.names.insert((*name).to_owned());
             let key = (
@@ -578,7 +626,11 @@ impl Catalogue {
                         url,
                         size,
                         installed,
+                        pre_depends: (*pre_depends).to_owned(),
                         depends: (*depends).to_owned(),
+                        provides: (*provides).to_owned(),
+                        essential,
+                        priority: (*priority).to_owned(),
                     },
                 );
             }
@@ -622,7 +674,7 @@ fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Catalogue, Index, LARGEST, Unknown, Weight, derived, needed, read};
+    use super::{Catalogue, Index, LARGEST, Malformed, Unknown, Weight, derived, needed, read};
     use crate::manifest::digest;
     use crate::store::Cache;
 
@@ -713,13 +765,14 @@ mod tests {
             "dpkg,libc6,default-dbus|dbus-x11,perl"
         );
         assert_eq!(needed([None, None]), "");
-        // A tab ends a name as a space does, so that what is kept of an
-        // index with one there still reads back as a table.
+        // A tab ends a name as a space does.
         assert_eq!(needed([Some("libc6\t(>= 2.38)")]), "libc6");
+        // And what is kept of an index with one there is one space, so that
+        // it still reads back as a table; the rest of the field as written.
         let table = derived(
             format!(
                 "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n\
-                 Depends: b\t(>= 1)\n",
+                 Depends: b\t(>= 1)\nProvides: c\nEssential: yes\nPriority: required\n",
                 "0".repeat(64)
             )
             .as_bytes(),
@@ -727,11 +780,16 @@ mod tests {
         .expect("an index");
         let catalogue = Catalogue::of(std::str::from_utf8(&table).expect("text"), "http://archive")
             .expect("read back");
+        let entry = catalogue.entry("a", "1", "all").expect("named");
         assert_eq!(
-            catalogue
-                .entry("a", "1", "all")
-                .map(|entry| entry.depends.as_str()),
-            Some("b")
+            (
+                entry.pre_depends.as_str(),
+                entry.depends.as_str(),
+                entry.provides.as_str(),
+                entry.essential,
+                entry.priority.as_str()
+            ),
+            ("", "b (>= 1)", "c", true, "required")
         );
     }
 
@@ -835,7 +893,7 @@ mod tests {
 
     #[test]
     fn a_package_kept_twice_is_one_and_nothing_is_none() {
-        let line = "a\t1\tall\t00\ta.deb\t100\t10\t\n";
+        let line = "a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\n";
         let mut catalogue = Catalogue::default();
         assert!(catalogue.is_empty());
         catalogue
@@ -920,7 +978,10 @@ mod tests {
         let cache = Cache::at(root).expect("a cache");
         let index = index_of(&named, 10);
         cache
-            .keep_index_table(&index.sha256, b"a\t1\tall\t00\ta.deb\t100\t10\t\n")
+            .keep_index_table(
+                &index.sha256,
+                b"a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\n",
+            )
             .expect("kept");
         let nowhere = |url: &str| {
             Err(atomos_oci::archive::Error::Unfetched {
@@ -933,5 +994,30 @@ mod tests {
         let (catalogue, unkept) = read.expect("from the store");
         assert!(catalogue.names("a"));
         assert_eq!(unkept.len(), 0, "kept already");
+    }
+
+    #[test]
+    fn a_kept_table_whose_numbers_or_essential_field_are_not_its_own_is_not_one() {
+        let row = |size: &str, installed: &str, essential: &str| {
+            format!("a\t1\tall\t00\ta.deb\t{size}\t{installed}\t\t\t\t{essential}\t\n")
+        };
+        assert!(Catalogue::of(&row("100", "10", "yes"), "http://archive").is_ok());
+        for (table, wrong) in [
+            (row("many", "10", "no"), "a size that is no number"),
+            (
+                row("100", "-1", "no"),
+                "an installed size that is no number",
+            ),
+            (row("100", "10", "maybe"), "essential neither yes nor no"),
+            ("a\t1\tall\n".to_owned(), "too few fields"),
+        ] {
+            assert!(
+                matches!(
+                    Catalogue::of(&table, "http://archive"),
+                    Err(Malformed::KeptNotATable)
+                ),
+                "{wrong}"
+            );
+        }
     }
 }

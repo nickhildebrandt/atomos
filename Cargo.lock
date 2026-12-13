@@ -135,7 +135,6 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
- "atomos-oci",
  "atomos-output",
  "atomos-pools",
  "atomos-pppoe",
@@ -450,10 +449,8 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
- "atomos-config",
  "atomos-engine",
  "atomos-image",
- "atomos-modulekit",
  "atomos-modules",
  "atomos-oci",
  "atomos-qemu",

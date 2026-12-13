@@ -1,173 +1,290 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Layer zero: the Debian root filesystem every build starts from.
+//! Layer zero: the files of the essential packages, laid as data, and the
+//! finished tree as the packer writes it.
 //!
-//! This is the one place the two halves meet. [`atomos_oci`] knows how to get
-//! an image and reads it as data, deliberately deciding nothing about
-//! ownership; [`atomos_image`] knows how to pack a tree and takes ownership as
-//! an argument. Neither knows about the other, and this turns one into the
-//! input of the next.
+//! A build starts from nothing ([decision 0055]). dpkg installs every
+//! package of the root -- Debian's essential and required packages -- but
+//! dpkg needs a shell, a C library and itself to run at all, and a tree with
+//! nothing in it has none. So the extractor lays the files of the essential
+//! packages first, as their `data.tar` has them and nothing more: no script
+//! runs, no database is written. dpkg then installs those same packages for
+//! real over them, and the rest after them -- debootstrap's and mmdebstrap's
+//! way into a root of their own ([`extract`]).
 //!
-//! The consequence is worth stating because it is the reason for the shape:
-//! **a build can pack a Debian root filesystem without any privilege at all.**
-//! Nothing here gives a file to `root` — it says that the file is root's, and
-//! the packer writes that into the image.
+//! Everything dpkg did not install of what was laid here goes once it has
+//! run: the root is what dpkg made of it, and nothing of this module's
+//! (`atomos_modules::apt`).
+//!
+//! The paths go through the links the packages ship -- trixie's
+//! `base-files` makes `/bin` a link to `usr/bin` -- as dpkg's do: a link
+//! another package's path goes through is laid before any path, and a
+//! directory a package names where such a link is stays the link.
+//!
+//! [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use atomos_image::squashfs::{self, Attribute, Node};
-use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_oci::layer::{self, Present};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_oci::tar::Kind;
 
-use crate::images;
-use crate::store::Unstored;
-
-/// The image every build starts from.
-///
-/// **The one Debian this atomos builds on** (§12c, round 15's 3.5, decision
-/// 0044): trixie, [`atomos_config::debian::RELEASE`], by its name and not as
-/// `stable`, which would be another Debian the day Debian releases one.
-/// Neither the distribution nor the release is a field; a new Debian is a
-/// port, and a new atomos. The codename is read back out of the image a
-/// build produced, and an image of another refused.
-///
-/// The slim variant: what a minimal image leaves out is what §12c says we add
-/// back deliberately rather than inherit.
-pub const BASE_IMAGE: &str = "debian:trixie-slim";
-
-/// What can go wrong getting layer zero.
+/// What can go wrong laying the essential packages, or packing the tree.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It could not be asked for, fetched or read.
-    #[error("the base image")]
-    Image(#[from] images::Error),
-
-    /// The image names something a tree cannot hold.
-    #[error("the base image: {0}")]
+    /// A package does not read as one.
+    #[error("{name}")]
+    Package {
+        /// Its file's name.
+        name: String,
+        /// Why.
+        #[source]
+        why: crate::deb::Error,
+    },
+    /// A package's contents stop being a tar part of the way.
+    #[error("{name}: its contents do not read: {why}")]
+    Contents {
+        /// Its file's name.
+        name: String,
+        /// What reading them said.
+        why: std::io::Error,
+    },
+    /// A package holds what a package may not: a device, a pipe.
+    #[error("{name} holds /{path}, which is no file, directory or link: dpkg installs none")]
+    Unshippable {
+        /// Its file's name.
+        name: String,
+        /// The path.
+        path: String,
+    },
+    /// What a package holds could not be laid into the tree.
+    #[error("{name}: /{path}")]
+    Unlaid {
+        /// Its file's name.
+        name: String,
+        /// The path.
+        path: String,
+        /// Why.
+        #[source]
+        why: atomos_modulekit::rootfs::Error,
+    },
+    /// The tree holds something a packed filesystem cannot.
+    #[error("the root filesystem: {0}")]
     Unpackable(String),
-
-    /// The folded layers are not a tree the image can hold: a name below a
-    /// link, a hard link to nothing.
-    #[error("the base image")]
-    Tree(#[from] atomos_modulekit::rootfs::Error),
 }
 
-/// A root filesystem, and what it came from.
+/// The largest file of a package laid here: a firmware blob is tens of
+/// megabytes, and no essential package holds one past a gibibyte.
+const LARGEST_FILE: u64 = 1 << 30;
+
+/// One member of a package's data, as it is laid.
 #[derive(Debug)]
-pub struct Base {
-    /// The digest the manifest was served under, which is what a build's
-    /// record names: a tag can be moved under a build and a digest cannot
-    /// (§13).
-    pub digest: String,
-    /// The image as a tree a module can write into, carrying the layers'
-    /// ownership as data — which is the whole reason a build that is not
-    /// privileged can still produce a root filesystem that is root's.
-    pub rootfs: Rootfs,
-    /// What was fetched or folded and could not be kept, and why: not a
-    /// failure — the build has it in hand — but the next build fetches or
-    /// folds it again, and that has a reason somebody should see (§6a).
-    pub unkept: Vec<Unstored>,
+struct Laid {
+    path: String,
+    kind: Kind,
+    mode: u32,
+    owner: Owner,
+    contents: Vec<u8>,
+    link: String,
 }
 
-/// Fetch the base image and fold its layers together.
+/// Every member of one package's data, read.
+fn members(name: &str, deb: &[u8]) -> Result<Vec<Laid>, Error> {
+    let mut archive = crate::deb::contents(deb).map_err(|why| Error::Package {
+        name: name.to_owned(),
+        why,
+    })?;
+    let unread = |why| Error::Contents {
+        name: name.to_owned(),
+        why,
+    };
+    let mut out = Vec::new();
+    while let Some(member) = archive.next_member().map_err(unread)? {
+        let path = relative(&String::from_utf8_lossy(&member.name));
+        if path.is_empty() {
+            continue;
+        }
+        let contents = match member.kind {
+            Kind::Regular => archive.contents(LARGEST_FILE).map_err(unread)?,
+            Kind::Directory | Kind::Symlink | Kind::HardLink => Vec::new(),
+            _ => {
+                return Err(Error::Unshippable {
+                    name: name.to_owned(),
+                    path,
+                });
+            }
+        };
+        out.push(Laid {
+            path,
+            kind: member.kind,
+            mode: member.mode & 0o7777,
+            owner: Owner::user(
+                u32::try_from(member.uid).unwrap_or(u32::MAX),
+                u32::try_from(member.gid).unwrap_or(u32::MAX),
+            ),
+            contents,
+            link: String::from_utf8_lossy(&member.link).into_owned(),
+        });
+    }
+    Ok(out)
+}
+
+/// A member's name as the tree keys it: no `./`, no leading or trailing
+/// slash; empty for the package's own root.
+fn relative(name: &str) -> String {
+    let path = name.trim_start_matches("./").trim_start_matches('/');
+    let path = path.trim_end_matches('/');
+    if path == "." {
+        String::new()
+    } else {
+        path.to_owned()
+    }
+}
+
+/// `path` as the tree has it, through every link on the way that the tree
+/// holds: `bin/sh`, where `bin` links to `usr/bin`, is `usr/bin/sh`. The
+/// last component is not followed. At most forty links, as Linux follows.
+fn through_links(image: &Rootfs, path: &str) -> String {
+    let mut parts: Vec<String> = path.split('/').map(str::to_owned).collect();
+    let mut hops = 0;
+    let mut at = 0;
+    while at + 1 < parts.len() && hops < 40 {
+        let prefix = parts[..=at].join("/");
+        match image.entries().get(&prefix).map(|entry| &entry.content) {
+            Some(Content::Symlink(target)) => {
+                hops += 1;
+                let base: Vec<String> = if target.starts_with('/') {
+                    Vec::new()
+                } else {
+                    parts[..at].to_vec()
+                };
+                let mut resolved = base;
+                for part in target
+                    .split('/')
+                    .filter(|part| !part.is_empty() && *part != ".")
+                {
+                    if part == ".." {
+                        resolved.pop();
+                    } else {
+                        resolved.push(part.to_owned());
+                    }
+                }
+                let rest = parts.split_off(at + 1);
+                at = resolved.len().saturating_sub(1);
+                parts = resolved;
+                parts.extend(rest);
+            }
+            _ => at += 1,
+        }
+    }
+    parts.join("/")
+}
+
+/// Lay the files of `packages` -- each its name and its `.deb` -- into
+/// `image`, in their order, and answer every path laid, as the tree keys
+/// it.
 ///
-/// What the tag means is asked every time. The folded tree for the manifest it
-/// names is kept in the step store once it has been made (Q-076), so a build
-/// whose base image has not moved neither unpacks nor folds a layer.
+/// The packages are read at once, on as many threads as the machine has,
+/// and laid in their order: a file two of them hold is the later one's, as
+/// dpkg would have it before it is asked. Owners and modes are the tar's;
+/// dpkg gives each file the owner its package names once it installs it.
 ///
 /// # Errors
 ///
-/// [`Error`], naming which part of the pull failed.
-pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error> {
-    let mut unkept = Vec::new();
-    let mut resolved = images::resolve(reference, cache, &mut unkept)?;
-    let digest = resolved.manifest_digest().to_owned();
-
-    if let Some(rootfs) = cache.base_tree(&digest) {
-        tracing::info!(
-            "the base image is {digest}, its tree kept: {} paths",
-            rootfs.len()
-        );
-        return Ok(Base {
-            digest,
-            rootfs,
-            unkept,
-        });
-    }
-
-    // A blob is addressed by the digest of its contents, so one that is
-    // already here is the one the registry would serve: there is nothing for a
-    // tag to move under and nothing to go stale. What the tag means is asked
-    // of the registry every time, because a tag *can* move and that is the
-    // question a build has to ask afresh (§13).
-    let layers = resolved.layers(cache, &mut unkept)?;
-    let rootfs = tree_of(layer::flatten(layers))?;
-    tracing::info!(
-        "the base image is {digest}, folded from {} layer(s): {} paths",
-        resolved.manifest.layers.len(),
-        rootfs.len()
-    );
-    // A cache that cannot be written does not stop a build that has the tree
-    // in hand; it is said, because the next build folds it again.
-    if let Err(error) = cache.keep_base_tree(&digest, &rootfs) {
-        unkept.push(Unstored {
-            summary: "the base image, folded into a tree".to_owned(),
-            why: error.to_string(),
-        });
-    }
-    Ok(Base {
-        digest,
-        rootfs,
-        unkept,
-    })
-}
-
-/// What the base image brings that is not a description of a system.
-///
-/// `debian:trixie-slim` ships an `/etc/resolv.conf` naming Cloudflare's
-/// resolvers — a convenience for somebody running a container, and for an
-/// image this project builds it is a third party's resolver on every
-/// machine, asked for every name, with nothing in the configuration saying
-/// so. Q-035 is explicit that where a machine asks is the operator's
-/// decision and never a default.
-///
-/// So the file is **emptied** rather than removed: emptied is what glibc reads
-/// as "ask the local machine", and the programs in the build sandbox reach no
-/// network to ask anyway (§15.5). What finally belongs in it is the network
-/// phase's (Q-053).
-const NOT_A_DESCRIPTION: &[&str] = &["etc/resolv.conf"];
-
-/// The folded layers as a tree a module can write into.
-///
-/// Consumes: a Debian root filesystem is several hundred megabytes, and
-/// copying it to change its shape would double that for nothing
-/// ([Q-029](../../../docs/QUESTIONS.md)).
-///
-/// One thing the base image brings is not a description of a system and is
-/// emptied on the way through: the `resolv.conf` naming Cloudflare, which
-/// would otherwise be every machine's resolver (Q-035). The reasoning is
-/// beside the list.
-fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
-    let entries = files
-        .into_iter()
-        .map(|(path, present)| {
-            let mut entry = images::entry_of(present);
-            if NOT_A_DESCRIPTION.contains(&path.as_str())
-                && matches!(entry.content, Content::File(_))
-            {
-                entry.content = Content::File(Vec::new());
-            }
-            (path, entry)
+/// [`Error`], naming the package and the path.
+pub fn extract(image: &mut Rootfs, packages: &[(String, Vec<u8>)]) -> Result<Vec<String>, Error> {
+    let read = crate::sandbox::tree::on_every_core(packages, |(name, deb)| members(name, deb));
+    let read: Vec<(&str, Vec<Laid>)> = packages
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .zip(read)
+        .map(|(name, members)| members.map(|members| (name, members)))
+        .collect::<Result<_, _>>()?;
+    // A link another package's path goes through, first.
+    let gone_through: BTreeSet<&str> = read
+        .iter()
+        .flat_map(|(_, members)| members)
+        .flat_map(|member| {
+            member
+                .path
+                .match_indices('/')
+                .map(|(at, _)| &member.path[..at])
         })
         .collect();
-    Ok(Rootfs::seeded(entries)?)
+    let mut laid = Vec::new();
+    for (name, members) in &read {
+        for member in members.iter().filter(|member| {
+            member.kind == Kind::Symlink && gone_through.contains(member.path.as_str())
+        }) {
+            lay(image, name, member, &mut laid)?;
+        }
+    }
+    for (name, members) in &read {
+        for member in members {
+            lay(image, name, member, &mut laid)?;
+        }
+    }
+    Ok(laid)
+}
+
+/// Lay one member, noting its path in `laid` where something was put.
+fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) -> Result<(), Error> {
+    let key = through_links(image, &member.path);
+    let unlaid = |why| Error::Unlaid {
+        name: name.to_owned(),
+        path: key.clone(),
+        why,
+    };
+    let path = format!("/{key}");
+    let there = image.entries().get(&key).map(|entry| entry.content.clone());
+    match (member.kind, there) {
+        // A link a directory is named at stays the link, as `tar
+        // --keep-directory-symlink` keeps it; a directory that is there takes
+        // the owner and mode the later package gives it, as tar does.
+        (Kind::Directory, Some(Content::Symlink(_)))
+        | (Kind::Symlink, Some(Content::Directory)) => return Ok(()),
+        (Kind::Directory, _) => image
+            .put(&path, Entry::directory(member.mode).owned_by(member.owner))
+            .map_err(unlaid)?,
+        (Kind::Symlink, Some(Content::Symlink(target))) if target == member.link => return Ok(()),
+        (Kind::Symlink, _) => {
+            image.remove(&path).map_err(unlaid)?;
+            image.link(&path, &member.link).map_err(unlaid)?;
+        }
+        (Kind::HardLink, _) => {
+            let target = through_links(image, &relative(&member.link));
+            image.remove(&path).map_err(unlaid)?;
+            image
+                .put(
+                    &path,
+                    Entry {
+                        content: Content::HardLink(target),
+                        ..Entry::file(Vec::new(), member.mode).owned_by(member.owner)
+                    },
+                )
+                .map_err(unlaid)?;
+        }
+        _ => {
+            if let Some(Content::Symlink(_)) = image.entries().get(&key).map(|entry| &entry.content)
+            {
+                image.remove(&path).map_err(unlaid)?;
+            }
+            image
+                .put(
+                    &path,
+                    Entry::file(member.contents.clone(), member.mode).owned_by(member.owner),
+                )
+                .map_err(unlaid)?;
+        }
+    }
+    laid.push(key);
+    Ok(())
 }
 
 /// The image as a tree the packer can write.
 ///
-/// Borrows the contents rather than copying them, for the same reason the
-/// folded layers are moved into [`Base::rootfs`] rather than copied: a root
-/// filesystem is several hundred megabytes.
+/// Borrows the contents rather than copying them: a root filesystem is
+/// several hundred megabytes.
 ///
 /// # Errors
 ///
@@ -218,61 +335,178 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use atomos_image::squashfs::{self, Attribute, Node};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-    use atomos_oci::layer::{Kind, Present};
 
-    use super::{Error, tree, tree_of};
+    use super::{Error, extract, through_links, tree};
+    use crate::deb::tests::{deb, package};
 
-    fn present(path: &str, kind: Kind, mode: u32) -> (String, Present) {
-        (
-            path.to_owned(),
-            Present {
-                path: path.to_owned(),
-                kind,
-                mode,
-                uid: 0,
-                gid: 0,
-                xattrs: BTreeMap::new(),
-            },
+    #[test]
+    fn the_essential_files_are_laid_through_the_links_the_packages_ship() {
+        // As trixie's base-files: `/bin` a link to `usr/bin`. dash names
+        // its shell under `/bin`, before base-files, and still lands in
+        // `/usr/bin`; a directory named where the link is stays the link.
+        let dash = package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./bin/", b'5', 0o755, ("root", "root"), b""),
+            ("./bin/dash", b'0', 0o755, ("root", "root"), b"\x7fELF"),
+            ("./bin/sh", b'2', 0o777, ("root", "root"), b"dash"),
+        ]);
+        let base_files = package(&[
+            ("./", b'5', 0o755, ("root", "root"), b""),
+            ("./bin", b'2', 0o777, ("root", "root"), b"usr/bin"),
+            ("./usr/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            ("./etc/", b'5', 0o755, ("root", "root"), b""),
+            ("./etc/issue", b'0', 0o644, ("root", "root"), b"Debian\n"),
+        ]);
+        let mut image = Rootfs::new();
+        let laid = extract(
+            &mut image,
+            &[
+                ("dash.deb".to_owned(), dash),
+                ("base-files.deb".to_owned(), base_files),
+            ],
         )
+        .expect("laid");
+        let entries = image.entries();
+        assert_eq!(
+            entries["bin"].content,
+            Content::Symlink("usr/bin".to_owned())
+        );
+        assert_eq!(
+            entries["usr/bin/dash"].content,
+            Content::File(b"\x7fELF".to_vec())
+        );
+        assert_eq!(
+            entries["usr/bin/sh"].content,
+            Content::Symlink("dash".to_owned())
+        );
+        assert!(!entries.contains_key("bin/dash"), "never past the link");
+        assert_eq!(
+            laid,
+            [
+                "bin",
+                "usr/bin/dash",
+                "usr/bin/sh",
+                "usr",
+                "usr/bin",
+                "etc",
+                "etc/issue"
+            ]
+        );
+        // `usr/bin` was made for dash's files before base-files named it:
+        // it is base-files's now.
+        assert_eq!(entries["usr/bin"].mode, 0o755);
     }
 
     #[test]
-    fn the_base_image_s_resolver_is_emptied_and_nothing_else_it_brings() {
-        let folded = |resolver: Kind| {
-            tree_of(BTreeMap::from([
-                present("etc", Kind::Directory, 0o755),
-                present("etc/hostname", Kind::File(b"debian\n".to_vec()), 0o644),
-                present("etc/resolv.conf", resolver, 0o644),
-            ]))
-            .expect("a tree")
+    fn a_file_two_packages_hold_is_the_later_one_s_and_a_device_is_refused() {
+        let one = |contents: &'static [u8]| {
+            package(&[
+                ("./etc/", b'5', 0o755, ("root", "root"), b""),
+                ("./etc/motd", b'0', 0o644, ("root", "root"), contents),
+            ])
         };
-        let rootfs = folded(Kind::File(b"nameserver 1.1.1.1\n".to_vec()));
-        let content = |rootfs: &Rootfs, path: &str| rootfs.entries()[path].content.clone();
-        assert_eq!(
-            content(&rootfs, "etc/resolv.conf"),
-            Content::File(Vec::new())
-        );
-        assert_eq!(
-            content(&rootfs, "etc/hostname"),
-            Content::File(b"debian\n".to_vec())
-        );
-        // A link of that name says where to ask no more than an empty file:
-        // it stays what it is.
-        let stub = "../run/systemd/resolve/stub-resolv.conf".to_owned();
-        let linked = folded(Kind::Symlink(stub.clone()));
-        assert_eq!(content(&linked, "etc/resolv.conf"), Content::Symlink(stub));
-        // A name below a file is no tree.
+        let mut image = Rootfs::new();
+        extract(
+            &mut image,
+            &[
+                ("a.deb".to_owned(), one(b"first")),
+                ("b.deb".to_owned(), one(b"second")),
+            ],
+        )
+        .expect("laid");
+        assert_eq!(image.read("/etc/motd"), Some(&b"second"[..]));
+        let device = package(&[("./dev/null", b'3', 0o666, ("root", "root"), b"")]);
         assert!(matches!(
-            tree_of(BTreeMap::from([
-                present("etc", Kind::File(Vec::new()), 0o644),
-                present("etc/hostname", Kind::File(Vec::new()), 0o644),
-            ])),
-            Err(Error::Tree(_))
+            extract(&mut Rootfs::new(), &[("c.deb".to_owned(), device)]),
+            Err(Error::Unshippable { name, path }) if name == "c.deb" && path == "dev/null"
         ));
+        assert!(matches!(
+            extract(&mut Rootfs::new(), &[("d.deb".to_owned(), b"no".to_vec())]),
+            Err(Error::Package { name, .. }) if name == "d.deb"
+        ));
+    }
+
+    #[test]
+    fn a_hard_link_names_its_file_a_file_replaces_a_link_and_the_package_s_own_root_is_passed() {
+        let one = package(&[
+            (".", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            ("./usr/bin/perl", b'0', 0o755, ("root", "root"), b"\x7fELF"),
+            (
+                "./usr/bin/perl5.40",
+                b'1',
+                0o755,
+                ("root", "root"),
+                b"./usr/bin/perl",
+            ),
+            ("./etc/", b'5', 0o755, ("root", "root"), b""),
+            ("./etc/motd", b'2', 0o777, ("root", "root"), b"issue"),
+        ]);
+        let two = package(&[("./etc/motd", b'0', 0o644, ("root", "root"), b"welcome")]);
+        let mut image = Rootfs::new();
+        let laid = extract(
+            &mut image,
+            &[("one.deb".to_owned(), one), ("two.deb".to_owned(), two)],
+        )
+        .expect("laid");
+        assert!(!laid.iter().any(String::is_empty), "{laid:?}");
+        let entries = image.entries();
+        assert_eq!(
+            entries["usr/bin/perl5.40"].content,
+            Content::HardLink("usr/bin/perl".to_owned())
+        );
+        assert_eq!(
+            entries["etc/motd"].content,
+            Content::File(b"welcome".to_vec())
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_laid_or_read_is_refused_naming_the_package() {
+        // A file where a directory is: no package replaces one with the other.
+        let directory = package(&[("./etc/x/", b'5', 0o755, ("root", "root"), b"")]);
+        let file = package(&[("./etc/x", b'0', 0o644, ("root", "root"), b"x")]);
+        assert!(matches!(
+            extract(
+                &mut Rootfs::new(),
+                &[("a.deb".to_owned(), directory), ("b.deb".to_owned(), file)]
+            ),
+            Err(Error::Unlaid { name, path, .. }) if name == "b.deb" && path == "etc/x"
+        ));
+        // Contents that stop being a tar: a header whose checksum is wrong.
+        let mut block = [0u8; 512];
+        block[..4].copy_from_slice(b"etc/");
+        block[148..156].copy_from_slice(b"0000000\0");
+        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        std::io::Write::write_all(&mut xz, &block).expect("compressed");
+        let broken = deb("data.tar.xz", &xz.finish().expect("compressed"));
+        assert!(matches!(
+            extract(&mut Rootfs::new(), &[("c.deb".to_owned(), broken)]),
+            Err(Error::Contents { name, .. }) if name == "c.deb"
+        ));
+    }
+
+    #[test]
+    fn a_path_through_links_resolves_relative_absolute_and_upward() {
+        let mut image = Rootfs::new();
+        image.put("/usr", Entry::directory(0o755)).expect("put");
+        image.link("/bin", "usr/bin").expect("linked");
+        image.link("/lib64", "/usr/lib64").expect("linked");
+        image.link("/usr/sbin", "../usr/bin").expect("linked");
+        image.link("/loop", "loop").expect("linked");
+        assert_eq!(through_links(&image, "bin/sh"), "usr/bin/sh");
+        assert_eq!(through_links(&image, "lib64/ld.so"), "usr/lib64/ld.so");
+        assert_eq!(through_links(&image, "usr/sbin/init"), "usr/bin/init");
+        assert_eq!(
+            through_links(&image, "bin"),
+            "bin",
+            "the last is not followed"
+        );
+        // A link to itself is followed forty times, then given up on.
+        assert_eq!(through_links(&image, "loop/x"), "loop/x");
     }
 
     #[test]
@@ -355,13 +589,5 @@ mod tests {
         let mut long = Rootfs::new();
         long.link("/far", &"x".repeat(4096)).expect("linked");
         assert!(refused(&long).contains("Linux holds one to 4095"));
-    }
-
-    #[test]
-    fn the_base_image_is_the_one_debian_by_its_name() {
-        assert_eq!(
-            super::BASE_IMAGE,
-            format!("debian:{}-slim", atomos_config::debian::RELEASE)
-        );
     }
 }

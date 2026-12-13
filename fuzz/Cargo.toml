@@ -55,6 +55,10 @@ name = "derive_index"
 path = "targets/derive_index.rs"
 
 [[bin]]
+name = "resolve"
+path = "targets/resolve.rs"
+
+[[bin]]
 name = "read_names"
 path = "targets/read_names.rs"
 

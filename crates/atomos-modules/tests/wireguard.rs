@@ -35,7 +35,7 @@ const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 fn an_access_brings_wg_loose_filtering_on_each_tunnel_and_an_answer_beside_a_wire() {
     let sandbox = Recording::default();
     let image = build(GATEWAY, &sandbox);
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
     for line in [
@@ -69,7 +69,7 @@ fn a_machine_with_no_access_has_none_of_it() {
         &sandbox,
     );
     assert!(!image.exists(SYSCTL));
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(!asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
 }
 

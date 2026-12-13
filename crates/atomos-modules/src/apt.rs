@@ -4,45 +4,56 @@
 //!
 //! The base module [§5a] names, and the only one that runs somebody else's
 //! program. §3's ban is about atomos's own build process needing a program on
-//! the operator's machine; installing packages means running `apt`, `dpkg` and
-//! the maintainer scripts the packages carry, and there is no version of that
+//! the operator's machine; installing a package means running `dpkg` and the
+//! maintainer scripts the packages carry, and there is no version of that
 //! which does not. [§15.5] grants it under four conditions, and this module is
 //! where all four are kept:
 //!
 //! | | |
 //! | --- | --- |
 //! | **Where** | In the [build sandbox](../../../docs/build/sandbox.md), never in the builder's own process |
-//! | **Which binary** | `/usr/bin/apt-get` from the image being built, by absolute path, never from a `PATH` |
-//! | **Network** | One mirror, written by this module into the sources file |
-//! | **Environment** | Fixed here: non-interactive, no recommends, no prompts, one locale |
+//! | **Which binary** | `/usr/bin/dpkg` from the image being built, by absolute path, never from a `PATH` |
+//! | **Network** | None: every package is fetched by the build, held to the verified index's hash, and handed over |
+//! | **Environment** | Fixed here: non-interactive, no prompts, one locale |
+//!
+//! The module keeps its name for the plans and records that say it; apt
+//! itself runs on no path ([decision 0055], Q-375).
+//!
+//! ## Who does what
+//!
+//! **The extractor** -- the engine's, reached through
+//! [`atomos_modulekit::packages`] -- works out which packages, from the
+//! indexes the build verified at the lock list's state of the archive,
+//! fetches them, holds each to its SHA-256, keeps them in the content-addressed
+//! cache, and puts them in the order dpkg needs. **dpkg installs them**, every
+//! one, maintainer scripts and triggers included. Between the two, the
+//! extractor lays one thing itself: the files of the essential packages into
+//! a tree that has nothing yet, so that dpkg has a shell, a C library and
+//! itself to run with -- as debootstrap and mmdebstrap do ([`lay`]).
 //!
 //! ## What this module decides, and no caller can
 //!
-//! - **No recommends and no suggests.** Every package is attack surface and,
-//!   under the RAM overlay model, memory spent immediately (§12). What a
-//!   system needs is written down; what a package thinks it might like is not.
-//! - **Nothing is interactive.** `DEBIAN_FRONTEND=noninteractive` and a
-//!   frontend that cannot ask, because a build that stops on a question is a
-//!   build that hangs in somebody's pipeline at three in the morning.
-//! - **One mirror.** The sources file is written by this module, so "no
-//!   network beyond the configured mirror" is a fact about the image rather
-//!   than a hope about the machine.
-//! - **The index does not ship.** `/var/lib/apt/lists` is fifty megabytes of
-//!   something a system with no package manager will never read, and it is
-//!   emptied afterwards along with the downloaded archives and the logs; the
-//!   directories, which are apt's own, stay.
-//! - **The base image is brought up to the archive first.** Every image's
-//!   first package step is this module's own: the base image's packages
-//!   upgraded to the versions the archive's verified indexes name, before
-//!   any other step installs anything ([Q-284], [`UPGRADE`]). A base image is
-//!   rebuilt on Docker's schedule and the archive on Debian's, and a security
-//!   update published between the two would otherwise reach every package
-//!   but the ones the image started with.
+//! - **The root is Debian's own.** Every image's first package step is this
+//!   module's: Debian's essential and required packages, and what they
+//!   need -- the set debootstrap's `minbase` installs -- laid and installed
+//!   at the archive's state, before any other step installs anything
+//!   ([`ROOT`]). No OCI image is any part of an image (Q-400).
+//! - **Only what is asked for, and what it needs.** `Depends` and
+//!   `Pre-Depends`, never `Recommends` or `Suggests`: every package is attack
+//!   surface and, under the RAM overlay model, memory spent immediately (§12).
+//! - **Nothing is interactive.** `DEBIAN_FRONTEND=noninteractive`, because a
+//!   build that stops on a question hangs in somebody's pipeline at three in
+//!   the morning.
+//! - **No service starts in the sandbox.** `POLICY` answers every
+//!   `invoke-rc.d` and `deb-systemd-invoke` of a maintainer script with
+//!   "not now" while dpkg runs, and is gone again before the step ends: no
+//!   step's result, so no image, holds it (M15.30).
 //! - **A plain package brings programs; a service runs only through a
 //!   module** (Q-398). Every link a package's maintainer script made to
 //!   start a unit -- a service, a socket, a timer, a path -- is taken back
-//!   after every run, whoever asked for the package, but systemd's own; a
-//!   module that runs a unit enables it itself ([`crate::package_units`]).
+//!   after every run, whoever asked for the package, but the root's and
+//!   systemd's own; a module that runs a unit enables it itself
+//!   ([`crate::package_units`]).
 //! - **Nothing made for one machine ships.** A key, a certificate or an
 //!   identity a maintainer script makes as it is installed is made in the
 //!   sandbox, and would be the same on every machine built from the
@@ -51,22 +62,17 @@
 //!   it out and puts in its place what the machine needs: a unit that makes
 //!   the machine's own at its start, where a package's programs expect it.
 //!
-//! ## The lock list
+//! ## Where a later step fits
 //!
-//! Builds still run against the mirror as it is today, and the same
-//! configuration a week later is a different image: [§13]'s permanent
-//! exception. The owner decided on 2026-12-12 to reverse that: images are to
-//! be built from a lock list kept with the project and raised every night,
-//! so that security updates still flow in without anyone maintaining a pin
-//! file. Until that is built, the list a build resolves -- each step's share
-//! of it apt's answer to `--print-uris` -- is the one its record holds, and a
-//! build from the record takes exactly it
-//! ([the packages](../../../docs/build/packages.md)).
+//! The root is assembled in one place, [`lay`], and every install after it
+//! in [`install`]. A step that takes the package tooling itself out of the
+//! finished tree -- dpkg, debconf, perl-base, apt -- belongs after the last
+//! package step and before the audit, as a step of this module's own: what
+//! it removes is what [`lay`] installed.
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 //! [§15.5]: ../../../CONTRIBUTING.md
-//! [§13]: ../../../CONTRIBUTING.md
-//! [Q-284]: ../../../docs/QUESTIONS.md
+//! [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,8 +81,9 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::packages::{Chosen, Packages};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::Wanted;
+use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
@@ -86,7 +93,8 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: &str = "apt";
 
 /// Every component Debian has, because hardware support matters more than a
-/// purity argument nobody at a console cares about (§12c).
+/// purity argument nobody at a console cares about (§12c): the indexes of
+/// all four are read, so a package of any of them can be installed.
 ///
 /// All four, always: the image is Debian stable and nothing older (§12c), so
 /// there is no release without `non-free-firmware` to make an exception for.
@@ -99,19 +107,42 @@ const MIRROR: &str = "http://deb.debian.org/debian";
 /// a suite of the first one.
 const SECURITY: &str = "http://deb.debian.org/debian-security";
 
-/// The keys the archive is checked against, as the base image ships them and
-/// the sources file names them. The `.gpg` name is a link to this.
-const KEYRING: &str = "/usr/share/keyrings/debian-archive-keyring.pgp";
+/// The keys the archive is checked against: Debian's archive keyring, as the
+/// `debian-archive-keyring` package of the release ships it, carried by this
+/// module -- never a key that arrived with what it checks (§13).
+const KEYRING: &[u8] = include_bytes!("../data/debian-archive-keyring.pgp");
 
-/// The one file that says where packages come from.
-const SOURCES: &str = "/etc/apt/sources.list.d/debian.sources";
-
-/// What apt is, in the image.
-const APT_GET: &str = "/usr/bin/apt-get";
-
-/// dpkg, which installs a package atomos built ([`install_local`]): from the
-/// image, by its absolute path.
+/// dpkg, from the image, by its absolute path.
 const DPKG: &str = "/usr/bin/dpkg";
+
+/// dpkg's database of what is installed.
+const STATUS: &str = "/var/lib/dpkg/status";
+
+/// Where the sandbox hands the packages over, as dpkg is given them: the
+/// build's own copy of each ([`atomos_modulekit::sandbox::Sandbox::archives`]).
+const HANDED: &str = "/var/cache/atomos/packages";
+
+/// The policy a maintainer script asks before it starts, stops or restarts a
+/// service, as Debian's `invoke-rc.d` and `deb-systemd-invoke` read it
+/// (`README.policy-rc.d` of `init-system-helpers`).
+///
+/// Debian's own installers lay the same file while they install: a package
+/// with an init script and no running systemd -- the sandbox is no running
+/// system -- would otherwise start its daemon in the middle of the build.
+/// Until 2026-12-13 Docker's `debian:trixie-slim` carried one, and atomos
+/// relied on it without saying so (measurement 0091, M15.30); it shipped, too,
+/// so that every `invoke-rc.d` on a machine was refused. This one is written
+/// before every run of dpkg and taken away after it, in the same step: no
+/// step's result holds it.
+const POLICY: &str = "/usr/sbin/policy-rc.d";
+
+/// What it says: 101, "action forbidden by policy", for everything.
+const POLICY_SAYS: &str = "\
+#!/bin/sh
+# Written by atomos while dpkg runs in the build sandbox, and taken away after
+# it: a service starts on the machine, never while its image is built.
+exit 101
+";
 
 /// What is taken out again afterwards.
 ///
@@ -142,14 +173,10 @@ const DPKG: &str = "/usr/bin/dpkg";
 /// previous contents of files this project writes itself, which makes them a
 /// record of the build rather than part of the machine.
 ///
-/// The directories among them are the packages' own — `apt` ships the first
-/// three, `libc-bin`, `man-db` and `debconf` the others — so they stay, and
-/// what is in them goes (§12a, Q-055): every file and link, and no directory,
-/// which keeps the ones a package ships beneath them, such as `partial/`.
+/// The directories among them are the packages' own — `libc-bin`, `man-db`
+/// and `debconf` ship them — so they stay, and what is in them goes (§12a,
+/// Q-055): every file and link, and no directory.
 const EMPTIED: &[&str] = &[
-    "/var/lib/apt/lists",
-    "/var/cache/apt/archives",
-    "/var/log/apt",
     "/var/cache/ldconfig",
     "/var/cache/man",
     "/var/cache/debconf",
@@ -163,6 +190,7 @@ const NOT_SHIPPED: &[&str] = &[
     "/etc/shadow-",
     "/etc/gshadow-",
     LOCAL_ARCHIVES,
+    POLICY,
 ];
 
 /// The one log file no package ships that stays: `wtmp.db`, `sshd`'s through
@@ -234,8 +262,8 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 ///
 /// `fstrim.timer` is deliberately **left alone**: there is nothing to trim in a
 /// squashfs, and there will be something to trim on the data partition. Like
-/// these three, the base image brings it enabled, and what was there before
-/// an install is no install's to take back (Q-398).
+/// these three, the root's own packages enable it ([`ROOT`]), and what the
+/// root enables is no install's to take back (Q-398).
 const NOT_ON_THIS_MACHINE: &[&str] = &[
     "apt-daily.timer",
     "apt-daily-upgrade.timer",
@@ -244,32 +272,6 @@ const NOT_ON_THIS_MACHINE: &[&str] = &[
 
 /// What the periodic jobs are enabled for.
 const TIMERS: &str = "timers.target";
-
-/// What the base image decided about how `apt` and `dpkg` behave here.
-///
-/// `debian:trixie-slim` ships six files that change how packages are installed:
-/// no `fsync`, no translations, compressed indexes, the archive cache deleted
-/// after every run, suggested packages counted as removable — and a
-/// `path-exclude` list that strips the documentation and manual pages out of
-/// **every package this project installs**.
-///
-/// The effects are mostly what we would choose, and the decisions are not ours:
-/// they belong to whoever builds the base image, they change when that changes,
-/// and an operator reading `/etc/dpkg/dpkg.cfg.d` on a machine this project
-/// built finds a file called `docker` on it. So they go, and what this project
-/// wants is written down in its own file with the reason in it
-/// ([Q-055](../../../docs/QUESTIONS.md)).
-///
-/// Not a package's files: nothing on a Debian machine owns them, which is why
-/// removing them is not §12a's business.
-const NOT_OUR_DECISION: &[&str] = &[
-    "/etc/dpkg/dpkg.cfg.d/docker",
-    "/etc/dpkg/dpkg.cfg.d/docker-apt-speedup",
-    "/etc/apt/apt.conf.d/docker-clean",
-    "/etc/apt/apt.conf.d/docker-gzip-indexes",
-    "/etc/apt/apt.conf.d/docker-no-languages",
-    "/etc/apt/apt.conf.d/docker-autoremove-suggests",
-];
 
 /// Where this project says how `dpkg` installs a package.
 const DPKG_CONFIGURATION: &str = "/etc/dpkg/dpkg.cfg.d/99-atomos";
@@ -282,14 +284,13 @@ const APT_CONFIGURATION: &str = "/etc/apt/apt.conf.d/99-atomos.conf";
 /// The numbers are high so that this file has the last word in a directory read
 /// in alphabetical order.
 const DPKG_SETTINGS: &str = "\
-# How dpkg installs a package on a machine this project built. Written by
-# atomos, not inherited: the base image ships a file of its own with different
-# answers, and a decision that arrives with somebody else's image is one that
-# changes without us (Q-055).
+# How dpkg installs a package on a machine this project built: written by
+# atomos before the first package is installed (Q-055).
 
-# No fsync. Every package is installed into a sandbox that is thrown away and
-# then read back as data, so durability of the sandbox's filesystem buys
-# nothing at all.
+# No fsync of what is unpacked. Every package is installed into a sandbox that
+# is thrown away and then read back as data, so durability of the sandbox's
+# filesystem buys nothing at all. (dpkg still syncs its own database; the
+# sandbox's overlay makes those calls no-ops -- measurement 0091.)
 force-unsafe-io
 
 # What dpkg does -- each package as it is unpacked, configured or removed --
@@ -297,7 +298,7 @@ force-unsafe-io
 # Its own log file is named in Debian's dpkg.cfg, which dpkg reads after this
 # one, so that file is a link to /dev/null instead. Where there is no journal,
 # as in the build's sandbox, the record goes nowhere: the build's log has what
-# apt printed.
+# dpkg printed.
 status-logger \"systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null\"
 
 # Translations of program messages are left out. A machine has one locale, this
@@ -315,60 +316,37 @@ path-exclude /usr/share/doc/kde/HTML/*/*
 path-exclude /usr/share/gnome/help/*/*
 path-exclude /usr/share/omf/*/*-*.emf
 
-# And what is deliberately **kept**, against the base image's own answer:
-# /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
+# And what is deliberately **kept**, against the answer of Docker's slim
+# images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
 # morning, and a few megabytes is not a reason to take that away.
 ";
 
-/// What `apt` does, and does not, while it fetches.
+/// What turns off the cron half of the daily package update, past the point
+/// where it already stops, for as long as the root holds `apt` -- a required
+/// package, which nothing here runs.
 ///
-/// And what turns off the cron half of the daily package update, past the
-/// point where it already stops. `/etc/cron.daily/apt-compat` and
-/// `/etc/cron.daily/dpkg` are files the `apt` and `dpkg` packages ship, and
-/// §12a says nothing a package ships is deleted. Both end at once on a machine
-/// systemd runs, which every machine this builds is — so they are inert even
-/// the day somebody installs `cron`. Past that check `apt-compat` would read
-/// `APT::Periodic`, and every one of those keys is zero here; `dpkg`'s reads
-/// nothing, and would back up a database that is in a read-only image.
+/// `/etc/cron.daily/apt-compat` and `/etc/cron.daily/dpkg` are files the
+/// `apt` and `dpkg` packages ship, and §12a says nothing a package ships is
+/// deleted. Both end at once on a machine systemd runs, which every machine
+/// this builds is — so they are inert even the day somebody installs `cron`.
+/// Past that check `apt-compat` would read `APT::Periodic`, and every one of
+/// those keys is zero here; `dpkg`'s reads nothing, and would back up a
+/// database that is in a read-only image.
 ///
 /// Neutralised rather than deleted, which is the pattern everywhere: a file that
 /// was removed leaves an image that no longer matches the packages it says it
 /// holds, and the reason it went is nowhere near where it was
 /// ([Q-057](../../../docs/QUESTIONS.md)).
 const APT_SETTINGS: &str = "\
-// How apt behaves on a machine this project built. Written by atomos rather
-// than inherited from the base image (Q-055).
+// How apt would behave on a machine this project built. Written by atomos
+// (Q-055); apt runs on no path of the build's, and nothing on the machine
+// runs it either.
 
-// No log of apt's own: everything logs to the journal, and apt has no way to
-// hand it what was asked, what dpkg printed or the plan it solved. Empty is
-// apt's own word for none -- not /dev/null, which the planner's log would
-// replace with a file of its own. What was installed reaches the journal from
-// dpkg, through its status logger.
+// No log of apt's own: everything logs to the journal.
 Dir::Log::Terminal \"\";
 Dir::Log::History \"\";
 Dir::Log::Planner \"\";
-
-// No translated package descriptions: another language's copy of a description
-// nothing on this machine will show.
-Acquire::Languages \"none\";
-
-// The indexes stay compressed on disk. They are taken out of the image
-// afterwards either way -- a system with no package manager reads none of them
-// -- and until then they are a quarter of the size.
-Acquire::GzipIndexes \"true\";
-
-// apt's parse of the lists, kept beside the lists, which the build shares
-// between its steps and its runs and which never become part of the image:
-// without it every apt command of every step reads all of them again, a
-// second and more of each small step (measurement 0027). The parse that adds
-// what is installed is not kept: it changes with every step, and keeping it
-// measured no faster.
-Dir::Cache::pkgcache \"\";
-Dir::Cache::srcpkgcache \"/var/lib/apt/lists/srcpkgcache.bin\";
-
-// A suggested package is not a reason to keep something installed.
-Apt::AutoRemove::SuggestsImportant \"false\";
 
 // Nothing periodic. The cron script the apt package ships is still there --
 // nothing a package ships is deleted (§12a) -- and ends at once where systemd
@@ -398,9 +376,10 @@ pub struct Request {
 ///
 /// It runs programs, and a program can write anywhere. What those programs
 /// read of other steps' work is declared rather than watched -- nothing short
-/// of tracing them could see it -- and it is two things: the account
+/// of tracing them could see it -- and it is three things: the account
 /// databases, which every package that adds a system user reads to choose its
-/// ids, and the release this module reads to name the archive. Not the files
+/// ids; the release; and dpkg's status, which the extractor reads to know
+/// what is installed already. Not the files
 /// other steps write for the machine: a package's scripts do not read the
 /// machine's name or its timezone, and taking them to would put every cheap
 /// step an operator edits in front of every expensive one.
@@ -420,6 +399,7 @@ pub fn installing<Name: Into<String>>(
         "etc/shadow",
         "etc/gshadow",
         "usr/lib/os-release",
+        "var/lib/dpkg/status",
     ]
     .into_iter()
     .fold(step.writes_anything().installs(packages), |step, path| {
@@ -429,13 +409,15 @@ pub fn installing<Name: Into<String>>(
 
 /// Install packages into the image.
 ///
-/// The interface other modules call (§5a). It writes the sources file, runs
-/// `apt-get` in the sandbox, and takes the index back out.
+/// The interface other modules call (§5a). The extractor works out what
+/// installing them into the image installs -- each package not there yet,
+/// or there older than the indexes name, and what it needs -- fetches it and
+/// orders it; dpkg installs it, in the sandbox.
 ///
 /// # Errors
 ///
-/// [`Error::Sandboxed`] if `apt-get` refused or there was nowhere to run it,
-/// [`Error::Tree`] if the image would not take the sources file.
+/// [`Error::Sandboxed`] if the extractor or dpkg refused or there was nowhere
+/// to run it, [`Error::Tree`] if the image would not take this module's files.
 pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     let mut packages = request.packages.clone();
     packages.sort_unstable();
@@ -446,15 +428,24 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     as_the_packages(build, Doing::Installing(&packages))
 }
 
-/// Bring the packages of the tree `build` holds up to the versions the
-/// archive's verified indexes name, as [`UPGRADE`] does for the image: what
-/// an environment a recipe is built in is brought to first (decision 0056).
+/// Lay a root filesystem into the tree `build` holds, which has nothing
+/// yet: Debian's essential and required packages, and what they need, at the
+/// archive's state ([`ROOT`]) -- what every image starts from, and every
+/// environment a recipe is built in (decision 0056, Q-400).
+///
+/// The extractor lays the essential packages' files, as their `data.tar`
+/// has them less what dpkg's filters leave out (`DPKG_SETTINGS`), so that
+/// dpkg can run at all; dpkg then installs those same
+/// packages over them in one call that takes no dependency for granted --
+/// each one's files are there -- and the rest in batches after them. What
+/// the extractor laid that dpkg did not install -- nothing, for a set dpkg
+/// installs whole -- is taken away again: the root is dpkg's.
 ///
 /// # Errors
 ///
 /// As [`install`].
-pub fn upgrade(build: &mut Build<'_>) -> Result<(), Error> {
-    as_the_packages(build, Doing::Upgrading)
+pub fn lay(build: &mut Build<'_>) -> Result<(), Error> {
+    as_the_packages(build, Doing::Laying)
 }
 
 /// A package atomos built itself (decision 0056): its file name, as dpkg
@@ -468,8 +459,8 @@ pub struct Local {
 }
 
 /// Where a package atomos built is laid for dpkg, and taken away again with
-/// the rest of [`NOT_SHIPPED`]. Not apt's archives, which the sandbox hands
-/// the programs a directory of the build's own as.
+/// the rest of [`NOT_SHIPPED`]: the directory [`HANDED`] is in, which the
+/// sandbox binds a directory of the build's own over.
 const LOCAL_ARCHIVES: &str = "/var/cache/atomos";
 
 /// Install a package atomos built, as Debian's are installed: by dpkg, in the
@@ -505,14 +496,14 @@ pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> 
     as_the_packages(build, Doing::Unpacking(&path))
 }
 
-/// What apt is asked to do.
+/// What dpkg is asked to do.
 #[derive(Debug, Clone, Copy)]
 enum Doing<'a> {
+    /// Lay the root: [`lay`].
+    Laying,
     /// Install these, sorted and each once.
     Installing(&'a [String]),
-    /// Bring the image's packages up to the archive: [`UPGRADE`].
-    Upgrading,
-    /// Install the package atomos built at this path, with dpkg.
+    /// Install the package atomos built at this path.
     Unpacking(&'a str),
 }
 
@@ -520,14 +511,14 @@ impl Doing<'_> {
     /// What it is, as a message says it.
     fn said(self) -> String {
         match self {
+            Self::Laying => "laying the root: Debian's essential and required packages".to_owned(),
             Self::Installing(packages) => format!("installing {}", packages.join(", ")),
-            Self::Upgrading => "upgrading the base image's packages".to_owned(),
             Self::Unpacking(path) => format!("installing {path}, which atomos built"),
         }
     }
 }
 
-/// [`with_apt`], with what it writes recorded as the packages' side of the
+/// [`with_dpkg`], with what it writes recorded as the packages' side of the
 /// step rather than as the calling module's.
 fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // What this does -- the package manager's configuration, the sandbox, the
@@ -535,68 +526,106 @@ fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error>
     // every module that installs anything shares. What the calling module
     // writes itself is what it answers for (§11c), and that stays recorded.
     let before = build.image.by_modules().clone();
-    let done = with_apt(build, doing);
+    let done = with_dpkg(build, doing);
     build.image.by_modules_as_before(before);
     done
 }
 
-/// Run apt for `doing`, with every write recorded as a module's.
-fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
-    // Written before anything runs, because it is what "no network beyond the
-    // configured mirror" means: the image says where its packages come from.
-    let suite = suite_of(build.image)?;
-    tracing::debug!("apt, {} from {suite}", doing.said());
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: SOURCES.to_owned(),
-            contents: sources(&suite),
-            because: "the one mirror packages come from (§15.5), with every component \
-                      Debian has (§12c)"
-                .to_owned(),
-        },
-    )?;
-
-    // And before anything runs for the same reason: how a package is installed
-    // is this project's decision, and the base image brought somebody else's.
-    ours_rather_than_the_base_images(build)?;
+/// Run dpkg for `doing`, with every write recorded as a module's.
+fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
+    tracing::debug!("dpkg, {}", doing.said());
+    let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
+    // Before anything runs: how a package is installed is this project's
+    // decision, and a `path-exclude` that is not there yet when dpkg runs
+    // has not decided what a package contains.
+    settings(build)?;
 
     // What the image holds at every path anybody is guarding, before somebody
     // else's software is let near it. See `taken`.
     let ours = guarded(build);
 
-    // apt reaches no network (§15.5). It reads the indexes the build
-    // verified and put where it reads them; what it would download for this
-    // work, it says, and the build fetches each file for it, held to the
-    // hash those indexes name; then it installs from what is there.
-    let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
-    // A package atomos built is all there is to install: what it depends on
-    // was installed before, from the archive, by the caller.
-    if let Some(asking) = asking(doing) {
-        let said = build
-            .sandbox
-            .ask(build.image, &asking, &environment())
-            .map_err(refused)?;
-        let files = wanted(&said)?;
-        build.sandbox.fetch(&files).map_err(refused)?;
+    // dpkg reaches no network (§15.5). The extractor says what to install,
+    // the build fetches each file, held to the hash the verified index
+    // names, and hands it over where dpkg is told to look.
+    let (commands, laid) = match doing {
+        Doing::Unpacking(path) => (vec![dpkg_install(&[], [path.to_owned()])], Vec::new()),
+        Doing::Laying | Doing::Installing(_) => {
+            let packages = build.sandbox.packages().ok_or_else(|| {
+                refused(Refusal(
+                    "this build verified no index of the archive to choose packages from"
+                        .to_owned(),
+                ))
+            })?;
+            // The essential packages to lay as files first -- for the root,
+            // and nothing else -- and the batches dpkg installs, in order.
+            let (essential, batches) = match doing {
+                Doing::Installing(names) => (
+                    Vec::new(),
+                    packages.resolve(build.image, names).map_err(refused)?,
+                ),
+                _ => root(packages).map_err(refused)?,
+            };
+            let files: Vec<_> = essential
+                .iter()
+                .chain(batches.iter().flatten())
+                .map(|chosen| chosen.file.clone())
+                .collect();
+            build.sandbox.fetch(&files).map_err(refused)?;
+            // The essential packages' files, for the root alone -- less what
+            // dpkg's own filters keep out of a package it unpacks.
+            let laid = if essential.is_empty() {
+                Vec::new()
+            } else {
+                let laid = packages.extract(build.image, &essential).map_err(refused)?;
+                filtered(build.image, &laid)?;
+                laid
+            };
+            (commands(&essential, &batches), laid)
+        }
+    };
+    // Every package the step asks for is installed already: dpkg is asked
+    // that none is half-installed, which is what the step stands on, and the
+    // step has run its program as every package step does.
+    let commands = if commands.is_empty() {
+        vec![vec![DPKG.to_owned(), "--audit".to_owned()]]
+    } else {
+        commands
+    };
+    // dpkg's database, empty, where there is none yet -- before the root's
+    // first run, as debootstrap begins one: no package ships it.
+    if !build.image.exists(STATUS) {
+        build
+            .image
+            .write(STATUS, b"", 0o644)
+            .map_err(|source| Error::tree(ID, format!("writing {STATUS}"), source))?;
     }
-    // What starts a unit before the install: what a module or the base image
+    // What starts a unit before the install: what a module or the root
     // decided, which stays.
     let enabled = crate::package_units::enabling(build.image);
-    // The image is what apt left, and what changed is what the filesystem it
+    // No service starts while dpkg runs, and nothing of it stays (M15.30).
+    build
+        .image
+        .write(POLICY, POLICY_SAYS.as_bytes(), 0o755)
+        .map_err(|source| Error::tree(ID, format!("writing {POLICY}"), source))?;
+    // The image is what dpkg left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
     build
         .sandbox
-        .run(build.image, &commands(doing), &environment())
+        .run(build.image, &commands, &environment())
         .map_err(refused)?;
+    // What the extractor laid is dpkg's now, or goes.
+    not_installed(build.image, &laid)?;
 
     // A plain package brings programs, and a service runs only through a
     // module (Q-398): what the packages' scripts enabled is taken back,
     // whoever asked for the packages, and a module that runs a unit enables
     // it itself after its install. Before anything below enables a unit of
-    // atomos's own.
-    crate::package_units::take_back(build.image, &enabled)?;
+    // atomos's own. Not the root's: what Debian's essential and required
+    // packages enable is the system's own, as debootstrap leaves it.
+    if !matches!(doing, Doing::Laying) {
+        crate::package_units::take_back(build.image, &enabled)?;
+    }
 
     // What a maintainer script made for the machine it believed it was on
     // -- a key, a certificate, an identity -- it made for the sandbox, which
@@ -618,9 +647,8 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     }
     to_nowhere(build.image)?;
 
-    // The base image's own links, which were there before any install and so
-    // are no install's to take back (`crate::package_units`); an upgrade of
-    // `apt` that enabled them again had its links taken back already.
+    // The root's own links, which no install takes back
+    // (`crate::package_units`).
     for unit in NOT_ON_THIS_MACHINE {
         crate::systemd::disable(build.image, unit, TIMERS)?;
     }
@@ -629,6 +657,151 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
     taken(build, &ours, doing)
+}
+
+/// What the extractor chose for the root: the essential packages to lay as
+/// files first, and the batches dpkg installs after them, in order.
+fn root(packages: &dyn Packages) -> Result<(Vec<Chosen>, Vec<Vec<Chosen>>), Refusal> {
+    let root = packages.root()?;
+    // dpkg itself is essential: a root without one is no Debian.
+    if root.essential.is_empty() {
+        return Err(Refusal(
+            "the indexes this build verified name no essential package to lay a root of".to_owned(),
+        ));
+    }
+    Ok((root.essential, root.rest))
+}
+
+/// What dpkg runs: the essential packages in one `dpkg --install` that takes
+/// no dependency for granted -- their files are all there, so each one's
+/// scripts find what it needs -- and each batch after them in one of its own,
+/// as debootstrap and mmdebstrap install. Nothing where there is nothing to
+/// install.
+fn commands(essential: &[Chosen], batches: &[Vec<Chosen>]) -> Vec<Vec<String>> {
+    let handed = |all: &[Chosen]| {
+        all.iter()
+            .map(|chosen| format!("{HANDED}/{}", chosen.file.file))
+            .collect::<Vec<_>>()
+    };
+    let first =
+        (!essential.is_empty()).then(|| dpkg_install(&["--force-depends"], handed(essential)));
+    first
+        .into_iter()
+        .chain(
+            batches
+                .iter()
+                .filter(|batch| !batch.is_empty())
+                .map(|batch| dpkg_install(&[], handed(batch))),
+        )
+        .collect()
+}
+
+/// `dpkg --install` of `files`, by dpkg's absolute path, with `more` before
+/// them: keeping a configuration file this project wrote before the package
+/// arrived, which dpkg does anyway when nobody can be asked -- said, so that
+/// it is a decision and not a default nobody wrote down.
+fn dpkg_install(more: &[&str], files: impl IntoIterator<Item = String>) -> Vec<String> {
+    [DPKG, "--install", "--force-confold"]
+        .iter()
+        .chain(more)
+        .map(|argument| (*argument).to_owned())
+        .chain(files)
+        .collect()
+}
+
+/// Take away what the extractor laid that dpkg's filters -- the
+/// `path-exclude` and `path-include` lines of [`DPKG_SETTINGS`] -- keep out
+/// of a package, before dpkg runs: dpkg leaves out of what it unpacks what
+/// they exclude, but leaves a file already there as it is, and lists it as
+/// the package's all the same. A directory goes only where nothing is left in
+/// it, as dpkg keeps one an included file is in.
+fn filtered(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
+    let out: Vec<&String> = laid
+        .iter()
+        .filter(|path| left_out(&format!("/{path}")))
+        .collect();
+    taken_away(image, out, "left out of a package by dpkg's filters")
+}
+
+/// Take `paths` out of `image`, the deepest first, so that a directory is
+/// empty by the time it is looked at: a directory only where nothing is left
+/// in it, and a path that is not there passed over. `why` is said of each.
+fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<(), Error> {
+    paths.sort_by_key(|path| std::cmp::Reverse(path.matches('/').count()));
+    for path in paths {
+        let under = format!("{path}/");
+        let occupied = image
+            .entries()
+            .range(under.clone()..)
+            .next()
+            .is_some_and(|(next, _)| next.starts_with(&under));
+        if occupied || !image.entries().contains_key(path) {
+            continue;
+        }
+        tracing::debug!("/{path}: {why}, taken away");
+        image
+            .remove(&format!("/{path}"))
+            .map_err(|source| Error::tree(ID, format!("taking /{path} away"), source))?;
+    }
+    Ok(())
+}
+
+/// Whether dpkg, under [`DPKG_SETTINGS`], leaves `path` out of a package it
+/// unpacks: the last of its filters that matches decides, and a path none
+/// matches is kept (`dpkg(1)`, `--path-exclude`).
+fn left_out(path: &str) -> bool {
+    DPKG_SETTINGS
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("path-exclude ")
+                .map(|glob| (glob, true))
+                .or_else(|| line.strip_prefix("path-include ").map(|glob| (glob, false)))
+        })
+        .rfind(|(glob, _)| matches(glob.as_bytes(), path.as_bytes()))
+        .is_some_and(|(_, excluded)| excluded)
+}
+
+/// `fnmatch(3)` with no flags, as dpkg matches its filters, for the globs
+/// [`DPKG_SETTINGS`] writes: `*` any run of characters, a `/` among them,
+/// and `?` any one.
+fn matches(glob: &[u8], path: &[u8]) -> bool {
+    match glob.split_first() {
+        None => path.is_empty(),
+        Some((b'*', rest)) => (0..=path.len()).any(|at| matches(rest, &path[at..])),
+        Some((b'?', rest)) => path
+            .split_first()
+            .is_some_and(|(_, path)| matches(rest, path)),
+        Some((one, rest)) => path
+            .split_first()
+            .is_some_and(|(first, path)| first == one && matches(rest, path)),
+    }
+}
+
+/// Take away what the extractor laid and no package's list names once dpkg
+/// has run: a directory only where nothing is left in it. dpkg installs
+/// every package laid, so for a root this is nothing -- said in code, so
+/// that what an image holds is what dpkg's database says it holds.
+fn not_installed(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
+    if laid.is_empty() {
+        return Ok(());
+    }
+    let listed: BTreeSet<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, _)| {
+            path.strip_prefix(SHIPPED_LISTS)
+                .and_then(|name| name.strip_suffix(".list"))
+                .is_some_and(|package| !package.contains('/'))
+        })
+        .filter_map(|(_, entry)| match &entry.content {
+            Content::File(list) => std::str::from_utf8(list).ok(),
+            _ => None,
+        })
+        .flat_map(str::lines)
+        .map(|line| line.trim_start_matches('/').to_owned())
+        .collect();
+    let unlisted: Vec<&String> = laid.iter().filter(|path| !listed.contains(*path)).collect();
+    taken_away(image, unlisted, "laid for dpkg and installed by no package")
 }
 
 /// Where every package keeps the list of the files it ships.
@@ -682,17 +855,11 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
     Ok(())
 }
 
-/// Say how `apt` and `dpkg` behave here, and take the inherited answer away.
+/// Say how `dpkg` behaves here, and how `apt` would.
 ///
-/// Before the first install rather than after: a `path-exclude` that is still
-/// there when `dpkg` runs has already decided what the package contains.
-fn ours_rather_than_the_base_images(build: &mut Build<'_>) -> Result<(), Error> {
-    for path in NOT_OUR_DECISION {
-        build
-            .image
-            .remove(path)
-            .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
-    }
+/// Before the first install rather than after: a `path-exclude` that is not
+/// there when `dpkg` runs has not decided what the package contains.
+fn settings(build: &mut Build<'_>) -> Result<(), Error> {
     to_nowhere(build.image)?;
     for (path, contents) in [
         (DPKG_CONFIGURATION, DPKG_SETTINGS),
@@ -826,39 +993,18 @@ fn corrected(path: &str, before: &Entry) -> bool {
         || TO_NOWHERE.iter().any(|root| under(root))
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
-        || NOT_OUR_DECISION.iter().any(|root| under(root))
         || NOT_ON_THIS_MACHINE.iter().any(|unit| {
             path.strip_prefix(&crate::systemd::DIRECTORY[1..])
                 .is_some_and(|wants| wants == format!("/{TIMERS}.wants/{unit}"))
         })
 }
 
-/// The sources file, in the format apt reads today.
-fn sources(suite: &str) -> String {
-    format!(
-        "Types: deb\n\
-         URIs: {MIRROR}\n\
-         Suites: {suite} {suite}-updates\n\
-         Components: {COMPONENTS}\n\
-         Signed-By: {KEYRING}\n\
-         \n\
-         Types: deb\n\
-         URIs: {SECURITY}\n\
-         Suites: {suite}-security\n\
-         Components: {COMPONENTS}\n\
-         Signed-By: {KEYRING}\n"
-    )
-}
-
 /// Which release the image being built *is*, as its own `os-release` says.
 ///
 /// Read out of the image rather than taken from the configuration, and that is
-/// the point: the sources file has to match the packages already in the tree, and
-/// the tree is the only thing that knows which release those came from. A
-/// configuration that asks for `stable` therefore gets the concrete codename
-/// `stable` resolved to at the moment the base image was fetched — a moving suite
-/// inside a finished image would be a machine whose sources drift away from its
-/// own contents.
+/// the point: what a module installs has to match the packages already in the
+/// tree, and the tree is the only thing that knows which release those came
+/// from -- `base-files`' `os-release`, laid with the root.
 pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
     let os_release = image
         .read("/usr/lib/os-release")
@@ -878,125 +1024,9 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
         .ok_or_else(|| Error::Unsupported {
             module: ID,
             problem: "the image does not say which Debian release it is: \
-                      /usr/lib/os-release has no usable VERSION_CODENAME, and a sources file \
-                      naming a release the tree is not would install packages from another one"
+                      /usr/lib/os-release has no usable VERSION_CODENAME"
                 .to_owned(),
         })
-}
-
-/// What runs: the work, and nothing else -- no shell line, and no refresh of
-/// the indexes: the ones apt reads are the ones the build verified (§15.5).
-/// Nor any tidying of the downloads: apt reads them from a directory of the
-/// build's own, which goes with the build, and the build's pool keeps them
-/// under the cache's ceiling (Q-213, `docs/build/packages.md`).
-fn commands(doing: Doing<'_>) -> Vec<Vec<String>> {
-    match doing {
-        // dpkg by its absolute path, keeping a configuration file this
-        // project wrote before the package arrived, as apt is told to.
-        Doing::Unpacking(path) => vec![
-            [DPKG, "--install", "--force-confold", path]
-                .iter()
-                .map(|argument| (*argument).to_owned())
-                .collect(),
-        ],
-        Doing::Installing(_) | Doing::Upgrading => apt_get(doing, &[]).into_iter().collect(),
-    }
-}
-
-/// What apt is asked first: the files the work would download, each a line
-/// -- `'<url>' <file> <size> <hash>` -- and nothing for a file it has
-/// already. The same arguments as the work's own, so that what it answers is
-/// what the work then wants.
-///
-/// Nothing for a package atomos built: it is all there is, and dpkg needs
-/// nothing fetched for it.
-fn asking(doing: Doing<'_>) -> Option<Vec<String>> {
-    // Quieter than the work: apt says what it is reading on its standard
-    // output otherwise, which here is the answer.
-    apt_get(doing, &["--print-uris", "--quiet=2"])
-}
-
-/// `apt-get` for `doing`, with this project's arguments and `more` before
-/// the packages; none for what dpkg does alone.
-///
-/// An upgrade is `upgrade --with-new-pkgs`: a fix that needs a library the
-/// image does not have yet brings it, where plain `upgrade` would hold the
-/// fix back without a word; and nothing is removed, which `full-upgrade` may
-/// do -- a package of the base image's taken away is a decision nobody wrote
-/// down.
-fn apt_get(doing: Doing<'_>, more: &[&str]) -> Option<Vec<String>> {
-    let (verb, packages, also): (&str, &[String], &[&str]) = match doing {
-        Doing::Installing(packages) => ("install", packages, &[]),
-        Doing::Upgrading => ("upgrade", &[], &["--with-new-pkgs"]),
-        Doing::Unpacking(_) => return None,
-    };
-    let mut command: Vec<String> = [
-        APT_GET,
-        verb,
-        // The three that are standards rather than arguments (§5a): no
-        // recommends, no suggests, and no question anybody has to answer.
-        "--no-install-recommends",
-        "--no-install-suggests",
-        "--assume-yes",
-        // apt writes progress a person would read and a log nobody can; this
-        // is the log nobody has to scroll.
-        "--quiet",
-        // A configuration file this project wrote before the package arrived
-        // is this image's answer, and the package's default does not replace
-        // it. dpkg does this anyway when nobody can be asked; saying it is the
-        // difference between a decision and a default nobody wrote down.
-        "--option=Dpkg::Options::=--force-confold",
-    ]
-    .iter()
-    .chain(also)
-    .chain(more)
-    .map(|argument| (*argument).to_owned())
-    .collect();
-    command.extend(packages.iter().cloned());
-    Some(command)
-}
-
-/// The files apt said an install would download, read from what it printed
-/// for `--print-uris`: a line each, its address quoted, its file, its size.
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a line that is not one: what apt says is what
-/// the build fetches, and a line read wrong is a file fetched wrong.
-fn wanted(said: &[u8]) -> Result<Vec<Wanted>, Error> {
-    let refused = |line: &str| Error::Unsupported {
-        module: ID,
-        problem: format!("apt said it would download {line:?}, which is not a file and its size"),
-    };
-    String::from_utf8_lossy(said)
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            let (url, rest) = line
-                .strip_prefix('\'')
-                .and_then(|line| line.split_once("' "))
-                .ok_or_else(|| refused(line))?;
-            let mut fields = rest.split_whitespace();
-            let (Some(file), Some(size)) = (fields.next(), fields.next()) else {
-                return Err(refused(line));
-            };
-            let usable = !url.is_empty()
-                && !file.contains('/')
-                && file != "."
-                && file != ".."
-                && std::path::Path::new(file)
-                    .extension()
-                    .is_some_and(|extension| extension == "deb");
-            match size.parse() {
-                Ok(size) if usable => Ok(Wanted {
-                    url: url.to_owned(),
-                    file: file.to_owned(),
-                    size,
-                }),
-                _ => Err(refused(line)),
-            }
-        })
-        .collect()
 }
 
 /// The environment the module fixes (§15.5).
@@ -1009,7 +1039,6 @@ fn environment() -> BTreeMap<String, String> {
         // somebody's pipeline at three in the morning.
         ("DEBIAN_FRONTEND", "noninteractive"),
         ("DEBCONF_NONINTERACTIVE_SEEN", "true"),
-        ("APT_LISTCHANGES_FRONTEND", "none"),
         // No package builds an initramfs in this image. The kernel's own hook
         // reads this and stops; what this system boots is built here and lives
         // inside the UKI, so the distribution's would be thirty-six megabytes
@@ -1026,17 +1055,17 @@ fn environment() -> BTreeMap<String, String> {
 }
 
 /// What the one step this module contributes does, as the plan and the
-/// build's log say it (Q-284).
-pub const UPGRADE: &str = "Upgrade the base image's packages";
+/// build's log say it (Q-375).
+pub const ROOT: &str = "Lay the root filesystem: Debian's essential and required packages";
 
 /// The input that tells that step from anything else: there is no other.
-const UPGRADING: &str = "upgrade";
+const LAYING: &str = "root";
 
 /// The module itself, for the registry.
 ///
-/// One step of its own, in every image: [`UPGRADE`]. Nothing else in the
-/// configuration says "run apt" -- the `packages` block says what a system
-/// needs, and that module calls this one (§5a).
+/// One step of its own, in every image: [`ROOT`]. Nothing else in the
+/// configuration says "install a package" -- the `packages` block says what
+/// a system needs, and that module calls this one (§5a).
 #[derive(Debug)]
 pub struct Apt;
 
@@ -1060,77 +1089,63 @@ impl Module for Apt {
     }
 
     /// Debian's archive, as this module installs from it: the release files
-    /// of the image's own release, its updates and its security suite, the
-    /// indexes of every component for this architecture, and the keyring the
-    /// base image ships -- the one the sources file names (§13, Q-079).
-    fn upstream(&self, base: &Rootfs) -> Option<Upstream> {
-        let suite = suite_of(base);
-        let source = match &suite {
-            Ok(suite) => format!(
+    /// of the release atomos builds on, its updates and its security suite,
+    /// the indexes of every component for this architecture, and Debian's
+    /// archive keyring, which this module carries (§13, Q-079).
+    fn upstream(&self) -> Option<Upstream> {
+        let suite = atomos_config::debian::RELEASE;
+        let indexes: Vec<String> = COMPONENTS
+            .split_whitespace()
+            .map(|component| format!("{component}/binary-amd64/Packages"))
+            .collect();
+        let release = |archive: &str, suite: String| Release {
+            url: format!("{archive}/dists/{suite}/InRelease"),
+            indexes: indexes.clone(),
+        };
+        Some(Upstream {
+            source: format!(
                 "Debian's archive: {suite}, {suite}-updates and {suite}-security, for amd64"
             ),
-            Err(_) => "Debian's archive".to_owned(),
-        };
-        let asking = suite.map_err(|error| error.to_string()).and_then(|suite| {
-            let keyring = base
-                .read(KEYRING)
-                .ok_or_else(|| {
-                    format!(
-                        "the base image has no {KEYRING}, the keys its archive is checked \
-                             against"
-                    )
-                })?
-                .to_vec();
-            let indexes: Vec<String> = COMPONENTS
-                .split_whitespace()
-                .map(|component| format!("{component}/binary-amd64/Packages"))
-                .collect();
-            let release = |archive: &str, suite: String| Release {
-                url: format!("{archive}/dists/{suite}/InRelease"),
-                indexes: indexes.clone(),
-            };
-            Ok(Archive {
-                keyring,
+            asking: Ok(Archive {
+                keyring: KEYRING.to_vec(),
                 releases: vec![
-                    release(MIRROR, suite.clone()),
+                    release(MIRROR, suite.to_owned()),
                     release(MIRROR, format!("{suite}-updates")),
                     release(SECURITY, format!("{suite}-security")),
                 ],
-            })
-        });
-        Some(Upstream { source, asking })
+            }),
+        })
     }
 
-    /// The base image's packages upgraded to the versions the archive's
-    /// verified indexes name, before anything is installed (Q-284): for
-    /// every configuration, because every image starts from the base image.
+    /// The root (Q-375): for every configuration, because every image
+    /// starts from nothing.
     ///
     /// Before every step of every other module that installs, because each
     /// names this one in its `after` -- calling [`install`] is what makes it
     /// one that has to. And kept, like their results, under the state of the
     /// archive: this module installs, so from this step on a result is kept
     /// under that state as well as its key, and a build at the same state
-    /// takes the upgrade from the cache while a new state runs it again.
-    /// It installs nothing by name, so no name is looked up for it (Q-090):
-    /// what it fetches is held to the verified indexes as every download is.
+    /// takes the root from the cache while a new state lays it again. It
+    /// installs nothing by name, so no name is looked up for it (Q-090): what
+    /// it fetches is held to the verified indexes as every download is.
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
             installing(
-                Step::new(ID, UPGRADE, crate::limits::UPGRADES),
+                Step::new(ID, ROOT, crate::limits::ROOT),
                 std::iter::empty::<String>(),
             )
-            .with(UPGRADING, "the base image's packages"),
+            .with(LAYING, "Debian's essential and required packages"),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        if step.inputs.contains_key(UPGRADING) {
-            return as_the_packages(build, Doing::Upgrading);
+        if step.inputs.contains_key(LAYING) {
+            return lay(build);
         }
         Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "a step arrived -- {:?} -- that is not the upgrade, the one step this module \
+                "a step arrived -- {:?} -- that is not the root, the one step this module \
                  contributes. Packages are asked for through `apt::install`, by the module that \
                  knows why there are any",
                 step.summary
@@ -1141,7 +1156,171 @@ impl Module for Apt {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dpkg_s_filters_leave_out_what_they_exclude_and_nothing_else() {
+        for (path, out) in [
+            ("/usr/share/locale/de/LC_MESSAGES/coreutils.mo", true),
+            ("/usr/share/locale/de", true),
+            ("/usr/share/locale/all_languages", false),
+            ("/usr/share/locale", false),
+            ("/usr/share/lintian/overrides/coreutils", true),
+            ("/usr/share/linda/overrides/x", true),
+            ("/usr/share/doc/kde/HTML/en/kcontrol", true),
+            ("/usr/share/gnome/help/gedit/C", true),
+            ("/usr/share/omf/gedit/gedit-C.emf", true),
+            ("/usr/share/omf/gedit/gedit.omf", false),
+            ("/usr/share/doc/coreutils/copyright", false),
+            ("/usr/share/man/man1/ls.1.gz", false),
+            ("/usr/share/info/coreutils.info.gz", false),
+            ("/usr/bin/ls", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    #[test]
+    fn the_globs_dpkg_is_given_are_ones_this_matcher_reads() {
+        // A bracket or a backslash means more to fnmatch than to `matches`.
+        for line in super::DPKG_SETTINGS.lines() {
+            if line.starts_with("path-") {
+                assert!(!line.contains(['[', '\\']), "{line}");
+            }
+        }
+        assert!(super::matches(b"a*c", b"a/b/c"));
+        assert!(super::matches(b"a?c", b"abc"));
+        assert!(!super::matches(b"a?c", b"ac"));
+        assert!(!super::matches(b"abc", b"abcd"));
+    }
+
     use atomos_modulekit::rootfs::Rootfs;
+
+    /// The paths the extractor laid, as the tree keys them.
+    fn laid(paths: &[&str]) -> Vec<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
+    }
+
+    #[test]
+    fn what_dpkg_s_filters_keep_out_is_taken_away_and_a_directory_only_once_empty() {
+        let mut image = Rootfs::new();
+        for path in [
+            "/usr/share/locale/de/LC_MESSAGES/coreutils.mo",
+            "/usr/share/locale/fr/LC_MESSAGES/sed.mo",
+            "/usr/share/locale/all_languages",
+            "/usr/bin/ls",
+        ] {
+            image.write(path, b"x", 0o644).unwrap();
+        }
+        // Something no package laid, in a directory a package's filtered
+        // file is in: that directory is not empty, and stays.
+        image
+            .write("/usr/share/locale/fr/LC_MESSAGES/kept.mo", b"x", 0o644)
+            .unwrap();
+        super::filtered(
+            &mut image,
+            &laid(&[
+                "usr/share/locale/de/LC_MESSAGES/coreutils.mo",
+                "usr/share/locale/de/LC_MESSAGES",
+                "usr/share/locale/de",
+                "usr/share/locale/fr/LC_MESSAGES/sed.mo",
+                "usr/share/locale/fr/LC_MESSAGES",
+                "usr/share/locale/fr",
+                "usr/share/locale/all_languages",
+                "usr/share/locale/nl/LC_MESSAGES/never.mo",
+                "usr/bin/ls",
+            ]),
+        )
+        .unwrap();
+        for gone in [
+            "/usr/share/locale/de",
+            "/usr/share/locale/fr/LC_MESSAGES/sed.mo",
+        ] {
+            assert!(!image.exists(gone), "{gone} is still there");
+        }
+        for kept in [
+            "/usr/share/locale/fr/LC_MESSAGES/kept.mo",
+            "/usr/share/locale/all_languages",
+            "/usr/bin/ls",
+        ] {
+            assert!(image.exists(kept), "{kept} was taken away");
+        }
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_taken_away_is_said_by_name() {
+        use atomos_modulekit::rootfs::Entry;
+
+        let mut image = Rootfs::new();
+        image
+            .write("/usr/share/locale/de/sed.mo", b"x", 0o644)
+            .unwrap();
+        // A file put where the directory is, under what is still there: a
+        // tree whose path no longer leads where it was laid.
+        image
+            .restore("/usr/share/locale/de", Entry::file(b"y".to_vec(), 0o644))
+            .unwrap();
+        let error = super::filtered(&mut image, &laid(&["usr/share/locale/de/sed.mo"]))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("taking /usr/share/locale/de/sed.mo away"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn what_no_package_s_list_names_after_dpkg_is_taken_away_and_the_rest_stays() {
+        let mut image = Rootfs::new();
+        for (path, contents) in [
+            ("/var/lib/dpkg/info/base-files.list", "/etc\n/etc/issue\n"),
+            ("/etc/issue", "Debian"),
+            ("/etc/stray", "laid, installed by nothing"),
+        ] {
+            image.write(path, contents.as_bytes(), 0o644).unwrap();
+        }
+        // A directory named like a list is no list: it names nothing.
+        image
+            .write("/var/lib/dpkg/info/odd.list/inside", b"/etc/stray\n", 0o644)
+            .unwrap();
+        super::not_installed(&mut image, &laid(&["etc", "etc/issue", "etc/stray"])).unwrap();
+        assert!(!image.exists("/etc/stray"));
+        assert!(image.exists("/etc/issue"));
+        // And a step that laid nothing takes nothing away.
+        image.write("/etc/stray", b"x", 0o644).unwrap();
+        super::not_installed(&mut image, &[]).unwrap();
+        assert!(image.exists("/etc/stray"));
+    }
+
+    #[test]
+    fn the_release_is_read_from_os_release_where_debian_keeps_it_or_refused() {
+        let mut image = Rootfs::new();
+        image
+            .write(
+                "/etc/os-release",
+                b"ID=debian\nVERSION_CODENAME=\"trixie\"\n",
+                0o644,
+            )
+            .unwrap();
+        assert_eq!(super::suite_of(&image).unwrap(), "trixie");
+        image
+            .write("/usr/lib/os-release", b"VERSION_CODENAME=forky\n", 0o644)
+            .unwrap();
+        assert_eq!(
+            super::suite_of(&image).unwrap(),
+            "forky",
+            "the first place first"
+        );
+        for said in [
+            "ID=debian\n",
+            "VERSION_CODENAME=\n",
+            "VERSION_CODENAME=Trixie!\n",
+        ] {
+            image
+                .write("/usr/lib/os-release", said.as_bytes(), 0o644)
+                .unwrap();
+            let error = super::suite_of(&image).unwrap_err().to_string();
+            assert!(error.contains("VERSION_CODENAME"), "{said}: {error}");
+        }
+    }
 
     #[test]
     fn a_log_file_no_package_ships_is_taken_out_and_the_rest_stays() {

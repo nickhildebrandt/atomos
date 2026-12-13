@@ -15,7 +15,6 @@ use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, ReleaseFile};
-use atomos_modulekit::rootfs::Rootfs;
 
 use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, with_debian};
 
@@ -24,9 +23,6 @@ fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
     Recorded {
         atomos: env!("CARGO_PKG_VERSION").to_owned(),
         configuration: "gw".to_owned(),
-        base: recorded::Base {
-            digest: format!("sha256:{}", "c".repeat(64)),
-        },
         archive: Archive::of(asked),
         variables: Vec::new(),
         steps: Vec::new(),
@@ -41,7 +37,7 @@ fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
 fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, Origin), Refusal> {
     recorded::heard(
         Some(recorded),
-        (&with_debian(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Cache::none()),
         true,
         &snapshot(trixie),
         common::moment(1_900_000_000),
@@ -90,7 +86,6 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
     assert_eq!(heard.indexes.len(), 2, "{:?}", heard.indexes);
     let hurd = &releases[0].indexes[1];
     assert_eq!((hurd.sha256.as_deref(), hurd.size), (None, None), "absent");
-    assert!(heard.established.is_some(), "what apt reads is held to it");
     assert_eq!(
         heard.unkept, None,
         "nothing kept for a build that cannot ask"
@@ -146,7 +141,6 @@ fn recorded_releases() -> Vec<ReleaseFile> {
 fn recall(state: &[u8; 32], releases: &[ReleaseFile]) -> String {
     upstream::recall(
         &with_debian(),
-        &Rootfs::new(),
         (state, releases),
         &snapshot("trixie.InRelease"),
     )
@@ -173,8 +167,8 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
     assert_eq!(
         recall(&[0; 32], &releases[..1]),
         format!(
-            "this build asks for {SECURITY}, which the record does not name: the modules or the \
-             base image are not those it was built with"
+            "this build asks for {SECURITY}, which the record does not name: the modules are not \
+             those it was built with"
         )
     );
     let mut more = releases.clone();
@@ -185,8 +179,7 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
     assert_eq!(
         recall(&[0; 32], &more),
         "the record names http://deb.debian.org/debian/dists/trixie-updates/InRelease, which \
-         this build does not ask for: the modules or the base image are not those it was built \
-         with"
+         this build does not ask for: the modules are not those it was built with"
     );
 }
 
@@ -199,7 +192,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     assert!(refused.starts_with(&format!("{TRIXIE}: ")), "{refused}");
     let offline = recorded::heard(
         Some(&recorded),
-        (&with_debian(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Cache::none()),
         true,
         &|url: &str| {
             Err(atomos_oci::archive::Error::Unfetched {
@@ -217,7 +210,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
 #[test]
 fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     let nothing = record_of(&Asked::Nothing, Vec::new());
-    let around = (&with_debian(), &Rootfs::new(), &Cache::none());
+    let around = (&with_debian(), &Cache::none());
     let unasked = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("{url} asked") };
     let refused = |recorded: &Recorded, installs: bool| {
         recorded::heard(Some(recorded), around, installs, &unasked, common::then())
@@ -282,7 +275,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
     let served = snapshot("trixie.InRelease");
     let refused = recorded::heard(
         Some(&recorded),
-        (&with_debian(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Cache::none()),
         true,
         &|url: &str| {
             if url.ends_with("/InRelease") {

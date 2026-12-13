@@ -420,14 +420,14 @@ pub(crate) mod tests {
     #[test]
     fn what_is_said_goes_above_and_the_board_comes_back_under_it() {
         let (board, kept) = board(60);
-        let one = board.add(step("Fetch base image"), None);
+        let one = board.add(step("Lay the root filesystem"), None);
         board.above(" \u{2713} [1/9] Read configuration");
         board.above(" \u{2713} [2/9] Check schema");
         let screen = seen(&kept);
         assert_eq!(screen.len(), 3, "{screen:?}");
         assert!(screen[0].ends_with("Read configuration"), "{screen:?}");
         assert!(screen[1].ends_with("Check schema"), "{screen:?}");
-        assert!(screen[2].contains("Fetch base image"), "{screen:?}");
+        assert!(screen[2].contains("Lay the root filesystem"), "{screen:?}");
         // Taken off, it leaves nothing behind.
         board.remove(one);
         let screen = seen(&kept);
@@ -450,7 +450,7 @@ pub(crate) mod tests {
     #[test]
     fn a_step_that_moves_bytes_says_how_many_of_how_many() {
         let (board, kept) = board(80);
-        let id = board.add(step("Fetch base image"), None);
+        let id = board.add(step("Lay the root filesystem"), None);
         board.update(id, |line| {
             if let Line::Step { bytes, .. } = line {
                 *bytes = Some((12_900_000, 42_000_000));
@@ -497,7 +497,7 @@ pub(crate) mod tests {
             Box::new(kept.clone()),
             Box::new(|| 80),
         );
-        board.add(step("Fetch base image"), None);
+        board.add(step("Lay the root filesystem"), None);
         board.above("a line");
         drop(board);
         assert_eq!(

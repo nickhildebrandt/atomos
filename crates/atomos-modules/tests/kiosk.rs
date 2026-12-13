@@ -36,7 +36,7 @@ fn a_machine_without_a_kiosk_shows_nothing() {
     for path in [UNIT, WESTON, POLICY, PAM] {
         assert!(!image.exists(path), "{path}");
     }
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
 }
 
@@ -71,7 +71,7 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed
     ] {
         let sandbox = Recording::default();
         let _ = build(&kiosk(system), &sandbox);
-        let asked = sandbox.words();
+        let asked = sandbox.installed();
         for package in ["weston", "chromium", "libpam-systemd"] {
             assert!(
                 asked.iter().any(|word| word == package),
@@ -280,7 +280,7 @@ fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
         "no browser, so none of a browser's exceptions:\n{unit}"
     );
     assert!(!image.exists(POLICY), "and no browser policy");
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(asked.iter().any(|word| word == "weston"), "{asked:?}");
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
@@ -304,7 +304,7 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
     assert!(!image.exists(WESTON), "no compositor's configuration");
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
     assert!(
         asked.iter().any(|word| word == "libpam-systemd"),

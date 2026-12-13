@@ -11,15 +11,17 @@
 //! - **the configuration** as it was rendered -- every variable with the value
 //!   it had, and every step of the plan by its key, which covers the
 //!   configuration, each file it names, the modules and the key material;
-//! - **the base image** by its digest, which the registry's answer is held to;
 //! - **the archive's state**, its release files taken from
 //!   snapshot.debian.org at the import each is in and held to the state the
 //!   record names ([`crate::upstream::recall`]) -- never from the archive as
 //!   it is now;
 //! - **every package**, from the cache where it is kept, else from that
 //!   import, each one the record names and held to its SHA-256: the indexes
-//!   of the recorded state name the versions apt installs, and the image is
-//!   held to the record's list of them after the steps have run.
+//!   of the recorded state are what the extractor chooses from, and the image
+//!   is held to the record's list of them after the steps have run.
+//!
+//! A record that names a base image was written before Q-375, by an atomos
+//! whose images started from one; it is refused, saying so ([`Recorded::read`]).
 //!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
@@ -51,8 +53,6 @@ pub struct Recorded {
     pub atomos: String,
     /// The configuration's `name`.
     pub configuration: String,
-    /// What it was built on.
-    pub base: Base,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
     /// Every variable the configuration was rendered with.
@@ -63,13 +63,6 @@ pub struct Recorded {
     pub packages: Vec<Package>,
     /// Every package the initramfs carries something of.
     pub initramfs: Vec<Package>,
-}
-
-/// The base image, as the record names it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Base {
-    /// The digest its manifest was served under.
-    pub digest: String,
 }
 
 /// One step of the plan, as the record names it.
@@ -100,8 +93,20 @@ impl Recorded {
     /// or the archive's state it names is no state, or not the one its
     /// release files make.
     pub fn read(text: &str) -> Result<Self, Refusal> {
-        let recorded: Self = serde_json::from_str(text)
-            .map_err(|error| Refusal(format!("it is not the record of a build: {error}")))?;
+        let unread =
+            |error: serde_json::Error| Refusal(format!("it is not the record of a build: {error}"));
+        let value: serde_json::Value = serde_json::from_str(text).map_err(unread)?;
+        // The base image a record written before Q-375 names: none in one
+        // this atomos writes.
+        if value.get("base").is_some() {
+            return Err(Refusal(
+                "the record names the base image its build started from: it was written before \
+                 Q-375, by an atomos whose images started from one, and this atomos lays every \
+                 root from Debian's packages -- a build of other inputs, not this one again"
+                    .to_owned(),
+            ));
+        }
+        let recorded: Self = serde_json::from_value(value).map_err(unread)?;
         if recorded.atomos != ATOMOS {
             return Err(Refusal(format!(
                 "the record was built by atomos {}, and this is atomos {ATOMOS}: the atomos that \
@@ -119,13 +124,6 @@ impl Recorded {
     #[must_use]
     pub fn earlier(text: &str) -> Option<Self> {
         serde_json::from_str(text).ok()
-    }
-
-    /// The base image as a build fetches it: by the digest the record names,
-    /// which no tag can be moved under.
-    #[must_use]
-    pub fn base(&self) -> String {
-        by_digest(&self.base.digest)
     }
 
     /// The archive's state the record names, with the release files it is
@@ -288,23 +286,6 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
     Some(bytes)
 }
 
-/// The base image's repository with `digest`, as a build fetches an image
-/// no tag can be moved under: `debian@sha256:...`.
-#[must_use]
-pub fn by_digest(digest: &str) -> String {
-    let repository = crate::bootstrap::BASE_IMAGE
-        .split_once(':')
-        .map_or(crate::bootstrap::BASE_IMAGE, |(repository, _)| repository);
-    format!("{repository}@{digest}")
-}
-
-/// The base image as a build fetches it: by its tag, which is asked what it
-/// names now, or by the digest a record names.
-#[must_use]
-pub fn base(recorded: Option<&Recorded>) -> String {
-    recorded.map_or_else(|| crate::bootstrap::BASE_IMAGE.to_owned(), Recorded::base)
-}
-
 /// Whether the tree a build's steps made holds what its record names, for a
 /// build from one ([`Recorded::holds`]): the packages `dpkg` says are
 /// installed, as the verified indexes name them, and the rescue shell's --
@@ -383,12 +364,12 @@ impl Origin {
 /// the archive cannot be had in that state.
 pub fn heard(
     recorded: Option<&Recorded>,
-    (registry, base, cache): (&Registry, &Rootfs, &Cache),
+    (registry, cache): (&Registry, &Cache),
     installs: bool,
     fetch: Fetch<'_>,
     now: SystemTime,
 ) -> Result<(Heard, Origin), Refusal> {
-    let asked = |installs| upstream::ask(registry, base, cache, installs, fetch, now);
+    let asked = |installs| upstream::ask(registry, cache, installs, fetch, now);
     let Some(recorded) = recorded else {
         return Ok((asked(installs), Origin::Archive));
     };
@@ -404,7 +385,7 @@ pub fn heard(
                 .to_owned(),
         )),
         (Some((state, releases)), true) => {
-            let (heard, snapshot) = upstream::recall(registry, base, (&state, releases), fetch)
+            let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch)
                 .map_err(|error| Refusal(error.to_string()))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
@@ -495,9 +476,6 @@ mod tests {
         Recorded {
             atomos: ATOMOS.to_owned(),
             configuration: "gw".to_owned(),
-            base: super::Base {
-                digest: format!("sha256:{}", "c".repeat(64)),
-            },
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
@@ -556,7 +534,7 @@ mod tests {
         let mut value = serde_json::json!({
             "atomos": record.atomos,
             "configuration": record.configuration,
-            "base": {"reference": "debian:trixie-slim", "digest": record.base.digest},
+            "release": "trixie",
             "archive": record.archive,
             "variables": record.variables,
             "steps": [{"module": "packages", "summary": "Install packages: vim", "key": record.steps[0].key, "from_cache": false}],
@@ -571,10 +549,17 @@ mod tests {
     #[test]
     fn a_record_is_read_as_the_inputs_it_names() {
         assert_eq!(Recorded::read(&written(|_| {})), Ok(recorded()));
-        assert_eq!(
-            recorded().base(),
-            format!("debian@sha256:{}", "c".repeat(64)),
-            "by its digest, of the base image's repository"
+        // One written before Q-375 names the base image it started from: no
+        // build of it, saying why.
+        let based = Recorded::read(&written(|value| {
+            value["base"] = serde_json::json!({
+                "reference": "debian:trixie-slim",
+                "digest": format!("sha256:{}", "c".repeat(64)),
+            });
+        }));
+        assert!(
+            based.is_err_and(|refused| refused.0.contains("written before Q-375")),
+            "a record that names a base image"
         );
         // A build that installed nothing names no archive, and is one too.
         let nothing = Recorded::read(&written(|value| value["archive"] = serde_json::Value::Null))
@@ -746,12 +731,10 @@ mod tests {
     }
 
     #[test]
-    fn a_build_from_no_record_stands_on_the_tag_and_is_held_to_nothing() {
-        assert_eq!(super::base(None), crate::bootstrap::BASE_IMAGE);
-        assert_eq!(super::base(Some(&recorded())), recorded().base());
+    fn a_build_from_no_record_is_held_to_nothing() {
         let catalogue = crate::index::Catalogue::of(
             &format!(
-                "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\n",
+                "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\t\t\tno\t\n",
                 "1".repeat(64)
             ),
             "http://deb.debian.org/debian",

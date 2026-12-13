@@ -97,7 +97,7 @@ a `.timer` beside a service of atomos's own, on its calendar, spread at random
 by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
 relative link, a part that is empty, more than one line or holds a `%`
 refused with nothing written; `disable` by [apt](apt.md) for the timers the
-base image brings enabled; `condition` and `change` by [ssh](ssh.md), for the unit that
+root's packages enable; `condition` and `change` by [ssh](ssh.md), for the unit that
 makes the host key and the one that is given it; `bound` by
 [memory](memory.md), for every login together and each one. `condition` refuses, naming the unit, a name that is not a unit's, a
 directive that is not a condition, a reason that is not one line, and a value

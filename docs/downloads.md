@@ -15,18 +15,19 @@ The cache is `--cache`, or `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`.
 
 | What | From | Checked by | Kept | When |
 | --- | --- | --- | --- | --- |
-| The base image every build starts from, `debian:trixie-slim`: its manifest, its layers, its configuration | `https://registry-1.docker.io/v2/library/debian/...`, the name fixed in the code; a token, anonymous, from the address the registry's `401` names | TLS. The tag's digest is the registry's own answer and nothing signs it; every manifest and layer is then held to its sha256 and its size, again when read back from the cache. At most 4 MiB a manifest, 2 GiB unpacked | `blobs/` by digest; the unpacked tree under `steps/` | Every build asks the tag's digest; layers only when the cache has not got them |
-| Debian's three `InRelease` files: the state of the archive | `http://deb.debian.org/debian/dists/<suite>/InRelease`, `...-updates`, and `http://deb.debian.org/debian-security/dists/<suite>-security/InRelease` -- **plain HTTP**, as apt asks it | The OpenPGP signature, against `debian-archive-keyring.pgp` **read out of the base image**, by atomos's own reader with OpenSSL's cryptography; its date not in the future, its `Valid-Until` not passed | The state under `steps/` -- a later build that cannot reach the archive uses it, and says so loudly; the files under `packages/lists/` | Only when a step installs packages |
-| Debian's package lists, `Packages.xz`, each component | `http://deb.debian.org/.../by-hash/SHA256/<hash>` | The exact size and sha256 the signed `InRelease` names, compressed and unpacked | `steps/`, and `packages/lists/` for apt | As above |
-| Each `.deb` apt wants | `http://deb.debian.org/debian[-security]/pool/...`, fetched by the build for apt, several at once: apt itself has no network | The address has to be one a checked list names; then its exact size and its sha256 from that list | `packages/pool/` by its sha256, every build's and every project's, handed to apt in the build's own archives ([the packages](build/packages.md)) | Each step that installs, for what the pool has not got |
+| Debian's three `InRelease` files: the state of the archive | `http://deb.debian.org/debian/dists/<suite>/InRelease`, `...-updates`, and `http://deb.debian.org/debian-security/dists/<suite>-security/InRelease` -- **plain HTTP**, as apt asks it | The OpenPGP signature, against `debian-archive-keyring.pgp` **as atomos carries it**, by atomos's own reader with OpenSSL's cryptography; its date not in the future, its `Valid-Until` not passed | The state under `steps/` -- a later build that cannot reach the archive uses it, and says so loudly | Only when a step installs packages |
+| Debian's package lists, `Packages.xz`, each component | `http://deb.debian.org/.../by-hash/SHA256/<hash>` | The exact size and sha256 the signed `InRelease` names, compressed and unpacked | `steps/`, as the table the extractor resolves from | As above |
+| Each `.deb` an image installs, the root's among them | `http://deb.debian.org/debian[-security]/pool/...`, fetched by the build, several at once: dpkg itself has no network | The address has to be one a checked list names; then its exact size and its sha256 from that list | `packages/pool/` by its sha256, every build's and every project's, handed to dpkg as a copy of the build's own ([the packages](build/packages.md)) | Each step that installs, for what the pool has not got |
 | `busybox-static`, for the rescue shell | `http://deb.debian.org/.../pool/...` | sha256 from the checked list; a static x86-64 program | `steps/` | Every build; a failure is a warning |
 | OpenZFS's release, for a machine with a pool ([zfs](modules/zfs.md)): its list of checksums, then its tarball | `https://github.com/openzfs/zfs/releases/download/zfs-<version>/zfs-<version>.sha256.asc`, and `zfs-<version>.tar.gz` beside it -- the version pinned in the code | TLS; the list, at most 64 KiB, by its OpenPGP signature against the release key atomos carries, held to the fingerprint it pins, by atomos's own reader; the list has to name the tarball with the SHA-256 the code pins; the tarball held to that SHA-256 and to its size | `blobs/` by its sha256 | Only when the step builds -- a kernel or a compiler it has no result for -- and the tarball is not kept |
 
 **Why plain HTTP is enough for the archive, and what it rests on.** Every byte
 from `deb.debian.org` is held to a hash the signed `InRelease` names, so the
 connection need not be trusted. The signature is checked against the keyring
-**inside the base image** -- and the base image is trusted by TLS to Docker Hub
-alone, as nothing signs it. That one TLS connection is the root of the chain.
+**atomos carries**, `debian-archive-keyring.pgp` as the release's own
+`debian-archive-keyring` package ships it: the root of the chain is in the
+source atomos is built from, and no registry is on the path. Until Q-375 it
+was read out of `debian:trixie-slim`, trusted by TLS to Docker Hub alone.
 
 **DNS questions, no download.** `atomos validate` asks each `dns.upstream`
 resolver one question, to warn where one does not answer. The answer decides
@@ -47,15 +48,16 @@ nothing but a warning.
 - **The kiosk's browser** loads the page the configuration names; its updates,
   Safe Browsing and every call home are switched off.
 - **NetworkManager**'s connectivity check is switched off.
-- **apt** has its sources written on the machine, and nothing runs it there.
+- **apt**, where the root still holds it, has no sources on the machine, and nothing runs it there.
 
 Nothing else on the machine reaches the network: not the keyring, not
 `atomos-init`, not the installer.
 
 ## Tests
 
-The network tests (`--features network`) fetch the base image and Debian
-packages as a build does; the acceptance tests (`--features qemu`) build in
+The network tests (`--features network`) fetch Debian's release files,
+indexes and packages as a build does -- no base image, which no build has any
+more; the acceptance tests (`--features qemu`) build in
 full and share one cache of downloads. The pipeline's dependency checks
 fetch their advisory databases. Everything else talks to servers on the
 machine's own loopback.

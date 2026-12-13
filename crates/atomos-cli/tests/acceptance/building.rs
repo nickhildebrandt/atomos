@@ -245,14 +245,13 @@ pub(crate) fn tested<'a>(disk: &'a Path, started_from: &'a Path) -> Disk<'a> {
 /// `atomos build` of `configuration` into `at`, as the image ships, with the
 /// programs a release puts beside it.
 ///
-/// Into a cache of its own, so every step runs and the base image is folded
-/// again: a build from nothing but its downloads, rather than from whatever
-/// the last one left behind. The downloads are shared across runs and tests,
-/// under `target/` -- the base image's blobs and Debian's packages (Q-081),
-/// linked into that cache. Nothing in either can be stale -- a blob is checked
-/// against its digest, a package against the signed index -- and fetching
-/// them is proved by the network tests of `atomos-oci` and the apt cache test,
-/// not here.
+/// Into a cache of its own, so every step runs and the root is laid again:
+/// a build from nothing but its downloads, rather than from whatever the
+/// last one left behind. The downloads are shared across runs and tests,
+/// under `target/` -- Debian's packages (Q-081), linked into that cache.
+/// Nothing in it can be stale -- a package is checked against the signed
+/// index -- and fetching them is proved by the network tests of the package
+/// module, not here.
 pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Command {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let cache = at.join("cache");

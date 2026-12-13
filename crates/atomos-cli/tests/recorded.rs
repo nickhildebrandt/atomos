@@ -52,10 +52,9 @@ fn record(at: &Path, atomos: &str) {
     std::fs::write(
         at.join("gw.manifest.json"),
         format!(
-            "{{\"atomos\": \"{atomos}\", \"configuration\": \"gw\", \"base\": {{\"reference\": \
-             \"debian:trixie-slim\", \"digest\": \"sha256:{}\"}}, \"archive\": null, \
-             \"variables\": [], \"steps\": [], \"packages\": [], \"initramfs\": []}}",
-            "c".repeat(64)
+            "{{\"atomos\": \"{atomos}\", \"configuration\": \"gw\", \"release\": \"trixie\", \
+             \"archive\": null, \"variables\": [], \"steps\": [], \"packages\": [], \
+             \"initramfs\": []}}"
         ),
     )
     .expect("a record");
@@ -145,7 +144,30 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
         ),
         "{said}"
     );
-    assert!(!said.contains("Fetch base image"), "{said}");
+}
+
+#[test]
+fn a_record_that_names_a_base_image_is_refused_as_one_of_other_inputs() {
+    // Written before Q-375, when every image started from one.
+    let at = project_of("based", &["gw"]);
+    std::fs::write(
+        at.join("gw.manifest.json"),
+        format!(
+            "{{\"atomos\": \"{}\", \"configuration\": \"gw\", \"base\": {{\"reference\": \
+             \"debian:trixie-slim\", \"digest\": \"sha256:{}\"}}, \"archive\": null, \
+             \"variables\": [], \"steps\": [], \"packages\": [], \"initramfs\": []}}",
+            env!("CARGO_PKG_VERSION"),
+            "c".repeat(64)
+        ),
+    )
+    .expect("a record");
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("written before Q-375"), "{said}");
+    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
 }
 
 #[test]

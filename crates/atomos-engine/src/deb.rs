@@ -168,11 +168,18 @@ pub(crate) mod tests {
     /// owner and group by name, and its contents.
     pub(crate) type Written<'a> = (&'a str, u8, u32, (&'a str, &'a str), &'a [u8]);
 
-    /// These members in a POSIX tar, under `./`, as `dpkg-deb` writes them.
+    /// These members in a POSIX tar, under `./`, as `dpkg-deb` writes them:
+    /// a link's contents are where it points.
     fn tar(members: &[Written<'_>]) -> Vec<u8> {
         let mut tar = Vec::new();
-        for (name, flag, mode, (user, group), contents) in members {
+        for (name, flag, mode, (user, group), written) in members {
             let mut block = [0u8; 512];
+            let contents: &[u8] = if matches!(flag, b'1' | b'2') {
+                block[157..157 + written.len()].copy_from_slice(written);
+                b""
+            } else {
+                written
+            };
             block[..name.len()].copy_from_slice(name.as_bytes());
             block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
             block[108..116].copy_from_slice(b"0000000\0");
@@ -194,7 +201,7 @@ pub(crate) mod tests {
     }
 
     /// A package of one data member, `name`, holding `data`.
-    fn deb(name: &str, data: &[u8]) -> Vec<u8> {
+    pub(crate) fn deb(name: &str, data: &[u8]) -> Vec<u8> {
         let mut deb = b"!<arch>\n".to_vec();
         deb.extend_from_slice(ar_header("debian-binary", 4).as_bytes());
         deb.extend_from_slice(b"2.0\n");

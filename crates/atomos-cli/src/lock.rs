@@ -5,7 +5,7 @@
 //!
 //! The lock list is `atomos.project.lock`, beside the project's file, in its
 //! repository. A build of a machine of the project takes it by default --
-//! the base image, the archive's state and the packages it names -- adds what
+//! the archive's state and the packages it names -- adds what
 //! the image installs beyond it and takes off what it no longer installs,
 //! writes it back, and says what changed. A build with `--locked` takes it
 //! and nothing else, and refuses a package step that asks for anything it
@@ -259,8 +259,8 @@ pub(crate) fn updated(
     Ok((!changes.is_empty()).then(|| said(path, &changes)))
 }
 
-/// What changed in the lock list at `path`, laid out: the base image, the
-/// archive's suites that moved, and each package upgraded, added, removed or
+/// What changed in the lock list at `path`, laid out: the archive's suites
+/// that moved, and each package upgraded, added, removed or
 /// now installed by other images.
 pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
     let mut summary = Summary::new(format!("Lock list {}", path.display()));
@@ -271,17 +271,6 @@ pub(crate) fn said(path: &Path, changes: &Changes) -> Summary {
         ]);
         return summary;
     }
-    summary.row([
-        "Base image",
-        &match &changes.base {
-            None => "as before".to_owned(),
-            Some((from, to)) => format!(
-                "{} -> {}",
-                from.as_deref().unwrap_or("none"),
-                to.as_deref().unwrap_or("none")
-            ),
-        },
-    ]);
     let suites: Vec<&str> = changes
         .moved
         .iter()
@@ -509,11 +498,7 @@ mod tests {
     }
 
     fn pinned_vim() -> Lock {
-        Lock::of(
-            Some(format!("sha256:{}", "c".repeat(64))),
-            Vec::new(),
-            vec![vim("2:9.1", &["gw"])],
-        )
+        Lock::of(Vec::new(), vec![vim("2:9.1", &["gw"])])
     }
 
     #[test]
@@ -640,7 +625,6 @@ mod tests {
         assert_eq!(said(path, &Changes::default()), nothing);
 
         let changes = Changes {
-            base: Some((None, Some("sha256:d".to_owned()))),
             moved: vec![
                 "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
                 "elsewhere".to_owned(),
@@ -668,7 +652,6 @@ mod tests {
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected
-            .row(["Base image", "none -> sha256:d"])
             .row(["Archive", "trixie-security, elsewhere moved"])
             .row([
                 "Packages",
@@ -689,13 +672,11 @@ mod tests {
         assert_eq!(said(path, &changes), expected);
 
         let quiet = Changes {
-            base: Some((Some("sha256:c".to_owned()), None)),
             removed: vec![vim("2:9.1", &["gw"])],
             ..Changes::default()
         };
         let mut expected = Summary::new("Lock list atomos.project.lock");
         expected
-            .row(["Base image", "sha256:c -> none"])
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -705,9 +686,8 @@ mod tests {
             .section("Removed")
             .row(["vim 2:9.1 (amd64)", "gw"]);
         assert_eq!(said(path, &quiet), expected);
-        let mut base_alone = Summary::new("Lock list atomos.project.lock");
-        base_alone
-            .row(["Base image", "as before"])
+        let mut moved_alone = Summary::new("Lock list atomos.project.lock");
+        moved_alone
             .row(["Archive", "as before"])
             .row([
                 "Packages",
@@ -724,7 +704,7 @@ mod tests {
                     ..Changes::default()
                 }
             ),
-            base_alone
+            moved_alone
         );
     }
 

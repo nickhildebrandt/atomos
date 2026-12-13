@@ -44,8 +44,8 @@
 //!
 //! ## The identity this image must *not* have
 //!
-//! The base image ships a machine ID, and it is the same one in every copy of
-//! it — so every machine built from one configuration would answer to the same
+//! A root laid in a build sandbox can hold a machine ID, and it is the same
+//! one in every copy of it — so every machine built from one configuration would answer to the same
 //! name on a DHCP lease, in a journal and to anything else that asks systemd
 //! who this machine is. A machine ID belongs to the machine (master prompt
 //! section 25), so the image carries an **empty** `/etc/machine-id`, which
@@ -92,8 +92,8 @@ pub(crate) const DBUS_MACHINE_ID: &str = "/var/lib/dbus/machine-id";
 
 /// Empty this image's machine id, wherever it came from.
 ///
-/// Called here, and again by [`crate::apt`] after anything is installed: the
-/// base image ships one, and a maintainer script that runs
+/// Called here, and again by [`crate::apt`] after anything is installed: a
+/// maintainer script that runs
 /// `systemd-machine-id-setup` makes another — inside the build sandbox, which
 /// is not a machine. Both are the same mistake and this is the one answer to
 /// it.
@@ -219,7 +219,7 @@ impl Module for Identity {
 
         // What the distribution said, minus the lines this module owns. A file
         // that is not there is not an error: what matters is what comes out,
-        // and a base image without one would simply have nothing to keep.
+        // and a root without one would simply have nothing to keep.
         let inherited: String = build
             .image
             .read(OS_RELEASE)

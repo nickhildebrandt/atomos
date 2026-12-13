@@ -73,7 +73,7 @@ impl Plan {
 
     /// The key of the last step, which names the finished tree.
     ///
-    /// A plan with no steps is the base image unchanged, so its key is the
+    /// A plan with no steps is the empty tree unchanged, so its key is the
     /// root — the same answer, arrived at by doing nothing.
     #[must_use]
     pub fn result(&self) -> Key {

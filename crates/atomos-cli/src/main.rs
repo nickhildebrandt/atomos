@@ -256,8 +256,8 @@ enum Command {
         pools: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
-        /// exactly its inputs -- the base image by its digest, the archive's
-        /// state and every package from the cache or from
+        /// exactly its inputs -- the archive's state and every package,
+        /// the root's among them, from the cache or from
         /// snapshot.debian.org as they were, never the archive as it is now
         /// -- refused where one cannot be had as recorded (Q-328).
         #[arg(long, value_name = "RECORD")]

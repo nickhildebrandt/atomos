@@ -1,0 +1,43 @@
+Package: base-files
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/base-files_1_amd64.deb
+Size: 1
+Essential: yes
+Priority: required
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/libc6_1_amd64.deb
+Size: 1
+Priority: required
+
+Package: mawk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/mawk_1_amd64.deb
+Size: 1
+Priority: required
+Provides: awk
+
+Package: gawk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/gawk_1_amd64.deb
+Size: 1
+Priority: optional
+Provides: awk (= 1)
+
+Package: tool
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/tool_1_amd64.deb
+Size: 1
+Depends: awk, missing | libc6 (<< 2)

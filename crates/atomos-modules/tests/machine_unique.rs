@@ -11,7 +11,7 @@
 //! its start: the build succeeds, the audit finds nothing, the key is not in
 //! the image, and the unit is.
 //!
-//! The whole configuration is built, from the real base image, in the real
+//! The whole configuration is built, on a root of Debian's packages, in the real
 //! sandbox, from the real archive: what the catalogue answers is what Debian's
 //! scripts did, not what a stand-in said they would.
 //!

@@ -3,8 +3,8 @@
 //! `manuals` — the documentation in the image is documentation somebody can
 //! read.
 //!
-//! The base image strips the manual pages out of every package it installs, and
-//! this project stopped inheriting that decision ([Q-055](../../../docs/QUESTIONS.md)):
+//! Docker's slim Debian images strip the manual pages out of every package
+//! they install, and this project never took that decision over ([Q-055](../../../docs/QUESTIONS.md)):
 //! **an atomos machine is one where `man nft` works** for somebody sitting at
 //! the console at three in the morning, with no network and no second machine to
 //! look things up on.

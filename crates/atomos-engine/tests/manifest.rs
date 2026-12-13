@@ -87,41 +87,6 @@ fn an_image_without_dpkg_has_no_packages_to_record() {
 }
 
 #[test]
-fn what_the_base_image_brought_at_another_version_is_recorded_as_upgraded() {
-    // The base image's: zlib1g and base-files, and what is no package --
-    // removed, with its configuration left -- or none whole.
-    let base = manifest::versions(&image_with(STATUS));
-    assert_eq!(base.len(), 2, "{base:?}");
-    // The image the steps left: zlib1g at the archive's version, base-files
-    // as it was, tcpdump newly installed, and a package of the base image's
-    // gone.
-    let image = image_with(
-        "Package: zlib1g\nStatus: install ok installed\nArchitecture: amd64\n\
-         Version: 1:1.3.dfsg+really1.3.1-1+b2\n\n\
-         Package: tcpdump\nStatus: install ok installed\nArchitecture: amd64\n\
-         Version: 4.99.5-2\n",
-    );
-    assert_eq!(
-        manifest::upgraded(&base, &image),
-        [manifest::Upgraded {
-            name: "zlib1g".to_owned(),
-            architecture: "amd64".to_owned(),
-            from: "1:1.3.dfsg+really1.3.1-1+b1".to_owned(),
-            to: "1:1.3.dfsg+really1.3.1-1+b2".to_owned(),
-        }],
-        "the base's at another version alone: not what is new, nor what was as it came, nor \
-         what is gone"
-    );
-    // An image whose steps upgraded nothing, and one with no dpkg at all.
-    let none = Vec::<manifest::Upgraded>::new();
-    assert_eq!(manifest::upgraded(&base, &image_with(STATUS)), none);
-    assert_eq!(
-        manifest::upgraded(&manifest::versions(&Rootfs::new()), &image),
-        none
-    );
-}
-
-#[test]
 fn the_archive_is_recorded_as_the_build_knew_it() {
     assert_eq!(
         Archive::of(&Asked::Nothing),

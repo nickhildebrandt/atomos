@@ -7,7 +7,7 @@ warning](README.md#acknowledging-a-warning).
 ## What it says
 
 A declared account has another id than its name leads to, because an account
-the image already had — the base image's, or one a package made — holds it
+the image already had — the root's, or one a package made — holds it
 ([Q-125](../QUESTIONS.md#settled)).
 
 ## Why it warns

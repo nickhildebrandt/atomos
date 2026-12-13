@@ -21,7 +21,7 @@ fn asked_and_steps(source: &str) -> (Vec<String>, usize) {
     let steps = plan::steps_of(&plan, atomos_modules::keyring::ID).len();
     let sandbox = Recording::default();
     common::build_config(&config, &sandbox);
-    (sandbox.words(), steps)
+    (sandbox.installed(), steps)
 }
 
 #[test]

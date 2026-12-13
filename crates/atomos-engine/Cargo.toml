@@ -79,10 +79,5 @@ tempfile = { workspace = true }
 [build-dependencies]
 atomos-epoch = { workspace = true }
 
-[features]
-# Building against a real registry, which is where the base image comes from.
-# Off by default so that an ordinary test run needs no network.
-network = []
-
 [lints]
 workspace = true

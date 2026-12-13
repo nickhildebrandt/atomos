@@ -47,6 +47,10 @@ const PACKAGED_UNITS: [(&str, &str); 2] = [
 ];
 
 impl Sandbox for OpensshPackaging {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -54,13 +58,9 @@ impl Sandbox for OpensshPackaging {
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
-        let installing_ssh = commands
-            .iter()
-            .flatten()
-            .any(|word| word == "openssh-server");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
+        let handed = common::sandboxes::handed(commands);
+        let installing_ssh = handed.iter().any(|name| name == "openssh-server");
+        asked.extend(handed);
 
         let mut entries = image.entries().clone();
         if installing_ssh {

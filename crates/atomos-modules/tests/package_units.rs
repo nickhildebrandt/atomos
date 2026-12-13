@@ -11,7 +11,7 @@
 //! a module claims the unit (`atomos_modules::package_units`), and the build
 //! says, as a notice, what it left disabled and which module runs it.
 //!
-//! The whole configuration is built, from the real base image, in the real
+//! The whole configuration is built, on a root of Debian's packages, in the real
 //! sandbox, from the real archive: what is taken back is what Debian's scripts
 //! enabled, not what a stand-in said they would.
 //!

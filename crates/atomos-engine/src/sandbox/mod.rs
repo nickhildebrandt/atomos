@@ -4,11 +4,11 @@
 //!
 //! §3 forbids a build depending on a program being installed on the operator's
 //! machine. The package module is the one thing that cannot obey it: installing
-//! Debian packages means running `apt`, `dpkg` and the maintainer scripts the
+//! Debian packages means running `dpkg` and the maintainer scripts the
 //! packages carry, and there is no version of that which does not run somebody
 //! else's program. §15.5 grants exactly that, under four conditions — **in the
-//! sandbox, from the image being built, no network beyond the mirror, and an
-//! environment the module fixes** — and this is the first of them.
+//! sandbox, from the image being built, no network at all, and an environment
+//! the module fixes** — and this is the first of them.
 //!
 //! ## The shape, and why it is this one
 //!
@@ -106,35 +106,21 @@ const READY: &str = "ready";
 /// and the one beside them all that is held while a directory is claimed or
 /// cleared.
 const LOCK: &str = "lock";
-/// Where the package cache is, when there is one: a path on the host, written
-/// down for the inside the way the manifest is.
-const PACKAGES: &str = "packages";
 
-/// What of the package cache goes into the tree, and where.
+/// Where the files a step installs are handed to its programs, beside the
+/// tree, and where that goes in the tree: this build's alone, filled from the
+/// pool before the programs run -- each file a copy of its own, never a
+/// second name of the pool's -- and gone with the build. The pool itself is
+/// the engine's, by each file's hash ([`crate::pool`]), and no program sees
+/// it; nothing shared by two builds is in any tree, so no build waits for
+/// another's programs.
 ///
-/// The indexes that say which packages exist. **Shared by every build on the
-/// machine, and never stale** (§13): they are the ones the build fetched for
-/// this build and checked against the signed release -- apt in the sandbox
-/// reaches no network and asks the mirror nothing. The packages themselves
-/// are in the cache's pool, by their hash ([`crate::pool`]), which no program
-/// sees: what a step installs from is handed to it in [`HANDED`].
-///
-/// Bound over the tree for as long as the program runs and taken away before
-/// the tree is read back, so nothing of it is in any image -- and bound in a
-/// build without the cache too, from [`UNKEPT`], so that apt's directories
-/// are never the image's, whether a cache was used or not (Q-103).
-const CACHED: &[(&str, &str)] = &[("lists", "var/lib/apt/lists")];
-
-/// Where the files a step installs from are handed to its programs, beside
-/// the tree, and where that goes in the tree: apt's archives, this build's
-/// alone, filled from the pool before the programs run -- each file a copy of
-/// its own, never a second name of the pool's -- and gone with the build. No other build's apt sees
-/// it or tidies it, and nothing in it outlives the build to be counted.
-const HANDED: (&str, &str) = ("archives", "var/cache/apt/archives");
+/// Bound over the tree for as long as the programs run and taken away before
+/// the tree is read back, so nothing of it is in any image (Q-103).
+const HANDED: (&str, &str) = ("archives", "var/cache/atomos/packages");
 
 /// Where a build without the shared cache keeps the packages instead: a
-/// directory of its own beside the tree, for as long as the build lasts, bound
-/// where the cache would be.
+/// directory of its own beside the tree, for as long as the build lasts.
 const UNKEPT: &str = "unkept";
 
 /// What a program asked through [`Sandbox::ask`] said, beside the tree, and
@@ -533,8 +519,8 @@ impl Sandbox {
     /// The same, with Debian's packages kept in a directory every build shares.
     ///
     /// What a build that has already fetched a package does not fetch again.
-    /// Nothing in it can be stale — apt asks the mirror every time and checks
-    /// every file against the signed index — so the only thing it changes is
+    /// Nothing in it can be stale — the build asks the archive every time and
+    /// holds every file to the signed index — so the only thing it changes is
     /// how long a build takes.
     #[must_use]
     pub fn with_packages(mut self, directory: impl Into<PathBuf>) -> Self {
@@ -544,8 +530,8 @@ impl Sandbox {
 
     /// Where the package cache is: the shared one, or this build's own --
     /// [`UNKEPT`], beside its tree, for a build that keeps none (`--fresh`).
-    /// Either way it lasts from one run to the next, since the build puts
-    /// there what the programs read before they run (§15.5).
+    /// Either way it lasts from one run to the next, since the build fetches
+    /// there what the programs install before they run (§15.5).
     fn packages(&self) -> PathBuf {
         self.packages
             .clone()
@@ -627,7 +613,7 @@ impl Sandbox {
             // output, both of theirs in the order they said it, to the log
             // line by line and their last lines into the error when one fails;
             // and the sandbox itself on standard error -- a notice, which is
-            // a warning, or why it failed, which is the error. What apt says
+            // a warning, or why it failed, which is the error. What dpkg says
             // is what a person working out a build wants; a person watching
             // one wants the plan going by (decision 0023).
             .stdout(Stdio::piped())
@@ -774,24 +760,16 @@ impl Sandbox {
         };
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
         let packages = self.packages();
-        for (part, _) in CACHED {
-            std::fs::create_dir_all(packages.join(part)).map_err(at)?;
-        }
-        // The person building's alone, as the sandbox's own directory is: the
-        // programs write in it under the ids of the range, and another
-        // account of the machine that reached a set-user-ID file there could
-        // run it as that id (sandbox-security.md, R14).
+        std::fs::create_dir_all(&packages).map_err(at)?;
+        // The person building's alone, as the sandbox's own directory is: what
+        // the build fetched for the programs is kept there, and nobody else's
+        // to read or change (sandbox-security.md, R14).
         std::fs::set_permissions(
             &packages,
             std::os::unix::fs::PermissionsExt::from_mode(0o700),
         )
         .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
-        std::fs::write(
-            self.work.join(PACKAGES),
-            packages.as_os_str().as_encoded_bytes(),
-        )
-        .map_err(at)?;
         // What changed comes back written down -- after a large package, a
         // few hundred megabytes: through a named pipe, read while the inside
         // writes it, rather than written to the disk and read back once the
@@ -980,26 +958,6 @@ fn in_use(directory: &Path) -> bool {
     match file.try_lock() {
         Ok(()) => false,
         Err(std::fs::TryLockError::WouldBlock | std::fs::TryLockError::Error(_)) => true,
-    }
-}
-
-/// Take the shared package cache, and say so when another build has it.
-///
-/// Not bounded: what the other build is doing is a package step, which takes
-/// as long as it takes, and a deadline here would fail a build for the length
-/// of somebody else's. But not silent either — a build that stops for minutes
-/// without a word looks like one that hung (§6a).
-fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
-    match queue.try_lock() {
-        Ok(()) => Ok(()),
-        Err(std::fs::TryLockError::WouldBlock) => {
-            notice(
-                "another build is using the shared package cache; waiting for its package step \
-                 to finish",
-            );
-            queue.lock()
-        }
-        Err(std::fs::TryLockError::Error(error)) => Err(error),
     }
 }
 
@@ -1295,30 +1253,21 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     std::thread::sleep(Fingerprint::SETTLE);
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
-    let queue = the_package_queue(work)?;
     let (merged, mounted) = mount_the_system(work, &root)?;
 
-    // Builds share the package cache, and what two apts from two builds do when
-    // they meet at apt's own locks in it is not left to them. So one build's
-    // programs at a time run
-    // against it, and only its programs: the tree going in and out, the part
-    // that takes longest, is each build's own and does not wait (Q-077).
-    if let Some(queue) = &queue {
-        wait_for_the_package_cache(queue).map_err(at)?;
-    }
     let ran = run_the_programs(work, arguments);
     #[cfg(coverage)]
     coverage::copied_out(&merged.join("dev"));
 
-    // Whether the programs succeeded or not: what apt downloaded belongs to its
-    // own `_apt` account, which on the host is an id the person building cannot
-    // remove files as. Handed back to root in here -- who is that person out
-    // there -- the cache stays theirs, and apt takes back what it needs on the
-    // next run. Then it is taken away, so no image has any of it.
+    // Whether the programs succeeded or not: anything a program made in the
+    // packages handed to it belongs to an id of the range, which on the host
+    // the person building cannot remove files as. Handed back to root in
+    // here -- who is that person out there -- the directory stays theirs.
+    // Then it is taken away, so no image has any of it.
     //
     // An unmount that fails is not ignored, unlike the others: what the
     // programs changed is read back and folded into the tree, and through a
-    // bind that is still there it would be the cache every build shares.
+    // bind that is still there it would be the build's packages.
     //
     // Handed back where it is, not where it was bound: a program in the tree
     // can take the bind away and leave a link to anywhere in its place, and
@@ -1331,13 +1280,12 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         )
         .map_err(|error| Error::Unavailable {
             why: format!(
-                "the package cache could not be taken out of the tree at /{place}: {error}. \
-                     Nothing was read back, so nothing of it is in the image"
+                "the packages could not be taken out of the tree at /{place}: {error}. Nothing \
+                 was read back, so nothing of it is in the image"
             ),
         })?;
     }
     take_away_what_was_made(&merged, &mounted.made)?;
-    drop(queue);
     take_the_system_away(&merged)?;
     rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
         Error::Unavailable {
@@ -1781,35 +1729,22 @@ fn why_it_failed(
     }
 }
 
-/// Bind the package cache over the tree -- the shared one, or this build's
-/// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for:
-/// the run is told which -- and this build's own archives, [`HANDED`].
+/// Bind this build's own packages over the tree, [`HANDED`].
 ///
 /// Answers where it is in the tree, so that it can be handed back and taken
 /// away again, and the mount points that had to be made for it, which go too.
 fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<String>), Error> {
-    let packages = std::fs::read(work.join(PACKAGES)).map_or_else(
-        |_| work.join(UNKEPT),
-        |written| PathBuf::from(String::from_utf8_lossy(&written).into_owned()),
-    );
-    let mut bound = Vec::with_capacity(CACHED.len() + 1);
     let mut made = Vec::new();
-    let (handed, into) = HANDED;
-    for (source, inside) in std::iter::once((work.join(handed), into)).chain(
-        CACHED
-            .iter()
-            .map(|(part, inside)| (packages.join(part), *inside)),
-    ) {
-        let target = place_making(root, inside, &mut made)?;
-        rustix::mount::mount_bind(&source, &target).map_err(|error| Error::Unavailable {
-            why: format!(
-                "the package cache {} could not be bound into the tree: {error}",
-                source.display()
-            ),
-        })?;
-        bound.push((inside.to_owned(), source));
-    }
-    Ok((bound, made))
+    let (handed, inside) = HANDED;
+    let source = work.join(handed);
+    let target = place_making(root, inside, &mut made)?;
+    rustix::mount::mount_bind(&source, &target).map_err(|error| Error::Unavailable {
+        why: format!(
+            "the packages {} could not be bound into the tree: {error}",
+            source.display()
+        ),
+    })?;
+    Ok((vec![(inside.to_owned(), source)], made))
 }
 
 /// Where the package cache is bound in the tree, and what is bound there.
@@ -1820,7 +1755,7 @@ type Bound = (String, PathBuf);
 /// was bound shows nowhere in the image (Q-103).
 ///
 /// One that a program put something in -- a directory made for the mount whose
-/// parent apt then wrote beside -- is the programs' work, and stays.
+/// parent a program then wrote beside -- is the programs' work, and stays.
 fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> {
     for place in made.iter().rev() {
         let (parent, name) = parent_in_the_tree(merged, place)?;
@@ -1869,33 +1804,11 @@ fn parent_in_the_tree<'a>(
     Ok((opened, name))
 }
 
-/// The lock that puts one build's programs at a time in front of the package
-/// cache, when the build has one.
-///
-/// A file of its own at the top of the cache, beside the two parts that are
-/// bound into the tree, so nothing inside the tree can see or take it.
-fn the_package_queue(work: &Path) -> Result<Option<std::fs::File>, Error> {
-    let Ok(written) = std::fs::read(work.join(PACKAGES)) else {
-        return Ok(None);
-    };
-    let at = PathBuf::from(String::from_utf8_lossy(&written).into_owned()).join(LOCK);
-    std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&at)
-        .map(Some)
-        .map_err(|source| Error::Io {
-            path: at.display().to_string(),
-            source,
-        })
-}
-
 /// Give everything under a directory back to root, which is the person
 /// building on the host.
 ///
-/// Best effort: a file that cannot be handed back is one apt made and will
-/// take again next time, and a cache that is partly apt's still works.
+/// Best effort: a file that cannot be handed back is in a directory of this
+/// build's own, which goes with it.
 fn give_back(directory: &Path) {
     let _ = std::os::unix::fs::lchown(directory, Some(0), Some(0));
     let Ok(entries) = std::fs::read_dir(directory) else {
@@ -1926,7 +1839,7 @@ struct Mounted {
 /// The tree kept on disk is the lower layer, read-only; a fresh, empty upper
 /// layer takes everything the programs change (Q-117). Every place something
 /// is mounted on is found through [`place`], a part at a time: the tree is the
-/// image's, and a link in it -- `var/cache/apt` pointing at a directory of the
+/// image's, and a link in it -- `var/cache/atomos` pointing at a directory of the
 /// build machine's, say -- would put a mount, or a new directory, wherever it
 /// pointed.
 fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
@@ -2111,8 +2024,8 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         let link = dev.join(name);
         std::os::unix::fs::symlink(target, &link).map_err(io(&link))?;
     }
-    // Terminals of its own: apt writes its log through one, and says so in an
-    // error on every run when there is none. A new instance, so none of the
+    // Terminals of its own: a maintainer script may ask for one, and says so
+    // in an error when there is none. A new instance, so none of the
     // machine's terminals is among them.
     let pts = dev.join("pts");
     std::fs::create_dir(&pts).map_err(io(&pts))?;

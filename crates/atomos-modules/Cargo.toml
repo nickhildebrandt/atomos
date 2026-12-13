@@ -20,11 +20,17 @@ name = "apt"
 required-features = ["network"]
 
 [[test]]
+# No service starts while dpkg installs, and no image forbids one to (M15.30):
+# both halves in one binary, as the apt test, on packages of its own.
+harness = false
+name = "policy"
+
+[[test]]
 # A measurement of the sandbox under a flood of calls (M15.10), run by hand:
 # both halves in one binary, as the apt test.
 harness = false
 name = "flood"
-# Debian's base image comes from a mirror, as the apt test's does.
+# Debian's packages come from a mirror, as the apt test's do.
 required-features = ["network"]
 
 [[test]]
@@ -32,7 +38,7 @@ required-features = ["network"]
 # both halves in one binary, as the apt test.
 harness = false
 name = "machine_unique"
-# The base image and the packages come from a registry and a mirror.
+# Debian's packages come from a mirror.
 required-features = ["network"]
 
 [[test]]
@@ -47,7 +53,7 @@ required-features = ["network"]
 # claims: both halves in one binary, as the apt test.
 harness = false
 name = "package_units"
-# The base image and the packages come from a registry and a mirror.
+# Debian's packages come from a mirror.
 required-features = ["network"]
 
 [dependencies]

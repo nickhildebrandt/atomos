@@ -1,38 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What invalidates the folded base image kept between builds, worked out
-//! rather than typed.
+//! What invalidates what the engine keeps between builds besides a step's
+//! module, worked out rather than typed.
 //!
-//! The folded tree is kept in the step store under the manifest's digest
-//! (Q-076). The digest says which image; it does not say how atomos turned the
-//! image into a tree. A change to that — how a layer is read, how layers fold,
-//! what is emptied on the way through, how a tree is written down — must not be
-//! served a tree the old code made, and a number somebody raises by hand is a
-//! number somebody forgets (§13). So it is computed here, the way the modules'
-//! epochs are, from the source that makes the tree and the package version.
+//! A kept step's result, a compressed block, what was read of an index, a
+//! rescue shell: each is kept under a key that says what it was made of, and
+//! not how atomos made it. A change to that -- how the sandbox runs a step,
+//! how the extractor lays the essential packages and orders the rest, how a
+//! result is written down -- must not be served what the old code made, and
+//! a number somebody raises by hand is a number somebody forgets (§13). So it
+//! is computed here, the way the modules' epochs are, from the source that
+//! makes it and the package version.
 //!
-//! **No semantics**: moving a comment folds the base image once more. That is
-//! a quarter of a second; a stale tree is a wrong image.
+//! **No semantics**: moving a comment runs every step once more. That is one
+//! cold build; a stale result is a wrong image.
 
 use std::path::PathBuf;
-
-/// The source that decides what the kept tree holds. Relative to this crate.
-const MAKES_THE_TREE: &[&str] = &[
-    "src/bootstrap.rs",
-    "src/layer.rs",
-    // Which extended attributes the folded tree keeps is decided where the
-    // sandbox decides what it hands back, so that the two agree.
-    "src/sandbox/tree.rs",
-    "../atomos-oci/src",
-    "../atomos-modulekit/src",
-];
 
 /// The source that decides what a kept step holds besides its module: the
 /// sandbox a package step runs in — what goes into it, what comes back out of
 /// it — and how a step's result is written down. A module's own epoch cannot
 /// see this crate, and a change here (the setuid bits a tree lost on the way
-/// back, once) changes what every package step produces.
-const MAKES_A_STEP: &[&str] = &["src/sandbox", "src/layer.rs", "../atomos-modulekit/src"];
+/// back, once) changes what every package step produces. And the extractor:
+/// which packages a step installs ([`resolve`]), in which order, and the
+/// essential packages' files laid before dpkg runs ([`bootstrap`]) -- and the
+/// tar reader that reads them.
+///
+/// [`resolve`]: src/resolve.rs
+/// [`bootstrap`]: src/bootstrap.rs
+const MAKES_A_STEP: &[&str] = &[
+    "src/sandbox",
+    "src/layer.rs",
+    "src/resolve.rs",
+    "src/bootstrap.rs",
+    "src/deb.rs",
+    "../atomos-oci/src/tar.rs",
+    "../atomos-modulekit/src",
+];
 
 /// The source that decides what is kept of a package index: how it is read.
 const READS_AN_INDEX: &[&str] = &["src/index.rs"];
@@ -47,9 +51,8 @@ const TAKES_THE_RESCUE_SHELL: &[&str] = &["src/rescue.rs"];
 const MAKES_A_BLOCK: &[&str] = &["../atomos-image/src/squashfs/mod.rs"];
 
 fn main() {
-    for source in MAKES_THE_TREE
+    for source in MAKES_A_STEP
         .iter()
-        .chain(MAKES_A_STEP)
         .chain(MAKES_A_BLOCK)
         .chain(READS_AN_INDEX)
         .chain(TAKES_THE_RESCUE_SHELL)
@@ -57,10 +60,7 @@ fn main() {
         println!("cargo:rerun-if-changed={source}");
     }
     let generated = format!(
-        "/// What the kept base tree is keyed on besides the manifest's digest:\n\
-         /// the source that makes it, and the package version.\n\
-         pub(crate) const BASE_TREE: u64 = {};\n\
-         /// What every kept step is addressed by besides its key: the source\n\
+        "/// What every kept step is addressed by besides its key: the source\n\
          /// that runs a step and writes its result down, and the package version.\n\
          pub(crate) const STEPS: u64 = {};\n\
          /// What every kept compressed block is named by besides libzstd's\n\
@@ -72,7 +72,6 @@ fn main() {
          /// What a kept rescue shell is named by besides its package's hash:\n\
          /// the source that takes it out of the package.\n\
          pub(crate) const RESCUE: u64 = {};\n",
-        literal(epoch_of(MAKES_THE_TREE)),
         literal(epoch_of(MAKES_A_STEP)),
         literal(epoch_of(MAKES_A_BLOCK)),
         literal(epoch_of(READS_AN_INDEX)),

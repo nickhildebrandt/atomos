@@ -254,7 +254,7 @@ fn the_base_module_contributes_nothing_on_its_own() {
     assert_eq!(
         plan.len(),
         16,
-        "the base image's packages upgraded, hostname, identity, the kernel, keyboard, locale, \
+        "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
          system bus, compressed memory, the made-up accounts' names, and the disks' health"
     );
@@ -537,7 +537,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
 
     // A tree the step cannot write into, so it fails for a reason the module
     // reports rather than one the test invents: `/etc` as a symbolic link,
-    // which is what a base image would have to ship for a module to be
+    // which is what a package would have to ship for a module to be
     // redirected -- and is refused rather than followed.
     let mut blocked = Rootfs::new();
     blocked.link("/etc", "usr/etc").expect("a link");

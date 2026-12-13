@@ -152,7 +152,7 @@ fn a_configuration_that_asks_for_nothing_plans_nothing() {
     assert_eq!(
         plan.result(),
         Key::root(),
-        "a build that does nothing leaves the base image, so the result is where it started"
+        "a build that does nothing leaves the empty tree, so the result is where it started"
     );
 }
 

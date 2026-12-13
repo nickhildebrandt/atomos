@@ -25,6 +25,10 @@ struct Overwriting {
 }
 
 impl Sandbox for Overwriting {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -130,9 +134,9 @@ fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
         "var/lib/dbus/machine-id",
         "etc/passwd-",
         "var/log/dpkg.log",
-        "var/lib/apt/lists/deb.debian.org_debian_dists_trixie_InRelease",
+        "var/cache/debconf/templates.dat",
         "var/log/journal/0123/system.journal",
-        "etc/dpkg/dpkg.cfg.d/docker",
+        "usr/sbin/policy-rc.d",
         "etc/systemd/system/timers.target.wants/apt-daily.timer",
     ] {
         install_over(
@@ -327,6 +331,10 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
 struct Leaving(fn(&mut Rootfs));
 
 impl Sandbox for Leaving {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -357,13 +365,13 @@ fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
 
 #[test]
 fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
-    // A base image whose `/etc/dpkg` is a file: the inherited settings below
-    // it cannot be taken out, and nothing runs.
+    // A tree whose `/etc/dpkg` is a file: how dpkg installs cannot be said
+    // below it, and nothing runs.
     let mut image = common::image();
     image.write("/etc/dpkg", b"a file", 0o644).expect("a file");
     let said = refused_in(&mut image, &Leaving(|_| {}));
     assert!(
-        said.contains("taking /etc/dpkg/dpkg.cfg.d/docker back out"),
+        said.contains("writing /etc/dpkg/dpkg.cfg.d/99-atomos"),
         "{said}"
     );
     // And one whose `/var/log` is: no log is made a log of nothing.
@@ -402,8 +410,9 @@ fn a_link() -> Entry {
 #[test]
 fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
     // A tree put back as a cached layer is -- restored, with no check of what
-    // is above each path -- with a link above what apt left: neither a host
-    // key nor a fetched package below it is taken out through the link.
+    // is above each path -- with a link above what dpkg left: neither a host
+    // key nor the answers dpkg asked for below it is taken out through the
+    // link.
     let said = refused_in(
         &mut common::image(),
         &Leaving(|image| {
@@ -418,12 +427,14 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
         &mut common::image(),
         &Leaving(|image| {
             image
-                .restore("/var/cache/apt/archives/a.deb", Entry::file("deb", 0o644))
+                .restore("/var/cache/debconf/config.dat", Entry::file("", 0o644))
                 .expect("restored");
-            image.restore("/var/cache/apt", a_link()).expect("restored");
+            image
+                .restore("/var/cache/debconf", a_link())
+                .expect("restored");
         }),
     );
-    assert!(said.contains("emptying /var/cache/apt/archives"), "{said}");
+    assert!(said.contains("emptying /var/cache/debconf"), "{said}");
     // Nor a log file no package ships, below a link a log directory became.
     let said = refused_in(
         &mut common::image(),

@@ -131,9 +131,13 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
 fn negative_claims_are_derived_too() {
     // Claims that fail on a machine where something is there that should
     // not be: root reachable by a password, the image's own filesystem
-    // blocked.
+    // blocked, a policy that forbids starting a service (M15.30).
     let expectations = derive(&config("name: minimal\n"));
-    for id in ["system:root/no_password", "hardening:blocked/not_squashfs"] {
+    for id in [
+        "system:root/no_password",
+        "hardening:blocked/not_squashfs",
+        "system:services/no_start_policy",
+    ] {
         assert!(
             expectations.iter().any(|expectation| expectation.id == id),
             "{id}: nothing is checked from the side that should fail"

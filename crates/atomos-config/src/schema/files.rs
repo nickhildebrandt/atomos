@@ -451,7 +451,7 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
     ("/etc/gshadow", ACCOUNTS),
 ];
 
-/// The account database, which atomos puts together from the base image, the
+/// The account database, which atomos puts together from the root, the
 /// packages and `users`: a copy of one of its files could give an account a
 /// password, root a way in, or a stranger root's id -- everything `users`
 /// holds back (§12).

@@ -20,7 +20,7 @@ Keeping the two apart is what makes a build predictable.
 
 ## Shared logic is one module
 
-Anything two modules both need — writing a systemd unit, installing with apt,
+Anything two modules both need — writing a systemd unit, installing with dpkg,
 placing a system file — is **one module**, addressable from the configuration
 like any other, and there is no second implementation of it anywhere
 ([§5a](../../CONTRIBUTING.md)).
@@ -51,7 +51,7 @@ path, contents, mode, owner, extended attributes. A build runs unprivileged and
 cannot give a file to `root`, so a tree on disk could not express the one thing
 almost every file in a root filesystem has. The tree says who owns what and the
 [packer](../output/squashfs.md) takes ownership as an argument, which is the
-same answer the [layer reader](base-image.md) gives one step earlier. Between
+same answer the [layer reader](registry.md) gives one step earlier. Between
 the registry and the finished image, a module never writes to a disk; only the
 [sandbox](sandbox.md) puts the tree on one, for the programs that need a
 filesystem, and the [cache](cache.md) keeps what steps did.
@@ -61,10 +61,10 @@ filesystem, and the [cache](cache.md) keeps what steps did.
 | `write(path, contents, mode)` | A file owned by `root`, with the directories above it |
 | `put(path, entry)` | Anything a tree can hold, with its owner and its extended attributes |
 | `directory`, `link`, `remove` | A directory that keeps what it already was; a link replaced rather than refused; a path gone with everything under it |
-| `read`, `entry`, `exists` | What is there now, the base image included |
+| `read`, `entry`, `exists` | What is there now, the root included |
 
 A path is refused if any component of it is a **symbolic link**, including the
-last. Following one would let a link the base image shipped decide where a
+last. Following one would let a link a package shipped decide where a
 module writes — `/lib` pointing at `usr/lib`, which is exactly what a Debian
 root filesystem has — and that is a decision the image would be making about
 the build.
@@ -115,7 +115,7 @@ version of the result rather than of the code; the reasoning is in
 
 What a module writes is held, case by case, to a golden copy
 (Q-230): `crates/atomos-modules/tests/golden.rs` builds a whole configuration
-in process against a stand-in of the base image — the plan, every step, a
+in process against a stand-in of the root — the plan, every step, a
 sandbox that runs nothing and keeps what it was asked — and compares what each
 module wrote **itself** with `tests/golden/<module>/<case>.txt`: every path,
 with its kind, mode and owner, and a file's text. What the programs a step ran
@@ -231,7 +231,7 @@ A module writes a file; a package installed afterwards replaces it; nothing
 says so. That is how a keymap disappeared: Debian's `tmpfiles` rules replace
 `/etc/vconsole.conf` on every package install, and every test in this
 repository agreed with the module, because they all look at the tree before the
-next `apt` run.
+next `dpkg` run.
 
 So the build keeps a record of which module wrote which path, and the package
 module compares what came back out of the sandbox against it. A build in which
@@ -246,7 +246,7 @@ What is recorded is what a module **wrote itself**, through the tree:
   module that installs something and writes its own configuration — the
   firewall's ruleset, its unit's link — is recorded for its own files and for
   nothing a package brought.
-- **Not the package manager's own work.** What `apt` writes on every install —
+- **Not the package manager's own work.** What the package module writes on every install —
   its configuration, and what it tidies after the sandbox — is shared by every
   module that installs anything, and owned by none of them.
 - **A step from the cache records the same as one that ran.** A layer marks
@@ -262,24 +262,25 @@ registry rather than a configuration file, and `/etc/locale.gen`, which the
 
 ## How a package is installed is this project's decision
 
-The base image ships six configuration files that decide how `apt` and `dpkg`
-behave: no `fsync`, no translations, compressed indexes, the archive cache
-deleted after every run — and a `path-exclude` list that strips the
-documentation and the manual pages out of **every package this project
-installs**.
+dpkg's behaviour is set by files in `/etc/dpkg/dpkg.cfg.d`, and the
+package module writes its own, with the reasoning in the file
+([Q-055](../QUESTIONS.md)). Until 2026-12-13 every image started from
+`debian:trixie-slim`, which carried six such files of Docker's — no
+`fsync`, no translations, compressed indexes, the archive cache deleted
+after every run, and a `path-exclude` list that stripped the documentation
+and the manual pages out of every package — and a `policy-rc.d` it never
+named, which shipped in every image. The module took the six out before its
+first install; the root is now laid from Debian's packages and carries none
+of them ([measurement
+0091](../measurements/0091-a-root-from-debians-packages.md)).
 
-Most of those effects are the ones we would choose. None of the decisions was
-ours: they belong to whoever builds the base image, they change when that
-changes, and an operator reading `/etc/dpkg/dpkg.cfg.d` on a machine this
-project built finds a file called `docker` on it. So the package module removes
-them and writes its own, with the reasoning in the file
-([Q-055](../QUESTIONS.md)).
-
-**With one deliberate difference: the manual pages and the documentation stay.**
-An atomos machine is one where `man nft` works for somebody sitting at the
-console at three in the morning with no network and no second machine — which
-also means the reader is installed, by [its own module](../modules/README.md),
-and that nothing rebuilds its index nightly.
+**The manual pages and the documentation stay.** An atomos machine is one
+where `man nft` works for somebody sitting at the console at three in the
+morning with no network and no second machine — which also means the reader
+is installed, by [its own module](../modules/README.md), and that nothing
+rebuilds its index nightly. What is excluded is what no machine reads:
+locales but the ones every machine has, lintian's and linda's overrides,
+and the help of desktops it does not run.
 
 ## Debian's units are Debian's
 

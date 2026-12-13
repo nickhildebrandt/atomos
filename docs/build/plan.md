@@ -77,9 +77,9 @@ what is expensive first and what is cheap last:
 Static properties only, so that one configuration is one order on every machine
 and in every run (§13), and nothing about it is a field: the order is what the
 steps do, not something an operator writes. For the example gateway that is
-every program — the base image's packages upgraded first, which every module
-that installs waits for by its `after` ([Q-284](../QUESTIONS.md), [the apt
-module](../modules/apt.md)), then the firewall, the kernel, the manual pages, the clock, then the
+every program — the root laid from Debian's essential and required packages
+first, which every module that installs waits for by its `after` (Q-375,
+[the package module](../modules/apt.md)), then the firewall, the kernel, the manual pages, the clock, then the
 keyboard, the locale, the network, the packages and the SSH server — and after
 them every step that only writes files, with who may log in, the copies and an
 account's keys at the end. What that buys an edit is
@@ -184,8 +184,9 @@ builds from, the second is a defect and stops.
 
 Two things a result depends on are **not** in the plan's keys, because the plan
 is derived before anything outside is asked and `atomos validate --plan` needs
-no network: the base image's manifest digest ([Q-078](../QUESTIONS.md)) and the
-state of the archive packages come from ([Q-079](../QUESTIONS.md)). Both go into
+no network: the state of the archive packages come from
+([Q-079](../QUESTIONS.md)), and, until Q-375, the base image's manifest digest
+([Q-078](../QUESTIONS.md)), which no build has any more. The state goes into
 **where** a result is kept instead ([the cache](cache.md)).
 
 Which steps the archive's state reaches is decided per module and, like the
@@ -216,5 +217,5 @@ means.
 ## Related
 
 - [What a module is](modules.md) — the contract a plan is derived through
-- [The base image](base-image.md) — where the tree the plan runs against comes from
+- [The packages](packages.md) — where the root the plan's first step lays comes from
 - [The cache](cache.md) — what a key buys

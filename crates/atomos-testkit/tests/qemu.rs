@@ -18,7 +18,7 @@
 //!
 //! The kernel and the modules the guests load, a static `busybox` and
 //! systemd's EFI stub are Debian's own, of the release every image is built
-//! from ([`atomos_config::debian::RELEASE`]), fetched the way a build fetches:
+//! from (`atomos_config::debian::RELEASE`), fetched the way a build fetches:
 //! the archive's signed release files verified against Debian's keyring, the
 //! indexes they name, and each package held to the hash those name. Never the
 //! host's: a test does not depend on the layout of the machine it runs on, and
@@ -184,8 +184,8 @@ impl Parts {
 }
 
 /// Debian's archive, asked as a build asks it: the apt module says what to
-/// ask about an image of the release, the engine verifies the signed release
-/// files against Debian's keyring and reads the indexes they name.
+/// ask -- the release atomos builds, under the keyring it carries -- the
+/// engine verifies the signed release files and reads the indexes they name.
 struct Debian {
     client: Archive,
     store: Cache,
@@ -196,33 +196,11 @@ impl Debian {
     /// The archive as it is now, or -- where it cannot be asked -- as it was
     /// when it last answered here, which is said.
     fn asked(root: &Path) -> Self {
-        // Debian's keyring the engine keeps (§5d rule 7), never the build
-        // machine's own, which is whatever release it runs.
-        let keyring = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../atomos-engine/data/debian-archive-keyring.pgp"),
-        )
-        .expect("Debian's archive keyring");
-        let mut base = atomos_modulekit::rootfs::Rootfs::new();
-        base.write(
-            "/usr/lib/os-release",
-            format!("VERSION_CODENAME={}\n", atomos_config::debian::RELEASE).as_bytes(),
-            0o644,
-        )
-        .expect("the release, said");
-        base.write(
-            "/usr/share/keyrings/debian-archive-keyring.pgp",
-            &keyring,
-            0o644,
-        )
-        .expect("the keyring, in place");
-
         let client = Archive::default();
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");
         let fetch = |url: &str| client.fetch(url, FETCHED).map_err(Unfetched::from);
         let heard = atomos_engine::upstream::ask(
             &atomos_modules::registry().expect("the modules register"),
-            &base,
             &store,
             true,
             &fetch,

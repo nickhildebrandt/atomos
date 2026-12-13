@@ -78,7 +78,7 @@ fn the_refusal_says_what_to_do_about_it() {
 fn what_is_not_a_private_key_is_not_refused() {
     // Everything an image is *supposed* to carry that looks adjacent. A false
     // positive here would stop a build that is doing nothing wrong -- and the
-    // ssl certificates in the base image mean it would stop every build.
+    // ssl certificates in the root mean it would stop every build.
     for (path, contents) in [
         (
             "etc/ssl/certs/ca.pem",

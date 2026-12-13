@@ -7,11 +7,12 @@
 //! no other module does, and each is the engine's to give, because each
 //! reaches what a module may not:
 //!
-//! - **an environment** to build in: the base image the build started from,
-//!   never the image being built, so that nothing an earlier step put there
-//!   reaches the result unkeyed; and what installing the build's own
-//!   packages into it brings, by version and checksum, from the indexes the
-//!   build verified -- what the result's key is made of;
+//! - **an environment** to build in: never the image being built, so that
+//!   nothing an earlier step put there reaches the result unkeyed, but a
+//!   root of its own laid as every image's is -- Debian's essential and
+//!   required packages -- with the recipe's packages installed into it, every
+//!   one by version and checksum from the indexes the build verified: what
+//!   the result's key is made of (Q-400);
 //! - **a pinned source**, fetched and held to its SHA-256 and to the
 //!   signature its project puts on it, by a key atomos carries by
 //!   fingerprint;
@@ -45,8 +46,7 @@ pub struct Package {
     pub version: String,
     /// The architecture it is built for, or `all`.
     pub architecture: String,
-    /// The SHA-256 of its `.deb` the index names, in hex; empty for a
-    /// package of the base image that no index names any more.
+    /// The SHA-256 of its `.deb` the index names, in hex.
     pub sha256: String,
 }
 
@@ -87,23 +87,15 @@ pub struct Pinned<'a> {
 ///
 /// [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 pub trait Facility: Sync {
-    /// The base image the build started from, before any step: what an
-    /// environment is made from.
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal`], where this build kept none.
-    fn base(&self) -> Result<Rootfs, Refusal>;
-
-    /// Every package of an environment that is `base` with `names`
-    /// installed into it, as the indexes this build verified name each: the
-    /// base's own at their versions, and what installing `names` brings at
-    /// the version apt would choose. In the order of their names.
+    /// Every package of an environment: a root as every image's is laid
+    /// ([`crate::packages::Packages::root`]) with `names` installed into it,
+    /// as the indexes this build verified name each. In the order of their
+    /// names.
     ///
     /// # Errors
     ///
     /// [`Refusal`], naming a package no verified index names.
-    fn packages(&self, base: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal>;
+    fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal>;
 
     /// Whether `environment` holds only what [`Facility::packages`] said it
     /// would: a package at another version, or one it did not name, is a

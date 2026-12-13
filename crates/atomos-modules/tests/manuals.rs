@@ -28,6 +28,10 @@ struct Installing {
 }
 
 impl Sandbox for Installing {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
@@ -35,10 +39,10 @@ impl Sandbox for Installing {
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         let mut asked = self.asked.lock().expect("nothing else holds it");
-        let installing = commands.iter().flatten().any(|word| word == "man-db");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
+        let installing = common::sandboxes::handed(commands)
+            .iter()
+            .any(|name| name == "man-db");
+        asked.extend(common::sandboxes::handed(commands));
 
         let mut entries = image.entries().clone();
         if installing {
@@ -95,7 +99,7 @@ fn every_machine_can_read_its_own_documentation() {
             .lock()
             .expect("nothing else holds it")
             .iter()
-            .any(|word| word == "man-db"),
+            .any(|name| name == "man-db"),
         "the reader is installed by the module that wants the pages readable"
     );
     assert!(image.exists("/usr/bin/man"));

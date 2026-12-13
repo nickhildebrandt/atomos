@@ -15,7 +15,7 @@ use atomos_cache::Store;
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::layer;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use tempfile::TempDir;
 
 /// Whether a step's result was put back. Every result in these tests either
@@ -28,14 +28,9 @@ fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
         .is_some()
 }
 
-/// The base image a test's steps are built on.
-const BASE: &str = "sha256:00000000000000000000000000000000000000000000000000000000000000aa";
-
-/// A cache on a directory, for steps built on [`BASE`].
-fn on_base(workspace: &TempDir) -> Cache {
-    Cache::at(workspace.path())
-        .expect("a usable cache")
-        .on(BASE)
+/// A cache on a directory.
+fn cache_at(workspace: &TempDir) -> Cache {
+    Cache::at(workspace.path()).expect("a usable cache")
 }
 
 /// A key that is a key, derived the way the planner derives one.
@@ -70,7 +65,7 @@ fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
 #[test]
 fn a_step_whose_result_was_kept_does_not_have_to_run() {
     let workspace = common::directory("hit");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let (image, changed) = stepped();
 
     cache
@@ -100,7 +95,7 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
 #[test]
 fn a_key_nobody_stored_is_a_miss() {
     let workspace = common::directory("miss");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
@@ -109,7 +104,7 @@ fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
     // Q-080: every entry carries the hash noted when it was kept. A byte that
     // changed on the disk since is a step that runs, never a layer served.
     let workspace = common::directory("damaged");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let (image, changed) = stepped();
     cache
         .keep(&key(), &image, &changed, &changed)
@@ -130,7 +125,7 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
     // on every core. Whole, it is served; a byte changed in any piece, not
     // only the last, is a miss.
     let workspace = common::directory("damaged-large");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
     let large: Vec<u8> = (0..5u32 << 20)
         .map(|index| index.to_le_bytes()[1])
@@ -161,19 +156,19 @@ fn what_one_build_kept_another_build_finds() {
     let workspace = common::directory("shared");
     let (image, changed) = stepped();
 
-    on_base(&workspace)
+    cache_at(&workspace)
         .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
     let mut fresh = Rootfs::new();
-    assert!(restored(&on_base(&workspace), &key(), &mut fresh));
+    assert!(restored(&cache_at(&workspace), &key(), &mut fresh));
     assert_eq!(fresh.entries(), image.entries());
 }
 
 #[test]
 fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
     let workspace = common::directory("distinct");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let (image, changed) = stepped();
 
     cache
@@ -190,7 +185,7 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     // what a package that turns a directory into a link would hit on every
     // warm build.
     let workspace = common::directory("dir-to-link");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let base = || {
         let mut image = Rootfs::new();
         image.write("/opt/thing", b"x", 0o644).expect("written");
@@ -226,7 +221,7 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     // step over a tree that is half one state and half another is not what
     // the step would do anyway.
     let workspace = common::directory("midway");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
     image.write("/opt/thing", b"x", 0o644).expect("written");
     image.take_changes();
@@ -242,37 +237,6 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
         .restore(&key(), &mut elsewhere)
         .expect_err("it stops rather than missing");
     assert!(matches!(error, layer::Error::Midway { .. }), "{error}");
-}
-
-#[test]
-fn a_step_built_on_one_base_is_not_served_on_another() {
-    // Q-078: when Debian rebuilds the base image, every step runs again
-    // rather than laying what it did on the old image over the new one.
-    let workspace = common::directory("other-base");
-    let (image, changed) = stepped();
-    on_base(&workspace)
-        .keep(&key(), &image, &changed, &changed)
-        .expect("kept");
-
-    let moved = Cache::at(workspace.path())
-        .expect("the same directory")
-        .on(&BASE.replace("aa", "bb"));
-    assert!(!restored(&moved, &key(), &mut Rootfs::new()));
-    assert!(restored(&on_base(&workspace), &key(), &mut Rootfs::new()));
-}
-
-#[test]
-fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
-    let workspace = common::directory("no-base");
-    let cache = Cache::at(workspace.path()).expect("a usable cache");
-    let (image, changed) = stepped();
-
-    let why = cache
-        .keep(&key(), &image, &changed, &changed)
-        .expect_err("refused, and reported")
-        .to_string();
-    assert!(why.contains("base image"), "{why}");
-    assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
 
 /// The one entry in the step store.
@@ -312,7 +276,7 @@ fn a_blob_that_was_kept_comes_back_without_asking_a_registry() {
     // for a tag to move under and nothing to go stale.
     let workspace = common::directory("blob");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
-    let bytes = b"a layer of a base image".to_vec();
+    let bytes = b"a layer of a container image".to_vec();
     let digest = digest_of(&bytes);
 
     cache.keep_blob(&digest, &bytes).expect("kept");
@@ -353,7 +317,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     // things; one answering for the other would put a compressed tar where an
     // image's changes should be.
     let workspace = common::directory("spaces");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
 
     let (image, changed) = stepped();
     cache
@@ -369,76 +333,13 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     );
 }
 
-// --- the folded base image (Q-076) ---------------------------------------
-
-/// A small stand-in for a folded base image: a directory, a file somebody
-/// other than root owns, and a link.
-fn folded() -> Rootfs {
-    let mut tree = Rootfs::new();
-    tree.put(
-        "/etc/owned",
-        Entry::file("theirs\n", 0o600).owned_by(atomos_modulekit::rootfs::Owner::user(42, 42)),
-    )
-    .expect("written");
-    tree.link("/bin/sh", "/usr/bin/dash").expect("linked");
-    tree.take_changes();
-    tree
-}
-
-const MANIFEST: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000001";
-
-#[test]
-fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
-    let workspace = common::directory("base-tree");
-    let cache = Cache::at(workspace.path()).expect("a usable cache");
-    let tree = folded();
-
-    cache.keep_base_tree(MANIFEST, &tree).expect("kept");
-    let back = cache.base_tree(MANIFEST).expect("found again");
-    assert_eq!(back.entries(), tree.entries());
-    assert!(
-        back.changes().is_empty(),
-        "the base image is not something the first step did"
-    );
-}
-
-#[test]
-fn another_manifest_is_another_tree() {
-    let workspace = common::directory("base-tree-other");
-    let cache = Cache::at(workspace.path()).expect("a usable cache");
-    cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
-    assert!(
-        cache.base_tree(&MANIFEST.replace("01", "02")).is_none(),
-        "a base image that moved is folded again"
-    );
-}
-
-#[test]
-fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
-    let workspace = common::directory("base-tree-damaged");
-    let cache = Cache::at(workspace.path()).expect("a usable cache");
-    cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
-
-    // The one entry in the step store, with its last byte changed: what a
-    // damaged disk or a half-finished copy leaves.
-    let entry = only_entry(&workspace);
-    let mut bytes = fs::read(&entry).expect("readable");
-    let last = bytes.len() - 1;
-    bytes[last] ^= 0xff;
-    fs::write(&entry, bytes).expect("written back");
-
-    assert!(cache.base_tree(MANIFEST).is_none());
-}
-
 #[test]
 fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
     // Two results, each whole and each sealed, swapped on the disk: what a
     // writer that took the wrong file would leave. Neither is served under
     // the other's name.
     let workspace = common::directory("swapped");
-    let cache = Cache::at(workspace.path())
-        .expect("a usable cache")
-        .on(BASE);
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let (image, changed) = stepped();
     let (one, other) = (crate_key(b"one step"), crate_key(b"another step"));
     cache.keep(&one, &image, &changed, &changed).expect("kept");
@@ -461,44 +362,6 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
 
     assert!(!restored(&cache, &one, &mut Rootfs::new()));
     assert!(!restored(&cache, &other, &mut Rootfs::new()));
-}
-
-#[test]
-fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
-    // Each of these passes the hash noted for it -- it was kept that way -- and
-    // each is a tree no fold produces: a hard link to nothing, and a file
-    // where a directory has to be. A fresh fold refuses both, so a kept one is
-    // not let in by a door the fold does not use.
-    for (path, entry, beside) in [
-        (
-            "/usr/bin/sh",
-            Entry {
-                content: Content::HardLink("/usr/bin/dash".to_owned()),
-                ..Entry::file("", 0o755)
-            },
-            None,
-        ),
-        (
-            "/etc/passwd/shadow",
-            Entry::file("root:!:1::::::\n", 0o600),
-            Some((
-                "/etc/passwd",
-                Entry::file("root:x:0:0::/root:/bin/sh\n", 0o644),
-            )),
-        ),
-    ] {
-        let workspace = common::directory("base-tree-unfoldable");
-        let cache = Cache::at(workspace.path()).expect("a usable cache");
-        let mut tree = Rootfs::new();
-        if let Some((above, file)) = beside {
-            tree.restore(above, file).expect("restored");
-        }
-        tree.restore(path, entry)
-            .expect("restore asks only whether a path is one");
-        cache.keep_base_tree(MANIFEST, &tree).expect("kept");
-
-        assert!(cache.base_tree(MANIFEST).is_none(), "{path} came back");
-    }
 }
 
 #[test]
@@ -542,15 +405,6 @@ fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
     );
 }
 
-#[test]
-fn a_build_with_no_cache_keeps_no_base_tree() {
-    let cache = Cache::none();
-    cache
-        .keep_base_tree(MANIFEST, &folded())
-        .expect("nowhere to keep it");
-    assert!(cache.base_tree(MANIFEST).is_none());
-}
-
 fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut left = vec![root.to_path_buf()];
@@ -572,17 +426,14 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     // `--fresh` distrusts what is stored; it does not stop storing, so the
     // build after it is warm again.
     let workspace = common::directory("fresh");
-    let fresh = Cache::fresh(workspace.path())
-        .expect("a usable cache")
-        .on(BASE);
+    let fresh = Cache::fresh(workspace.path()).expect("a usable cache");
     let (image, changed) = stepped();
     fresh
         .keep(&key(), &image, &changed, &changed)
         .expect("kept");
-    let bytes = b"a layer of a base image".to_vec();
+    let bytes = b"a layer of a container image".to_vec();
     let digest = digest_of(&bytes);
     fresh.keep_blob(&digest, &bytes).expect("kept");
-    fresh.keep_base_tree(MANIFEST, &folded()).expect("kept");
     let answer = atomos_engine::store::Remembered {
         state: [7; 32],
         releases: Vec::new(),
@@ -597,7 +448,6 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
         "no step's result"
     );
     assert_eq!(fresh.blob(&digest), None, "no blob");
-    assert!(fresh.base_tree(MANIFEST).is_none(), "no folded base image");
     assert_eq!(
         fresh.remembered("the archive"),
         None,
@@ -605,10 +455,9 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     );
     assert_eq!(fresh.rescue_shell("ab"), None, "no rescue shell");
 
-    let next = on_base(&workspace);
+    let next = cache_at(&workspace);
     assert!(restored(&next, &key(), &mut Rootfs::new()));
     assert_eq!(next.blob(&digest), Some(bytes));
-    assert!(next.base_tree(MANIFEST).is_some());
     assert_eq!(next.remembered("the archive"), Some(answer));
     assert_eq!(next.rescue_shell("ab"), Some(b"a shell".to_vec()));
     assert_eq!(
@@ -788,7 +637,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     use atomos_engine::{plan, run};
 
     let workspace = common::directory("midway-build");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let mut registry = atomos_modulekit::registry::Registry::new();
     registry.add(Box::new(Undeclared)).expect("registers");
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
@@ -833,7 +682,7 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     // Its hash matches, so nothing changed on the disk -- and what was kept is
     // not something this version reads, which is a step that runs.
     let workspace = common::directory("foreign");
-    let cache = on_base(&workspace);
+    let cache = cache_at(&workspace);
     let (image, changed) = stepped();
     cache
         .keep(&key(), &image, &changed, &changed)

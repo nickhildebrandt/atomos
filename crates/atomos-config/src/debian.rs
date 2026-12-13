@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one Debian this atomos builds on (round 15's 3.5, decision 0044):
-//! trixie, Debian 13, and no other -- the base image named after it, and an
-//! image that says it is another refused. Its point releases are no other
+//! trixie, Debian 13, and no other -- the archive's suites named after it,
+//! and an image that says it is another refused. Its point releases are no other
 //! Debian. The next is a port of its own, made on a branch, the whole suite
 //! green on it and every measurement taken again, and then a new atomos.
 //!

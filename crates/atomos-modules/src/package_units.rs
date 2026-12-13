@@ -19,7 +19,7 @@
 //! plain `packages` list asked for the package. A socket, a timer or a path
 //! unit counts as much as a service: each starts one. What stays:
 //!
-//! - a link that was there before the install -- the base image's, or one a
+//! - a link that was there before the install -- the root's, or one a
 //!   module made, which the build records as that module's;
 //! - a link of systemd's own units ([`crate::systemd::OWN`]), which no module
 //!   installs and every image has;

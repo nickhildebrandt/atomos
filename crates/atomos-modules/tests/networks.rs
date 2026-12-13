@@ -626,7 +626,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         panic!("a resolver that could not be installed is not a resolver");
     };
     assert!(
-        atomos_journal::said(&error).contains("no sandbox"),
+        atomos_journal::said(&error).contains("verified no index of the archive"),
         "{error}"
     );
     assert!(

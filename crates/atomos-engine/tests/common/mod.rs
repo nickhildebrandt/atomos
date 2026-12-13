@@ -51,11 +51,9 @@ pub(crate) fn directory(name: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
-/// A cache on a directory, for steps built on a stand-in base image.
+/// A cache on a directory.
 pub(crate) fn cache(directory: &Path) -> Cache {
-    Cache::at(directory)
-        .expect("a usable cache")
-        .on("sha256:the-stand-in-base")
+    Cache::at(directory).expect("a usable cache")
 }
 
 /// A machine's configuration, from its text.

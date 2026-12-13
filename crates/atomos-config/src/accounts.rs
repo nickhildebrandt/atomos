@@ -173,7 +173,7 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
 /// Every declared account's id, by name: the one its name leads to, or -- on
 /// the rare collision -- the next free one after it, given in the order of
 /// the names, so that which of two gets its own does not depend on which was
-/// written first. An account a package or the base image has may hold the
+/// written first. An account a package or the root has may hold the
 /// number too; that only the build sees, and it says so.
 #[must_use]
 pub fn planned(users: &[User]) -> BTreeMap<String, u32> {

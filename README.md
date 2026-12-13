@@ -25,14 +25,14 @@ What exists today, and is proven by booting it:
 | The output encoders — [squashfs](docs/output/squashfs.md), [initramfs](docs/output/initramfs.md), [UKI](docs/output/uki.md), and for a disk [FAT](docs/output/fat.md), [GPT](docs/output/gpt.md), [qcow2](docs/output/qcow2.md), [vmdk, vhd and raw](docs/output/disks.md), and [a virtual machine's pool](docs/output/btrfs.md) | Written, and an image built from them boots on real firmware ([measurement 0003](docs/measurements/0003-unprivileged-boot-harness.md)); a `vm` disk boots in the acceptance tests and mounts the pool the build made, a kiosk boots over the network with its page on the screen |
 | [`atomos-init`](docs/boot/atomos-init.md), PID 1 inside the image | Written, and it brings a machine up |
 | [The plan](docs/build/plan.md) and its cache keys, and [what a module is](docs/build/modules.md) | Written. A plan is derived reproducibly from a configuration, and [the modules](docs/modules/README.md) fill it |
-| [The base image](docs/build/base-image.md): naming it, fetching it, verifying it, folding its layers | Written, and tested against a real registry |
+| [Images from a registry](docs/build/registry.md): naming them, fetching them, verifying them, folding their layers -- for container images; no image starts from a base image | Written, and tested against a real registry |
 | [The cache](docs/build/cache.md), [the build sandbox](docs/build/sandbox.md), the module standard library, [the record of a build](docs/build/manifest.md) | Written. `atomos build <file>`, and an image it builds boots in the acceptance tests |
 | [The settings file](docs/settings.md): which socket, VLAN or bond each network is on, and the profiles NetworkManager reads from it | Written, held to `nmcli`; a router and a client boot over two wires bonded in LACP, carrying two networks, one tagged |
 | [The command line](docs/cli.md): `init`, `validate`, `render`, `build`, `test`, `vault`, `settings`, `write-image`, `completions` | Written, with one way of speaking: the route of steps upfront and a summary at the end, or for `render` the answer alone ([decision 0028](docs/decisions/0028-one-way-of-speaking.md)) |
 | [`atomos test`](docs/cli.md#atomos-test-file): any image a build wrote, booted beside [the prober](docs/planning/the-prober.md) on every one of its networks, and every claim it carries asked | Written; the gateway's 136 claims answered in about a minute and a quarter, an untrue one failing the run by name |
 
-The chain is whole: a configuration becomes a plan, the plan runs against
-Debian's base image — in a sandbox where somebody else's program has to run —
+The chain is whole: a configuration becomes a plan, the plan lays a root of
+Debian's own packages and runs against it — in a sandbox where somebody else's program has to run —
 and what comes out boots, checked by tests that boot it. What is still open, and
 why, is in [the questions](docs/QUESTIONS.md).
 

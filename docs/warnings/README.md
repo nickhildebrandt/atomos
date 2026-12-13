@@ -50,7 +50,7 @@ earlier answer stood in), `archive-never-answered` (there was none),
 (the archive answered, with a state newer than the lock list's) are raised
 by exclusive states of one build; `account-id-displaced` (another declared account's
 name leads to the same id) and `account-id-held-by-the-image` (an account of
-the base image or of a package holds it) by different holders; `not-tested`
+the root or of a package holds it) by different holders; `not-tested`
 (no test could run) and `prober-doubts-itself` (a test ran, and the machine
 that asks did not hold its own claims) by a test that did not run and one
 that did.

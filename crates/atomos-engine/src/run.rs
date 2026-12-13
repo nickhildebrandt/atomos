@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
@@ -230,6 +231,9 @@ pub struct Report {
 pub struct Supplies<'a> {
     /// What the indexes this build verified say of each package.
     pub catalogue: &'a Catalogue,
+    /// The same, as the resolver reads it: each package's one candidate
+    /// ([`crate::resolve`]).
+    pub universe: &'a crate::resolve::Universe<'a>,
     /// Fetch a file of at most this many bytes.
     pub fetch: &'a Download<'a>,
     /// The moment the programs stamp for now, in seconds since the epoch:
@@ -241,7 +245,7 @@ pub struct Supplies<'a> {
     pub epoch: Option<u64>,
     /// For a build held to its project's lock list (`--locked`), what the
     /// lock list pins for the image: nothing else is handed over, and a
-    /// package step that wants anything else is refused before apt installs
+    /// package step that wants anything else is refused before dpkg installs
     /// it ([`crate::lock`]). None for any other build.
     pub admitted: Option<&'a crate::lock::Admitted>,
     /// What a step that builds from source is given besides
@@ -372,6 +376,24 @@ impl Sandbox for Unadmitted<'_> {
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         self.sandbox.running(with);
     }
+
+    fn packages(&self) -> Option<&dyn Packages> {
+        Some(self)
+    }
+}
+
+impl Packages for Unadmitted<'_> {
+    fn root(&self) -> Result<Root, Refusal> {
+        self.supplied().root()
+    }
+
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        self.supplied().resolve(held, names)
+    }
+
+    fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        self.supplied().extract(image, packages)
+    }
 }
 
 impl Watched<'_> {
@@ -387,12 +409,10 @@ impl Watched<'_> {
 }
 
 impl Facility for Watched<'_> {
-    fn base(&self) -> Result<Rootfs, Refusal> {
-        self.recipes()?.1.base()
-    }
-
-    fn packages(&self, base: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
-        crate::facility::packages(self.recipes()?.0, base, names)
+    fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
+        self.recipes()?;
+        let supplies = self.supplied.supplied()?;
+        crate::facility::packages(supplies.catalogue, supplies.universe, names)
     }
 
     fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
@@ -462,6 +482,9 @@ impl Sandbox for Watched<'_> {
             Err(_) => self.supplied.facility(),
         }
     }
+    fn packages(&self) -> Option<&dyn Packages> {
+        self.supplied.packages()
+    }
 }
 
 impl Sandbox for Supplied<'_> {
@@ -500,28 +523,35 @@ impl Sandbox for Supplied<'_> {
     /// Each file the programs want, handed over where they look for it: only
     /// a file an index this build verified names, by its address, taken from
     /// the pool where it is there and fetched into it where it is not -- all
-    /// of them at once -- and held to the hash that index names: what apt
-    /// would have checked, checked before apt sees it ([`crate::pool`]).
+    /// of them at once -- and held to the hash that index names, before dpkg
+    /// sees it ([`crate::pool`]). A build that read no index fetches as the
+    /// sandbox does where its own extractor chose the files
+    /// ([`Self::packages`]), and refuses where none did.
     fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
         if wanted.is_empty() {
             return Ok(());
         }
         let refused = |why: String| Refusal(why);
-        let supplies = self.supplies.ok_or_else(|| {
-            refused(
+        let Some(supplies) = self.supplies else {
+            // A sandbox whose own extractor chose the files fetches them as
+            // it chose them; with none, nothing here chose them.
+            if self.sandbox.packages().is_some() {
+                return self.sandbox.fetch(wanted);
+            }
+            return Err(refused(
                 "the programs want packages, and this build read no index of the archive to \
                  fetch them from: they reach no network themselves (§15.5)"
                     .to_owned(),
-            )
-        })?;
+            ));
+        };
         let (Some(kept), Some(archives)) = (self.sandbox.kept_packages(), self.sandbox.archives())
         else {
             return Err(refused(
                 "this sandbox keeps no packages to fetch into".to_owned(),
             ));
         };
-        // The step's share of the build's lock list, as apt resolved it:
-        // each file by the hash the verified index gives it.
+        // The step's share of the build's lock list, as the resolver chose
+        // it: each file by the hash the verified index gives it.
         let packages = wanted
             .iter()
             .map(|one| {
@@ -568,6 +598,74 @@ impl Sandbox for Supplied<'_> {
 
     fn facility(&self) -> Option<&dyn Facility> {
         self.sandbox.facility()
+    }
+
+    /// Its own, where the build verified an index to choose from; else the
+    /// sandbox's, if any.
+    fn packages(&self) -> Option<&dyn Packages> {
+        match self.supplies {
+            Some(_) => Some(self),
+            None => self.sandbox.packages(),
+        }
+    }
+}
+
+impl Supplied<'_> {
+    /// What the build supplies, for an extractor that needs it.
+    fn supplied(&self) -> Result<&Supplies<'_>, Refusal> {
+        self.supplies.ok_or_else(|| {
+            Refusal("this build verified no index to choose packages from".to_owned())
+        })
+    }
+}
+
+impl Packages for Supplied<'_> {
+    fn root(&self) -> Result<Root, Refusal> {
+        crate::resolve::root(self.supplied()?.universe).map_err(|error| Refusal(error.to_string()))
+    }
+
+    fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+        let held = crate::resolve::Held::of(held);
+        crate::resolve::install(self.supplied()?.universe, &held, names)
+            .map_err(|error| Refusal(error.to_string()))
+    }
+
+    /// Each package read from where [`Supplied::fetch`] handed it over and
+    /// held to its SHA-256 again -- the file is the build's own copy, which
+    /// nothing else writes, but what is laid without dpkg is checked where
+    /// it is read -- then laid ([`crate::bootstrap::extract`]).
+    fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal> {
+        let supplies = self.supplied()?;
+        let archives = self
+            .sandbox
+            .archives()
+            .ok_or_else(|| Refusal("this sandbox hands over no packages".to_owned()))?;
+        let read = packages
+            .iter()
+            .map(|chosen| {
+                let path = archives.join(&chosen.file.file);
+                let bytes = std::fs::read(&path)
+                    .map_err(|error| Refusal(format!("{}: {error}", path.display())))?;
+                let entry = supplies
+                    .catalogue
+                    .entry(&chosen.name, &chosen.version, &chosen.architecture)
+                    .ok_or_else(|| {
+                        Refusal(format!(
+                            "{} {}: no index this build verified names it",
+                            chosen.name, chosen.version
+                        ))
+                    })?;
+                if crate::manifest::digest(&bytes) != entry.sha256 {
+                    return Err(Refusal(format!(
+                        "{}: not the package the index names, by its SHA-256",
+                        path.display()
+                    )));
+                }
+                Ok((chosen.file.file.clone(), bytes))
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        crate::bootstrap::extract(image, &read)
+            .map_err(|error| Refusal(atomos_journal::said(&error)))
     }
 }
 
@@ -1054,6 +1152,7 @@ mod tests {
         let catalogue = catalogue();
         let dated = Supplies {
             catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
             fetch: &fetch,
             epoch: Some(1_796_774_400),
             admitted: None,
@@ -1202,7 +1301,7 @@ mod tests {
     fn catalogue() -> Catalogue {
         Catalogue::of(
             &format!(
-                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\n",
+                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\n",
                 digest(DEB)
             ),
             "http://archive/debian",
@@ -1234,6 +1333,7 @@ mod tests {
         };
         let supplies = Supplies {
             catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
             fetch: &fetch,
             epoch: None,
             admitted: None,
@@ -1288,6 +1388,7 @@ mod tests {
             };
             let supplies = Supplies {
                 catalogue: &catalogue,
+                universe: &crate::resolve::Universe::of(&catalogue),
                 fetch: &fetch,
                 epoch: None,
                 admitted: Some(&admitted),
@@ -1327,6 +1428,7 @@ mod tests {
             };
             let supplies = Supplies {
                 catalogue: &catalogue,
+                universe: &crate::resolve::Universe::of(&catalogue),
                 fetch: &fetch,
                 epoch: None,
                 admitted: None,
@@ -1401,6 +1503,7 @@ mod tests {
             |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
         let supplies = Supplies {
             catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
             fetch: &fetch,
             epoch: None,
             admitted: None,
@@ -1446,6 +1549,158 @@ mod tests {
         std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
+    }
+
+    #[test]
+    fn the_extractor_lays_only_the_file_the_index_names_where_it_was_handed_over() {
+        use atomos_modulekit::packages::{Chosen, Packages};
+
+        let temporary = directory("laid");
+        let at = temporary.path();
+        let catalogue = catalogue();
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
+        let supplies = Supplies {
+            catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
+            fetch: &fetch,
+            epoch: None,
+            admitted: None,
+            recipes: None,
+        };
+        let libc6 = Chosen {
+            name: "libc6".to_owned(),
+            version: "2.41-12+deb13u4".to_owned(),
+            architecture: "amd64".to_owned(),
+            file: wanted(),
+        };
+        let said =
+            |refused: Result<Vec<String>, Refusal>| refused.expect_err("refused").to_string();
+        let keeping = Keeping(at.to_path_buf());
+        let laying = Supplied {
+            sandbox: &keeping,
+            supplies: Some(&supplies),
+        };
+        let handed_over = at.join("archives").join(&libc6.file.file);
+
+        // Not handed over: the path it was looked for at.
+        let not_there = said(laying.extract(&mut Rootfs::new(), std::slice::from_ref(&libc6)));
+        assert!(not_there.contains(&libc6.file.file), "{not_there}");
+        // Handed over, and not the bytes the index names.
+        std::fs::write(&handed_over, b"something else").expect("written");
+        let other = said(laying.extract(&mut Rootfs::new(), std::slice::from_ref(&libc6)));
+        assert!(
+            other.contains("not the package the index names, by its SHA-256"),
+            "{other}"
+        );
+        // The bytes it names -- which are no package -- said by the reader.
+        std::fs::write(&handed_over, DEB).expect("written");
+        let unread = said(laying.extract(&mut Rootfs::new(), std::slice::from_ref(&libc6)));
+        assert!(unread.contains(&libc6.file.file), "{unread}");
+        // A package no index this build verified names.
+        let unnamed = Chosen {
+            version: "9".to_owned(),
+            ..libc6.clone()
+        };
+        let unnamed = said(laying.extract(&mut Rootfs::new(), &[unnamed]));
+        assert!(
+            unnamed.contains("libc6 9: no index this build verified names it"),
+            "{unnamed}"
+        );
+        // A name the resolver does not know.
+        let unknown = laying
+            .resolve(&Rootfs::new(), &["emacs".to_owned()])
+            .expect_err("refused");
+        assert!(unknown.to_string().contains("emacs"), "{unknown}");
+
+        // An environment's sandbox chooses as the image's does.
+        let environment = super::Unadmitted {
+            sandbox: &keeping,
+            supplies,
+        };
+        assert!(Sandbox::packages(&environment).is_some());
+        assert_eq!(
+            Packages::root(&environment)
+                .expect_err("no essential package")
+                .to_string(),
+            laying.root().expect_err("no essential package").to_string()
+        );
+        let chosen = Packages::resolve(&environment, &Rootfs::new(), &["libc6".to_owned()])
+            .expect("resolved");
+        assert_eq!(
+            chosen
+                .iter()
+                .flatten()
+                .map(|chosen| chosen.name.as_str())
+                .collect::<Vec<_>>(),
+            ["libc6"]
+        );
+        assert_eq!(
+            said(Packages::extract(
+                &environment,
+                &mut Rootfs::new(),
+                std::slice::from_ref(&libc6)
+            )),
+            unread
+        );
+    }
+
+    #[test]
+    fn an_extractor_with_nothing_to_choose_from_or_nowhere_to_look_says_so() {
+        use atomos_modulekit::packages::{Chosen, Packages};
+
+        let temporary = directory("nothing");
+        let at = temporary.path();
+        let catalogue = catalogue();
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
+        let supplies = Supplies {
+            catalogue: &catalogue,
+            universe: &crate::resolve::Universe::of(&catalogue),
+            fetch: &fetch,
+            epoch: None,
+            admitted: None,
+            recipes: None,
+        };
+        let libc6 = Chosen {
+            name: "libc6".to_owned(),
+            version: "2.41-12+deb13u4".to_owned(),
+            architecture: "amd64".to_owned(),
+            file: wanted(),
+        };
+        let said =
+            |refused: Result<Vec<String>, Refusal>| refused.expect_err("refused").to_string();
+        let keeping = Keeping(at.to_path_buf());
+        // A sandbox that hands nothing over.
+        let archiveless = Archiveless(at.to_path_buf());
+        let nowhere = Supplied {
+            sandbox: &archiveless,
+            supplies: Some(&supplies),
+        };
+        let none = said(nowhere.extract(&mut Rootfs::new(), std::slice::from_ref(&libc6)));
+        assert!(none.contains("hands over no packages"), "{none}");
+
+        // No supplies: nothing to choose from, whatever is asked.
+        let unsupplied = Supplied {
+            sandbox: &keeping,
+            supplies: None,
+        };
+        let nothing = "this build verified no index to choose packages from";
+        assert!(
+            unsupplied
+                .root()
+                .expect_err("refused")
+                .to_string()
+                .contains(nothing)
+        );
+        assert!(
+            unsupplied
+                .resolve(&Rootfs::new(), &[])
+                .expect_err("refused")
+                .to_string()
+                .contains(nothing)
+        );
+        assert!(said(unsupplied.extract(&mut Rootfs::new(), &[])).contains(nothing));
     }
 
     #[test]

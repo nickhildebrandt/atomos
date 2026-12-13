@@ -5,7 +5,7 @@
 //! numbers go into `docs/measurements/`.
 //!
 //! The same Perl program on the build machine, and in the sandbox on
-//! Debian's base image: `lstat` of a file root owns; of a file another owns;
+//! Debian's root, laid from its packages as a build lays it: `lstat` of a file root owns; of a file another owns;
 //! links made and given away by the thousand; and eight processes at once
 //! asking about a file another owns. Since decision 0055 the kernel answers
 //! every one of them in the sandbox as on the machine, under the sandbox's
@@ -15,6 +15,8 @@
 //! inside of a sandbox.
 
 use std::process::ExitCode;
+
+mod common;
 
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
@@ -90,12 +92,22 @@ fn measure() -> ExitCode {
         SENTINEL,
     )
     .expect("a sandbox of its own");
-    let mut image = atomos_engine::bootstrap::fetch(
-        atomos_engine::bootstrap::BASE_IMAGE,
-        &atomos_engine::store::Cache::none(),
-    )
-    .expect("the base image")
-    .rootfs;
+    let debian = common::debian::Debian::asked();
+    let packages = |url: &str, size: u64| debian.fetch(url, size);
+    let universe = atomos_engine::resolve::Universe::of(&debian.catalogue);
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &debian.catalogue,
+        universe: &universe,
+        fetch: &packages,
+        epoch: debian.epoch,
+        admitted: None,
+        recipes: None,
+    };
+    let given = atomos_engine::run::Supplied {
+        sandbox: &sandbox,
+        supplies: Some(&supplies),
+    };
+    let mut image = common::debian::root(&given).expect("Debian's root");
     let environment = std::collections::BTreeMap::from([(
         "PATH".to_owned(),
         "/usr/sbin:/usr/bin:/sbin:/bin".to_owned(),

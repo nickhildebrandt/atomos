@@ -64,7 +64,7 @@ const ABANDONED: std::time::Duration = std::time::Duration::from_hours(24);
 /// atomos writes every size in).
 ///
 /// A package step's layer is tens of megabytes and every other step's is a
-/// couple of kilobytes ([measurement 0006]), a base image a few
+/// couple of kilobytes ([measurement 0006]), a root's packages a few
 /// hundred megabytes: this is a few months of a build machine's work.
 ///
 /// [measurement 0006]: ../../../docs/measurements/0006-the-package-step.md

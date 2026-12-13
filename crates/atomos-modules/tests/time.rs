@@ -58,7 +58,7 @@ fn every_machine_keeps_time_without_being_asked() {
     let sandbox = Recording::default();
     build(LAPTOP, &sandbox);
 
-    let asked = sandbox.words();
+    let asked = sandbox.installed();
     assert!(asked.contains(&"chrony".to_owned()), "{asked:?}");
     // And the authorities NTS checks a server's certificate against, which
     // chrony does not depend on.
@@ -477,7 +477,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         panic!("a machine whose clock could not be installed is not a machine");
     };
     assert!(
-        atomos_journal::said(&error).contains("no sandbox"),
+        atomos_journal::said(&error).contains("verified no index of the archive"),
         "{error}"
     );
 }

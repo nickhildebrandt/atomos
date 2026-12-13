@@ -60,9 +60,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let directory = temporary.path();
-    let cache = Cache::at(directory)
-        .expect("a cache")
-        .on("sha256:the-stand-in-base");
+    let cache = Cache::at(directory).expect("a cache");
 
     for (round, how) in [(1, "Ran"), (2, "FromTheCache")] {
         let recorded = Recorded::default();
@@ -221,7 +219,6 @@ fn every_stage_is_known_before_the_first_begins() {
         stages.names(),
         [
             "Check build sandbox",
-            "Fetch base image debian:trixie-slim",
             "Verify signed Debian archive release",
             "Read package indexes",
             "Fetch rescue shell (busybox-static)",

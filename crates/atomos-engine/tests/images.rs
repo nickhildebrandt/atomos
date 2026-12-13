@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base image, had from what a cache keeps (Q-142, Q-260): a reference by
+//! An image from a registry, had from what a cache keeps (Q-142, Q-260) -- no
+//! root starts from one (Q-400), a container image does: a reference by
 //! digest names what it names for good, so a build that keeps every part of
 //! it asks no registry -- through an index to the manifest for this machine,
 //! and on to each layer.
@@ -191,4 +192,39 @@ fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said
         panic!("a layer came from nowhere");
     };
     assert!(matches!(error, images::Error::Registry(_)), "{error:?}");
+}
+
+#[test]
+fn every_kind_a_layer_holds_is_the_tree_s_kind_and_a_link_carries_no_attribute() {
+    use atomos_modulekit::rootfs::Content;
+    use atomos_oci::layer::{Kind, Present};
+
+    let present = |kind: Kind| Present {
+        path: "x".to_owned(),
+        kind,
+        mode: 0o755,
+        uid: 1,
+        gid: 2,
+        xattrs: std::collections::BTreeMap::from([(
+            "security.capability".to_owned(),
+            b"cap".to_vec(),
+        )]),
+    };
+    for (kind, content) in [
+        (Kind::Directory, Content::Directory),
+        (
+            Kind::Symlink("y".to_owned()),
+            Content::Symlink("y".to_owned()),
+        ),
+        (
+            Kind::HardLink("y".to_owned()),
+            Content::HardLink("y".to_owned()),
+        ),
+    ] {
+        let link = matches!(kind, Kind::Symlink(_));
+        let entry = images::entry_of(present(kind));
+        assert_eq!(entry.content, content);
+        assert_eq!(entry.mode, 0o755);
+        assert_eq!(entry.xattrs.is_empty(), link, "{content:?}");
+    }
 }

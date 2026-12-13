@@ -58,9 +58,6 @@ pub struct Cache {
     blobs: Option<Store>,
     /// What recipes built, by the recipe's own key.
     recipes: Option<Store>,
-    /// The manifest digest of the base image this build stands on, once it is
-    /// known — see [`Cache::on`].
-    base: Option<String>,
     /// What the results of the steps from the first one that installs packages
     /// are kept under besides their key — see [`Cache::beyond`].
     beyond: Beyond,
@@ -112,12 +109,6 @@ pub enum Error {
         /// What the store said.
         why: atomos_cache::Error,
     },
-    /// A step's result was offered before the base image was named.
-    #[error(
-        "the cache was not told which base image this step was built on, and a result is only \
-         kept for the base it was made on (Q-078)"
-    )]
-    Unbased,
     /// A step's result depends on the state of the archive, which the build
     /// could not learn: kept under its key alone it would be served on
     /// another state.
@@ -150,7 +141,6 @@ impl Cache {
             steps: None,
             blobs: None,
             recipes: None,
-            base: None,
             beyond: Beyond::Nothing,
             serves: false,
         }
@@ -189,7 +179,6 @@ impl Cache {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
             recipes: Some(Store::within(root.join("recipes"), &ceiling)?),
-            base: None,
             beyond: Beyond::Nothing,
             serves: true,
         })
@@ -197,7 +186,7 @@ impl Cache {
 
     /// The cache at a directory, for a build told to be fresh: everything it
     /// produces is kept, and nothing that is there is handed out — no step's
-    /// result, no blob, no folded base image, no remembered answer about the
+    /// result, no blob, no remembered answer about the
     /// archive. A fresh build distrusts what is stored; it does not stop
     /// storing, so the build after it is warm again.
     ///
@@ -221,27 +210,6 @@ impl Cache {
             serves: false,
             ..Self::within(root, ceiling)?
         })
-    }
-
-    /// The same cache, for steps built on one base image (Q-078).
-    ///
-    /// A step's key covers everything the configuration says, and nothing
-    /// about the base image: the plan is derived before the registry is asked,
-    /// so that `atomos validate --plan` needs no network. The base comes in
-    /// here instead, into **where** a result is kept: a layer is only ever
-    /// served on the base it was made on. When Debian rebuilds `trixie-slim`
-    /// every step runs again, rather than laying the old packages over the new
-    /// image.
-    ///
-    /// A cache that was not told its base keeps no step result and serves
-    /// none — forgetting this fails towards doing the work, and says so in the
-    /// build report.
-    #[must_use]
-    pub fn on(&self, digest: &str) -> Self {
-        Self {
-            base: Some(digest.to_owned()),
-            ..self.clone()
-        }
     }
 
     /// The same cache, for a build whose steps from the first one that installs
@@ -379,21 +347,15 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, address.as_bytes()))
     }
 
-    /// Where a step's result is kept: its key, on this cache's base as the
-    /// code that folds it made it, by the code that ran it.
-    ///
-    /// The folding code's epoch too, not only the manifest's digest: the same
-    /// manifest folded by changed code is another tree, and a layer is only
-    /// ever served on the tree it was made on.
-    fn address(&self, key: &Key) -> Option<String> {
-        let base = self.base.as_ref()?;
-        Some(named(&[
-            b"atomos step on a base",
+    /// Where a step's result is kept: its key, by the code that ran it --
+    /// which lays the root from nothing, so that nothing else stands under a
+    /// step (Q-375; until then, a base image's digest did, Q-078).
+    fn address(key: &Key) -> String {
+        named(&[
+            b"atomos step from nothing",
             &crate::epoch::STEPS.to_le_bytes(),
-            &crate::epoch::BASE_TREE.to_le_bytes(),
-            base.as_bytes(),
             key.bytes(),
-        ]))
+        ])
     }
 
     /// Put a step's stored result into the image, if there is one.
@@ -412,10 +374,10 @@ impl Cache {
         key: &Key,
         image: &mut Rootfs,
     ) -> Result<Option<BTreeSet<String>>, layer::Error> {
-        let (Some(store), Some(address), true) = (&self.steps, self.address(key), self.serves)
-        else {
+        let (Some(store), true) = (&self.steps, self.serves) else {
             return Ok(None);
         };
+        let address = Self::address(key);
         let Ok(Some(bytes)) = store.get(&address) else {
             return Ok(None);
         };
@@ -452,71 +414,11 @@ impl Cache {
         let Some(store) = &self.steps else {
             return Ok(());
         };
-        let Some(address) = self.address(key) else {
-            return Err(Error::Unbased);
-        };
+        let address = Self::address(key);
         kept_in(
             store,
             &address,
             &sealed_layer(&address, image, changed, by_module),
-        )
-    }
-
-    /// The base image as a tree, if it was folded before (Q-076).
-    ///
-    /// Kept in the step store rather than beside the layers, because it is
-    /// what a step result is — atomos's own derived output — and not a
-    /// download: nobody else names a digest for it, so there is no one else's
-    /// hash to check it against. What *is* checked is what can be, cheaply:
-    ///
-    /// - **the hash atomos noted when it kept the tree**, which a damaged or
-    ///   half-written entry does not match;
-    /// - **every path in it**, which goes back into the tree through the same
-    ///   checks as any restored layer, so nothing in it can name a place
-    ///   outside the image;
-    /// - **the tree as a whole**, through the same door a freshly folded one
-    ///   comes in by: nothing below a file or a link, and every hard link
-    ///   naming a file that is there — what a restored layer does not ask,
-    ///   because a step's layer is a change to a tree rather than a tree;
-    /// - **that it is a tree at all** — an empty one is no base image.
-    ///
-    /// Somebody who rewrote the tree together with its hash would pass. The
-    /// owner has accepted that: whoever can do it is already on the machine,
-    /// with the step store and the build itself within reach.
-    ///
-    /// Anything that fails a check is a miss, and the layers are folded again.
-    #[must_use]
-    pub fn base_tree(&self, digest: &str) -> Option<Rootfs> {
-        if !self.serves {
-            return None;
-        }
-        let under = base_key(digest);
-        let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        let layer = opened(&under, &bytes)?;
-        let mut restored = Rootfs::new();
-        layer::apply(&mut restored, layer).ok()?;
-        // Seeded, which also says that restoring it is not something a step
-        // did.
-        let tree = Rootfs::seeded(restored.into_entries()).ok()?;
-        (!tree.is_empty()).then_some(tree)
-    }
-
-    /// Keep the base image as a tree, so that the next build with the same
-    /// manifest does not unpack and fold its layers again.
-    ///
-    /// # Errors
-    ///
-    /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_base_tree(&self, digest: &str, tree: &Rootfs) -> Result<(), Error> {
-        let Some(store) = &self.steps else {
-            return Ok(());
-        };
-        let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
-        let under = base_key(digest);
-        kept_in(
-            store,
-            &under,
-            &sealed_layer(&under, tree, &everything, &BTreeSet::new()),
         )
     }
 
@@ -835,19 +737,6 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
 fn cores() -> usize {
     static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
-}
-
-/// Where the folded base image is kept in the step store.
-///
-/// Its own domain, so it can never be a step's address; the manifest's digest,
-/// so another image is another tree; and the epoch computed from the code that
-/// folds it, so a change there does not serve a tree the old code made.
-fn base_key(digest: &str) -> String {
-    named(&[
-        b"atomos base tree",
-        &crate::epoch::BASE_TREE.to_le_bytes(),
-        digest.as_bytes(),
-    ])
 }
 
 /// Where what was read of a package index is kept: its own domain, the source

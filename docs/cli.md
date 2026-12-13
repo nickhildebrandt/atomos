@@ -382,7 +382,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  236                                                                                │
+│ Expectations  237                                                                                │
 │ Build steps   29                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -473,10 +473,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        80da7032c647  2 min   Upgrade the base image's packages                          │
-│ 2.   bus        26d6d410c782  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   2b4fc53efb80  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     f178f601d0d5  2 min   Watch the hardware's health (smartmontools)                │
+│ 1.   apt        61d2d86394fa  5 min   Lay the root filesystem: Debian's essential and required   │
+│                                       packages                                                   │
+│ 2.   bus        d15aea338fdb  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   72172074654d  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     c07270dac646  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -648,62 +649,62 @@ Build examples/office/gateway.atomos.yaml · 50 steps
  ✓ [ 7/50] Open build cache in /home/nick/.cache/atomos                                        0.0 s
  ✓ [ 8/50] Derive build plan                                                                   0.0 s
  ✓ [ 9/50] Check build sandbox                                                                 0.0 s
- ✓ [10/50] Fetch base image debian:trixie-slim                                                 0.6 s
- ✓ [11/50] Verify signed Debian archive release                                                0.2 s
- ✓ [12/50] Read package indexes                                                                0.2 s
- ✓ [13/50] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [14/50] Upgrade the base image's packages                                                  cached
- ✓ [15/50] Install the system bus (dbus)                                                      cached
- ✓ [16/50] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [17/50] Watch the hardware's health (smartmontools)                                        cached
- ✓ [18/50] Install Linux kernel and microcode                                                 cached
- ✓ [19/50] Install manual page viewer (man-db)                                                cached
- ✓ [20/50] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [21/50] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [22/50] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [23/50] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/50] Set keyboard layout: de                                                            cached
- ✓ [25/50] Install the libraries atomos-keyring links                                         cached
- ✓ [26/50] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/50] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/50] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/50] Install packages: tcpdump, vim                                                     cached
- ✓ [30/50] Install OpenSSH server                                                             cached
- ✓ [31/50] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
- ✓ [32/50] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/50] Set hostname: gw01                                                                 cached
- ✓ [34/50] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/50] Write OS identification: gw01                                                      cached
- ✓ [36/50] Configure DHCP and DNS for network private                                         cached
- ✓ [37/50] Allow SSH login: nick                                                              cached
- ✓ [38/50] Set timezone: Europe/Berlin                                                        cached
- ✓ [39/50] Create user account: nick                                                          cached
- ✓ [40/50] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [41/50] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [42/50] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [43/50] Extract kernel for boot image                                                       0.0 s
- ✓ [44/50] Audit root filesystem for shipping                                                  0.0 s
- ✓ [45/50] Record installed packages                                                           0.0 s
- ✓ [46/50] Compress root filesystem (squashfs, zstd)                                           0.4 s
- ✓ [47/50] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [48/50] Write unified kernel image                                                          0.1 s
- ✓ [49/50] Write build record and SBOM                                                         0.0 s
- ✓ [50/50] Move outputs into place                                                             0.2 s
+ ✓ [10/50] Verify signed Debian archive release                                                0.2 s
+ ✓ [11/50] Read package indexes                                                                0.1 s
+ ✓ [12/50] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [13/50] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [14/50] Install the system bus (dbus)                                                      cached
+ ✓ [15/50] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [16/50] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [17/50] Install Linux kernel and microcode                                                 cached
+ ✓ [18/50] Install manual page viewer (man-db)                                                cached
+ ✓ [19/50] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [20/50] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [21/50] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [22/50] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [23/50] Set keyboard layout: de                                                            cached
+ ✓ [24/50] Install the libraries atomos-keyring links                                         cached
+ ✓ [25/50] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [26/50] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [27/50] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [28/50] Install packages: tcpdump, vim                                                     cached
+ ✓ [29/50] Install OpenSSH server                                                             cached
+ ✓ [30/50] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [31/50] Set hostname: gw01                                                                 cached
+ ✓ [32/50] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [33/50] Write OS identification: gw01                                                      cached
+ ✓ [34/50] Configure DHCP and DNS for network private                                         cached
+ ✓ [35/50] Allow SSH login: nick                                                              cached
+ ✓ [36/50] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
+ ✓ [37/50] Set timezone: Europe/Berlin                                                        cached
+ ✓ [38/50] Create user account: nick                                                          cached
+ ✓ [39/50] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [40/50] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [41/50] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [42/50] Extract kernel for boot image                                                       0.0 s
+ ✓ [43/50] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [44/50] Record installed packages                                                           0.0 s
+ ✓ [45/50] Compress root filesystem (squashfs, zstd)                                           0.6 s
+ ✓ [46/50] Assemble initramfs and unified kernel image                                         0.2 s
+ ✓ [47/50] Write unified kernel image                                                          0.1 s
+ ✓ [48/50] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [49/50] Write build record and SBOM                                                         0.1 s
+ ✓ [50/50] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
-│ Base image       sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d         │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
 │ Steps            0 run, 29 from the cache                                                        │
-│ From base        3268 paths; 7 of its packages upgraded to the archive's                         │
-│ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
-│ Boot image       273.6 MiB (286882304 bytes)                                                     │
-│ Memory           4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the            │
-│                  boot image it loads, and above them half a gibibyte and the boot                │
-│                  image twice -- room for its initrd wherever the kernel lands                    │
+│ Packages         224 installed by dpkg, the root's among them; each in the record by version and │
+│                  SHA-256                                                                         │
+│ Root filesystem  21319 paths, 244.0 MiB (255856640 bytes)                                        │
+│ Boot image       282.2 MiB (295955968 bytes)                                                     │
+│ Memory           4352 MiB to boot and run: 3 GiB below 4 GiB for the firmware and the boot image │
+│                  it loads, and above them half a gibibyte and the boot image twice -- room for   │
+│                  its initrd wherever the kernel lands                                            │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
-│ Took             3.2 s                                                                           │
+│ Took             2.4 s                                                                           │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -734,9 +735,9 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     273.6 MiB (286882304 bytes)  gw.efi                                                      │
-│ system  235.4 MiB (246788096 bytes)  gw.root.raw                                                 │
-│ verity  3.7 MiB (3928064 bytes)      gw.root-verity.raw                                          │
+│ uki     282.2 MiB (295955968 bytes)  gw.efi                                                      │
+│ system  244.0 MiB (255856640 bytes)  gw.root.raw                                                 │
+│ verity  3.9 MiB (4067328 bytes)      gw.root-verity.raw                                          │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -744,6 +745,7 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
+warning[packages-without-checksum]: 1 installed package(s) are not in the archive's current indexes and are recorded without a checksum: atomos-openzfs
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and
@@ -857,12 +859,11 @@ input, so the archive as it is now is never asked.
   key, which covers the configuration, every file it names, the modules and
   the key material. Held to the record as a step of its own, `Hold the plan
   to the record …`, before anything is fetched.
-- **The base image** by the digest the record names, not by its tag.
 - **The archive's state**: each release file the record names is taken from
   [snapshot.debian.org](https://snapshot.debian.org), from the first import
   of its archive after the moment it was signed -- an address of that moment
   itself names the import before it, which holds the file signed before --
-  verified with the keys the base image trusts as of that import, and held to
+  verified with Debian's archive keyring, which atomos carries, and held to
   the state the record names, line by line.
 - **Every package** from the cache where it is kept, else from those imports:
   each one the record names, held to the SHA-256 the verified index names.
@@ -887,8 +888,8 @@ so a project of several is built from records machine by machine.
 **Every build of a machine takes the project's lock list**,
 `atomos.project.lock` beside `atomos.project.yaml`, which is kept in the
 project's repository so that a build is reproducible from it alone ([the
-packages](build/packages.md#the-projects-lock-list)): the base image by the
-digest it names, and the archive at the state it names -- from the archive
+packages](build/packages.md#the-projects-lock-list)): the archive at the
+state it names -- from the archive
 where that is its state now, and where the archive has moved on, from the
 mirror and else from [snapshot.debian.org](https://snapshot.debian.org) as
 it was, saying
@@ -971,8 +972,8 @@ the operator's, made with OpenSSL.
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
-| `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
-| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the base image by digest, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
+| `--fresh` | Do every step again and fetch everything again — every package, the root's among them. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
+| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
@@ -981,13 +982,14 @@ the operator's, made with OpenSSL.
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
 
-**What it needs:** a network, once, for the base image and for the packages the
-configuration asks for. The base image is Debian's own, `debian:trixie-slim`:
-the one Debian this atomos builds on, which neither the distribution nor the
-release is configurable from ([§12c](../CONTRIBUTING.md), [decision
-0044](decisions/0044-one-debian-trixie.md)). The digest it was served under is printed and
-recorded in the manifest, because a tag can be moved under a build and a digest
-cannot: it is what says, later, which image this one was built on.
+**What it needs:** a network, once, for Debian's packages -- the root's,
+laid first from Debian's essential and required packages (Q-375), and those
+the configuration asks for. No image starts from a base image. It is the one
+Debian this atomos builds on, which neither the distribution nor the release
+is configurable from ([§12c](../CONTRIBUTING.md), [decision
+0044](decisions/0044-one-debian-trixie.md)); every package is recorded in the
+manifest by version and SHA-256, and the lock list pins the state of the
+archive they came from.
 
 **What it needs, the first time it installs packages:** a user namespace
 (Linux 5.11, for the overlay in it), `newuidmap` and `newgidmap` -- Debian's
@@ -1133,8 +1135,7 @@ asks the archive, and every other is built on the state it found, so that
 the lock list names one state of the archive for all of them. The images go
 into the cache, `lock/<machine file>/` -- nobody boots them, and the next
 raise builds over them -- and nothing is placed beside the project but the
-lock list. Its summary says what changed: the base image, the archive's
-suites that moved, and each package upgraded, added, removed or now
+lock list. Its summary says what changed: the archive's suites that moved, and each package upgraded, added, removed or now
 installed by other images, and whether any change came from the security
 archive.
 
@@ -1667,8 +1668,8 @@ it is, which part of atomos said it, and what:
 
 ```
  ✓ [5/6] Gather the files and values the build reads                                           0.0 s
-       0.006 debug engine::plan     planned 1: apt -- "Upgrade the base image's packages", 4a6ca60d…
-       0.006 info  engine::plan     the plan: 28 step(s), 17 of them running a program
+       0.003 debug engine::plan     planned 1: apt -- "Lay the root filesystem: Debian's essential and required packages", 61d2d863…
+       0.003 info  engine::plan     the plan: 29 step(s), 17 of them running a program
  ✓ [6/6] Derive build plan                                                                     0.0 s
 ```
 

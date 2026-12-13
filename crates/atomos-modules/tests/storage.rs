@@ -762,7 +762,7 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     );
     assert!(patience.contains("JobRunningTimeoutSec=10s"), "{patience}");
     assert!(
-        !sandbox.words().iter().any(|word| word == "btrfs-progs"),
+        !sandbox.installed().iter().any(|word| word == "btrfs-progs"),
         "nothing is installed for a filesystem the kernel mounts"
     );
 }

@@ -8,7 +8,7 @@
 //! that was probably meant, and no step has run -- the sandbox here would say
 //! so if one had.
 //!
-//! Behind the `network` feature: it talks to a registry and a Debian mirror.
+//! Behind the `network` feature: it talks to a Debian mirror.
 
 #![cfg(feature = "network")]
 

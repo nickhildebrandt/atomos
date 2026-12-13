@@ -34,16 +34,19 @@ struct Watching {
 }
 
 impl Sandbox for Watching {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        Some(&common::sandboxes::Chooses)
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
-        if commands
+        if common::sandboxes::handed(commands)
             .iter()
-            .flatten()
-            .any(|word| word == "libpam-systemd")
+            .any(|name| name == "libpam-systemd")
         {
             self.profile_there
                 .lock()

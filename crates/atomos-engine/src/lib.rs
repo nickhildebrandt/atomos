@@ -36,6 +36,7 @@ pub mod pool;
 pub mod progress;
 pub mod recorded;
 pub mod rescue;
+pub mod resolve;
 pub mod run;
 pub mod sandbox;
 pub mod sbom;
@@ -48,8 +49,8 @@ pub mod version;
 pub mod watchdog;
 pub mod world;
 
-/// Computed by the build script from the source that folds the base image and
-/// the source that runs a step.
+/// Computed by the build script from the source that runs a step, and the
+/// rest of what the engine keeps between builds.
 mod epoch {
     include!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 }

@@ -5,7 +5,8 @@ Q-375; the daily check for security updates, Q-390); the nightly raise of
 the lock list within the pinned release (Q-372), the base image from the
 extractor and each build's own copy from the global cache the builder's,
 as implementation details; the subordinate ids built and the emulation
-removed (M15.20, M15.23); the extractor not built (M15.21, M15.28) ·
+removed (M15.20, M15.23); the extractor built, with no base image anywhere
+(M15.21, M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13) ·
 **Supersedes:** [0050](0050-owners-as-data.md), and in part
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
@@ -128,3 +129,48 @@ in a user namespace of subordinate ids.**
   `--print-uris` question ([0034](0034-apt-reaches-no-network.md)) go with
   apt; the programs' empty network namespace stays.
 - Reversing it means writing the emulation again.
+
+### What was built, 2026-12-13 (M15.21, M15.28)
+
+- **No root starts from an OCI image** (Q-400): not an OS image's, not a
+  build environment's -- the ZFS facility's -- and not a test's. Each is a
+  root of Debian's essential and required packages at the lock list's
+  state, installed by dpkg in the sandbox. Three reasons:
+  1. **One supply chain.** Every byte of a root comes through the one
+     chain atomos verifies -- the signed `InRelease`, the index by hash, the
+     package by SHA-256, the lock list -- and none through a registry,
+     whose tag nothing signs and whose digest TLS alone vouches for. The
+     archive keyring itself is carried by atomos rather than read out of the
+     image it is meant to check.
+  2. **The reference itself.** A root laid from `Essential` and
+     `Priority: required` is the set debootstrap lays, and Docker's
+     `debian` images are made by debootstrap: the same set, without what
+     Docker's build adds and does not say -- six configuration files and a
+     `policy-rc.d` that shipped in every image
+     ([measurement 0091](../measurements/0091-a-root-from-debians-packages.md)).
+  3. **Kept by what it is.** The root is a step like any other, kept in
+     the step store under its exact package list at the archive's state:
+     the same list is the same result, a security update lays it again, and
+     there is no upgrade step to bring a stale base up to the archive
+     (Q-284, superseded).
+- **dpkg installs every package** (measurement 0091's A). An unpacker of
+  our own beside dpkg (B) was neither identical nor clearly faster; a
+  replacement for dpkg (C) would reimplement the tools every maintainer
+  script calls. Perl is in the root at build time; whether it stays in the
+  image is another block's (M15.29).
+- **The extractor** is atomos's side, whole: it fetches, verifies, caches
+  and orders. Its resolver (`atomos_engine::resolve`) is deterministic,
+  property-tested and fuzzed; a differential test holds a root laid a batch
+  at a time to the one dpkg makes a package at a time.
+- **No service starts while dpkg runs** (M15.30): atomos writes its own
+  `policy-rc.d`, `exit 101`, for every run and takes it away after; the
+  image ships none, which the expectation `system:services/no_start_policy`
+  asks.
+- **Old inputs are refused by name**: a record that names a base image, and
+  a lock list with a `base` line, each saying how to have it again.
+- **atomos-oci stays**, for container images (Q-377) and foreign images by
+  digest; it is on no OS image's build path.
+- **Offline**, the tests build from the signed test archive, whose root is
+  busybox standing in for Debian's dpkg and shell (`crates/atomos-engine/
+  tests/fixtures/archive`, `crates/atomos-modules/tests/policy.rs`); Debian's
+  own dpkg is exercised by the network tests.

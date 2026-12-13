@@ -10,7 +10,6 @@ use atomos_engine::upstream::{self, Asked};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::registry::Registry;
-use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Release, Upstream};
 
@@ -48,7 +47,7 @@ impl Module for Debian {
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
-    fn upstream(&self, _: &Rootfs) -> Option<Upstream> {
+    fn upstream(&self) -> Option<Upstream> {
         let release = |url: &str| Release {
             url: url.to_owned(),
             indexes: vec![
@@ -77,15 +76,7 @@ pub(crate) fn answered(trixie: &'static str) -> Asked {
             other => Err(not_found(other)),
         }
     };
-    upstream::ask(
-        &with_debian(),
-        &Rootfs::new(),
-        &Cache::none(),
-        true,
-        &fetch,
-        super::then(),
-    )
-    .asked
+    upstream::ask(&with_debian(), &Cache::none(), true, &fetch, super::then()).asked
 }
 
 /// Where snapshot.debian.org keeps an archive's import.

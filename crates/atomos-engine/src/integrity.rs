@@ -19,9 +19,9 @@
 //! After a step that ran a program, what it changed is asked
 //! ([`held_to_their_packages`]): the packages behind those paths, by dpkg's
 //! own lists, each read from the package cache at the version dpkg says is
-//! installed. A package whose `.deb` is not there came with the base image,
-//! which the build fetched as a whole and not as packages; there is nothing
-//! to hold its files to.
+//! installed. A package whose `.deb` is not there an earlier step installed
+//! -- one this build took from the cache, and fetched nothing for -- and its
+//! files were held to it where that step ran.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -190,17 +190,17 @@ pub type Installed = BTreeMap<(String, String), String>;
 
 /// Every path in `changed` that a package installed and the image does not
 /// hold as the package says. The packages are those dpkg's lists in the
-/// image name for the paths, each read from `archives` -- the package
-/// cache, as apt names its files there -- and held first to the SHA-256
+/// image name for the paths, each read from `archives` -- the packages
+/// handed over, by their files' names in the archive -- and held first to the SHA-256
 /// the indexes this build verified give it (`catalogue`): the
 /// cache is open to the programs while they run, and a script that put
 /// another `.deb` there would otherwise be held to its own record.
 ///
 /// A package whose `.deb` is not there, or that no verified index names,
 /// is passed over only if `before` -- what the step was given -- has it at
-/// that version already: one of the base image's, which the build fetched
-/// as a whole and not as packages. One the step installed or changed has
-/// its `.deb` in the cache, put there by the build.
+/// that version already: an earlier step's, held to its package where that
+/// step ran. One the step installed or changed has its `.deb` in the cache,
+/// put there by the build.
 ///
 /// # Errors
 ///
@@ -231,8 +231,8 @@ pub fn held_to_their_packages(
             (Err(error), _) if error.kind() != std::io::ErrorKind::NotFound => {
                 return Err(Error::Unreadable { path, why: error });
             }
-            // Not there, or no verified index to hold it to: the base image's,
-            // or not to be trusted.
+            // Not there, or no verified index to hold it to: an earlier
+            // step's, or not to be trusted.
             _ if given => continue,
             (Ok(_), None) => {
                 return Err(Error::Unindexed {
@@ -675,7 +675,7 @@ mod tests {
     fn catalogue(deb: &[u8]) -> Catalogue {
         Catalogue::of(
             &format!(
-                "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\n",
+                "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\t\t\tno\t\n",
                 digest(deb),
                 deb.len()
             ),
@@ -685,7 +685,7 @@ mod tests {
     }
 
     #[test]
-    fn a_package_the_step_did_not_install_and_whose_deb_is_not_there_is_the_base_image_s() {
+    fn a_package_the_step_did_not_install_and_whose_deb_is_not_there_is_an_earlier_step_s() {
         let temporary = cache("base");
         let archives = temporary.path();
         let changed = ["usr/bin/old".to_owned()].into_iter().collect();

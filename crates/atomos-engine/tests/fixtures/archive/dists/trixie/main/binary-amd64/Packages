@@ -1,11 +1,66 @@
+Package: atomos-test-boot
+Version: 1
+Architecture: amd64
+Priority: required
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: atomos-test-boot, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/a/atomos-test-boot/atomos-test-boot_1_amd64.deb
+Size: 1200
+SHA256: a7f4e77216d14840829f6ef4a1db1b910bbd0b0b033b6d018ff0420c064ae69c
+
+Package: base-files
+Version: 13.8
+Architecture: amd64
+Essential: yes
+Priority: required
+Pre-Depends: busybox
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: base-files, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/b/base-files/base-files_13.8_amd64.deb
+Size: 1064
+SHA256: 218fa03a39c5f13b00adb4649be6f55824d331a640ba824d8ca5595cf941aab5
+
+Package: busybox
+Version: 1:1.37.0-6
+Architecture: amd64
+Essential: yes
+Priority: required
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: busybox, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/b/busybox/busybox_1.37.0-6_amd64.deb
+Size: 904096
+SHA256: 346c326e19ddd5051cbddc96ce2eef8ea0645bb244ee7481f83227057a24f60b
+
 Package: greeting
 Version: 2.0-1
 Architecture: amd64
+Priority: optional
+Depends: init-system-helpers
 Maintainer: atomos test archive <archive@atomos.invalid>
 Installed-Size: 1
 Description: greeting, for a build that reaches no network
  Made by make-fixtures.sh beside it.
 Filename: pool/main/g/greeting/greeting_2.0-1_amd64.deb
-Size: 892
-SHA256: fb938dc451bea9a6c78b19b62e4e07246e45082eeb49b765e1152cd4e743b0fd
+Size: 944
+SHA256: c6475c89748930c15198c441cc50841e666bd6b5f40a0a77f2e600fb00180c98
+
+Package: init-system-helpers
+Version: 1.69
+Architecture: amd64
+Essential: yes
+Priority: required
+Depends: busybox
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: init-system-helpers, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/i/init-system-helpers/init-system-helpers_1.69_amd64.deb
+Size: 1004
+SHA256: 03c903367539c0105ff88719c334ff73a44a9d68c65625c02a2f1782a1cd8812
 
