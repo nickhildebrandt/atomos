@@ -252,6 +252,13 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
     }
 }
 
+/// A line on the daemon's standard error, after the prefix `sd-daemon(3)`
+/// names for its priority: what a server the prober runs itself as could not
+/// accept, as [`atomos_journal::accepting`] says it.
+fn say(priority: atomos_journal::Priority, line: &str) {
+    eprintln!("{priority}{line}");
+}
+
 /// What came of breaking or mending the claim `id`, said as the daemon says
 /// it: `TESTD <word> <id>`, and after a tab why nothing was, where nothing
 /// was.

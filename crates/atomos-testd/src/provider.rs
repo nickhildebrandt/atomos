@@ -318,14 +318,41 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
         .map_err(|error| format!("the provider's terms: {error}"))
         .and_then(|text| Terms::read(&text))?;
     let listener = TcpListener::bind(at).map_err(|error| format!("{at}: {error}"))?;
-    let kept = std::sync::Arc::new(Mutex::new(()));
-    for stream in listener.incoming().flatten() {
-        let (terms, directory, kept) = (terms.clone(), directory.to_owned(), kept.clone());
-        std::thread::spawn(move || {
-            let _ = conversation(stream, &terms, &directory, &kept);
-        });
-    }
+    conversing(
+        listener.incoming(),
+        at,
+        &terms,
+        directory,
+        std::thread::sleep,
+    );
     Ok(())
+}
+
+/// Each of `connections` a conversation on a thread of its own, from the
+/// `terms` in `directory`, for as long as they come: one that could not be
+/// accepted waited out by `pause` and said, as [`atomos_journal::accepting`]
+/// has it -- never asked again at once, which spins at a whole core while the
+/// process is out of descriptors.
+fn conversing(
+    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    socket: &str,
+    terms: &Terms,
+    directory: &Path,
+    pause: impl FnMut(Duration),
+) {
+    let kept = std::sync::Arc::new(Mutex::new(()));
+    atomos_journal::accepting::serve(
+        connections,
+        socket,
+        |stream| {
+            let (terms, directory, kept) = (terms.clone(), directory.to_owned(), kept.clone());
+            std::thread::spawn(move || {
+                let _ = conversation(stream, &terms, &directory, &kept);
+            });
+        },
+        pause,
+        crate::say,
+    );
 }
 
 /// One client's messages, each after its length, until it stops.
@@ -786,7 +813,9 @@ mod tests {
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
 
-    use super::{Served, TERMS, Terms, Update, answer, https, mac, record, serve_request};
+    use super::{
+        Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve_request,
+    };
 
     /// A directory of this test's own.
     fn workspace(name: &str) -> tempfile::TempDir {
@@ -985,6 +1014,53 @@ mod tests {
         out.extend_from_slice(&kind.to_be_bytes());
         out.extend_from_slice(&1u16.to_be_bytes());
         out
+    }
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_and_the_next_conversed_with() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_testkit::timeout::Timeout;
+        // Out of descriptors twice, then a client asking for the zone, then
+        // out of descriptors once more: each failure waited out, twice as long
+        // as the one before, a run begun again after the connection between
+        // -- and the client answered on a thread of its own.
+        let temporary = workspace("accepting");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("connected");
+        let asked = question("example.com", 6);
+        let length = u16::try_from(asked.len()).expect("short");
+        client
+            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
+            .expect("asked");
+        let (accepted, _) = listener.accept().expect("the client's connection");
+        let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
+        let mut paused = Vec::new();
+        conversing(
+            vec![
+                out_of_descriptors(),
+                out_of_descriptors(),
+                Ok(accepted),
+                out_of_descriptors(),
+            ],
+            "127.0.0.1:53",
+            &terms,
+            at,
+            |pause| paused.push(pause.as_millis()),
+        );
+        assert_eq!(paused, [10, 20, 10]);
+        client
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("a timeout");
+        let mut length = [0_u8; 2];
+        client.read_exact(&mut length).expect("the answer's length");
+        let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
+        client.read_exact(&mut reply).expect("the answer");
+        assert_eq!(&reply[..2], &asked[..2], "the question's own id");
+        assert_eq!(reply[3] & 0x0f, 0, "the zone's SOA, answered");
     }
 
     #[test]

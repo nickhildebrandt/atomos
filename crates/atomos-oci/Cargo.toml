@@ -34,6 +34,9 @@ tracing = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+# A failure to accept a connection, waited out as every server of atomos's
+# waits it out: the registry a test stands for.
+atomos-journal = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Property tests of the tar reader (§7: every parser boundary).

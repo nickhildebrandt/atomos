@@ -13,6 +13,9 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.
 atomos-image = { workspace = true }
+# A failure to accept a connection, waited out as every server of atomos's
+# waits it out: the directory the harness serves a guest over HTTP.
+atomos-journal = { workspace = true }
 # The machine the harness boots an image on: QEMU and its firmware where
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).

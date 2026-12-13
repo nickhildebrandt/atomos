@@ -129,7 +129,7 @@ crates/atomos-testd/src/probe/timing.rs	80
 crates/atomos-testd/src/probe/tls.rs	83
 crates/atomos-testd/src/probe/tunnels.rs	179
 crates/atomos-testd/src/probe/world.rs	248
-crates/atomos-testd/src/provider.rs	160
+crates/atomos-testd/src/provider.rs	137
 crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	133
 crates/atomos-testd/src/tunnels.rs	27

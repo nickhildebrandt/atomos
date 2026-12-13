@@ -473,11 +473,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        61d2d86394fa  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        7092ba406aa7  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        d15aea338fdb  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   72172074654d  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     c07270dac646  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        361d79c5fada  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   8405321bd659  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     5627a0706c25  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1549,6 +1549,15 @@ disks](boot/testd.md#the-worlds-disks)). What a virtual machine cannot be wired 
 expects is refused before anything starts, naming the network: one bound to no
 socket, whose card the image would not know; one bound to a slot that is not on
 the first bus; one on a bond; two that both arrive untagged on one socket.
+
+**A known limit: the firmware is plain OVMF.** It enforces no Secure Boot
+and its db holds no key, so an image whose kernel enforces module
+signatures (`module.sig_enforce=1`) cannot load an out-of-tree module signed
+with the project's db key there: a ZFS image does not load `zfs.ko` under
+`atomos test`, and what its pools would do is not asked. A project without
+keys loses nothing by it. Firmware that enrols the project's own db
+certificate needs a writer of OVMF's variable store, which atomos does not
+have yet ([roadmap M0.47](planning/roadmap.md#m0----foundation-gates-tests-process)).
 
 ## `atomos write-image <source> <destination>`
 

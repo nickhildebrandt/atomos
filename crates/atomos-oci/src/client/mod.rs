@@ -853,23 +853,30 @@ mod tests {
                 let serving = std::thread::spawn({
                     let (heard, stop) = (Arc::clone(&heard), Arc::clone(&stop));
                     move || {
-                        for stream in listener.incoming() {
-                            if stop.load(Ordering::SeqCst) {
-                                break;
-                            }
-                            let Ok(stream) = stream else { continue };
-                            let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
-                            let Ok(mut tls) = acceptor.accept(stream) else {
-                                continue;
-                            };
-                            let Some(request) = heard_from(&mut tls) else {
-                                continue;
-                            };
-                            heard.lock().expect("the log").push(request.clone());
-                            let (status, headers, body) = answer(&request, port);
-                            let _ = tls.write_all(&response(&request, status, &headers, &body));
-                            let _ = tls.shutdown();
-                        }
+                        // A connection that could not be accepted is waited
+                        // out as every server of atomos's waits it out, never
+                        // asked again at once.
+                        atomos_journal::accepting::serve(
+                            listener
+                                .incoming()
+                                .take_while(|_| !stop.load(Ordering::SeqCst)),
+                            "the registry",
+                            |stream| {
+                                let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
+                                let Ok(mut tls) = acceptor.accept(stream) else {
+                                    return;
+                                };
+                                let Some(request) = heard_from(&mut tls) else {
+                                    return;
+                                };
+                                heard.lock().expect("the log").push(request.clone());
+                                let (status, headers, body) = answer(&request, port);
+                                let _ = tls.write_all(&response(&request, status, &headers, &body));
+                                let _ = tls.shutdown();
+                            },
+                            std::thread::sleep,
+                            |_, line| eprintln!("{line}"),
+                        );
                     }
                 });
                 Self {

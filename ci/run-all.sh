@@ -580,17 +580,20 @@ check_dependency_direction() {
         "atomos-oci: atomos-https"
         "atomos-image:"
         # The machine the harness boots on, and what a program is linked
-        # against, read by atomos-image. §5 lets it depend on atomos-init,
-        # the other crate it boots, too; it links it not, and the edge is
-        # added here when it does.
-        "atomos-testkit: atomos-qemu atomos-image"
+        # against, read by atomos-image; and a failure to accept a
+        # connection, waited out as atomos-journal decides it, in what it
+        # serves a guest. §5 lets it depend on atomos-init, the other crate
+        # it boots, too; it links it not, and the edge is added here when it
+        # does.
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal"
         "atomos-init: atomos-journal"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, and nothing from the build side.
         "atomos-pools: atomos-init atomos-journal"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
-        # the judging in the daemon.
-        "atomos-testd: atomos-https atomos-mounts"
+        # the judging in the daemon; and a failure to accept a connection,
+        # waited out and said as every program that serves a socket does.
+        "atomos-testd: atomos-https atomos-journal atomos-mounts"
         "atomos-vault:"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.

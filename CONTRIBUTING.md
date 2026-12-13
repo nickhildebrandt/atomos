@@ -384,19 +384,22 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the
   one's priorities -- and a failure to accept a connection, waited out, as
-  one decides it -- and the build its errors as one line too; the other is
-  the one reader of the mount table that `atomos write-image`, the build
-  sandbox and the test daemon read.
+  one decides it, which the harness's server waits out the same way -- and
+  the build its errors as one line too; the other is the one reader of the
+  mount table that `atomos write-image`, the build sandbox and the test
+  daemon read.
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
-  to put inside it, and on `atomos-qemu`, which it boots them on. Today
-  it links the hypervisor alone, and the table in `ci/run-all.sh` permits
-  that edge alone: one to `atomos-image` or `atomos-init` is added there when
-  it is made; only its own tests reach `atomos-image`. It is never linked
+  to put inside it, on `atomos-qemu`, which it boots them on, and on
+  `atomos-journal`, as whose accepting loop the directory it serves a guest
+  waits out a failure to accept. Today it links the hypervisor,
+  `atomos-image` and the journal's crate, and the table in `ci/run-all.sh`
+  permits those edges alone: one to `atomos-init` is added there when it is
+  made. It is never linked
   the other way: no crate depends on it but as a development dependency
   (§5d rule 3). An acceptance test lives with the crate whose output it
   boots: `atomos-cli`'s builds the example configurations through the program

@@ -348,6 +348,7 @@ name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
+ "atomos-journal",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -435,6 +436,7 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-https",
+ "atomos-journal",
  "atomos-mounts",
  "atomos-testkit",
  "hex",
@@ -451,6 +453,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-engine",
  "atomos-image",
+ "atomos-journal",
  "atomos-modules",
  "atomos-oci",
  "atomos-qemu",

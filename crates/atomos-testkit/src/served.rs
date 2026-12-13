@@ -54,19 +54,14 @@ impl Served {
             let stop = Arc::clone(&stop);
             let fetched = Arc::clone(&fetched);
             move || {
-                for connection in listener.incoming() {
-                    if stop.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    // A connection that went wrong is the guest's to retry,
-                    // and what it made of that is in what it says.
-                    if let Ok(connection) = connection
-                        && let Ok(Some(name)) = answer(connection, &directory)
-                        && let Ok(mut fetched) = fetched.lock()
-                    {
-                        fetched.push(name);
-                    }
-                }
+                serving(
+                    listener
+                        .incoming()
+                        .take_while(|_| !stop.load(Ordering::SeqCst)),
+                    &directory,
+                    &fetched,
+                    std::thread::sleep,
+                );
             }
         });
         Self {
@@ -108,6 +103,35 @@ impl Drop for Served {
             let _ = thread.join();
         }
     }
+}
+
+/// Each of `connections` answered from `directory`, a file fetched whole
+/// noted in `fetched`, for as long as they come. One that could not be
+/// accepted is waited out by `pause`, as [`atomos_journal::accepting`] has
+/// it, rather than asked again at once -- a process out of descriptors would
+/// otherwise spin at a whole core -- and is not said: the harness prints
+/// nothing (§6b), and a guest that fetched nothing says so itself. A
+/// connection that went wrong after is the guest's to retry, and what it made
+/// of that is in what it says.
+fn serving(
+    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    directory: &Path,
+    fetched: &Mutex<Vec<String>>,
+    pause: impl FnMut(Duration),
+) {
+    atomos_journal::accepting::serve(
+        connections,
+        "the served directory",
+        |connection| {
+            if let Ok(Some(name)) = answer(connection, directory)
+                && let Ok(mut fetched) = fetched.lock()
+            {
+                fetched.push(name);
+            }
+        },
+        pause,
+        |_, _| {},
+    );
 }
 
 /// The file a request names, if it names one directly in the directory: one
@@ -181,7 +205,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
 
-    use super::Served;
+    use super::{Served, serving};
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
         let mut connection = TcpStream::connect(served.address()).expect("the server is there");
@@ -260,5 +284,47 @@ mod tests {
         assert_eq!(served.fetched("image.efi"), 1, "one GET, answered whole");
         assert_eq!(served.fetched("page.html"), 1);
         drop(served);
+    }
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
+        // Out of descriptors twice, then a request for a file, then out of
+        // descriptors once more: each failure waited out, twice as long as
+        // the one before, a run begun again after the connection between --
+        // and the connection answered, the file fetched whole.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        std::fs::write(temporary.path().join("image.efi"), b"MZ").expect("the image");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut guest =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        guest
+            .write_all(b"GET /image.efi HTTP/1.1\r\n\r\n")
+            .expect("the request goes out");
+        let (accepted, _) = listener.accept().expect("the guest's connection");
+        let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
+        let fetched = std::sync::Mutex::new(Vec::new());
+        let mut paused = Vec::new();
+        serving(
+            vec![
+                out_of_descriptors(),
+                out_of_descriptors(),
+                Ok(accepted),
+                out_of_descriptors(),
+            ],
+            temporary.path(),
+            &fetched,
+            |pause| paused.push(pause.as_millis()),
+        );
+        assert_eq!(paused, [10, 20, 10]);
+        assert_eq!(*fetched.lock().expect("held by nobody else"), ["image.efi"]);
+        let mut answer = Vec::new();
+        guest
+            .read_to_end(&mut answer)
+            .expect("the answer comes back");
+        assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert!(answer.ends_with(b"\r\n\r\nMZ"));
     }
 }

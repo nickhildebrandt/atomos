@@ -118,18 +118,23 @@ impl Served {
             let stop = Arc::clone(&stop);
             let fetched = Arc::clone(&fetched);
             move || {
-                for connection in listener.incoming() {
-                    if stop.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    // A connection that went wrong is the client's to retry,
-                    // and what the build made of that is what it says.
-                    if let Ok(connection) = connection
-                        && let Ok(Some(path)) = answer(connection, &fixtures())
-                    {
-                        fetched.lock().expect("held by nobody else").push(path);
-                    }
-                }
+                // A connection that could not be accepted is waited out as
+                // every server of atomos's waits it out; one that went wrong
+                // after is the client's to retry, and what the build made of
+                // that is what it says.
+                atomos_journal::accepting::serve(
+                    listener
+                        .incoming()
+                        .take_while(|_| !stop.load(Ordering::SeqCst)),
+                    "the test archive",
+                    |connection| {
+                        if let Ok(Some(path)) = answer(connection, &fixtures()) {
+                            fetched.lock().expect("held by nobody else").push(path);
+                        }
+                    },
+                    std::thread::sleep,
+                    |_, line| eprintln!("{line}"),
+                );
             }
         });
         Self {

@@ -325,10 +325,18 @@ fn served() -> u16 {
     let port = listener.local_addr().expect("its address").port();
     // A thread a connection, and none waited on for long: the browser opens
     // connections it sends nothing on.
+    // A connection that could not be accepted is waited out as every server
+    // of atomos's waits it out, never asked again at once.
     std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            std::thread::spawn(move || answer(&stream));
-        }
+        atomos_journal::accepting::serve(
+            listener.incoming(),
+            "the oracle's page",
+            |stream| {
+                std::thread::spawn(move || answer(&stream));
+            },
+            std::thread::sleep,
+            |_, line| eprintln!("{line}"),
+        );
     });
     port
 }

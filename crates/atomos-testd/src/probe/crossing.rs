@@ -47,10 +47,9 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
         match port(written) {
             Some(("tcp", number)) => {
                 let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
+                let socket = format!("{address}:{written}");
                 answering.push(std::thread::spawn(move || {
-                    for connection in listener.incoming() {
-                        drop(connection);
-                    }
+                    taken(listener.incoming(), &socket, std::thread::sleep);
                 }));
             }
             Some((_, number)) => {
@@ -69,6 +68,18 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
         let _ = thread.join();
     }
     Ok(())
+}
+
+/// Each of `connections` taken and closed, for as long as they come: one
+/// that could not be accepted waited out by `pause` and said, as
+/// [`atomos_journal::accepting`] has it -- never asked again at once, which
+/// spins at a whole core while the process is out of descriptors.
+fn taken<S>(
+    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    socket: &str,
+    pause: impl FnMut(Duration),
+) {
+    atomos_journal::accepting::serve(connections, socket, drop, pause, crate::say);
 }
 
 /// How many packets `namespace`'s wire has received, as the kernel counts
@@ -204,7 +215,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{listen, replied};
+    use super::{listen, replied, taken};
 
     #[test]
     fn what_a_wire_received_is_the_kernel_s_count() {
@@ -254,6 +265,32 @@ mod tests {
         };
         assert_eq!(answer, b"atomos");
         assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_and_the_next_taken_and_closed() {
+        use std::io::Read as _;
+        // Out of descriptors three times, then a connection, then once more:
+        // each failure waited out, twice as long as the one before, a run
+        // begun again after the connection between -- and the connection
+        // taken and closed, its other end reading the end at once.
+        let (accepted, mut client) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
+        let mut paused = Vec::new();
+        taken(
+            vec![
+                out_of_descriptors(),
+                out_of_descriptors(),
+                out_of_descriptors(),
+                Ok(accepted),
+                out_of_descriptors(),
+            ],
+            "127.0.0.1:tcp/80",
+            |pause| paused.push(pause.as_millis()),
+        );
+        assert_eq!(paused, [10, 20, 40, 10]);
+        let mut rest = Vec::new();
+        assert_eq!(client.read_to_end(&mut rest).expect("the end"), 0);
     }
 
     /// A connection taken on `tcp`, and the datagram sent back from `udp` --

@@ -68,6 +68,7 @@ Blocked items are interleaved while a block waits.
 | M0.44 | The performance of the images in stage 3: start time, memory, size, databases, web services, input and output, network, against baselines, measured as M0.43 is | 4 | 0 | 0059 |
 | M0.45 | `atomos test`'s full arsenal in stage 3 against every image of the example library: function, the security analysis, penetration tests, the migration from the last release, the restore from a backup | 6 | 0 | 0059 |
 | M0.46 | The example library: projects from an embedded device through a router pair, a workshop and a desktop to a cluster over several sites, each built and started by every release | 5 | 0 | 0059 |
+| M0.47 | An OVMF variable-store writer of atomos's own: `atomos test` boots firmware enrolling the project's db certificate, so that an image under `module.sig_enforce=1` loads its signed out-of-tree modules -- OpenZFS's among them; a project without keys keeps Debian's plain OVMF. Until then `atomos test` boots plain OVMF and a ZFS image cannot load `zfs.ko` there | 2 | 0 | 2026-12-13 |
 
 ## M1 -- Bookkeeping and the brain
 

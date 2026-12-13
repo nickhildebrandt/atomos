@@ -79,7 +79,9 @@ tracing = { workspace = true }
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
-# An error said with every cause under it, as a build says one.
+# An error said with every cause under it, as a build says one; and a
+# failure to accept a connection, waited out, in the page the kiosk's oracle
+# serves.
 atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
