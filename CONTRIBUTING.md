@@ -383,7 +383,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-journal` and `atomos-mounts` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the
-  one's priorities, and the build its errors as one line too; the other is
+  one's priorities -- and a failure to accept a connection, waited out, as
+  one decides it -- and the build its errors as one line too; the other is
   the one reader of the mount table that `atomos write-image`, the build
   sandbox and the test daemon read.
 - `atomos-epoch` depends on nothing of this project, and is only ever a

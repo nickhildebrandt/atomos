@@ -88,6 +88,10 @@ use acceptance::vm::{
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
     let at = workspace("built-image");
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with the db key Secure Boot's firmware trusts, and
+    // started there.
+    a_db_key(&at.join("keys"));
     let image = build_the_image(&at);
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
 
@@ -100,7 +104,7 @@ fn a_configuration_becomes_a_machine_that_starts() {
     let disk = at.join("gateway.qcow2");
     around(&disk, &image, pool_listed("system", 2).as_bytes());
     let machine =
-        Machine::boot_disk_beside(&Firmware::find(), Disk::of(&disk), &beside, &at, MEMORY);
+        Machine::boot_disk_beside(&Firmware::snakeoil(), Disk::of(&disk), &beside, &at, MEMORY);
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish; short enough that a hang is a
     // failed test rather than a stopped pipeline.
@@ -188,6 +192,10 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             "rw:builds",
         ],
     );
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with the db key Secure Boot's firmware trusts, and
+    // started there.
+    a_db_key(&at.join("keys"));
     let disk = build_from(&at, &configuration.display().to_string());
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     let file = at.join("runner.qcow2");
@@ -220,7 +228,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // On a bench, which systemd takes for hardware: what runs on real
     // hardware alone runs, and is asked (V5).
     let mut machine = Machine::boot_disk_on_a_bench(
-        &Firmware::find(),
+        &Firmware::snakeoil(),
         tested(&file, &started_from(&at)),
         &beside,
         &at,
@@ -653,6 +661,10 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         &configuration,
     )
     .expect("the machine's file");
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with the db key Secure Boot's firmware trusts, and
+    // started there.
+    a_db_key(&at.join("keys"));
     the_keeper_s_vault(&at, &target);
     let disk = built_answering(
         &at,
@@ -665,7 +677,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     std::fs::write(&file, &disk).expect("a writable disk file");
 
     let machine = Machine::boot_disk_credited(
-        &Firmware::find(),
+        &Firmware::snakeoil(),
         tested(&file, &started_from(&at)),
         &at,
         2048,
@@ -842,8 +854,13 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // A machine of a project (round 15): its build makes the vault it
     // carries from the project's, under a passphrase of its own -- which its
     // hypervisor is handed, and which the project's vault keeps.
+    //
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with the db key Secure Boot's firmware trusts, and
+    // started there.
     let at = workspace("built-kept");
     let configuration = kept_in_its_project(&at, |fixture| fixture);
+    a_db_key(&at.join("keys"));
     let disk = built_answering(
         &at,
         &configuration.display().to_string(),
@@ -861,7 +878,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         let port = a_free_port();
         let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
         let mut machine = Machine::boot_disk_credited(
-            &Firmware::find(),
+            &Firmware::snakeoil(),
             tested(&file, &started_from(&at)),
             &workspace,
             2048,
@@ -954,6 +971,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // keeps the way the vault opens, loads it and mounts its two datasets,
     // opens the vault, and gives the rest its key. On both, every claim of
     // the early key's holds, and every other.
+    //
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with the db key Secure Boot's firmware trusts, and
+    // started there.
     let at = workspace("built-early");
     let configuration = kept_in_its_project(&at, |fixture| {
         fixture.replace(
@@ -961,6 +982,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             "      mirrored: false\n      encrypted: true\n",
         )
     });
+    a_db_key(&at.join("keys"));
     let disk = built_answering(
         &at,
         &configuration.display().to_string(),
@@ -977,7 +999,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         let port = a_free_port();
         let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
         let mut machine = Machine::boot_disk_credited(
-            &Firmware::find(),
+            &Firmware::snakeoil(),
             tested(&file, &started_from(&at)),
             &workspace,
             2048,
@@ -1429,45 +1451,8 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 }
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
-/// by the key its build made.
-const POOLED_CONFIGURATION: &str = "\
-name: pooled
-target: vm
-outputs: [qcow2]
-
-networks:
-  - name: lan
-    role: consumer
-    address: dhcp
-    port: pci-0000:00:10.0
-    tagged: false
-
-ssh:
-  reachable_from: [lan]
-  users:
-    - user: root
-      keys: [generate]
-
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
-
-vm:
-  pools:
-    - pool: data
-      size: 2GiB
-
-acknowledge:
-  - warning: root-over-ssh
-    because: the test logs in as root with the key its build made
-  - warning: pool-without-integrity
-    because: the test's disk is thrown away with the test
-";
+/// by the key its build made, and whose vault its hypervisor opens.
+const POOLED_CONFIGURATION: &str = include_str!("../data/machines/pooled.atomos.yaml");
 
 #[test]
 fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
@@ -1476,34 +1461,33 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // `module.sig_enforce=1` -- with only the firmware's keys in db; its
     // signer is the db certificate's, nothing is tainted as unsigned, and
     // the programs are of the same build as the module.
+    //
+    // A machine of a project whose vault its hypervisor opens: its build
+    // makes the machine's own passphrase, which the hypervisor is handed.
     let at = workspace("built-pooled");
     let configuration = as_a_project(&at, POOLED_CONFIGURATION);
-    a_db_key(&at.join("keys"));
-    built(&at, &configuration.display().to_string(), false, None);
-
-    // The image made from it for a test, signed with the same key, as the
-    // signed image's test signs its own.
-    let fitted = atomos_engine::deliver::tested(
-        &atomos_image::read::image(&output(&at, "qcow2"))
-            .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
-            .uki,
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        atomos_engine::deliver::TestParts::default(),
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
-    let signer = atomos_engine::secure_boot::Signer::new(
-        &std::fs::read_to_string(at.join("keys/secure-boot-db.key")).expect("the key"),
-        &std::fs::read_to_string(SNAKEOIL_CERTIFICATE).expect("the certificate"),
-    )
-    .unwrap_or_else(|why| panic!("the snakeoil key: {why}"));
-    around(
-        &started_from(&at),
-        &signer.sign(fitted).expect("the test image, signed"),
-        &listed_on(&output(&at, "qcow2")),
+    atomos_typed(
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            at.as_os_str(),
+            "tester".as_ref(),
+        ],
+        &[PASSPHRASE, PASSPHRASE],
     );
+    a_db_key(&at.join("keys"));
+    // Built for a test: the image made from it for one is signed with the
+    // same key, as the signed image's test signs its own.
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(&at, "passphrase_pooled");
     let port = a_free_port();
     let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let machine = Machine::boot_disk_wired(
+    let machine = Machine::boot_disk_credited(
         &Firmware::snakeoil(),
         tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
         &at,
@@ -1513,6 +1497,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
             netdev: &netdev,
             slot: Some(0x10),
         }],
+        &[("atomos.vault", own.as_str())],
     );
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(

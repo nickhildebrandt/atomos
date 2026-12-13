@@ -15,35 +15,11 @@ use super::kept::a_free_port;
 use super::vm::as_a_project;
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
-/// place of `{key}` a key the test makes for the occasion.
-const BOUNDED_CONFIGURATION: &str = "\
-name: bounded
-target: vm
-outputs: [qcow2]
+/// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
+const BOUNDED_CONFIGURATION: &str = include_str!("../../data/machines/bounded.atomos.yaml");
 
-networks:
-  - name: lan
-    role: consumer
-    address: dhcp
-    port: pci-0000:00:10.0
-    tagged: false
-
-users:
-  - name: ada
-
-ssh:
-  reachable_from: [lan]
-  users:
-    - user: ada
-      keys:
-        - {key}
-    - user: root
-      keys: [generate]
-
-acknowledge:
-  - warning: root-over-ssh
-    because: the test logs in as root with the key its build made
-";
+/// The key [`BOUNDED_CONFIGURATION`] gives `ada`, which the test replaces.
+const EXAMPLE_KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";
 
 /// What `script` says, run by `ada` in a login of her own through `port`
 /// with `key`, and whether the login ended as the script did.
@@ -96,7 +72,10 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = as_a_project(at, &BOUNDED_CONFIGURATION.replace("{key}", public.trim()));
+    let configuration = as_a_project(
+        at,
+        &BOUNDED_CONFIGURATION.replace(EXAMPLE_KEY, public.trim()),
+    );
     let disk = build_from(at, &configuration.display().to_string());
     let file = at.join("bounded.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");

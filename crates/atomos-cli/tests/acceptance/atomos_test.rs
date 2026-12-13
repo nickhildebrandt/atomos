@@ -178,16 +178,12 @@ pub(crate) fn atomos_test_run(
     )
 }
 
-/// A virtual machine with nothing else to it, built and tested by one
-/// command.
 /// A virtual machine that mounts two subvolumes of one file system found by
 /// its label, and another found by its UUID: disks a machine of its own
 /// would be given, which `atomos test` stands in for (M3.24) -- one for each
 /// file system.
-pub(crate) const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutputs: [qcow2, uki]\n\
-     mounts:\n  - path: /srv/work\n    label: atomos-work\n    subvolume: work\n  \
-     - path: /srv/home\n    label: atomos-work\n    subvolume: home\n  \
-     - path: /srv/spare\n    uuid: 6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c\n";
+pub(crate) const TESTED_CONFIGURATION: &str =
+    include_str!("../../data/machines/tested.atomos.yaml");
 
 /// Every claim about the file systems [`TESTED_CONFIGURATION`] mounts held,
 /// on the disks the test stood in for them (M3.24).

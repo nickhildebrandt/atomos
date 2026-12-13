@@ -6,6 +6,10 @@
 //! tested is the part with a person in front of it: what it asks for, what it
 //! refuses, and what it leaves on the disk.
 
+#[expect(
+    dead_code,
+    reason = "a frame's text read whole: no summary of this target's is asked for a path"
+)]
 mod common;
 
 use std::io::Write as _;

@@ -50,29 +50,48 @@ pub struct Keeper {
 }
 
 /// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn.
+/// in turn. A connection that could not be accepted, or not given its time
+/// limits, is waited out and said as [`atomos_journal::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper) {
-    for stream in listener.incoming() {
-        let Ok(mut stream) = stream.and_then(|stream| {
-            stream.set_read_timeout(Some(PATIENCE))?;
-            stream.set_write_timeout(Some(PATIENCE))?;
-            Ok(stream)
-        }) else {
-            continue;
-        };
-        let answer = match keep(&mut stream, keeper) {
-            Ok(said) => {
-                say!(Priority::Info, "{said}");
-                "kept\n".to_owned()
-            }
-            Err(error) => {
-                say!(Priority::Warning, "something was not kept: {error}");
-                format!("refused: {error}\n")
-            }
-        };
-        // A unit that left before the answer is told nothing.
-        let _ = stream.write_all(answer.as_bytes());
-    }
+    serve_from(
+        listener.incoming().map(|stream| {
+            stream.and_then(|stream| {
+                stream.set_read_timeout(Some(PATIENCE))?;
+                stream.set_write_timeout(Some(PATIENCE))?;
+                Ok(stream)
+            })
+        }),
+        |mut stream| answer(&mut stream, keeper),
+        std::thread::sleep,
+    );
+}
+
+/// [`serve`]: each of `connections` answered by `answer`, and one that could
+/// not be accepted waited out by `pause` and said.
+fn serve_from<S>(
+    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    answer: impl FnMut(S),
+    pause: impl FnMut(Duration),
+) {
+    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
+        crate::say(priority, line);
+    });
+}
+
+/// What `stream` is answered: kept, or refused and why.
+fn answer(stream: &mut UnixStream, keeper: &Keeper) {
+    let answer = match keep(stream, keeper) {
+        Ok(said) => {
+            say!(Priority::Info, "{said}");
+            "kept\n".to_owned()
+        }
+        Err(error) => {
+            say!(Priority::Warning, "something was not kept: {error}");
+            format!("refused: {error}\n")
+        }
+    };
+    // A unit that left before the answer is told nothing.
+    let _ = stream.write_all(answer.as_bytes());
 }
 
 /// Why what a unit handed over was not kept.
@@ -223,4 +242,30 @@ pub fn hand_over(
                 .to_owned(),
         }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::serve_from;
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
+        // Out of descriptors twice, then a connection, then once more: each
+        // failure waited out, twice as long as the one before, a run begun
+        // again after the connection between -- and the connection answered.
+        let connections = vec![
+            Err(std::io::Error::from_raw_os_error(24)),
+            Err(std::io::Error::from_raw_os_error(24)),
+            Ok("asked"),
+            Err(std::io::Error::from_raw_os_error(24)),
+        ];
+        let (mut answered, mut paused) = (Vec::new(), Vec::new());
+        serve_from(
+            connections,
+            |stream| answered.push(stream),
+            |pause: std::time::Duration| paused.push(pause.as_millis()),
+        );
+        assert_eq!(answered, ["asked"]);
+        assert_eq!(paused, [10, 20, 10]);
+    }
 }

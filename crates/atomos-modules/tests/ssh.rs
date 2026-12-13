@@ -29,10 +29,22 @@ use common::files::text;
 /// of host keys, made here in the sandbox — and the program behind the SFTP
 /// subsystem. A test against a sandbox that installed nothing would prove
 /// nothing about either.
+///
+/// With `scripts`, what Debian's scripts do besides: dpkg records the package
+/// and the units it ships, and its script enables both of them, with
+/// deb-systemd-helper's record of each (Q-398).
 #[derive(Default)]
 struct OpensshPackaging {
     asked: Mutex<Vec<String>>,
+    scripts: bool,
 }
+
+/// The units openssh-server ships whose starting the `ssh` module decides,
+/// each with the target its script enables it for.
+const PACKAGED_UNITS: [(&str, &str); 2] = [
+    ("ssh.service", "multi-user.target"),
+    ("sshd-keygen.service", "multi-user.target"),
+];
 
 impl Sandbox for OpensshPackaging {
     fn run(
@@ -74,6 +86,9 @@ impl Sandbox for OpensshPackaging {
                 Entry::file("Include /etc/ssh/sshd_config.d/*.conf\n", 0o644),
             );
         }
+        if installing_ssh && self.scripts {
+            debians_scripts(image, &mut entries);
+        }
         image
             .undergo(&[], entries.into_iter().collect())
             .expect("a tree the image can hold");
@@ -82,6 +97,61 @@ impl Sandbox for OpensshPackaging {
 
     fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
         Some(&common::sandboxes::StandIn)
+    }
+}
+
+/// What dpkg and openssh-server's script leave in `entries`, of `image`: the
+/// package installed, the units it ships listed as its, and each of
+/// [`PACKAGED_UNITS`] enabled, deb-systemd-helper's record beside the link.
+fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Entry>) {
+    use std::fmt::Write as _;
+    let record = "var/lib/systemd/deb-systemd-helper-enabled";
+    let mut put = |path: &str, entry: Entry| {
+        let mut parent = std::path::Path::new(path).parent();
+        while let Some(directory) = parent.filter(|directory| !directory.as_os_str().is_empty()) {
+            entries
+                .entry(directory.display().to_string())
+                .or_insert_with(|| Entry::directory(0o755));
+            parent = directory.parent();
+        }
+        entries.insert(path.to_owned(), entry);
+    };
+    let status = format!(
+        "{}\nPackage: openssh-server\nStatus: install ok installed\nVersion: 1:10.0p1-7\n",
+        String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
+    );
+    put("var/lib/dpkg/status", Entry::file(status, 0o644));
+    let listed = PACKAGED_UNITS
+        .iter()
+        .fold(String::new(), |mut listed, (unit, _)| {
+            let _ = writeln!(listed, "/usr/lib/systemd/system/{unit}");
+            listed
+        });
+    put(
+        "var/lib/dpkg/info/openssh-server.list",
+        Entry::file(listed, 0o644),
+    );
+    for (unit, target) in PACKAGED_UNITS {
+        let link = format!("etc/systemd/system/{target}.wants/{unit}");
+        put(
+            &format!("usr/lib/systemd/system/{unit}"),
+            Entry::file("[Unit]\n", 0o644),
+        );
+        put(
+            &format!("{record}/{unit}.dsh-also"),
+            Entry::file(format!("/{link}\n"), 0o644),
+        );
+        put(
+            &format!("{record}/{target}.wants/{unit}"),
+            Entry::file("", 0o644),
+        );
+        put(
+            &link,
+            Entry {
+                content: Content::Symlink(format!("/usr/lib/systemd/system/{unit}")),
+                ..Entry::file("", 0o777)
+            },
+        );
     }
 }
 
@@ -145,6 +215,45 @@ fn a_machine_that_did_ask_installs_it_and_starts_it() {
             .content,
         Content::Symlink("/usr/lib/systemd/system/ssh.service".to_owned())
     );
+}
+
+#[test]
+fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
+    // Q-398: a unit a plain package brought and the build left disabled is
+    // said once -- but never where a module of the configuration decides it.
+    // openssh-server named in `packages` beside the `ssh` block: the module
+    // runs `ssh.service` and `sshd-keygen.service`, and nothing is said.
+    let noticed = |source: &str| -> Vec<String> {
+        let config = read("gw.yaml", source).expect("it parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        let sandbox = OpensshPackaging {
+            scripts: true,
+            ..OpensshPackaging::default()
+        };
+        let image = common::build_config(&config, &sandbox);
+        atomos_engine::disabled::notices(&config, &plan, &registry, &image)
+            .into_iter()
+            .map(|notice| {
+                assert_eq!(notice.id(), "package-unit-disabled");
+                notice.text
+            })
+            .collect()
+    };
+    let named = "packages: [openssh-server]\n";
+    assert_eq!(noticed(&format!("{GRANTED}{named}")), Vec::<String>::new());
+    // Its counterpart: the package alone, no `ssh` block, and each of its
+    // units is said, naming the module that would run it.
+    let said = noticed(&format!("{WITHOUT}{named}"));
+    assert_eq!(said.len(), PACKAGED_UNITS.len(), "{said:?}");
+    for (unit, _) in PACKAGED_UNITS {
+        assert!(
+            said.contains(&format!(
+                "openssh-server brings {unit}; it is left disabled -- the `ssh` module runs it"
+            )),
+            "{said:?}"
+        );
+    }
 }
 
 // --- what it says ------------------------------------------------------

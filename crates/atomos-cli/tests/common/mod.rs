@@ -73,6 +73,23 @@ pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) 
     (produced.status.success(), said)
 }
 
+/// Whether `said` says `phrase`, wherever a summary's frame wrapped it: its
+/// borders and every space and line break taken out of both. The frame
+/// breaks a cell's text between words, and a word longer than the cell --
+/// a path -- inside it, so neither where a line ends nor how long a path is
+/// decides what a test finds. A cell in the last column of its row: a column
+/// after it would be read between the lines of the cell.
+pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
+    let bare = |text: &str| -> String {
+        text.chars()
+            .filter(|character| {
+                !character.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(character)
+            })
+            .collect()
+    };
+    bare(said).contains(&bare(phrase))
+}
+
 /// The smallest file the build takes for one of the programs it ships: a
 /// static x86-64 executable's header, with nothing after it -- as far as a
 /// build that stops before it runs one reads it.

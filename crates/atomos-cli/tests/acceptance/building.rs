@@ -157,17 +157,41 @@ pub(crate) fn built_answering(
     let shipped_uki = atomos_image::read::image(&output(at, first))
         .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
         .uki;
-    let fitted = atomos_engine::deliver::tested(
-        &shipped_uki,
-        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        atomos_engine::deliver::TestParts::default(),
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let fitted = signed_as_built(
+        at,
+        atomos_engine::deliver::tested(
+            &shipped_uki,
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            atomos_engine::deliver::TestParts::default(),
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    );
     if first == "efi" {
         return fitted;
     }
     around(&started_from(at), &fitted, &listed_on(&output(at, first)));
     bytes
+}
+
+/// The test image `fitted`, signed with the db key the build in `at` signed
+/// with, where it had one -- [`a_db_key`]'s, which
+/// [`atomos_testkit::qemu::Firmware::snakeoil`] trusts: the image made for a
+/// test is another UKI than the one the build signed, and Secure Boot starts
+/// neither unsigned. Unsigned where the build had none, as the build left its
+/// own.
+fn signed_as_built(at: &Path, fitted: Vec<u8>) -> Vec<u8> {
+    let key = at.join("keys/secure-boot-db.key");
+    if !key.exists() {
+        return fitted;
+    }
+    let signer = atomos_engine::secure_boot::Signer::new(
+        &std::fs::read_to_string(&key).expect("the db key"),
+        &std::fs::read_to_string(at.join("keys/secure-boot-db.crt")).expect("its certificate"),
+    )
+    .unwrap_or_else(|why| panic!("the db key: {why}"));
+    signer
+        .sign(fitted)
+        .unwrap_or_else(|why| panic!("the test image, signed: {why}"))
 }
 
 /// The disk a machine [`built`] as a disk for a test starts from: written to
@@ -297,4 +321,5 @@ pub(crate) fn a_db_key(keys: &Path) {
 
 /// A virtual machine with nothing else to it, written as a disk and as its
 /// UKI on its own.
-pub(crate) const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutputs: [qcow2, uki]\n";
+pub(crate) const SIGNED_CONFIGURATION: &str =
+    include_str!("../../data/machines/signed.atomos.yaml");

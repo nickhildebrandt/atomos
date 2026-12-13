@@ -15,8 +15,14 @@
 //! it, so this one does (§5d rule 28). It depends on nothing, and writes
 //! nothing itself.
 
+//!
+//! A serving loop's failures to accept are said the same way in every
+//! program that serves a socket, and waited out the same way: [`accepting`].
+
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod accepting;
 
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`. The priorities a

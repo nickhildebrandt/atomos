@@ -64,21 +64,37 @@ pub const ROOT: u32 = 0;
 
 /// Answers whoever connects to `listener` for as long as it is there, each
 /// in turn: the credential, or nothing.
+///
+/// A connection that could not be accepted, or not given its time limit, is
+/// waited out and said as [`atomos_journal::accepting`] has it.
 pub fn serve(listener: &UnixListener, giver: &Giver) {
-    for stream in listener.incoming() {
-        match stream.and_then(|stream| {
-            stream.set_write_timeout(Some(PATIENCE))?;
-            Ok(stream)
-        }) {
-            Ok(mut stream) => match give(&mut stream, giver) {
-                Ok(said) => say!(Priority::Info, "{said}"),
-                // Closed with nothing written: the unit's credential is
-                // empty, never somebody else's.
-                Err(why) => say!(Priority::Warning, "a credential was not given: {why}"),
-            },
-            Err(error) => say!(Priority::Warning, "a connection for a credential: {error}"),
-        }
-    }
+    serve_from(
+        listener.incoming().map(|stream| {
+            stream.and_then(|stream| {
+                stream.set_write_timeout(Some(PATIENCE))?;
+                Ok(stream)
+            })
+        }),
+        |mut stream| match give(&mut stream, giver) {
+            Ok(said) => say!(Priority::Info, "{said}"),
+            // Closed with nothing written: the unit's credential is empty,
+            // never somebody else's.
+            Err(why) => say!(Priority::Warning, "a credential was not given: {why}"),
+        },
+        std::thread::sleep,
+    );
+}
+
+/// [`serve`]: each of `connections` answered by `answer`, and one that could
+/// not be accepted waited out by `pause` and said.
+fn serve_from<S>(
+    connections: impl IntoIterator<Item = std::io::Result<S>>,
+    answer: impl FnMut(S),
+    pause: impl FnMut(std::time::Duration),
+) {
+    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
+        crate::say(priority, line);
+    });
 }
 
 /// The unit and the credential it asks for, in the name systemd gives its end
@@ -258,7 +274,28 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::asked;
+    use super::{asked, serve_from};
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
+        // Out of descriptors twice, then a connection, then once more: each
+        // failure waited out, twice as long as the one before, a run begun
+        // again after the connection between -- and the connection answered.
+        let connections = vec![
+            Err(std::io::Error::from_raw_os_error(24)),
+            Err(std::io::Error::from_raw_os_error(24)),
+            Ok("asked"),
+            Err(std::io::Error::from_raw_os_error(24)),
+        ];
+        let (mut answered, mut paused) = (Vec::new(), Vec::new());
+        serve_from(
+            connections,
+            |stream| answered.push(stream),
+            |pause: std::time::Duration| paused.push(pause.as_millis()),
+        );
+        assert_eq!(answered, ["asked"]);
+        assert_eq!(paused, [10, 20, 10]);
+    }
 
     #[test]
     fn the_unit_and_credential_are_read_from_systemd_s_name() {

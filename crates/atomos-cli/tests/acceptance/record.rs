@@ -321,7 +321,15 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             // About the build and not the configuration: packages the
             // archive no longer has, said above (Q-084, Q-284).
             let behind = warning["id"] == "packages-without-checksum";
-            unbuilt || acknowledged || behind
+            // A notice warns of nothing and is never acknowledged (Q-398):
+            // what the build did on its own, kept beside the warnings -- the
+            // prober's openssh-server, whose units no module of its
+            // configuration runs, as its daemon starts sshd itself.
+            let notice = warning["id"]
+                .as_str()
+                .and_then(atomos_config::warnings::entry)
+                .is_some_and(|entry| entry.category == atomos_config::warnings::Category::Notice);
+            unbuilt || acknowledged || behind || notice
         }),
         "{warnings:?}"
     );

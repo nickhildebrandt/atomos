@@ -23,7 +23,7 @@ use atomos_vault::administrator::{Administrator, Commit, Day, PrivateKey, Public
 use atomos_vault::project::Vault;
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use common::{Workspace, run, run_as};
+use common::{Workspace, run, run_as, says_whole};
 
 const PHRASE: &str = "a passphrase for a test";
 
@@ -934,6 +934,23 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
 }
 
 #[test]
+fn a_phrase_the_summary_s_frame_wrapped_is_found_whole() {
+    // A long path breaks inside itself, and the text after it between its
+    // words: read line by line, the phrase is in none of them.
+    let framed = "\u{250c}\u{2500} Project made \u{2500}\u{2510}\n\
+                  \u{2502} Written to  /a/long/pa \u{2502}\n\
+                  \u{2502}             th/key.txt, for you \u{2502}\n\
+                  \u{2502}             alone      \u{2502}\n\
+                  \u{2514}\u{2500}\u{2518}\n";
+    assert!(!framed.contains("for you alone"));
+    assert!(says_whole(
+        framed,
+        "Written to /a/long/path/key.txt, for you alone"
+    ));
+    assert!(!says_whole(framed, "for somebody else"));
+}
+
+#[test]
 fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -953,9 +970,9 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         &[PHRASE, PHRASE],
     );
     assert!(ok && !said.contains("ATOMOS-RECOVERY1"), "{said}");
-    // The path, wrapped as the frame wraps it, and for whom.
+    // The path, however the frame wrapped it, and for whom.
     assert!(
-        said.contains("Written to") && said.contains("for you alone"),
+        says_whole(&said, &format!("Written to {file_text}, for you alone")),
         "{said}"
     );
     let mode = std::fs::metadata(&file)

@@ -104,3 +104,115 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
         .collect();
     assert!(refused.is_empty(), "{}", refused.join("\n\n"));
 }
+
+/// Every Rust file of a test target that boots machines -- one built only
+/// with the `qemu` feature -- under `tests`: the target's own file, and the
+/// files of the modules it declares.
+fn booting(tests: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(tests) else {
+        return;
+    };
+    for target in entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|found| found == "rs"))
+    {
+        let source = std::fs::read_to_string(&target).expect("readable");
+        let gated = source
+            .lines()
+            .any(|line| line.starts_with("#![cfg(") && line.contains("feature = \"qemu\""));
+        if !gated {
+            continue;
+        }
+        for module in source.lines().filter_map(|line| {
+            line.strip_prefix("mod ")
+                .and_then(|rest| rest.strip_suffix(';'))
+        }) {
+            modules(&tests.join(module), found);
+            found.push(tests.join(format!("{module}.rs")));
+        }
+        found.push(target);
+    }
+}
+
+/// Every Rust file under `directory`, its subdirectories included.
+fn modules(directory: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            modules(&path, found);
+        } else if path.extension().is_some_and(|found| found == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+/// Whether a line of Rust source holds a configuration's `target:` line: at
+/// the start of a line of a string written over several, or after an
+/// escaped line break or a quote in one written on one.
+fn holds_a_configuration(line: &str) -> bool {
+    line.starts_with("target: ") || line.contains("\\ntarget: ") || line.contains("\"target: ")
+}
+
+#[test]
+fn every_configuration_a_booting_test_builds_is_a_file_the_check_reads() {
+    // A configuration written inside a test that boots machines is out of
+    // the check's reach above: refused by coherence, it is found only when
+    // the slowest tier builds it. So every one is a file of a crate's
+    // `data/`, which the check reads, and a booting test includes it.
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = Vec::new();
+    for crate_directory in std::fs::read_dir(here.join("../../crates"))
+        .expect("the crates are there")
+        .flatten()
+    {
+        booting(&crate_directory.path().join("tests"), &mut found);
+    }
+    found.retain(|path| path.is_file());
+    found.sort();
+    assert!(
+        found
+            .iter()
+            .any(|path| path.ends_with("atomos-cli/tests/qemu.rs"))
+            && found
+                .iter()
+                .any(|path| path.ends_with("atomos-cli/tests/acceptance/vm.rs"))
+            && found
+                .iter()
+                .any(|path| path.ends_with("atomos-testkit/tests/qemu.rs")),
+        "the booting tests are found: {found:?}"
+    );
+
+    let inline: Vec<String> = found
+        .iter()
+        .flat_map(|path| {
+            let source = std::fs::read_to_string(path).expect("readable");
+            source
+                .lines()
+                .enumerate()
+                .filter(|(_, line)| holds_a_configuration(line))
+                .map(|(number, _)| format!("{}:{}", path.display(), number + 1))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        inline.is_empty(),
+        "a configuration written in a booting test, not a file of `data/`:\n{}",
+        inline.join("\n")
+    );
+}
+
+#[test]
+fn a_configuration_s_target_line_is_found_however_a_string_is_written() {
+    assert!(holds_a_configuration("target: vm"));
+    assert!(holds_a_configuration(
+        "const A: &str = \"name: a\\ntarget: vm\\n\";"
+    ));
+    assert!(holds_a_configuration("    \"target: vm\","));
+    // A test that reads a target's name, or names a target's variant, holds
+    // no configuration.
+    assert!(!holds_a_configuration("    let target: Target = read();"));
+    assert!(!holds_a_configuration("    // the target: a VM"));
+}

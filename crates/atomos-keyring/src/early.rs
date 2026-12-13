@@ -217,12 +217,40 @@ impl Giving {
 
 /// Answers whoever connects to `listener` until everything `giving` holds
 /// has been given, or until `until` -- whichever comes first: what was not
-/// given by then is said, and wiped with `giving`.
+/// given by then is said, and wiped with `giving`. A connection that could
+/// not be accepted is waited out, until `until` at the latest, and said as
+/// [`atomos_journal::accepting`] has it.
 ///
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
-pub fn serve(listener: &UnixListener, mut giving: Giving, until: Instant) -> std::io::Result<()> {
+pub fn serve(listener: &UnixListener, giving: Giving, until: Instant) -> std::io::Result<()> {
+    serve_from(
+        |left| {
+            // The wait for the next connection ends at the deadline: the
+            // kernel's receive timeout bounds accept(2) as it bounds a read.
+            rustix::net::sockopt::set_socket_timeout(
+                listener,
+                rustix::net::sockopt::Timeout::Recv,
+                Some(left),
+            )?;
+            listener.accept().map(|(stream, _)| stream)
+        },
+        giving,
+        until,
+        std::thread::sleep,
+    )
+}
+
+/// [`serve`], each connection from `accept`, given how long is left, and a
+/// failure to accept waited out by `pause`.
+fn serve_from(
+    mut accept: impl FnMut(Duration) -> std::io::Result<UnixStream>,
+    mut giving: Giving,
+    until: Instant,
+    mut pause: impl FnMut(Duration),
+) -> std::io::Result<()> {
+    let mut backoff = atomos_journal::accepting::Backoff::default();
     while !giving.is_done() {
         let Some(left) = until
             .checked_duration_since(Instant::now())
@@ -242,20 +270,18 @@ pub fn serve(listener: &UnixListener, mut giving: Giving, until: Instant) -> std
             );
             return Ok(());
         };
-        // The wait for the next connection ends at the deadline: the
-        // kernel's receive timeout bounds accept(2) as it bounds a read.
-        rustix::net::sockopt::set_socket_timeout(
-            listener,
-            rustix::net::sockopt::Timeout::Recv,
-            Some(left),
-        )?;
-        match listener.accept() {
-            Ok((mut stream, _)) => match give(&mut stream, &mut giving) {
-                Ok(said) => say!(Priority::Info, "{said}"),
-                // Closed with nothing written: nothing given, never
-                // somebody else's.
-                Err(why) => say!(Priority::Warning, "nothing was given: {why}"),
-            },
+        match accept(left) {
+            Ok(mut stream) => {
+                if let Some((priority, line)) = backoff.accepted(SOCKET) {
+                    say!(priority, "{line}");
+                }
+                match give(&mut stream, &mut giving) {
+                    Ok(said) => say!(Priority::Info, "{said}"),
+                    // Closed with nothing written: nothing given, never
+                    // somebody else's.
+                    Err(why) => say!(Priority::Warning, "nothing was given: {why}"),
+                }
+            }
             Err(error)
                 if matches!(
                     error.kind(),
@@ -263,7 +289,15 @@ pub fn serve(listener: &UnixListener, mut giving: Giving, until: Instant) -> std
                         | std::io::ErrorKind::TimedOut
                         | std::io::ErrorKind::Interrupted
                 ) => {}
-            Err(error) => return Err(error),
+            // The listener's own refusal to be waited on: nothing to wait out.
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(error),
+            Err(error) => {
+                let (waited, said) = backoff.failed(SOCKET, &error);
+                if let Some((priority, line)) = said {
+                    say!(priority, "{line}");
+                }
+                pause(waited.min(left));
+            }
         }
     }
     Ok(())
@@ -444,7 +478,7 @@ mod tests {
 
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{NONE_KEPT, Unopened, first, kept, made, opened};
+    use super::{Giving, NONE_KEPT, Unopened, first, kept, made, opened, serve_from};
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(text.into())
@@ -456,6 +490,59 @@ mod tests {
             .sealed(&phrase(passphrase), atomos_vault::Cost::FLOOR)
             .expect("sealed");
         (key, sealed)
+    }
+
+    #[test]
+    fn a_connection_not_accepted_is_waited_out_longer_each_time_until_one_is() {
+        use atomos_testkit::timeout::Timeout;
+        // Out of descriptors three times, then a connection -- refused, from
+        // another user than the one given anything -- none within the time
+        // left, which is no failure, and out of descriptors again:
+        // each failure waited out, twice as long as the one before, and the
+        // connection accepted ends the run. A listener that cannot be waited
+        // on at all ends the unit with what it said.
+        let script = RefCell::new(
+            vec![
+                Err(std::io::Error::from_raw_os_error(24)),
+                Err(std::io::Error::from_raw_os_error(24)),
+                Err(std::io::Error::from_raw_os_error(24)),
+                Ok(std::os::unix::net::UnixStream::pair().expect("a pair").0),
+                // Nobody connected within the time left: asked again at once.
+                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+                Err(std::io::Error::from_raw_os_error(24)),
+                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
+            ]
+            .into_iter(),
+        );
+        let paused = RefCell::new(Vec::new());
+        let giving = Giving {
+            key: Some(atomos_vault::EarlyKey::create().expect("a key")),
+            sealed: None,
+            passphrase: None,
+            user: u32::MAX,
+            unit_of: |_| None,
+        };
+        let ended = serve_from(
+            |_| {
+                script
+                    .borrow_mut()
+                    .next()
+                    .expect("asked no more than it was told")
+            },
+            giving,
+            std::time::Instant::now() + Timeout::Answer.duration(),
+            |pause| paused.borrow_mut().push(pause.as_millis()),
+        );
+        assert_eq!(
+            ended.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::InvalidInput)
+        );
+        assert_eq!(*paused.borrow(), [10, 20, 40, 10]);
+        assert_eq!(
+            script.borrow_mut().next().map(|_| ()),
+            None,
+            "every one asked"
+        );
     }
 
     #[test]

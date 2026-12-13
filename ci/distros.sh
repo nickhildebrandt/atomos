@@ -183,6 +183,13 @@ EOF
     "${ssh[@]}" "uname -r; cat /etc/os-release | grep ^PRETTY_NAME" >"$dir/machine.out" 2>&1 || true
     say "  $(tr '\n' ' ' <"$dir/machine.out")"
 
+    # Where each test makes its directory: CARGO_TARGET_TMPDIR, which cargo
+    # writes into the test program as this checkout's target/tmp (§5d rule
+    # 31). The machine has no such path, so it is made there, the tests'
+    # account's own.
+    "${ssh[@]}" "sudo install -d -o t '$REPO_ROOT/target/tmp'" >"$dir/tmpdir.out" 2>&1 \
+        || failed "$name: the tests' directory could not be made (see $dir/tmpdir.out)"
+
     # As the profile names it: where a build machine installs atomos.
     local installed="sudo install -m 755"
     if [ "$apparmor" = "restricted" ]; then
