@@ -45,6 +45,40 @@ FORMS = [
     (re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b"), "an OpenAI API key"),
 ]
 
+# The project's recovery key as `atomos init` prints it (Q-384): Bech32m
+# (BIP-350) under its own human-readable part, upper case, in groups of four
+# across lines, a comment's leader before each, or written whole. Found only
+# where its checksum holds, so
+# that an example made of the alphabet, as the documentation shows one, is
+# passed over.
+BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+RECOVERY_HRP = "atomos-recovery"
+RECOVERY = re.compile(
+    RECOVERY_HRP + r"1((?:[\s#/!*]*[" + BECH32 + r"]){58})(?![" + BECH32 + r"])", re.IGNORECASE
+)
+
+
+def bech32m_polymod(values):
+    generator = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
+    check = 1
+    for value in values:
+        top = check >> 25
+        check = (check & 0x1FFFFFF) << 5 ^ value
+        for bit, word in enumerate(generator):
+            if (top >> bit) & 1:
+                check ^= word
+    return check
+
+
+def bech32m_expanded(hrp):
+    return [ord(c) >> 5 for c in hrp] + [0] + [ord(c) & 31 for c in hrp]
+
+
+def bech32m_holds(hrp, data):
+    values = [BECH32.index(c) for c in data]
+    return bech32m_polymod(bech32m_expanded(hrp) + values) == 0x2BC830A3
+
+
 # A name that says its value is a secret, and the value given to it: after
 # `=` or `:`, quoted or not, up to white space, a quote or a comma.
 NAMED = re.compile(
@@ -124,6 +158,9 @@ def scan_text(path, text, not_text=False):
             found.append((1, "a vault file that does not open with a vault's magic line, so not sealed"))
     for match in ARMOURED.finditer(text):
         found.append((text.count("\n", 0, match.start()) + 1, "a private key"))
+    for match in RECOVERY.finditer(text):
+        if bech32m_holds(RECOVERY_HRP, re.sub(r"[\s#/!*]", "", match.group(1)).lower()):
+            found.append((text.count("\n", 0, match.start()) + 1, "a project's recovery key"))
     source = path.endswith(".rs")
     for number, line in enumerate(text.splitlines(), 1):
         for form, what in FORMS:
@@ -147,6 +184,29 @@ def scan_text(path, text, not_text=False):
 # keys and tokens here are made of their forms' shapes alone, and broken
 # into parts so that this file holds none whole.
 _BODY = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ" + "C7VJTUt9Us8cKj"
+
+
+def _recovery_key(seed):
+    """A recovery key of `seed` as atomos prints it, made here rather than
+    written: this file holds none whole."""
+    bits, value, data = 0, 0, []
+    for byte in seed:
+        value = value << 8 | byte
+        bits += 8
+        while bits >= 5:
+            bits -= 5
+            data.append(value >> bits & 31)
+    if bits:
+        data.append(value << (5 - bits) & 31)
+    check = bech32m_polymod(bech32m_expanded(RECOVERY_HRP) + data + [0] * 6) ^ 0x2BC830A3
+    data += [check >> 5 * (5 - i) & 31 for i in range(6)]
+    body = "".join(BECH32[d] for d in data).upper()
+    groups = [body[i:i + 4] for i in range(0, len(body), 4)]
+    lines = [" ".join(groups[i:i + 5]) for i in range(0, len(groups), 5)]
+    return (RECOVERY_HRP + "1").upper() + "\n" + "\n".join(lines) + "\n"
+
+
+_PRINTED = _recovery_key(bytes(range(32)))
 FIXED = [
     ("key.pem", "-----BEGIN " + "PRIVATE KEY-----\n" + _BODY + "\n", ["a private key"]),
     ("key.rs", '"-----BEGIN OPENSSH ' + 'PRIVATE KEY-----\\n' + _BODY + '"', ["a private key"]),
@@ -161,6 +221,13 @@ FIXED = [
     ("unit.txt", "LoadCredential=secret:/run/atomos-keyring/give", []),
     ("x.vault", "secret\tnot sealed\n", ["a vault file that does not open with a vault's magic line, so not sealed"]),
     ("x.vault", "atomos vault\nentry\tAAAA\n", []),
+    ("paper.txt", "keep this:\n" + _PRINTED, ["a project's recovery key"]),
+    ("notes.md", _PRINTED.replace("\n", " ").lower(), ["a project's recovery key"]),
+    # The documentation's example: the alphabet, whose checksum does not hold.
+    ("recovery.rs", "//! ATOMOS-RECOVERY1\n//! QPZR Y9X8 GF2T VDW0 S3JN\n//! 54KH CE6M UA7L QPZR Y9X8\n"
+     "//! GF2T VDW0 S3JN 54KH CE\n", []),
+    ("notes.md", "atomos-recovery1" + BECH32 + BECH32[:26], []),
+    ("key.rs", "".join("//! " + line + "\n" for line in _PRINTED.splitlines()), ["a project's recovery key"]),
     ("x.vault", "atomos project vault\nrecipient SHA256:AAAA AAAA AAAA\n", []),
 ]
 
