@@ -884,7 +884,10 @@ fn tpm(workspace: &Path) -> (Child, Vec<String>) {
         .arg("--ctrl")
         .arg(format!("type=unixio,path={}", socket.display()))
         .spawn()
-        .expect("swtpm starts; the effect stage checks that it is installed");
+        .expect(
+            "swtpm, every machine's TPM (decision 0063), starts: ci/host-setup.sh installs it, \
+             and the mechanism, coverage and effect stages run what starts it",
+        );
     let until = Instant::now() + Duration::from_secs(10);
     while !socket.exists() {
         assert!(
@@ -1187,7 +1190,8 @@ mod tests {
     #[test]
     fn a_machine_s_tpm_is_swtpm_on_a_socket_of_its_own_and_qemu_is_told_of_it() {
         // Decision 0063: every PC atomos runs on has a TPM, a virtual one's
-        // swtpm -- which host-setup installs and the effect stage checks.
+        // swtpm -- which ci/host-setup.sh installs, and the mechanism and
+        // coverage stages, which run this, and the effect stage require.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-tpm-")
             .tempdir()

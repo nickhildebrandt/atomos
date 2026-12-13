@@ -23,9 +23,10 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # read by the tests of atomos's own writer of them (roadmap M0.47). restic
 # reads a machine's backup back on the host, as its acceptance tests check
 # what the machine backed up (roadmap M19.6). swtpm is the TPM of every machine
-# the tests start (decision 0063); with tpm2-tools and Debian's
-# stub from systemd-boot-efi, it holds the signed PCR policy of an image to
-# a TPM that opens what is sealed to it (decision 0065).
+# the tests start (decision 0063), and atomos-testkit's own unit tests start
+# one, so the mechanism stage requires it; with tpm2-tools and Debian's stub
+# from systemd-boot-efi, it holds the signed PCR policy of an image to a TPM
+# that opens what is sealed to it (decision 0065).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \

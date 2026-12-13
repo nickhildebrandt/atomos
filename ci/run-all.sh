@@ -5143,6 +5143,13 @@ stage_outstanding() {
 # L1 and L2: the mechanism works, and the system accepted the setting. Nothing
 # is running, so this is every test cargo can execute here.
 stage_mechanism() {
+    # What the unit tests start of this machine's: swtpm, the TPM of every
+    # machine a test starts (decision 0063), which atomos-testkit's tests
+    # start one of. Required, not skipped: ci/host-setup.sh installs it.
+    if [ ! -x /usr/bin/swtpm ]; then
+        fail "L1-L2 tests: swtpm (/usr/bin/swtpm) is not installed, and atomos-testkit's unit tests start one: run ci/host-setup.sh"
+        return 1
+    fi
     cargo_test_step "L1-L2 tests" "no crate has a test yet" \
         cargo test --workspace --lib --bins --tests
 
