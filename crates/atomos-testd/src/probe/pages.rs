@@ -5,12 +5,16 @@
 
 use std::time::Duration;
 
+use atomos_https::tls::GROUPS;
+
 use super::Prober;
 use crate::answer::{Answer, output_within};
 
 /// How curl is asked for a page: its host at the address `resolve` says,
-/// given `limit` seconds, trusting `roots` where it is over TLS -- the page
-/// printed, and its status on a line of its own after it.
+/// given `limit` seconds, trusting `roots` where it is over TLS and offering
+/// the groups every client of atomos's offers (decision 0066), through
+/// Debian's curl on OpenSSL -- the page printed, and its status on a line of
+/// its own after it.
 fn curl_asking<'a>(
     resolve: &'a str,
     limit: &'a str,
@@ -29,6 +33,8 @@ fn curl_asking<'a>(
         "-",
         "--write-out",
         "\\n%{http_code}",
+        "--curves",
+        GROUPS,
     ];
     if let Some(roots) = roots {
         argv.extend(["--cacert", roots]);
@@ -135,6 +141,27 @@ mod tests {
         );
         assert_eq!(page_said("\n404"), Some(("", 404)));
         assert_eq!(page_said("no status"), None);
+    }
+
+    #[test]
+    fn curl_offers_the_groups_every_client_of_atomos_s_offers() {
+        // Told the one list (decision 0066), never left to its default;
+        // the roots it trusts where there are any, and the URL last.
+        let argv = curl_asking(
+            "site.example:443:10.0.0.1",
+            "5",
+            Some("/roots.pem"),
+            "https://x/",
+        );
+        let curves = argv.iter().position(|word| *word == "--curves");
+        assert_eq!(
+            curves.and_then(|at| argv.get(at + 1)),
+            Some(&atomos_https::tls::GROUPS)
+        );
+        assert_eq!(
+            argv[argv.len() - 3..],
+            ["--cacert", "/roots.pem", "https://x/"]
+        );
     }
 
     #[test]

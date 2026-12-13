@@ -24,13 +24,27 @@ use crate::schema::operator_tests::{Kind, Test};
 /// `update-ca-certificates` makes.
 const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
+/// The groups OpenSSL's client offers in every script, as every TLS client
+/// of atomos's does, never its default (decision 0066): the hybrid
+/// X25519MLKEM768 first. A literal, for the scripts are; held to
+/// `atomos_https::tls::GROUPS`, the one list, by a test.
+macro_rules! groups {
+    () => {
+        "*X25519MLKEM768:*X25519:secp384r1:secp256r1"
+    };
+}
+
 /// A port of `$0`, `$1`, given `$2` seconds: answered at all, which OpenSSL's
 /// client says as soon as it is connected, before it says anything of TLS --
 /// or, `$3` 1, not answered, by a name that is.
-const PORT: &str = "getent ahostsv4 \"$0\" >/dev/null || exit 1
-echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" 2>&1 | grep -q '^CONNECTED('
+const PORT: &str = concat!(
+    "getent ahostsv4 \"$0\" >/dev/null || exit 1
+echo | timeout \"$2\" openssl s_client -groups '",
+    groups!(),
+    "' -connect \"$0:$1\" 2>&1 | grep -q '^CONNECTED('
 held=$(( $? == 0 ))
-test \"$held\" -ne \"$3\"";
+test \"$held\" -ne \"$3\""
+);
 
 /// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
 /// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
@@ -47,7 +61,10 @@ test \"$held\" -ne \"$3\"";
 /// by whole lines, a refusal first: a certificate that fails to verify is
 /// printed where it fails, and its subject may say anything. The prober
 /// judges its own `tls` so.
-const CERTIFICATE: &str = "said=$(echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" \
+const CERTIFICATE: &str = concat!(
+    "said=$(echo | timeout \"$2\" openssl s_client -groups '",
+    groups!(),
+    "' -connect \"$0:$1\" \
 -servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -no-CApath \
 -no-CAstore -brief 2>&1)
 nl='
@@ -56,7 +73,8 @@ case $nl$said$nl in
 *\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
 *\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 ;;
 *) exit 1 ;;
-esac";
+esac"
+);
 
 /// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
 /// certificate trusted where OpenSSL looks by default: answered at all, and
@@ -65,16 +83,19 @@ esac";
 /// which its default file is a link to, and in the directory beside it --
 /// which `SSL_CERT_DIR` names instead where it is set: in a test image, with
 /// the authority of the world that stands for the page beside it (M1.7).
-const PAGE: &str =
+const PAGE: &str = concat!(
     "said=$(printf 'GET %s HTTP/1.1\\r\\nHost: %s\\r\\nConnection: close\\r\\n\\r\\n' \
-\"$2\" \"$0\" | timeout \"$3\" openssl s_client -quiet -connect \"$0:$1\" -servername \"$0\" \
+\"$2\" \"$0\" | timeout \"$3\" openssl s_client -quiet -groups '",
+    groups!(),
+    "' -connect \"$0:$1\" -servername \"$0\" \
 -verify_return_error -verify_hostname \"$0\" 2>/dev/null)
 line=$(printf '%s\\n' \"$said\" | head -n 1 | tr -d '\\r')
 case $line in 'HTTP/1.'[01]' '*) ;; *) exit 1 ;; esac
 held=1
 case $line in 'HTTP/1.'[01]\" $4 \"*|'HTTP/1.'[01]\" $4\") ;; *) held=0 ;; esac
 case $said in *\"$5\"*) ;; *) held=0 ;; esac
-test \"$held\" -ne \"$6\"";
+test \"$held\" -ne \"$6\""
+);
 
 /// The name `$0`, given `$2` seconds: answered -- with `$1`, where it is
 /// not empty, among its addresses -- or, `$3` 1, not so.
@@ -331,9 +352,20 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{CERTIFICATE, asked, whole_name};
+    use super::{CERTIFICATE, PAGE, PORT, asked, whole_name};
     use crate::schema::Config;
     use crate::schema::operator_tests::Test;
+
+    #[test]
+    fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
+        // OpenSSL's client in each script, every one of it told the one
+        // list (decision 0066), and never left to its default.
+        let told = format!("-groups '{}' ", atomos_https::tls::GROUPS);
+        for script in [PORT, CERTIFICATE, PAGE] {
+            assert_eq!(script.matches("openssl s_client").count(), 1, "{script}");
+            assert_eq!(script.matches(&told).count(), 1, "{script}");
+        }
+    }
 
     #[test]
     fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {

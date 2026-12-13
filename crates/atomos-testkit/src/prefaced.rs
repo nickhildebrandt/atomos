@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A server that says something before its first word: a relay on the
+//! loopback to a real server, which sends each client a preface of bytes,
+//! then passes on what either side says to the other, as it was said.
+//!
+//! What a TLS client must take or refuse before the server's hello -- an
+//! alert of the level `warning`, a `HelloRequest` -- is sent by no server
+//! asked to, `openssl s_server` included; standing this in front of one
+//! makes a server that sends it, and every handshake after it the real
+//! server's own (decision 0066). One connection at a time, each relayed to
+//! its end; it stops taking connections when it is dropped -- without
+//! waiting for one still being relayed, which ends on its own.
+
+use std::io::Write as _;
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::timeout::Timeout;
+
+/// A relay to a server, each client sent a preface first, until this is
+/// dropped.
+#[derive(Debug)]
+pub struct Prefaced {
+    address: SocketAddr,
+    stop: Arc<AtomicBool>,
+}
+
+impl Prefaced {
+    /// A relay to the loopback's `upstream` port that sends each client
+    /// `preface` before anything the server says.
+    ///
+    /// # Panics
+    ///
+    /// If no port on the loopback can be had.
+    #[must_use]
+    pub fn start(upstream: u16, preface: Vec<u8>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+        let address = listener.local_addr().expect("the port it was given");
+        let stop = Arc::new(AtomicBool::new(false));
+        std::thread::spawn({
+            let stop = Arc::clone(&stop);
+            move || {
+                let clients = listener
+                    .incoming()
+                    .take_while(|_| !stop.load(Ordering::SeqCst))
+                    .flatten();
+                for client in clients {
+                    // A server that is not there is the client's to find
+                    // out: its connection is closed.
+                    let _ = relay(client, upstream, &preface);
+                }
+            }
+        });
+        Self { address, stop }
+    }
+
+    /// The port a client asks the relay on.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.address.port()
+    }
+}
+
+impl Drop for Prefaced {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        // The listener is waiting for a connection; this is the one it gets,
+        // and with it the word to stop.
+        let _ = TcpStream::connect(self.address);
+    }
+}
+
+/// `client` relayed to the loopback's `upstream` port to its end, sent
+/// `preface` first.
+fn relay(mut client: TcpStream, upstream: u16, preface: &[u8]) -> std::io::Result<()> {
+    let server = TcpStream::connect(("127.0.0.1", upstream))?;
+    for stream in [&client, &server] {
+        // A side silent longer than a server of the test's own answers in
+        // has gone: its connection is given up.
+        stream.set_read_timeout(Some(Timeout::Answer.duration()))?;
+    }
+    client.write_all(preface)?;
+    let back = std::thread::spawn({
+        let (from, to) = (server.try_clone()?, client.try_clone()?);
+        move || passed(from, to)
+    });
+    passed(client, server);
+    let _ = back.join();
+    Ok(())
+}
+
+/// What `from` says passed on to `to` until it says no more, or `to` takes
+/// no more, and `to` told so.
+fn passed(mut from: TcpStream, mut to: TcpStream) {
+    let _ = std::io::copy(&mut from, &mut to);
+    let _ = to.shutdown(Shutdown::Write);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::{TcpListener, TcpStream};
+
+    use super::Prefaced;
+
+    #[test]
+    fn each_client_is_sent_the_preface_and_then_what_the_server_says() {
+        let server = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let upstream = server.local_addr().expect("its address").port();
+        // An echo of what it is sent, twice: once for each client.
+        let echoing = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut accepted, _) = server.accept().expect("a connection");
+                let mut asked = [0_u8; 4];
+                accepted.read_exact(&mut asked).expect("asked");
+                accepted.write_all(&asked).expect("answered");
+            }
+        });
+        let relay = Prefaced::start(upstream, b"first:".to_vec());
+        for asked in [b"ping", b"pong"] {
+            let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
+            client.write_all(asked).expect("asked");
+            let mut heard = Vec::new();
+            client.read_to_end(&mut heard).expect("heard to the end");
+            assert_eq!(heard, [&b"first:"[..], asked].concat());
+        }
+        echoing.join().expect("the server");
+    }
+
+    #[test]
+    fn once_dropped_it_takes_no_more_connections() {
+        let server = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let upstream = server.local_addr().expect("its address").port();
+        let relay = Prefaced::start(upstream, Vec::new());
+        let port = relay.port();
+        drop(relay);
+        // Its listener goes as its thread ends, which is not waited for.
+        let deadline = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
+        while TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            assert!(std::time::Instant::now() < deadline, "still listening");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_client_whose_server_is_not_there_is_closed() {
+        // A port nobody listens on any more.
+        let gone = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let upstream = gone.local_addr().expect("its address").port();
+        drop(gone);
+        let relay = Prefaced::start(upstream, b"first".to_vec());
+        let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
+        let mut heard = Vec::new();
+        client.read_to_end(&mut heard).expect("closed");
+        assert_eq!(heard, b"");
+    }
+}

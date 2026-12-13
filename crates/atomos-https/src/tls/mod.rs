@@ -2,9 +2,14 @@
 
 //! A handshake offered on terms of the caller's (Q-249): the protocol
 //! versions, the TLS 1.3 suites, the groups, the roots and the name -- and
-//! what was met: the version and the suite agreed, the chain the server
-//! showed, and whether it verified. The basics a TLS checker is built on;
-//! what counts as safe is the checker's to say, not this crate's.
+//! what was met: the version, the suite and the group agreed, the chain the
+//! server showed, and whether it verified. The basics a TLS checker is built
+//! on; what counts as safe is the checker's to say, not this crate's.
+//!
+//! And the groups every client of atomos's offers ([`GROUPS`], decision
+//! 0066): the hybrid of X25519 and ML-KEM-768 first.
+
+pub mod hello;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -12,6 +17,17 @@ use std::path::Path;
 
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::X509;
+
+/// The groups a client of atomos's agrees a key in, as OpenSSL's list says
+/// them, most wanted first (decision 0066): X25519MLKEM768, the hybrid of
+/// X25519 and ML-KEM-768 that a key recorded today cannot be read back from
+/// by a quantum computer tomorrow -- and X25519 for the server that has no
+/// hybrid, a share of each sent at once (`*`), so that a server with either
+/// answers without asking again; then P-384 and P-256, the stronger first,
+/// for the server that has neither -- PostgreSQL 17 among them, which
+/// agrees one curve alone -- at the cost of one more round trip. Nothing
+/// under 128 bits: no `ffdhe2048`, which OpenSSL's own list holds.
+pub const GROUPS: &str = "*X25519MLKEM768:*X25519:secp384r1:secp256r1";
 
 /// Why there was no handshake, or no answer over one.
 #[derive(Debug, thiserror::Error)]
@@ -80,13 +96,14 @@ pub struct Offer<'a> {
 }
 
 impl Offer<'_> {
-    /// TLS 1.3 alone, as OpenSSL offers it, trusting nothing.
+    /// TLS 1.3 alone, in OpenSSL's suites and [`GROUPS`], as atomos's
+    /// clients offer them, trusting nothing.
     #[must_use]
     pub fn tls13() -> Self {
         Self {
             versions: (SslVersion::TLS1_3, SslVersion::TLS1_3),
             suites: None,
-            groups: None,
+            groups: Some(GROUPS),
             roots: None,
             protocol: None,
             identity: None,
@@ -101,13 +118,62 @@ pub struct Met {
     pub version: &'static str,
     /// The suite agreed, as OpenSSL names it: `TLS_AES_256_GCM_SHA384`.
     pub suite: String,
+    /// The group the key was agreed in, as the server's hello names it --
+    /// none where TLS 1.2 or older was agreed, whose hello names none and
+    /// is not read -- or why the hello was not read ([`hello::read`]). The
+    /// handshake is OpenSSL's to agree: a hello this crate cannot read is
+    /// said here, and never turns one agreed into one refused.
+    pub group: Result<Option<hello::Group>, hello::Error>,
     /// The server's certificate, then what it showed with it.
     pub chain: Vec<X509>,
     /// Whether the chain verified to one of the roots for the name, within
     /// its lifetime -- and if not, why; `None` where no roots were given.
     pub verified: Option<Result<(), String>>,
     /// The connection, for what is asked over it.
-    pub stream: SslStream<TcpStream>,
+    pub stream: SslStream<Recorded>,
+}
+
+/// The connection a handshake is made over: what the server sends is kept
+/// until the handshake is over, for its hello to be read from -- the first
+/// 64 KiB of it, in which the hello always is.
+#[derive(Debug)]
+pub struct Recorded {
+    /// The connection.
+    stream: TcpStream,
+    /// What was read from it so far, while it is kept.
+    heard: Option<Vec<u8>>,
+}
+
+/// How much of what a server sends is kept for its hello: the hello, a
+/// retry before it and a hybrid's share of a key are a few kilobytes.
+const HEARD_AT_MOST: usize = 64 * 1024;
+
+impl Recorded {
+    /// What was kept, and no more kept from now on.
+    fn heard(&mut self) -> Vec<u8> {
+        self.heard.take().unwrap_or_default()
+    }
+}
+
+impl Read for Recorded {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.stream.read(buffer)?;
+        if let Some(heard) = &mut self.heard {
+            let room = HEARD_AT_MOST.saturating_sub(heard.len());
+            heard.extend_from_slice(&buffer[..count.min(room)]);
+        }
+        Ok(count)
+    }
+}
+
+impl Write for Recorded {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.stream.write(buffer)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
+    }
 }
 
 /// A handshake over `stream` for `name`, on the terms `offer` says: what it
@@ -174,8 +240,18 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
     let connector = builder.build();
     let mut configured = connector.configure().map_err(refused)?;
     configured.set_verify_hostname(offer.roots.is_some());
-    let stream = configured.connect(name, stream).map_err(unmet)?;
+    let recorded = Recorded {
+        stream,
+        heard: Some(Vec::new()),
+    };
+    let mut stream = configured.connect(name, recorded).map_err(unmet)?;
+    let heard = stream.get_mut().heard();
     let ssl = stream.ssl();
+    let group = if ssl.version2() == Some(SslVersion::TLS1_3) {
+        hello::read(&heard)
+    } else {
+        Ok(None)
+    };
     let verified = offer.roots.map(|_| match ssl.verify_result() {
         openssl::x509::X509VerifyResult::OK => Ok(()),
         failed => Err(failed.error_string().to_owned()),
@@ -195,6 +271,7 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
         suite: ssl
             .current_cipher()
             .map_or_default(|cipher| cipher.name().to_owned()),
+        group,
         chain,
         verified,
         stream,
@@ -218,7 +295,7 @@ fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> Error {
 /// # Errors
 ///
 /// [`Error`]: the request cannot be written, or no answer is read.
-pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, Error> {
+pub fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<String, Error> {
     let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
@@ -362,6 +439,138 @@ mod tests {
     }
 
     #[test]
+    fn the_group_a_key_is_agreed_in_is_read_from_the_server_s_hello() {
+        let temporary = directory("group");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let met = |more: &[&str], versions: (SslVersion, SslVersion)| {
+            let server = Server::start(at, more);
+            let met = handshake(
+                connected(server.port),
+                "site.test",
+                &Offer {
+                    versions,
+                    ..Offer::tls13()
+                },
+            )
+            .expect("a handshake");
+            met.group
+                .expect("the hello read")
+                .map(|group| group.to_string())
+        };
+        let tls13 = (SslVersion::TLS1_3, SslVersion::TLS1_3);
+        // OpenSSL's own server, which prefers the hybrid; and one that has
+        // only X25519.
+        assert_eq!(met(&[], tls13).as_deref(), Some("X25519MLKEM768"));
+        assert_eq!(
+            met(&["-groups", "X25519"], tls13).as_deref(),
+            Some("x25519")
+        );
+        // One with P-256 alone, as PostgreSQL 17: no share of it was sent,
+        // so it asks again, and the hello after its retry is read.
+        assert_eq!(
+            met(&["-groups", "P-256"], tls13).as_deref(),
+            Some("secp256r1")
+        );
+        // TLS 1.2: its hello names no group.
+        assert_eq!(
+            met(&["-tls1_2"], (SslVersion::TLS1_2, SslVersion::TLS1_2)),
+            None
+        );
+    }
+
+    #[test]
+    fn what_openssl_passes_over_before_a_hello_is_no_refusal_and_no_blind_spot() {
+        use atomos_testkit::prefaced::Prefaced;
+
+        use super::hello;
+
+        let temporary = directory("prefaced");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let tls12 = (SslVersion::TLS1_2, SslVersion::TLS1_2);
+        let tls13 = (SslVersion::TLS1_3, SslVersion::TLS1_3);
+        // OpenSSL's own server, of TLS 1.2 and 1.3, behind a relay that
+        // sends its preface first.
+        let met = |preface: &[u8], versions| {
+            let server = Server::start(at, &[]);
+            let relay = Prefaced::start(server.port, preface.to_vec());
+            handshake(
+                connected(relay.port()),
+                "site.test",
+                &Offer {
+                    versions,
+                    ..Offer::tls13()
+                },
+            )
+            .map(|met| (met.version, met.group))
+        };
+        // A warning, `unrecognized_name`, as a server of TLS 1.2 may send
+        // before its hello; and an empty `HelloRequest`.
+        let warning = [21, 3, 3, 0, 2, 1, 112];
+        let request = [22, 3, 3, 0, 4, 0, 0, 0, 0];
+        for preface in [&warning[..], &request] {
+            // TLS 1.2 agreed is TLS 1.2 agreed: its hello is not read.
+            assert!(
+                matches!(met(preface, tls12), Ok(("TLSv1.2", Ok(None)))),
+                "{preface:?}"
+            );
+            // And under TLS 1.3, OpenSSL's client passes over the same
+            // before its hello -- so does the reader.
+            assert!(
+                matches!(
+                    met(preface, tls13),
+                    Ok(("TLSv1.3", Ok(Some(hello::Group(0x11ec)))))
+                ),
+                "{preface:?}"
+            );
+        }
+        // The hello behind more than the reader keeps -- five records of
+        // `HelloRequest`s, 80 KiB, which OpenSSL passes over -- is agreed all
+        // the same, and said to be unread.
+        let flood = [&[22, 3, 3, 0x40, 0][..], &[0; 0x4000]].concat().repeat(5);
+        assert!(matches!(
+            met(&flood, tls13),
+            Ok(("TLSv1.3", Err(hello::Error::Cut)))
+        ));
+        // Five warnings in a row are more than OpenSSL takes: no handshake.
+        assert!(met(&warning.repeat(5), tls13).is_err());
+    }
+
+    #[test]
+    fn what_was_heard_is_kept_up_to_its_bound_and_then_no_more() {
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let sent = vec![7_u8; super::HEARD_AT_MOST + 10];
+        let sending = sent.clone();
+        let server = std::thread::spawn(move || {
+            let (mut accepted, _) = listener.accept().expect("a connection");
+            accepted.write_all(&sending).expect("written");
+            let mut echoed = [0_u8; 2];
+            accepted.read_exact(&mut echoed).expect("read");
+            echoed
+        });
+        let mut recorded = super::Recorded {
+            stream: connected(port),
+            heard: Some(Vec::new()),
+        };
+        let mut read = Vec::new();
+        let mut buffer = [0_u8; 4096];
+        while read.len() < sent.len() {
+            let count = recorded.read(&mut buffer).expect("read");
+            read.extend_from_slice(&buffer[..count]);
+        }
+        recorded.write_all(b"ok").expect("written");
+        recorded.flush().expect("flushed");
+        assert_eq!(server.join().expect("the server"), *b"ok");
+        assert_eq!(recorded.heard().len(), super::HEARD_AT_MOST);
+        // Once taken, nothing more is kept.
+        assert_eq!(recorded.heard(), Vec::<u8>::new());
+    }
+
+    #[test]
     fn the_protocol_asked_for_is_named_in_the_handshake() {
         // As PostgreSQL's direct TLS asks (Q-264): the server agrees to the
         // protocol the client names.
@@ -460,6 +669,23 @@ mod tests {
         })
         .expect("a handshake");
         assert_eq!(agreed.suite, "TLS_AES_256_GCM_SHA384");
+        // The server answers one connection at a time.
+        drop(agreed);
+        // No groups said: OpenSSL's own are offered, the hybrid among them.
+        let own = offered(&Offer {
+            groups: None,
+            ..Offer::tls13()
+        })
+        .expect("a handshake");
+        assert_eq!(
+            own.group
+                .as_ref()
+                .expect("the hello read")
+                .map(|group| group.to_string())
+                .as_deref(),
+            Some("X25519MLKEM768")
+        );
+        drop(own);
         // A suite or a group the client cannot offer at all: no handshake
         // either, and said why.
         assert!(

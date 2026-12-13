@@ -162,7 +162,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         on: on.clone(),
                         name,
                         port: NTS_KE,
-                        speaks: Speaks::Bare,
+                        speaks: Speaks::Nts,
                     }),
                 },
             ])

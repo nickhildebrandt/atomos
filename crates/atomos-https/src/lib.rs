@@ -4,9 +4,11 @@
 //! a TLS step of this crate's own in its chain of connectors -- the OpenSSL
 //! the program links, Debian's libssl or one compiled in, the machine's own
 //! trust store wherever its distribution keeps it (its `trust` finds it), the
-//! host name checked, TLS 1.2 at the least. No list of roots is compiled
-//! in: a second trust store ages on its own schedule, and the operator's is
-//! the one every other tool on the machine honours.
+//! host name checked, TLS 1.2 at the least, the key agreed in the hybrid
+//! X25519MLKEM768 wherever the server has it ([`tls::GROUPS`], decision
+//! 0066). No list of roots is compiled in: a second trust store ages on its
+//! own schedule, and the operator's is the one every other tool on the
+//! machine honours.
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
@@ -155,10 +157,21 @@ impl fmt::Debug for OpenSsl {
     }
 }
 
+/// The suites of TLS 1.2 the agent agrees, as OpenSSL's list says them
+/// (decision 0066): a key agreed by ECDHE -- in [`tls::GROUPS`], so X25519,
+/// P-384 or P-256 -- under AES-GCM or ChaCha20-Poly1305. Not OpenSSL's own
+/// list, which still holds a key carried under the server's RSA key, with
+/// no forward secrecy, and finite-field DHE, whose group the server
+/// chooses, 2048 bits and 112 bits of strength among them. TLS 1.3's suites
+/// are another list, and OpenSSL's own.
+const TLS12_SUITES: &str = "ECDHE+AESGCM:ECDHE+CHACHA20";
+
 impl OpenSsl {
-    /// OpenSSL's client, as this crate asks with it: the system's trust
-    /// store, TLS 1.2 at the least, the server's certificate checked against
-    /// both -- which `SslConnector` does, with the host name, by default --
+    /// OpenSSL's client, as this crate asks with it: the roots of
+    /// [`OpenSsl::made`], TLS 1.2 at the least and its suites
+    /// [`TLS12_SUITES`], the key agreed in [`tls::GROUPS`] -- the hybrid
+    /// X25519MLKEM768 first -- the server's certificate checked against both
+    /// -- which `SslConnector` does, with the host name, by default --
     /// configured for one connection.
     fn configured(&self) -> Result<ConnectConfiguration, ureq::Error> {
         let connector = if let Some(made) = self.connector.get() {
@@ -205,11 +218,16 @@ impl OpenSsl {
         Ok(connector)
     }
 
-    /// OpenSSL's client, TLS 1.2 at the least, trusting the roots this client
-    /// was given where it was given some.
+    /// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
+    /// agreed in [`tls::GROUPS`], trusting the roots this client was given
+    /// where it was given some.
     fn builder(&self) -> Result<openssl::ssl::SslConnectorBuilder, openssl::error::ErrorStack> {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
         builder.set_min_proto_version(Some(SslVersion::TLS1_2))?;
+        builder.set_cipher_list(TLS12_SUITES)?;
+        // Said here rather than left to OpenSSL's default, which holds
+        // ffdhe2048 and may change with a release (decision 0066).
+        builder.set_groups_list(tls::GROUPS)?;
         if let Some(roots) = &self.roots {
             let mut store = openssl::x509::store::X509StoreBuilder::new()?;
             for root in roots {
@@ -444,6 +462,48 @@ pub(crate) mod tests {
         );
     }
 
+    /// A second server certificate for `name` in `at`, of an RSA key, which
+    /// the root of [`certificates`] signs: what `openssl s_server` is told
+    /// to show beside its own, for the suites of TLS 1.2 that need one.
+    fn rsa_certificate(at: &Path, name: &str) -> [&'static str; 4] {
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "rsa:3072",
+                "-nodes",
+                "-keyout",
+                "rsa.key",
+                "-out",
+                "rsa.csr",
+                "-subj",
+                &format!("/CN={name}"),
+            ],
+        );
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "rsa.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "rsa.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "names.ext",
+            ],
+        );
+        ["-dcert", "rsa.crt", "-dkey", "rsa.key"]
+    }
+
     /// `openssl s_server` with `server.crt`, answering a page, with `more`
     /// said to it, on a port of its own choosing -- killed when it goes.
     ///
@@ -509,8 +569,14 @@ pub(crate) mod tests {
     }
 
     /// An agent that trusts `root` in place of the machine's store, or the
-    /// store where it is given none, asking for `name` at the loopback.
+    /// store where it is given none, asking for `name` at the loopback: the
+    /// answer's status.
     fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
+        answered(root, name, port).map(|(status, _)| status)
+    }
+
+    /// The same, the answer's status and its page.
+    fn answered(root: Option<&Path>, name: &str, port: u16) -> Result<(u16, String), String> {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(10)))
             .http_status_as_error(false)
@@ -527,11 +593,15 @@ pub(crate) mod tests {
             },
         );
         let agent = ureq::Agent::with_parts(config, connector, Loopback);
-        agent
+        let mut answer = agent
             .get(&format!("https://{name}:{port}/"))
             .call()
-            .map(|answer| answer.status().as_u16())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        let page = answer
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| error.to_string())?;
+        Ok((answer.status().as_u16(), page))
     }
 
     /// Every name at the loopback.
@@ -586,6 +656,57 @@ pub(crate) mod tests {
             refused.contains("TLS with registry.test") && refused.contains("protocol version"),
             "{refused}"
         );
+    }
+
+    #[test]
+    fn the_key_is_agreed_in_the_hybrid_where_the_server_has_it_and_classically_where_not() {
+        let temporary = directory("groups");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let root = at.join("root.crt");
+        // A server of the hybrid alone answers: the client offered it. Its
+        // page says what the client offered, in the client's order.
+        let hybrid = Server::start(at, &["-groups", "X25519MLKEM768"]);
+        let (status, page) = answered(Some(&root), "registry.test", hybrid.port).expect("asked");
+        assert_eq!(status, 200);
+        assert!(
+            page.contains("Supported groups: X25519MLKEM768:x25519:secp384r1:secp256r1\n"),
+            "{page}"
+        );
+        assert!(page.contains("Shared groups: X25519MLKEM768\n"), "{page}");
+        drop(hybrid);
+        // A server without it: X25519, or the curves of NIST -- PostgreSQL
+        // 17 agrees P-256 alone -- and TLS 1.2's.
+        for groups in [
+            &["-groups", "X25519"][..],
+            &["-groups", "P-256"],
+            &["-groups", "P-384"],
+            &["-tls1_2", "-groups", "P-256"],
+        ] {
+            let server = Server::start(at, groups);
+            assert_eq!(
+                asked(Some(&root), "registry.test", server.port),
+                Ok(200),
+                "{groups:?}"
+            );
+        }
+        // TLS 1.2 without ECDHE -- the key carried under the server's RSA
+        // key, or agreed in a finite field the server chooses -- is not
+        // offered at all; with it, it is.
+        let rsa = rsa_certificate(at, "registry.test");
+        for (suite, agreed) in [
+            ("AES128-GCM-SHA256", false),
+            ("DHE-RSA-AES128-GCM-SHA256", false),
+            ("ECDHE-RSA-AES128-GCM-SHA256", true),
+        ] {
+            let server = Server::start(at, &[&rsa[..], &["-tls1_2", "-cipher", suite]].concat());
+            let answer = asked(Some(&root), "registry.test", server.port);
+            assert_eq!(answer.is_ok(), agreed, "{suite}: {answer:?}");
+        }
+        // A group under 128 bits is not offered at all.
+        let weak = Server::start(at, &["-groups", "ffdhe2048"]);
+        let refused = asked(Some(&root), "registry.test", weak.port).expect_err("refused");
+        assert!(refused.contains("TLS with registry.test"), "{refused}");
     }
 
     /// A resolver that says the same failure each time, and counts how

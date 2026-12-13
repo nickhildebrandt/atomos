@@ -110,7 +110,7 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
         panic!("a file's");
     };
     assert!(
-        needle.contains("ssl_min_protocol_version = 'TLSv1.3'"),
+        needle.contains("ssl_min_protocol_version = 'TLSv1.3'\nssl_ecdh_curve = 'secp384r1'\n"),
         "{needle}"
     );
     let Check::CommandSucceeds { argv } = &claim("postgres:certificate_only").check else {

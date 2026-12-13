@@ -246,6 +246,11 @@ What was decided:
 
 What was left, and why:
 
+- **`PostQuantumKeyAgreementEnabled`**: Chromium agrees a key in the
+  post-quantum hybrid X25519MLKEM768 with every server that has it, by its
+  own BoringSSL, and has since 131; the policy that could turn it off was
+  removed in 147, so there is nothing left to say ([decision
+  0066](../decisions/0066-post-quantum-key-exchange.md)).
 - **`QuicAllowed: false`** (STIG SV-245538): the STIG's reason is a proxy
   that inspects traffic, which atomos's firewall is not; it lets QUIC out as it
   lets TCP out.

@@ -132,6 +132,10 @@ name = "read_https_head"
 path = "targets/read_https_head.rs"
 
 [[bin]]
+name = "read_server_hello"
+path = "targets/read_server_hello.rs"
+
+[[bin]]
 name = "read_vault"
 path = "targets/read_vault.rs"
 

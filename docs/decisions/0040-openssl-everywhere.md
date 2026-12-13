@@ -48,7 +48,7 @@ operation:
 | SSH keys | `atomos-engine` | `ssh-key` | Ed25519 by `openssl::pkey`; OpenSSH's file written here |
 | WireGuard keys | `atomos-engine` | `x25519-dalek` | X25519 by `openssl::pkey` |
 | TSIG's HMAC-SHA256 and a message id | `atomos-dyndns` | `ring` | `openssl::sign`, `openssl::rand` |
-| HTTPS | `atomos-oci`, `atomos-dyndns` | `ureq` on `rustls` and `ring` | `ureq` with a TLS step of `atomos-https`'s own on OpenSSL's `SslConnector`, Debian's trust store, TLS 1.2 at the least ([Q-237](../QUESTIONS.md#settled)): `ureq`'s `native-tls` feature compiles Mozilla's root list in |
+| HTTPS | `atomos-oci`, `atomos-dyndns` | `ureq` on `rustls` and `ring` | `ureq` with a TLS step of `atomos-https`'s own on OpenSSL's `SslConnector`, Debian's trust store, TLS 1.2 at the least ([Q-237](../QUESTIONS.md#settled)), the key agreed in the hybrid X25519MLKEM768 first ([0066](0066-post-quantum-key-exchange.md)): `ureq`'s `native-tls` feature compiles Mozilla's root list in |
 
 **What stays ours is structure, never cryptography**: the OpenPGP packet
 reader, Authenticode's `SignedData`, OpenSSH's private key file, the vault's

@@ -601,7 +601,7 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("tls-audited", [network, name, on, port, how @ ("bare" | "postgresql")]) => {
+            ("tls-audited", [network, name, on, port, how @ ("nts" | "postgresql")]) => {
                 self.as_an_auditor((network, on), name, port, how)
             }
             ("postgres-connects", [network, name, on, port, role, database]) => {

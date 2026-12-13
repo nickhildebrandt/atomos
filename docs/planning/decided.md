@@ -672,6 +672,11 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   machine whose TPM does not load the key opens nothing. Raised when systemd
   takes another signature and every supported TPM loads it -- a new key, and
   every machine's secrets sealed again by their recovery path once.
+  **Extended 2026-12-13** ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)):
+  every key agreed post-quantum, X25519MLKEM768 first, wherever the
+  software can; Ed25519 the one signature algorithm wherever atomos
+  chooses, but for Secure Boot's RSA-2048, a browser's P-256 and a TPM's
+  own key -- the internal CA's P-384 moves under it with roadmap M4.13.
 
 ### Keys
 

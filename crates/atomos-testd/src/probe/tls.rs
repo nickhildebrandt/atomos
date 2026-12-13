@@ -6,17 +6,22 @@
 
 use std::path::Path;
 
+use atomos_https::tls::GROUPS;
+
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, output_within};
 
 /// How OpenSSL's client is asked whether a port speaks TLS at all: its
 /// handshake, whatever the certificate -- naming a site nobody serves, so
 /// that a server that serves sites by their names answers with its alert,
-/// which is TLS all the same, rather than with nothing.
-fn s_client_speaking(connect: &str) -> [&str; 7] {
+/// which is TLS all the same, rather than with nothing -- offering the
+/// groups every client of atomos's offers (decision 0066).
+fn s_client_speaking(connect: &str) -> [&str; 9] {
     [
         "openssl",
         "s_client",
+        "-groups",
+        GROUPS,
         "-connect",
         connect,
         "-servername",
@@ -178,15 +183,18 @@ impl Prober {
 }
 
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
-/// naming `name` as a browser does, held to that name and to `roots` -- and
-/// to nothing the machine trusts besides, so that a certificate of a public
-/// authority is not taken for one of the instance's (§12f) -- and failing
-/// where it does not hold -- saying, briefly, the handshake it
-/// established, which [`certificate_answer`] reads.
+/// offering atomos's groups (decision 0066), naming `name` as a browser
+/// does, held to that name and to `roots` -- and to nothing the machine
+/// trusts besides, so that a certificate of a public authority is not taken
+/// for one of the instance's (§12f) -- and failing where it does not hold --
+/// saying, briefly, the handshake it established, which
+/// [`certificate_answer`] reads.
 pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&'a str> {
     vec![
         "openssl",
         "s_client",
+        "-groups",
+        GROUPS,
         "-connect",
         connect,
         "-servername",
@@ -251,6 +259,51 @@ mod tests {
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
     use crate::answer::Answer;
     use crate::probe::ports::{nmap_scanning, open_ports};
+
+    #[test]
+    fn openssl_s_client_offers_the_groups_every_client_of_atomos_s_offers() {
+        // Told the one list (decision 0066), never left to its default.
+        let speaking = s_client_speaking("10.0.0.1:443");
+        assert_eq!(
+            speaking[..6],
+            [
+                "openssl",
+                "s_client",
+                "-groups",
+                atomos_https::tls::GROUPS,
+                "-connect",
+                "10.0.0.1:443"
+            ]
+        );
+        let asking = s_client_asking("10.0.0.1:443", "site.example", "/roots.pem");
+        assert_eq!(
+            asking[..6],
+            [
+                "openssl",
+                "s_client",
+                "-groups",
+                atomos_https::tls::GROUPS,
+                "-connect",
+                "10.0.0.1:443"
+            ]
+        );
+        assert_eq!(
+            asking[6..],
+            [
+                "-servername",
+                "site.example",
+                "-verify_hostname",
+                "site.example",
+                "-verify_return_error",
+                "-CAfile",
+                "/roots.pem",
+                "-no-CApath",
+                "-no-CAstore",
+                "-brief"
+            ]
+        );
+        assert_eq!(speaking[6..], ["-servername", "atomos.invalid", "-brief"]);
+    }
 
     #[test]
     #[ignore = "an oracle: needs nmap, openssl and busybox, and the mechanism stage runs it"]

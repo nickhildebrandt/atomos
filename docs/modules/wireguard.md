@@ -266,6 +266,7 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 | Stability | Beside a wire, the machine's address as a `/32` on the tunnel | The network's prefix stays the wire's route; the tunnel carries the peers' host routes and the address the machine answers them from. The kernel keeps the address local to one of the two interfaces alone, so the firewall asks the wire and the tunnel together whether a packet is for the network's address |
 | Stability | `listen-port` always written | Left out, the port is chosen at random when the interface comes up |
 | Stability | `fwmark`, `ip4-auto-default-route`, `mtu` left as they are | Off, off by its own rule without a `/0` peer, and the kernel's default; nothing here routes by mark or changes the path's size |
+| Security | No preshared key, so no post-quantum exchange | WireGuard agrees its keys over X25519 alone, which a quantum computer could read back from a recorded tunnel; a random preshared key per peer, in the file each peer is handed, would close that, and whether atomos makes one is the owner's question ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) |
 | Speed | Nothing to change | The kernel's WireGuard, with no process of its own |
 
 ## Tests

@@ -1,0 +1,238 @@
+# 0066 -- Post-quantum key exchange, and Ed25519 the one signature
+
+**Date:** 2026-12-13 · **Status:** accepted 2026-12-13 by the owner (the
+hybrid key exchange now, Ed25519 the one signature standard with three named
+exceptions, post-quantum signatures later); how and where it is built the
+builder's · **Paragraphs:** §4 ("Cryptography"), §12 ("What is exposed is
+encrypted") · Q-202, Q-204, Q-237, Q-249; extends
+[0040](0040-openssl-everywhere.md)
+
+## Context
+
+A key agreed today in X25519 or an elliptic curve of NIST's can be
+recorded today and recovered by a quantum computer later: whatever was sent
+under it is then read. A signature is not exposed that way -- forging one
+needs the quantum computer at the moment it is checked. So key exchange is
+the half that has to move first, and the standard for it is settled: the
+hybrid **X25519MLKEM768** (IANA's TLS group 0x11EC,
+draft-ietf-tls-ecdhe-mlkem) -- X25519 and ML-KEM-768 (FIPS 203) together,
+as strong as the stronger of the two. OpenSSL offers it first by default
+from 3.5, Chromium from 131, Firefox from 132, Go from 1.24, OpenSSH (as
+`mlkem768x25519-sha256`) from 10.0.
+
+The owner decided on 2026-12-13: the cryptographic improvements are applied
+now, the hybrid key exchange first, and **Ed25519 is the one signature
+standard wherever atomos chooses**; post-quantum signatures wait, because
+`ssh-keygen` has none yet.
+
+### Every TLS endpoint, as it was found
+
+Measured on Debian 13 at the archive's state of 2026-12-13: OpenSSL
+3.5.10, GnuTLS 3.8.9, PostgreSQL 17.12, chrony 4.6.1, curl 8.14.1, socat
+1.8.0.3.
+
+| Endpoint | Side | Library | The hybrid by default? | Configured before | Now |
+| --- | --- | --- | --- | --- | --- |
+| `atomos-https`'s agent: `atomos-oci` (registries, the archive's signed files, snapshot.debian.org, OpenZFS's release) and `atomos-dyndns` (a dyndns2 provider, `address_from`) | client | OpenSSL 3.5, Debian's | yes -- OpenSSL's own list, which also holds `ffdhe2048` and may change with a release | TLS 1.2 at the least; groups and TLS 1.2's suites left to OpenSSL, which agreed a key carried under the server's RSA key (`AES128-GCM-SHA256`, no forward secrecy) and DHE of 2048 bits | **`GROUPS`, said; TLS 1.2's suites ECDHE with an AEAD alone** |
+| The test daemon's TLS checker (`audit-tls`, Q-249) | client | OpenSSL 3.5 | yes | groups left to OpenSSL | **`Offer::tls13()` offers `GROUPS`; the group agreed is read and judged; what is to be refused is offered with OpenSSL's own groups** |
+| The project's tests a machine asks of another (`tests.port`, `tests.tls`, `tests.http`: `openssl s_client` in a script, on every image) | client | OpenSSL 3.5 | yes | groups left to OpenSSL | **`-groups` and `GROUPS`, the scripts held to the constant by a test** |
+| The prober's `openssl s_client` (`tls`, `encrypted`) and its `curl` (`http`), test side | client | OpenSSL 3.5; curl on OpenSSL | yes | groups left to OpenSSL | **`-groups`, `--curves`: `GROUPS`** |
+| PostgreSQL 17, direct TLS on 5432 ([postgres](../modules/postgres.md)) | server | OpenSSL 3.5 | **no, and cannot**: `ssl_ecdh_curve` names one curve, which PostgreSQL sets with `SSL_CTX_set_tmp_ecdh` as the only group; `X25519` refused at start ("could not create key"), `X25519MLKEM768` refused as an unknown curve. A client offering X25519 alone is refused | `ssl_min_protocol_version = 'TLSv1.3'`; the curve left at P-256 | **`ssl_ecdh_curve = 'secp384r1'`: the strongest curve every client has; held to P-384 by its claim** |
+| chrony's NTS key exchange on 4460, and its NTS client ([time](../modules/time.md)) | server and client | GnuTLS 3.8.9 | **no, and cannot**: Debian builds GnuTLS without liboqs or leancrypto, so it knows no ML-KEM group (`+GROUP-X25519-MLKEM768` is a syntax error to it) | `ffdhe2048` refused (Q-249) | **unchanged; the server held to X25519, which it agrees from what a hybrid client shares; the client a named exception below** |
+| The kiosk's Chromium | client | BoringSSL, bundled in Debian's `chromium` | yes, and always: the policy `PostQuantumKeyAgreementEnabled` was removed in Chromium 147 | -- | nothing to say: a named exception below |
+| SSH ([ssh](../modules/ssh.md)) | both | OpenSSH | not TLS | `mlkem768x25519-sha256` first, post-quantum hybrids alone | unchanged |
+| WireGuard ([wireguard](../modules/wireguard.md)) | both | the kernel | not TLS: Noise IK over X25519, no post-quantum exchange | no preshared key | unchanged; see *What is left* |
+| The test world's provider (`socat`, test side only) | server | OpenSSL 3.5 | no: socat sets P-256 as the only group, as PostgreSQL does | -- | unchanged: why the client keeps P-256 |
+| Caddy, the apps' sites | -- | -- | -- | gone with F12 | -- |
+| The Management Server (M9), Identity (the Kanidm fork, M6, on OpenSSL by Q-363), k3s, Traefik and cert-manager (decision 0047) | server | OpenSSL 3.5; Go's `crypto/tls` | -- | not built | built to this decision |
+
+So, on 2026-12-13: **every TLS client atomos configures offers the hybrid
+from the one list**, and the two that cannot be configured are named below;
+**no server an image runs today can agree it** -- the two it has are of
+Debian 13's, and neither library can be told to.
+
+## Decision
+
+### Key exchange
+
+1. **Every client of atomos's offers the groups `*X25519MLKEM768:*X25519:
+   secp384r1:secp256r1`, said, never left to a default**
+   ([`atomos_https::tls::GROUPS`](../../crates/atomos-https/src/tls/mod.rs)):
+   the hybrid first; X25519 as the fallback for a server without it, a share
+   of each sent in the first flight, so that a server with either answers
+   without a second round trip; then P-384 and P-256, the stronger first,
+   for the server that has neither -- PostgreSQL 17 and socat among them, so
+   leaving them out would break the claims of `postgres-connects` and of a
+   dyndns2 provider -- at the price of one retry. Nothing under 128 bits: no
+   `ffdhe2048`, which OpenSSL's own list holds. The agent, the checker, the
+   prober's `openssl s_client` and `curl`, and the scripts every image asks
+   other machines with all say the one list; the scripts, which are text,
+   are held to the constant by a test.
+2. **TLS 1.2, where a client takes it, agrees its key by ECDHE alone**: the
+   agent's suites are `ECDHE+AESGCM:ECDHE+CHACHA20`, so its 1.2 key is
+   agreed in X25519, P-384 or P-256 with forward secrecy -- never carried
+   under the server's RSA key, never in a finite field of the server's
+   choosing (2048 bits is 112 bits of strength).
+3. **Every server atomos configures agrees the hybrid first and X25519 for
+   a client without it** wherever its software can say so: in the
+   configuration it reads (PostgreSQL 18's `ssl_groups`, OpenSSL's
+   `Groups`), or in the code (`set_groups_list`) -- no field for it (§11b),
+   since there is nothing an operator should choose here. It is said as
+   OpenSSL 3.5's tuples, **`X25519MLKEM768 / X25519:secp384r1:secp256r1`**:
+   the hybrid alone in the first, so that a client that lists the hybrid but
+   sent a share of X25519 alone is asked again for the hybrid's rather than
+   given the classical key -- in one tuple, the server takes the share it
+   was sent (measured with `s_server` and `s_client`). Where the software
+   cannot, its server is **held to the group it agrees instead**, named
+   here with why, so that the day it can is seen rather than missed.
+4. **What is agreed is verified, not assumed -- and the handshake is
+   OpenSSL's to agree alone.** The `openssl` crate has no safe accessor for
+   the group a handshake agreed, and its C function is out of reach
+   without `unsafe` (§3). So the group is read from the wire:
+   [`atomos_https::tls::hello::read`](../../crates/atomos-https/src/tls/hello.rs)
+   reads the records a server sends before its first encrypted one, the
+   handshake across them, a `HelloRetryRequest` passed over -- one only
+   where its random is the retry's and it selects TLS 1.3 (RFC 8446 section
+   4.1.4) -- and the hello's `key_share`. It passes over what OpenSSL's
+   client passes over, and no more: an alert of the level `warning` before
+   the hello (OpenSSL holds a client to TLS 1.3's stricter rule only once a
+   hello has chosen it, so it takes one under 1.3 as under 1.2) and an
+   empty `HelloRequest`. It is read only where TLS 1.3 was agreed, and what
+   it cannot read is said beside the handshake (`Met::group`, a `Result`),
+   never as no handshake: a server that sends something unusual before its
+   hello must not make an older version it agrees look refused. Fuzzed as
+   `read_server_hello`, property-tested for any cut of the records with
+   what OpenSSL passes over between them, and tested against `s_server`
+   behind a relay that sends a warning, a `HelloRequest`, or 80 KiB of
+   them before its hello.
+5. **Every TLS server's claim holds its group** (`tls-audited`, every NTS
+   port and every PostgreSQL): asked as a hybrid client asks, the key is
+   agreed in X25519MLKEM768; a client that lists the hybrid but shares
+   X25519 alone agrees it too; a client offering X25519 alone is still
+   served -- but where the software is one of the two below, each held to
+   its own. Which server a claim audits is the claim's to say (`nts`,
+   `postgresql`), not the port's; an operator's `audit` test names the
+   machine's own server by its port, as it names PostgreSQL by 5432. A
+   server of atomos's that agrees X25519 though it has the hybrid, prefers
+   X25519 to it, turns a client without it away, or whose hello cannot be
+   read, is a finding. The claim's breaker is the one it had: the port
+   refused.
+
+| Server | Held to | Why | What it takes |
+| --- | --- | --- | --- |
+| PostgreSQL 17 | `secp384r1` | `ssl_ecdh_curve` sets one curve as the only group. P-384 rather than P-256 (Q-202's reasoning for the CA: the stronger, where nothing breaks): libpq, JDBC, pgx, rustls, .NET and `GROUPS` all offer it -- P-521 not, which rustls lacks. Measured on 17.12 here: it starts with `secp384r1` and agrees it with `GROUPS` | PostgreSQL 18, whose `ssl_groups` takes a list: then `ssl_groups = 'X25519MLKEM768 / X25519:secp384r1:secp256r1'`, and its claim moved to the hybrid. It is in Debian's unstable alone (18.7); not in trixie or its backports |
+| chrony's NTS key exchange | `x25519` | GnuTLS 3.8.9, built without an ML-KEM provider | GnuTLS built with leancrypto (3.8.9 and later) or liboqs; Debian's forky has GnuTLS 3.8.14, which links neither by its dependencies. Low risk meanwhile: NTS authenticates time, which is no secret, and a forgery needs the key while the cookie lives, not years later |
+
+### Clients that cannot be told: the named exceptions
+
+| Client | Why it cannot say `GROUPS` | What it offers |
+| --- | --- | --- |
+| chrony's NTS client (the machine's clock asking its servers) | GnuTLS, not OpenSSL, and built without ML-KEM: no group list GnuTLS has holds the hybrid; chrony has no word for groups at all, only GnuTLS's priority file, which atomos already points at its own (`ffdhe2048` refused) | X25519 and the curves of NIST, as the server it asks agrees; low risk, as for its server above |
+| The kiosk's Chromium | BoringSSL, bundled; no flag or policy names groups since 147 | the hybrid first, always -- what `GROUPS` asks, by its own default |
+
+Both are also outside OpenSSL, which §4 (Q-204) makes the one library for
+every TLS connection of every program in an image; that is older than this
+decision, recorded here, and the owner's to rule on.
+
+### Protocol versions, service by service
+
+| Where | Minimum | Why |
+| --- | --- | --- |
+| Every server atomos writes the TLS of -- PostgreSQL, NTS, every one to come | TLS 1.3 | Forbidden below it (§12); the hybrid exists only in 1.3 |
+| `atomos-https`'s agent | TLS 1.2 | Its peers are the world's -- an operator's mirror, a private registry, a DynDNS provider -- some of which answer 1.2 alone (Q-237). Its 1.2 keys are agreed by ECDHE alone, in X25519, P-384 or P-256 (decision 2 above); every peer that speaks 1.3 gets the hybrid |
+| The test daemon's checker | TLS 1.3 for what it asks, each older version offered alone to be refused | It audits servers held to 1.3 |
+
+### Signatures: Ed25519, and three exceptions
+
+**Ed25519 is the one signature algorithm wherever atomos chooses** -- keys it
+makes, certificates it issues, signatures it writes. An exception exists only
+where an external standard dictates the algorithm, and there are three:
+
+| Exception | Algorithm | The standard that dictates it |
+| --- | --- | --- |
+| Secure Boot's db key | RSA-2048 | UEFI obliges firmware to RSA-2048 only, and a larger key can keep a machine from booting (Q-202) |
+| A TLS certificate a browser is shown, and the chain above it | ECDSA P-256 | No browser accepts Ed25519 in a certificate; CA/Browser Forum's rules name RSA and ECDSA |
+| A key that lives inside a TPM | what the TPM offers: ECC P-256 or RSA | TPM 2.0's algorithms as the TPMs machines have implement them; Ed25519 is not among them |
+
+What already holds it: SSH's host and users' keys, the administrators' keys
+([0060](0060-the-administrators-keys.md)), the test world's authority. What
+does not yet: **the internal CA, P-384 by Q-202**, which is none of the
+three exceptions -- roadmap M4.13; whether it becomes Ed25519, or P-256
+because a browser-facing certificate (the Management Server's) will chain
+to it, is the owner's question. Post-quantum signatures (ML-DSA, FIPS 204)
+wait for OpenSSH and the browsers.
+
+## The alternatives
+
+- **Leave the groups to OpenSSL's default**: the hybrid is there today, but
+  the list also holds `ffdhe2048`, and a later release or a system-wide
+  `openssl.cnf` changes it unseen: a property nobody said is one nobody
+  checks.
+- **`X25519MLKEM768:X25519` alone on the client**: the strictest reading,
+  and it breaks every peer of the curves of NIST alone -- PostgreSQL 17 and
+  the test world's provider among them, FIPS-bound appliances beyond.
+- **The stronger hybrid, `SecP384r1MLKEM1024`** (ML-KEM-1024, NIST's
+  category 5; CNSA 2.0's choice): ML-KEM-768 is category 3, already above
+  the 128 bits every other step of atomos's TLS holds -- X25519, AES-128-GCM
+  are agreed -- so 1024 would raise one step alone, for a share half again
+  as large, and no client or server atomos meets prefers it: Chromium,
+  Firefox, Go and OpenSSL's defaults are X25519MLKEM768. Not offered; a
+  server of atomos's that must meet CNSA 2.0 is a decision of its own.
+- **Asking OpenSSL for the group** (`SSL_get0_group_name`): exact, but
+  `unsafe` outside `atomos-init` (§3); reading the hello from the wire is
+  what any client on the wire sees, and needs no exception.
+- **A hello the reader cannot read refusing the handshake**: the first
+  build did, and so a server of TLS 1.2 that sent a warning or a
+  `HelloRequest` before its hello -- both of which OpenSSL takes -- read as
+  refusing TLS 1.2, which the audit exists to find. The reader decides
+  nothing about whether a handshake happened.
+- **Holding every server to the hybrid now**: both servers an image has
+  would fail their claims until Debian 14 -- a red stage 3 nobody can mend.
+- **A proxy that holds the TLS in front of PostgreSQL or chrony**: a new
+  daemon on every machine, ahead of PostgreSQL's client certificates and
+  NTS's exported keys, for a gap that closes with the next Debian.
+
+## What it costs
+
+- One parser more (`hello::read`) and its fuzz target; a kilobyte more in
+  each client's first flight, the hybrid's share of a key; on the server
+  side nothing until it has the hybrid.
+- A retry for a server of a curve of NIST's alone: one round trip.
+- A peer of TLS 1.2 that offers only RSA key transport or DHE is no longer
+  reached by the agent: an operator's mirror or registry that old is the
+  operator's to update, as one without TLS 1.2 already was (Q-237).
+- P-384 for PostgreSQL: its share and its arithmetic cost a few times
+  P-256's, once per connection.
+- The port to Debian 14 ([0044](0044-one-debian-trixie.md)) gains two items:
+  PostgreSQL 18's `ssl_groups` with its claim moved to the hybrid, and
+  chrony's if forky's GnuTLS has an ML-KEM provider.
+
+## What is left
+
+- PostgreSQL and chrony, as above.
+- WireGuard has no post-quantum key exchange. A preshared key per peer --
+  32 random bytes, in the file each peer is handed -- makes a recorded
+  tunnel unreadable to a quantum computer later, as WireGuard's paper
+  intends; whether atomos makes one is the owner's question.
+- The internal CA's algorithm (M4.13).
+
+## What checks it
+
+`atomos-https`'s tests against `openssl s_server`: a server of the hybrid
+alone answers, its page saying the client offered exactly `GROUPS` in
+that order; servers of X25519, P-256, P-384 and TLS 1.2 answer; one of
+`ffdhe2048` alone is refused, and so are servers of TLS 1.2 whose only
+suite is RSA key transport or DHE, where one of ECDHE answers. The
+handshake's tests: the group read from OpenSSL's server as X25519MLKEM768,
+from one of X25519 as `x25519`, from one of P-256 alone after its retry as
+`secp256r1`, none under TLS 1.2; and behind a relay that sends a warning or
+a `HelloRequest` first, TLS 1.2 agreed and the hybrid read under 1.3; 80
+KiB of `HelloRequest`s agreed and said unread. The checker's tests: a
+server preferring X25519 to the hybrid it has, one of the hybrid and X25519
+in one tuple, one of the hybrid alone, a PostgreSQL or chrony that has
+moved, each found out; a server that sends what OpenSSL passes over before
+its hello found agreeing TLS 1.2, not refusing it. The scripts' test: each
+`openssl s_client` told `GROUPS`, and the scripts run against real servers
+by atomos-modules' oracles. On a running machine, the `tls-audited` claim
+of every NTS port and every PostgreSQL, its breaker the port refused, and
+`postgres:tls_only` asking for `ssl_ecdh_curve = 'secp384r1'`.

@@ -601,8 +601,12 @@ fn configuration(major: u32, settings: &Settings, serves: bool) -> String {
     if serves {
         let _ = write!(
             out,
-            "ssl = on\n\
+            "# TLS 1.3 alone, its key agreed in P-384, the strongest curve every client has:\n\
+             # PostgreSQL 17's ssl_ecdh_curve names one, and no post-quantum hybrid\n\
+             # (decision 0066).\n\
+             ssl = on\n\
              ssl_min_protocol_version = 'TLSv1.3'\n\
+             ssl_ecdh_curve = 'secp384r1'\n\
              ssl_cert_file = '{CREDENTIALS}/{CERTIFICATE}'\n\
              ssl_key_file = '{CREDENTIALS}/{KEY}'\n\
              ssl_ca_file = '{CREDENTIALS}/{AUTHORITY}'\n"
@@ -1027,6 +1031,7 @@ mod tests {
             "port = 5432\n",
             "ssl = on\n",
             "ssl_min_protocol_version = 'TLSv1.3'\n",
+            "ssl_ecdh_curve = 'secp384r1'\n",
             "ssl_cert_file = '/run/credentials/atomos-postgresql.service/server.pem'\n",
             "ssl_key_file = '/run/credentials/atomos-postgresql.service/server.key'\n",
             "ssl_ca_file = '/run/credentials/atomos-postgresql.service/clients.pem'\n",

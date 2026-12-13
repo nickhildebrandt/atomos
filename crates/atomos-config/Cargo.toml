@@ -21,6 +21,9 @@ serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one list of groups every TLS client of atomos's offers, which the
+# scripts a machine asks the others with are held to (decision 0066).
+atomos-https = { workspace = true }
 indoc = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

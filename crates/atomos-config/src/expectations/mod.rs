@@ -532,7 +532,12 @@ pub enum Check {
     /// A TLS server of this machine's -- the keys of its clock, PostgreSQL --
     /// at its address on `on`, asked from `network` as a client meets it,
     /// holds to atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and
-    /// nothing older; no suite with a short tag, no group under 128 bits; a
+    /// nothing older; the key agreed in the post-quantum hybrid with a
+    /// client that offers it, and X25519 with one that does not -- the keys
+    /// of its clock held to X25519 and PostgreSQL to P-384, which their
+    /// software in Debian 13 agrees instead (decision 0066), as [`Speaks`]
+    /// says which it is; no suite with a short tag, no group under 128
+    /// bits; a
     /// certificate for the name, within its lifetime, of a key strong
     /// enough, signed with neither SHA-1 nor MD5, and chained to the root
     /// its clients trust where the prober holds it -- for a server of the
@@ -791,20 +796,23 @@ pub struct TlsFrom {
 /// client meets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaks {
-    /// Something met by its handshake alone: the keys of a clock.
-    Bare,
+    /// The keys of a clock: chrony's NTS key exchange (RFC 8915), met by its
+    /// handshake alone, and its key held to X25519, which `GnuTLS` 3.8.9
+    /// agrees for want of the hybrid (decision 0066).
+    Nts,
     /// PostgreSQL, over its direct TLS (Q-264): the handshake names its
     /// protocol, `postgresql`, as PostgreSQL asks of a client that does not
-    /// ask it for TLS first.
+    /// ask it for TLS first; its key held to P-384, the one curve
+    /// PostgreSQL 17 is told (decision 0066).
     Postgres,
 }
 
 impl Speaks {
-    /// How the wire writes it: `bare` or `postgresql`.
+    /// How the wire writes it: `nts` or `postgresql`.
     #[must_use]
     pub fn written(self) -> &'static str {
         match self {
-            Self::Bare => "bare",
+            Self::Nts => "nts",
             Self::Postgres => "postgresql",
         }
     }

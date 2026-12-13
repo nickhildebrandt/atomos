@@ -262,12 +262,37 @@ The owner's rule (2026-10-18), and not one to argue with:
   change only by a decision.
 - **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
+- **A key is agreed post-quantum** (the owner, 2026-12-13, [decision
+  0066](docs/decisions/0066-post-quantum-key-exchange.md)): every TLS client
+  atomos runs, ships or writes a command for offers the hybrid
+  X25519MLKEM768 first and X25519 after it, from the one list
+  `atomos_https::tls::GROUPS`, never a default -- `-groups` to `openssl
+  s_client`, `--curves` to curl, a test holding a script's text to the
+  constant; a client that cannot be told is a named exception in the
+  decision, with why. TLS 1.2, where a client takes it, agrees its key by
+  ECDHE alone. Every TLS server atomos configures agrees the hybrid wherever
+  its software can say so, in a tuple of its own ahead of the classical
+  groups, and is held by its claim to the group it agrees -- read from its
+  hello, which never decides whether a handshake was agreed -- where it
+  cannot, named in the decision with what it takes.
+- **Ed25519 is the one signature algorithm wherever atomos chooses**
+  (the owner, 2026-12-13, decision 0066), with exactly three exceptions,
+  each dictated by a standard outside atomos: Secure Boot's db key,
+  RSA-2048; a TLS certificate a browser is shown, and its chain, ECDSA
+  P-256; a key inside a TPM, what the TPM offers.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
 through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
 vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 `chacha20poly1305` stays only to read a vault sealed before, until 1.0.
+Every client offers the hybrid key exchange, and the claims of every TLS
+server hold the group it agrees; PostgreSQL 17 and chrony's GnuTLS have no
+hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
+M4.13 moves it under the signature rule. Two programs in an image speak TLS
+through another library than OpenSSL, against the first rule above: chrony,
+on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
+0066) -- open for the owner's ruling.
 
 ## §5 Workspace and dependency direction
 

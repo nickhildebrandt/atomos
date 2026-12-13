@@ -5,7 +5,8 @@
 //! machine by `atomos-testd`; this is what gets them there. And the
 //! configurations tests build: the schema's pairwise [`variants`], each the
 //! [`project`] of one machine a command reads. And what a program is
-//! [`linked`] against.
+//! [`linked`] against. And a server that says something before its first
+//! word, [`prefaced`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -15,6 +16,7 @@
 
 pub mod linked;
 pub mod pairwise;
+pub mod prefaced;
 pub mod project;
 pub mod qemu;
 pub mod screen;

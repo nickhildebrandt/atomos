@@ -131,7 +131,14 @@ acknowledge:
 What the build writes for it, beside the rest:
 
 - **The server on the network, TLS 1.3 alone**: `listen_addresses = '*'` on
-  5432, `ssl = on`, `ssl_min_protocol_version = 'TLSv1.3'`. Every address,
+  5432, `ssl = on`, `ssl_min_protocol_version = 'TLSv1.3'`, `ssl_ecdh_curve
+  = 'secp384r1'`. Its key is agreed in P-384 alone: PostgreSQL 17's
+  `ssl_ecdh_curve` names one curve, which it sets as the only group, so
+  neither X25519 nor the post-quantum hybrid X25519MLKEM768 can be said --
+  and of the curves it can, P-384 is the strongest every client has (libpq,
+  JDBC, pgx, rustls); its default, P-256, is weaker. PostgreSQL 18's
+  `ssl_groups` takes the hybrid, and is set to it first when it comes
+  ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)). Every address,
   as one the machine is given at boot is not there to bind to before it is;
   the firewall opens 5432 on the clients' networks alone, and nowhere else.
 - **A certificate for the machine's names, from the internal CA**: the
@@ -227,7 +234,9 @@ maintainer scripts and units.
   an owner per database that logs in as nobody; each client a role of its
   own, given what it uses; the server under the baseline in a network
   namespace of its own, scoring 0.9; no key the package's scripts made left
-  in the image.
+  in the image; TLS 1.3 alone, its key agreed in P-384 because PostgreSQL 17
+  can name one curve and no more -- not the post-quantum hybrid, which waits
+  for PostgreSQL 18's `ssl_groups` (decision 0066).
 - **Stability**: the data area made once, at the first boot that finds it
   empty, and one of another major left alone; the declarations made where
   missing at every boot and nothing dropped; the server stopped by its fast
@@ -255,9 +264,9 @@ Debian tested.
 | `postgres:installed` | L1 | `/usr/lib/postgresql/17/bin/postgres` is there: the major the module took from the release is the one the image has |
 | `postgres:socket_only` | L1 | The configuration says `listen_addresses = ''`. Broken by its content replaced |
 | `postgres:peer_only` | L1 | Every line of the access file that is not a comment is `local all all peer`. Broken by a line that lets every host in by `trust` |
-| `postgres:tls_only` | L1 | With a client, in place of `socket_only` (Q-264): the configuration says `ssl = on` and TLS 1.3 at least. Broken by its content replaced |
+| `postgres:tls_only` | L1 | With a client, in place of `socket_only` (Q-264): the configuration says `ssl = on`, TLS 1.3 at least and its key agreed in P-384 (`ssl_ecdh_curve = 'secp384r1'`, decision 0066). Broken by its content replaced |
 | `postgres:certificate_only` | L1 | With a client, in place of `peer_only`: every line of the access file that is not a comment or empty is `local all all peer`, or `hostssl` from a range by `cert`. Broken as `peer_only` is |
-| `postgres:audited/<network>` | L4 | With a client from the network: the server there, met over PostgreSQL's direct TLS (ALPN `postgresql`) by the prober's TLS checker, holds as every TLS server of the machine's does (Q-249) -- TLS 1.3 alone, no short tag nor weak group, a certificate for the machine's name there, chained to the instance's root. Broken by 5432 dropped there |
+| `postgres:audited/<network>` | L4 | With a client from the network: the server there, met over PostgreSQL's direct TLS (ALPN `postgresql`) by the prober's TLS checker, holds as every TLS server of the machine's does (Q-249) -- TLS 1.3 alone, the key agreed in P-384 with a client that offers the post-quantum hybrid, the one curve PostgreSQL 17 is told (decision 0066), no short tag nor weak group, a certificate for the machine's name there, chained to the instance's root. Broken by 5432 dropped there |
 | `postgres:reached/<client>/<network>` | L4 | From the client's network, as the client: met over PostgreSQL's direct TLS with a certificate `atomos test` issues it as `atomos vault postgres` does, the server's certificate verified for the machine's name there against the instance's root, the client is let into the first database it uses and is who it says: `session_user` is its role. Broken by the role told it may not log in |
 | `postgres:strangers_refused/<network>` | L4 | With a client from the network: a stranger that says it is that client and shows no certificate makes its handshake and is refused at its start, by an error of PostgreSQL's class 28 that names its certificate. Broken by `trust` in place of `cert`, and the access file read again |
 | `postgres:answers` | L3 | The server answers over its socket, asked by its superuser. Broken by stopping it |

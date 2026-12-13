@@ -119,7 +119,9 @@ fn listened(
             origin: Origin::declared("postgres.clients.name", client.name.defined.line()),
             check: Check::FileContains {
                 path: CONFIGURATION.to_owned(),
-                needle: "\nssl = on\nssl_min_protocol_version = 'TLSv1.3'\n".to_owned(),
+                needle: "\nssl = on\nssl_min_protocol_version = 'TLSv1.3'\n\
+                         ssl_ecdh_curve = 'secp384r1'\n"
+                    .to_owned(),
             },
         },
         _ => Expectation {

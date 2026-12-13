@@ -1216,7 +1216,7 @@ mod tests {
                     "office",
                     "internal",
                     "4460",
-                    "bare",
+                    "nts",
                 ][..],
                 "tcp dport 4460 reject with tcp reset",
             ),

@@ -13,6 +13,16 @@
 //!   eight bytes. The others are AEADs with a full tag.
 //! - Of the groups a key is agreed in, `ffdhe2048` is refused: it holds 112
 //!   bits, where everything else the machine chooses holds 128.
+//! - A client that offers the hybrid X25519MLKEM768 as atomos's clients do
+//!   agrees its key in it (decision 0066) -- read from the server's hello --
+//!   and so does one that lists it but sends a share of X25519 alone, which
+//!   the server asks again for the hybrid's; one that offers X25519 alone is
+//!   still served. Two servers of Debian 13's have no hybrid, and are held
+//!   to the group they agree instead, so that the day they have one is
+//!   seen: PostgreSQL 17, whose `ssl_ecdh_curve` sets one curve, P-384; and
+//!   chrony's NTS key exchange, whose `GnuTLS` 3.8.9 has no ML-KEM, X25519.
+//!   Whether a handshake is agreed is OpenSSL's to say alone: a hello the
+//!   checker cannot read is a finding of its own, never a refusal.
 //! - The certificate is for the name, within its lifetime now, and chains
 //!   to the root its clients trust, where the prober holds it; its key is EC
 //!   of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448; nothing
@@ -70,26 +80,92 @@ const REFUSED_SUITES: [&str; 1] = ["TLS_AES_128_CCM_8_SHA256"];
 /// The groups a server is to refuse.
 const REFUSED_GROUPS: [&str; 1] = ["ffdhe2048"];
 
-/// `audit-tls <address> <port> <name> <root|-> <page|bare|postgresql>`: what
-/// the server at the address shows a client for the name, said finding by
-/// finding.
+/// The hybrid of X25519 and ML-KEM-768, as IANA names it: the group a client
+/// that offers it agrees its key in with a server of atomos's (decision
+/// 0066).
+const HYBRID: &str = "X25519MLKEM768";
+
+/// The group the classical fallback of a client without the hybrid offers
+/// alone, which a server that agrees the hybrid still takes.
+const FALLBACK: &str = "x25519";
+
+/// The groups of a client that lists the hybrid first and sends a share of
+/// X25519 alone: a server that prefers the hybrid asks it again for the
+/// hybrid's share, rather than agreeing the classical key it was sent.
+const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
+
+/// The usage `audit-tls` says when it is called otherwise.
+const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|postgresql|nts>";
+
+/// What a server speaks once its handshake is made, as `audit-tls` is told
+/// it by the claim that knows which server it audits: how it is met, and the
+/// group its key is held to (decision 0066).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Served {
+    /// A site: its page's headers asked too.
+    Page,
+    /// Something met by its handshake alone.
+    Bare,
+    /// PostgreSQL, over its direct TLS (Q-264).
+    Postgres,
+    /// chrony's NTS key exchange (RFC 8915).
+    Nts,
+}
+
+impl Served {
+    /// What `audit-tls` is told, read: `page`, `bare`, `postgresql`, `nts`.
+    fn written(what: &str) -> Option<Self> {
+        match what {
+            "page" => Some(Self::Page),
+            "bare" => Some(Self::Bare),
+            "postgresql" => Some(Self::Postgres),
+            "nts" => Some(Self::Nts),
+            _ => None,
+        }
+    }
+
+    /// The protocol every handshake names (ALPN): PostgreSQL's direct TLS
+    /// asks for `postgresql`.
+    fn protocol(self) -> Option<&'static str> {
+        (self == Self::Postgres).then_some("postgresql")
+    }
+
+    /// The group a client offering atomos's groups ([`Offer::tls13`]) agrees
+    /// its key in with the server: the hybrid (decision 0066), but for the
+    /// two servers of Debian 13's that have none -- each held to the group
+    /// it agrees instead, so that a change is seen when it comes.
+    fn agreed(self) -> &'static str {
+        match self {
+            // PostgreSQL 17's `ssl_ecdh_curve` names one curve and sets it
+            // as the only group: atomos names P-384, the strongest every
+            // client has. PostgreSQL 18's `ssl_groups` takes a list.
+            Self::Postgres => "secp384r1",
+            // chrony speaks TLS with GnuTLS, whose 3.8.9 has no ML-KEM: it
+            // picks X25519 from what the client shares.
+            Self::Nts => FALLBACK,
+            Self::Page | Self::Bare => HYBRID,
+        }
+    }
+}
+
+/// `audit-tls <address> <port> <name> <root|-> <page|bare|postgresql|nts>`:
+/// what the server at the address shows a client for the name, said finding
+/// by finding.
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     let [address, port, name, root, what] = arguments else {
-        eprintln!("audit-tls: <address> <port> <name> <root|-> <page|bare|postgresql>");
+        eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
     let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
         eprintln!("audit-tls: {address}:{port} is no address and port");
         return ExitCode::FAILURE;
     };
+    let Some(served) = Served::written(what) else {
+        eprintln!("{USAGE}");
+        return ExitCode::FAILURE;
+    };
     let root = (root != "-").then(|| Path::new(root.as_str()));
-    let protocol = (what == "postgresql").then_some("postgresql");
-    let found = findings(
-        SocketAddrV4::new(address, port),
-        name,
-        root,
-        (what == "page", protocol),
-    );
+    let found = findings(SocketAddrV4::new(address, port), name, root, served);
     for finding in &found {
         println!("{finding}");
     }
@@ -354,14 +430,9 @@ fn refusal(kind: u8, body: &[u8]) -> Result<(), String> {
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
-/// one is held, a page's headers asked where `page`, and every handshake
-/// naming `protocol` where there is one.
-fn findings(
-    address: SocketAddrV4,
-    name: &str,
-    root: Option<&Path>,
-    (page, protocol): (bool, Option<&str>),
-) -> Vec<String> {
+/// one is held, met as what it `served` says.
+fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
+    let protocol = served.protocol();
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|error| error.to_string())
@@ -376,8 +447,10 @@ fn findings(
         // that follows is of what it agrees to.
         Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
     };
+    let expected = served.agreed();
+    found.extend(group(&met, expected));
     found.extend(certificate(&met, name));
-    if page {
+    if served == Served::Page {
         found.extend(match headers(&mut met.stream, name) {
             Ok(head) => strict(&head),
             Err(error) => Some(error.to_string()),
@@ -386,9 +459,13 @@ fn findings(
     // Closed before the next is opened: a server that takes one connection
     // at a time would otherwise refuse each by keeping it waiting.
     drop(met);
+    // What is to be refused is offered with all OpenSSL has beside it -- its
+    // own groups, not atomos's -- so that a server that takes it only with
+    // a group of its own choosing is found out too.
     for (version, said) in OLDER {
         if offered(&Offer {
             versions: (version, version),
+            groups: None,
             ..Offer::tls13()
         })
         .is_ok()
@@ -399,6 +476,7 @@ fn findings(
     for suite in REFUSED_SUITES {
         if offered(&Offer {
             suites: Some(suite),
+            groups: None,
             ..Offer::tls13()
         })
         .is_ok()
@@ -416,7 +494,48 @@ fn findings(
             found.push(format!("the group {group} is agreed"));
         }
     }
+    if expected == HYBRID {
+        if offered(&Offer {
+            groups: Some(FALLBACK),
+            ..Offer::tls13()
+        })
+        .is_err()
+        {
+            found.push(format!(
+                "a client without the hybrid, offering {FALLBACK} alone, is refused"
+            ));
+        }
+        let said = "a client that lists the hybrid and shares a key of x25519 alone";
+        found.extend(
+            match offered(&Offer {
+                groups: Some(LISTED_NOT_SHARED),
+                ..Offer::tls13()
+            }) {
+                Ok(met) => group(&met, HYBRID).map(|why| format!("{said}: {why}")),
+                Err(why) => Some(format!("{said} is refused: {why}")),
+            },
+        );
+    }
     found
+}
+
+/// What is wrong with the group `met` agreed its key in, where it is not
+/// `expected` -- or where the server's hello, though OpenSSL agreed to it,
+/// was not read.
+fn group(met: &Met, expected: &str) -> Option<String> {
+    match &met.group {
+        Ok(Some(group)) if group.to_string() == expected => None,
+        Ok(Some(group)) => Some(format!(
+            "the key is agreed in {group}, where {expected} is asked of it"
+        )),
+        Ok(None) => Some(format!(
+            "the server's hello names no group, where {expected} is asked of it"
+        )),
+        Err(why) => Some(format!(
+            "TLS {} is agreed, but the server's hello is not read: {why}",
+            met.version.trim_start_matches("TLSv")
+        )),
+    }
 }
 
 /// What is wrong with the certificate `met` showed for `name`: not verified
@@ -555,7 +674,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{findings, named, strict};
+    use super::{Served, findings, named, strict};
 
     /// A directory of the test's own, gone when the test is.
     fn directory(name: &str) -> tempfile::TempDir {
@@ -653,41 +772,37 @@ mod tests {
         let temporary = directory("holds");
         let at = temporary.path();
         certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
-        // OpenSSL's own server takes ffdhe2048 unless told otherwise.
-        let server = Server::start(at, &["-tls1_3", "-groups", "X25519:P-256"]);
+        // OpenSSL's own server takes ffdhe2048 unless told otherwise; the
+        // hybrid in a tuple of its own (OpenSSL 3.5), so that a client that
+        // lists it but shares X25519 is asked again for it.
+        let server = Server::start(at, &["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"]);
         // Its certificate its own root.
         let root = at.join("server.crt");
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), (false, None)),
+            findings(server.at(), "site.test", Some(&root), Served::Bare),
             Vec::<String>::new()
         );
         // Unrooted, the same: what the prober does not hold is not asked.
         assert_eq!(
-            findings(server.at(), "site.test", None, (false, None)),
+            findings(server.at(), "site.test", None, Served::Bare),
             Vec::<String>::new()
         );
         // As a page, its headers are asked: s_server says no
         // Strict-Transport-Security.
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), (true, None)),
+            findings(server.at(), "site.test", Some(&root), Served::Page),
             ["the page says no Strict-Transport-Security"]
         );
-        // As PostgreSQL is met, its protocol named in every handshake.
-        let named = Server::start(
-            at,
-            &["-tls1_3", "-groups", "X25519:P-256", "-alpn", "postgresql"],
-        );
+        // As PostgreSQL is met, its protocol named in every handshake --
+        // and of P-384 alone, as atomos's PostgreSQL 17 is: agreed after a
+        // retry.
+        let named = Server::start(at, &["-tls1_3", "-groups", "P-384", "-alpn", "postgresql"]);
         assert_eq!(
-            findings(
-                named.at(),
-                "site.test",
-                Some(&root),
-                (false, Some("postgresql"))
-            ),
+            findings(named.at(), "site.test", Some(&root), Served::Postgres),
             Vec::<String>::new()
         );
         // Asked for another name.
-        let other = findings(server.at(), "other.test", Some(&root), (false, None));
+        let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
         assert!(
             other
                 .iter()
@@ -727,7 +842,7 @@ mod tests {
             server.at(),
             "site.test",
             Some(&at.join("server.crt")),
-            (false, None),
+            Served::Bare,
         );
         for expected in [
             "the certificate's key is RSA of 2048 bits",
@@ -745,9 +860,157 @@ mod tests {
     }
 
     #[test]
+    fn a_server_without_the_hybrid_or_without_the_fallback_is_found_out() {
+        let temporary = directory("hybrid");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let root = at.join("server.crt");
+        let found = |groups: &str, served: Served| {
+            let server = Server::start(at, &["-tls1_3", "-groups", groups]);
+            findings(server.at(), "site.test", Some(&root), served)
+        };
+        // X25519 preferred to the hybrid it has, by the server's own order.
+        let unshared = "a client that lists the hybrid and shares a key of x25519 alone: ";
+        assert_eq!(
+            found("X25519/X25519MLKEM768", Served::Bare),
+            [
+                "the key is agreed in x25519, where X25519MLKEM768 is asked of it".to_owned(),
+                format!(
+                    "{unshared}the key is agreed in x25519, where X25519MLKEM768 is asked of it"
+                ),
+            ]
+        );
+        // The hybrid and X25519 as one choice: a client that shares X25519
+        // alone gets it, though it lists the hybrid.
+        assert_eq!(
+            found("X25519MLKEM768:X25519", Served::Bare),
+            [format!(
+                "{unshared}the key is agreed in x25519, where X25519MLKEM768 is asked of it"
+            )]
+        );
+        // The hybrid alone: a client without it is turned away.
+        assert_eq!(
+            found("X25519MLKEM768", Served::Bare),
+            ["a client without the hybrid, offering x25519 alone, is refused"]
+        );
+        // PostgreSQL or chrony that agrees the hybrid -- PostgreSQL 18 could
+        // -- is a change to be seen: its claim is moved to the hybrid then.
+        assert_eq!(
+            found("X25519MLKEM768/X25519:P-384", Served::Postgres),
+            ["the key is agreed in X25519MLKEM768, where secp384r1 is asked of it"]
+        );
+        assert_eq!(
+            found("X25519MLKEM768/X25519", Served::Nts),
+            ["the key is agreed in X25519MLKEM768, where x25519 is asked of it"]
+        );
+        // chrony as GnuTLS 3.8.9 has it: X25519, and nothing asked beyond.
+        assert_eq!(found("X25519", Served::Nts), Vec::<String>::new());
+    }
+
+    #[test]
+    fn each_server_is_met_as_its_claim_writes_it_and_held_to_its_group() {
+        for (written, served, protocol, agreed) in [
+            ("page", Served::Page, None, "X25519MLKEM768"),
+            ("bare", Served::Bare, None, "X25519MLKEM768"),
+            (
+                "postgresql",
+                Served::Postgres,
+                Some("postgresql"),
+                "secp384r1",
+            ),
+            ("nts", Served::Nts, None, "x25519"),
+        ] {
+            assert_eq!(Served::written(written), Some(served));
+            assert_eq!(served.protocol(), protocol);
+            assert_eq!(served.agreed(), agreed);
+        }
+        assert_eq!(Served::written("ntp"), None);
+        // Told a way to meet it that is none, the checker says how it is
+        // called and asks nothing.
+        let told = |what: &str| {
+            super::audit(&["127.0.0.1", "4460", "site.test", "-", what].map(str::to_owned))
+        };
+        assert_eq!(told("ntp"), std::process::ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn what_a_server_sends_before_its_hello_blinds_no_probe() {
+        use atomos_testkit::prefaced::Prefaced;
+
+        // OpenSSL's own server of TLS 1.3 and 1.2, behind a relay that sends
+        // each client a preface first: a server of TLS 1.2 may send a
+        // warning, `unrecognized_name`, or an empty `HelloRequest` before
+        // its hello, and OpenSSL's client passes over either -- under TLS
+        // 1.3 as under 1.2, for it knows the version only from the hello.
+        let temporary = directory("prefaced");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let root = at.join("server.crt");
+        let found = |preface: &[u8]| {
+            let server = Server::start(at, &["-groups", "X25519MLKEM768/X25519:P-256"]);
+            let relay = Prefaced::start(server.1, preface.to_vec());
+            let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
+            findings(at, "site.test", Some(&root), Served::Bare)
+        };
+        // TLS 1.2 agreed is found, and nothing else is: the hybrid read
+        // from behind either.
+        let warning = [21, 3, 3, 0, 2, 1, 112];
+        let request = [22, 3, 3, 0, 4, 0, 0, 0, 0];
+        for preface in [&warning[..], &request] {
+            assert_eq!(found(preface), ["TLS 1.2 is agreed"], "{preface:?}");
+        }
+        // A hello behind more than the checker keeps -- 80 KiB of
+        // `HelloRequest`s, which OpenSSL passes over -- is said unread, and
+        // TLS 1.2 is found agreed all the same.
+        let flood = [&[22, 3, 3, 0x40, 0][..], &[0; 0x4000]].concat().repeat(5);
+        let unread = "TLS 1.3 is agreed, but the server's hello is not read: what the server \
+                      sent ends before its hello is whole";
+        assert_eq!(
+            found(&flood),
+            [
+                unread.to_owned(),
+                "TLS 1.2 is agreed".to_owned(),
+                format!(
+                    "a client that lists the hybrid and shares a key of x25519 alone: {unread}"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hello_that_names_no_group_is_found_out() {
+        use atomos_https::tls::{Offer, handshake};
+        use openssl::ssl::SslVersion;
+
+        use super::{connected, group};
+
+        // TLS 1.2, which names its group in no hello: the handshake made for
+        // it, and the group asked of it.
+        let temporary = directory("unnamed");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_2"]);
+        let stream = connected(server.at()).expect("a connection");
+        let met = handshake(
+            stream,
+            "site.test",
+            &Offer {
+                versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert_eq!(met.group, Ok(None));
+        assert_eq!(
+            group(&met, "X25519MLKEM768").as_deref(),
+            Some("the server's hello names no group, where X25519MLKEM768 is asked of it")
+        );
+    }
+
+    #[test]
     fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
         let (_held, nobody) = crate::tests::nobody_listens();
-        let found = findings(nobody, "site.test", None, (true, None));
+        let found = findings(nobody, "site.test", None, Served::Page);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
     }
@@ -764,7 +1027,7 @@ mod tests {
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
         let started = std::time::Instant::now();
-        let found = findings(at, "site.test", None, (true, None));
+        let found = findings(at, "site.test", None, Served::Page);
         assert!(
             started.elapsed() < super::WITHIN * 3,
             "given up after {:?}",

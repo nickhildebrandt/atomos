@@ -1800,7 +1800,7 @@ mod tests {
     fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speaks() {
         use crate::expectations::Speaks;
         for (speaks, port, said) in [
-            (Speaks::Bare, 4460, "4460\tbare"),
+            (Speaks::Nts, 4460, "4460\tnts"),
             (Speaks::Postgres, 5432, "5432\tpostgresql"),
         ] {
             let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
@@ -1978,7 +1978,7 @@ mod tests {
                 on: String::new(),
                 name: String::new(),
                 port: 4460,
-                speaks: crate::expectations::Speaks::Bare,
+                speaks: crate::expectations::Speaks::Nts,
             }),
             Check::PostgresRefused {
                 network: String::new(),

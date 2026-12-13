@@ -13,9 +13,10 @@ use super::{PATIENCE, Prober, itself};
 use crate::answer::{Answer, output_within};
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
-/// 443 where none is written -- and how it is met: as a page on 443, with
-/// its headers asked; as PostgreSQL on 5432, its protocol named; bare on any
-/// other, the clock's key exchange on 4460 among them.
+/// 443 where none is written -- and how it is met, by the server of the
+/// machine's that port is: as a page on 443, with its headers asked; as
+/// PostgreSQL on 5432, its protocol named; as the clock's key exchange on
+/// 4460, its key held to X25519 (decision 0066); bare on any other.
 fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let (name, port) = match target.rsplit_once(':') {
         Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),
@@ -24,6 +25,7 @@ fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let how = match port {
         443 => "page",
         5432 => "postgresql",
+        4460 => "nts",
         _ => "bare",
     };
     Some((name, port, how))
@@ -310,11 +312,15 @@ mod tests {
         );
         assert_eq!(
             tls_target("gw.example.org:4460"),
-            Some(("gw.example.org", 4460, "bare"))
+            Some(("gw.example.org", 4460, "nts"))
         );
         assert_eq!(
             tls_target("db.example.org:5432"),
             Some(("db.example.org", 5432, "postgresql"))
+        );
+        assert_eq!(
+            tls_target("gw.example.org:8443"),
+            Some(("gw.example.org", 8443, "bare"))
         );
         for none in [
             "gw.example.org:0",
