@@ -202,13 +202,17 @@ impl std::fmt::Debug for Vaulted<'_> {
 }
 
 /// The command line an image boots with, on hardware that is real or
-/// virtual.
-fn cmdline(virtual_machine: bool) -> String {
+/// virtual, its system held by `verity` -- the root hash and how the system
+/// is read ([`atomos_image::verity::Verity::cmdline`]): signed with the
+/// UKI, so that Secure Boot covers every byte of the system (decision 0061).
+fn cmdline(virtual_machine: bool, verity: &str) -> String {
     let mut line = UPPER_SIZE.to_owned();
     for word in KERNEL_COMMAND_LINE {
         line.push(' ');
         line.push_str(word);
     }
+    line.push(' ');
+    line.push_str(verity);
     if virtual_machine {
         line.push_str(VM_CONSOLE);
     }
@@ -822,11 +826,12 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 }
 
 /// Start the file a machine is started from: everything in it but the root
-/// filesystem, which the caller packs into [`Unfinished::root`] next.
+/// filesystem, which the caller puts into [`Unfinished::root`] next, its
+/// command line naming the system by `verity` (decision 0061).
 ///
-/// The root filesystem is nearly all of the file, so it is packed where it
-/// stays — inside the initramfs, inside the UKI — rather than packed on its
-/// own and copied into one and then the other.
+/// The system is packed on its own first, for its slot, and the root hash
+/// of it is on this command line; until `atomos-init` mounts the slot through
+/// verity (roadmap M9.1), the same image travels inside the initramfs too.
 ///
 /// # Errors
 ///
@@ -836,10 +841,10 @@ pub fn start(
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    virtual_machine: bool,
+    (virtual_machine, verity): (bool, &str),
     testable: Testable<'_>,
 ) -> Result<Unfinished, Error> {
-    let cmdline = cmdline(virtual_machine);
+    let cmdline = cmdline(virtual_machine, verity);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.

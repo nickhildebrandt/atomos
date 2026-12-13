@@ -14,8 +14,8 @@ sections by name, sets up the command line and hands control to the kernel.
 | Section | Contents |
 | --- | --- |
 | `.linux` | The kernel image |
-| `.initrd` | [The initramfs](initramfs.md), which holds the whole root filesystem as squashfs |
-| `.cmdline` | The kernel command line, as text |
+| `.initrd` | [The initramfs](initramfs.md), which holds the whole root filesystem as squashfs -- until `atomos-init` mounts it from its slot ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) |
+| `.cmdline` | The kernel command line, as text: among it the system's root hash and how it is read through dm-verity, so that Secure Boot covers every block of the system ([below](#the-root-hash-on-the-command-line)) |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
 | `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
@@ -125,9 +125,26 @@ refused rather than signed twice. `sbverify` and OVMF enforcing Secure Boot
 are what it is held to; one changed byte of the root filesystem is an image the
 firmware refuses.
 
+## The root hash on the command line
+
+The system image lies on a partition of its own, its slot, read through
+dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md),
+Q-403). The UKI names it by the root hash of its hash tree, in
+`systemd-veritysetup-generator`'s and `veritytab(5)`'s words:
+`roothash=`, `systemd.verity_root_data=` and `systemd.verity_root_hash=` --
+each partition by the UUID the root hash derives -- and
+`systemd.verity_root_options=` with every parameter, the salt, the block
+counts and the parity's place among them, so that nothing on the disk is
+believed that the signature does not cover. A test image keeps these words:
+what a test boots is the system that ships.
+
 ## The size limit
 
-**4 GiB − 1 byte**, enforced as a hard failure. This is not a threshold anybody
+**4 GiB − 1 byte**, enforced as a hard failure -- for as long as the UKI
+carries the system in its initramfs; with the system in its slot alone it is
+a kernel, a small initramfs and a command line, and decision 0061 supersedes
+0002. The ESP it is placed on is 1 GiB, and a disk refuses a UKI it cannot
+hold. This is not a threshold anybody
 chose and there is no second, softer one: the UKI lives on the EFI System
 Partition, an ESP is FAT32, and FAT32 cannot hold a file of 4 GiB or more. A
 larger image could not exist in the only place it would ever be read from. See

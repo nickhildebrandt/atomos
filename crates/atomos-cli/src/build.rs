@@ -557,7 +557,7 @@ pub(crate) fn build(
         &route,
         (recording, placing_step),
         placing,
-        (&named, &built.manifest),
+        (&named, &built.manifest, &built.system),
     )?;
     if afterwards == Afterwards::Told {
         told(
@@ -653,30 +653,56 @@ struct Done<'a> {
     lock: Option<Summary>,
 }
 
-/// The record and the bill of materials made from it, written whole before
-/// the images take their places and put beside them with them, so that
-/// nothing said afterwards -- into a closed pipe, onto a full disk -- can
-/// leave a new image beside the last one's record (§13, Q-084). Answers the
-/// record it replaces, read before it is: the build before, which says why
-/// a step ran (Q-312).
+/// The files [`beside_the_images`] names, written whole before the images
+/// take their places and put in place with them, so that nothing said
+/// afterwards -- into a closed pipe, onto a full disk -- can leave a new image
+/// beside the last one's record (§13, Q-084). Answers the record it
+/// replaces, read before it is: the build before, which says why a step ran
+/// (Q-312).
 fn placed_with_record(
     route: &Route,
     (recording, placing_step): (usize, usize),
     mut placing: placing::Placing,
-    (named, manifest): (&placing::Named, &atomos_engine::manifest::Manifest),
+    (named, manifest, system): (
+        &placing::Named,
+        &atomos_engine::manifest::Manifest,
+        &atomos_engine::build::System,
+    ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>> {
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
+    let beside = beside_the_images(named, manifest, system);
     route.run(recording, || {
-        placing.write(&named.record(), manifest.json().as_bytes())?;
-        placing.write(
-            &named.sbom(),
-            atomos_engine::sbom::cyclonedx(manifest).as_bytes(),
-        )
+        beside
+            .iter()
+            .try_for_each(|(path, bytes)| placing.write(path, bytes))
     })?;
     route.run(placing_step, || placing.place())?;
     Ok(earlier)
+}
+
+/// What a build writes beside its images, each by its name: the system image
+/// and its verity partition, the files an update and an installer write into
+/// a slot (decision 0061); the record; and the bill of materials made from it.
+fn beside_the_images<'a>(
+    named: &placing::Named,
+    manifest: &atomos_engine::manifest::Manifest,
+    system: &'a atomos_engine::build::System,
+) -> [(PathBuf, std::borrow::Cow<'a, [u8]>); 4] {
+    use std::borrow::Cow;
+    [
+        (named.system(), Cow::Borrowed(system.image.as_slice())),
+        (
+            named.verity(),
+            Cow::Borrowed(system.verity.partition.as_slice()),
+        ),
+        (named.record(), Cow::Owned(manifest.json().into_bytes())),
+        (
+            named.sbom(),
+            Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
+        ),
+    ]
 }
 
 /// The engine's stages, each a step on the route; the first of them.
@@ -904,8 +930,23 @@ fn summary(
     // Each file the build wrote, and what a raw disk of a machine that is not
     // virtual is, where nobody can miss it (Q-085).
     summary.section("Files");
-    let installed = read.config.target_or_default() != atomos_config::schema::Target::Vm;
-    for artefact in read.config.artefacts() {
+    for row in files_said(&read.config, named, built) {
+        summary.row(row);
+    }
+    summary
+}
+
+/// The summary's rows of files: each the build wrote, by its format, its
+/// size and its name; the system for a slot and its verity partition; the
+/// record and the bill of materials.
+fn files_said(
+    config: &atomos_config::schema::Config,
+    named: &placing::Named,
+    built: &atomos_engine::build::Built,
+) -> Vec<[String; 3]> {
+    let installed = config.target_or_default() != atomos_config::schema::Target::Vm;
+    let mut rows = Vec::new();
+    for artefact in config.artefacts() {
         let Some(written) = built
             .outputs
             .iter()
@@ -915,25 +956,39 @@ fn summary(
         };
         let mut about = sized(written.bytes);
         if installed && artefact == atomos_config::schema::Artefact::Raw {
-            about.push_str(" -- ONLY THE ESP: a boot stick, not an installed system");
+            about.push_str(
+                " -- ONLY THE ESP AND THE SYSTEM, NO POOL: a boot stick, not an installed system",
+            );
         }
-        summary.row([
+        rows.push([
             artefact.word().to_owned(),
             about,
             named.file(artefact).display().to_string(),
         ]);
     }
-    summary.row([
-        "record".to_owned(),
-        String::new(),
-        named.record().display().to_string(),
+    rows.extend([
+        [
+            "system".to_owned(),
+            sized(built.system.image.len() as u64),
+            named.system().display().to_string(),
+        ],
+        [
+            "verity".to_owned(),
+            sized(built.system.verity.partition.len() as u64),
+            named.verity().display().to_string(),
+        ],
+        [
+            "record".to_owned(),
+            String::new(),
+            named.record().display().to_string(),
+        ],
+        [
+            "sbom".to_owned(),
+            String::new(),
+            named.sbom().display().to_string(),
+        ],
     ]);
-    summary.row([
-        "sbom".to_owned(),
-        String::new(),
-        named.sbom().display().to_string(),
-    ]);
-    summary
+    rows
 }
 
 /// What the summary says the base image brought: its paths, and how many of
@@ -1017,7 +1072,10 @@ mod tests {
     use atomos_engine::upstream::Asked;
     use atomos_output::Summary;
 
-    use super::{Made, archive_said, from_base_said, placing, ran_because, sized, why_ran};
+    use super::{
+        Made, archive_said, beside_the_images, files_said, from_base_said, placing, ran_because,
+        sized, why_ran,
+    };
 
     #[test]
     fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {
@@ -1129,6 +1187,15 @@ mod tests {
             release: "trixie".to_owned(),
             entries: 2,
             root: 2,
+            system: atomos_engine::build::System {
+                image: vec![0; atomos_image::verity::BLOCK],
+                verity: atomos_image::verity::write(
+                    &[0; atomos_image::verity::BLOCK],
+                    [0; 32],
+                    [0; 16],
+                )
+                .expect("one block"),
+            },
             bytes: 1,
             material: Material::default(),
             manifest: manifest::Manifest {
@@ -1138,6 +1205,7 @@ mod tests {
                 image: manifest::Image {
                     bytes: 1,
                     sha256: "ab".repeat(32),
+                    root_hash: "cd".repeat(32),
                 },
                 outputs: Vec::new(),
                 base: manifest::Base {
@@ -1230,6 +1298,54 @@ mod tests {
             from_base_said(&built),
             "3 paths; 1 of its packages upgraded to the archive's"
         );
+    }
+
+    #[test]
+    fn the_summary_names_every_file_and_what_a_raw_disk_of_an_installed_machine_is() {
+        let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
+            .expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let mut built = built();
+        built.outputs = ["uki", "raw"]
+            .map(|format| manifest::Output {
+                format,
+                bytes: 4096,
+                sha256: String::new(),
+            })
+            .to_vec();
+        let rows = files_said(&config, &named, &built);
+        let said: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|[what, _, file]| (what.as_str(), file.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("uki", "out/gw.efi"),
+                ("raw", "out/gw.img"),
+                ("system", "out/gw.root.raw"),
+                ("verity", "out/gw.root-verity.raw"),
+                ("record", "out/gw.manifest.json"),
+                ("sbom", "out/gw.cdx.json"),
+            ]
+        );
+        assert!(rows[1][1].ends_with("NO POOL: a boot stick, not an installed system"));
+        assert_eq!(rows[2][1], sized(atomos_image::verity::BLOCK as u64));
+    }
+
+    #[test]
+    fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
+        let config =
+            atomos_config::read("gw.yaml", "name: gw\noutputs: [uki]\n").expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let built = built();
+        let beside = beside_the_images(&named, &built.manifest, &built.system);
+        assert_eq!(beside[0].0, named.system());
+        assert_eq!(&*beside[0].1, built.system.image.as_slice());
+        assert_eq!(beside[1].0, named.verity());
+        assert_eq!(&*beside[1].1, built.system.verity.partition.as_slice());
+        assert_eq!(&*beside[2].1, built.manifest.json().as_bytes());
+        assert_eq!(beside[3].0, named.sbom());
     }
 
     #[test]

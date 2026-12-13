@@ -241,6 +241,7 @@ dependencies = [
  "atomos-pools",
  "flate2",
  "hex",
+ "openssl",
  "proptest",
  "tempfile",
  "thiserror",

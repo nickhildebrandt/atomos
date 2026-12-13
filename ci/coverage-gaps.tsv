@@ -2,7 +2,7 @@
 # lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
 # column, `varies: <why>`, for a file a test reaches by its timing.
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
-crates/atomos-cli/src/build.rs	213
+crates/atomos-cli/src/build.rs	193
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install.rs	202
 crates/atomos-cli/src/machine.rs	46
@@ -11,18 +11,18 @@ crates/atomos-cli/src/material.rs	11
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	12
-crates/atomos-cli/src/testing/disturbing.rs	220
 crates/atomos-cli/src/testing/booting.rs	575
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	94
+crates/atomos-cli/src/testing/disturbing.rs	220
 crates/atomos-cli/src/testing/handing.rs	241
 crates/atomos-cli/src/testing/mod.rs	206
-crates/atomos-cli/src/testing/running.rs	206
-crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/plan.rs	16
 crates/atomos-cli/src/testing/qemu.rs	87
 crates/atomos-cli/src/testing/report.rs	7
+crates/atomos-cli/src/testing/running.rs	206
 crates/atomos-cli/src/testing/switch.rs	8
+crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	8
 crates/atomos-cli/src/vault.rs	39
@@ -41,7 +41,6 @@ crates/atomos-engine/src/audit.rs	2
 crates/atomos-engine/src/build.rs	13
 crates/atomos-engine/src/deliver.rs	18
 crates/atomos-engine/src/images.rs	31
-crates/atomos-engine/src/manifest.rs	5
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
 crates/atomos-engine/src/openpgp/signature.rs	1
@@ -55,7 +54,6 @@ crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
 crates/atomos-https/src/lib.rs	8
 crates/atomos-https/src/tls.rs	3
-crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-image/src/authenticode.rs	2
 crates/atomos-image/src/elf.rs	1
 crates/atomos-image/src/sparse.rs	1
@@ -104,6 +102,7 @@ crates/atomos-output/src/route.rs	12
 crates/atomos-output/src/summary.rs	2
 crates/atomos-pppoe/src/lib.rs	3
 crates/atomos-pppoe/src/provider.rs	1
+crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-testd/src/answer.rs	121
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	63

@@ -1,7 +1,12 @@
 # 0002 — The `.efi` size limit is 4 GiB minus one byte
 
 **Date:** 2026-09-20
-**Status:** accepted — supersedes measurement task 4.2, which is cancelled
+**Status:** accepted — supersedes measurement task 4.2, which is cancelled ·
+**superseded in substance by [0061](0061-the-system-on-partitions-of-its-own.md)**
+(Q-403, 2026-12-13): the system leaves the UKI for partitions of its own, so
+the UKI no longer grows with it and FAT32's largest file no longer bounds
+anything a build makes. The check below stays only as long as the UKI still
+carries the image in its initramfs (roadmap M9.1), and goes with it
 **Paragraphs:** §6; master prompt sections 4.2 and 17
 
 ## Context

@@ -553,7 +553,8 @@ mod tests {
             member,
             serial: format!("S{member}"),
             path: std::path::PathBuf::from(format!("/srv/images/{member}.raw")),
-            bytes: 8 << 30,
+            // Room for the ESP, both slots and a pool (decision 0061).
+            bytes: 64 << 30,
             device: false,
         };
         let two = [target(1), target(2)];
@@ -694,6 +695,7 @@ mod tests {
             esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
             uki: &uki,
             beside: &[],
+            system: None,
             data: Vec::new(),
             whole: None,
         };

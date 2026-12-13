@@ -43,7 +43,7 @@ write two sentences.
 | Document | Decision |
 | --- | --- |
 | [0001](0001-argon2-parameters.md) | Argon2id for the vault, parameters in the header, hard floor at RFC 9106's second option |
-| [0002](0002-efi-size-limit.md) | The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
+| [0002](0002-efi-size-limit.md) | *(superseded in substance by 0061)* The `.efi` limit is 4 GiB − 1 byte, set by FAT32; measurement task 4.2 cancelled |
 | [0003](0003-esp-on-every-pool-disk.md) | An ESP on every disk in the pool, written and deleted all-or-nothing |
 | [0007](0007-initial-dependencies.md) | What serde, serde-saphyr, thiserror, indoc, clap and anyhow are for |
 | [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |
@@ -102,3 +102,4 @@ write two sentences.
 | [0058](0058-the-backup-role.md) | Backup is a role: a hub per site, synchronous within a site, pulled copies across sites, ciphertext alone, one history; maintained with or without a Management Server; databases at application level, ZFS by send, Ceph by snapshots, one catalogue and one `atomos restore`; a restore test before every publish; an immutable external copy recommended; a declared standby site, switched by majority from three sites and by command with two |
 | [0059](0059-the-test-strategy.md) | Three stages: commit (no compiling, under three minutes), feature end (everything the block changed, 100 % coverage, no VMs), release (continuously on the test laptop, everything, one to two days); fuzzing and mutation on the server alone, around the clock; development, QA and the release agent |
 | [0060](0060-the-administrators-keys.md) | An administrator's key is Ed25519 in OpenSSL's encrypted PKCS#8 (scrypt, AES-256-CBC), which OpenSSH and Git read; admissions and commits signed as `ssh-keygen -Y` signs; the project's vault one key wrapped to each administrator's key as age's `ssh-ed25519` recipient, a passphrase vault moved by `vault move` to a list vouched for by fingerprint |
+| [0061](0061-the-system-on-partitions-of-its-own.md) | The system image leaves the UKI for A/B partitions of its own, read through dm-verity with its parity, the root hash on the signed command line; every boot disk ESP 1 GiB, two slots of 8 GiB with 256 MiB of verity each, the pools; fixed sizes, an image too large refused; a disk shared with another system keeps its ESP and gives up only free space or atomos's own |

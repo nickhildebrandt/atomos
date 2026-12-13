@@ -24,5 +24,6 @@ pub mod read;
 pub mod sparse;
 pub mod squashfs;
 pub mod uki;
+pub mod verity;
 pub mod vhd;
 pub mod vmdk;

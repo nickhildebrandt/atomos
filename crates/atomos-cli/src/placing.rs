@@ -2,9 +2,11 @@
 
 //! Where a build's files go, and how they get there whole.
 //!
-//! One build writes a file per format the configuration names (Q-085) and a
-//! record and a bill of materials beside them, all named after one stem:
-//! `gw.efi`, `gw.qcow2`, `gw.manifest.json`, `gw.cdx.json`. The files a build
+//! One build writes a file per format the configuration names (Q-085), the
+//! system image and its verity partition (decision 0061), and a record and a
+//! bill of materials beside them, all named after one stem: `gw.efi`,
+//! `gw.qcow2`, `gw.root.raw`, `gw.root-verity.raw`, `gw.manifest.json`,
+//! `gw.cdx.json`. The files a build
 //! replaces are somebody's last working ones: truncating them before the build
 //! has succeeded would leave nothing at all when it fails. So each is written
 //! as `<file>.partial` in the same directory -- the same filesystem, so the
@@ -45,6 +47,17 @@ impl Named {
     /// The file of one format.
     pub(crate) fn file(&self, artefact: Artefact) -> PathBuf {
         self.ending(artefact.extension())
+    }
+
+    /// The system image, for a slot: named for the Discoverable Partitions
+    /// Specification's root partition it goes into.
+    pub(crate) fn system(&self) -> PathBuf {
+        self.ending("root.raw")
+    }
+
+    /// Its verity partition: the hash tree and the parity.
+    pub(crate) fn verity(&self) -> PathBuf {
+        self.ending("root-verity.raw")
     }
 
     /// The record of the build.
@@ -91,7 +104,7 @@ impl Named {
             .artefacts()
             .into_iter()
             .map(|artefact| self.file(artefact))
-            .chain([self.record(), self.sbom()])
+            .chain([self.system(), self.verity(), self.record(), self.sbom()])
         {
             if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
                 anyhow::bail!(
@@ -228,6 +241,8 @@ mod tests {
             Path::new("out/gw.img")
         );
         assert_eq!(named.record(), Path::new("out/gw.manifest.json"));
+        assert_eq!(named.system(), Path::new("out/gw.root.raw"));
+        assert_eq!(named.verity(), Path::new("out/gw.root-verity.raw"));
         assert_eq!(named.sbom(), Path::new("out/gw.cdx.json"));
         assert_eq!(Named::new(Some(Path::new("out/gw")), &several), named);
         // An ending that is not one of this build's formats is part of the

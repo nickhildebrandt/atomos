@@ -101,6 +101,9 @@ pub struct Built {
     pub entries: usize,
     /// How large the packed root filesystem is.
     pub root: u64,
+    /// The system image and its verity partition, for slot A of a disk and
+    /// for the files beside the image (decision 0061).
+    pub system: System,
     /// How large the file a machine boots is.
     pub bytes: u64,
     /// The cryptographic material the operator has to keep, which the caller
@@ -182,6 +185,14 @@ pub enum Error {
     /// The packed tree could not be made bootable.
     #[error("making it bootable")]
     Deliver(#[from] deliver::Error),
+
+    /// The packed tree could not be held by a hash tree.
+    #[error("holding the system image to a hash tree")]
+    Verity(#[from] atomos_image::verity::Error),
+
+    /// The system image does not fit its slot (decision 0061).
+    #[error("placing the system image in its slot")]
+    Slot(#[source] atomos_image::disk::Error),
 
     /// The cryptographic material could not be produced.
     #[error(transparent)]
@@ -470,7 +481,7 @@ fn held(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (unfinished, root) = progress::stage(watching, at.pack, || {
+    let (unfinished, root, system) = progress::stage(watching, at.pack, || {
         packed(
             config,
             &mut assembled,
@@ -500,9 +511,9 @@ fn held(
     // Every format the configuration names, each on a thread of its own: a
     // virtual machine as its disk, a UKI as itself (Q-085, Q-110).
     let written = std::time::Instant::now();
-    let files = crate::outputs::write(
+    let mut files = crate::outputs::write(
         config,
-        &bootable,
+        (&bootable, system.in_its_slot()),
         outputs,
         &Shifted {
             first: at.outputs,
@@ -514,6 +525,8 @@ fn held(
         what_was_written(&files),
         written.elapsed()
     );
+    // The system for a slot is recorded beside them; the caller writes it.
+    files.extend(system.recorded());
 
     // Every warning is raised by now, the boot image's size the last.
     let said = all_said(config, &mut assembled.warnings, bootable.len() as u64);
@@ -522,14 +535,7 @@ fn held(
         &assembled,
         &said,
         &delivery,
-        manifest::Image {
-            bytes: bootable.len() as u64,
-            // Hashed already when the UKI is one of the files.
-            sha256: files
-                .iter()
-                .find(|file| file.format == Artefact::Uki.word())
-                .map_or_else(|| manifest::digest(&bootable), |file| file.sha256.clone()),
-        },
+        recorded_image(&bootable, &files, &system),
         files.clone(),
         &release,
         packages,
@@ -544,6 +550,7 @@ fn held(
         release,
         entries,
         root,
+        system,
         bytes: bootable.len() as u64,
         material: assembled.material,
         manifest,
@@ -561,10 +568,66 @@ fn what_was_written(files: &[manifest::Output]) -> String {
         .join(", ")
 }
 
-/// Everything but the root filesystem, and the root filesystem packed where it
-/// stays: inside the initramfs, inside the UKI, in memory -- the packed image
-/// is not the output, it is what goes inside the output. Answers it unfinished,
-/// with the size of the packed root.
+/// The system a build made, for its slot (decision 0061): the packed root
+/// filesystem, padded to whole verity blocks, and its verity partition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct System {
+    /// The system image.
+    pub image: Vec<u8>,
+    /// Its verity partition, and what it holds the image to.
+    pub verity: atomos_image::verity::Written,
+}
+
+/// The file a machine boots as the record names it, and the root hash of
+/// the system it starts (decision 0061).
+fn recorded_image(bootable: &[u8], files: &[manifest::Output], system: &System) -> manifest::Image {
+    manifest::Image {
+        bytes: bootable.len() as u64,
+        // Hashed already when the UKI is one of the files.
+        sha256: files
+            .iter()
+            .find(|file| file.format == Artefact::Uki.word())
+            .map_or_else(|| manifest::digest(bootable), |file| file.sha256.clone()),
+        root_hash: system.verity.verity.root_hash(),
+    }
+}
+
+impl System {
+    /// The system image and its verity partition as the record names them,
+    /// files the caller writes beside the image (decision 0061): each by its
+    /// partition's type.
+    fn recorded(&self) -> [manifest::Output; 2] {
+        [
+            ("root", self.image.as_slice()),
+            ("root-verity", self.verity.partition.as_slice()),
+        ]
+        .map(|(format, bytes)| manifest::Output {
+            format,
+            bytes: bytes.len() as u64,
+            sha256: manifest::digest(bytes),
+        })
+    }
+
+    /// The system as a disk's slot A carries it.
+    #[must_use]
+    pub fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
+        atomos_image::disk::System {
+            image: &self.image,
+            verity: &self.verity.partition,
+            held: self.verity.verity,
+        }
+    }
+}
+
+/// The root filesystem packed into the system image, held to its verity
+/// partition, and everything but it of the file a machine starts from, its
+/// command line carrying the root hash. Answers it unfinished, with the size
+/// of the packed root and the system.
+///
+/// The system image is packed on its own, for its slot, and refused if it is
+/// larger than one (decision 0061); until `atomos-init` mounts the slot
+/// (roadmap M9.1) the UKI carries a copy of it in its initramfs, as it did
+/// alone before.
 ///
 /// The tree is let go once it is packed: the root filesystem, uncompressed,
 /// is in the packed image by then, and held until the build returns it would
@@ -576,7 +639,24 @@ fn packed(
     kernel: &deliver::Kernel,
     delivery: &Delivery<'_>,
     cache: &Cache,
-) -> Result<(deliver::Unfinished, u64), Error> {
+) -> Result<(deliver::Unfinished, u64, System), Error> {
+    let tree = bootstrap::tree(&assembled.rootfs)?;
+    // Every block found in the cache rather than compressed again when the
+    // tree is the one packed last time — most of a warm build (Q-028).
+    let zstd = Zstd::default();
+    let compressor = cache.remembering(&zstd, zstd.to_string());
+    let mut image = Vec::new();
+    let root = squashfs::append(&tree, &mut image, &compressor)?;
+    if let Err(error) = compressor.finish() {
+        assembled.report.unstored.push(crate::store::Unstored {
+            summary: "the packed image".to_owned(),
+            why: error.to_string(),
+        });
+    }
+    drop(tree);
+    drop(std::mem::take(&mut assembled.rootfs));
+    let system = slotted(config, image)?;
+
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
@@ -590,7 +670,10 @@ fn packed(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        config.target_or_default() == Target::Vm,
+        (
+            config.target_or_default() == Target::Vm,
+            &system.verity.verity.cmdline(),
+        ),
         deliver::Testable {
             claims: &claims,
             networks: &networks,
@@ -598,21 +681,26 @@ fn packed(
             breakers: &breakers,
         },
     )?;
-    let tree = bootstrap::tree(&assembled.rootfs)?;
-    // Every block found in the cache rather than compressed again when the
-    // tree is the one packed last time — most of a warm build (Q-028).
-    let zstd = Zstd::default();
-    let compressor = cache.remembering(&zstd, zstd.to_string());
-    let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
-    if let Err(error) = compressor.finish() {
-        assembled.report.unstored.push(crate::store::Unstored {
-            summary: "the packed image".to_owned(),
-            why: error.to_string(),
-        });
-    }
-    drop(tree);
-    drop(std::mem::take(&mut assembled.rootfs));
-    Ok((unfinished, root))
+    unfinished.root().extend_from_slice(&system.image);
+    Ok((unfinished, root, system))
+}
+
+/// The packed `image` padded to whole verity blocks, held to its verity
+/// partition, and held to its slot: one larger than a slot is refused here,
+/// before the UKI is made, naming both sizes. The salt and the superblock's
+/// UUID are the configuration's, derived, never drawn: the same build is the
+/// same partition (§13).
+fn slotted(config: &Config, mut image: Vec<u8>) -> Result<System, Error> {
+    use atomos_image::verity;
+    image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
+    let derived =
+        |role: &str| crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
+    let mut uuid = [0u8; 16];
+    uuid.copy_from_slice(&derived("verity uuid")[..16]);
+    let verity = verity::write(&image, derived("verity salt"), uuid)?;
+    atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
+        .map_err(Error::Slot)?;
+    Ok(System { image, verity })
 }
 
 /// The record of a build (§13): what it was built from, every step and whether

@@ -72,6 +72,7 @@ fn disk_beside(
         esp: guid(1),
         uki,
         beside,
+        system: None,
         data: vec![Data {
             name: "data".to_owned(),
             bytes: 64 << 20,
@@ -182,7 +183,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
 
     // A disk whose ESP holds no boot file.
     let raw = disk_file(at, Format::Raw, &uki());
-    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
+    let (esp, _) = disk::place(&[]).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let tables =
@@ -267,7 +268,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
 
     // A root directory whose chain leads back to itself.
     let raw = disk_file(at, Format::Raw, &uki);
-    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
+    let (esp, _) = disk::place(&[]).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
@@ -451,7 +452,7 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
     // directory or of a table in the fields FAT16 has them in; of sectors and
     // clusters of sizes no volume has; a chain that leads past the volume; a
     // file longer than its clusters.
-    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
+    let (esp, _) = disk::place(&[]).esp;
     let boot_at = esp * 512;
     for (offset, bytes, why) in [
         (510, &[0u8, 0][..], "not FAT32"),
@@ -511,6 +512,7 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
             esp: guid(1),
             uki: &uki,
             beside: &[],
+            system: None,
             data: vec![Data {
                 name: "data".to_owned(),
                 bytes: 1 << 20,

@@ -526,9 +526,11 @@ fn installs_and_says(work: &Path) {
         ]
     );
 
-    // The file a machine starts from, written where it was asked to be.
-    assert_eq!(built.outputs.len(), 1, "{:?}", built.outputs);
-    assert_eq!(built.outputs[0].format, "uki");
+    // The file a machine starts from, written where it was asked to be, and
+    // the system for its slot, recorded beside it (decision 0061).
+    let formats: Vec<&str> = built.outputs.iter().map(|output| output.format).collect();
+    assert_eq!(formats, ["uki", "root", "root-verity"]);
+    assert_eq!(built.outputs[1].bytes, built.system.image.len() as u64);
     let uki = std::fs::read(work.join("written/gw.uki")).expect("written");
     assert_eq!(&uki[..2], b"MZ");
     assert_eq!(uki.len() as u64, built.bytes);

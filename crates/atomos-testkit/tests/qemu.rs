@@ -1029,14 +1029,14 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         "the firmware did not start the UKI off the disk's ESP:\n{said}"
     );
     assert_eq!(
-        probe["partitions"], "2",
-        "the ESP and the data partition:\n{said}"
+        probe["partitions"], "6",
+        "the ESP, the two slots with their verity partitions, and the data partition:\n{said}"
     );
-    // The ESP is exactly the size the table gave it, in sectors: the one its
-    // UKI asks for (Q-138).
+    // The ESP is exactly the size the table gave it, in sectors: one
+    // gibibyte, on every disk (Q-403).
     assert_eq!(
         probe["esp"],
-        (atomos_image::disk::esp_size(uki.len() as u64, 0) / 512).to_string(),
+        (atomos_image::disk::ESP / 512).to_string(),
         "{said}"
     );
 }
@@ -1078,6 +1078,7 @@ fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBu
             esp: guid(1),
             uki,
             beside: &[],
+            system: None,
             data,
             whole: None,
         },

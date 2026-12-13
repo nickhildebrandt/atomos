@@ -132,6 +132,10 @@ the tests and the documentation move with every package.
 ### V7 — Update and reconfiguration of the running system
 
 - With V4: the running system updating and reconfiguring itself.
+- **Since 2026-12-13** (Q-403, [decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)):
+  an update is a new system image written into the empty A/B slot by
+  systemd-sysupdate, held by dm-verity, the new UKI boot-counted -- roadmap
+  M9.1.
 
 ### V8 — The desktop
 

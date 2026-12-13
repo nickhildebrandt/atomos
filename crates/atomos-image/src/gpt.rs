@@ -124,6 +124,20 @@ impl Guid {
         )
     }
 
+    /// From a UUID's sixteen bytes in the order it is written, as they are and
+    /// with no bit set: the first three groups reversed into the order a
+    /// table stores them. What a partition whose UUID the Discoverable
+    /// Partitions Specification derives from a root hash carries, so that
+    /// `blkid` says the UUID the hash names.
+    #[must_use]
+    pub fn from_uuid(written: [u8; 16]) -> Self {
+        let mut bytes = written;
+        bytes[..4].reverse();
+        bytes[4..6].reverse();
+        bytes[6..8].reverse();
+        Self(bytes)
+    }
+
     /// From the usual written form, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`.
     ///
     /// The three little-endian groups are reversed here, in one place, because a
@@ -183,6 +197,12 @@ pub enum Kind {
     /// creates the pool only on partitions of this type, and only where
     /// they are empty (`atomos_pools`).
     PoolMember,
+    /// A root filesystem for x86-64, as the Discoverable Partitions
+    /// Specification names it: a slot of the system image (decision 0061).
+    Root,
+    /// The dm-verity data of a root filesystem for x86-64: a slot's verity
+    /// partition, its hash tree and its parity.
+    RootVerity,
 }
 
 impl Kind {
@@ -192,6 +212,8 @@ impl Kind {
         match self {
             Self::EfiSystem => Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
             Self::PoolMember => Guid::from_written("A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
+            Self::Root => Guid::from_written("4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
+            Self::RootVerity => Guid::from_written("2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
         }
     }
 }

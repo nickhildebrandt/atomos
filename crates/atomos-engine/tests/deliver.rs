@@ -48,7 +48,7 @@ fn uki_of(
         &kernel(),
         &common::init(),
         Some(b"a rescue shell"),
-        virtual_machine,
+        (virtual_machine, &held(squashfs).verity.cmdline()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
@@ -58,6 +58,43 @@ fn uki_of(
     )?;
     unfinished.root().extend_from_slice(squashfs);
     unfinished.finish()
+}
+
+/// The verity partition of `system`, padded to whole blocks, as a build
+/// holds the system image to one.
+fn held(system: &[u8]) -> atomos_image::verity::Written {
+    let mut image = system.to_vec();
+    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
+    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
+}
+
+#[test]
+fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
+    // Decision 0061: the signed command line names the system by the root
+    // hash of its image, and the two partitions it is read from by the
+    // UUIDs that hash derives -- in the shipped image and the one a test
+    // boots alike. Another image would be another root.
+    let image = bootable(CAPABLE);
+    let system = b"the system image";
+    let shipped = uki(&image, system, false).expect("an image");
+    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
+    let expected = held(system).verity;
+    for uki in [&shipped, &tested] {
+        let cmdline = String::from_utf8(
+            carried(uki, Section::Cmdline)
+                .expect("a command line")
+                .to_vec(),
+        )
+        .expect("text");
+        let root = cmdline
+            .split(' ')
+            .find_map(|word| word.strip_prefix("roothash="))
+            .expect("a root hash");
+        assert_eq!(root, expected.root_hash(), "{cmdline}");
+        assert!(cmdline.contains(&expected.cmdline()), "{cmdline}");
+        assert_ne!(root, held(b"another system").verity.root_hash());
+    }
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
@@ -1009,7 +1046,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         None,
-        false,
+        (false, &held(b"a root").verity.cmdline()),
         deliver::Testable {
             claims: "",
             networks: "",

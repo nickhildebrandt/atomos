@@ -574,17 +574,18 @@ mod tests {
     use super::{FIRST_CLUSTER, RESERVED, SECTOR, SECTORS_PER_CLUSTER, TABLES, byte, geometry};
 
     #[test]
-    fn the_esp_holds_the_largest_file_fat32_can_have() {
-        // Q-138: the smallest ESP there is holds the largest UKI there can be
-        // -- FAT32's largest file, decision 0002's limit -- with its three
-        // directories, the root, EFI and BOOT, a cluster each.
-        let sectors = u32::try_from(crate::disk::SMALLEST_ESP / u64::from(SECTOR)).expect("a u32");
+    fn the_esp_holds_two_boot_images_of_five_hundred_mebibytes_and_its_directories() {
+        // Q-403: one gibibyte, for the UKIs of both slots -- a kernel, a small
+        // initramfs and a command line, about a hundred megabytes each -- and
+        // the ESP's atomos files; five hundred mebibytes each is room five
+        // times over, beside the root, EFI, BOOT and atomos, a cluster each.
+        let sectors = u32::try_from(crate::disk::ESP / u64::from(SECTOR)).expect("a u32");
         let (_, clusters) = geometry(sectors);
-        let largest_file = u64::from(u32::MAX);
-        let needed = largest_file.div_ceil(u64::from(SECTOR * SECTORS_PER_CLUSTER)) + 3;
+        let image = (500u64 << 20).div_ceil(u64::from(SECTOR * SECTORS_PER_CLUSTER));
+        let needed = 2 * image + 4;
         assert!(
             u64::from(clusters) >= needed,
-            "{clusters} clusters, and the largest UKI takes {needed}"
+            "{clusters} clusters, and two images take {needed}"
         );
     }
 

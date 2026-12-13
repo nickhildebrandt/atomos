@@ -473,10 +473,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        3e6b59ad254c  2 min   Upgrade the base image's packages                          │
-│ 2.   bus        537fc8bee02b  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   c5ec7da3f505  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     06a5fd1a2038  2 min   Watch the hardware's health (smartmontools)                │
+│ 1.   apt        80da7032c647  2 min   Upgrade the base image's packages                          │
+│ 2.   bus        26d6d410c782  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   2b4fc53efb80  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     f178f601d0d5  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -735,6 +735,8 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │                                              reaches what is named for it there                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     273.6 MiB (286882304 bytes)  gw.efi                                                      │
+│ system  235.4 MiB (246788096 bytes)  gw.root.raw                                                 │
+│ verity  3.7 MiB (3928064 bytes)      gw.root-verity.raw                                          │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -755,7 +757,9 @@ line and the root filesystem inside it, in one `.efi` the firmware loads
 directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
 `EFI/BOOT/BOOTX64.EFI` and the machine boots it. Each size is said as a person
 reads it and, in brackets, to the byte. Then one row per
-file the build wrote: the UKI here, and for a configuration whose `outputs`
+file the build wrote: the system image and its verity partition, which an
+installer and an update write into a slot -- the root hash the UKI's command
+line carries is in the record ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)), the UKI here, and for a configuration whose `outputs`
 names disks, each disk — written from the one system, at once, each a step of
 its own on the route ([the disks](output/disks.md)).
 
@@ -961,7 +965,7 @@ the operator's, made with OpenSSL.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
+| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |

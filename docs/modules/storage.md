@@ -337,6 +337,21 @@ package — and started with its process ID and its state in a runtime
 directory of its own. The scripts OpenZFS ships say every event — a disk
 lost, a scrub's end, a checksum error — in the journal, under `zed`.
 
+### Beside the pools: the system's slots
+
+A pool's partitions are never alone on a boot disk. Every boot disk carries,
+before them, the ESP of 1 GiB and the system's two slots -- system A, verity
+A, system B, verity B, 8 GiB and 256 MiB each -- the same on every disk, as
+copies written by atomos rather than a mirror ([decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md), Q-403). So a
+disk of a pool holds 17.5 GiB before the pool's first byte; a virtual
+machine's pool partition, the size `vm.pools` gives it, comes after them, and
+an installed machine's takes the rest of the disk. On a disk that holds
+another system, the slots come from free space or the end of a partition of
+atomos's own, and a pool's partition is never shrunk to make them where it
+holds more than its room and a margin allow
+([the installer](../planning/the-installer.md#a-disk-that-already-holds-other-systems)).
+
 ## Declared ports
 
 None.

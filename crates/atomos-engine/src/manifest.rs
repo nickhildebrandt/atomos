@@ -83,6 +83,9 @@ pub struct Image {
     pub bytes: u64,
     /// Its SHA-256, which is what says that this record is about that file.
     pub sha256: String,
+    /// The root hash of the system it starts, as its command line carries
+    /// it: what the system image in a slot is held to (decision 0061).
+    pub root_hash: String,
 }
 
 /// One file a build wrote.

@@ -2,9 +2,15 @@
 
 One system, written in every format the configuration's `outputs` names (Q-085):
 the build lays the disk out once — the [partition table](gpt.md), the
-[ESP](fat.md) with the [UKI](uki.md) on it, and for a virtual machine a partition
-per pool holding [the pool's filesystem](btrfs.md) — and each format is another
-way of writing that one disk down. The
+[ESP](fat.md) of 1 GiB with the [UKI](uki.md) on it, the system's two slots --
+system A holding the system image, verity A its hash tree and parity, system B
+and verity B `_empty` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) --
+and for a virtual machine a partition per pool, empty and marked as the
+pool's member, which the machine creates the pool on at its first start
+(Q-370) — and each format is another way of writing that one disk
+down. The system image and its verity partition are also written beside the
+disks, as `<name>.root.raw` and `<name>.root-verity.raw`: what an installer and
+an update write into a slot. The
 disk is described as the few pieces of it that hold anything, so no format ever
 holds its zeroes in memory, and most do not store them at all.
 
@@ -18,12 +24,12 @@ holds its zeroes in memory, and most do not store them at all.
 `qcow2`, `vmdk` and `vhd` are a virtual machine's disks and nothing else's. `raw`
 fits every target: for a virtual machine it is the whole disk, pools included;
 for a machine that is installed or booted over the network it is **the ESP
-alone** — a boot stick, not an installed system, because the installer is what
-lays out the pools on the machine's own disks — and the build says so beside the
-file and as a warning:
+and the system's slots alone, no pool** — a boot stick, not an installed system,
+because the installer is what lays out the pools on the machine's own disks —
+and the build says so beside the file and as a warning:
 
 ```
-  raw:          gw.img, 5370806272 bytes -- ONLY THE ESP: a boot stick, not an installed system
+  raw:          gw.img, 18792579072 bytes -- ONLY THE ESP AND THE SYSTEM, NO POOL: a boot stick, not an installed system
 ```
 
 **Every identifier on a disk is derived from the configuration** — the table's,
@@ -36,8 +42,9 @@ other, so each is written on a thread of its own, the UKI itself among them
 `vmdk` 0.28 s, `vhd` 2.7 s, `raw` 2.7 s — all four together 2.7 s rather than the
 5.8 s of one after another. A `raw` or `vhd` file is recorded by the hash
 `sha256sum` gives it, holes included, which is most of that time: 6.5 GB, nearly
-all of it the ESP's empty space — measured when the ESP was 4 GiB; at 5 GiB
-there is a fifth more of it to hash.
+all of it the ESP's empty space — measured when the ESP was 4 GiB. Since the
+slots (decision 0061) a disk is 17.5 GiB and more, nearly all of it slot B and
+the empty rest of slot A, about three times as much to hash.
 
 ## vmdk, stream-optimised
 

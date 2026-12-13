@@ -2906,22 +2906,28 @@ it repeats it, whatever it is delivered as** — and a stateless image says that
 it is one. That is derived, not configured, and — like every derived decision
 (§6a) — printed when the machine is built.
 
-### One ESP, the same size in every output
+### One layout, the same sizes on every boot disk
 
-Every EFI System Partition atomos makes — a virtual machine's disk, the disks an
-installer partitions, whatever writes one next — is **one size**: room for the
-largest UKI FAT32 can hold, a file of 4 GiB less a byte ([decision
-0002](docs/decisions/0002-efi-size-limit.md)), and 64 MiB for the filesystem
-around it (Q-097). Its upper bound is its lower bound. It is not worked out
-from the UKI: the size is then the same across builds and formats and
-predictable before anything is built, and a few gibibytes of room more or less
-do not matter on a machine's disk — in a `qcow2` they cost nothing at all. A UKI
-that would not fit is one that cannot exist on FAT32, and the build refuses it
-when it is made.
+Every boot disk atomos makes -- a virtual machine's disk, the disks an
+installer partitions, whatever writes one next -- is **one layout of fixed
+sizes** (Q-403, [decision
+0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md)): an EFI
+System Partition of 1 GiB, two slots for the system of 8 GiB with a verity
+partition of 256 MiB each, then the pools. The sizes are a requirement of
+the system, never a parameter, and not worked out from what a build made:
+they are the same across builds, formats and machines and known before
+anything is built, so that an update never meets a slot too small. A system
+image larger than its slot is refused when it is made, naming both sizes. A
+disk that already holds another system keeps its ESP and gives the slots
+only free space or the end of a partition of atomos's own; a foreign
+partition is never touched.
 
-**Enforcement:** one constant, `atomos_image::disk::ESP`, used by everything
-that lays out a disk; a test that a volume of that size holds the largest file
-FAT32 can have; and the UKI's own check against decision 0002.
+**Enforcement:** the constants `atomos_image::disk::ESP`, `SYSTEM` and
+`VERITY`, used by everything that lays out a disk; a test that a full slot's
+hash tree and parity fit its verity partition, that the ESP holds two boot
+images, and that a system one block too large is refused; and
+`atomos_image::disk::beside`, whose tests hold that no foreign partition is
+ever given up.
 
 ### Only a machine that needs configuration fails for the want of it
 

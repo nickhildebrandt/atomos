@@ -203,6 +203,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8]) {
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
             beside: if listed.is_empty() { &[] } else { &members },
+            system: None,
             data: Vec::new(),
             whole: None,
         },

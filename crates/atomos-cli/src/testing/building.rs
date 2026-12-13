@@ -176,6 +176,7 @@ pub(super) fn around(run: &Path, machine: &str, uki: &[u8], listed: &[u8]) -> Re
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
             beside: if listed.is_empty() { &[] } else { &members },
+            system: None,
             data: Vec::new(),
             whole: None,
         },
@@ -226,7 +227,28 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{taken, whole, workspace};
+    use super::{around, taken, whole, workspace};
+
+    #[test]
+    fn a_disk_around_a_uki_is_named_for_its_machine_and_starts_it() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-around-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let mut uki = vec![0x5A; 3 * 4096 + 17];
+        uki[..2].copy_from_slice(b"MZ");
+        let path = around(temporary.path(), "gw", &uki, b"").expect("written");
+        assert_eq!(path, temporary.path().join("gw.start.qcow2"));
+        let read = atomos_image::read::image(&path).expect("a disk");
+        assert_eq!(read.format, atomos_image::read::Format::Qcow2);
+        assert!(read.uki == uki, "the UKI it was written around");
+        assert!(read.members.is_none(), "no pools, so nothing listed");
+        let listed = b"data:1 00000000-0000-0000-0000-000000000000\n";
+        let path = around(temporary.path(), "gw", &uki, listed).expect("written");
+        let read = atomos_image::read::image(&path).expect("a disk");
+        assert_eq!(read.members.as_deref(), Some(listed.as_slice()));
+        assert!(around(&temporary.path().join("absent"), "gw", &uki, b"").is_err());
+    }
 
     #[test]
     fn a_run_s_directory_is_this_user_s_alone_and_a_left_one_is_made_anew() {

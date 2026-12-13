@@ -75,14 +75,15 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out.extend(databases_in_memory(config));
-    // A raw disk of a machine that is not virtual holds its ESP alone, and
-    // nobody may take it for an installed system (Q-085).
+    // A raw disk of a machine that is not virtual holds its ESP and the
+    // system's slots alone, and nobody may take it for an installed system
+    // (Q-085, decision 0061).
     if config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
         out.push(Warning::new(
             &warnings::RAW_IMAGE_IS_ONLY_THE_ESP,
-            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it: a \
-             boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays out the pools on the \
-             machine's own disks, is not on it",
+            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it, and \
+             the system's slots: a boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays \
+             out the pools on the machine's own disks, is not on it",
         ));
     }
     out

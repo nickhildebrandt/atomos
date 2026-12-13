@@ -3,11 +3,12 @@
 //! The files a build writes: the system once, in every format the
 //! configuration names (Q-085).
 //!
-//! Everything a machine runs is in the UKI. A disk is the UKI on an ESP, with a
-//! partition per pool for a virtual machine, and each disk format is another
-//! way of writing that one disk down -- so the disk is laid out once, and every
-//! format is written from the same layout. Once the UKI exists the formats do
-//! not depend on each other, so each is written on a thread of its own, the UKI
+//! A disk is the UKI on an ESP, the system image and its verity partition in
+//! slot A, slot B empty, and a marked member per pool for a virtual machine
+//! (decision 0061, Q-370); each disk format is another way of writing that
+//! one disk down -- so the disk is laid out once, and every format is written
+//! from the same layout. Once the UKI and the system exist the formats do not
+//! depend on each other, so each is written on a thread of its own, the UKI
 //! itself among them (Q-110).
 
 use std::io::Write as _;
@@ -77,7 +78,7 @@ pub enum Error {
 /// [`Error`], naming the format that failed.
 pub fn write(
     config: &Config,
-    uki: &[u8],
+    (uki, system): (&[u8], disk::System<'_>),
     outputs: &mut dyn Outputs,
     progress: &dyn Progress,
 ) -> Result<Vec<manifest::Output>, Error> {
@@ -96,7 +97,7 @@ pub fn write(
     }
 
     let mut layout = if artefacts.iter().any(|artefact| artefact.is_disk()) {
-        Some(layout(config, uki))
+        Some(layout(config, uki, system))
     } else {
         None
     };
@@ -253,12 +254,12 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
     hex::encode(hasher.finish())
 }
 
-/// How the disk is laid out: the UKI on the ESP, and for a virtual machine a
-/// partition per pool in the order the configuration declares them, each the
+/// How the disk is laid out: the UKI on the ESP, the system in slot A
+/// (decision 0061), and for a virtual machine a partition per pool in the order the configuration declares them, each the
 /// size `vm.pools` gives it — which the check step has already made sure
 /// exists — empty, and marked as the pool's one member: the machine creates
 /// the pool on it at its first start (Q-370), never the build. A machine that
-/// is not virtual gets the ESP alone: its pools are its real disks, which the
+/// is not virtual gets the ESP and the slots alone: its pools are its real disks, which the
 /// installer lays out (Q-085) -- [`installed_disk`].
 ///
 /// The identifiers are **derived from the configuration**, never random: a
@@ -266,7 +267,7 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 /// disks (§13). The name of the build and what the identifier is for go into a
 /// digest, and a partition keeps its identifier for as long as its pool keeps
 /// its name.
-fn layout<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
+fn layout<'a>(config: &Config, uki: &'a [u8], system: disk::System<'a>) -> disk::Layout<'a> {
     let named = Named(config.name.value.clone());
     let sizes = config.vm.as_ref().map(|vm| &vm.value);
     let mut data = Vec::new();
@@ -285,6 +286,7 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> disk::Layout<'a> {
         esp: named.guid("esp"),
         uki,
         beside: &[],
+        system: Some(system),
         data,
         whole: None,
     }
@@ -304,11 +306,13 @@ pub fn listed(layout: &disk::Layout<'_>) -> String {
 
 /// One disk of an installed machine (V4): its partition table, an ESP with
 /// the UKI and `beside` it what the installer writes to every disk's -- the
-/// machine's ID and the copy of its settings (Q-130) -- and the partition of
-/// the pool called `pool` the disk is the `member`th member of, counted from
-/// one: the rest of the disk, empty and marked, which the machine creates the
-/// pool on at its first start (Q-370). A disk of `bytes` that does not hold
-/// that, with the least a pool is, is refused (Q-070).
+/// machine's ID and the copy of its settings (Q-130) -- both slots, and the
+/// partition of the pool called `pool` the disk is the `member`th member of,
+/// counted from one: the rest of the disk, empty and marked, which the
+/// machine creates the pool on at its first start (Q-370). A disk of `bytes`
+/// that does not hold that, with the least a pool is, is refused (Q-070). Its
+/// slots are empty until the installer writes the system into them (roadmap
+/// M8.15): the system still travels in the UKI.
 ///
 /// Its identifiers are derived as a virtual machine's disk's are, from the
 /// machine -- its name, `machine` -- and the disk's `serial`: never random,
@@ -329,14 +333,11 @@ pub fn installed_disk<'a>(
         .flat_map(|storage| &storage.pools)
         .find(|declared| declared.name.value == pool)
         .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
-    let configuration = beside.iter().map(|file| file.contents.len() as u64).sum();
     let least = atomos_config::schema::vm::MINIMUM_POOL;
-    disk::fits(bytes, (uki.len() as u64, configuration), least)?;
-    // What is left once the tables and the ESP are placed, to a whole
-    // mebibyte: the pool's.
-    let around = disk::fits(0, (uki.len() as u64, configuration), 0)
-        .err()
-        .map_or(0, |none| none.needs);
+    disk::fits(bytes, least)?;
+    // What is left once the tables, the ESP and the slots are placed, to a
+    // whole mebibyte: the pool's.
+    let around = disk::fits(0, 0).err().map_or(0, |none| none.needs);
     let rest = (bytes / 512 * 512 - around) / (1 << 20) * (1 << 20);
     let named = Named(format!("{machine}:{serial}"));
     let data = vec![member_partition(&declared.name.value, member, rest, &named)];
@@ -345,6 +346,7 @@ pub fn installed_disk<'a>(
         esp: named.guid("esp"),
         uki,
         beside,
+        system: None,
         data,
         // The backup table at the disk's own last sector, as firmware looks
         // for it there: a real disk is seldom whole mebibytes.
@@ -390,6 +392,23 @@ mod tests {
 
     use super::{Error, Identity, digest, installed_disk, layout, one};
 
+    /// A system of one block, and its verity partition, for a layout to put
+    /// in slot A.
+    fn system() -> atomos_image::disk::System<'static> {
+        static WRITTEN: std::sync::OnceLock<(Vec<u8>, atomos_image::verity::Written)> =
+            std::sync::OnceLock::new();
+        let (image, written) = WRITTEN.get_or_init(|| {
+            let image = vec![7; atomos_image::verity::BLOCK];
+            let written = atomos_image::verity::write(&image, [0; 32], [0; 16]).expect("one block");
+            (image, written)
+        });
+        atomos_image::disk::System {
+            image,
+            verity: &written.partition,
+            held: written.verity,
+        }
+    }
+
     fn config(source: &str) -> atomos_config::schema::Config {
         atomos_config::read("vm.yaml", source).expect("the fixture parses")
     }
@@ -427,7 +446,7 @@ storage:
 ";
 
     #[test]
-    fn an_installed_disk_is_its_esp_and_the_rest_its_pool_s() {
+    fn an_installed_disk_is_its_esp_and_its_slots_and_the_rest_its_pool_s() {
         // V4: the ESP with the UKI and what is beside it, and the pool's
         // partition the rest of the disk, to a whole mebibyte -- held to the
         // disk it is for, and its identifiers its own.
@@ -436,7 +455,7 @@ storage:
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: b"0123456789abcdef0123456789abcdef\n",
         }];
-        let bytes = 8 << 30;
+        let bytes = 64 << 30;
         let disk = installed_disk(
             &config,
             (b"a uki", &beside),
@@ -448,12 +467,12 @@ storage:
         assert_eq!(disk.data[0].name, "data:1");
         let pool = disk.data[0].bytes;
         assert_eq!(pool % (1 << 20), 0, "{pool}");
-        assert!(pool < bytes - atomos_image::disk::SMALLEST_ESP, "{pool}");
+        assert!(pool <= bytes - atomos_image::disk::BOOT_DISK, "{pool}");
         assert!(
-            pool > bytes - atomos_image::disk::SMALLEST_ESP - (4 << 20),
+            pool > bytes - atomos_image::disk::BOOT_DISK - (4 << 20),
             "{pool}"
         );
-        assert_eq!(atomos_image::disk::fits(bytes, (5, 33), pool), Ok(()));
+        assert_eq!(atomos_image::disk::fits(bytes, pool), Ok(()));
         assert_eq!(disk.beside.len(), 1);
         // Another disk of another machine: other identifiers.
         let other = installed_disk(
@@ -471,7 +490,7 @@ storage:
             installed_disk(
                 &config,
                 (b"a uki", &beside),
-                ("data", 1, 1 << 30),
+                ("data", 1, 16 << 30),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
@@ -489,7 +508,7 @@ storage:
 
     #[test]
     fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
-        let layout = layout(&config(TWO_POOLS), b"a uki");
+        let layout = layout(&config(TWO_POOLS), b"a uki", system());
         let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(
             names,
@@ -530,14 +549,18 @@ storage:
         for (source, expected) in [
             (
                 TWO_POOLS,
-                Some(super::listed(&layout(&config(TWO_POOLS), b"MZ uki"))),
+                Some(super::listed(&layout(
+                    &config(TWO_POOLS),
+                    b"MZ uki",
+                    system(),
+                ))),
             ),
             ("name: runner\ntarget: vm\n", None),
         ] {
             let config = config(source);
             let written = super::write(
                 &config,
-                b"MZ uki",
+                (b"MZ uki", system()),
                 &mut Files(directory.path().to_owned()),
                 &crate::progress::Silent,
             )
@@ -561,9 +584,9 @@ storage:
         // Q-370: the machine creates the pool at its first start, so the
         // build writes nothing to its partition -- not a byte, which the
         // machine finds it empty by.
-        let layout = layout(&config(TWO_POOLS), b"a uki");
+        let layout = layout(&config(TWO_POOLS), b"a uki", system());
         let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
-        let placed = atomos_image::disk::place(atomos_image::disk::esp_size(5, 0), &layout.data);
+        let placed = atomos_image::disk::place(&layout.data);
         for (first, sectors) in placed.data {
             let (start, end) = (first * 512, (first + sectors) * 512);
             assert!(
@@ -580,8 +603,8 @@ storage:
     fn the_identifiers_are_the_configurations_and_not_the_moments() {
         // §13: two builds of one machine are one disk, so no GUID is random --
         // and two machines are two disks, so the name is in every one of them.
-        let once = layout(&config(TWO_POOLS), b"a uki");
-        let again = layout(&config(TWO_POOLS), b"a uki");
+        let once = layout(&config(TWO_POOLS), b"a uki", system());
+        let again = layout(&config(TWO_POOLS), b"a uki", system());
         assert_eq!(once.guid, again.guid);
         assert_eq!(once.esp, again.esp);
         assert_eq!(once.data[0].guid, again.data[0].guid);
@@ -589,6 +612,7 @@ storage:
         let other = layout(
             &config(&TWO_POOLS.replace("name: runner", "name: other")),
             b"a uki",
+            system(),
         );
         assert_ne!(once.guid, other.guid);
         assert_ne!(once.data[0].guid, other.data[0].guid);
@@ -599,12 +623,17 @@ storage:
     }
 
     #[test]
-    fn a_machine_that_is_not_virtual_is_a_disk_with_only_its_esp() {
-        // Its pools are its real disks, which the installer lays out (Q-085).
+    fn a_machine_that_is_not_virtual_is_a_disk_with_only_its_esp_and_its_slots() {
+        // Its pools are its real disks, which the installer lays out (Q-085);
+        // its system is in slot A as on every disk (decision 0061).
         let installed = TWO_POOLS
             .replace("target: vm\n", "")
             .replace("vm:\n  pools:\n    - pool: cache\n      size: 1GiB\n    - pool: data\n      size: 8GiB\n", "");
-        assert!(layout(&config(&installed), b"a uki").data.is_empty());
+        assert!(
+            layout(&config(&installed), b"a uki", system())
+                .data
+                .is_empty()
+        );
     }
 
     #[test]
@@ -635,9 +664,11 @@ storage:
     }
 
     #[test]
-    fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
-        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki");
+    fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp_and_its_slots() {
+        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki", system());
         assert!(layout.data.is_empty());
+        let system = layout.system.expect("the system in slot A");
+        assert_eq!(system.held, self::system().held);
     }
 
     /// A file that takes nothing: a disk full, or gone.

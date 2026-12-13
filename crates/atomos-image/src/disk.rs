@@ -1,123 +1,141 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A whole virtual machine's disk: the three encoders put together.
+//! A boot disk: the partition table, the ESP, two slots for the system and
+//! the pools -- one layout for every disk atomos writes ([decision 0027],
+//! [decision 0061], Q-403).
 //!
-//! What the `vm` target produces ([§14a], Q-070): one qcow2 file holding a GUID
-//! partition table, an EFI System Partition with the UKI on it, and one
-//! partition per storage pool, in the order the configuration declares them,
-//! each empty and marked as a member of its pool -- the GPT type
+//! | Partition | Type | Size |
+//! | --- | --- | --- |
+//! | ESP | EFI System, FAT32 | [`ESP`]: the UKIs of both slots and the ESP's atomos files |
+//! | System A | Root (x86-64) | [`SYSTEM`]: the system image, read-only, compressed |
+//! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity |
+//! | System B | Root (x86-64) | [`SYSTEM`], `_empty` until an update writes it |
+//! | Verity B | Root verity (x86-64) | [`VERITY`], `_empty` likewise |
+//! | A pool's member | [`Kind::PoolMember`], named [`member`]'s | What the configuration says for a virtual machine; the rest of the disk for an installed one |
+//!
+//! A pool's members come last, in the order the configuration declares the
+//! pools, each empty and marked as a member of its pool -- the GPT type
 //! [`Kind::PoolMember`] and the name [`member`] gives it -- which the machine
-//! creates on it at its first start (Q-370): a pool is never written by a
-//! build.
-//! Firmware reads the table, finds the ESP, and starts `/EFI/BOOT/BOOTX64.EFI`;
-//! nothing else about the disk matters until the machine is up.
+//! creates the pool on at its first start (Q-370): a pool is never written by
+//! a build. Firmware reads the table, finds the ESP, and starts
+//! `/EFI/BOOT/BOOTX64.EFI`.
 //!
-//! ## Why no drivers for the disk are carried
+//! The types are the Discoverable Partitions Specification's, and so are the
+//! UUIDs of a slot that holds a system: the image's the first half of its
+//! root hash, the verity partition's the second ([`crate::verity`]). So the
+//! root hash on the signed UKI's command line names the two partitions it
+//! starts from, on any disk; the empty slot's are derived from the disk's.
+//! An empty slot carries the name `_empty`, which is what
+//! `systemd-sysupdate` looks for to write the next version into.
 //!
-//! The root filesystem is **inside the UKI** — a squashfs in the initrd, like
-//! every other target — so the kernel never reads its own disk to start. The
-//! data partitions are for after boot, and the driver for a `virtio` disk is
-//! loaded then like any other hardware's (module loading is open, §12). A VM
-//! image therefore needs nothing in its initramfs that another image does not.
+//! **The sizes are fixed** -- a requirement of the system, never a parameter
+//! -- so that every disk of every machine has room for the largest system
+//! atomos can build, and an update never finds a slot too small. A system
+//! image larger than its slot is refused when it is made, naming both sizes.
+//! [`BOOT_DISK`] follows from them: the least a disk of atomos's is.
 //!
-//! ## Sizes
-//!
-//! | | |
-//! | --- | --- |
-//! | The ESP | [`esp_size`]: room for three versions of an image half again as large as this one, and never less than [`SMALLEST_ESP`] -- the largest UKI there can be and a gibibyte (Q-138). The same in every format; a qcow2 stores only what is written, so the room costs nothing on disk |
-//! | A data partition | What the configuration says, at the level of the VM image — a real machine's pools are sized by its disks, which a build does not know |
-//! | The disk | The sum: the table, the ESP, every partition aligned to a mebibyte, and the backup table at the end |
-//!
-//! Everything starts on a mebibyte boundary, which is what every tool that
+//! Every partition starts on a mebibyte, which is what every tool that
 //! partitions a disk does and what keeps a partition aligned to whatever the
 //! storage underneath considers a block.
 //!
-//! [§14a]: ../../../CONTRIBUTING.md
+//! **A disk that holds another system** is never laid out whole: [`beside`]
+//! places the slots in its free space, or in room an installer takes from the
+//! end of a partition of atomos's own, and keeps the ESP it finds. A foreign
+//! partition is never moved, shrunk or written.
+//!
+//! [decision 0027]: ../../../docs/decisions/0027-every-disk-from-one-layout.md
+//! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
 use std::io::Write;
+
+use openssl::sha::Sha256;
 
 use crate::fat::{self, File};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::qcow2::{self, Packed};
 use crate::sparse::{Disk, Extent, SECTOR};
+use crate::verity::Verity;
 
 /// Where everything is aligned: one mebibyte, in sectors.
 const ALIGNMENT: u64 = 2048;
 
-/// The smallest EFI System Partition there is, whatever is on it (Q-138):
-/// the largest UKI there can be -- FAT32's largest file, which [decision
-/// 0002] makes the UKI's limit -- and a gibibyte of room, which holds the
-/// filesystem's own tables many times over.
-///
-/// [decision 0002]: ../../../docs/decisions/0002-efi-size-limit.md
-pub const SMALLEST_ESP: u64 = 5 << 30;
+/// The EFI System Partition: one gibibyte, on every disk (Q-403). Two UKIs
+/// of a kernel, a small initramfs and a command line -- about a hundred
+/// megabytes each -- and the ESP's atomos files, the machine's ID and its
+/// settings, many times over; FAT32's tables take four megabytes of it.
+pub const ESP: u64 = 1 << 30;
 
-/// The EFI System Partition for a UKI of `uki` bytes and `configuration`
-/// bytes of configuration files beside it on the ESP (Q-138):
+/// A slot for the system image: eight gibibytes (decision 0061). The largest
+/// system atomos can plausibly build -- a GNOME desktop, an office suite,
+/// every firmware, NVIDIA's driver and CUDA, developer tools -- packs to
+/// about five ([measurement 0092]); the rest is the margin for the images of
+/// Debian releases to come, which are not smaller.
 ///
-/// > ESP = max(5 GiB, 3 × (1.5 × the UKI's size) + 2 × the configuration
-/// > files' size)
-///
-/// -- room for three versions of an image half again as large as this one,
-/// which is what an update and the version it can fall back to need, in whole
-/// mebibytes. A UKI cannot outgrow its own: one that would not fit on FAT32 is
-/// refused when it is made.
-#[must_use]
-pub fn esp_size(uki: u64, configuration: u64) -> u64 {
-    let room = uki
-        .saturating_mul(9)
-        .div_ceil(2)
-        .saturating_add(configuration.saturating_mul(2));
-    room.max(SMALLEST_ESP).next_multiple_of(1 << 20)
-}
+/// [measurement 0092]: ../../../docs/measurements/0092-erofs-or-squashfs.md
+pub const SYSTEM: u64 = 8 << 30;
 
-/// A disk too small to be a disk of a pool (Q-070): what it holds, and what
-/// it would have to -- each in bytes.
+/// A slot's verity partition: room for the hash tree of a full [`SYSTEM`]
+/// slot -- 64.5 MiB -- and its parity at two roots -- 65.3 MiB -- twice
+/// over, so that more roots stay possible without a new layout.
+pub const VERITY: u64 = 256 << 20;
+
+/// The least a boot disk of atomos's is, without a pool: the table and its
+/// backup, the ESP and both slots, each on a mebibyte.
+pub const BOOT_DISK: u64 =
+    (ALIGNMENT + (ESP + 2 * (SYSTEM + VERITY)) / SECTOR + ALIGNMENT) * SECTOR;
+
+/// What an empty slot is called, so that `systemd-sysupdate` finds it.
+const EMPTY: &str = "_empty";
+
+/// What a slot that holds a system is called, and its verity partition.
+const SYSTEM_NAME: &str = "atomos";
+const VERITY_NAME: &str = "atomos_verity";
+
+/// A disk too small to be a boot disk with a pool on it (Q-070): what it
+/// holds, and what it would have to -- each in bytes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "it holds {} MiB, and a disk of a pool holds its partition table, an ESP of {} MiB \
-     and at least {} MiB for the pool: {} MiB in all",
+    "it holds {} MiB, and a boot disk holds its partition table, an ESP of {} MiB, two slots \
+     of {} MiB for the system with {} MiB of verity each, and at least {} MiB for the pool: \
+     {} MiB in all",
     .holds / (1 << 20),
-    .esp.div_ceil(1 << 20),
+    ESP / (1 << 20),
+    SYSTEM / (1 << 20),
+    VERITY / (1 << 20),
     .pool.div_ceil(1 << 20),
     .needs.div_ceil(1 << 20)
 )]
 pub struct TooSmall {
     /// What it holds.
     pub holds: u64,
-    /// The ESP every disk of a pool carries (decision 0003).
-    pub esp: u64,
     /// The least the pool's partition on it is.
     pub pool: u64,
-    /// All it would have to hold: the partition table and its backup, the
-    /// ESP and the pool's partition, each where it is placed.
+    /// All it would have to hold, each part where it is placed.
     pub needs: u64,
 }
 
-/// Whether a disk of `bytes` holds what every disk of a pool does (Q-070,
-/// decision 0003): its partition table, an ESP for a UKI of `uki` bytes with
-/// `configuration` bytes beside it, and a partition of at least `pool` bytes
-/// for the pool -- laid out as [`place`] lays a disk out. Refused before
-/// anything is written to it, by whoever has the disk in front of it; a pure
-/// function of the sizes, so that a disk is not needed to know.
+/// Whether a disk of `bytes` holds what every boot disk with a pool does
+/// (Q-070, decision 0003): its partition table, the ESP, both slots, and a
+/// partition of at least `pool` bytes -- laid out as [`place`] lays a disk
+/// out. Refused before anything is written to it, by whoever has the disk in
+/// front of it; a pure function of the sizes, so that a disk is not needed to
+/// know.
 ///
 /// # Errors
 ///
 /// [`TooSmall`], where it is.
-pub fn fits(bytes: u64, (uki, configuration): (u64, u64), pool: u64) -> Result<(), TooSmall> {
-    let esp = esp_size(uki, configuration);
+pub fn fits(bytes: u64, pool: u64) -> Result<(), TooSmall> {
     let partition = Data {
         name: String::new(),
         bytes: pool,
         guid: Guid::from_bytes([0; 16]),
     };
-    let needs = place(esp, &[partition]).sectors * SECTOR;
+    let needs = place(&[partition]).sectors * SECTOR;
     if bytes >= needs {
         Ok(())
     } else {
         Err(TooSmall {
             holds: bytes,
-            esp,
             pool,
             needs,
         })
@@ -203,6 +221,19 @@ pub struct Data {
     pub guid: Guid,
 }
 
+/// The system a disk carries in its first slot: the image, its verity
+/// partition, and what the one holds the other to.
+#[derive(Debug, Clone, Copy)]
+pub struct System<'a> {
+    /// The system image, a whole number of verity blocks.
+    pub image: &'a [u8],
+    /// Its verity partition: superblock, tree and parity.
+    pub verity: &'a [u8],
+    /// What the verity partition holds the image to: its root hash names the
+    /// two partitions.
+    pub held: Verity,
+}
+
 /// What goes on the disk.
 #[derive(Debug, Clone)]
 pub struct Layout<'a> {
@@ -217,6 +248,10 @@ pub struct Layout<'a> {
     /// the installer writes to every disk's ESP (Q-130, Q-370); on a virtual
     /// machine's the list alone, whose ID is written there at its first boot.
     pub beside: &'a [File<'a>],
+    /// The system in slot A, as a build wrote it; nothing for a disk whose
+    /// system is still in its UKI alone -- one a test lays out around a UKI
+    /// it was handed. Slot B is empty either way until an update writes it.
+    pub system: Option<System<'a>>,
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
     /// The whole disk, in sectors, where it is a real one and larger than
@@ -238,7 +273,26 @@ pub enum Error {
         laid: u64,
     },
 
-    /// The ESP could not be written: a name that does not fit FAT.
+    /// A system image or its verity partition larger than its slot.
+    #[error(
+        "the {what} is {} MiB ({bytes} bytes), and its slot holds {} MiB ({room} bytes): the \
+         slots are the same on every disk (decision 0061), so a system this large is one no \
+         machine of atomos's can carry -- make it smaller: fewer packages, the large data on a \
+         pool",
+        .bytes.div_ceil(1 << 20),
+        .room / (1 << 20)
+    )]
+    Oversized {
+        /// What is too large: the system image, or its verity partition.
+        what: &'static str,
+        /// How large it is.
+        bytes: u64,
+        /// What its slot holds.
+        room: u64,
+    },
+
+    /// The ESP could not be written: a name that does not fit FAT, or a UKI
+    /// it cannot hold.
     #[error("the EFI System Partition")]
     Esp(#[from] fat::Error),
     /// The partition table refused the layout.
@@ -249,22 +303,53 @@ pub enum Error {
     Image(#[from] qcow2::Error),
 }
 
+/// Whether a system image and its verity partition fit their slots.
+///
+/// # Errors
+///
+/// [`Error::Oversized`], naming which and both sizes.
+pub fn holds(image: u64, verity: u64) -> Result<(), Error> {
+    if image > SYSTEM {
+        return Err(Error::Oversized {
+            what: "system image",
+            bytes: image,
+            room: SYSTEM,
+        });
+    }
+    if verity > VERITY {
+        return Err(Error::Oversized {
+            what: "system image's verity partition",
+            bytes: verity,
+            room: VERITY,
+        });
+    }
+    Ok(())
+}
+
 /// Where each partition starts, in sectors, and how large the disk is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
     /// The ESP's first sector and its size.
     pub esp: (u64, u64),
+    /// System A, verity A, system B and verity B: each one's first sector and
+    /// size.
+    pub slots: [(u64, u64); 4],
     /// Each data partition's first sector and size, in order.
     pub data: Vec<(u64, u64)>,
     /// The whole disk, in sectors.
     pub sectors: u64,
 }
 
-/// Work out where everything goes, for an ESP of this many bytes.
+/// Work out where everything goes.
 #[must_use]
-pub fn place(esp_bytes: u64, data: &[Data]) -> Placed {
-    let esp = (ALIGNMENT, esp_bytes / SECTOR);
+pub fn place(data: &[Data]) -> Placed {
+    let esp = (ALIGNMENT, ESP / SECTOR);
     let mut next = esp.0 + esp.1;
+    let mut slots = [(0, 0); 4];
+    for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
+        *slot = (next, bytes / SECTOR);
+        next += bytes / SECTOR;
+    }
     let mut placed = Vec::with_capacity(data.len());
     for partition in data {
         let first = next.next_multiple_of(ALIGNMENT);
@@ -277,6 +362,7 @@ pub fn place(esp_bytes: u64, data: &[Data]) -> Placed {
     let sectors = (next + gpt::Written::reserved_at_the_end()).next_multiple_of(ALIGNMENT);
     Placed {
         esp,
+        slots,
         data: placed,
         sectors,
     }
@@ -289,29 +375,21 @@ pub struct Laid<'a> {
     placed: Placed,
     table: gpt::Written,
     esp: fat::Volume<'a>,
+    system: Option<System<'a>>,
 }
 
-/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, and the table.
+/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, the slots,
+/// and the table.
 ///
 /// # Errors
 ///
-/// [`Error`] for a UKI the ESP cannot hold, or a layout the table cannot
-/// describe.
+/// [`Error`] for a system larger than its slot, a UKI the ESP cannot hold, or
+/// a layout the table cannot describe.
 pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
-    // The UKI, and what is beside it: on a virtual machine's disk the list
-    // of its pools' members -- the machine ID is written there at boot
-    // (Q-130), thirty-three bytes the mebibytes the size is rounded to hold
-    // many times over -- and on an installed machine's its settings, its ID
-    // and the list.
-    let configuration = layout
-        .beside
-        .iter()
-        .map(|file| file.contents.len() as u64)
-        .sum();
-    let mut placed = place(
-        esp_size(layout.uki.len() as u64, configuration),
-        &layout.data,
-    );
+    if let Some(system) = layout.system {
+        holds(system.image.len() as u64, system.verity.len() as u64)?;
+    }
+    let mut placed = place(&layout.data);
     if let Some(whole) = layout.whole {
         if whole < placed.sectors {
             return Err(Error::Smaller {
@@ -322,10 +400,9 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         placed.sectors = whole;
     }
 
-    // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
-    // below four gibibytes, so its partition -- four and a half times that at
-    // most -- is far below the two tebibytes a count of sectors stops fitting
-    // at.
+    // A FAT32 volume of exactly the ESP's size: the UKI and what is beside
+    // it. A gibibyte is far below the two tebibytes a count of sectors stops
+    // fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
     let boot = File {
         path: BOOT_FILE,
@@ -343,6 +420,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         sectors: placed.esp.1,
         name: "EFI System".to_owned(),
     }];
+    partitions.extend(slots(layout, &placed));
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
         partitions.push(Partition {
             kind: Kind::PoolMember,
@@ -357,7 +435,59 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         sectors: placed.sectors,
         partitions,
     })?;
-    Ok(Laid { placed, table, esp })
+    Ok(Laid {
+        placed,
+        table,
+        esp,
+        system: layout.system,
+    })
+}
+
+/// The four partitions of the two slots: A named for the system it holds,
+/// its UUIDs the root hash's (the Discoverable Partitions Specification's
+/// rule), or `_empty` with the empty slot's; B `_empty`.
+fn slots(layout: &Layout<'_>, placed: &Placed) -> Vec<Partition> {
+    let empty = |role: &str| derived(layout.guid, role);
+    let (a, a_verity, a_name, a_verity_name) = match layout.system {
+        Some(system) => {
+            let (data, hash) = system.held.partition_uuids();
+            (
+                Guid::from_uuid(data),
+                Guid::from_uuid(hash),
+                SYSTEM_NAME,
+                VERITY_NAME,
+            )
+        }
+        None => (empty("system a"), empty("verity a"), EMPTY, EMPTY),
+    };
+    [
+        (Kind::Root, a, a_name),
+        (Kind::RootVerity, a_verity, a_verity_name),
+        (Kind::Root, empty("system b"), EMPTY),
+        (Kind::RootVerity, empty("verity b"), EMPTY),
+    ]
+    .into_iter()
+    .zip(placed.slots)
+    .map(|((kind, guid, name), (first, sectors))| Partition {
+        kind,
+        guid,
+        first,
+        sectors,
+        name: name.to_owned(),
+    })
+    .collect()
+}
+
+/// An identifier derived from the disk's and what it is for: the same for
+/// the same disk in every build (§13), another for every disk.
+fn derived(disk: Guid, role: &str) -> Guid {
+    let mut hasher = Sha256::new();
+    hasher.update(&disk.bytes());
+    hasher.update(role.as_bytes());
+    let digest = hasher.finish();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    Guid::from_bytes(bytes)
 }
 
 impl Laid<'_> {
@@ -368,13 +498,15 @@ impl Laid<'_> {
     }
 
     /// What is on the disk, in order: the table at the front, the ESP's
-    /// pieces, the backup table at the end. A pool's partition is empty --
-    /// noughts, which the machine finds it so by before it creates the pool
-    /// -- and no extent at all.
+    /// pieces, slot A's image and verity partition, the backup table at the
+    /// end. A pool's partition is empty -- noughts, which the machine finds
+    /// it so by before it creates the pool -- and no extent at all.
     ///
-    /// Most of the disk is not an extent at all: most of the ESP is free, its
-    /// pieces its tables, its directories and the UKI, which is the caller's
-    /// own bytes rather than a copy. Every format says the rest is zeroes
+    /// Most of the disk is not an extent at all: slot B and the pools'
+    /// members are empty, and most of the ESP is free, its pieces its tables,
+    /// its directories and the UKI, which is the caller's own bytes rather
+    /// than a copy -- as the system image and its verity partition are.
+    /// Every format says the rest is zeroes
     /// without storing it.
     #[must_use]
     pub fn extents(&self) -> Vec<Extent<'_>> {
@@ -387,6 +519,16 @@ impl Laid<'_> {
             at: self.placed.esp.0 * SECTOR + piece.at,
             bytes: &piece.bytes,
         }));
+        if let Some(system) = &self.system {
+            extents.push(Extent {
+                at: self.placed.slots[0].0 * SECTOR,
+                bytes: system.image,
+            });
+            extents.push(Extent {
+                at: self.placed.slots[1].0 * SECTOR,
+                bytes: system.verity,
+            });
+        }
         extents.push(Extent {
             at: back,
             bytes: &self.table.back,
@@ -399,9 +541,9 @@ impl Laid<'_> {
 ///
 /// # Errors
 ///
-/// [`Error`], saying which of the three layers refused: a UKI the ESP cannot
-/// hold, a layout the table cannot describe, or a file that could not be
-/// written.
+/// [`Error`], saying which of the layers refused: a system larger than its
+/// slot, a UKI the ESP cannot hold, a layout the table cannot describe, or a
+/// file that could not be written.
 pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     let laid = lay_out(layout)?;
     let extents = laid.extents();
@@ -412,4 +554,153 @@ pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error>
         },
         out,
     )?)
+}
+
+/// A partition a disk already holds, as an installer finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Present {
+    /// Its first sector.
+    pub first: u64,
+    /// How many sectors it holds.
+    pub sectors: u64,
+    /// Whose it is.
+    pub owner: Owner,
+}
+
+/// Whose a partition is, and so what atomos may do with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// An EFI System Partition: shared, atomos writing only its own files on
+    /// it -- `EFI/atomos/` and the fallback path, where it already owns it.
+    Esp,
+    /// atomos's own data, of which `used` bytes are taken: room may be made
+    /// at its end, never more than leaves it what it holds and a margin.
+    Atomos {
+        /// What its filesystem holds, in bytes.
+        used: u64,
+    },
+    /// Anybody else's -- another system's, or one atomos cannot tell: never
+    /// moved, shrunk or written.
+    Foreign,
+}
+
+/// Where the slots go on a disk that already holds other systems or data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Beside {
+    /// Which of the partitions found is the ESP atomos shares.
+    pub esp: usize,
+    /// The partition of atomos's own whose end is given up for the slots, and
+    /// the sectors it keeps -- nothing where free space held them.
+    pub shrunk: Option<(usize, u64)>,
+    /// System A, verity A, system B and verity B: each one's first sector and
+    /// size.
+    pub slots: [(u64, u64); 4],
+}
+
+/// Why the slots have no place on a disk that holds other things.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NoRoom {
+    /// No ESP, or none that holds two UKIs and atomos's files.
+    #[error(
+        "the disk has no EFI System Partition of {} MiB or more: atomos shares one, writing \
+         only its own files on it, and never makes one where it would have to move another \
+         system's partitions",
+        ESP / (1 << 20)
+    )]
+    Esp,
+    /// Neither free space nor a partition of atomos's own that can spare it.
+    #[error(
+        "the slots need {} MiB in one piece, and the disk has neither that much free nor a \
+         partition of atomos's own that can give it up at its end and keep what it holds and \
+         a margin: a partition of another system is never shrunk",
+        .needs.div_ceil(1 << 20)
+    )]
+    Slots {
+        /// What the slots need, in bytes.
+        needs: u64,
+    },
+}
+
+/// The margin a partition of atomos's own keeps beyond what it holds when
+/// room is taken from it: a tenth of what it holds, and never less than four
+/// gibibytes -- room to write in, and for a filesystem to stay healthy.
+#[must_use]
+pub fn margin(used: u64) -> u64 {
+    (used / 10).max(4 << 30)
+}
+
+/// Where the slots go on a disk of `sectors` that holds `present`, sorted
+/// or not: in the first free stretch that holds them all, or else at the end
+/// of the partition of atomos's own that can give the room up -- never in or
+/// over a foreign partition. The ESP is the one found, of [`ESP`] or more.
+///
+/// A pure function of what was found: the installer reads the table, asks
+/// the filesystem what it holds, and shrinks the partition this names before
+/// it writes the slots.
+///
+/// # Errors
+///
+/// [`NoRoom`], naming what is missing.
+pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
+    let esp = present
+        .iter()
+        .position(|found| found.owner == Owner::Esp && found.sectors * SECTOR >= ESP)
+        .ok_or(NoRoom::Esp)?;
+    let needs = 2 * (SYSTEM + VERITY) / SECTOR;
+    let placed = |first: u64| {
+        let mut slots = [(0, 0); 4];
+        let mut next = first;
+        for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
+            *slot = (next, bytes / SECTOR);
+            next += bytes / SECTOR;
+        }
+        slots
+    };
+
+    // Free space first: between the partitions, from the first usable
+    // mebibyte to the last usable sector.
+    let mut taken: Vec<(u64, u64)> = present
+        .iter()
+        .map(|found| (found.first, found.first + found.sectors))
+        .collect();
+    taken.sort_unstable();
+    let last_usable = sectors.saturating_sub(gpt::Written::reserved_at_the_end());
+    let mut from = ALIGNMENT;
+    for (start, end) in taken.iter().copied().chain([(last_usable, last_usable)]) {
+        let first = from.next_multiple_of(ALIGNMENT);
+        if start >= first + needs {
+            return Ok(Beside {
+                esp,
+                shrunk: None,
+                slots: placed(first),
+            });
+        }
+        from = from.max(end);
+    }
+
+    // Then the end of a partition of atomos's own, keeping what it holds and
+    // its margin.
+    for (index, found) in present.iter().enumerate() {
+        let Owner::Atomos { used } = found.owner else {
+            continue;
+        };
+        let end = found.first + found.sectors;
+        let Some(first) = end
+            .checked_sub(needs)
+            .map(|first| first / ALIGNMENT * ALIGNMENT)
+        else {
+            continue;
+        };
+        let keeps = first.saturating_sub(found.first);
+        if first > found.first && keeps * SECTOR >= used + margin(used) {
+            return Ok(Beside {
+                esp,
+                shrunk: Some((index, keeps)),
+                slots: placed(first),
+            });
+        }
+    }
+    Err(NoRoom::Slots {
+        needs: needs * SECTOR,
+    })
 }

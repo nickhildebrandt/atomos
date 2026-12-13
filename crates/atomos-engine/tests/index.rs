@@ -167,6 +167,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             image: atomos_engine::manifest::Image {
                 bytes: 1,
                 sha256: "ab".repeat(32),
+                root_hash: "cd".repeat(32),
             },
             outputs: vec![
                 atomos_engine::manifest::Output {

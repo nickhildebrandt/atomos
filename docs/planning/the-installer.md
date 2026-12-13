@@ -149,8 +149,66 @@ them — and the refusal names the disk, its size and what it would have to hold
 It is a pure function of the sizes, so it is tested without a disk and reused by
 the command-line path that does the same work without the installer. **Built**:
 `atomos_image::disk::fits`, laid out as a disk is laid out -- the partition table
-and its backup, the ESP [Q-138](../QUESTIONS.md#settled) sizes, the pool's
-partition -- and what a disk holds and would have to said when it does not.
+and its backup, the ESP of 1 GiB and the two slots for the system of 8 GiB with
+256 MiB of verity each ([Q-403](../QUESTIONS.md#settled), [decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md)), the pool's
+partition -- and what a disk holds and would have to said when it does not. A
+boot disk is 17.5 GiB at least, and a disk of a pool that and the pool's floor.
+
+### A disk that already holds other systems
+
+A disk wholly given to atomos gets the plain layout: ESP, system A, verity A,
+system B, verity B, the pools. A disk that holds another system -- Windows
+beside it, or atomos's own data from before -- is **never laid out whole**
+(decision 0061). What the installer may do there is closed, and checkable:
+
+- **The ESP is shared.** One of 1 GiB or more is taken as it is; atomos
+  writes only its own files on it, under `EFI/atomos/`, and the fallback
+  path `EFI/BOOT/BOOTX64.EFI` only where atomos already owns it. A disk whose
+  ESP is smaller is refused: making one would mean moving another system's
+  partitions.
+- **The slots go into free space**, the first stretch that holds all four
+  (16.5 GiB), **or into room made at the end of a partition of atomos's
+  own**: its filesystem shrunk online first, by the slots' size, and only
+  where what it holds and a margin stay -- a tenth of what it holds, never
+  less than 4 GiB. That is an installer step of its own, *make room at the
+  end of an atomos-owned data partition*, confirmed as every step is: the
+  filesystem's own size read back before the table is changed.
+- **A foreign partition is never moved, shrunk, resized, deleted or
+  written.** A disk with no room is refused, naming what the slots need. The
+  firmware's boot order may change; another system's entries stay.
+
+Where the slots go is a pure function of the table the installer found and
+what each partition of atomos's holds: `atomos_image::disk::beside`,
+**built**, its refusals tested (no ESP of a gibibyte, a foreign partition,
+one of atomos's too full to give the room up). The writing is roadmap M8.15.
+
+**The test laptop, converted once** (roadmap M8.16, by QA, once the slots
+are mounted at boot). Windows is on `nvme0n1` and is not touched -- not its
+partitions, not its ESP, not its boot entry. atomos's disk is `sda`, a USB
+SanDisk SSD of 931.5 GiB: `sda1` a 2 GiB FAT ESP labelled `ESP`, with
+`EFI/BOOT/BOOTX64.EFI`, `EFI/atomos/previous.efi` and
+`EFI/atomos/machine.id`; `sda2` btrfs `atomos-work`, 929.5 GiB to the disk's
+end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
+
+1. Read `sda`'s table and `atomos-work`'s use; `disk::beside` places the
+   slots at the end of `sda2` -- the ESP kept, nothing free to take.
+2. Check the shrink is safe: `atomos-work` keeps 913 GiB and holds 121 GiB,
+   far above what it holds and its margin (12.1 GiB).
+3. Shrink the filesystem online first, `btrfs filesystem resize -16897m
+   /srv/work` -- the slots' 16.5 GiB and the mebibyte the alignment may take
+   -- and read its new size back.
+4. Shrink `sda2`'s partition to the filesystem's new end, its start
+   unchanged, and make the four partitions after it: system A, verity A,
+   system B, verity B, of the Discoverable Partitions Specification's types,
+   B named `_empty`.
+5. Write slot A: `<name>.root.raw` and `<name>.root-verity.raw` of the
+   build, onto the partitions whose UUIDs the root hash names.
+6. Put the UKI under `EFI/atomos/` on `sda1` and keep the fallback
+   `EFI/BOOT/BOOTX64.EFI` atomos already owns there; the USB boot entry
+   (`Boot0003`) stays first.
+7. Boot it; `atomos test` asks that the root is mounted through verity from
+   slot A and that its root hash is the UKI's.
 
 **It checks that a wireless card works** when the image joins a wireless
 network (the owner, with Q-096). The configuration only says the machine has
@@ -186,10 +244,12 @@ atomos install <configuration> --settings <file> [--yes]
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
    writers: the partition table, an ESP with the UKI, a copy of the settings
    and the machine's ID -- the same on every disk, as the firmware may start
-   any of them (Q-130) -- and the pool's partition, the rest of the disk,
-   empty and marked as the pool's `n`th member: atomos's own GPT type, named
-   `<pool>:<n>`. The machine creates the pool on its members at its first
-   start (Q-370), every disk the pool declares, never the installer.
+   any of them (Q-130) -- the two slots, empty until the installer writes the
+   system into them (M8.15; the UKI still carries it), and the pool's
+   partition, the rest of the disk, empty and marked as the pool's `n`th
+   member: atomos's own GPT type, named `<pool>:<n>`. The machine creates the
+   pool on its members at its first start (Q-370), every disk the pool
+   declares, never the installer.
 5. **Confirmed**, as everything the installer writes is (§7): each disk read
    back, its partition table and its ESP's files held to what was written.
 
