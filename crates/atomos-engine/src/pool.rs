@@ -440,6 +440,12 @@ mod tests {
         std::fs::write(&given, b"a librarz").expect("written over");
         assert_eq!(std::fs::read(&kept).expect("kept"), b"a library");
 
+        // Last used long ago, as far as its time says.
+        let inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&kept).expect("kept"));
+        std::fs::File::open(&kept)
+            .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+            .expect("its time set back");
+
         // Again, into the same archives and into another: nothing is fetched.
         let other = temporary.path().join("b");
         std::fs::create_dir(&other).expect("another build's archives");
@@ -457,6 +463,12 @@ mod tests {
             );
         }
         assert_eq!(archive.asked(), std::slice::from_ref(&libc.url));
+        // The very file the first fetch kept, not one put in its place again:
+        // only its time is marked, so that what was used last goes last from
+        // a full cache (Q-213).
+        let used = std::fs::metadata(&kept).expect("kept");
+        assert_eq!(std::os::unix::fs::MetadataExt::ino(&used), inode);
+        assert!(used.modified().expect("a time") > std::time::UNIX_EPOCH);
         for archives in [&archives, &other] {
             assert_eq!(
                 std::fs::read(archives.join("libc6_1_amd64.deb")).expect("handed over"),

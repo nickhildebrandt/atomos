@@ -947,11 +947,12 @@ fn differ(
 
 /// The package cache every build shares (§13), claim by claim.
 ///
-/// Two installs through it: the first fetches, the second must find the same
-/// file and leave it alone -- the same inode, the same modification time -- and
-/// neither may put any of the cache into the image. And the cache is the
-/// builder's: apt downloads as `_apt`, which on the host is an id the builder
-/// cannot delete as.
+/// Two installs through it: the first fetches, the second must ask the
+/// archive for nothing and find the same file -- the same inode, never put
+/// there again -- marked used, so that it is the last of the cache to go
+/// (Q-213); and neither may put any of the cache into the image. And the cache
+/// is the builder's: apt downloads as `_apt`, which on the host is an id the
+/// builder cannot delete as.
 fn through_the_cache(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     work: &std::path::Path,
@@ -971,15 +972,27 @@ fn through_the_cache(
     )
     .expect("a sandbox of its own")
     .with_packages(packages);
+    // Every package the archive is asked for through the cache, in order.
+    let asked = std::sync::Mutex::new(Vec::<String>::new());
+    let asking = |url: &str, size: u64| {
+        asked.lock().expect("held by nobody").push(url.to_owned());
+        (supplies.fetch)(url, size)
+    };
+    let counted = atomos_engine::run::Supplies {
+        fetch: &asking,
+        ..*supplies
+    };
     let cached = atomos_engine::run::Supplied {
         sandbox: &cached,
-        supplies: Some(supplies),
+        supplies: Some(&counted),
     };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
     let fetched = find_deb(packages, supplies.catalogue, "tcpdump");
+    let before = asked.lock().expect("held by nobody").len();
     let second = install_of(entries.clone(), &cached, PACKAGES);
     let kept = find_deb(packages, supplies.catalogue, "tcpdump");
+    let again = asked.lock().expect("held by nobody").split_off(before);
     // And once without it, which must make the same image (Q-103).
     let fresh = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("fresh"),
@@ -999,9 +1012,12 @@ fn through_the_cache(
                 "a package is kept in the shared cache".to_owned(),
                 fetched.is_some(),
             ),
+            reused(fetched, kept, &again),
             (
-                "and the second build uses it rather than fetching it again".to_owned(),
-                fetched.is_some() && fetched == kept,
+                // What the cache's ceiling counts a package's last use by:
+                // what was used last goes last (Q-213).
+                "and marks it used".to_owned(),
+                fetched.zip(kept).is_some_and(|(one, two)| two.1 > one.1),
             ),
             (
                 "the cache belongs to the person building, not to apt's account".to_owned(),
@@ -1051,9 +1067,31 @@ fn holds_files(image: &atomos_modulekit::rootfs::Rootfs, directory: &str) -> boo
     })
 }
 
+/// Whether the second install through the cache used its package rather
+/// than fetching it again: it asked the archive for nothing, and the file is
+/// the one the first install put there -- the same inode, which a file
+/// fetched or put in its place again would not have. Not its modification
+/// time: using a package marks it, for the cache's ceiling (Q-213).
+fn reused(
+    fetched: Option<(u64, std::time::SystemTime)>,
+    kept: Option<(u64, std::time::SystemTime)>,
+    again: &[String],
+) -> (String, bool) {
+    (
+        format!(
+            "and the second build uses it rather than fetching it again{}",
+            if again.is_empty() {
+                String::new()
+            } else {
+                format!(": it fetched {}", again.join(", "))
+            }
+        ),
+        again.is_empty() && fetched.is_some_and(|(one, _)| kept.is_some_and(|(two, _)| one == two)),
+    )
+}
+
 /// A downloaded package in the cache's pool, by the hash the verified
-/// indexes give its newest version, as the inode and time that would change
-/// if it were fetched again.
+/// indexes give its newest version, as its inode and modification time.
 fn find_deb(
     packages: &std::path::Path,
     catalogue: &atomos_engine::index::Catalogue,
