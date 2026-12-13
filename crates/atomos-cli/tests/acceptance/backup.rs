@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The SFTP target a virtual machine backs its pool up to, stood up for the
-//! test, and the backup found on it and restored (V6).
+//! test, and the backup found on it and restored (V6) -- read back on the
+//! host by restic itself, as the machine took it from its snapshots
+//! (M19.6).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_testkit::qemu::Card;
+use atomos_testkit::qemu::{Card, Machine, plain};
+use atomos_testkit::timeout::Timeout;
 
-use super::booted::tail;
+use super::booted::{it_handed_over, tail};
+use super::building::{a_db_key, built_answering, enrolled_firmware, started_from, tested};
+use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vm::in_its_project;
 
 /// The machine that backs its pool up (V6).
 pub(crate) const BACKED_UP_CONFIGURATION: &str = "data/machines/backup/keeper.atomos.yaml";
@@ -126,7 +132,7 @@ pub(crate) fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
             folder,
             "backup-repository".as_ref(),
         ],
-        &[PASSPHRASE, "the repository's own key"],
+        &[PASSPHRASE, REPOSITORY_KEY],
     );
 }
 
@@ -135,7 +141,7 @@ pub(crate) fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
 /// and on the host the machine's repository restic's, a snapshot in it.
 pub(crate) fn the_backup_is_on_its_target_and_restores(said: &str, target: &SftpTarget) {
     assert!(
-        said.contains("the subvolume srv of data restores from the newest backup"),
+        said.contains("the dataset srv of data restores from the newest backup"),
         "the restore did not say it verified the subvolume:\n{}",
         tail(said)
     );
@@ -157,4 +163,223 @@ pub(crate) fn the_backup_is_on_its_target_and_restores(said: &str, target: &Sftp
         "no snapshot in {}",
         repository.display()
     );
+}
+
+/// The repository's own key, as [`the_keeper_s_vault`] types it.
+const REPOSITORY_KEY: &str = "the repository's own key";
+
+/// The keeper, its file changed by `changed` and its target served on the
+/// host, built and booted -- to be asked again where `asked` -- until its
+/// daemon has answered every claim: the machine, what it said, and the
+/// target.
+pub(crate) fn keeper_booted(
+    at: &Path,
+    changed: impl Fn(&str) -> String,
+    asked: bool,
+) -> (Machine, String, SftpTarget) {
+    let target = SftpTarget::serving(at);
+    in_its_project(at, BACKED_UP_CONFIGURATION);
+    let project = at.join(atomos_config::project::FILE);
+    let account = std::env::var("USER").expect("the account the test runs as");
+    std::fs::write(
+        &project,
+        std::fs::read_to_string(&project)
+            .expect("the project")
+            .replace("sftp://atomos@", &format!("sftp://{account}@"))
+            .replace(":2222/", &format!(":{}/", target.port))
+            // Where this checkout's test keeps them: its directory is named
+            // for the checkout too.
+            .replace(
+                "/var/tmp/atomos-qemu-built-backup/repositories",
+                &target.directory.display().to_string(),
+            )
+            .replace(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
+                &target.host_key,
+            ),
+    )
+    .expect("the project, its target written in");
+    let configuration = at.join("keeper.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        changed(
+            &std::fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(BACKED_UP_CONFIGURATION),
+            )
+            .expect("the machine's file"),
+        ),
+    )
+    .expect("the machine's file");
+    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
+    // signed alone: built with a db key, and started on firmware that
+    // enrols it.
+    a_db_key(&at.join("keys"));
+    the_keeper_s_vault(at, &target);
+    let disk = built_answering(
+        at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(at, "passphrase_keeper");
+    let file = at.join("keeper.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+    let started = started_from(at);
+    let disk = tested(&file, &started);
+    let machine = Machine::boot_disk_credited(
+        &enrolled_firmware(&at.join("keys"), at),
+        if asked { disk.asked(at) } else { disk },
+        at,
+        2048,
+        &[BACKED_UP_CARD],
+        &[("atomos.vault", own.as_str())],
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+    (machine, said, target)
+}
+
+/// The keeper's file with a second dataset, `ledger` at `/var/lib/ledger`,
+/// and the operator's test that writes a ledger to both while the pool is
+/// backed up (M19.6): a line a number, counted up, written to the one and
+/// then to the other, until the backup has run.
+pub(crate) fn written_while_backed_up(file: &str) -> String {
+    file.replace(
+        "          path: /srv\n",
+        "          path: /srv\n        - name: ledger\n          path: /var/lib/ledger\n",
+    ) + "\ntests:\n  - name: backed-up-while-written\n    timeout: 10min\n    command:\n      \
+         - /bin/sh\n      - -c\n      - >-\n        ( n=0; while [ ! -e /run/ledger-stop ];\n        \
+         do n=$((n + 1)); echo $n >> /srv/ledger; echo $n >> /var/lib/ledger/ledger;\n        \
+         done ) & sleep 2; systemctl start atomos-backup-data.service; ran=$?;\n        \
+         touch /run/ledger-stop; wait; exit $ran\n"
+}
+
+/// The keeper's file with the operator's tests that keep a file of known
+/// content and its hash, back the pool up, and then restore the newest
+/// backup beside the pool and check it (M19.6).
+pub(crate) fn kept_and_checked(file: &str) -> String {
+    file.to_owned()
+        + "\ntests:\n  - name: a-file-kept\n    timeout: 10min\n    command:\n      - /bin/sh\n      \
+            - -c\n      - >-\n        head -c 1048576 /dev/urandom > /srv/kept &&\n        \
+            sha256sum /srv/kept > /srv/kept.sha256 &&\n        \
+            systemctl start atomos-backup-data.service\n  - name: restored-and-checked\n    \
+            timeout: 10min\n    command: [/usr/bin/systemctl, start, \
+            atomos-restore-check-data.service]\n"
+}
+
+/// The keeper's repository on the host, read by restic: the newest backup,
+/// restored into a directory of the test's, and what restic says of it.
+pub(crate) fn restored_on_the_host(at: &Path, target: &SftpTarget) -> (PathBuf, String) {
+    let key = at.join("repository-key");
+    std::fs::write(&key, REPOSITORY_KEY).expect("the repository's key");
+    let restic = |arguments: &[&str]| {
+        let out = Command::new("restic")
+            .arg("--repo")
+            .arg(target.directory.join("keeper"))
+            .arg("--password-file")
+            .arg(&key)
+            .arg("--no-cache")
+            .args(arguments)
+            .output()
+            .expect("restic runs");
+        assert!(out.status.success(), "restic {arguments:?}: {out:?}");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let into = at.join("restored");
+    restic(&["restore", "latest", "--target", &into.display().to_string()]);
+    (into, restic(&["snapshots", "--json", "latest"]))
+}
+
+/// That the newest backup on the target was read from the pool's snapshots'
+/// place alone, and holds both ledgers as they stood at one moment: each
+/// counted from one without a gap, and the one written first at most a
+/// line ahead of the other -- which a snapshot of each taken at a moment of
+/// its own would not hold, the writer being faster than two snapshots.
+pub(crate) fn held_as_one_moment(said: &str, target: &SftpTarget, at: &Path) {
+    assert!(
+        said.contains("TESTD ok tests:backed-up-while-written "),
+        "the ledger was not written while the pool was backed up:\n{}",
+        tail(said)
+    );
+    let (restored, snapshots) = restored_on_the_host(at, target);
+    assert!(
+        snapshots.contains("\"paths\":[\"/run/atomos-backup/data\"]"),
+        "the newest backup read more than the snapshots' place: {snapshots}"
+    );
+    let place = restored.join("run/atomos-backup/data");
+    let counted = |file: &Path| -> u64 {
+        let text = std::fs::read_to_string(file).expect("a ledger restored");
+        let mut last = 0;
+        for line in text.lines() {
+            let n: u64 = line.parse().expect("a number a line");
+            assert_eq!(n, last + 1, "{} has a gap after {last}", file.display());
+            last = n;
+        }
+        last
+    };
+    let first = counted(&place.join("srv/ledger"));
+    let second = counted(&place.join("ledger/ledger"));
+    assert!(first > 0, "nothing was written before the snapshot");
+    assert!(
+        first == second || first == second + 1,
+        "the two datasets are of two moments: {first} lines and {second}"
+    );
+}
+
+/// That the file the operator's test kept was restored on the host as it
+/// was kept -- its hash the one taken beside it -- and the check of the
+/// restore on the machine held.
+pub(crate) fn kept_as_it_was(said: &str, target: &SftpTarget, at: &Path) {
+    for test in [
+        "tests:a-file-kept",
+        "tests:restored-and-checked",
+        "backup:restorable/data",
+    ] {
+        assert!(
+            said.contains(&format!("TESTD ok {test} ")),
+            "{test} did not hold:\n{}",
+            tail(said)
+        );
+    }
+    let (restored, _) = restored_on_the_host(at, target);
+    let srv = restored.join("run/atomos-backup/data/srv");
+    let hashed = Command::new("sha256sum")
+        .arg("kept")
+        .current_dir(&srv)
+        .output()
+        .expect("sha256sum runs");
+    assert_eq!(
+        String::from_utf8_lossy(&hashed.stdout)
+            .split_whitespace()
+            .next(),
+        std::fs::read_to_string(srv.join("kept.sha256"))
+            .expect("the hash kept beside it")
+            .split_whitespace()
+            .next(),
+        "the file came back other than it was kept"
+    );
+}
+
+/// Every pack of the keeper's repository on the target with a byte turned
+/// round in its middle: a backup damaged where it is kept.
+pub(crate) fn damaged(target: &SftpTarget) {
+    let data = target.directory.join("keeper/data");
+    let mut turned = 0;
+    for group in std::fs::read_dir(&data).expect("the repository's packs") {
+        for pack in std::fs::read_dir(group.expect("a group").path()).expect("its packs") {
+            let pack = pack.expect("a pack").path();
+            // restic keeps what it wrote read-only.
+            std::fs::set_permissions(&pack, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+                .expect("a pack made writable");
+            let mut bytes = std::fs::read(&pack).expect("a pack read");
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 0xff;
+            std::fs::write(&pack, bytes).expect("a pack written");
+            turned += 1;
+        }
+    }
+    assert!(turned > 0, "no pack in {}", data.display());
 }

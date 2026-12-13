@@ -25,6 +25,62 @@ use crate::error::{Error, Location};
 /// How often a machine backs up where its file says nothing: every day.
 pub const EVERY_DAYS: u64 = 1;
 
+/// The name of the ZFS snapshot each backup run takes of every dataset of
+/// its pool, at one moment, and takes away again (M19.6): `<pool>/<dataset>@`
+/// and this. One name, so that what a run cut short left is found by it.
+pub const SNAPSHOT: &str = "atomos-backup";
+
+/// Where a pool's snapshots are mounted for its backup, read-only, each at
+/// `<pool>/<dataset>` below it, by systemd, for as long as the backup runs,
+/// in a directory root's alone (M19.6): the one place restic reads, the same
+/// at every run, so that what it keeps of the last run is found again and
+/// only what changed is read.
+pub const MOUNTED: &str = "/run/atomos-backup";
+
+/// The dataset a restore's check restores a pool's newest backup into,
+/// `<pool>/` and this, encrypted with a key of the moment, and destroyed
+/// again (M19.6): on the pool, which has the room, and never on the
+/// machine's memory.
+pub const STAGING: &str = "atomos-restore-check";
+
+/// What takes away what a backup run or a restore's check made on a pool --
+/// its snapshots, its staging dataset, or both -- given the pool's name and
+/// `snapshots`, `staging` or `everything`.
+pub const RELEASES: &str = "/usr/lib/atomos/release-a-backup";
+
+/// Where each pool's datasets the backup takes are listed, a file a pool
+/// named for it, a line a dataset: its name, a space, and where it is
+/// mounted.
+pub const DATASETS: &str = "/etc/atomos/backup/datasets";
+
+/// The unit that backs the pool `pool` up.
+#[must_use]
+pub fn backup_unit(pool: &str) -> String {
+    format!("atomos-backup-{pool}.service")
+}
+
+/// The unit that takes a backup's snapshots of the pool `pool` and lets them
+/// go once the backup has ended (M19.6): the one part of a backup that holds
+/// the power to administer the system, and it reaches no network.
+#[must_use]
+pub fn snapshot_unit(pool: &str) -> String {
+    format!("atomos-backup-snapshot-{pool}.service")
+}
+
+/// The unit that takes away, as the machine starts, what a backup run or a
+/// restore's check of the pool `pool` left when the machine lost its power
+/// in the middle of one.
+#[must_use]
+pub fn release_unit(pool: &str) -> String {
+    format!("atomos-backup-release-{pool}.service")
+}
+
+/// What a backup run says once it has checked that restic read its pool's
+/// snapshots and nothing else: each mounted read-only at its place, the run
+/// holding no power to administer the system, and the backup restic made
+/// naming that place alone.
+pub const FROM_SNAPSHOTS: &str = "read from its datasets' snapshots alone";
+
 /// The longest a machine may go between two backups, in days: systemd counts
 /// a timer's days within a month, from its first, and a month holds a second
 /// start 30 days after its first at the most.

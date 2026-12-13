@@ -20,7 +20,9 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 
 # The answers Debian's packages would ask for take their defaults: tshark's
 # dumpcap stays root's, iperf3 runs no daemon. OVMF's variable stores are
-# read by the tests of atomos's own writer of them (roadmap M0.47).
+# read by the tests of atomos's own writer of them (roadmap M0.47). restic
+# reads a machine's backup back on the host, as its acceptance tests check
+# what the machine backed up (roadmap M19.6).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
@@ -28,7 +30,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
-    chromium \
+    chromium restic \
     cargo-mutants
 
 # The build sandbox maps a range of subordinate ids through newuidmap and

@@ -870,8 +870,10 @@ serving it SFTP and nothing else (`ForceCommand internal-sftp`). A test image
 is told the world's host key beside the one its configuration pins, in
 `/etc/atomos/backup/known_hosts.test`, which the backup's SSH reads after its
 own; an image that ships has no such file. The machine's claims
-`backup:ran/<pool>` and `backup:restorable/<pool>` are then a backup and a
-restore played through against it.
+`backup:ran/<pool>`, `backup:released/<pool>`, `backup:from_snapshots/<pool>`,
+`backup:unprivileged/<pool>`
+and `backup:restorable/<pool>` are then a backup and a restore played through
+against it.
 
 ### The world's disks
 

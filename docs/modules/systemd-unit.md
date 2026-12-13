@@ -44,6 +44,7 @@ module that needs it -- [dyndns](dyndns.md), [postgres](postgres.md), the
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
 | `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), the credentials systemd reads into its credential directory (`LoadCredential=`), and what its processes find in their environment (`Environment=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
+| `held(rootfs, &Held)` | A ZFS dataset or snapshot mounted for as long as a service needs it (M19.6): `What=` the dataset or `<pool>/<name>@<snapshot>`, `Type=zfs`, `nodev,nosuid` and the options given; bound to the unit that makes what is mounted (`BindsTo=`, `After=`), `StopWhenUnneeded=yes`, none of a mount's default dependencies and stopped at `umount.target`, its directories made root's alone (`DirectoryMode=0700`), `TimeoutSec=10s`, enabled by nothing; says the unit's name, which the service that needs it requires. Mounted by systemd, in the machine's namespace, so that the service needs no power to mount. The [backup](backup.md)'s snapshots and its check's dataset |
 | `in_memory(rootfs, path, share, because)` | A file system in memory of its own at `path`, of `share` percent of the machine's memory at most: a tmpfs mount unit, root's until systemd makes a service's directory of it, enabled for the local file systems, its `%` doubled since a unit reads `%` as a specifier (Q-229). The [kiosk](kiosk.md)'s state |
 | `dataset(rootfs, &Dataset)` | A ZFS dataset's mount unit (decision 0054): `What=<pool>/<name>`, `Type=zfs`, `nodev,nosuid` and the options given, `Requires=` and `After=` the units it needs — the pool's import, and its key's — and `TimeoutSec=10s` from when it starts, the import before it having waited for the disks; enabled for the local file systems. One that waits for a key is not among them (`DefaultDependencies=no`, stopped at `umount.target`): the keyring that gives the key waits for them. The [storage](storage.md) module's |
 | `bound(rootfs, &Bounded)` | Bounds what everything in a slice or a scope may hold together, in a drop-in `<unit>.d/<name>.conf` — `session-.scope.d` for every scope whose name starts so: `MemoryMax=` as a whole share of the machine's memory, which systemd works out on the machine — a build does not know how much it will have — and, for one that may not swap, `MemorySwapMax=0` (Q-229) |
@@ -54,8 +55,8 @@ and is pulled in by nothing. A caller then says what the service needs:
 
 | Field | What a caller can say |
 | --- | --- |
-| `start`, `start_before` | The program, and what runs to completion before it (`ExecStartPre=`) |
-| `kind` | `Simple`, `Exec`, `Oneshot` or `Notify` |
+| `start`, `start_before`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots |
+| `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended) or `Notify` |
 | `user` | `Dynamic`, or `Fixed(name)` for an account another module created. There is no `root` |
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
@@ -63,8 +64,9 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ActAsOwner`, `KeepSetId`, `ReachHardware` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SYS_RAWIO` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ActAsOwner`, `KeepSetId`, `ReachHardware`, `ReadEverything` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SYS_RAWIO`, `CAP_DAC_READ_SEARCH` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`), `Zfs` (`/dev/zfs`), `Disks` (`block-sd`, `block-virtblk` and `block-blkext`, read and written: what a ZFS import opens) |
+| `refused_calls` | A closed list of the groups of system calls a service is refused by name, beside the baseline's `@system-service`, which allows none of them: `Mount` (`@mount`), for what reaches the network and reads what a remote sends -- the [backup](backup.md)'s restic. Sorted and deduplicated, a `SystemCallFilter=~` line each right after the baseline's, and none unless asked for |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end |
@@ -230,6 +232,10 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
 | `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked, under a closed policy whether anything was or not |
+| `a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_default` | L1 | `~@mount` after the baseline's call set when asked for, once however often it is, and no line of it otherwise |
+| `a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_default` | L1 | `StopWhenUnneeded=yes` in `[Unit]` for a held service, and never otherwise |
+| `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
+| `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
@@ -258,9 +264,10 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share` | oracle | systemd, in test mode, reads it as a tmpfs where it was asked, its options with the share as a share, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads the drop-in over a slice as a quarter of the memory of the machine it runs on, to the page, and no swap, and complains about no line |
 
-They are in `crates/atomos-modules/tests/systemd.rs`. They read the unit
-back, which is level one and proves only that the text is what was meant --
-except the eight oracles, which ask systemd itself (§7) and run in the
+They are in `crates/atomos-modules/tests/systemd.rs`, and those of a
+dataset's and a held mount in `crates/atomos-modules/tests/systemd_datasets.rs`.
+They read the unit back, which is level one and proves only that the text is
+what was meant -- except the oracles, which ask systemd itself (§7) and run in the
 mechanism stage. What the machine does with a unit is claimed by the
 expectations of the module that installed it, answered on the booted machine:
 

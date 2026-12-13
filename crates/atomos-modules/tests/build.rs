@@ -464,6 +464,71 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
 }
 
 #[test]
+fn a_backup_step_whose_pool_s_datasets_are_not_the_planner_s_is_refused() {
+    use atomos_modulekit::step::Step;
+
+    let mut workspace = Tree::new();
+    // A pool's datasets said without where each is mounted, and said as
+    // none: refused before anything is installed (M19.6).
+    for listed in ["srv /srv\nnowhere", ""] {
+        let step = Step::new(
+            "backup",
+            "list the datasets",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("machine", "gw")
+        .with("to", "sftp://restic@192.0.2.10/srv/restic")
+        .with("host_key", "ssh-ed25519 AAAA")
+        .with("pools", "data")
+        .with("datasets:data", listed);
+        let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs())
+        else {
+            panic!("a pool's datasets taken as {listed:?}");
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("the pool data's datasets said as"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
+    use atomos_modulekit::step::Step;
+
+    // Where the pool's unit would go is taken by a directory: the step stops
+    // there, naming it, rather than leaving a backup with no unit (M19.6).
+    let mut workspace = Tree::new();
+    let taken = "/etc/systemd/system/atomos-backup-data.service";
+    workspace
+        .rootfs()
+        .directory(taken, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+        .expect("a directory in the way");
+    let step = Step::new(
+        "backup",
+        "back the pool up",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("machine", "gw")
+    .with("to", "sftp://restic@192.0.2.10/srv/restic")
+    .with("host_key", "ssh-ed25519 AAAA")
+    .with("pools", "data")
+    .with("datasets:data", "srv /srv")
+    .with("key", "backup-ssh")
+    .with("repository", "backup-repository")
+    .with("every", "daily");
+    let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
+        panic!("a unit written over a directory");
+    };
+    assert!(
+        error.to_string().contains("atomos-backup-data.service"),
+        "{error}"
+    );
+}
+
+#[test]
 fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
     use atomos_modulekit::step::Step;
 

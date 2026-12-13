@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A ZFS dataset's mount, and a dataset's or a snapshot's held for as long
+//! as a service needs it (decision 0054, M19.6): the mount units the unit
+//! writer writes for what ZFS keeps, apart from the services it renders.
+
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::systemd::{self, Device, Service};
+
+/// A dataset of the pool `data` at `/srv/papers`, needing its import.
+fn papers() -> systemd::Dataset {
+    systemd::Dataset {
+        name: "data/papers".to_owned(),
+        path: "/srv/papers".to_owned(),
+        options: vec!["noexec".to_owned()],
+        needs: vec!["atomos-pool-import-data.service".to_owned()],
+        keyed: false,
+        because: "The dataset papers of the pool data".to_owned(),
+    }
+}
+
+#[test]
+fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before() {
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-papers.mount")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    for line in [
+        "Requires=atomos-pool-import-data.service\n",
+        "After=atomos-pool-import-data.service\n",
+        "What=data/papers\n",
+        "Where=/srv/papers\n",
+        "Type=zfs\n",
+        "Options=nodev,nosuid,noexec\n",
+        // From when it starts, not from when it was asked for: the import
+        // before it waits for the disks.
+        "TimeoutSec=10s\n",
+        "WantedBy=local-fs.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!unit.contains("JobTimeoutSec"), "{unit}");
+    assert!(!unit.contains("DefaultDependencies"), "{unit}");
+    assert!(rootfs.exists("/etc/systemd/system/local-fs.target.wants/srv-papers.mount"));
+
+    // One that waits for a key: not among the local filesystems everything
+    // waits for, and stopped as every mount is.
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(
+        &mut rootfs,
+        &systemd::Dataset {
+            needs: vec![
+                "atomos-pool-import-data.service".to_owned(),
+                "atomos-pool-key-data.service".to_owned(),
+            ],
+            keyed: true,
+            ..papers()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-papers.mount")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    for line in [
+        "DefaultDependencies=no\n",
+        "Requires=atomos-pool-import-data.service atomos-pool-key-data.service\n",
+        "After=local-fs-pre.target atomos-pool-import-data.service atomos-pool-key-data.service\n",
+        "Conflicts=umount.target\n",
+        "Before=umount.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+}
+
+#[test]
+fn a_dataset_that_cannot_be_said_is_refused() {
+    for (dataset, named) in [
+        (
+            systemd::Dataset {
+                path: "srv".to_owned(),
+                ..papers()
+            },
+            "not an absolute path",
+        ),
+        (
+            systemd::Dataset {
+                name: "papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "data//papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "data/pa pers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "/papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                needs: Vec::new(),
+                ..papers()
+            },
+            "no unit is named that imports it",
+        ),
+        (
+            systemd::Dataset {
+                needs: vec!["import".to_owned()],
+                ..papers()
+            },
+            "\"import\" is not a unit's name",
+        ),
+        (
+            systemd::Dataset {
+                needs: vec!["a b.service".to_owned()],
+                ..papers()
+            },
+            "is not a unit's name",
+        ),
+        (
+            systemd::Dataset {
+                options: vec!["noexec,exec".to_owned()],
+                ..papers()
+            },
+            "is not one mount option",
+        ),
+        (
+            systemd::Dataset {
+                options: vec![String::new()],
+                ..papers()
+            },
+            "is not one mount option",
+        ),
+        (
+            systemd::Dataset {
+                because: "a\nb".to_owned(),
+                ..papers()
+            },
+            "cannot be one line of a unit",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let error = systemd::dataset(&mut rootfs, &dataset).expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains(named), "{named}: {said}");
+        assert!(!rootfs.exists("/etc/systemd/system/srv-papers.mount"));
+    }
+}
+
+/// A backup's snapshot of `data/srv`, held for as long as the backup needs
+/// it.
+fn snapshot_held() -> systemd::Held {
+    systemd::Held {
+        name: "data/srv@atomos-backup".to_owned(),
+        path: "/run/atomos-backup/data/srv".to_owned(),
+        options: vec!["ro".to_owned(), "noexec".to_owned()],
+        holder: "atomos-backup-snapshot-data.service".to_owned(),
+        because: "The snapshot of data/srv its backup reads".to_owned(),
+    }
+}
+
+#[test]
+fn a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing() {
+    let mut rootfs = Rootfs::new();
+    let name =
+        systemd::held(&mut rootfs, &snapshot_held()).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(name, "run-atomos\\x2dbackup-data-srv.mount");
+    let unit = String::from_utf8(
+        rootfs
+            .read(&format!("/etc/systemd/system/{name}"))
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    for line in [
+        "DefaultDependencies=no\n",
+        "BindsTo=atomos-backup-snapshot-data.service\n",
+        "After=local-fs-pre.target atomos-backup-snapshot-data.service\n",
+        "StopWhenUnneeded=yes\n",
+        "Conflicts=umount.target\n",
+        "Before=umount.target\n",
+        "What=data/srv@atomos-backup\n",
+        "Where=/run/atomos-backup/data/srv\n",
+        "Type=zfs\n",
+        "Options=nodev,nosuid,ro,noexec\n",
+        // The directories above it root's alone.
+        "DirectoryMode=0700\n",
+        "TimeoutSec=10s\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!unit.contains("[Install]"), "{unit}");
+    assert!(!rootfs.exists(&format!("/etc/systemd/system/local-fs.target.wants/{name}")));
+    // A dataset of a pool, held the same way.
+    let mut rootfs = Rootfs::new();
+    systemd::held(
+        &mut rootfs,
+        &systemd::Held {
+            name: "data/atomos-restore-check".to_owned(),
+            path: "/run/atomos-restore-check/data".to_owned(),
+            ..snapshot_held()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(rootfs.exists("/etc/systemd/system/run-atomos\\x2drestore\\x2dcheck-data.mount"));
+}
+
+#[test]
+fn a_held_mount_that_cannot_be_said_is_refused() {
+    for (held, named) in [
+        (
+            systemd::Held {
+                path: "run/atomos-backup".to_owned(),
+                ..snapshot_held()
+            },
+            "not an absolute path",
+        ),
+        (
+            systemd::Held {
+                name: "srv@atomos-backup".to_owned(),
+                ..snapshot_held()
+            },
+            "is neither a dataset of a pool nor a snapshot of one",
+        ),
+        (
+            systemd::Held {
+                name: "data/srv@".to_owned(),
+                ..snapshot_held()
+            },
+            "is neither a dataset of a pool nor a snapshot of one",
+        ),
+        (
+            systemd::Held {
+                name: "data/srv@a b".to_owned(),
+                ..snapshot_held()
+            },
+            "is neither a dataset of a pool nor a snapshot of one",
+        ),
+        (
+            systemd::Held {
+                holder: "snapshot".to_owned(),
+                ..snapshot_held()
+            },
+            "\"snapshot\" is not a unit's name",
+        ),
+        (
+            systemd::Held {
+                options: vec!["ro,rw".to_owned()],
+                ..snapshot_held()
+            },
+            "is not one mount option",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let error = systemd::held(&mut rootfs, &held).expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains(named), "{named}: {said}");
+        assert!(!rootfs.exists("/etc/systemd/system/run-atomos\\x2dbackup-data-srv.mount"));
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-held-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let mut rootfs = Rootfs::new();
+    let name =
+        systemd::held(&mut rootfs, &snapshot_held()).unwrap_or_else(|error| panic!("{error}"));
+    let mut taking = Service::new("atomos-backup-snapshot-data", "Take the snapshots")
+        .running(&["/usr/bin/true"]);
+    taking.kind = systemd::Kind::Held;
+    taking.restart = systemd::Restart::Never;
+    taking.stop_after = vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]];
+    taking.devices = vec![Device::Zfs];
+    systemd::install(&mut rootfs, &taking).unwrap_or_else(|error| panic!("{error}"));
+    let mut files = Vec::new();
+    for unit in [name.as_str(), "atomos-backup-snapshot-data.service"] {
+        let file = at.join(unit);
+        std::fs::write(
+            &file,
+            rootfs
+                .read(&format!("/etc/systemd/system/{unit}"))
+                .expect("the unit"),
+        )
+        .expect("written");
+        files.push(file);
+    }
+    let verified = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .args(&files)
+        .output()
+        .expect("systemd-analyze runs");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dataset-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
+    let mut import = Service::new("atomos-pool-import-data", "Import the pool data")
+        .running(&["/usr/bin/true"])
+        .wanted_by("local-fs.target");
+    import.kind = systemd::Kind::Standing;
+    import.restart = systemd::Restart::Never;
+    import.early = true;
+    // Verified as a unit that halts the machine, as the early key's does.
+    import.failing = systemd::Failing::Halts;
+    import.devices = vec![Device::Zfs, Device::Disks];
+    import.limits.time = Some("3min".to_owned());
+    systemd::install(&mut rootfs, &import).unwrap_or_else(|error| panic!("{error}"));
+    let mut files = Vec::new();
+    for name in ["srv-papers.mount", "atomos-pool-import-data.service"] {
+        let file = at.join(name);
+        std::fs::write(
+            &file,
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}"))
+                .expect("the unit"),
+        )
+        .expect("written");
+        files.push(file);
+    }
+    let verified = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .args(&files)
+        .output()
+        .expect("systemd-analyze runs");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+}

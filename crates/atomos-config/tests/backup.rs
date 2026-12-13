@@ -76,16 +76,11 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
         .collect();
     assert!(referenced.contains(&"backup.key"), "{referenced:?}");
     assert!(referenced.contains(&"backup.repository"), "{referenced:?}");
-    // Not built with the vault opened at boot either: the backup takes
-    // btrfs's snapshots, and the pools are ZFS's (decision 0054, M19.6).
-    let said: Vec<&str> = atomos_config::unbuilt::derive(&config)
-        .iter()
-        .filter(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
-        .map(|unbuilt| unbuilt.instead)
-        .collect();
+    // Built where the vault opens at boot: it takes ZFS's snapshots (M19.6).
     assert!(
-        matches!(said[..], [instead] if instead.contains("ZFS's, whose own snapshots")),
-        "{said:?}"
+        !atomos_config::unbuilt::derive(&config)
+            .iter()
+            .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
     );
 }
 
@@ -254,27 +249,46 @@ fn an_sftp_address_is_its_user_its_host_its_port_and_its_directory() {
 }
 
 #[test]
+fn every_claim_of_the_backup_is_built_where_the_vault_opens_at_boot() {
+    use atomos_config::expectations::{Check, derive};
+    // Where the vault opens at boot, each claim is asked as it is (M19.6).
+    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
+    let ids: Vec<&str> = opened
+        .iter()
+        .filter(|claim| claim.id.starts_with("backup:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "backup:scheduled/data",
+            "backup:ran/data",
+            "backup:released/data",
+            "backup:from_snapshots/data",
+            "backup:unprivileged/data",
+            "backup:restorable/data",
+            "backup:key/data",
+            "backup:repository/data",
+            "backup:target",
+            "backup:host_key",
+        ]
+    );
+    for claim in opened
+        .iter()
+        .filter(|claim| claim.id.starts_with("backup:"))
+    {
+        assert!(
+            !matches!(claim.check, Check::Unbuilt { .. }),
+            "{} is said to be not built",
+            claim.id
+        );
+    }
+}
+
+#[test]
 fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_open() {
     use atomos_config::expectations::{Check, derive};
-    // Where the vault opens at boot, each claim is asked as it is -- said to
-    // be not built while the backup takes no snapshot of ZFS's (M19.6).
-    let opened: Vec<_> = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"))
-        .into_iter()
-        .map(|mut claim| {
-            if claim.id.starts_with("backup:") {
-                let Check::Unbuilt { why, claim: asked } = claim.check else {
-                    panic!("{} is said to be built", claim.id);
-                };
-                assert!(why.contains("(M19.6)"), "{}: {why}", claim.id);
-                claim.check = *asked;
-            }
-            claim
-        })
-        .collect();
-    for id in ["backup:scheduled/data", "backup:ran/data", "backup:target"] {
-        let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
-        assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
-    }
+    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
     // The address is the target's, said of its line in the project file --
     // not of the name the machine's `to` says.
     let target = opened
@@ -376,16 +390,89 @@ fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
             .iter()
             .find(|claim| claim.id == "backup:scheduled/data")
             .expect("claimed");
-        // Not built while the pools are ZFS's (M19.6), and asked as it is.
-        let Check::Unbuilt { claim, .. } = &scheduled.check else {
-            panic!("not built: {:?}", scheduled.check);
-        };
-        let Check::CommandSucceeds { argv } = &**claim else {
-            panic!("asked by a command: {claim:?}");
+        let Check::CommandSucceeds { argv } = &scheduled.check else {
+            panic!("asked by a command: {:?}", scheduled.check);
         };
         assert!(
             argv.last().is_some_and(|script| script.contains(shown)),
             "{shown} in {argv:?}"
         );
     }
+}
+
+#[test]
+fn a_backup_takes_every_dataset_atomos_makes_on_its_pool_and_breaks_each_new_claim() {
+    use atomos_config::expectations::{Breaker, Check, derive};
+    // The declared dataset, the journal's, PostgreSQL's and the runtime
+    // vault's on the first pool, each at its place (M19.6); none of a pool
+    // the configuration does not declare.
+    let written = files(NAMED).replace(
+        "\nbackup:",
+        "\npostgres:\n  databases:\n    - name: notes\nbackup:",
+    );
+    let config = machine(PROJECT, "files", &written).expect("assembles");
+    assert_eq!(
+        config.backed_up("data"),
+        [
+            ("srv", "/srv"),
+            ("atomos-journal", "/var/log/journal"),
+            ("atomos-postgresql", "/var/lib/postgresql"),
+            ("atomos-keyring", "/var/lib/atomos-keyring/vault"),
+        ]
+    );
+    assert_eq!(config.backed_up("elsewhere"), []);
+    let claims = derive(&config);
+    let breaks = |id: &str| {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no {id}"));
+        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            panic!("{id} is broken by commands");
+        };
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{id} is asked by a command");
+        };
+        (breaks.clone(), argv.join(" "))
+    };
+    // Snapshots taken and never let go, the live dataset where its snapshot
+    // belongs, and restic given the power to administer and to mount.
+    let (broken, asked) = breaks("backup:released/data");
+    assert!(
+        broken.contains("atomos-backup-snapshot-data.service.d'")
+            && broken.contains("[Service]\nExecStopPost='"),
+        "{broken}"
+    );
+    assert!(
+        asked.contains("systemctl start atomos-backup-data.service")
+            && asked.contains("--property=ActiveState --value atomos-backup-snapshot-data.service")
+            && asked.contains("zfs list -H -t snapshot -o name -r 'data'")
+            && asked.contains("' /run/atomos-backup/data/'"),
+        "{asked}"
+    );
+    let (broken, asked) = breaks("backup:unprivileged/data");
+    assert!(
+        broken.contains("atomos-backup-data.service.d'")
+            && broken.contains("CapabilityBoundingSet=CAP_SYS_ADMIN")
+            && broken.contains("SystemCallFilter=@mount"),
+        "{broken}"
+    );
+    assert!(
+        asked.contains("grep -qiw cap_sys_admin")
+            && asked.contains("grep -q /dev/zfs")
+            && asked.contains("mount|umount|umount2|move_mount")
+            && asked.ends_with("systemctl start atomos-backup-data.service"),
+        "{asked}"
+    );
+    let (broken, asked) = breaks("backup:from_snapshots/data");
+    assert!(
+        broken.contains("BindReadOnlyPaths=/srv:/run/atomos-backup/data/srv"),
+        "{broken}"
+    );
+    assert!(
+        asked.contains("_SYSTEMD_INVOCATION_ID=$run")
+            && asked
+                .contains("snapshots alone, each mounted read-only at /run/atomos-backup/data:"),
+        "{asked}"
+    );
 }

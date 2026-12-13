@@ -202,8 +202,13 @@ initramfs needs no ZFS and no key is unlocked early.
   daily; `zed` confined, its events in the journal; the ARC half the
   memory, half of what PostgreSQL's buffers leave, or a quarter beside
   buffers of a size, said as the `arc` decision. The balance timer and the
-  backup's top-level mount went with btrfs; the backup is not built until it
-  takes ZFS's snapshots (M19.6).
+  backup's top-level mount went with btrfs.
+- **Built with M19.6** (2026-12-13): the backup takes ZFS's snapshots of
+  every dataset of a pool by one `zfs snapshot`, in a unit that reaches no
+  network; systemd mounts each read-only at a fixed place; restic reads
+  those alone, in a unit that holds no power over the pool; and the
+  snapshots are let go after, however it ended. A restore is checked in an
+  encrypted dataset of its own beside the pool, split the same way.
 - **Built with M19.5** (2026-12-12): a pool's member is a partition of the
   type `a9bfc33b-a71f-4296-b2bf-445dbabb14dc` named `<pool>:<n>`, so a pool's
   name is 32 characters at most; the `vm` target writes its pool's partition

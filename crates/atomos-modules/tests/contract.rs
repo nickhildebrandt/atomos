@@ -343,17 +343,25 @@ const ROWS: &[Row] = &[
         id: "backup",
         claims: Claimed::Ids(&["backup:"]),
         // What it writes is read by the programs that use it, in the
-        // scenario: the settings and the program by the shell that runs it,
-        // the host key by ssh against a real SFTP server, the repository by
-        // restic.
+        // scenarios: the settings and the programs by the shell that runs
+        // them, the host key by ssh against a real SFTP server, the
+        // repository by restic -- on the machine, and on the host, where
+        // restic reads the backup back.
         oracle: Not(
-            "read by sh, ssh and restic themselves in the scenario, against a real SFTP server",
+            "read by sh, ssh and restic themselves in the scenarios, against a real SFTP server, \
+             and by restic again on the host",
         ),
-        scenario: Tests(&["a_virtual_machine_backs_its_pool_up_to_an_sftp_target"]),
-        faults: Not(
-            "a target that does not answer and a backup stopped half way are the backup's \
-             step 7, played through with a restore in atomos test",
-        ),
+        scenario: Tests(&[
+            "a_virtual_machine_backs_its_pool_up_to_an_sftp_target",
+            "a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment",
+        ]),
+        // The making of a backup's snapshots, or of a check's dataset, cut
+        // short at every change it makes, and what is left let go; a backup
+        // damaged on its target, and the restore's check that fails for it.
+        faults: Tests(&[
+            "a_run_cut_short_at_any_change_leaves_nothing_the_next_does_not_let_go",
+            "a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it",
+        ]),
     },
     Row {
         id: "health",
@@ -461,13 +469,15 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// Every test's source, where a row's tests are looked for: the modules',
-/// the settings', the acceptance tests'.
+/// Every test's source, where a row's tests are looked for: the modules' --
+/// beside their code too, where a program a module writes is run by its
+/// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
     // Each by its path, which ci/affected.py reads (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     for directory in [
+        "src",
         "tests",
         "tests/common",
         "../atomos-settings/tests",

@@ -410,6 +410,29 @@ impl super::Config {
         out
     }
 
+    /// The datasets of the pool `pool` its backup takes (M19.6), each with
+    /// where it is mounted, in the order [`Self::datasets`] gives them:
+    /// every one atomos mounts from it, and the runtime vault's where the
+    /// pool keeps it (Q-128) -- every dataset atomos makes there, so that a
+    /// restore gives the machine back all it kept. None for a pool the
+    /// configuration does not declare.
+    #[must_use]
+    pub fn backed_up(&self, pool: &str) -> Vec<(&str, &str)> {
+        let mut out: Vec<(&str, &str)> = self
+            .datasets()
+            .into_iter()
+            .filter(|one| one.pool.name.value == pool)
+            .map(|one| (one.name, one.path))
+            .collect();
+        if self
+            .runtime_vault_pool()
+            .is_some_and(|kept| kept.name.value == pool)
+        {
+            out.push((super::vault::RUNTIME_DATASET, super::vault::RUNTIME_MOUNT));
+        }
+        out
+    }
+
     /// The pool whose early key opens the datasets needed before the vault
     /// is (Q-399): the first, where it is encrypted. None where it is not,
     /// or where there is none.

@@ -14,7 +14,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Service, Session, Timer, User,
+    Mount, Network, Restart, Service, Session, SystemCalls, Timer, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -258,6 +258,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         working_directory: Some("/srv/app".to_owned()),
         environment: [("PORT".to_owned(), "8080".to_owned())].into(),
         start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
+        stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
         limits: Limits {
             memory: Some("512M".to_owned()),
             tasks: Some(64),
@@ -281,6 +282,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["Environment"], "PORT=8080");
     assert_eq!(rendered["ExecStartPre"], "/usr/bin/app migrate");
     assert_eq!(rendered["ExecStart"], "/usr/bin/thing");
+    assert_eq!(rendered["ExecStopPost"], "/usr/bin/app release");
     assert_eq!(rendered["MemoryMax"], "512M");
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
@@ -378,14 +380,15 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Exec, "exec"),
         (Kind::Oneshot, "oneshot"),
         (Kind::Standing, "oneshot"),
+        (Kind::Held, "oneshot"),
         (Kind::Notify, "notify"),
     ] {
         let rendered = directives(&unit_of(&Service { kind, ..plain() }));
         assert_eq!(rendered["Type"], expected);
-        // Active once it has exited, for the one kind that stands.
+        // Active once it has exited, for the two kinds that stand.
         assert_eq!(
             rendered.get("RemainAfterExit").map(String::as_str),
-            (kind == Kind::Standing).then_some("yes"),
+            matches!(kind, Kind::Standing | Kind::Held).then_some("yes"),
             "{kind:?}"
         );
     }
@@ -406,6 +409,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::ChangeOwner, "CAP_CHOWN"),
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
+        (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
     ] {
         let rendered = directives(&unit_of(&Service {
             capabilities: vec![capability],
@@ -732,6 +736,35 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
 }
 
 #[test]
+fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_default() {
+    // The baseline's set stays, and the group refused is a line of its own
+    // after it -- which systemd takes away from what the set allows.
+    let plain = unit_of(&plain());
+    assert_eq!(plain.matches("SystemCallFilter=").count(), 1, "{plain}");
+    let reading = unit_of(&Service {
+        refused_calls: vec![SystemCalls::Mount, SystemCalls::Mount],
+        ..plain_service()
+    });
+    assert!(
+        reading.contains("\nSystemCallFilter=@system-service\nSystemCallFilter=~@mount\n"),
+        "{reading}"
+    );
+    assert_eq!(reading.matches("SystemCallFilter=~@mount").count(), 1);
+}
+
+#[test]
+fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_default() {
+    let plain = unit_of(&plain());
+    assert!(!plain.contains("StopWhenUnneeded"), "{plain}");
+    let held = unit_of(&Service {
+        kind: Kind::Held,
+        ..plain_service()
+    });
+    let (unit_section, _) = held.split_once("[Service]").expect("two sections");
+    assert!(unit_section.contains("\nStopWhenUnneeded=yes\n"), "{held}");
+}
+
+#[test]
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
     // two different grants.
@@ -924,7 +957,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         },
         ..plain()
     };
-    for (service, named) in [
+    for (service, named) in vec![
         (plain().running(&["/usr/bin/printf", "a\0b"]), "NUL"),
         (
             Service {
@@ -1238,6 +1271,8 @@ fn every_shape() -> Vec<Service> {
             working_directory: Some("/srv/app".to_owned()),
             environment: [("PORT".to_owned(), "8080".to_owned())].into(),
             start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
+            stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
+            refused_calls: vec![SystemCalls::Mount],
             directories: Directories {
                 state: vec!["app".to_owned()],
                 cache: vec!["app".to_owned()],
@@ -1295,9 +1330,15 @@ fn every_shape() -> Vec<Service> {
         }
         .reaching(Network::Internet),
     ];
-    for (n, kind) in [Kind::Simple, Kind::Exec, Kind::Oneshot, Kind::Standing]
-        .into_iter()
-        .enumerate()
+    for (n, kind) in [
+        Kind::Simple,
+        Kind::Exec,
+        Kind::Oneshot,
+        Kind::Standing,
+        Kind::Held,
+    ]
+    .into_iter()
+    .enumerate()
     {
         shapes.push(Service {
             kind,
@@ -2602,80 +2643,6 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     );
 }
 
-/// A dataset of the pool `data` at `/srv/papers`, needing its import.
-fn papers() -> systemd::Dataset {
-    systemd::Dataset {
-        name: "data/papers".to_owned(),
-        path: "/srv/papers".to_owned(),
-        options: vec!["noexec".to_owned()],
-        needs: vec!["atomos-pool-import-data.service".to_owned()],
-        keyed: false,
-        because: "The dataset papers of the pool data".to_owned(),
-    }
-}
-
-#[test]
-fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before() {
-    let mut rootfs = Rootfs::new();
-    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
-    let unit = String::from_utf8(
-        rootfs
-            .read("/etc/systemd/system/srv-papers.mount")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    for line in [
-        "Requires=atomos-pool-import-data.service\n",
-        "After=atomos-pool-import-data.service\n",
-        "What=data/papers\n",
-        "Where=/srv/papers\n",
-        "Type=zfs\n",
-        "Options=nodev,nosuid,noexec\n",
-        // From when it starts, not from when it was asked for: the import
-        // before it waits for the disks.
-        "TimeoutSec=10s\n",
-        "WantedBy=local-fs.target\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
-    assert!(!unit.contains("JobTimeoutSec"), "{unit}");
-    assert!(!unit.contains("DefaultDependencies"), "{unit}");
-    assert!(rootfs.exists("/etc/systemd/system/local-fs.target.wants/srv-papers.mount"));
-
-    // One that waits for a key: not among the local filesystems everything
-    // waits for, and stopped as every mount is.
-    let mut rootfs = Rootfs::new();
-    systemd::dataset(
-        &mut rootfs,
-        &systemd::Dataset {
-            needs: vec![
-                "atomos-pool-import-data.service".to_owned(),
-                "atomos-pool-key-data.service".to_owned(),
-            ],
-            keyed: true,
-            ..papers()
-        },
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    let unit = String::from_utf8(
-        rootfs
-            .read("/etc/systemd/system/srv-papers.mount")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    for line in [
-        "DefaultDependencies=no\n",
-        "Requires=atomos-pool-import-data.service atomos-pool-key-data.service\n",
-        "After=local-fs-pre.target atomos-pool-import-data.service atomos-pool-key-data.service\n",
-        "Conflicts=umount.target\n",
-        "Before=umount.target\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
-}
-
 #[test]
 fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_console() {
     // The early key's (Q-399): a key that does not load is never worked
@@ -2712,138 +2679,4 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     .expect("text");
     assert!(!unit.contains("FailureAction"), "{unit}");
     assert!(!unit.contains("journal+console"), "{unit}");
-}
-
-#[test]
-fn a_dataset_that_cannot_be_said_is_refused() {
-    for (dataset, named) in [
-        (
-            systemd::Dataset {
-                path: "srv".to_owned(),
-                ..papers()
-            },
-            "not an absolute path",
-        ),
-        (
-            systemd::Dataset {
-                name: "papers".to_owned(),
-                ..papers()
-            },
-            "is not a dataset of a pool",
-        ),
-        (
-            systemd::Dataset {
-                name: "data//papers".to_owned(),
-                ..papers()
-            },
-            "is not a dataset of a pool",
-        ),
-        (
-            systemd::Dataset {
-                name: "data/pa pers".to_owned(),
-                ..papers()
-            },
-            "is not a dataset of a pool",
-        ),
-        (
-            systemd::Dataset {
-                name: "/papers".to_owned(),
-                ..papers()
-            },
-            "is not a dataset of a pool",
-        ),
-        (
-            systemd::Dataset {
-                needs: Vec::new(),
-                ..papers()
-            },
-            "no unit is named that imports it",
-        ),
-        (
-            systemd::Dataset {
-                needs: vec!["import".to_owned()],
-                ..papers()
-            },
-            "\"import\" is not a unit's name",
-        ),
-        (
-            systemd::Dataset {
-                needs: vec!["a b.service".to_owned()],
-                ..papers()
-            },
-            "is not a unit's name",
-        ),
-        (
-            systemd::Dataset {
-                options: vec!["noexec,exec".to_owned()],
-                ..papers()
-            },
-            "is not one mount option",
-        ),
-        (
-            systemd::Dataset {
-                options: vec![String::new()],
-                ..papers()
-            },
-            "is not one mount option",
-        ),
-        (
-            systemd::Dataset {
-                because: "a\nb".to_owned(),
-                ..papers()
-            },
-            "cannot be one line of a unit",
-        ),
-    ] {
-        let mut rootfs = Rootfs::new();
-        let error = systemd::dataset(&mut rootfs, &dataset).expect_err("it cannot be said");
-        let said = error.to_string();
-        assert!(said.contains(named), "{named}: {said}");
-        assert!(!rootfs.exists("/etc/systemd/system/srv-papers.mount"));
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dataset-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let at = temporary.path();
-    let mut rootfs = Rootfs::new();
-    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
-    let mut import = Service::new("atomos-pool-import-data", "Import the pool data")
-        .running(&["/usr/bin/true"])
-        .wanted_by("local-fs.target");
-    import.kind = systemd::Kind::Standing;
-    import.restart = systemd::Restart::Never;
-    import.early = true;
-    // Verified as a unit that halts the machine, as the early key's does.
-    import.failing = systemd::Failing::Halts;
-    import.devices = vec![Device::Zfs, Device::Disks];
-    import.limits.time = Some("3min".to_owned());
-    systemd::install(&mut rootfs, &import).unwrap_or_else(|error| panic!("{error}"));
-    let mut files = Vec::new();
-    for name in ["srv-papers.mount", "atomos-pool-import-data.service"] {
-        let file = at.join(name);
-        std::fs::write(
-            &file,
-            rootfs
-                .read(&format!("/etc/systemd/system/{name}"))
-                .expect("the unit"),
-        )
-        .expect("written");
-        files.push(file);
-    }
-    let verified = std::process::Command::new("systemd-analyze")
-        .args(["verify", "--man=no"])
-        .args(&files)
-        .output()
-        .expect("systemd-analyze runs");
-    assert!(
-        verified.status.success(),
-        "{}",
-        String::from_utf8_lossy(&verified.stderr)
-    );
 }

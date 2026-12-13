@@ -2,20 +2,51 @@
 
 ## Summary
 
-The machine's pools backed up, from a read-only snapshot, with nothing stopped
-(round 15, [the backup](../planning/backup.md), V6). restic, Debian's, backs
-each pool up to the target the configuration names, over SFTP: every
-subvolume of the pool snapshotted read-only into a directory of atomos's on the
-pool's top level -- outside every subvolume, so that nothing backed up holds
-its own snapshot -- restic run over the snapshots, and the snapshots taken
-away again, whatever the run did. The system runs on throughout. Each run says
-in the journal how many snapshots of the machine the repository holds.
+The machine's pools backed up from ZFS's snapshots, with nothing stopped
+(round 15, [the backup](../planning/backup.md), V6, M19.6). restic, Debian's,
+backs each pool up to the target the configuration names, over SFTP: every
+dataset of the pool snapshotted by one `zfs snapshot`, which takes them all
+at one moment ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md));
+each snapshot mounted read-only by systemd at a fixed place of its own,
+`/run/atomos-backup/<pool>/<dataset>`; restic run over those places alone,
+never over the live data, by a unit that holds no power over the pool; and
+the snapshots let go again, however the run ended. The system runs on
+throughout. Each run says in the journal that it read the snapshots alone,
+and how many snapshots of the machine the repository holds.
 
-**Not built on ZFS yet** ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
-what is below is btrfs's -- a pool's top level, its subvolumes snapshotted --
-and the pools are ZFS's since M19.4, which mounts no top level. Until the
-backup takes ZFS's own snapshots (M19.6) nothing is backed up, every claim of
-the backup's says it is not built, and `unbuilt-backup` warns.
+**Every dataset atomos makes on the pool** is backed up: the ones the
+configuration declares, the journal's, PostgreSQL's and the runtime vault's,
+each a service's data whole -- a dataset holds no other, the name grammar
+having no `/`. The pool's datasets, a line each with where it is mounted,
+are `/etc/atomos/backup/datasets/<pool>`.
+
+**A backup is three parts, and only the one that reaches no network holds
+power over the pool** (privilege separation). restic parses what a remote
+sends, so it holds nothing it could do harm with:
+
+| Unit | What it does | What it holds |
+| --- | --- | --- |
+| `atomos-backup-snapshot-<pool>.service` | `prepare-a-backup <pool> snapshots`: what a run cut short left let go, then every dataset snapshotted by one `zfs snapshot`; `release-a-backup <pool> snapshots` as it stops or fails (`ExecStopPost=`). After PostgreSQL's checkpoint, where the pool holds its databases | `CAP_SYS_ADMIN`, `/dev/zfs`; no network, no credential |
+| `run-atomos\x2dbackup-<pool>-<dataset>.mount`, one per dataset | systemd mounts the snapshot read-only (`ro,nodev,nosuid,noexec`), bound to the unit above (`BindsTo=`) | -- |
+| `atomos-backup-<pool>.service`, started by the timer | `backup-a-pool <pool>`: restic over the places, into the repository | `CAP_DAC_READ_SEARCH` alone; no device; `SystemCallFilter=~@mount` beside the baseline's list |
+
+The snapshots are mounted by systemd rather than by the backup's own units
+because a unit under the baseline has a mount namespace of its own, and a
+mount made there is seen by nothing else: mounted by mount units, they are
+in the machine's namespace, where restic's unit finds them as it starts --
+and restic needs no power to mount. They are mounted below
+`/run/atomos-backup`, which systemd makes root's alone (`DirectoryMode=0700`):
+below a place, each file is guarded by its own mode alone, not by the
+directories above where the dataset is mounted, so nobody but root and the
+backup reaches them there.
+
+**The snapshots never outlive the run.** Once restic's unit has ended,
+however it ended, nothing needs the mounts, and systemd stops them and then
+the unit that took the snapshots (`StopWhenUnneeded=`), which lets them go;
+the next run lets go what a lost power left before it takes its own; and
+`atomos-backup-release-<pool>.service` does as the machine starts, after
+the pool's import. A snapshot ZFS still holds busy is tried again, ten times
+a second apart.
 
 **Where the vault opens at boot alone**: the keyring gives each pool's unit
 its two keys as it starts (decision 0033), and nothing else would. Where a TPM
@@ -23,14 +54,26 @@ opens the vault -- not until the installer seals it -- nothing of the backup is
 written, the claims say it is not built, and `unbuilt-backup` warns.
 
 **And its restore** ([Q-300](../QUESTIONS.md#settled),
-built as recommended): `atomos-restore-<pool>.service` gives each subvolume of
+built as recommended): `atomos-restore-<pool>.service` gives each dataset of
 the pool the files of the newest backup of it, and nothing else -- `restic
-restore --delete`, so that the subvolume is what it was. Nothing starts it but
+restore --delete`, so that the dataset is what it was. Nothing starts it but
 the operator, with the services stopped, or the installer, before them, into a
-pool it made from the configuration. `atomos-restore-check-<pool>.service`
-restores the newest backup into a directory of atomos's beside the subvolumes
-instead, has restic verify every file it wrote, and takes it away again: what
-the claims ask, touching nothing the machine runs on.
+pool it made from the configuration.
+
+**A restore is checked** (M19.6), split as the backup is:
+`atomos-restore-check-staging-<pool>.service` (`CAP_SYS_ADMIN`,
+`/dev/zfs`, no network) makes a dataset beside the pool's,
+`<pool>/atomos-restore-check`, encrypted with a key of the moment that is
+never written, and destroys it as it stops; systemd mounts it at
+`/run/atomos-restore-check/<pool>`; and `atomos-restore-check-<pool>.service`
+-- the owners' and modes' powers a restore takes, none to administer the
+system, `@mount` refused -- has restic check the repository, its index, its
+packs and its trees, then restores the newest backup of each dataset into
+it; restic verifies every file it wrote against the hashes the backup holds
+for it, and the paths restored are held to the paths the backup lists, none
+missing and none more. What a check cut short leaves is destroyed before the
+next one and as the machine starts, and nobody can read it. It touches
+nothing the machine runs on.
 
 ## Parameters
 
@@ -51,14 +94,14 @@ it is the target's ([Pitfalls](#pitfalls)).
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/backup-a-pool` and `restore-a-pool`, its part of the keyring's table, and per pool `atomos-backup-<pool>.service` and its timer, `atomos-restore-<pool>.service` and `atomos-restore-check-<pool>.service`; the storage module mounted each pool's top level at `/run/atomos-pools/<pool>`, which it does not on ZFS (M19.6) |
+| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/prepare-a-backup`, `backup-a-pool`, `restore-a-pool` and `release-a-backup`, its part of the keyring's table, and per pool its datasets' list, `atomos-backup-snapshot-<pool>.service`, a mount unit per dataset, `atomos-backup-<pool>.service` and its timer, `atomos-backup-release-<pool>.service`, `atomos-restore-<pool>.service`, `atomos-restore-check-staging-<pool>.service`, its mount unit and `atomos-restore-check-<pool>.service` |
 | the vault opened by a TPM | Nothing |
 
 ## Prerequisites
 
 [`apt`](apt.md) installs the packages; [`systemd-unit`](systemd-unit.md)
-writes the unit and the timer; [`storage`](storage.md) mounts the pool's top
-level; the [keyring](../boot/atomos-keyring.md) gives the keys.
+writes the units and the timer; [`storage`](storage.md) makes and mounts the
+pool's datasets; the [keyring](../boot/atomos-keyring.md) gives the keys.
 
 ## Declared ports
 
@@ -86,44 +129,77 @@ class's, as everything its image carries is every device's (rule 4): one
 device can decrypt another's repository, and only a key the installer makes
 per device would change that.
 
-The unit runs **under the baseline as a user of the moment**, keeping of
-root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one away,
-`CAP_FOWNER` to take one of a subvolume a service owns -- and
-`CAP_DAC_OVERRIDE`, to read everything, which is what backing up is. It may
-write the pool's top level alone, where the snapshots are; restic's cache is a
-cache directory of its own. The top level is mounted `nodev`, `nosuid` and
-`noexec`, under `/run/atomos-pools`, which is **root's alone**
-(`DirectoryMode=0700`, claimed as `backup:pools_private`): below a pool's top
-level each subvolume is guarded by its own mode alone, not by the directories
-above where it is mounted -- a service's state under `/var/lib/private` among
-them -- so nobody but root reaches it there.
+Every unit runs **under the baseline as a user of the moment**. The one that
+takes the snapshots keeps `CAP_SYS_ADMIN` and `/dev/zfs`, which a snapshot
+takes, and reaches no network. restic's keeps `CAP_DAC_READ_SEARCH`, to read
+everything, which is what backing up is, and nothing else: it writes no data
+of the machine -- restic's cache is a cache directory of its own -- opens no
+device, and is refused every call that mounts. The restore's check keeps
+the powers writing owners and modes as they were takes (`CAP_CHOWN`,
+`CAP_FOWNER`, `CAP_DAC_OVERRIDE`, `CAP_FSETID`), and writes only the dataset
+made for it. The restore itself keeps `CAP_SYS_ADMIN` beside those, for the
+extended attributes of the system's namespaces; nothing starts it but a
+person.
+
+**The run holds itself to what it read.** It refuses to run where its
+bounding set holds the power to administer the system; it reads back what is
+mounted at each dataset's place and refuses unless it is that dataset's
+snapshot, read-only; and it refuses a backup restic made that names more
+than the snapshots' place. The check refuses to restore where what is
+mounted is not the dataset made for it.
 
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/backup.rs`: the settings, the
-host key under the port it is reached on, the keyring's two lines and no
-other, the unit's program, credentials, writable path, required mount and
-capabilities, the timer's interval, the top level's mount, and the program's
-snapshot and cleanup; a class's repository, named in the settings as its
-device is before boot and filled by both programs before they use it; and
-where a TPM opens the vault, none of it.
+host key under the port it is reached on, the pool's datasets, the keyring's
+two lines and no other; the split -- the snapshot unit's program, release,
+capability, device and no network, each snapshot's mount bound to it, and
+restic's unit with its credentials, the mounts it requires, reading alone,
+no device and `@mount` refused -- the timer's interval, the release as the
+machine starts, the restore's writable datasets, and the check split the
+same way; a class's repository, named in the settings as its device is
+before boot and filled by both programs before they use it; and where a TPM
+opens the vault, none of it. A pool's datasets said otherwise than the
+planner says them are refused (`crates/atomos-modules/tests/build.rs`).
 
-**Derived claims**, per pool: `backup:scheduled/<pool>`, the timer active on
-the interval written (`TimersCalendar`, as systemd normalises it), broken by
-stopping it; `backup:ran/<pool>`, a backup started and run to its end under
-its confinement, broken by a drop-in that makes it fail;
+**The programs, run** (`crates/atomos-modules/src/backup.rs`, beside them):
+each under a stand-in machine -- `zfs` and `restic` that keep what they did
+in files, and a mount table written as systemd mounts -- every dataset
+snapshotted by one call, a leftover let go first; restic given the
+snapshots' place alone, and the run touching no dataset; a run holding the
+power to administer the system, a place with nothing or the live dataset
+mounted, a backup of another place, none made, a list of none, an unknown
+word, each refused; the making of the snapshots or of the check's dataset
+cut short at every change, after which the release and the next start leave
+nothing; a snapshot held busy tried again; a restore's check that holds,
+and one refused where its dataset is not mounted, for a path more than the
+backup lists and for a damaged repository; and a restore into each
+dataset's place.
+
+**Derived claims**, per pool that holds a dataset:
+`backup:scheduled/<pool>`, the timer active on the interval written
+(`TimersCalendar`, as systemd normalises it), broken by stopping it;
+`backup:ran/<pool>`, a backup started and run to its end under its
+confinement, broken by a drop-in that makes it fail;
+`backup:released/<pool>`, a run and, once the snapshot unit has stopped,
+no snapshot of the backup's on the pool and nothing mounted at its places,
+broken by a drop-in that takes the snapshot unit's release away;
+`backup:from_snapshots/<pool>`, the run's own word, in the journal of that
+run, that it read the snapshots alone, broken by a drop-in that binds the
+live dataset where its snapshot belongs; `backup:unprivileged/<pool>`,
+restic's unit keeping no `CAP_SYS_ADMIN`, no `/dev/zfs` and no call of
+`@mount`, as systemd reads it, and its run, broken by a drop-in that gives
+it `CAP_SYS_ADMIN` and `@mount`;
 `backup:restorable/<pool>`, the newest backup restored beside the pool and
-every file verified, broken the same way; `backup:key/<pool>`
-and `backup:repository/<pool>`, each credential given by the keyring, as it
-says in this boot's journal. Once: `backup:target` and `backup:host_key`, what
+checked, broken by a drop-in that makes it fail; `backup:key/<pool>` and
+`backup:repository/<pool>`, each credential given by the keyring, as it says
+in this boot's journal. Once: `backup:target` and `backup:host_key`, what
 the settings and `known_hosts` say -- each said of its line in the project
 file, the target's address and its host key, where the target declares
-them -- and `backup:pools_private`, the top levels'
-directory root's alone, broken by opening it to everybody. Where PostgreSQL
-runs, `backup:checkpointed`, systemd's word that this boot's checkpoint
-finished, and `backup:postgres_whole`, its write-ahead log in its data
-directory and no tablespace of its own. Where the vault does not open at boot,
-each is said to be not built.
+them. Where PostgreSQL runs, `backup:checkpointed`, systemd's word that this
+boot's checkpoint finished, and `backup:postgres_whole`, its write-ahead log
+in its data directory and no tablespace of its own. Where the vault does not
+open at boot, each is said to be not built.
 
 **Scenario (L3–L4).** `a_virtual_machine_backs_its_pool_up_to_an_sftp_target`:
 the test runs `sshd` on the host, as its own account, on a port of the
@@ -134,6 +210,15 @@ passphrase. The machine boots, every claim holds, the backup ran when its claim
 asked and not before, the run said what the repository holds, and on the host
 the machine's repository is restic's -- its `config` and a snapshot. What it
 cost: [measurement 0080](../measurements/0080-the-first-backup.md).
+`a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment`
+(M19.6): a ledger written to two datasets, a line to the one and then to the
+other, while the pool is backed up; read back on the host by restic, the
+newest backup names the snapshots' place alone and holds both ledgers as at
+one moment -- each without a gap, the first at most a line ahead.
+`a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it`
+(M19.6): a file of known content and its hash backed up, the restore's check
+holding on the machine and the file restored on the host as it was kept;
+then every pack damaged on the target, and the check asked again fails.
 
 **And through `atomos test`**
 (`atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target`):
@@ -143,7 +228,7 @@ breaking run breaks each claim and mends it.
 
 ## Pitfalls
 
-**A snapshot is the subvolume as it was at that moment**: what a service had
+**A snapshot is the dataset as it was at that moment**: what a service had
 not written out is not in it, as after a power cut. PostgreSQL is told to
 write out what it holds first -- `atomos-backup-checkpoint.service`, a
 `CHECKPOINT` as its superuser over the socket, which the databases' pool's
@@ -200,5 +285,5 @@ backup:
 ## See also
 
 - [the backup](../planning/backup.md) — the plan, step by step
-- [`storage`](storage.md) — the pools, and their top level's mount
+- [`storage`](storage.md) — the pools and their datasets
 - [the keyring](../boot/atomos-keyring.md) — who gives the keys

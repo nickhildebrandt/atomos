@@ -680,9 +680,13 @@ image carries no early unit: the installer makes the key, seals it to the TPM
 and writes the unit it is opened by (M8.4), and until then an encrypted
 pool's claims are not built.
 
-**The backup takes btrfs's snapshots** of a pool's top level, which a ZFS
-pool has not: nothing is backed up until it takes ZFS's (M19.6), and its
-claims say they are not built (`unbuilt-backup`).
+**The backup takes ZFS's snapshots** of every dataset of a pool by one `zfs
+snapshot`, at one moment (M19.6), as `<pool>/<dataset>@atomos-backup`,
+mounted by systemd below `/run/atomos-backup`, root's alone, and lets them
+go after: a snapshot of that name found on a pool is a backup's
+cut short, let go by the next run and as the machine starts. A dataset
+`<pool>/atomos-restore-check` is a restore's check, encrypted with a key
+nobody has, and destroyed the same way ([`backup`](backup.md)).
 
 **A pool imported by another machine last is refused**, as ZFS refuses it
 without `-f`. A machine's disks moved into another machine — whose machine ID

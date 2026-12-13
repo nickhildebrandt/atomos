@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The claims a machine's backup makes (round 15, V6): every pool's timer on
-//! the interval written, and a backup of it run to its end; the target and
-//! its host key the settings name; and the two secrets each pool's unit is
-//! given. Where the vault does not open at boot nothing would give the unit
-//! its keys, nothing of it is written, and each claim is said to be not
-//! built.
+//! The claims a machine's backup makes (round 15, V6, M19.6): every pool's
+//! timer on the interval written; a backup of it run to its end, from its
+//! datasets' snapshots alone, by what holds no power over the pool, and no
+//! snapshot left after; its newest backup
+//! restored beside it and checked; the target and its host key the settings
+//! name; and the two secrets each pool's unit is given. Where the vault does
+//! not open at boot nothing would give the unit its keys, nothing of it is
+//! written, and each claim is said to be not built.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted, started};
 use crate::schema::Config;
-use crate::schema::backup::Backup;
+use crate::schema::backup::{
+    Backup, FROM_SNAPSHOTS, MOUNTED, SNAPSHOT, backup_unit, snapshot_unit,
+};
 
 /// Where the backup's settings are kept: names, never a secret.
 const SETTINGS: &str = "/etc/atomos/backup/settings";
@@ -21,13 +25,6 @@ const KNOWN_HOSTS: &str = "/etc/atomos/backup/known_hosts";
 const UNBUILT: &str = "the backup is given its keys from the vault, which a TPM opens, and the \
                        installer that seals it to the machine is not built";
 
-/// Why each claim is not built on a machine whose pools are ZFS's (decision
-/// 0054): the backup snapshots a pool's top level as btrfs does, and ZFS's
-/// own snapshots are not built (M19.6).
-const UNBUILT_ON_ZFS: &str = "the backup takes btrfs's snapshots of a pool's top level, and the \
-                              pools are ZFS's, whose own snapshots the backup does not take yet \
-                              (M19.6)";
-
 /// What a machine's backup claims: a timer per pool, the target, its host
 /// key, and the secrets.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -38,16 +35,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .vault
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    // Every pool that holds a dataset: one that holds none has nothing to
+    // back up, and no unit.
     let pools = config
         .storage
         .iter()
         .flat_map(|storage| &storage.pools)
-        .map(|pool| pool.name.value.as_str());
+        .map(|pool| (pool.name.value.as_str(), config.backed_up(&pool.name.value)))
+        .filter_map(|(pool, datasets)| Some((pool, datasets.first().copied()?)));
     let mut out: Vec<Expectation> = pools
-        .flat_map(|pool| {
+        .flat_map(|(pool, first)| {
             let mut each = vec![
                 scheduled(backup, pool),
                 ran(backup, pool),
+                released(backup, pool),
+                from_snapshots(backup, pool, first),
+                unprivileged(backup, pool),
                 restorable(backup, pool),
             ];
             each.extend(given(backup, pool));
@@ -58,17 +61,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if config.postgres.is_some() {
         out.extend(the_databases(backup));
     }
-    // Not built where the vault does not open at boot; and, until the
-    // backup takes ZFS's snapshots, nowhere.
-    let why = if built { UNBUILT_ON_ZFS } else { UNBUILT };
-    for claim in &mut out {
-        claim.check = unbuilt(
-            why,
-            std::mem::replace(
-                &mut claim.check,
-                Check::CommandSucceeds { argv: Vec::new() },
-            ),
-        );
+    // Not built where the vault does not open at boot.
+    if !built {
+        for claim in &mut out {
+            claim.check = unbuilt(
+                UNBUILT,
+                std::mem::replace(
+                    &mut claim.check,
+                    Check::CommandSucceeds { argv: Vec::new() },
+                ),
+            );
+        }
     }
     out
 }
@@ -76,7 +79,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// A pool backed up, once, under the unit's confinement, to its end: its
 /// snapshots taken, restic's run into the repository, the snapshots gone.
 fn ran(backup: &Backup, pool: &str) -> Expectation {
-    let unit = format!("atomos-backup-{pool}.service");
+    let unit = backup_unit(pool);
     Expectation {
         // A backup that cannot run, as one its confinement stopped would.
         breaker: super::dropped_in(
@@ -215,30 +218,115 @@ fn the_databases(backup: &Backup) -> Vec<Expectation> {
     ]
 }
 
-/// Where it backs up, and the host key it checks there -- and the pools' top
-/// levels its snapshots are taken on, root's alone.
-fn the_target(backup: &Backup) -> Vec<Expectation> {
-    let to_line = backup.to.defined.line();
-    let mut out = vec![Expectation {
-        // Opened to everybody, and closed again.
-        breaker: Breaker::Commands {
-            breaks: "chmod 755 /run/atomos-pools".to_owned(),
-            mends: "chmod 700 /run/atomos-pools".to_owned(),
-        },
-        id: "backup:pools_private".to_owned(),
+/// A backup run of the pool `pool` leaves no snapshot behind (M19.6): run,
+/// and once the unit that took the snapshots has stopped -- which systemd
+/// does as soon as nothing that needs them runs -- no snapshot of the
+/// backup's on the pool, and nothing mounted where they were.
+fn released(backup: &Backup, pool: &str) -> Expectation {
+    let unit = backup_unit(pool);
+    let snapshots = snapshot_unit(pool);
+    Expectation {
+        // A unit that takes the snapshots and lets nothing go after them.
+        breaker: super::dropped_in(&snapshots, super::Section::Service, "ExecStopPost="),
+        id: format!("backup:released/{pool}"),
         level: Level::Three,
-        origin: Origin::declared("backup.to", to_line),
-        // Below a pool's top level every subvolume is guarded by its own mode
-        // alone, not by the directories above where it is mounted: so the
-        // directory the top levels are mounted in is root's alone.
+        origin: Origin::declared("backup.to", backup.to.defined.line()),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                "[ \"$(stat -c '%a %U' /run/atomos-pools)\" = '700 root' ]".to_owned(),
+                format!(
+                    "systemctl start {unit} && waited=0 && until state=$(systemctl show \
+                     --property=ActiveState --value {snapshots}) && [ \"$state\" = inactive ] || \
+                     [ \"$state\" = failed ] || [ \"$waited\" -ge 30 ]; do \
+                     waited=$((waited + 1)); sleep 1; done && [ \"$state\" = inactive ] && \
+                     left=$(zfs list -H -t snapshot -o name -r {}) && \
+                     ! printf '%s\\n' \"$left\" | grep -q '@{SNAPSHOT}$' && \
+                     ! grep -q ' {MOUNTED}/{pool}/' /proc/self/mountinfo",
+                    quoted(pool)
+                ),
             ],
         },
-    }];
+    }
+}
+
+/// What reads the pool `pool`'s snapshots and reaches the target holds no
+/// power over the pool (M19.6): restic's unit keeps no `CAP_SYS_ADMIN`,
+/// opens no `/dev/zfs` and may make no call of `@mount`, as systemd reads
+/// its unit -- and its run, which refuses to read where its bounding set
+/// holds the power to administer the system, runs.
+fn unprivileged(backup: &Backup, pool: &str) -> Expectation {
+    let unit = backup_unit(pool);
+    Expectation {
+        // The power to administer the system, and to mount, given back.
+        breaker: super::dropped_in(
+            &unit,
+            super::Section::Service,
+            "CapabilityBoundingSet=CAP_SYS_ADMIN\nAmbientCapabilities=CAP_SYS_ADMIN\n\
+             SystemCallFilter=@mount",
+        ),
+        id: format!("backup:unprivileged/{pool}"),
+        level: Level::Three,
+        origin: Origin::declared("backup.to", backup.to.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "shown() {{ systemctl show --property=\"$1\" --value {unit}; }} && \
+                     ! printf '%s %s\\n' \"$(shown CapabilityBoundingSet)\" \
+                     \"$(shown AmbientCapabilities)\" | grep -qiw cap_sys_admin && \
+                     ! shown DeviceAllow | grep -q /dev/zfs && \
+                     ! shown SystemCallFilter | tr ' ' '\\n' | \
+                     grep -qxE '{MOUNTING}' && systemctl start {unit}"
+                ),
+            ],
+        },
+    }
+}
+
+/// The system calls of systemd's `@mount`, each of which mounts, takes a
+/// mount away or moves one.
+const MOUNTING: &str = "mount|umount|umount2|move_mount|fsmount|fsopen|fsconfig|fspick|open_tree|mount_setattr|pivot_root|chroot";
+
+/// A backup of the pool `pool` reads its datasets' snapshots and nothing
+/// else (M19.6): run, and its run says so -- which it does once it has seen
+/// each snapshot mounted read-only at its place and the backup restic made
+/// naming those places alone, and only then. `first` a dataset of the pool,
+/// its name and where it is mounted.
+fn from_snapshots(backup: &Backup, pool: &str, (name, path): (&str, &str)) -> Expectation {
+    let unit = backup_unit(pool);
+    Expectation {
+        // The live dataset where its snapshot belongs, for the run to read.
+        breaker: super::dropped_in(
+            &unit,
+            super::Section::Service,
+            &format!("BindReadOnlyPaths={path}:{MOUNTED}/{pool}/{name}"),
+        ),
+        id: format!("backup:from_snapshots/{pool}"),
+        level: Level::Three,
+        origin: Origin::declared("backup.to", backup.to.defined.line()),
+        // What this run said, by its invocation, and no run before it.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "systemctl start {unit} && run=$(systemctl show --property=InvocationID \
+                     --value {unit}) && journalctl --quiet --output=cat \
+                     \"_SYSTEMD_INVOCATION_ID=$run\" | grep -qF {}",
+                    quoted(&format!(
+                        "{FROM_SNAPSHOTS}, each mounted read-only at {MOUNTED}/{pool}:"
+                    ))
+                ),
+            ],
+        },
+    }
+}
+
+/// Where it backs up, and the host key it checks there.
+fn the_target(backup: &Backup) -> Vec<Expectation> {
+    let mut out = Vec::new();
     // The target the project declares under the name `to` says: a machine
     // whose name nothing declares is refused before anything is derived.
     // Its address and its host key are the target's, each said of its line
@@ -271,9 +359,11 @@ fn the_target(backup: &Backup) -> Vec<Expectation> {
     out
 }
 
-/// A pool's newest backup restored beside the pool and every file of it
-/// verified, under the restore's confinement, to its end (Q-300): what a
-/// restore is, touching nothing the machine runs on.
+/// A pool's newest backup restored beside the pool, on it, and checked,
+/// under the restore's confinement, to its end (Q-300, M19.6): the
+/// repository whole, every file read back and held to the hashes the backup
+/// names for it, and every path the backup lists restored and no other --
+/// what a restore is, touching nothing the machine runs on.
 fn restorable(backup: &Backup, pool: &str) -> Expectation {
     let unit = format!("atomos-restore-check-{pool}.service");
     Expectation {
@@ -313,8 +403,7 @@ fn unbuilt(why: &str, claim: Check) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use super::{KNOWN_HOSTS, normalised, the_target};
-    use crate::expectations::Check;
+    use super::{normalised, the_target};
     use crate::schema::backup::{Backup, LONGEST_DAYS, calendar};
 
     #[test]
@@ -358,15 +447,6 @@ mod tests {
             serde_saphyr::from_str("to: nas\nkey: vault:backup-ssh\nrepository: vault:repo\n")
                 .expect("a backup");
         let claims = the_target(&backup);
-        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
-        assert_eq!(ids, ["backup:pools_private"]);
-        assert!(
-            claims.iter().all(|claim| !matches!(
-                &claim.check,
-                Check::FileContains { path, .. }
-                    if path == KNOWN_HOSTS || path == super::SETTINGS
-            )),
-            "{claims:?}"
-        );
+        assert!(claims.is_empty(), "{claims:?}");
     }
 }

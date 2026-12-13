@@ -134,16 +134,6 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       opens what the installer seals to it, and the installer is not built -- \
                       until then nothing is backed up",
         });
-    } else if config.backup.is_some() {
-        // And it takes btrfs's snapshots, where the pools are ZFS's
-        // (decision 0054).
-        out.push(Unbuilt {
-            entry: &warnings::UNBUILT_BACKUP,
-            about: "backup",
-            instead: "it takes btrfs's snapshots of a pool's top level, and the pools are \
-                      ZFS's, whose own snapshots it does not take yet -- until then nothing is \
-                      backed up",
-        });
     }
     out
 }

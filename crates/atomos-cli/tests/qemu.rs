@@ -34,8 +34,8 @@ use acceptance::atomos_test::{
     shared_with_every_test, tested_elsewhere_it_places_nothing,
 };
 use acceptance::backup::{
-    BACKED_UP_CARD, BACKED_UP_CONFIGURATION, SftpTarget, the_backup_is_on_its_target_and_restores,
-    the_keeper_s_vault,
+    BACKED_UP_CONFIGURATION, damaged, held_as_one_moment, keeper_booted, kept_and_checked,
+    kept_as_it_was, the_backup_is_on_its_target_and_restores, written_while_backed_up,
 };
 use acceptance::booted::{
     NOT_BUILT_YET, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
@@ -639,68 +639,15 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
 
 #[test]
 fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
-    // V6, step 2, on a booted machine: its pool's subvolumes snapshotted
-    // read-only, restic run over them into the machine's repository on the
+    // V6, step 2, and M19.6 on a booted machine: its pool's datasets
+    // snapshotted at one moment, each mounted read-only at its place,
+    // restic run over the places alone into the machine's repository on the
     // project's SFTP target -- checked by its host key, reached by a key
-    // from the vault, the repository's key from it too -- and the snapshots
-    // gone after, nothing stopped.
+    // from the vault, the repository's key from it too, by a unit that
+    // holds no power over the pool -- and the snapshots let go after,
+    // nothing stopped.
     let at = workspace("built-backup");
-    let target = SftpTarget::serving(&at);
-    in_its_project(&at, BACKED_UP_CONFIGURATION);
-    let project = at.join(atomos_config::project::FILE);
-    let account = std::env::var("USER").expect("the account the test runs as");
-    std::fs::write(
-        &project,
-        std::fs::read_to_string(&project)
-            .expect("the project")
-            .replace("sftp://atomos@", &format!("sftp://{account}@"))
-            .replace(":2222/", &format!(":{}/", target.port))
-            // Where this checkout's test keeps them: its directory is named
-            // for the checkout too.
-            .replace(
-                "/var/tmp/atomos-qemu-built-backup/repositories",
-                &target.directory.display().to_string(),
-            )
-            .replace(
-                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
-                &target.host_key,
-            ),
-    )
-    .expect("the project, its target written in");
-    let configuration = at.join("keeper.atomos.yaml");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(BACKED_UP_CONFIGURATION),
-        &configuration,
-    )
-    .expect("the machine's file");
-    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with a db key, and started on firmware that
-    // enrols it.
-    a_db_key(&at.join("keys"));
-    the_keeper_s_vault(&at, &target);
-    let disk = built_answering(
-        &at,
-        &configuration.display().to_string(),
-        (true, None),
-        &[PASSPHRASE],
-    );
-    let own = vault_secret(&at, "passphrase_keeper");
-    let file = at.join("keeper.qcow2");
-    std::fs::write(&file, &disk).expect("a writable disk file");
-
-    let machine = Machine::boot_disk_credited(
-        &enrolled_firmware(&at.join("keys"), &at),
-        tested(&file, &started_from(&at)),
-        &at,
-        2048,
-        &[BACKED_UP_CARD],
-        &[("atomos.vault", own.as_str())],
-    );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    it_handed_over(&said);
+    let (_machine, said, target) = keeper_booted(&at, str::to_owned, false);
     // Its timer waits for its date: the backup ran when its claim asked for
     // it, and not before the daemon that asks was started -- which answers
     // every claim first and says the answers after, so it is the daemon's
@@ -720,6 +667,9 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     );
     for claim in [
         "backup:ran/data",
+        "backup:released/data",
+        "backup:from_snapshots/data",
+        "backup:unprivileged/data",
         "backup:restorable/data",
         "backup:scheduled/data",
         "backup:target",
@@ -727,8 +677,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         "backup:key/data",
         "backup:repository/data",
         // PostgreSQL's databases, written out before the snapshot and
-        // whole in their subvolume (round 15).
-        "backup:pools_private",
+        // whole in their dataset (round 15).
         "backup:checkpointed",
         "backup:postgres_whole",
     ] {
@@ -742,6 +691,36 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     }
     the_backup_is_on_its_target_and_restores(&said, &target);
     nothing_failed_to_start(&said);
+}
+
+#[test]
+fn a_backup_taken_while_a_service_writes_holds_its_datasets_at_one_moment() {
+    // M19.6: a ledger written to two datasets of the pool, a line to the one
+    // and then to the other, while the pool is backed up -- and the backup,
+    // read back on the host by restic, holds both as they stood at one
+    // moment, read from the snapshots' place alone.
+    let at = workspace("backup-written");
+    let (_machine, said, target) = keeper_booted(&at, written_while_backed_up, false);
+    held_as_one_moment(&said, &target, &at);
+    nothing_failed_to_start(&said);
+}
+
+#[test]
+fn a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it() {
+    // M19.6: a file of known content kept and backed up, the newest backup
+    // restored beside the pool and checked on the machine, and the file
+    // restored on the host as it was kept; then every pack of the
+    // repository damaged on the target, and the check asked again fails.
+    let at = workspace("backup-checked");
+    let (mut machine, said, target) = keeper_booted(&at, kept_and_checked, true);
+    kept_as_it_was(&said, &target, &at);
+    damaged(&target);
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    assert!(
+        again.contains("TESTD failed backup:restorable/data "),
+        "a damaged backup passed its check:\n{}",
+        tail(&again)
+    );
 }
 
 #[test]
@@ -1887,7 +1866,9 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
         "backup:scheduled/data",
         "backup:target",
         "backup:host_key",
-        "backup:pools_private",
+        "backup:released/data",
+        "backup:from_snapshots/data",
+        "backup:unprivileged/data",
         "backup:checkpointed",
         "backup:postgres_whole",
     ] {
