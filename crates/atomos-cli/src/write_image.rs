@@ -374,7 +374,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
 /// the firmware and the kernel look for the table at byte 4096, find nothing,
 /// and the disk that was written does not boot -- with every byte of it where
 /// it was meant to go.
-fn sectors_fit(device: &Path, block: u64) -> Result<()> {
+pub(crate) fn sectors_fit(device: &Path, block: u64) -> Result<()> {
     if block == 512 {
         return Ok(());
     }
@@ -433,7 +433,7 @@ fn in_use(sys: &Path, mounts: &[Mount]) -> Vec<String> {
 }
 
 /// The mount points of these devices, by their numbers, in a mount table.
-fn mounted(numbers: &[String], mounts: &[Mount]) -> Vec<String> {
+pub(crate) fn mounted(numbers: &[String], mounts: &[Mount]) -> Vec<String> {
     mounts
         .iter()
         .filter(|mount| numbers.contains(&mount.device))

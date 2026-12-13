@@ -85,6 +85,10 @@ enum Command {
     ///
     /// Writing over a disk is confirmed by typing the machine's name, or with
     /// `--yes`. A pool of several disks is not installed yet (Q-290).
+    ///
+    /// With `--beside`, onto one disk that holds another system (decision
+    /// 0061): its ESP shared, the slots made in its free space, and nothing
+    /// else on it touched -- said in full before it is confirmed.
     Install {
         /// The project, its directory, or one of its machines, as `atomos
         /// build` takes it.
@@ -130,6 +134,13 @@ enum Command {
         /// build` keeps it.
         #[arg(long)]
         keys: Option<PathBuf>,
+
+        /// A disk that holds another system, to install beside it: a device,
+        /// or a file standing for one. Its ESP of 1 GiB or more is shared,
+        /// the slots go into its free space, and no other partition is
+        /// touched; a machine with a pool is installed on disks of its own.
+        #[arg(long, value_name = "DISK", conflicts_with = "disks")]
+        beside: Option<PathBuf>,
     },
 
     /// Make a project's first configuration (Q-223): named after the

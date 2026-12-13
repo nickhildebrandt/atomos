@@ -181,7 +181,51 @@ beside it, or atomos's own data from before -- is **never laid out whole**
 Where the slots go is a pure function of the table the installer found and
 what each partition of atomos's holds: `atomos_image::disk::beside`,
 **built**, its refusals tested (no ESP of a gibibyte, a foreign partition,
-one of atomos's too full to give the room up). The writing is roadmap M8.15.
+one of atomos's too full to give the room up).
+
+**Built: `atomos install --beside <disk>`** (roadmap M8.15), from the
+command line, into free space:
+
+```text
+atomos install <machine> --settings <file> --beside <disk> [--yes]
+```
+
+1. **Before the build**, every refusal: a configuration with a pool (its
+   members are disks of its own: install it with `--disk`); a partition
+   rather than the disk, or a disk of sectors other than 512 bytes; a table
+   that is no GPT, fails a checksum, is laid out as no common tool lays one
+   out, or whose backup at the disk's end does not agree with it
+   (`atomos_image::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
+   no free stretch of the slots' 16.5 GiB -- naming what they need and the
+   largest stretch there is; an ESP that is mounted; and, for a device, no
+   person there to confirm without `--yes`.
+2. **What will be written, said in full** -- the four partitions, where in
+   the free space; the files on the ESP; every other partition, untouched --
+   and, on a device, confirmed by typing the machine's name, as every
+   installation is.
+3. **Written**: slot A's system and verity partition, then the table with
+   the four entries in its free entries -- slot A under the UUIDs its root
+   hash names, slot B `_empty` -- every entry it held byte for byte
+   (`Found::with`), then atomos's files on the shared ESP
+   (`atomos_image::esp::Shared`, FAT32 written in place): the UKI as
+   `EFI/atomos/atomos.efi`, the settings, and a machine ID where the ESP
+   holds none -- one it holds is kept. The fallback path
+   `EFI/BOOT/BOOTX64.EFI` is written only where atomos owns it already --
+   a UKI there carries atomos's `.claims` section -- and the UKI it held is
+   kept as `EFI/atomos/previous.efi`; another system's is left, and the
+   summary says a boot entry has to name `EFI/atomos/atomos.efi`.
+4. **Read back**: the table, every partition it held as it was and the four
+   added; slot A byte for byte; the UKI on the ESP.
+
+The kernel learns of the four partitions at the next start: the disk's
+other partitions may be in use, so its table is not read again while it
+runs. Its tests stand a file for the disk -- an ESP of another system's,
+a partition of its own whose bytes are compared before and after, free
+space -- and the oracles hold the edited table to `sfdisk --verify` and
+`sfdisk --dump`, and the written ESP to `fsck.fat` and `mtype`, on a table
+sfdisk wrote and an ESP mkfs.fat made. Still to come: room made at the end
+of a partition of atomos's own (online shrinking), and a UEFI boot entry
+written where atomos does not own the fallback path.
 
 **The test laptop, converted once** (roadmap M8.16, by QA, once the slots
 are mounted at boot). Windows is on `nvme0n1` and is not touched -- not its
@@ -195,18 +239,22 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    slots at the end of `sda2` -- the ESP kept, nothing free to take.
 2. Check the shrink is safe: `atomos-work` keeps 913 GiB and holds 121 GiB,
    far above what it holds and its margin (12.1 GiB).
-3. Shrink the filesystem online first, `btrfs filesystem resize -16897m
-   /srv/work` -- the slots' 16.5 GiB and the mebibyte the alignment may take
-   -- and read its new size back.
-4. Shrink `sda2`'s partition to the filesystem's new end, its start
-   unchanged, and make the four partitions after it: system A, verity A,
-   system B, verity B, of the Discoverable Partitions Specification's types,
-   B named `_empty`.
-5. Write slot A: `<name>.root.raw` and `<name>.root-verity.raw` of the
-   build, onto the partitions whose UUIDs the root hash names.
-6. Put the UKI under `EFI/atomos/` on `sda1` and keep the fallback
-   `EFI/BOOT/BOOTX64.EFI` atomos already owns there; the USB boot entry
-   (`Boot0003`) stays first.
+3. By hand, as the online shrink is not built: shrink the filesystem
+   first, `btrfs filesystem resize -16897m /srv/work` -- the slots' 16.5
+   GiB and the mebibyte the alignment may take -- read its new size back,
+   and shrink `sda2`'s partition to it, its start unchanged, leaving free
+   space at the disk's end.
+4. `atomos install <laptop> --settings <file> --beside /dev/sda`, with
+   `sda1` unmounted: the four partitions made in that free space -- system
+   A, verity A, system B, verity B, of the Discoverable Partitions
+   Specification's types, B named `_empty` -- slot A written from
+   `<name>.root.raw` and `<name>.root-verity.raw` of the build, onto the
+   partitions whose UUIDs the root hash names.
+5. On `sda1`, by the same command: the UKI as `EFI/atomos/atomos.efi`, and
+   the fallback `EFI/BOOT/BOOTX64.EFI` atomos already owns there written,
+   the UKI it held kept as `EFI/atomos/previous.efi`, the machine ID kept;
+   the USB boot entry (`Boot0003`) stays first.
+6. Reboot, so that the kernel reads the new table.
 7. Boot it; `atomos test` asks that the root is mounted through verity from
    slot A and that its root hash is the UKI's.
 

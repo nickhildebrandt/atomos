@@ -442,3 +442,192 @@ fn partx_reads_back_the_partitions_that_were_written() {
         "ending on the last sector it holds rather than one past it"
     );
 }
+
+/// A third partition, after the two of [`two`].
+fn third(name: &str) -> Partition {
+    Partition {
+        kind: Kind::Root,
+        guid: guid(0x03),
+        first: 2048 + 48 * 1024 * 2,
+        sectors: 8 * 1024 * 2,
+        name: name.to_owned(),
+    }
+}
+
+#[test]
+fn a_table_read_takes_partitions_beside_those_it_held_which_stay_byte_for_byte() {
+    // Decision 0061: the slots go beside another system's partitions, whose
+    // entries are kept as they were.
+    let written = gpt::write(&two()).expect("a table");
+    let found = gpt::read(&written.front).expect("read");
+    assert_eq!(found.guid(), guid(0x00));
+    assert_eq!(found.backup(), SECTORS - 1);
+    assert_eq!(found.last_usable(), SECTORS - 34);
+    let held = found.held();
+    assert_eq!(held.len(), 2);
+    assert_eq!(held[0].kind, Kind::EfiSystem.guid());
+    assert_eq!(held[0].guid, guid(0x01));
+    assert_eq!((held[1].first, held[1].sectors), (2048 + 65_536, 32_768));
+    assert_eq!(held[1].name, "atomos-data");
+    assert!(found.backed_by(&written.back));
+    assert!(!found.backed_by(&written.back[512..]), "too short");
+    assert!(!found.backed_by(&written.front[512..]), "not its backup");
+
+    let added = found.with(&[third("atomos")]).expect("added");
+    assert_eq!(
+        added.front[..512],
+        written.front[..512],
+        "the MBR as it was"
+    );
+    assert_eq!(
+        added.front[1024..1024 + 256],
+        written.front[1024..1024 + 256],
+        "the two entries it held as they were"
+    );
+    // What any reader of a table reads: the three, both copies agreeing --
+    // the same as a table written whole with them.
+    let again = gpt::read(&added.front).expect("read again");
+    assert_eq!(again.held().len(), 3);
+    assert_eq!(again.held()[2].name, "atomos");
+    assert!(again.backed_by(&added.back));
+    assert!(
+        !again.backed_by(&written.back),
+        "the old backup is not its own"
+    );
+    let mut whole = two();
+    whole.partitions.push(third("atomos"));
+    assert_eq!(gpt::write(&whole).expect("a table"), added);
+}
+
+#[test]
+fn a_partition_added_over_another_outside_the_table_or_past_its_entries_is_refused() {
+    let found = gpt::read(&gpt::write(&two()).expect("a table").front).expect("read");
+    let over = Partition {
+        first: 4096,
+        ..third("over")
+    };
+    assert!(matches!(found.with(&[over]), Err(Error::Overlap { .. })));
+    let past = Partition {
+        first: SECTORS - 40,
+        ..third("past")
+    };
+    assert!(matches!(found.with(&[past]), Err(Error::OutOfRange { .. })));
+    let long = "a name far longer than the thirty-six an entry holds";
+    assert!(matches!(
+        found.with(&[third(long)]),
+        Err(Error::Name { .. })
+    ));
+    let many: Vec<Partition> = (0..127)
+        .map(|index| Partition {
+            first: 200_000 + index * 8,
+            sectors: 8,
+            ..third("many")
+        })
+        .collect();
+    assert_eq!(found.with(&many), Err(Error::TooMany { asked: 129 }));
+}
+
+#[test]
+fn a_table_that_is_none_fails_its_checksums_or_is_laid_out_unusually_is_not_edited() {
+    let front = gpt::write(&two()).expect("a table").front;
+    // The header's own checksum taken anew over what was changed in it.
+    let resealed = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut changed = front.clone();
+        change(&mut changed);
+        changed[512 + 16..512 + 20].fill(0);
+        let crc = crc32(&changed[512..512 + 92]);
+        changed[512 + 16..512 + 20].copy_from_slice(&crc.to_le_bytes());
+        gpt::read(&changed)
+    };
+    assert_eq!(
+        gpt::read(&front[..1024]),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+    assert_eq!(
+        resealed(&|front| front[512] = b'X'),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+    let mut broken = front.clone();
+    broken[512 + 40] ^= 1;
+    assert_eq!(
+        gpt::read(&broken),
+        Err(gpt::Malformed::Checksum { what: "header" })
+    );
+    let mut entries = front.clone();
+    entries[1024 + 60] ^= 1;
+    assert_eq!(
+        gpt::read(&entries)
+            .expect_err("the entries changed")
+            .to_string(),
+        "the partition table's entry array fails its checksum"
+    );
+    let elsewhere = resealed(&|front| front[512 + 72] = 3).expect_err("entries elsewhere");
+    assert!(
+        elsewhere.to_string().contains("not where they begin"),
+        "{elsewhere}"
+    );
+    assert!(matches!(
+        resealed(&|front| front[512 + 80] = 64),
+        Err(gpt::Malformed::Unusual { .. })
+    ));
+}
+
+#[test]
+#[ignore = "an oracle: needs sfdisk, and the mechanism stage runs it"]
+fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_was() {
+    // A disk partitioned by another system's tool: an ESP and a Microsoft
+    // basic data partition, with its attributes, and free space after.
+    let disk = table_on_disk("sfdisk", &two());
+    let at = disk.path().to_string_lossy().into_owned();
+    let script = "label: gpt\n\
+                  start=2048, size=65536, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI\"\n\
+                  start=67584, size=32768, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, \
+                  name=\"Basic data partition\", attrs=\"RequiredPartition GUID:63\"\n";
+    let mut sfdisk = Command::new("/usr/sbin/sfdisk")
+        .arg(&at)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("sfdisk runs");
+    sfdisk
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(script.as_bytes())
+        .expect("written");
+    assert!(sfdisk.wait().expect("ran").success());
+    let listed = |at: &str| {
+        let produced = Command::new("/usr/sbin/sfdisk")
+            .args(["--dump", at])
+            .output()
+            .expect("sfdisk runs");
+        assert!(produced.status.success());
+        String::from_utf8_lossy(&produced.stdout).into_owned()
+    };
+    let before = listed(&at);
+    let bytes = std::fs::read(&at).expect("read");
+    let found = gpt::read(&bytes[..34 * 512]).expect("sfdisk's table");
+    assert!(found.backed_by(&bytes[bytes.len() - 33 * 512..]));
+    let added = found.with(&[third("atomos")]).expect("added");
+    let mut edited = bytes.clone();
+    edited[..added.front.len()].copy_from_slice(&added.front);
+    let end = edited.len() - added.back.len();
+    edited[end..].copy_from_slice(&added.back);
+    std::fs::write(&at, &edited).expect("written");
+    let verified = Command::new("/usr/sbin/sfdisk")
+        .args(["--verify", &at])
+        .output()
+        .expect("sfdisk runs");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
+    let after = listed(&at);
+    // Every line sfdisk said of the disk before it says again, the new
+    // partition's beside them.
+    for line in before.lines().filter(|line| line.contains(" : start=")) {
+        assert!(after.contains(line), "{line}\n{after}");
+    }
+    assert!(after.contains("name=\"atomos\""), "{after}");
+}

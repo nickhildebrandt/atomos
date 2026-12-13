@@ -23,6 +23,7 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
+    dosfstools fdisk mtools \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware \
