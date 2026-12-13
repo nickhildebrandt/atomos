@@ -6,7 +6,48 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Commands, arguments and output; the only place `anyhow` may appear"
+description = "Command line that builds bootable Debian system images from one YAML file"
+homepage.workspace = true
+
+# The Debian package a release is (decision 0069), made by cargo-deb through
+# ci/release-package.sh, which writes what is generated -- the copyright file
+# from the lock, the changelog, the manual pages and the completion scripts --
+# under target/release/package first. The command line lives in
+# /usr/lib/atomos with the programs it puts into images beside it, where it
+# finds them (Q-042), and /usr/bin/atomos points to it. Those programs are files for
+# the images, not for this machine: mode 0644, so that their libraries are
+# none of the package's dependencies. The dependencies are the command
+# line's own, read from its ELF by dpkg-shlibdeps ($auto). The maintainer is
+# the project, under the one address it is reached at (F43).
+[package.metadata.deb]
+maintainer = "atomos <info@ts13.de>"
+assets = [
+    ["target/release/atomos", "usr/lib/atomos/", "755"],
+    ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-init", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
+    { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
+    ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
+    ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
+    ["target/release/package/man/*.1.gz", "usr/share/man/man1/", "644"],
+    ["target/release/package/atomos.bash", "usr/share/bash-completion/completions/atomos", "644"],
+    ["target/release/package/_atomos", "usr/share/zsh/vendor-completions/", "644"],
+    ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
+    ["../../packaging/debian/lintian-overrides", "usr/share/lintian/overrides/atomos", "644"],
+]
+depends = "$auto"
+extended-description = """\
+atomos builds a bootable, immutable Debian 13 system image -- a router, a \
+server, a kiosk, a workstation -- from one short declarative YAML file, \
+reproducibly and without root: Debian's own packages, installed in a \
+sandbox, sealed with dm-verity and signed for Secure Boot. It tests the \
+images it builds in virtual machines against the claims their \
+configuration implies."""
+name = "atomos"
+priority = "optional"
+section = "admin"
 
 [[bin]]
 name = "atomos"
@@ -43,6 +84,9 @@ clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
+# The manual pages, one a command, from the parser itself as the completion
+# scripts are: what the Debian package installs (decision 0069).
+clap_mangen = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }

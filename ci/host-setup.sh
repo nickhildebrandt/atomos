@@ -26,7 +26,10 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # the tests start (decision 0063), and atomos-testkit's own unit tests start
 # one, so the mechanism stage requires it; with tpm2-tools and Debian's stub
 # from systemd-boot-efi, it holds the signed PCR policy of an image to a TPM
-# that opens what is sealed to it (decision 0065).
+# that opens what is sealed to it (decision 0065). dpkg-dev's
+# dpkg-shlibdeps reads the release package's dependencies from the command
+# line's ELF, and mmdebstrap lays the new Debian 13 the package is installed
+# on and lintian runs in (decision 0069).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
@@ -35,7 +38,12 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
     chromium restic swtpm tpm2-tools systemd-boot-efi \
-    cargo-mutants
+    cargo-mutants dpkg-dev mmdebstrap
+
+# cargo-deb, which makes the release's Debian package, is not one of
+# Debian's: the version ci/release-package.sh is held to, from crates.io with
+# its own lock, into the user's cargo (decision 0069).
+runuser -l "$who" -c 'cargo install --locked cargo-deb --version 3.8.0'
 
 # The build sandbox maps a range of subordinate ids through newuidmap and
 # newgidmap (decision 0055): 65536 of each for the user, past every range

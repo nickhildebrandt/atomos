@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# A virtual machine from a distribution's own cloud image, for the scripts
-# that test atomos on a machine as its users have one: ci/distros.sh (the
-# sandbox on other distributions) and ci/release-install.sh (a release
-# installed on Debian 13 as its INSTALL.txt says). Sourced, not run.
+# A virtual machine from a distribution's own cloud image, for the script
+# that tests atomos on a machine as its users have one: ci/release-install.sh
+# (a release installed on Debian 13 as its INSTALL.txt says). Sourced, not
+# run. Until 1.0 Debian 13 is the one system atomos supports (decision 0069);
+# the machine is written for any distribution's cloud image, as it was when
+# the other distributions were tested too (roadmap M15.8).
 #
 #   cloud_machine_boot <name> <image> <directory> <runs within> <booted within>
 #       boots a machine over <image> -- a disk of its own over it, a key and

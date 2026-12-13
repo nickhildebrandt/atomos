@@ -8,9 +8,11 @@ new row here.
 **One client does it all**: [`atomos-https`](../CONTRIBUTING.md#5-workspace-and-dependency-direction),
 `ureq` with OpenSSL's TLS, the machine's own trust store, TLS 1.2 at the
 least, the host name checked. No list of roots is compiled in. The store is
-found by `atomos-https` itself, the same for every build of `atomos` -- the
-static one of [decision 0045](decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md)
-too, whose compiled-in OpenSSL would look under `/usr/local/ssl`:
+found by `atomos-https` itself, the same for every build of `atomos` and of
+any OpenSSL it is linked against -- the release links Debian 13's
+([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), and a
+build from source on another system may link one compiled with another
+directory:
 
 - **the file** `SSL_CERT_FILE` names, or else the first there of
   `/etc/ssl/certs/ca-certificates.crt` (Debian, Ubuntu),
@@ -83,23 +85,20 @@ full and share one cache of downloads. The pipeline's dependency checks
 fetch their advisory databases. Everything else talks to servers on the
 machine's own loopback.
 
-The `distros` stage, run by name before a stable release and when the
-part of atomos that meets the build machine changes, boots the cloud
-image of each other distribution a build machine may be
-(`ci/distros.sh`): Ubuntu 24.04 from
-`cloud-images.ubuntu.com`, Fedora 43 from `download.fedoraproject.org`.
-It fetches none of them: each is put in place once, by hand, with the
-command the stage names, and held to the SHA-256 pinned in the script,
-which is the one the project's signed checksum list gives. In the machines
-it boots, the package test fetches Debian's packages as a build does;
-Debian's static busybox, which the sandbox's tests run, is copied in from
-the build machine.
+The release tier's `package` stage installs the release's Debian package on
+a new Debian 13 that mmdebstrap lays in a user namespace
+(`ci/package-check.sh`, [decision 0069](decisions/0069-a-debian-package-for-debian-13.md)):
+it fetches Debian 13's packages, and then lintian's, from
+`http://deb.debian.org/debian`, held to the archive's signature by apt as on
+any Debian machine. Until 1.0 Debian 13 is the one system atomos supports and
+tests; the stage that booted Ubuntu's and Fedora's cloud images waits for 1.0
+(roadmap M15.8).
 
 The release step on the test laptop installs each release as a user would,
 on a new machine booted from Debian 13's generic cloud image from
-`cloud.debian.org` (`ci/release-install.sh`). It fetches that image no more
-than `distros` fetches its own: it is put in place by hand, with the command
-the script names, and held to the SHA-256 pinned there, taken from the
-image checked against the SHA-512 Debian publishes beside it. In the
-machine, the commands of the release's `INSTALL.txt` fetch the Debian
-packages it names, as a user's machine does.
+`cloud.debian.org` (`ci/release-install.sh`). It does not fetch that image:
+it is put in place by hand, with the command the script names, and held to
+the SHA-256 pinned there, taken from the image checked against the SHA-512
+Debian publishes beside it. In the machine, `apt install` of the release's
+package, as its `INSTALL.txt` shows it, fetches the Debian packages the
+package depends on, as a user's machine does.

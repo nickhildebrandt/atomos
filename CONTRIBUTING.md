@@ -332,7 +332,7 @@ interface in the same crate as a file format is a crate nobody can test.
 
 | Crate | Responsibility |
 | --- | --- |
-| `atomos-cli` | Commands, arguments and output; the only place `anyhow` may appear |
+| `atomos-cli` | Command line that builds bootable Debian system images from one YAML file |
 | `atomos-config` | Configuration schema, parsing and validation |
 | `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery |
 | `atomos-modulekit` | Traits and helpers that modules are written against |
@@ -462,8 +462,17 @@ A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-pools` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
-`atomos-init`'s initramfs carries its loader and C library. Installation is
-`cargo install`; no Debian package is needed.
+`atomos-init`'s initramfs carries its loader and C library.
+
+**A release is a Debian package** for Debian 13 (trixie), amd64
+([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)):
+`atomos_<version>_amd64.deb`, made by cargo-deb from
+`crates/atomos-cli/Cargo.toml`'s metadata through `ci/release-package.sh`,
+installed with `apt install ./atomos_<version>_amd64.deb`. The command line
+and the image programs beside it live in `/usr/lib/atomos`, `/usr/bin/atomos`
+a link to it; the package depends on what the command line's ELF names, and
+on nothing else. Until 1.0 Debian 13 is the one system atomos supports and
+tests; any other builds from source (`cargo build --release`), unsupported.
 
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
 on any forbidden edge, and fails when `.cargo/config.toml` does not name
@@ -654,9 +663,10 @@ rule.
    workspace's own crates included; a member writes `{ workspace = true }`
    and adds only the features it needs. `fuzz/Cargo.lock` is refreshed in the
    same commit.
-2. **A member manifest has one shape**: `[package]`, `[[bin]]` and `[[test]]`,
-   `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`,
-   `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
+2. **A member manifest has one shape**: `[package]`, for `atomos-cli` alone
+   `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
+   and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
+   `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
    Style Guide's "Cargo.toml conventions" says. `publish = false` is
    inherited from `[workspace.package]`. A crate's `description` is its
    sentence in the §5 table, word for word.
@@ -1588,7 +1598,7 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | --- | --- |
 | `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
 | `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `ci/run-all.sh --tier release` | stage 3, on the test laptop: everything over the whole code, the images booted, the other distributions (`--tier merge` is still accepted, runs this, and says so) |
+| `ci/run-all.sh --tier release` | stage 3, on the test laptop: everything over the whole code, the images booted, the Debian package (`--tier merge` is still accepted, runs this, and says so) |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -1612,7 +1622,7 @@ than after a QEMU boot, and the tiers that run each:
 | `mechanism` | every L1--L2 test | release |
 | `coverage` | §7's coverage | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted | release |
-| `distros` | the other distributions | release |
+| `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
 
@@ -1693,7 +1703,7 @@ script calls a tier; each stage repeats the one below it over its own scope.
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the hard bound; compiles nothing, so a commit may hold unfinished code | `commit`, `format`, `lint`, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page, every number unique |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, its tests on the server when the machine is loaded | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, the YAML examples, the shown command outputs; every input that ever crashed a fuzz target, as a regression test. No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously on the test laptop, against the newest `develop`; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `distros`; signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **3, release** | continuously on the test laptop, against the newest `develop`; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 Proposed and not decided: a block that changes behaviour in the image runs
 the acceptance tests of exactly those parts on the test laptop before it
@@ -1712,7 +1722,7 @@ touches and of their dependents -- and takes up to nine minutes where a
 change reaches every crate; its `merge` tier (`--tier merge`) runs every
 test, coverage, short fuzz runs and the images booted in QEMU; its
 `release` tier (`--tier release`) adds the acceptance tests with nothing
-left out, ageing, `distros` and the mutants of what changed. Where the
+left out, ageing, `package` and the mutants of what changed. Where the
 script and this table disagree, the table is the rule and the script the
 debt.
 

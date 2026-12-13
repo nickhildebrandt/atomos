@@ -10,8 +10,10 @@
 # must give has to be there, and the atomos installed so has to say its
 # version and check an example's configuration.
 #
-#   ci/release-install.sh <directory> <name> <tarball>
+#   ci/release-install.sh <directory> <name> <package>
 #
+# <package> is the release's Debian package, atomos_<version>_amd64.deb
+# (decision 0069), which INSTALL.txt installs with apt.
 # <directory> holds what a user downloads: the release's files and
 # release-key-ed25519.pem and release-key-mldsa87.pem. Exit 0: it installed
 # and ran. 1: something INSTALL.txt says did not hold, or atomos did not run.
@@ -31,14 +33,14 @@ IMAGE="debian-13-genericcloud-amd64-20261209-2687.qcow2"
 IMAGE_SHA256="003af4aaabaa9d85652a235b56ee2a15c8cfc2eb8f2c933d4d4223358e7e0bf0"
 IMAGE_URL="https://cloud.debian.org/images/cloud/trixie/20261209-2687/$IMAGE"
 # A boot and cloud-init in about three minutes on the build machine and the
-# test laptop (ci/distros.sh measured them); the installation is the
-# packages INSTALL.txt names, a few megabytes.
+# test laptop (measured with the other distributions' machines, M15.8); the
+# installation is the package and what apt resolves for it, a few megabytes.
 BOOTED_WITHIN=600
 INSTALLED_WITHIN=600
 MACHINE_WITHIN=$((BOOTED_WITHIN * 2 + INSTALLED_WITHIN))
 
-[ $# -eq 3 ] || { echo "usage: ci/release-install.sh <directory> <name> <tarball>" >&2; exit 2; }
-release="$(readlink -f "$1")" name="$2" tarball="$3"
+[ $# -eq 3 ] || { echo "usage: ci/release-install.sh <directory> <name> <package>" >&2; exit 2; }
+release="$(readlink -f "$1")" name="$2" package="$3"
 say() { printf '  %s\n' "$*"; }
 refused() { printf 'release-install: %s\n' "$*" >&2; exit 1; }
 
@@ -46,7 +48,7 @@ for tool in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen python3 sha25
     command -v "$tool" >/dev/null 2>&1 || { echo "release-install: $tool is not installed" >&2; exit 2; }
 done
 [ -w /dev/kvm ] || { echo "release-install: /dev/kvm is not there to use" >&2; exit 2; }
-for file in INSTALL.txt "$tarball" release-key-ed25519.pem release-key-mldsa87.pem; do
+for file in INSTALL.txt "$package" release-key-ed25519.pem release-key-mldsa87.pem; do
     [ -f "$release/$file" ] || refused "$release has no $file"
 done
 

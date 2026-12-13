@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Debian package a release is (decision 0069): the command line and the
+# programs it puts into images, for Debian 13 (trixie) and amd64, installed
+# with `apt install ./atomos_<version>_amd64.deb`, which resolves what it
+# depends on. Made by cargo-deb from the metadata in
+# crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
+# built and tested.
+#
+#   ci/release-package.sh [--compile] <directory> [<version>]
+#
+# Without --compile nothing is compiled: cargo, asked for the programs with
+# the effect stage's command and flags, has to find every one of them built,
+# and where it would compile anything the package is not made -- it would
+# hold programs nobody tested. --compile lets cargo build them: what the
+# reproducibility check's second package is made of, in a checkout and a
+# target directory of its own (ci/package-check.sh).
+#
+# <version> is the release's, as the release step names it
+# (0.1.0-nightly.20261213); without it the workspace's. Debian's version is
+# made from it: a pre-release sorts before its release only with a tilde,
+# so the first hyphen becomes one, and the package's own revision is 1
+# (0.1.0~nightly.20261213-1). The package is written into <directory>, and
+# its path is the one line on standard output.
+#
+# The same commit gives the same bytes: every time in it is
+# SOURCE_DATE_EPOCH, the commit's own time unless the caller sets one, as
+# reproducible-builds.org defines it; the entries are in one order, owned by
+# 0/0, with fixed modes; the compression is xz at its level 6, the output
+# the same on any number of cores. The programs are not stripped or touched
+# again: they are the bytes cargo built, with ci/release-flags.sh's paths.
+#
+# The maintainer, "<name> <address>" as Debian's policy asks for (5.6.2), is
+# the metadata's, which the changelog's trailer names as well. The
+# changelog names the commit, and says so where the checkout differs from
+# it.
+#
+# Exit 0: made. 1: something failed, or cargo would have compiled. 2: it
+# could not run here -- a tool missing, or not the version it is held to.
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+# The programs of a release, as the effect stage builds them.
+PROGRAMS=(atomos-cli atomos-init atomos-testd atomos-keyring atomos-dyndns atomos-pools)
+# cargo-deb: maintained, reproducible with SOURCE_DATE_EPOCH, and the
+# version the package is held to (decision 0069).
+CARGO_DEB_VERSION="3.8.0"
+
+compile=0
+if [ "${1:-}" = --compile ]; then
+    compile=1
+    shift
+fi
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+    echo "usage: ci/release-package.sh [--compile] <directory> [<version>]" >&2
+    exit 2
+fi
+out="$1"
+for tool in cargo cargo-deb dpkg dpkg-shlibdeps python3 gzip git rustc; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "release-package: $tool is not installed (ci/host-setup.sh installs it)" >&2
+        exit 2
+    }
+done
+said="$(cargo deb --version 2>/dev/null)" || said="a cargo-deb that does not say its version"
+[ "$said" = "cargo-deb $CARGO_DEB_VERSION" ] || {
+    echo "release-package: $said, not cargo-deb $CARGO_DEB_VERSION (ci/host-setup.sh installs it)" >&2
+    exit 2
+}
+
+workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+version="${2:-$workspace}"
+case "$version" in
+    "$workspace" | "$workspace"-*) ;;
+    *) echo "release-package: $version is not a version of the workspace's $workspace" >&2; exit 1 ;;
+esac
+debian_version="${version/-/\~}-1"
+dpkg --validate-version "$debian_version" 2>/dev/null || {
+    echo "release-package: $version gives $debian_version, which is not a Debian version" >&2
+    exit 1
+}
+commit="$(git rev-parse HEAD)"
+# Within the 80 columns a changelog's line has (lintian).
+built_from="    built from commit $commit."
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    built_from="    built from commit $commit,"$'\n'"    with changes to it not committed."
+fi
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
+# Nothing of the caller's locale, zone or file mask reaches the package.
+export LC_ALL=C.UTF-8 TZ=UTC
+umask 022
+
+# The programs, with the effect stage's command and flags: cargo, asked
+# again, builds nothing where they were tested -- and says of every unit it
+# looked at whether it was fresh.
+release_config=()
+# shellcheck source=ci/release-flags.sh
+. "$REPO_ROOT/ci/release-flags.sh"
+mapfile -t release_config < <(release_build_config "$REPO_ROOT")
+packages=()
+for program in "${PROGRAMS[@]}"; do packages+=(-p "$program"); done
+compiled="$(cargo build --quiet --locked --release --message-format=json-render-diagnostics \
+    "${release_config[@]}" "${packages[@]}" | python3 -I -c '
+import json, sys
+names = set()
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get("reason") == "compiler-artifact" and not message["fresh"]:
+        names.add(message["target"]["name"])
+print(" ".join(sorted(names)))')" || {
+    echo "release-package: cargo could not build the programs" >&2
+    exit 1
+}
+if [ "$compile" -eq 0 ] && [ -n "$compiled" ]; then
+    echo "release-package: cargo compiled $compiled anew: the package would hold programs the effect stage did not test" >&2
+    exit 1
+fi
+
+# Where cargo put them, and the maintainer the metadata names.
+said="$(cargo metadata --quiet --format-version 1 --no-deps --locked | python3 -I -c '
+import json, sys
+metadata = json.load(sys.stdin)
+cli = next(package for package in metadata["packages"] if package["name"] == "atomos-cli")
+print(metadata["target_directory"])
+print(cli["metadata"]["deb"]["maintainer"])')"
+target="${said%%$'\n'*}"
+maintainer="${said#*$'\n'}"
+generated="$target/release/package"
+rm -rf "$generated"
+mkdir -p "$generated"
+
+# The copyright file, from the lock and the toolchain: every crate in the
+# programs, Rust's standard library's included, its holders and its licence
+# texts (ci/debian-copyright.py).
+cargo metadata --quiet --format-version 1 --locked --filter-platform x86_64-unknown-linux-gnu \
+    >"$generated/metadata.json"
+roots="$(IFS=,; echo "${PROGRAMS[*]}")"
+python3 -I ci/debian-copyright.py "$generated/metadata.json" "$roots" "$(rustc --print sysroot)" \
+    x86_64-unknown-linux-gnu >"$generated/copyright"
+rm "$generated/metadata.json"
+
+# The changelog Debian's policy asks every package for (12.7): the one
+# entry of this release. A changelog's trailer names the maintainer as the
+# control file does.
+{
+    printf 'atomos (%s) trixie; urgency=medium\n\n' "$debian_version"
+    printf '  * atomos %s,\n%s\n\n' "$version" "$built_from"
+    printf ' -- %s  %s\n' "$maintainer" "$(date -u -d "@$SOURCE_DATE_EPOCH" -R)"
+} | gzip -9 -n >"$generated/changelog.Debian.gz"
+
+# The manual pages, one a command, compressed as Debian's policy asks
+# (12.1), with no name or time in the gzip header.
+mkdir "$generated/man"
+"$target/release/atomos" __manual "$generated/man"
+for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
+
+# The completion scripts, from the parser of the program packaged.
+"$target/release/atomos" completions bash >"$generated/atomos.bash"
+"$target/release/atomos" completions zsh >"$generated/_atomos"
+"$target/release/atomos" completions fish >"$generated/atomos.fish"
+
+mkdir -p "$out"
+cargo deb --quiet --locked --no-build --no-strip -p atomos-cli \
+    --deb-version "$debian_version" --output "$out" >&2
+package="$out/atomos_${debian_version}_amd64.deb"
+[ -f "$package" ] || { echo "release-package: cargo-deb wrote no $package" >&2; exit 1; }
+readlink -f "$package"
