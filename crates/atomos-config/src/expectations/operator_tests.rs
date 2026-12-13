@@ -165,8 +165,12 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             package.defined.line(),
             Level::Two,
             scripted(
-                "v=$(dpkg-query -W -f='${db:Status-Status} ${Version}' \"$0\" 2>/dev/null) && \
-                 case \"$v\" in \"installed $1\"*) exit 0 ;; esac; exit 1",
+                &format!(
+                    "awk -v p=\"$0\" -v v=\"$1\" '$1 == \"Package:\" {{ here = $2 == p }} \
+                     here && $1 == \"Version:\" && (v == \"\" || index($2, v) == 1) {{ found = 1 \
+                     }} END {{ exit !found }}' {}",
+                    super::PACKAGE_LIST
+                ),
                 &[
                     &package.value,
                     version.map_or("", |version| version.value.as_str()),

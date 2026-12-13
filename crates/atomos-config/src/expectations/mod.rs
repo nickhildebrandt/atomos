@@ -1134,33 +1134,32 @@ fn as_nmcli_prints(value: &str) -> String {
     value.replace('\\', "\\\\").replace(':', "\\:")
 }
 
-/// That dpkg installed a package, and was asked to.
-///
-/// The status in brackets, so that the needle is the whole of it:
-/// `deinstall ok installed` -- a package somebody asked to remove -- holds
-/// `install ok installed` as a part.
-/// A breaker that tells dpkg's database `package` is in `status`, and puts
-/// the database back as it was (Q-230).
-fn in_dpkg(package: &str, status: &str) -> Breaker {
-    let database = "/var/lib/dpkg/status";
+/// The image's list of the packages it carries, written by the build from
+/// its record once the package tooling has gone (Q-402): a paragraph a
+/// package, `Package:`, `Version:` and `Architecture:`, in the order of their
+/// names, as dpkg's own database writes the same three fields. What asked
+/// dpkg on a running machine asks this instead.
+pub const PACKAGE_LIST: &str = "/usr/lib/atomos/packages";
+
+/// A breaker that takes `package` off the image's list, and puts the list
+/// back as it was (Q-230).
+fn off_the_list(package: &str) -> Breaker {
     let stanza = package.replace('.', "\\.");
     Breaker::Commands {
         breaks: format!(
-            "cp -p {database} /run/atomos-broken-dpkg-status && sed -i {} {database}",
-            quoted(&format!(
-                "/^Package: {stanza}$/,/^$/ s/^Status: .*/Status: {status}/"
-            ))
+            "cp -p {PACKAGE_LIST} /run/atomos-broken-packages && sed -i {} {PACKAGE_LIST}",
+            quoted(&format!("/^Package: {stanza}$/,/^$/d"))
         ),
-        mends: format!("mv /run/atomos-broken-dpkg-status {database}"),
+        mends: format!("mv /run/atomos-broken-packages {PACKAGE_LIST}"),
     }
 }
 
+/// That the image carries a package: its paragraph in the image's list, by
+/// the `Package:` line whole, so that `vim` cannot pass on `vim-common`.
 fn installed(package: &str) -> Check {
-    Check::CommandOutputContains {
-        argv: ["dpkg-query", "-W", "-f=[${Status}]", package]
-            .map(str::to_owned)
-            .to_vec(),
-        needle: "[install ok installed]".to_owned(),
+    Check::FileContains {
+        path: PACKAGE_LIST.to_owned(),
+        needle: format!("Package: {package}\n"),
     }
 }
 

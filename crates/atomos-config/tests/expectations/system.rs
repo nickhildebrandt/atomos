@@ -34,6 +34,34 @@ fn a_minimal_file_still_makes_claims() {
 }
 
 #[test]
+fn every_machine_is_asked_that_no_boot_compiled_its_keymap() {
+    // M15.31: the console is set from the build's caches, and a cache a boot
+    // wrote is younger than the image's time stamps, which are all 0. The
+    // claim is made of a layout nobody wrote down as well: every image has a
+    // console.
+    for source in ["name: minimal\n", "name: gw\nsystem:\n  keyboard: de\n"] {
+        let expectations = derive(&config(source));
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == "system:keyboard/compiled_once")
+            .expect("the claim that no boot compiles the keymap");
+        assert_eq!(claim.level, Level::Three);
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a yes or no: {:?}", claim.check);
+        };
+        let script = argv.last().expect("a script");
+        assert!(
+            script.starts_with("test -e /etc/console-setup/cached_setup_keyboard.sh && "),
+            "a cache that is not there is no cache left alone: {script}"
+        );
+        assert!(
+            script.contains("-name 'cached_*' -newermt @0"),
+            "every cache, younger than the image: {script}"
+        );
+    }
+}
+
+#[test]
 fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
     let ids = |source: &str| -> BTreeSet<String> {
         derive(&config(source))

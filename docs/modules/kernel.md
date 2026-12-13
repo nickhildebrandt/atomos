@@ -109,7 +109,7 @@ The claims every image makes about this, answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `base:microcode/intel`, `base:microcode/amd` | L2 | `dpkg-query` says each microcode package is installed |
+| `base:microcode/intel`, `base:microcode/amd` | L2 | The image's list (`/usr/lib/atomos/packages`) names each microcode package |
 | `base:firmware` | L2 | The same for `firmware-linux-nonfree` — not derived for `target: vm` |
 | `base:microcode/revision` | L2 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
 

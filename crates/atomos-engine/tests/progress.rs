@@ -226,6 +226,7 @@ fn every_stage_is_known_before_the_first_begins() {
             "Extract kernel for boot image",
             "Audit root filesystem for shipping",
             "Record installed packages",
+            "Remove package tooling",
             "Compress root filesystem (squashfs, zstd)",
             "Assemble initramfs and unified kernel image",
             "Write unified kernel image",

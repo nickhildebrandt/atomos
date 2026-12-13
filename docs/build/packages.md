@@ -17,6 +17,7 @@ in three stages, all built:
 | 1 | **The fetch side**: verified by atomos, fetched at once, kept by content, handed to dpkg | Built, this page |
 | 2 | The lock list kept with the project, raised daily, and every build taken from it | Built, [section 2](#2-which-packages-resolved-once-into-a-lock-list) |
 | 3 | **The extractor**: atomos's own resolver and order, and the root laid from Debian's packages with no base image; apt runs nowhere; dpkg runs the scripts | Built (M15.21, M15.28), [section 5](#5-the-root-and-the-order-dpkg-installs-in) |
+| 4 | **No tooling in the image**: apt, dpkg, debconf and Perl taken out after the last step (Q-402) | Built (M15.29), [section 6](#6-the-package-tooling-taken-out) |
 
 "The extractor" is the whole of atomos's side: it fetches, verifies,
 caches and orders; dpkg installs.
@@ -263,14 +264,88 @@ module that runs it. It is read from the tree, so a step from the cache says
 it too; `atomos validate` does not say it, as what a script enables is known
 only from the script, which validate never reads.
 
+## 6. The package tooling taken out
+
+**A finished image carries no package tooling** (Q-402, [decision
+0062](../decisions/0062-the-package-free-image.md)): apt, dpkg and its
+database, debconf, ucf, adduser and the Perl they bring are build-time
+things. After the inventory -- `manifest::installed`, the last reader of
+dpkg's database -- and before the tree is packed, the build's own stage
+*Remove package tooling* (`atomos_engine::tooling`) takes them out, by
+Debian's semantics and from dpkg's own records, read before dpkg goes:
+
+1. **dpkg has nothing left to do, or the build stops.** Every package is
+   installed (or held), none has a trigger pending or awaited, nothing is
+   activated and unrecorded (`triggers/Unincorp`), nothing is in dpkg's
+   journal (`updates/`). Afterwards nobody could finish it.
+2. **What goes is decided from the packages' relations**, as dpkg's status
+   file says them: apt, `sqv`, `gpgv`, `debian-archive-keyring`, dpkg,
+   debconf, ucf and adduser, with every package of Priority `optional` that
+   only what goes depends on (`libapt-pkg7.0`); and Perl -- `perl-base` and
+   the modules of the archive's `perl` section that depend on it, debconf's
+   -- where no package that stays needs full Perl, the package `perl`, and
+   no program that stays runs it (7, below). A
+   package that stays and depends on debconf, ucf or adduser needs them for
+   its maintainer scripts, which have all run.
+3. **What a package that stays needs, stays.** Perl, where something needs
+   full Perl (`git`, `dpkg-dev`); the whole of the tooling, where a package
+   that stays depends on dpkg, apt, `sqv`, `gpgv` or the keyring, or a step
+   asks for one by name -- dpkg's database then stays true to the image,
+   rather than naming packages whose files are gone. Decided by Debian's
+   hard dependencies alone, and not said: what a package of the image needs
+   is a part of the image (the owner, 2026-12-13). The build record keeps
+   which package stayed and what kept it ([`tooling`](manifest.md#what-it-says)).
+4. **Each package goes by its own list** (`info/<package>.list`), every link
+   above a path followed, as merged `/usr` has them: its files and links,
+   and its directories where nothing is left in them. A path a package that
+   stays ships too stays; a path another package's diversion moved goes from
+   where it was moved to; a file another name of which stays keeps that
+   name. **Each package's `copyright` stays**, beside the licences of
+   everything else. With dpkg go `/var/lib/dpkg`, `/etc/dpkg`, its two logs
+   (links to nothing, which the package module makes), deb-systemd-helper's
+   record and `/usr/share/bug` and `/usr/share/lintian`, which only
+   reportbug and lintian read; with apt `/var/lib/apt`, `/etc/apt`,
+   `/var/cache/apt` and `/var/log/apt`; with debconf `/var/cache/debconf`;
+   with ucf `/var/lib/ucf`.
+5. **What only a script or a trigger could set right is refused**, naming
+   it: a diversion a package that goes holds, an alternative chosen among
+   its files, a trigger of a package that stays whose work the image keeps.
+   Two triggers are set off by every image and their work is kept by none:
+   `ldconfig`, whose cache systemd's `ldconfig.service` builds again at
+   every boot -- the writable `/etc` starts without the stamp that would
+   keep it from running -- and man-db's index of `/usr/share/man`, which the
+   package module empties after every install.
+6. **The image's list is written** from the record, at
+   `/usr/lib/atomos/packages`: a paragraph a package it carries --
+   `Package:`, `Version:`, `Architecture:` -- as dpkg's database writes the
+   same three fields. Every claim that asked dpkg on the running machine
+   asks the list ([packages](../modules/packages.md#tests)), and
+   `packages:tooling_absent` holds every image to having no tool of the
+   tooling its list does not name.
+7. **A program that stays keeps its interpreter.** Debian lets a package
+   rely on what is Essential without declaring it, so its relations do not
+   name every user of `perl-base`: the first line of a program does. A
+   program that stays whose `#!` names an interpreter a package that goes
+   ships -- by its path, or by the name `env` would find nowhere else --
+   keeps that package, as a dependency would, and the record's `tooling`
+   says which program kept it. In practice `openssl`'s `c_rehash`, the
+   kernel's hooks of `linux-base` and `init-system-helpers`' scripts keep
+   `perl-base` in every image that has them, which is every image: Perl
+   goes only where nothing that stays runs it.
+
+The record and the bill of materials still name every package dpkg
+installed, the tooling among them: the record is the build's lock list, and
+`--from-record` lays the same root from it; its `tooling` names what was
+taken out and what stayed. On `examples/ci` the step takes
+out eight packages and keeps Perl; what it saves is in
+[measurement 0093](../measurements/0093-the-package-free-image.md).
+
 ## What is open
 
 - **A machine key signing the daily raise** -- the decision's later block:
   until then a person reviews the diff `atomos lock update` leaves.
 - **The rescue shell's package** (`busybox-static`, Q-094) is still kept in
   the step store under its hash rather than in the pool.
-- **apt, dpkg, debconf and perl in the finished image** -- taken out by a
-  block of its own; nothing in the image installs a package.
 
 ## Related
 

@@ -382,9 +382,11 @@ does what Debian's script does, and the module's own server is enabled,
 Debian's unit is not, and the notice is said only for the plain package.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
-`drivers:*/installed` ask `dpkg-query` (L2), and
-`hardening:not_periodic/<timer>` asks `systemctl is-enabled` whether each timer
-is disabled (L3).
+`drivers:*/installed` ask the image's list of its packages,
+`/usr/lib/atomos/packages` (L2) -- the finished image carries no dpkg to ask
+([the package tooling](../build/packages.md#6-the-package-tooling-taken-out))
+-- and `hardening:not_periodic/<timer>` asks systemd whether each timer is
+disabled, or gone with the tooling that shipped it (L3).
 
 ## Pitfalls
 

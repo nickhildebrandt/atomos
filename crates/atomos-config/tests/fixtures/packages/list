@@ -1,0 +1,11 @@
+Package: base-files
+Version: 13.8+deb13u8
+Architecture: amd64
+
+Package: coreutils
+Version: 9.7-3
+Architecture: amd64
+
+Package: coreutils-from-elsewhere
+Version: 1.0
+Architecture: amd64

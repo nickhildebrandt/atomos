@@ -43,7 +43,7 @@ there first, and one systemd made up only where the file has none of its name.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `nss:installed` | L2 | `dpkg-query` says `libnss-systemd` is installed | The package is there. Broken by marking it removed in dpkg's status |
+| `nss:installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names `libnss-systemd` | The package is there. Broken by taking it off the list |
 | `nss:asked` | L2 | The `passwd:` line of `/etc/nsswitch.conf` names `systemd` | The machine asks it. Broken by taking the word out of the line, and the file put back as it was |
 
 Both are made about every image, from no field ("from nss (default)").

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The packages a file declares, claimed installed and whole.
+//! The packages a file declares, claimed on the image's list, and the
+//! package tooling no image carries (Q-402).
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST, derive};
 use indoc::indoc;
 
 use super::config;
 
 #[test]
-fn every_declared_package_is_claimed_installed() {
+fn every_declared_package_is_claimed_on_the_image_s_list() {
     let source = indoc! {"
         name: gw
         packages:
@@ -17,59 +18,179 @@ fn every_declared_package_is_claimed_installed() {
     "};
     let expectations = derive(&config(source));
     for package in ["vim", "tcpdump"] {
-        assert!(
-            expectations
-                .iter()
-                .any(|expectation| expectation.id == format!("packages:installed/{package}")),
-            "no claim for {package}"
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == format!("packages:installed/{package}"))
+            .unwrap_or_else(|| panic!("no claim for {package}"));
+        // The paragraph by its whole name: `vim` is not found in the
+        // paragraph of `vim-common`.
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: PACKAGE_LIST.to_owned(),
+                needle: format!("Package: {package}\n"),
+            }
+        );
+        // Broken by taking it off the list, and the list put back.
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        assert_eq!(
+            breaks,
+            &format!(
+                "cp -p {PACKAGE_LIST} /run/atomos-broken-packages && sed -i \
+                 '/^Package: {package}$/,/^$/d' {PACKAGE_LIST}"
+            )
+        );
+        assert_eq!(
+            mends,
+            &format!("mv /run/atomos-broken-packages {PACKAGE_LIST}")
         );
     }
-    // dpkg's record of the package, by its whole name: `vim` is not found
-    // in the record of `vim-common`.
-    let listed = expectations
+    // No claim is left that asks a dpkg no image carries.
+    for asked in ["dpkg-query", "/var/lib/dpkg"] {
+        assert!(
+            !expectations
+                .iter()
+                .any(|expectation| format!("{:?}", expectation.check).contains(asked)),
+            "a claim asks {asked}"
+        );
+    }
+}
+
+#[test]
+fn a_dot_in_a_package_s_name_is_taken_as_itself_by_its_breaker() {
+    let expectations = derive(&config("name: gw\npackages:\n  - libapt-pkg7.0\n"));
+    let claim = expectations
         .iter()
-        .find(|expectation| expectation.id == "packages:listed/vim")
-        .expect("the listed claim");
-    assert_eq!(
-        listed.check,
-        Check::FileContains {
-            path: "/var/lib/dpkg/status".to_owned(),
-            needle: "Package: vim\n".to_owned(),
-        }
+        .find(|expectation| expectation.id == "packages:installed/libapt-pkg7.0")
+        .expect("the claim");
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert!(
+        breaks.contains("'/^Package: libapt-pkg7\\.0$/,/^$/d'"),
+        "{breaks}"
     );
 }
 
 #[test]
-fn declaring_packages_claims_none_was_left_half_installed() {
-    // The negative half. A package left unpacked but unconfigured reports
-    // success from apt and breaks at first boot.
-    let source = "name: gw\npackages:\n  - vim\n";
-    let expectations = derive(&config(source));
+fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
+    // Derived from no declaration: a file with no packages makes it too, and
+    // it is the only package claim such a file makes.
+    let expectations = derive(&config("name: gw\n"));
+    let package_claims: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .filter(|id| id.starts_with("packages:"))
+        .collect();
+    assert_eq!(package_claims, ["packages:tooling_absent"]);
     let claim = expectations
         .iter()
-        .find(|expectation| expectation.id == "packages:none_half_installed")
-        .expect("the half-installed claim");
-    // Every state dpkg leaves a package in half-way, not only `unpacked`:
-    // anything that is not installed, removed with its configuration kept,
-    // or not there at all.
+        .find(|expectation| expectation.id == "packages:tooling_absent")
+        .expect("the claim");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a yes or no: {:?}", claim.check);
     };
     let script = argv.last().expect("a script");
-    assert!(script.contains("db:Status-Status"), "{script}");
     assert!(
-        script.contains("grep -qvxE 'installed|config-files|not-installed'"),
+        script.starts_with(&format!("test -e {PACKAGE_LIST} && ")),
         "{script}"
+    );
+    for (program, package) in [
+        ("/usr/bin/dpkg", "dpkg"),
+        ("/usr/bin/apt-get", "apt"),
+        ("/usr/bin/debconf", "debconf"),
+        ("/usr/bin/perl", "perl-base"),
+    ] {
+        assert!(
+            script.contains(&format!(
+                "{{ test ! -e {program} || grep -qx 'Package: {package}' {PACKAGE_LIST}; }}"
+            )),
+            "{program}: {script}"
+        );
+    }
+    // Broken where the image has dpkg and where it has none: dpkg off the
+    // list, and a dpkg where there is none, taken away again.
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert!(breaks.contains("'/^Package: dpkg$/,/^$/d'"), "{breaks}");
+    assert!(
+        breaks.ends_with("{ test -e /usr/bin/dpkg || ln -s /bin/true /usr/bin/dpkg; }"),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with("{ test ! -L /usr/bin/dpkg || rm /usr/bin/dpkg; }"),
+        "{mends}"
     );
 }
 
 #[test]
-fn a_file_with_no_packages_makes_no_package_claims() {
-    let expectations = derive(&config("name: gw\n"));
-    assert!(
-        !expectations
-            .iter()
-            .any(|expectation| expectation.id.starts_with("packages:")),
-        "claims must follow from declarations, not exist regardless"
-    );
+#[ignore = "an oracle: needs sh, grep and sed, and the mechanism stage runs it"]
+fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken() {
+    // Asked of a tree of the test's own: the claim's paths moved under it.
+    let claim = derive(&config("name: gw\n"))
+        .into_iter()
+        .find(|expectation| expectation.id == "packages:tooling_absent")
+        .expect("the claim");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no");
+    };
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-tooling-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = directory.path().to_string_lossy().into_owned();
+    let rooted = |text: &str| {
+        text.replace(" /usr/", &format!(" {root}/usr/"))
+            .replace(" /run/", &format!(" {root}/run/"))
+    };
+    let asked = || {
+        std::process::Command::new(&argv[0])
+            .arg(&argv[1])
+            .arg(rooted(&argv[2]))
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    let run = |script: &str| {
+        assert!(
+            std::process::Command::new("sh")
+                .args(["-c", &rooted(script)])
+                .status()
+                .expect("sh runs")
+                .success(),
+            "{script}"
+        );
+    };
+    for directory in ["usr/bin", "usr/sbin", "usr/lib/atomos", "run"] {
+        std::fs::create_dir_all(under(&root, directory)).expect("a directory");
+    }
+    std::fs::write(
+        under(&root, "usr/lib/atomos/packages"),
+        "Package: coreutils\nVersion: 9.7-3\n",
+    )
+    .expect("written");
+    assert!(asked(), "no tooling, and a list");
+    std::fs::write(under(&root, "usr/bin/perl"), "").expect("written");
+    assert!(!asked(), "Perl the list does not name");
+    std::fs::write(
+        under(&root, "usr/lib/atomos/packages"),
+        "Package: coreutils\nVersion: 9.7-3\n\nPackage: perl-base\nVersion: 5.40.1-6\n",
+    )
+    .expect("written");
+    assert!(asked(), "Perl the list names");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands");
+    };
+    run(breaks);
+    assert!(!asked(), "broken");
+    run(mends);
+    assert!(asked(), "mended");
+}
+
+/// `path` under `root`.
+fn under(root: &str, path: &str) -> String {
+    format!("{root}/{path}")
 }

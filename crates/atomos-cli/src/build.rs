@@ -1369,6 +1369,7 @@ mod tests {
                     step("Write files", "2", false),
                 ],
                 packages: Vec::new(),
+                tooling: manifest::Tooling::default(),
                 initramfs: Vec::new(),
                 warnings: Vec::new(),
             },

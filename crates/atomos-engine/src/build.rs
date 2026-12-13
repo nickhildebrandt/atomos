@@ -30,7 +30,7 @@ use crate::material::{self, Material};
 use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
-use crate::{audit, bootstrap, deliver, plan, run};
+use crate::{audit, bootstrap, deliver, plan, run, tooling};
 
 /// What the steps produced, before anything is made of it.
 ///
@@ -189,6 +189,10 @@ pub enum Error {
     /// The image carries something no image may.
     #[error(transparent)]
     Carries(#[from] audit::Carries),
+
+    /// The package tooling could not be taken out (Q-402).
+    #[error(transparent)]
+    Tooling(#[from] tooling::Refusal),
 
     /// A file could not be written in one of the formats asked for.
     #[error(transparent)]
@@ -459,6 +463,10 @@ fn held(
         let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
         Ok::<_, Error>((ingredients, release, packages))
     })?;
+    // The inventory was the last reader of dpkg's database: the package
+    // tooling goes, and the list of what the image carries is written in its
+    // place (Q-402).
+    let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -530,6 +538,7 @@ fn held(
         files.clone(),
         &release,
         packages,
+        tooling,
     );
 
     Ok(Built {
@@ -712,6 +721,7 @@ fn the_record(
     outputs: Vec<manifest::Output>,
     release: &str,
     packages: Vec<manifest::Package>,
+    tooling: manifest::Tooling,
 ) -> Manifest {
     Manifest {
         atomos: env!("CARGO_PKG_VERSION"),
@@ -743,6 +753,7 @@ fn the_record(
             })
             .collect(),
         packages,
+        tooling,
         initramfs: assembled
             .rescue
             .iter()
@@ -846,6 +857,36 @@ fn oversized(bytes: u64) -> Option<Warning> {
     } else {
         None
     }
+}
+
+/// The package tooling taken out of the assembled tree, after the inventory
+/// ([`tooling`]), what a step installed by name kept: for the record, what
+/// went and what stayed.
+fn without_tooling(
+    assembled: &mut Assembled,
+    packages: &[manifest::Package],
+    watching: &dyn Progress,
+    at: &progress::At,
+) -> Result<manifest::Tooling, Error> {
+    let asked: std::collections::BTreeSet<&str> = assembled
+        .plan
+        .steps
+        .iter()
+        .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
+        .collect();
+    let taken = progress::stage(watching, at.tooling, || {
+        tooling::take_out(&mut assembled.rootfs, &asked, packages).map_err(Error::from)
+    })?;
+    tracing::info!(
+        "took the package tooling out: {} paths of {} package(s) -- {}",
+        taken.paths,
+        taken.packages.len(),
+        taken.packages.join(", ")
+    );
+    Ok(manifest::Tooling {
+        removed: taken.packages,
+        kept: taken.kept,
+    })
 }
 
 /// The declared accounts that do not have the id their names and the others'

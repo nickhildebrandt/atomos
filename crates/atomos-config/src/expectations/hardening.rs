@@ -319,7 +319,7 @@ fn snakeoil_owned() -> Expectation {
 const SNAKEOIL_OWNED: &str = "ssl=\"${1%/}/etc/ssl\"; \
      owned() { [ \"$(stat -c '%U:%G %a' \"$1\" 2>/dev/null)\" = \"$2\" ] || \
      { echo \"$1 is not $2\"; exit 1; }; }; \
-     if [ \"$(dpkg-query -W -f='${db:Status-Status}' ssl-cert 2>/dev/null)\" = installed ]; then \
+     if grep -qx 'Package: ssl-cert' \"${1%/}/usr/lib/atomos/packages\" 2>/dev/null; then \
      owned \"$ssl/private/ssl-cert-snakeoil.key\" 'root:ssl-cert 640'; \
      owned \"$ssl/certs/ssl-cert-snakeoil.pem\" 'root:root 644'; \
      links=$(find \"$ssl/certs\" -maxdepth 1 -lname ssl-cert-snakeoil.pem); \
@@ -560,27 +560,42 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
-    // from a `.wants` directory is exactly what `systemctl is-enabled` reads.
+    // from a `.wants` directory is exactly what `systemctl is-enabled` reads
+    // -- and gone with their packages, the package tooling, from an image
+    // that carries none (Q-402), which systemd says as a unit not found.
+    // Broken by the timer enabled: the package's, or one put where there is
+    // none, and taken away again.
     for unit in [
         "apt-daily.timer",
         "apt-daily-upgrade.timer",
         "dpkg-db-backup.timer",
     ] {
+        let named = quoted(unit);
         out.push(Expectation {
             breaker: Breaker::Commands {
-                breaks: format!("systemctl enable --quiet {}", quoted(unit)),
-                mends: format!("systemctl disable --quiet {}", quoted(unit)),
+                breaks: format!(
+                    "{{ test \"$(systemctl show -P LoadState {named})\" != not-found || printf \
+                     '[Timer]\\nOnCalendar=daily\\n[Install]\\nWantedBy=timers.target\\n' > \
+                     /etc/systemd/system/{named}; }} && systemctl daemon-reload && systemctl \
+                     enable --quiet {named}"
+                ),
+                mends: format!(
+                    "systemctl disable --quiet {named} && rm -f /etc/systemd/system/{named} && \
+                     systemctl daemon-reload"
+                ),
             },
             id: format!("hardening:not_periodic/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
+            check: Check::CommandSucceeds {
                 argv: vec![
-                    "systemctl".to_owned(),
-                    "is-enabled".to_owned(),
-                    unit.to_owned(),
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
+                         \"$(systemctl is-enabled {named})\" = disabled"
+                    ),
                 ],
-                needle: "disabled".to_owned(),
             },
         });
     }

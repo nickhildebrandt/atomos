@@ -274,7 +274,9 @@ example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
 `Started chrony.service` and `Finished nftables.service` — L4. For units
 `disable` unlinked, `hardening:not_periodic/<timer>` for apt's and dpkg's
 timers and `manuals:not_periodic/man-db.timer` ask `systemctl is-enabled` on
-the machine (L3).
+the machine (L3) -- apt's and dpkg's where the image keeps its package
+tooling: where it does not, the timers went with it, and systemd knows no
+such unit.
 
 ## Pitfalls
 

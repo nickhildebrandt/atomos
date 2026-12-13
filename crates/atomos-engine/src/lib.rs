@@ -43,6 +43,7 @@ pub mod sbom;
 pub mod secure_boot;
 pub mod snapshot;
 pub mod store;
+pub mod tooling;
 pub mod upstream;
 pub mod variables;
 pub mod version;

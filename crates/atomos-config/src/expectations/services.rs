@@ -12,8 +12,8 @@
 
 use super::hardening::UNCONFINED;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in, in_dpkg, installed,
-    quoted,
+    Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in, installed,
+    off_the_list, quoted,
 };
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
@@ -122,7 +122,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
 fn package(service: &Service) -> Option<Expectation> {
     let package = service.package.as_ref()?;
     Some(Expectation {
-        breaker: in_dpkg(&package.value, "deinstall ok config-files"),
+        breaker: off_the_list(&package.value),
         id: format!("services:package/{}", service.name.value),
         level: Level::Two,
         origin: Origin::placed("services.package", package),

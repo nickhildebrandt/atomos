@@ -55,7 +55,7 @@ pub(super) fn derive(
 
         out.push(Expectation {
             // Removed, as dpkg would say of it, and back.
-            breaker: super::in_dpkg(keystone(driver), "deinstall ok config-files"),
+            breaker: super::off_the_list(keystone(driver)),
             id: format!("drivers:{name}/installed"),
             level: Level::Two,
             origin: origin.clone(),

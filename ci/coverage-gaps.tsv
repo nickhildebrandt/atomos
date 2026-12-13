@@ -102,9 +102,9 @@ crates/atomos-output/src/summary.rs	2
 crates/atomos-pppoe/src/lib.rs	3
 crates/atomos-pppoe/src/provider.rs	1
 crates/atomos-qemu/src/monitor.rs	5
-crates/atomos-testd/src/answer.rs	121
+crates/atomos-testd/src/answer.rs	97
 crates/atomos-testd/src/asked.rs	27
-crates/atomos-testd/src/breaking.rs	63
+crates/atomos-testd/src/breaking.rs	58
 crates/atomos-testd/src/claim.rs	3
 crates/atomos-testd/src/dhcp.rs	23
 crates/atomos-testd/src/dns.rs	19

@@ -3,7 +3,7 @@
 //! The operator's tests (Q-186, Q-254): each kind a claim, from inside
 //! and from outside.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, PACKAGE_LIST, derive};
 
 use super::config;
 
@@ -15,13 +15,19 @@ fn test_claim(block: &str, name: &str) -> atomos_config::expectations::Expectati
         .unwrap_or_else(|| panic!("tests:{name} is claimed"))
 }
 
-/// Whether a command claim's words hold, run here.
+/// Whether a command claim's words hold, run here -- the image's list of
+/// its packages, which this machine has none of, read from the fixture's.
 fn holds_here(check: &Check) -> bool {
     let Check::CommandSucceeds { argv } = check else {
         panic!("{check:?}")
     };
+    let list = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/packages/list");
     std::process::Command::new(&argv[0])
-        .args(&argv[1..])
+        .args(
+            argv[1..]
+                .iter()
+                .map(|word| word.replace(PACKAGE_LIST, list)),
+        )
         .status()
         .expect("it runs")
         .success()

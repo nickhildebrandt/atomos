@@ -27,7 +27,7 @@ use crate::schema::{Config, Target};
 /// Every image, whatever it is for — and the firmware, for a real machine.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let installed = |facet: &str, package: &str| Expectation {
-        breaker: super::in_dpkg(package, "deinstall ok config-files"),
+        breaker: super::off_the_list(package),
         id: format!("base:{facet}"),
         level: Level::Two,
         origin: Origin::defaulted("base"),

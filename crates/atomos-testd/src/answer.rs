@@ -744,37 +744,53 @@ fn kept_as_said(log: &str, id: &str) -> Answer {
     }
 }
 
-/// Whether the console's loaded keymap is the one that layout compiles to.
+/// Whether the console's loaded keymap is the one the build compiled for
+/// the layout.
 ///
 /// Two questions, and neither of them is "what was this machine told":
-/// `dumpkeys` prints the map the **kernel is holding**, and `ckbcomp` compiles
-/// the **named layout** to the same kind of map. Comparing them is true
-/// whichever service applied it and false when nothing did — which is the
-/// state this image was in until somebody looked.
+/// `dumpkeys` prints the map the **kernel is holding**, and the keymap
+/// console-setup compiled from the configured layout at build time -- the
+/// one cache in [`CONSOLE_SETUP`], which no boot compiles again (M15.31) --
+/// is what the layout is. Comparing them is true whichever service applied
+/// it and false when nothing did -- which is the state this image was in
+/// until somebody looked. That the cache is of the layout the file names is
+/// the build's: console-setup compiled it from the file, whose own claim
+/// says the layout.
 ///
 /// Compared on the plain keysym of each keycode both of them define, and only
-/// where that keysym is a **character**. The two tools do not agree about
+/// where that keysym is a **character**. The two do not agree about
 /// whitespace, about how many columns to print, or about how to spell a key:
-/// `dumpkeys` says `one` where `ckbcomp` says `U+0031`, and `Escape` where it
-/// says `Escape`. Asking both for numbers and comparing only the ones that
-/// produce a character removes every difference that is about spelling — and
-/// the keys that produce characters are exactly the ones a layout is about.
+/// `dumpkeys` says `one` where the compiled map says `U+0031`, and `Escape`
+/// where it says `Escape`. Asking both for numbers and comparing only the ones
+/// that produce a character removes every difference that is about spelling
+/// -- and the keys that produce characters are exactly the ones a layout is
+/// about.
 fn console_holds(layout: &str) -> Answer {
+    keymap_held(
+        layout,
+        Path::new(CONSOLE_SETUP),
+        &["dumpkeys", "--keys-only", "--numeric"],
+    )
+}
+
+/// Whether what `console` prints is the keymap the build compiled into
+/// `directory` for `layout`, as [`console_holds`] asks it.
+fn keymap_held(layout: &str, directory: &Path, console: &[&str]) -> Answer {
+    let Some(cache) = compiled_keymap(directory) else {
+        return Answer::Failed(format!(
+            "{} holds no one keymap the build compiled for {layout}",
+            directory.display()
+        ));
+    };
     // A program that failed printed nothing to compare, and nothing to compare
     // agrees with everything: so a failure is the answer, not an empty map.
-    let loaded = match output_of(&["dumpkeys", "--keys-only", "--numeric"]) {
-        Ok(ran) if ran.worked => ran.said,
-        Ok(ran) => {
-            return Answer::Failed(format!("the console could not be read: {}", ran.status));
-        }
-        Err(why) => return Answer::Failed(format!("the console could not be read: {why}")),
+    let compiled = match printed(&["zcat", &cache.to_string_lossy()], &cache.display()) {
+        Ok(compiled) => compiled,
+        Err(failed) => return failed,
     };
-    let compiled = match output_of(&["ckbcomp", layout]) {
-        Ok(ran) if ran.worked => ran.said,
-        Ok(ran) => {
-            return Answer::Failed(format!("{layout} could not be compiled: {}", ran.status));
-        }
-        Err(why) => return Answer::Failed(format!("{layout} could not be compiled: {why}")),
+    let loaded = match printed(console, &"the console") {
+        Ok(loaded) => loaded,
+        Err(failed) => return failed,
     };
 
     let (loaded, compiled) = (characters(&loaded), characters(&compiled));
@@ -804,6 +820,39 @@ fn console_holds(layout: &str) -> Answer {
         "the console is holding another layout: {}",
         differ.join(", ")
     ))
+}
+
+/// What `argv` printed, or the answer that `what` could not be read.
+fn printed(argv: &[&str], what: &dyn std::fmt::Display) -> Result<String, Answer> {
+    match output_of(argv) {
+        Ok(ran) if ran.worked => Ok(ran.said),
+        Ok(ran) => Err(Answer::Failed(format!(
+            "{what} could not be read: {}",
+            ran.status
+        ))),
+        Err(why) => Err(Answer::Failed(format!("{what} could not be read: {why}"))),
+    }
+}
+
+/// Where console-setup keeps what it compiled at build time: the keymap
+/// among it, `cached_<charmap>_<backspace>.kmap.gz`.
+pub(crate) const CONSOLE_SETUP: &str = "/etc/console-setup";
+
+/// The keymap the build compiled for the console, in `directory`: the one
+/// `cached_*.kmap.gz` there -- none where there is none, or more than one to
+/// choose between.
+pub(crate) fn compiled_keymap(directory: &Path) -> Option<std::path::PathBuf> {
+    let mut found = std::fs::read_dir(directory)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|name| name.starts_with("cached_") && name.ends_with(".kmap.gz"))
+        });
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
 }
 
 /// The kernel's type for a key that is a letter, as `dumpkeys --numeric`
@@ -1807,6 +1856,77 @@ mod tests {
             panic!("this machine is not in {elsewhere}");
         };
         assert!(why.contains(elsewhere), "{why}");
+    }
+
+    #[test]
+    fn the_console_holds_the_layout_where_it_holds_the_compiled_keymap() {
+        use super::keymap_held;
+
+        let directory = directory("held");
+        let at = std::path::Path::new(&*directory);
+        let console = at.join("console");
+        let console_said = console.to_string_lossy().into_owned();
+        let held = |argv: &[&str]| keymap_held("de", at, argv);
+        let Answer::Failed(why) = held(&["true"]) else {
+            panic!("no compiled keymap to compare with");
+        };
+        assert!(
+            why.ends_with("holds no one keymap the build compiled for de"),
+            "{why}"
+        );
+        // Not a gzip file: zcat fails, and says so.
+        let cache = at.join("cached_UTF-8_del.kmap.gz");
+        std::fs::write(&cache, "keycode 16 = +U+0071\n").expect("written");
+        let Answer::Failed(why) = held(&["true"]) else {
+            panic!("a cache that cannot be read compares with nothing");
+        };
+        assert!(why.contains("could not be read"), "{why}");
+        std::fs::write(at.join("cached_UTF-8_del.kmap"), "keycode 16 = +U+0071\n")
+            .expect("written");
+        let gzipped = std::process::Command::new("gzip")
+            .args(["-f", "-n"])
+            .arg(at.join("cached_UTF-8_del.kmap"))
+            .status()
+            .expect("gzip runs");
+        assert!(gzipped.success());
+        let Answer::Failed(why) = held(&["false"]) else {
+            panic!("a console that cannot be read holds nothing");
+        };
+        assert!(why.starts_with("the console could not be read: "), "{why}");
+        let Answer::Failed(why) = held(&["/nonexistent/dumpkeys"]) else {
+            panic!("a console that cannot be read holds nothing");
+        };
+        assert!(why.starts_with("the console could not be read: "), "{why}");
+        // The kernel's own encoding of a letter, as `dumpkeys` prints it.
+        std::fs::write(&console, "keycode 16 = +0x0b71\n").expect("written");
+        assert_eq!(held(&["cat", &console_said]), Answer::Ok);
+        std::fs::write(&console, "keycode 16 = +0x0b61\n").expect("written");
+        let Answer::Failed(why) = held(&["cat", &console_said]) else {
+            panic!("another layout is not this one");
+        };
+        assert!(
+            why.starts_with("the console is holding another layout"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn the_compiled_keymap_is_the_one_cache_of_a_keymap_there() {
+        use super::compiled_keymap;
+
+        let directory = directory("keymap");
+        let at = std::path::Path::new(&*directory);
+        assert_eq!(compiled_keymap(&at.join("absent")), None, "no directory");
+        std::fs::write(at.join("cached_setup_font.sh"), "").expect("written");
+        std::fs::write(at.join("remap.kmap.gz"), "").expect("written");
+        assert_eq!(compiled_keymap(at), None, "no cache of a keymap");
+        std::fs::write(at.join("cached_UTF-8_del.kmap.gz"), "").expect("written");
+        assert_eq!(
+            compiled_keymap(at),
+            Some(at.join("cached_UTF-8_del.kmap.gz"))
+        );
+        std::fs::write(at.join("cached_ISO-8859-15_del.kmap.gz"), "").expect("written");
+        assert_eq!(compiled_keymap(at), None, "two to choose between");
     }
 
     #[test]

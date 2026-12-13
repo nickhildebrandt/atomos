@@ -52,6 +52,9 @@ pub struct Manifest {
     pub steps: Vec<Step>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
+    /// The package tooling the finished image does without, and what of it
+    /// stayed and why (Q-402, decision 0062).
+    pub tooling: Tooling,
     /// Every package the initramfs carries something of, which no root
     /// filesystem has installed: the rescue shell's (Q-094).
     pub initramfs: Vec<Package>,
@@ -158,6 +161,28 @@ pub struct Package {
     pub sha256: Option<String>,
     /// Where that `.deb` is in the archive.
     pub url: Option<String>,
+}
+
+/// The package tooling a finished image does without (Q-402, decision
+/// 0062): what was taken out, and what of it stayed because the image needs
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Tooling {
+    /// The packages taken out, by name. `packages` still names each: it is
+    /// what dpkg installed, and the lock list a build from this record lays.
+    pub removed: Vec<String>,
+    /// The packages of the tooling that stayed, each with what kept it.
+    pub kept: Vec<Kept>,
+}
+
+/// A package of the tooling that stayed in the image.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Kept {
+    /// Its name.
+    pub package: String,
+    /// What kept it: a package of the image's hard dependency on it, or a
+    /// step that asked for it by name -- "git depends on perl".
+    pub because: String,
 }
 
 /// What `dpkg` says is installed: each package's version, by its name and the

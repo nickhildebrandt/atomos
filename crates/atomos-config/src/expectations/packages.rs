@@ -1,71 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from the `packages` block.
+//! Expectations derived from the `packages` block, and the one every image
+//! makes about its package tooling.
 //!
-//! A declared package makes two claims: that dpkg believes it is installed, and
-//! that it is installed *from* the archive rather than left half-configured.
-//! The second is the one that catches a build where dpkg reported success
-//! and something downstream unpacked without configuring.
+//! A declared package makes one claim: that the image carries it, as its
+//! list says (Q-402). That nothing was left half-installed is no claim of a
+//! running machine any more: the build refuses an image whose dpkg has work
+//! left before it takes dpkg out ([the tooling](../../../../docs/build/packages.md#6-the-package-tooling-taken-out)),
+//! and afterwards there is nobody to ask.
 
 use serde_saphyr::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, in_dpkg};
+use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
 
-/// One claim per declared package, plus the claim that nothing was left
-/// half-installed.
+/// The programs of the package tooling, each by its path and the package
+/// that ships it: none of them is on a machine whose list does not name its
+/// package.
+const TOOLING: &[(&str, &str)] = &[
+    ("/usr/bin/dpkg", "dpkg"),
+    ("/usr/bin/apt-get", "apt"),
+    ("/usr/bin/sqv", "sqv"),
+    ("/usr/bin/gpgv", "gpgv"),
+    ("/usr/bin/debconf", "debconf"),
+    ("/usr/bin/ucf", "ucf"),
+    ("/usr/sbin/adduser", "adduser"),
+    ("/usr/bin/perl", "perl-base"),
+];
+
+/// One claim per declared package, and the claim that the image carries no
+/// package tooling its list does not name.
 pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
-    let mut out = Vec::with_capacity(packages.len() * 2 + 1);
-
-    for package in packages {
-        let name = &package.value;
-        let origin = Origin::declared("packages", package.defined.line());
-
-        out.push(Expectation {
-            breaker: in_dpkg(name, "deinstall ok config-files"),
-            id: format!("packages:installed/{name}"),
-            level: Level::Two,
-            origin: origin.clone(),
-            check: super::installed(name),
-        });
-
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("packages:listed/{name}"),
-            level: Level::One,
-            origin,
-            check: Check::FileContains {
-                path: "/var/lib/dpkg/status".to_owned(),
-                // The line whole, so that `vim` cannot pass on `vim-common`.
-                needle: format!("Package: {name}\n"),
-            },
-        });
-    }
-
-    // Declaring any package at all makes one claim about the whole system: dpkg
-    // finished its work. A package left unpacked-but-not-configured reports
-    // success from apt and breaks at first boot, which is exactly the failure
-    // nobody sees until the machine is in a rack.
-    if let Some(first) = packages.first() {
-        out.push(Expectation {
-            breaker: in_dpkg(&first.value, "install ok unpacked"),
-            id: "packages:none_half_installed".to_owned(),
-            level: Level::Two,
-            origin: Origin::declared("packages", first.defined.line()),
-            // Every package in a state dpkg finished: installed, removed with
-            // its configuration kept, or not there. Not only `unpacked` --
-            // `half-configured`, `half-installed` and the two trigger states
-            // are packages dpkg stopped in the middle of as well.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "statuses=$(dpkg-query -W -f='${db:Status-Status}\\n') && ! printf '%s\\n' \
-                     \"$statuses\" | grep -qvxE 'installed|config-files|not-installed'"
-                        .to_owned(),
-                ],
-            },
-        });
-    }
-
+    let mut out: Vec<Expectation> = packages
+        .iter()
+        .map(|package| {
+            let name = &package.value;
+            Expectation {
+                breaker: off_the_list(name),
+                id: format!("packages:installed/{name}"),
+                level: Level::Two,
+                origin: Origin::declared("packages", package.defined.line()),
+                check: super::installed(name),
+            }
+        })
+        .collect();
+    out.push(tooling_absent());
     out
+}
+
+/// No package tooling on the machine but what its list names (Q-402): the
+/// build takes apt, dpkg, debconf, ucf, adduser and -- where nothing it keeps
+/// needs full Perl -- Perl out of every image, and keeps a part only where a
+/// package the image carries needs it, which its list then says. Derived
+/// from no declaration: true of every image.
+///
+/// The negative half is dpkg where the list does not name it: the list
+/// without dpkg's paragraph, and a dpkg where there is none.
+fn tooling_absent() -> Expectation {
+    let check = std::iter::once(format!("test -e {PACKAGE_LIST}"))
+        .chain(TOOLING.iter().map(|(program, package)| {
+            format!("{{ test ! -e {program} || grep -qx 'Package: {package}' {PACKAGE_LIST}; }}")
+        }))
+        .collect::<Vec<_>>()
+        .join(" && ");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp -p {PACKAGE_LIST} /run/atomos-broken-packages && sed -i \
+                 '/^Package: dpkg$/,/^$/d' {PACKAGE_LIST} && {{ test -e /usr/bin/dpkg || ln -s \
+                 /bin/true /usr/bin/dpkg; }}"
+            ),
+            mends: format!(
+                "mv /run/atomos-broken-packages {PACKAGE_LIST} && {{ test ! -L /usr/bin/dpkg || \
+                 rm /usr/bin/dpkg; }}"
+            ),
+        },
+        id: "packages:tooling_absent".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("(always)"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
+        },
+    }
 }

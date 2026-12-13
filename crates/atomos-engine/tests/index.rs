@@ -186,6 +186,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
+            tooling: atomos_engine::manifest::Tooling::default(),
             initramfs: vec![atomos_engine::manifest::Package {
                 name: "busybox-static".to_owned(),
                 version: "1:1.37.0-6+b9".to_owned(),
@@ -217,6 +218,34 @@ fn the_record_names_a_packages_checksum_where_the_index_does() {
         .find(|package| package.name == "libstdc++6")
         .expect("listed");
     assert_eq!((other.sha256.as_ref(), other.url.as_ref()), (None, None));
+}
+
+#[test]
+fn the_record_says_what_of_the_tooling_went_and_what_stayed_and_why() {
+    // Q-402, the owner's of 2026-12-13: what a package of the image needs
+    // stays without a word said; the record keeps what kept it.
+    let mut record = record();
+    record.tooling = atomos_engine::manifest::Tooling {
+        removed: vec!["apt".to_owned(), "dpkg".to_owned()],
+        kept: vec![atomos_engine::manifest::Kept {
+            package: "perl-base".to_owned(),
+            because: "git depends on perl".to_owned(),
+        }],
+    };
+    let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+    assert_eq!(
+        written["tooling"],
+        serde_json::json!({
+            "removed": ["apt", "dpkg"],
+            "kept": [{"package": "perl-base", "because": "git depends on perl"}]
+        })
+    );
+    // Nothing taken out and nothing kept is said as such, not left out.
+    let written: serde_json::Value = serde_json::from_str(&self::record().json()).expect("JSON");
+    assert_eq!(
+        written["tooling"],
+        serde_json::json!({"removed": [], "kept": []})
+    );
 }
 
 #[test]

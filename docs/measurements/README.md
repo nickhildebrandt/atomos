@@ -117,3 +117,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0090](0090-interpreters-and-package-tooling.md) | Which interpreters reach an image unneeded, what apt, dpkg, debconf, Perl and the package database weigh in each, what needs them on a running machine, and how the engine takes them out? |
 | [0091](0091-a-root-from-debians-packages.md) | With no base image, which installer lays a root: dpkg made fast, an unpacker of our own, or dpkg replaced? And what did `debian:trixie-slim` give without saying so? |
 | [0092](0092-erofs-or-squashfs.md) | EROFS or squashfs for the system image in its slot -- size per compressor, build time, sequential and random reads through dm-verity, memory, maturity, the writer -- and how large the ESP, the slot, the verity partition and a boot disk must be? |
+| [0093](0093-the-package-free-image.md) | What does taking the package tooling out of a finished image save on `examples/ci`, what goes, and what is said? |

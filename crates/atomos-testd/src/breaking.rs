@@ -170,11 +170,9 @@ enum ByItsKind {
     Unlisted(PathBuf),
     /// A file of this name and content put under the directory.
     Planted(PathBuf, &'static str, &'static [u8]),
-    /// Another keymap loaded, and the claimed one loaded back.
-    Keymap {
-        other: &'static str,
-        claimed: String,
-    },
+    /// One key of the console's keymap bound to another character, and the
+    /// keymap the build compiled loaded back.
+    Keymap,
     /// What the network meets changed by a script, and changed back by
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
@@ -219,10 +217,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 Path::new("/usr/share/zoneinfo").join(other),
             )
         }
-        ("keymap", [layout]) => ByItsKind::Keymap {
-            other: if *layout == "us" { "de" } else { "us" },
-            claimed: (*layout).to_owned(),
-        },
+        ("keymap", [_]) => ByItsKind::Keymap,
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -319,17 +314,29 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Acl(path, value))
         }
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
-        ByItsKind::Keymap { other, claimed } => {
-            run(&format!("ckbcomp {other} | loadkeys -q"))?;
-            // The layout as the build wrote it, quoted: it reaches a shell.
-            let claimed = format!("'{}'", claimed.replace('\'', "'\\''"));
-            Ok(Undo::Run(format!("ckbcomp {claimed} | loadkeys -q")))
-        }
+        ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => {
             run(&breaks)?;
             Ok(Undo::Run(mends))
         }
     }
+}
+
+/// The key of `q` on a US keyboard, and of `a` on a French one, made `@`:
+/// no layout puts that there, and the keymap claim compares it.
+const KEYMAP_BROKEN: &str = "printf 'keycode 16 = U+0040\\n' | loadkeys -q";
+
+/// The console's keymap broken by `breaks`, and mended by loading back the
+/// keymap the build compiled into `directory`.
+fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
+    let cache = answer::compiled_keymap(directory).ok_or_else(|| {
+        format!(
+            "{} holds no one keymap the build compiled to load back",
+            directory.display()
+        )
+    })?;
+    run(breaks)?;
+    Ok(Undo::Run(format!("loadkeys -q {}", quoted(&cache))))
 }
 
 /// A path as a shell takes it, whatever it holds.
@@ -748,8 +755,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, broken, by_its_kind, declared,
-        run_over,
+        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
+        declared, keymap_broken, run_over,
     };
     use crate::answer;
     use crate::claim::Claim;
@@ -775,6 +782,33 @@ mod tests {
             .prefix(&format!("atomos-breaking-{name}-"))
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    #[test]
+    fn a_keymap_is_broken_and_the_compiled_one_loaded_back() {
+        assert!(matches!(
+            by_its_kind("keymap", &["de"]),
+            Ok(ByItsKind::Keymap)
+        ));
+        let temporary = scratch("keymap");
+        let at = temporary.path();
+        let Err(why) = keymap_broken(at, "true") else {
+            panic!("nothing to load back is no breaker");
+        };
+        assert!(
+            why.ends_with("holds no one keymap the build compiled to load back"),
+            "{why}"
+        );
+        let cache = at.join("cached_UTF-8_del.kmap.gz");
+        std::fs::write(&cache, "").expect("written");
+        let Err(why) = keymap_broken(at, "false") else {
+            panic!("a breaker that failed broke nothing");
+        };
+        assert!(why.contains("failed"), "{why}");
+        let Ok(Undo::Run(mends)) = keymap_broken(at, "true") else {
+            panic!("broken, and mended by a command");
+        };
+        assert_eq!(mends, format!("loadkeys -q '{}'", cache.display()));
     }
 
     #[test]
