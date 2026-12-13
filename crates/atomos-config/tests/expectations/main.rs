@@ -101,10 +101,22 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         .expect("a directory of the call's own");
     let directory = temporary.path();
     let stand_in = directory.join(tool);
-    std::fs::write(&stand_in, "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n").expect("written");
-    let mut permissions = std::fs::metadata(&stand_in).expect("there").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&stand_in, permissions).expect("executable");
+    // Written by a process of its own, never through a descriptor of this
+    // one: a test on another thread that forks meanwhile carries such a
+    // descriptor into its child until that child execs, and `sh`, starting
+    // the stand-in then, finds it busy (ETXTBSY) -- a no that would be the
+    // harness's, not the check's.
+    let written = std::process::Command::new("/bin/sh")
+        .args([
+            "-c",
+            "printf '%s\\n' \"$BODY\" >\"$1\" && chmod 0755 \"$1\"",
+            "sh",
+        ])
+        .arg(&stand_in)
+        .env("BODY", "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"")
+        .status()
+        .expect("sh runs");
+    assert!(written.success(), "the stand-in for {tool} is written");
     let status = std::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
