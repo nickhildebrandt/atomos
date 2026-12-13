@@ -4020,6 +4020,10 @@ stage_deps() {
 # person who follows it. Anchors are worse: the page loads, so nothing looks
 # broken at all, and the reader simply lands somewhere else.
 #
+# A link is found by its `](`, not by its `[`: the text of a link wraps
+# over lines as any text does, and a link whose `[` is on the line before
+# is a link all the same, and was missed while its `[` had to be on its line.
+#
 # External links are deliberately not fetched. A check that reaches the network
 # turns somebody else's outage into our failed build, and the thing it would
 # catch -- a site reorganising -- is not something this repository can fix.
@@ -4030,7 +4034,7 @@ check_links() {
         | xargs --no-run-if-empty python3 -c '
 import os, re, sys, unicodedata
 
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^\s*```")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 

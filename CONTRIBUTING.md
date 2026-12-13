@@ -2935,7 +2935,7 @@ around:
 | `vm` | A hypervisor: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs |
 
 > **Decided 2026-12-13, not built** (Q-404, Q-405, [decision
-> 0062](docs/decisions/0062-one-machine-type.md)): atomos supports one
+> 0063](docs/decisions/0063-one-machine-type.md)): atomos supports one
 > machine type, an x86-64 PC booting by UEFI from its disks, with TPM 2.0
 > and Secure Boot under the project's keys always. `network_boot` goes --
 > there is no network boot -- and `vm` is that PC with a vTPM, only its
