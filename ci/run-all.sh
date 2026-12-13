@@ -4273,9 +4273,83 @@ PYEOF
     [ "$wrong" -eq 0 ] || action "give the newer row the next free id of its milestone, and name it so wherever it is referred to"
 }
 
+# The atomos API Standard (Q-355) is a table of rules that its checks -- the
+# lint, the breaking-change diff, the fuzzing, the system tests -- will read by
+# their ids. Until they are built, its form is held here: every rule row is an
+# id used once, a level of BCP 14 (or `withdrawn`), the rule, its source and
+# its checks, each one of the five kinds; every conflict row's id is used once; and every rule
+# the page names is a row of it, so that no reference points at nothing.
+check_api_standard() {
+    local page="docs/api/standard.md"
+    [ -f "$REPO_ROOT/$page" ] || return
+    have_python "the API standard's rules" || return
+    local said
+    if ! said="$(python3 -I - "$REPO_ROOT/$page" "$page" <<'PYEOF'
+import collections, re, sys
+
+path, name = sys.argv[1], sys.argv[2]
+LEVELS = {"MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY", "withdrawn"}
+CHECKS = {"lint", "diff", "fuzz", "system", "review"}
+rules, conflicts = collections.defaultdict(list), collections.defaultdict(list)
+named, in_fence = set(), False
+for number, line in enumerate(open(path, encoding="utf-8").read().splitlines(), 1):
+    if line.lstrip().startswith("```"):
+        in_fence = not in_fence
+        continue
+    if in_fence:
+        continue
+    cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+    if cells and re.fullmatch(r"C-\d{2,}", cells[0]):
+        conflicts[cells[0]].append(number)
+    if not cells or not cells[0].startswith("API-"):
+        named.update(re.findall(r"\bAPI-\d+\b", line))
+        continue
+    rule = cells[0]
+    if not re.fullmatch(r"API-\d{3,}", rule):
+        print(f"FAIL\t{name}:{number}: \"{rule}\" is not a rule id, API- and three digits or more")
+        continue
+    rules[rule].append(number)
+    if len(cells) != 5:
+        print(f"FAIL\t{name}:{number}: {rule} has {len(cells)} cells, not five: id, level, rule, source, check")
+        continue
+    _, level, text, source, check = cells
+    named.update(set(re.findall(r"\bAPI-\d+\b", text + " " + source)) - {rule})
+    if level not in LEVELS:
+        print(f"FAIL\t{name}:{number}: {rule}'s level \"{level}\" is none of {', '.join(sorted(LEVELS))}")
+    if not text or not source:
+        print(f"FAIL\t{name}:{number}: {rule} has no {'rule' if not text else 'source'}")
+    kinds = [kind.strip() for kind in check.split(",")]
+    if level == "withdrawn":
+        if check != "--":
+            print(f"FAIL\t{name}:{number}: {rule} is withdrawn and still names a check, \"{check}\"")
+    elif not kinds or any(kind not in CHECKS for kind in kinds) or len(set(kinds)) != len(kinds):
+        print(f"FAIL\t{name}:{number}: {rule}'s check \"{check}\" is not a list of {', '.join(sorted(CHECKS))}, each once")
+for table in (rules, conflicts):
+    for key, where in sorted(table.items()):
+        if len(where) > 1:
+            print(f"FAIL\t{name}: {key} is the id of {len(where)} rows, lines {', '.join(map(str, where))}")
+for missing in sorted(named - set(rules)):
+    print(f"FAIL\t{name}: {missing} is named but is no rule of the page")
+print(f"NOTE\t{name}: {len(rules)} rule(s) and {len(conflicts)} conflict(s) read")
+PYEOF
+)"; then
+        fail "the API standard: $page could not be read"
+        return
+    fi
+    local line wrong=0
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    [ "$wrong" -eq 0 ] || action "give each rule the next free id, a BCP 14 level, its source and its checks (lint, diff, fuzz, system, review), as the page's \"How to read this standard\" says"
+}
+
 stage_docs() {
     check_warnings_catalogue
     check_unique_ids
+    check_api_standard
 
     # §8: every module has a page of its own, docs/modules/<id>.md, with the
     # nine sections the index names, and the index links to it. Every YAML block

@@ -24,6 +24,7 @@ product (CONTRIBUTING.md §8).
 | [settings.md](settings.md) | The settings file: which machine an image is running on — the name, the wiring, the disks — written when it is installed and kept across every update. |
 | [test-kinds.md](test-kinds.md) | Which kinds of test each crate has -- unit, integration, property, fuzz -- and why none of a kind where it has none; the contract stage holds it to the tree. |
 | [schema/](schema/README.md) | The configuration schema: the blocks, the rules behind them, and the shape it is growing towards. |
+| [api/](api/standard.md) | The atomos API Standard (Q-355): every rule an API of atomos follows -- resources, names, values, errors, concurrency, idempotency, paging, operations, events, load, compatibility, security -- each with its source and its check, and the conflicts between Microsoft's, Google's and Zalando's guidelines resolved. |
 | [decisions/](decisions/) | One document per decision: what was chosen, why, and what the alternative was. Every direct dependency needs one (§4); so does every decision taken where the master prompt was silent. |
 | [measurements/](measurements/) | Numbers that were measured rather than assumed, reproducible by a third party (§13). The decisions built on them live next door. |
 | [modules/](modules/) | One page per module: fields, prerequisites, declared ports, tests, pitfalls, a complete example. A module without a page breaks the build (§8). |
