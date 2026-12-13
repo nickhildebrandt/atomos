@@ -141,16 +141,48 @@ pub(crate) fn kept_beside(project: &Path) -> PathBuf {
 ///
 /// A file that cannot be read, or is no lock list, naming it.
 pub(crate) fn read_from(path: &Path) -> Result<Option<Lock>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(error).with_context(|| format!("reading the lock list {}", path.display()));
-        }
+    let Some(text) = text_at(path)? else {
+        return Ok(None);
     };
     atomos_engine::lock::read(&text)
         .map(Some)
         .with_context(|| format!("reading the lock list {}", path.display()))
+}
+
+/// The lock list at `path` as `atomos lock update` reads it before it writes
+/// it again: one an earlier atomos wrote is taken too, its base image left out
+/// (Q-375) and said, so that the command a refusal names is the one that
+/// mends it.
+///
+/// # Errors
+///
+/// A file that cannot be read, or is no lock list even so, naming it.
+pub(crate) fn read_to_raise(path: &Path, output: &Output) -> Result<Option<Lock>> {
+    let Some(text) = text_at(path)? else {
+        return Ok(None);
+    };
+    let (lock, dropped) = atomos_engine::lock::translated(&text)
+        .with_context(|| format!("reading the lock list {}", path.display()))?;
+    if dropped > 0 {
+        output.note(&format!(
+            "the lock list {} named a base image, which no image starts from any more: \
+             its root is laid from Debian's packages (Q-375), and the list is written again \
+             without it",
+            path.display()
+        ));
+    }
+    Ok(Some(lock))
+}
+
+/// The text of the file at `path`; none where there is no file.
+fn text_at(path: &Path) -> Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => {
+            Err(error).with_context(|| format!("reading the lock list {}", path.display()))
+        }
+    }
 }
 
 /// The project's lock list as a build of `place` takes it: none for a build
@@ -385,7 +417,7 @@ fn raise(
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
     let path = kept_beside(&project);
-    let before = read_from(&path)?.unwrap_or_default();
+    let before = read_to_raise(&path, output)?.unwrap_or_default();
     let asking = crate::vault::Asking::new(yes);
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
@@ -466,7 +498,7 @@ mod tests {
 
     use super::{
         Pins, Taken, Taking, UNCHANGED, concluded, kept, kept_beside, locking, planned, raise,
-        raised, read_from, said, taken, updated, write,
+        raised, read_from, read_to_raise, said, taken, updated, write,
     };
     use crate::reading::Place;
 
@@ -733,6 +765,34 @@ mod tests {
             failed.map_err(|error| error.to_string()),
             Err("the archive could not be asked".to_owned())
         );
+    }
+
+    #[test]
+    fn a_lock_list_naming_a_base_image_is_refused_to_a_build_and_raised_without_it() {
+        let temporary = directory();
+        let path = temporary.path().join("atomos.project.lock");
+        let output = Output::new(false);
+        assert_eq!(read_to_raise(&path, &output).expect("nothing there"), None);
+        let text = pinned_vim().text();
+        let based = text.replacen(
+            "# repository. Not edited by hand.\n",
+            "# repository. Not edited by hand.\nbase sha256:x\n",
+            1,
+        );
+        std::fs::write(&path, &based).expect("written");
+        let said = format!("{:#}", read_from(&path).expect_err("refused"));
+        assert!(said.contains("atomos lock update"), "{said}");
+        assert_eq!(
+            read_to_raise(&path, &output).expect("translated"),
+            Some(pinned_vim())
+        );
+        std::fs::write(&path, &text).expect("written");
+        assert_eq!(
+            read_to_raise(&path, &output).expect("read"),
+            Some(pinned_vim())
+        );
+        std::fs::write(&path, "nothing a lock list says\n").expect("written");
+        assert!(read_to_raise(&path, &output).is_err());
     }
 
     #[test]

@@ -496,6 +496,29 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     as_written(lock, text)
 }
 
+/// A lock list as an earlier atomos wrote it, read as atomos writes one now,
+/// for `atomos lock update` to write it again: its `base` lines -- an OCI base
+/// image's digest, which a list written before Q-375 names and no image
+/// starts from any more -- left out, and how many there were. A build reads
+/// with [`read`] alone, which refuses them: what it builds from is the file as
+/// it is.
+///
+/// # Errors
+///
+/// [`Error`], as [`read`] says it of the list without its `base` lines.
+pub fn translated(text: &str) -> Result<(Lock, usize), Error> {
+    let mut dropped = 0;
+    let mut kept = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if line.split(' ').next() == Some("base") {
+            dropped += 1;
+        } else {
+            kept.push_str(line);
+        }
+    }
+    read(&kept).map(|lock| (lock, dropped))
+}
+
 /// One line of a lock list, `number`, taken into `lock` -- or, for the
 /// archive's state, into `named`.
 fn took(
@@ -846,7 +869,7 @@ pub fn held(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Error, Lock, Malformed, Pinned, plain, read, sha256, suite, under};
+    use super::{Error, Lock, Malformed, Pinned, plain, read, sha256, suite, translated, under};
     use crate::upstream::{Named, ReleaseFile};
 
     #[test]
@@ -986,5 +1009,18 @@ mod tests {
             })
         );
         assert!(Malformed::Base.to_string().contains("atomos lock update"));
+        // And what does write it again reads it, the base line left out and
+        // counted; one with none it reads as `read` does.
+        let lock = read(&written).expect("read");
+        assert_eq!(
+            translated(&written.replacen(
+                "# repository. Not edited by hand.\n",
+                "# repository. Not edited by hand.\nbase sha256:x\n",
+                1,
+            )),
+            Ok((lock.clone(), 1))
+        );
+        assert_eq!(translated(&written), Ok((lock, 0)));
+        assert_eq!(translated(""), Err(Error::Unordered { line: 1 }));
     }
 }
