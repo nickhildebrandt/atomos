@@ -185,6 +185,14 @@ enum Command {
         command: Vec<String>,
     },
 
+    /// Write the manual pages, one a command, into a directory. Not for
+    /// people: the Debian package's, made when it is (decision 0069).
+    #[command(name = "__manual", hide = true)]
+    Manual {
+        /// The directory the pages go into; it has to be there.
+        directory: PathBuf,
+    },
+
     /// Build the bootable image a configuration describes.
     Build {
         /// The project, its directory, or one of its machines -- by its file,
@@ -816,6 +824,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             completions(*shell);
             Ok(())
         }
+        Command::Manual { directory } => manual(directory),
         Command::Vault { what } => secrets(what, cli.yes, output),
         Command::Admin { what } => administrators(what, cli.yes, output),
         Command::Init(arguments) => founded(arguments, cli.yes, output),
@@ -1191,6 +1200,40 @@ fn completions(shell: ShellName) {
         ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
     }
     say!("{}", String::from_utf8_lossy(&script).trim_end());
+}
+
+/// The manual pages, `atomos.1` and `atomos-<command>.1` for every command
+/// and every command of a command, written into `directory` -- made from the
+/// parser itself, as the completion scripts are, so that a page never
+/// describes what the parser does not take. The commands that are not for
+/// people have none.
+fn manual(directory: &Path) -> Result<()> {
+    use clap::CommandFactory as _;
+    clap_mangen::generate_to(with_operands_shown(Cli::command()), directory)
+        .with_context(|| format!("writing the manual pages into {}", directory.display()))
+}
+
+/// The command, its operands shown in every command for people. `--help`
+/// leaves out the operands of a command whose usage line names them already
+/// (`atomos vault set [OPTIONS] [CONFIG] <ENTRY>`); a manual page lists each
+/// with what it is, as a page's OPTIONS section does.
+fn with_operands_shown(command: clap::Command) -> clap::Command {
+    let hidden: Vec<clap::Id> = command
+        .get_positionals()
+        .filter(|operand| operand.is_hide_set())
+        .map(|operand| operand.get_id().clone())
+        .collect();
+    let command = hidden.into_iter().fold(command, |command, id| {
+        command.mut_arg(id, |operand| operand.hide(false))
+    });
+    let names: Vec<String> = command
+        .get_subcommands()
+        .filter(|sub| !sub.is_hide_set())
+        .map(|sub| sub.get_name().to_owned())
+        .collect();
+    names.into_iter().fold(command, |command, name| {
+        command.mut_subcommand(name, with_operands_shown)
+    })
 }
 
 /// Where results are kept between builds when nothing says otherwise.

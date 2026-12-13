@@ -36,6 +36,24 @@ Debian's own packages and runs against it — in a sandbox where somebody else's
 and what comes out boots, checked by tests that boot it. What is still open, and
 why, is in [the questions](docs/QUESTIONS.md).
 
+## Installing
+
+Until 1.0 atomos supports one system, Debian 13 (trixie) on amd64, and a
+release is a Debian package for it
+([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)).
+Check the release as [releases](docs/releases.md) says, then:
+
+```sh
+sudo apt install ./atomos_<version>_amd64.deb
+```
+
+apt installs what it depends on: Debian 13's C library, OpenSSL, zstd, xz,
+zlib and jemalloc. On any other system atomos may be built from source with
+`cargo build --release` -- the command line and the programs it puts into
+images, `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns` and
+`atomos-pools`, side by side in `target/release` -- and is not supported or
+tested there.
+
 ## Where to start
 
 | You want to | Read |

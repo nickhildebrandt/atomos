@@ -46,7 +46,7 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect distros outstanding mutation)
+STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect package outstanding mutation)
 
 # The three stages of the test strategy (decision 0059, Nick's of 2026-12-12),
 # and nothing besides. Each tier only adds to the one below it; the cheap checks
@@ -66,8 +66,11 @@ STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild aff
 #   develop: all of that over the whole tree, every test of every crate, the
 #   images booted in QEMU with nothing left out (every pairwise variant, and
 #   ageing: a machine left to itself on the virtual clock, held to fixed
-#   bounds of growth against its first day, P3), and the other distributions,
-#   each booted in a virtual machine (M15.8).
+#   bounds of growth against its first day, P3), and the release's Debian
+#   package, made twice, installed on a new Debian 13 and held to lintian
+#   (decision 0069). Until 1.0 Debian 13 is the one system atomos supports
+#   and tests (the owner's decision of 2026-12-13); the stage that booted
+#   the other distributions is gone until then (roadmap M15.8).
 #
 # Fuzzing and the mutants run in no tier, not even briefly: the router VM runs
 # them round the clock (decision 0059), and a crash it finds becomes an
@@ -81,8 +84,8 @@ stage_tiers() {
         # Stage 2: compile, and test what the block changed.
         contract|clippy|docbuild|coverage) printf 'feature release' ;;
         affected) printf 'feature' ;;
-        # Stage 3: every test of every crate, the images, the distributions.
-        mechanism|effect|distros|outstanding) printf 'release' ;;
+        # Stage 3: every test of every crate, the images, the package.
+        mechanism|effect|package|outstanding) printf 'release' ;;
         fuzz|mutation) printf 'none: the router VM runs it, by its name' ;;
     esac
 }
@@ -3897,8 +3900,8 @@ check_manifests() {
 import re, sys, tomllib
 
 contributing, root, manifests = sys.argv[1], sys.argv[2], sys.argv[3:]
-order = ["package", "[bin]", "[test]", "dependencies", "dev-dependencies",
-         "build-dependencies", "features", "lints"]
+order = ["package", "package.metadata.deb", "[bin]", "[test]", "dependencies",
+         "dev-dependencies", "build-dependencies", "features", "lints"]
 tables = ("dependencies", "dev-dependencies", "build-dependencies")
 
 text = open(contributing, encoding="utf-8").read()
@@ -3937,6 +3940,8 @@ for path in manifests:
     for header in re.findall(r"^\[(\[?[^\]]+\]?)\]\s*$", source, re.MULTILINE):
         if header not in order:
             print(f"2 {where}: [{header}] is not one of the sections §5d rule 2 names")
+        elif header == "package.metadata.deb" and name != "atomos-cli":
+            print(f"2 {where}: [{header}] is the Debian package, and that is atomos-cli alone")
         elif order.index(header) < rank:
             print(f"2 {where}: [{header}] comes after [{order[rank]}]")
         else:
@@ -3953,7 +3958,7 @@ print(len(manifests))
         fail "${line#* } (§5d rule ${line%% *})"
         case "${line%% *}" in
             1) action "name it once, with its version, in the root Cargo.toml's [workspace.dependencies], and write { workspace = true } here with only the features this crate needs" ;;
-            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints], each table of dependencies in order of their names; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
+            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [package.metadata.deb] for atomos-cli alone, [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints], each table of dependencies in order of their names; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
         esac
     done <<<"$found"
     if [ "$findings" -eq 0 ]; then
@@ -6264,26 +6269,30 @@ MUTATION_JOBS="${ATOMOS_MUTATION_JOBS:-4}"
 # take under ten gigabytes, and the rest of the machine keeps the rest.
 MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
 
-stage_distros() {
-    # The sandbox's tests and the networked package test on the
-    # distributions a build machine may be besides Debian (M15.8, decision
-    # 0055), each in a virtual machine of its own: ci/distros.sh. A release
-    # stage: no tier runs it. Nothing in it is skipped: what could not run,
-    # QEMU or KVM or an image missing, fails it as a failed test does, since
-    # a release is not let through a distribution that was not tested.
+stage_package() {
+    # The release's Debian package (decision 0069): made of the effect
+    # stage's programs, made again from a second checkout compiled anew and
+    # compared, read with dpkg-deb, installed with apt on a new Debian 13 that
+    # mmdebstrap lays in a user namespace, used, purged, and held to lintian:
+    # ci/package-check.sh, which leaves the package it checked, of today's
+    # nightly version, in target/package-check/checked for the release step.
+    # A release stage: no lower tier runs it. Nothing in it is skipped: what
+    # could not run -- a tool, the effect stage's programs, the archive --
+    # fails it as a failed check does, since a release is not let through
+    # with a package that was not checked.
     local said status=0
     said="$(mktemp)"
-    "$REPO_ROOT/ci/distros.sh" >"$said" 2>&1 || status=$?
+    "$REPO_ROOT/ci/package-check.sh" >"$said" 2>&1 || status=$?
     if [ "$status" -eq 0 ]; then
         sed 's/^/        /' "$said"
     else
         sed 's/^/        /' "$said" >&2
         if [ "$status" -eq 2 ]; then
-            fail "the distributions could not be tested (ci/distros.sh said why above)"
-            action "put in place what it names: docs/downloads.md says how for each image"
+            fail "the package could not be checked (ci/package-check.sh said why above)"
+            action "install what it names with ci/host-setup.sh, or run the effect stage first"
         else
-            fail "a distribution's machine failed its tests (ci/distros.sh)"
-            action "read the output each machine left under /var/tmp/atomos-distros/work"
+            fail "the package failed a check (ci/package-check.sh)"
+            action "read what it said above, and the machine's log under target/package-check"
         fi
     fi
     rm -f "$said"
@@ -6563,7 +6572,7 @@ usage() {
     printf '                    and what depends on it, coverage, the documentation built\n'
     printf '  --tier release    stage 3, on the test laptop: all of that over the whole tree, every\n'
     printf '                    test, the images in QEMU with every variant and ageing, the\n'
-    printf '                    other distributions (--tier merge is taken for it)\n'
+    printf '                    Debian package (--tier merge is taken for it)\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
     printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'

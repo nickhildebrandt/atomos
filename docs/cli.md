@@ -1122,12 +1122,17 @@ the machine. Turning the restriction off for the whole machine
 not recommended for the same reason. A build on such a machine without the
 profile is refused before anything starts, and the refusal says this.
 
-**Other machines.** Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
+**Other machines.** Until 1.0, Debian 13 (trixie) on amd64 is the one build
+machine atomos supports and tests, and the one its release is a package for
+([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)). On
+another, atomos may be built from source, and is not supported. What follows
+was true when the other distributions were tested (roadmap M15.8, paused
+until 1.0): Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
 rebuilds (9 on) and Arch let every user make a user namespace as they come,
-and have the kernel the sandbox needs (Linux 5.11 or newer): nothing to do.
-RHEL 8's kernel (4.18) is too old, and a build there is refused by name.
-atomos builds on x86-64 machines; ARM is out of scope, as a build machine and
-as a target.
+and have the kernel the sandbox needs (Linux 5.11 or newer). RHEL 8's
+kernel (4.18) is too old, and a build there is refused by name. atomos
+builds on x86-64 machines; ARM is out of scope, as a build machine and as a
+target.
 SELinux's default policy lets an unconfined user make one, which is also why
 rootless Podman works there. What can stand in the way, and is said by name
 before a build starts, with the setting that does it:
@@ -1145,16 +1150,19 @@ one does, Podman's does not), an SELinux policy that refuses one to the
 program's domain (the audit log says so), an AppArmor profile atomos runs
 under that does not allow `userns`, and a `newuidmap` that refuses the
 range (`/etc/subuid` naming another user's).
-Tested on Debian 13 (Linux 6.12), Ubuntu 24.04 with the restriction on
-(6.8, with the profile; refused with the way out without it) and Fedora 43
-with SELinux enforcing (6.17): the sandbox's tests and the networked package
-test pass on each, with no AppArmor or SELinux denial. RHEL 9 and Arch are what
-their documentation and their kernels say.
+Tested on Debian 13 (Linux 6.12) by every release run. Until the
+`distros` stage was paused for 1.0 (2026-12-13), also on Ubuntu 24.04 with
+the restriction on (6.8, with the profile; refused with the way out without
+it) and Fedora 43 with SELinux enforcing (6.17): the sandbox's tests and the
+networked package test passed on each, with no AppArmor or SELinux denial.
+RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
 `atomos-dyndns` and `atomos-pools` with it. They are this project's own programs, so they cannot
-come out of a Debian archive the way the kernel and the EFI stub do. A release
-puts them beside the `atomos` binary and that is where this looks; a working
+come out of a Debian archive the way the kernel and the EFI stub do. The
+release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
+and that is where this looks -- `/usr/bin/atomos` is a link to the binary
+there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
 and passes `--init`, `--testd`, `--keyring`, `--dyndns` or `--pools`. Each is asked for
 only by a configuration that needs it. Each is checked before it is used: a
@@ -1867,7 +1875,10 @@ manifest](build/manifest.md)).
 `atomos completions <shell>` prints the script a shell needs to complete every
 command, option and value, for `bash`, `zsh`, `fish`, `elvish` and
 `powershell`. It is made from the parser itself, so it never offers what the
-parser would refuse:
+parser would refuse. The release's package installs bash's, zsh's and fish's
+where those shells look for them, and a manual page for every command
+(`man atomos`, `man atomos-build`), made from the parser in the same way;
+elsewhere:
 
 | Shell | Where the script goes |
 | --- | --- |

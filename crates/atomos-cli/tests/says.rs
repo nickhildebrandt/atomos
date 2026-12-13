@@ -137,6 +137,115 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
     );
 }
 
+/// The operands a manual page's synopsis names -- `[CONFIG]`, `<ENTRY>`,
+/// bold, italic or plain -- and those its OPTIONS section describes, each
+/// an entry of its own: `<\fICONFIG ENTRY\fR>`.
+fn operands_of(page: &str) -> (Vec<String>, Vec<String>) {
+    let plain = |line: &str| {
+        line.replace("\\fI", "")
+            .replace("\\fR", "")
+            .replace("\\fB", "")
+    };
+    let words = |line: &str| -> Vec<String> {
+        line.split(|c: char| c.is_whitespace() || "[]<>|.".contains(c))
+            .filter(|word| {
+                !word.is_empty()
+                    && *word != "OPTIONS"
+                    && word.chars().all(|c| c.is_ascii_uppercase() || c == '_')
+            })
+            .map(str::to_owned)
+            .collect()
+    };
+    let mut lines = page.lines();
+    let synopsis = lines
+        .by_ref()
+        .skip_while(|line| *line != ".SH SYNOPSIS")
+        .nth(1)
+        .map(|line| words(&plain(line)))
+        .expect("every page has a synopsis");
+    let described = lines
+        .skip_while(|line| *line != ".SH OPTIONS")
+        .take_while(|line| !line.starts_with(".SH ") || *line == ".SH OPTIONS")
+        .filter(|line| line.starts_with('<') || line.starts_with('['))
+        .flat_map(|line| words(&plain(line)))
+        .collect();
+    (synopsis, described)
+}
+
+#[test]
+fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() {
+    let pages = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let out = ran(&["__manual", &pages.path().display().to_string()]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let page = |name: &str| std::fs::read_to_string(pages.path().join(name));
+    let root = page("atomos.1").expect("the page of atomos itself");
+    assert!(
+        root.starts_with(".ie \\n(.g .ds Aq \\(aq") && root.contains(".TH atomos 1"),
+        "a manual page of section 1: {root}"
+    );
+    for command in every_command() {
+        let name = format!("atomos-{}.1", command.join("-"));
+        let written = page(&name).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(
+            written.contains(&format!(".TH atomos-{} 1", command.join("-"))),
+            "{name} is the page of its command"
+        );
+        // Listed as roff writes a hyphen: `atomos\-write\-image(1)`.
+        let listed = format!("atomos\\-{}(1)", command[0].replace('-', "\\-"));
+        assert!(root.contains(&listed), "atomos.1 lists {listed}");
+    }
+    let mut written: Vec<String> = std::fs::read_dir(pages.path())
+        .expect("read")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    written.sort();
+    // Exactly one page for atomos, one for every command for people, and
+    // one for each command of a command: no page for `help`, for
+    // `__sandbox` or for `__manual`.
+    let mut expected: Vec<String> = every_command()
+        .iter()
+        .flat_map(|command| {
+            (1..=command.len()).map(|depth| format!("atomos-{}.1", command[..depth].join("-")))
+        })
+        .chain(["atomos.1".to_owned()])
+        .collect();
+    expected.sort();
+    expected.dedup();
+    assert_eq!(written, expected, "the pages written");
+    assert!(
+        !root.contains("__sandbox") && !root.contains("__manual"),
+        "atomos.1 lists no command that is not for people"
+    );
+    for name in &written {
+        let text = page(name).expect("a page");
+        let (synopsis, operands) = operands_of(&text);
+        for operand in &synopsis {
+            assert!(
+                operands.contains(operand),
+                "{name} names {operand} in its synopsis and says nowhere what it is: {operands:?}"
+            );
+        }
+    }
+
+    let nowhere = pages.path().join("not-there");
+    let out = ran(&["__manual", &nowhere.display().to_string()]);
+    assert!(
+        !out.status.success(),
+        "a directory that is not there is refused"
+    );
+    assert!(
+        stderr(&out).contains("writing the manual pages into"),
+        "{}",
+        stderr(&out)
+    );
+}
+
 #[test]
 fn without_verbose_the_route_is_said_and_nothing_logged() {
     // Standard error is not a terminal here, so nothing is drawn: every step

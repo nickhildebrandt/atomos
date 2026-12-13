@@ -115,9 +115,13 @@ Its scope is the whole code and every image; it may take one to two days.
   the machine it ran on;
 - **reproducibility**: the same image built on two machines, the laptop
   and the development machine, compared byte for byte;
-- `distros`: atomos built and run on the supported host systems;
+- `distros`: atomos built and run on the supported host systems -- until
+  1.0 Debian 13 alone, so in its place `package`: the release's Debian
+  package made twice, installed and held to lintian
+  ([0069](0069-a-debian-package-for-debian-13.md));
 - **release artefacts**: binaries for every target, signed, with a bill
-  of materials and a record of provenance (SLSA);
+  of materials and a record of provenance (SLSA) -- until 1.0 the Debian 13
+  amd64 package (0069);
 - the coverage the QEMU runs reach, which closes stage 2's list of lines
   only a virtual machine reaches;
 - `outstanding`: what a release does not check yet, named.

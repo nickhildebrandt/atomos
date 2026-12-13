@@ -11,8 +11,8 @@ newest seven always, however old.
 
 | File | What it is |
 | --- | --- |
-| `atomos-<version>-debian13-amd64.tar.gz` | The command line, for Debian 13 (trixie), amd64, and the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`); the command line finds them beside itself. With them `LICENSE`, and `THIRD-PARTY-LICENSES`: the licence texts of every crate they are built from, as each crate ships them |
-| `atomos-<version>.cdx.json` | The bill of materials of the tarball, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
+| `atomos_<debian-version>_amd64.deb` | The Debian package ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), for Debian 13 (trixie), amd64: the command line in `/usr/lib/atomos`, `/usr/bin/atomos` a link to it, and beside it the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`); its manual pages and completion scripts; and `/usr/share/doc/atomos/copyright`, Debian's machine-readable copyright file: atomos's licence, and the holders and licence texts of every crate the programs are built from, as each crate ships them. `<debian-version>` is the release's version with its first hyphen a tilde, so that a nightly sorts before its release, and the revision 1: `0.1.0~nightly.20261213-1` |
+| `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
 | `atomos-<version>.provenance.json` | How it was built: an in-toto statement with SLSA's provenance, v1 -- the commit, the lock list's hash, the toolchain |
 | `INSTALL.txt` | The checks and the installation below, for that release, each command ready to type |
 | `CHECKS.txt` | What was checked before it was published: every stage of the release run it comes from, and each check the release step made of it |
@@ -24,9 +24,19 @@ The version is the workspace's, a nightly pre-release of it named for the
 day: `0.1.0-nightly.20261213`.
 
 A release is for Debian 13 (trixie) on amd64: until 1.0, the one system
-atomos supports (F42). The command line is the very program the release
-tier tested, linked against Debian 13's libraries; `INSTALL.txt` names the
-packages it needs.
+atomos supports (F42, decision 0069). The command line is the very program
+the release tier tested, linked against Debian 13's libraries, its
+allocator Debian's jemalloc. It is installed with apt, which resolves what
+the package depends on:
+
+```sh
+sudo apt install ./atomos_0.1.0~nightly.20261213-1_amd64.deb
+```
+
+On any other system atomos may be built from source --
+`cargo build --release -p atomos-cli -p atomos-init -p atomos-testd
+-p atomos-keyring -p atomos-dyndns -p atomos-pools`, the programs in
+`target/release` beside each other -- and is not supported.
 
 ## The release key
 
@@ -109,14 +119,22 @@ the release itself, and it publishes nothing unless all of this holds:
 - **Nothing of the machine that built them is in them:** no path of the
   checkout, of cargo's or rustup's home, of any home, and not the name of
   the account that built them.
-- **The tarball is the same bytes packed twice**, and holds plain files and
-  their directory, owned by 0/0, and nothing else.
+- **The package published is the package checked** (`ci/package-check.sh
+  <directory> <version>`, or the file the release tier's `package` stage
+  leaves in `target/package-check/checked`): made of the tested programs,
+  cargo compiling nothing; the same bytes as a second package compiled anew
+  from a second checkout at another path; every entry owned by 0/0, dated
+  `SOURCE_DATE_EPOCH` (the commit's time unless the release step sets
+  one), of the mode it is declared with; no maintainer script; its
+  dependencies the command line's own; its changelog the release's version
+  and commit; its maintainer `atomos <info@ts13.de>`; installed with apt on
+  a new Debian 13, used, and purged leaving nothing behind; lintian clean.
 - **The bill of materials is valid CycloneDX 1.7**, by CycloneDX's own
   schema, and **the provenance names the commit** checked out.
 - **It checks out as a user checks it.** In an empty directory, with the
   public keys alone: both fingerprints, both signatures, the sums, the
-  tarball holding exactly the programs and the licences, and every program
-  in it the same bytes as the tested one.
+  package holding exactly what it declares, and every program in it the
+  same bytes as the tested one.
 - **It installs as a user installs it** (`ci/release-install.sh`): a new
   Debian 13 machine, booted from Debian's own cloud image, given the
   download and the two keys, runs every command `INSTALL.txt` shows, as

@@ -1,0 +1,13 @@
+# What lintian says of the atomos package that is true of it by design, each
+# with its reason (decision 0069). Installed as
+# /usr/share/lintian/overrides/atomos.
+
+# atomos reads and writes the dpkg database of the image trees it builds,
+# each under the build's own directory, and never the machine's own
+# /var/lib/dpkg: the paths it names are those of an image.
+atomos: uses-dpkg-database-directly [usr/lib/atomos/atomos]
+
+# The package is built by the atomos project and published on its own
+# release page, not uploaded to Debian: there is no bug in Debian's tracker
+# for its first entry to close.
+atomos: initial-upload-closes-no-bugs [usr/share/doc/atomos/changelog.Debian.gz:1]

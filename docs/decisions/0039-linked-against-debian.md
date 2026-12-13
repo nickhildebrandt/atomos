@@ -1,7 +1,8 @@
 # 0039 — Every program links Debian's libraries, dynamically
 
 **Date:** 2026-10-19 · **Status:** the host command line superseded by
-[0045](0045-a-static-cli-and-image-programs-built-on-trixie.md); accepted,
+[0045](0045-a-static-cli-and-image-programs-built-on-trixie.md), and
+restored by [0069](0069-a-debian-package-for-debian-13.md); accepted,
 being built — libzstd, liblzma, zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
 target, `atomos-init`'s initramfs carrying its loader and libraries, and each
 program's libraries are checked, libdbus the keyring's
