@@ -289,6 +289,14 @@ enum Command {
         /// too, and adds to it what it installs beyond it, and says so.
         #[arg(long, conflicts_with = "from_record")]
         locked: bool,
+
+        /// Make the machine a PCR policy key, `pcr-policy.key`, where its
+        /// keys hold none: a machine never installed, or one whose sealed
+        /// secrets are to be opened by its recovery path once and sealed
+        /// again. Refused where a key is there, which is never replaced.
+        /// Without it a build without the key is refused (decision 0065).
+        #[arg(long)]
+        new_pcr_policy_key: bool,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,
@@ -688,11 +696,14 @@ fn main() -> ExitCode {
     }
 }
 
-/// The command `cli` names, run: what the program exits with -- a success
-/// but for `atomos lock update`, whose exit says whether anything changed.
-/// What names one machine's -- `--output`, its files, and `--from-record`,
-/// its record -- refused where `machines` are built.
-fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Result<()> {
+/// What names one machine's -- `--output`, its files, `--from-record`, its
+/// record, and `--new-pcr-policy-key`, its key -- refused where `machines`
+/// are built.
+fn one_machine_where_asked(
+    machines: usize,
+    named: bool,
+    (recorded, new_policy_key): (bool, bool),
+) -> Result<()> {
     if machines > 1 && named {
         anyhow::bail!(
             "--output names one machine's files, and this builds {machines} of them: name the \
@@ -705,9 +716,17 @@ fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Resu
              the machine the record is of"
         );
     }
+    if machines > 1 && new_policy_key {
+        anyhow::bail!(
+            "--new-pcr-policy-key makes one machine's PCR policy key, and this builds {machines} \
+             of them: name the machine that is to have a new one"
+        );
+    }
     Ok(())
 }
 
+/// The command `cli` names, run: what the program exits with -- a success
+/// but for `atomos lock update`, whose exit says whether anything changed.
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
     let ran = match &cli.command {
         Command::Validate {
@@ -739,9 +758,14 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             pools,
             from_record,
             locked,
+            new_pcr_policy_key,
         } => {
             let (places, reminders) = reading::located(config.as_deref())?;
-            one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
+            one_machine_where_asked(
+                places.len(),
+                named.is_some(),
+                (from_record.is_some(), *new_pcr_policy_key),
+            )?;
             // One asker for the command: the project's vault's passphrase,
             // asked once for every machine it builds.
             let asking = vault::Asking::new(cli.yes);
@@ -765,6 +789,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
                         cache_size: *cache_size,
                         keys: keys.as_ref(),
                         settings: settings.as_ref(),
+                        new_policy_key: *new_pcr_policy_key,
                     },
                     Inputs {
                         fresh: *fresh,
@@ -1083,6 +1108,7 @@ fn tested(
             cache_size: *cache_size,
             keys: keys.as_ref(),
             settings: settings.as_ref(),
+            new_policy_key: false,
         },
         neighbours: &[],
         found: testing::Found::default(),
@@ -1416,6 +1442,10 @@ struct Where<'a> {
     keys: Option<&'a PathBuf>,
     /// The settings of the one machine the image is for.
     settings: Option<&'a PathBuf>,
+    /// A PCR policy key made where the keys hold none
+    /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
+    /// the one that was there opens nothing under another (decision 0065).
+    new_policy_key: bool,
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or

@@ -59,7 +59,11 @@ certificate, `secure-boot-db.key` and `secure-boot-db.crt` -- RSA-2048, the
 certificate self-signed and named after the project, with no expiry of its
 own, since firmware compares no time with it -- which every build signs with
 ([signed for Secure Boot](#signed-for-secure-boot), Q-405); a pair there
-already is kept; and the line `.gitignore` needs, added where it does
+already is kept; beside them the machine's PCR policy key, `pcr-policy.key`,
+which its images sign their PCR policy with ([decision
+0065](decisions/0065-the-signed-pcr-policy.md)), kept where it is there; each
+key written beside its place and linked in, whole or not at all; and the
+line `.gitignore` needs, added where it does
 not say it yet: the keys directory, whose private halves are in the clear. A
 single machine is a project of one: a second machine joins it with a line in
 the project's file and a file of its own. **The vault is committed, not
@@ -99,6 +103,7 @@ the same passphrase again:
 │ Vault        ./atomos.project.vault                                                              │
 │ Keys         ./atomos.project.keys                                                               │
 │ Secure Boot  db key and certificate made in ./atomos.project.keys/office                         │
+│ PCR policy   pcr-policy.key made in ./atomos.project.keys/office                                 │
 │ .gitignore   /atomos.project.keys/                                                               │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ atomos validate           what it describes                                                      │
@@ -985,6 +990,25 @@ the two files; another machine of a project takes a copy of the first's. A
 key that is not its certificate's, and a certificate without its key, stop
 the build before it starts too.
 
+Beside it, the **PCR policy key** -- `pcr-policy.key`, RSA-2048 with the
+exponent 65537 as PKCS #8, the machine's own and never copied to another,
+which [`atomos init`](#atomos-init-directory) makes for a project's first
+machine, read, trusted as every private key there is, by every build. The
+build signs each UKI's policy with it: the key's public half in `.pcrpkey`,
+and PCR 11 as systemd's stub will leave it once it has measured the image,
+signed, in `.pcrsig` ([the UKI](output/uki.md#the-signed-pcr-policy),
+[decision 0065](decisions/0065-the-signed-pcr-policy.md)). Never the db key:
+an image of another machine of the project would open what this one sealed.
+**A build never makes one unasked**: a machine whose keys hold none is
+refused before anything is built, saying how one is made -- a key made where
+the machine's was lost would ship an update no installed machine opens its
+sealed secrets under. `--new-pcr-policy-key` makes one where none is: for
+another machine of the project, whose first build it is, or knowingly in
+place of one lost, after which every installed machine of it is opened by
+its recovery path once and sealed again. Where one is there it is refused,
+and so is it for a build of several machines. A file of that name that is
+no RSA-2048 key of the exponent 65537 stops the build before it starts.
+
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
@@ -993,6 +1017,7 @@ the build before it starts too.
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
+| `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
 | `--fresh` | Do every step again and fetch everything again — every package, the root's among them. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |

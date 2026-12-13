@@ -293,6 +293,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             variables: &[site()],
             progress: &watching,
             signer: common::db_signer(),
+            policy: common::policy_key(),
             ends: None,
         },
         &mut Files(written),

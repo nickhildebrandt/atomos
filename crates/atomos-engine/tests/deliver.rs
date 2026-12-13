@@ -56,6 +56,7 @@ fn uki_of(
             world,
             breakers: "the breakers\n",
         },
+        common::policy_key(),
     )
 }
 
@@ -270,6 +271,21 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
             .expect("a test image");
         for section in Section::ALL {
             if matches!(section, Section::Cmdline | Section::Initrd) {
+                continue;
+            }
+            // But for its signed PCR policy, which a test image never carries:
+            // what a test makes is signed with no key of the machine's
+            // (decision 0065), as it is signed with no db key of its.
+            if matches!(section, Section::PcrPublicKey | Section::PcrSignature) {
+                assert!(carried(&shipped, section).is_ok(), "{}", section.word());
+                assert!(
+                    matches!(
+                        carried(&tested, section),
+                        Err(atomos_image::uki::Error::Missing(_))
+                    ),
+                    "{}",
+                    section.word()
+                );
                 continue;
             }
             assert_eq!(
@@ -1214,6 +1230,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             world: "",
             breakers: "",
         },
+        common::policy_key(),
     )
     .expect("an image");
     let archive = String::from_utf8_lossy(&uki).into_owned();
@@ -1255,5 +1272,417 @@ fn the_long_run_s_short_periods_are_the_keyring_s_word() {
     assert_eq!(
         deliver::SHORT_PERIODS.trim_start(),
         atomos_keyring::periods::SHORT_WORD
+    );
+}
+
+#[test]
+fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it() {
+    // Decision 0065: `.pcrpkey` is the machine's key's public half, and
+    // `.pcrsig` signs PCR 11 as the stub measures this very image -- with
+    // `.pcrsig` in it, which the stub does not measure -- and leaves it: the
+    // one moment a secret sealed to the key opens. The signature is the
+    // key's, over the policy, as the TPM checks it.
+    let key = common::policy_key();
+    let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
+    assert_eq!(
+        carried(&shipped, Section::PcrPublicKey).expect("a public half"),
+        key.public_pem().expect("public").as_slice()
+    );
+    let signed: serde_json::Value =
+        serde_json::from_slice(carried(&shipped, Section::PcrSignature).expect("a signature"))
+            .expect("JSON");
+    assert_eq!(signed.as_object().expect("an object").len(), 1, "{signed}");
+    let entries = signed["sha256"].as_array().expect("the SHA-256 bank alone");
+    assert_eq!(entries.len(), 1, "one moment: {signed}");
+    let entry = &entries[0];
+    let policy = atomos_image::pcr::policy_of(&shipped).expect("measured");
+    assert_eq!(entry["pcrs"], serde_json::json!([11]), "{entry}");
+    assert_eq!(
+        entry["pkfp"],
+        hex::encode(key.fingerprint().expect("a print")),
+        "{entry}"
+    );
+    assert_eq!(entry["pol"], hex::encode(policy), "{entry}");
+    let signature =
+        openssl::base64::decode_block(entry["sig"].as_str().expect("base64")).expect("base64");
+    let public = openssl::pkey::PKey::public_key_from_pem(&key.public_pem().expect("public"))
+        .expect("a key");
+    let mut verifier =
+        openssl::sign::Verifier::new(openssl::hash::MessageDigest::sha256(), &public)
+            .expect("a verifier");
+    verifier.update(&policy).expect("fed");
+    assert!(verifier.verify(&signature).expect("checked"), "{entry}");
+    // Another image is another policy.
+    let other = uki(&bootable(CAPABLE), b"another root", false).expect("an image");
+    assert_ne!(
+        atomos_image::pcr::policy_of(&other).expect("measured"),
+        policy
+    );
+}
+
+#[test]
+fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
+    // An image whose `.pcrpkey` is another key's, or that carries none --
+    // what a test boots -- is signed by nothing: a policy for a key the
+    // image does not name is one no machine checks.
+    let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
+    let another = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key");
+    assert!(matches!(
+        another.signed(&shipped),
+        Err(atomos_engine::pcr_policy::Error::Mismatched)
+    ));
+    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
+    assert!(matches!(
+        common::policy_key().signed(&tested),
+        Err(atomos_engine::pcr_policy::Error::Mismatched)
+    ));
+    // And what is no image is said as one.
+    let said = common::policy_key()
+        .signed(b"#!/bin/sh")
+        .expect_err("no image")
+        .to_string();
+    assert!(said.contains("not an image that can be read"), "{said}");
+}
+
+/// Where Debian's `systemd-boot-efi` installs the stub, which a build takes
+/// from the image it makes: the oracles below make the image on the real
+/// one, whose own `.sbat` the stub measures too.
+const DEBIAN_STUB: &str = "/usr/lib/systemd/boot/efi/linuxx64.efi.stub";
+
+/// The image a build ships, made on Debian's own stub.
+fn shipped_on_debian_s_stub() -> Vec<u8> {
+    let mut image = bootable(CAPABLE);
+    image
+        .write(
+            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+            &std::fs::read(DEBIAN_STUB).expect("systemd-boot-efi's stub"),
+            0o644,
+        )
+        .expect("the stub");
+    uki(&image, b"the root", false).expect("an image")
+}
+
+/// Every section systemd-measure 257 has an option for, by the option, in
+/// the stub's order -- systemd's `UnifiedSection`, `.pcrsig` aside. The one
+/// list the oracles take an image's sections by: what the image carries of
+/// them is read off its own section table, so that a section the build adds
+/// that the stub measures is one systemd-measure is told of too, whatever
+/// the build's own model of the stub says.
+const SYSTEMD_MEASURE: [(&str, &str); 13] = [
+    ("linux", ".linux"),
+    ("osrel", ".osrel"),
+    ("cmdline", ".cmdline"),
+    ("initrd", ".initrd"),
+    ("ucode", ".ucode"),
+    ("splash", ".splash"),
+    ("dtb", ".dtb"),
+    ("uname", ".uname"),
+    ("sbat", ".sbat"),
+    ("pcrpkey", ".pcrpkey"),
+    ("profile", ".profile"),
+    ("dtbauto", ".dtbauto"),
+    ("hwids", ".hwids"),
+];
+
+/// Each section of `image` systemd-measure has an option for, in the stub's
+/// order, read off the image's section table as the stub reads it: the
+/// first of a name, its bytes as loaded, none that is empty loaded. The
+/// option, the name and the bytes.
+fn measurable(image: &[u8]) -> Vec<(&'static str, &'static str, Vec<u8>)> {
+    let get16 = |at: usize| usize::from(u16::from_le_bytes([image[at], image[at + 1]]));
+    let get32 = |at: usize| {
+        usize::try_from(u32::from_le_bytes(
+            image[at..at + 4].try_into().expect("four bytes"),
+        ))
+        .expect("small")
+    };
+    let pe = get32(0x3c);
+    let table = pe + 24 + get16(pe + 20);
+    let entries: Vec<usize> = (0..get16(pe + 6)).map(|index| table + index * 40).collect();
+    SYSTEMD_MEASURE
+        .iter()
+        .filter_map(|(option, word)| {
+            let mut name = [0u8; 8];
+            name[..word.len()].copy_from_slice(word.as_bytes());
+            let entry = entries
+                .iter()
+                .find(|entry| image[**entry..**entry + 8] == name)?;
+            let loaded = get32(entry + 8).min(get32(entry + 16));
+            let at = get32(entry + 20);
+            (get32(entry + 8) != 0).then(|| (*option, *word, image[at..at + loaded].to_vec()))
+        })
+        .collect()
+}
+
+/// `systemd-measure <verb>` told of every section of `image` it knows, each
+/// as a file in `directory`, and of `arguments`: what it wrote.
+fn systemd_measure(
+    verb: &str,
+    image: &[u8],
+    directory: &std::path::Path,
+    arguments: &[String],
+) -> String {
+    let mut sections = Vec::new();
+    for (option, _, bytes) in measurable(image) {
+        let path = directory.join(option);
+        std::fs::write(&path, bytes).expect("written");
+        sections.push(format!("--{option}={}", path.display()));
+    }
+    let out = std::process::Command::new("/usr/lib/systemd/systemd-measure")
+        .arg(verb)
+        .args(sections)
+        .args(["--bank=sha256", "--json=short", "--phase=:"])
+        .args(arguments)
+        .output()
+        .expect("systemd-measure runs");
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout)
+        .expect("text")
+        .trim_end()
+        .to_owned()
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
+fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
+    // RSA PKCS #1 v1.5 is deterministic: told of every section of the image
+    // it knows, given the same key and the moment the stub leaves PCR 11 at,
+    // systemd-measure writes `.pcrsig` byte for byte as the build does -- the
+    // stub's order, the names with their nought, the stub's own `.sbat`,
+    // `.pcrpkey` measured and `.pcrsig` not, the policy, the fingerprint and
+    // the JSON.
+    let directory = common::directory("systemd-measure");
+    let shipped = shipped_on_debian_s_stub();
+    let key = directory.path().join("key.pem");
+    std::fs::write(
+        &key,
+        common::policy_key()
+            .private_pem()
+            .expect("written")
+            .as_bytes(),
+    )
+    .expect("written");
+    let public = directory.path().join("public.pem");
+    std::fs::write(&public, common::policy_key().public_pem().expect("public")).expect("written");
+    assert_eq!(
+        systemd_measure(
+            "sign",
+            &shipped,
+            directory.path(),
+            &[
+                format!("--private-key={}", key.display()),
+                format!("--public-key={}", public.display()),
+            ],
+        ),
+        String::from_utf8_lossy(carried(&shipped, Section::PcrSignature).expect("signed")),
+    );
+}
+
+/// A software TPM of a test's own, on a socket in `directory`: stopped when
+/// it is dropped.
+struct SoftwareTpm {
+    emulator: std::process::Child,
+    /// How systemd and tpm2-tools are told to reach it.
+    device: String,
+}
+
+impl SoftwareTpm {
+    /// The TPM of a machine `image` started on, as the stub leaves it: the
+    /// firmware's Secure Boot state measured into PCR 7, and every section
+    /// of the image the stub measures into PCR 11 -- held to the value
+    /// systemd-measure works out of them, so that what is extended here is
+    /// systemd's measurement and not this test's idea of it.
+    fn started_as_the_stub_leaves(image: &[u8], directory: &std::path::Path) -> Self {
+        let tpm = Self::started(directory);
+        tpm.extend(7, b"secure boot, with the project's db");
+        for (_, word, bytes) in measurable(image) {
+            tpm.extend(11, format!("{word}\0").as_bytes());
+            tpm.extend(11, &bytes);
+        }
+        let calculated: serde_json::Value =
+            serde_json::from_str(&systemd_measure("calculate", image, directory, &[]))
+                .expect("JSON");
+        assert_eq!(
+            hex::encode(tpm.read(11)),
+            calculated["sha256"][0]["hash"]
+                .as_str()
+                .expect("a value")
+                .to_ascii_lowercase(),
+            "{calculated}"
+        );
+        tpm
+    }
+
+    fn started(directory: &std::path::Path) -> Self {
+        let state = directory.join("state");
+        std::fs::create_dir_all(&state).expect("a directory");
+        let socket = directory.join("tpm");
+        let emulator = std::process::Command::new("/usr/bin/swtpm")
+            .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
+            .arg(format!("--tpmstate=dir={}", state.display()))
+            .arg(format!("--server=type=unixio,path={}", socket.display()))
+            .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+            .spawn()
+            .expect("swtpm starts");
+        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
+        while !socket.exists() {
+            assert!(std::time::Instant::now() < until, "swtpm did not listen");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Self {
+            emulator,
+            device: format!("swtpm:path={}", socket.display()),
+        }
+    }
+
+    /// `pcr` extended with the SHA-256 of `event`, as a measurement is.
+    fn extend(&self, pcr: u8, event: &[u8]) {
+        let out = std::process::Command::new("tpm2_pcrextend")
+            .env("TPM2TOOLS_TCTI", &self.device)
+            .arg(format!(
+                "{pcr}:sha256={}",
+                hex::encode(openssl::sha::sha256(event))
+            ))
+            .output()
+            .expect("tpm2_pcrextend runs");
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    /// What `pcr` holds in the SHA-256 bank.
+    fn read(&self, pcr: u8) -> Vec<u8> {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-pcr-read-")
+            .tempdir()
+            .expect("a directory");
+        let file = directory.path().join("value");
+        let out = std::process::Command::new("tpm2_pcrread")
+            .env("TPM2TOOLS_TCTI", &self.device)
+            .arg(format!("sha256:{pcr}"))
+            .arg("-o")
+            .arg(&file)
+            .output()
+            .expect("tpm2_pcrread runs");
+        assert!(out.status.success(), "{out:?}");
+        std::fs::read(&file).expect("read")
+    }
+
+    /// `systemd-creds` against this TPM, as root in a namespace of the
+    /// test's own -- which it is to be to work alone rather than ask the
+    /// system's service.
+    fn creds(&self, arguments: &[&str]) -> std::process::Output {
+        std::process::Command::new("unshare")
+            .args(["-r", "systemd-creds"])
+            .args(arguments)
+            .arg(format!("--tpm2-device={}", self.device))
+            .output()
+            .expect("systemd-creds runs")
+    }
+
+    /// `plain` sealed as decision 0065 seals: to the image's `.pcrpkey` for
+    /// PCR 11, and to PCR 7 and PCR 12 by their values -- written to
+    /// `sealed`.
+    fn sealed(&self, public: &std::path::Path, plain: &std::path::Path, sealed: &std::path::Path) {
+        let out = self.creds(&[
+            "encrypt",
+            "--with-key=tpm2-with-public-key",
+            &format!("--tpm2-public-key={}", public.display()),
+            "--tpm2-public-key-pcrs=11",
+            "--tpm2-pcrs=7+12",
+            "--name=atomos-early-key",
+            &plain.display().to_string(),
+            &sealed.display().to_string(),
+        ]);
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    /// `sealed` opened with the image's `.pcrsig` at `signature`, as the
+    /// service manager opens it: what it holds, or nothing where the TPM
+    /// refuses.
+    fn opened(&self, signature: &std::path::Path, sealed: &std::path::Path) -> Option<Vec<u8>> {
+        let out = self.creds(&[
+            "decrypt",
+            &format!("--tpm2-signature={}", signature.display()),
+            "--name=atomos-early-key",
+            &sealed.display().to_string(),
+            "-",
+        ]);
+        out.status.success().then_some(out.stdout)
+    }
+}
+
+impl Drop for SoftwareTpm {
+    fn drop(&mut self) {
+        let _ = self.emulator.kill();
+        let _ = self.emulator.wait();
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs swtpm, systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
+fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_after() {
+    // Decision 0065, held to a software TPM: a secret sealed by
+    // `systemd-creds` to the image's `.pcrpkey` for PCR 11 and to PCR 7 and
+    // PCR 12 by their values opens with the image's `.pcrsig` while PCR 11
+    // is what the stub leaves it at -- and no longer once systemd extends
+    // `sysinit`, before anything with default dependencies starts; nor
+    // where something configured the kernel from outside the image, an
+    // add-on's command line measured into PCR 12; nor under another PCR 7.
+    // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
+    // swtpm binds its socket by its path, which deep in a checkout is
+    // longer than a socket's address holds.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-pcr-")
+        .tempdir()
+        .expect("a directory");
+    let shipped = shipped_on_debian_s_stub();
+    let path = |name: &str| directory.path().join(name);
+    std::fs::write(
+        path("public.pem"),
+        carried(&shipped, Section::PcrPublicKey).expect("a key"),
+    )
+    .expect("written");
+    std::fs::write(
+        path("signature.json"),
+        carried(&shipped, Section::PcrSignature).expect("signed"),
+    )
+    .expect("written");
+    std::fs::write(path("plain"), b"the early key").expect("written");
+    // Each refusal on a TPM of its own, started and sealed as a machine is.
+    let machine = |name: &str| {
+        let at = path(name);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let tpm = SoftwareTpm::started_as_the_stub_leaves(&shipped, &at);
+        tpm.sealed(&path("public.pem"), &path("plain"), &at.join("sealed"));
+        (tpm, at.join("sealed"))
+    };
+
+    let (tpm, sealed) = machine("started");
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed).as_deref(),
+        Some(b"the early key".as_slice()),
+        "as the stub leaves it"
+    );
+    tpm.extend(11, b"sysinit");
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed),
+        None,
+        "opened once systemd extended sysinit"
+    );
+
+    let (tpm, sealed) = machine("configured");
+    tpm.extend(12, "rdinit=/bin/sh".as_bytes());
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed),
+        None,
+        "opened under a command line from outside the image"
+    );
+
+    let (tpm, sealed) = machine("another-db");
+    tpm.extend(7, b"a db with another key in it");
+    assert_eq!(
+        tpm.opened(&path("signature.json"), &sealed),
+        None,
+        "opened under another PCR 7"
     );
 }

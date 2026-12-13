@@ -368,6 +368,10 @@ pub enum Error {
     /// made (Q-251).
     #[error("the test's own WireGuard device")]
     Device(#[from] crate::material::Error),
+
+    /// The image's PCR policy could not be signed (decision 0065).
+    #[error("the signed PCR policy")]
+    Policy(#[from] crate::pcr_policy::Error),
 }
 
 /// The links a Debian kernel package leaves at the top of the filesystem.
@@ -934,13 +938,17 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
-/// The file a machine is started from, unsigned: the kernel, an initramfs
-/// with the init and the drivers it needs, and the command line naming the
-/// system in its slot by `verity` (decision 0061).
+/// The file a machine is started from, not yet signed for Secure Boot: the
+/// kernel, an initramfs with the init and the drivers it needs, the command
+/// line naming the system in its slot by `verity` (decision 0061), and its
+/// PCR policy signed with `policy` -- the public half in `.pcrpkey`, PCR 11
+/// as the stub will measure this image signed for each moment of the boot a
+/// secret sealed to the key opens at, in `.pcrsig` (decision 0065).
 ///
 /// # Errors
 ///
-/// [`Error`] if the archive or the image cannot be assembled.
+/// [`Error`] if the archive or the image cannot be assembled, or the policy
+/// signed.
 pub fn bootable(
     parts: Ingredients,
     kernel: &Kernel,
@@ -948,6 +956,7 @@ pub fn bootable(
     rescue: Option<&[u8]>,
     (virtual_machine, verity): (bool, &str),
     testable: Testable<'_>,
+    policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
     let cmdline = cmdline(virtual_machine, verity);
 
@@ -984,9 +993,14 @@ pub fn bootable(
         )?;
     }
 
-    let (mut image, uki) = uki::open(
-        &parts.stub,
-        &[
+    let mut initrd = Vec::new();
+    archive.write(&mut initrd)?;
+    let public = policy.public_pem()?;
+    // Laid out twice, the second time with the signature: `.pcrsig` is the
+    // one section the stub does not measure, so what was signed is what the
+    // image with it measures.
+    let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
+        let mut payloads = vec![
             Payload {
                 section: Section::OsRelease,
                 data: &parts.os_release,
@@ -1016,14 +1030,26 @@ pub fn bootable(
                 data: testable.breakers.as_bytes(),
             },
             Payload {
-                section: Section::Linux,
-                data: &kernel.image,
+                section: Section::PcrPublicKey,
+                data: &public,
             },
-        ],
-        Section::Initrd,
-    )?;
-    archive.write(&mut image)?;
-    Ok(uki.close(image)?)
+        ];
+        if let Some(signature) = signature {
+            payloads.push(Payload {
+                section: Section::PcrSignature,
+                data: signature,
+            });
+        }
+        payloads.push(Payload {
+            section: Section::Linux,
+            data: &kernel.image,
+        });
+        let (mut image, uki) = uki::open(&parts.stub, &payloads, Section::Initrd)?;
+        image.extend_from_slice(&initrd);
+        Ok(uki.close(image)?)
+    };
+    let signature = policy.signed(&laid(None)?)?;
+    laid(Some(&signature))
 }
 
 /// Where the assertion daemon goes in a test image.

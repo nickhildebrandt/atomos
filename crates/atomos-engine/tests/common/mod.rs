@@ -38,6 +38,17 @@ pub(crate) fn db_signer() -> &'static atomos_engine::secure_boot::Signer {
     })
 }
 
+/// A PCR policy key of the test binary's own (decision 0065), made once:
+/// RSA-2048 takes a moment, and every image a test makes signs its policy,
+/// alike in every build of one test binary.
+pub(crate) fn policy_key() -> &'static atomos_engine::pcr_policy::PolicyKey {
+    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKey> =
+        std::sync::OnceLock::new();
+    KEY.get_or_init(|| {
+        atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own")
+    })
+}
+
 /// A directory of the test's own, under the target's directory for tests and
 /// gone when the test is.
 ///
@@ -130,31 +141,46 @@ pub(crate) fn init() -> Vec<u8> {
     out
 }
 
-/// A PE32+ file with room for section headers: enough of one for the
-/// assembler, which is tested on its own in `atomos-image`.
+/// A PE32+ file with room for section headers and one section, the stub's
+/// `.sdmagic` naming systemd 257's as Debian's does: enough of one for the
+/// assembler, which is tested on its own in `atomos-image`, and for the
+/// signed PCR policy, which is worked out for systemd 257's stub alone
+/// (decision 0065).
 pub(crate) fn stub() -> Vec<u8> {
     // The assembler is exercised in full by atomos-image's own tests; what
     // this needs is a file it accepts, so the smallest real one is built by
     // borrowing the shape from there.
-    let mut pe = vec![0u8; 0x400];
+    const MAGIC: &[u8] = b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####";
+    let mut pe = vec![0u8; 0x600];
     pe[..2].copy_from_slice(b"MZ");
     pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
     pe[0x80..0x84].copy_from_slice(b"PE\0\0");
-    // Machine x86-64, no sections yet, optional header size, characteristics.
+    // Machine x86-64, one section, optional header size, characteristics.
     pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
-    pe[0x86..0x88].copy_from_slice(&0u16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
     pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
     pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
     // Optional header: PE32+ magic, then the alignments and sizes the
     // assembler reads.
     pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    pe[0x98 + 8..0x98 + 12].copy_from_slice(&0x200u32.to_le_bytes()); // initialised data
     pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
     pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
-    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x1000u32.to_le_bytes()); // size of image
+    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes()); // size of image
     pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
     // Every data directory, the certificate table among them: what a
     // signature hangs from, as every build signs (Q-405).
     pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
+    // The one section: its name, its size loaded, where it is loaded, what
+    // the file holds of it and where.
+    let entry = 0x98 + 240;
+    pe[entry..entry + 8].copy_from_slice(b".sdmagic");
+    let loaded = u32::try_from(MAGIC.len()).expect("short");
+    pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
+    pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+    pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
+    pe[entry + 20..entry + 24].copy_from_slice(&0x400u32.to_le_bytes());
+    pe[0x400..0x400 + MAGIC.len()].copy_from_slice(MAGIC);
     pe
 }
 

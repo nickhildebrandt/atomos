@@ -6,8 +6,9 @@
 //! with their key (decision 0057); the project's one recovery key (Q-384),
 //! printed once -- or written to the file named -- and kept nowhere else; the
 //! project's vault beside it, encrypted to both; the keys directory, with the
-//! machine's Secure Boot db key and certificate in it (Q-405), and the line
-//! `.gitignore` needs so that the keys are not.
+//! machine's Secure Boot db key and certificate in it (Q-405) and its PCR
+//! policy key (decision 0065), and the line `.gitignore` needs so that the
+//! keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -82,6 +83,7 @@ pub(crate) fn init(
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
     let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
+    let policy = policy_key(&keys.join(&name))?;
     let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
 
     let mut summary = Summary::new("Project made");
@@ -93,6 +95,7 @@ pub(crate) fn init(
     ]);
     summary.row(["Keys", &keys.display().to_string()]);
     summary.row(["Secure Boot", &secure_boot]);
+    summary.row(["PCR policy", &policy]);
     summary.row([
         ".gitignore",
         &if ignored.is_empty() {
@@ -171,39 +174,53 @@ fn keys_directory(keys: &Path) -> Result<()> {
 /// The machine's Secure Boot db key and its certificate in `keys`, its own
 /// keys directory, made for the project `project` (Q-405): every build signs
 /// with them, and none is built without them. The key the builder's alone,
-/// beside its certificate; a pair there already is kept. What was done, as
-/// the summary says it.
+/// beside its certificate, each written whole or not at all; a pair there
+/// already is kept. What was done, as the summary says it.
 ///
 /// # Errors
 ///
 /// A directory or a file that cannot be made or written, or a key OpenSSL
 /// could not make.
 fn secure_boot_keys(keys: &Path, project: &str) -> Result<String> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
+    use crate::material::{SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY, keep_file};
 
-    let (key, certificate) = (
-        keys.join(crate::material::SECURE_BOOT_KEY),
-        keys.join(crate::material::SECURE_BOOT_CERTIFICATE),
-    );
-    if key.exists() || certificate.exists() {
+    if keys.join(SECURE_BOOT_KEY).exists() || keys.join(SECURE_BOOT_CERTIFICATE).exists() {
         return Ok(format!("kept in {}", keys.display()));
     }
     keys_directory(keys)?;
     let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
         .context("making the Secure Boot db key")?;
-    let write = |path: &Path, mode: u32, contents: &str| {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(path)
-            .and_then(|mut file| file.write_all(contents.as_bytes()))
-            .with_context(|| format!("writing {}", path.display()))
-    };
-    write(&key, 0o600, &private)?;
-    write(&certificate, 0o644, &public)?;
+    for (file, contents, mode) in [
+        (SECURE_BOOT_KEY, private.as_str(), 0o600),
+        (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
+    ] {
+        // Never over one that is there: one another init kept meanwhile is
+        // kept, and a key that is not its certificate's stops the first
+        // build that reads them.
+        keep_file(keys, file, contents, mode)?;
+    }
     Ok(format!("db key and certificate made in {}", keys.display()))
+}
+
+/// The machine's PCR policy key in `keys`, its own keys directory (decision
+/// 0065): the key its images sign the PCR policy with, which the machine
+/// seals its secrets to -- never the db key, which the project's machines
+/// share. One there already is kept. What was done, as the summary says it.
+///
+/// # Errors
+///
+/// A directory that cannot be trusted, or a key that cannot be made or
+/// kept.
+fn policy_key(keys: &Path) -> Result<String> {
+    Ok(if crate::material::pcr_policy_key_made(keys)? {
+        format!(
+            "{} made in {}",
+            crate::material::PCR_POLICY_KEY,
+            keys.display()
+        )
+    } else {
+        format!("kept in {}", keys.display())
+    })
 }
 
 /// A path's last part, as text.
@@ -329,8 +346,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        administrator_named, ignored, keys_directory, machine_file, named, project_file,
-        secure_boot_keys,
+        administrator_named, ignored, keys_directory, machine_file, named, policy_key,
+        project_file, secure_boot_keys,
     };
 
     #[test]
@@ -378,6 +395,32 @@ mod tests {
                 unwritable.join("secure-boot-db.key").display()
             )),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn the_pcr_policy_key_is_made_once_and_kept_after() {
+        // Decision 0065: init makes the first machine's, so that no build
+        // has to; one there already is kept as it is.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-policy-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let keys = temporary.path().join("office");
+        keys_directory(&keys).unwrap();
+        assert_eq!(
+            policy_key(&keys).unwrap(),
+            format!("pcr-policy.key made in {}", keys.display())
+        );
+        let made = std::fs::read_to_string(keys.join("pcr-policy.key")).unwrap();
+        assert!(made.starts_with("-----BEGIN PRIVATE KEY-----"));
+        assert_eq!(
+            policy_key(&keys).unwrap(),
+            format!("kept in {}", keys.display())
+        );
+        assert_eq!(
+            std::fs::read_to_string(keys.join("pcr-policy.key")).unwrap(),
+            made
         );
     }
 

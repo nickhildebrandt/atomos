@@ -132,7 +132,7 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
 #[test]
 fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothing() {
     let at = project_saying("held", &["gw"], "users:\n  - name: nick\n");
-    common::a_db_key(&at.join("atomos.project.keys/gw"));
+    common::signing_keys(&at.join("atomos.project.keys/gw"));
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     // A lock list of nothing: no state of the archive.
     std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
@@ -199,7 +199,7 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     // naming where they are, and writes nothing.
     let at = project_saying("mismatched", &["gw"], "users:\n  - name: nick\n");
     let keys = at.join("atomos.project.keys/gw");
-    common::a_db_key(&keys);
+    common::signing_keys(&keys);
     let (_, another) =
         atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");

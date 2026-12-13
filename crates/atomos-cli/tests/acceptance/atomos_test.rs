@@ -10,7 +10,7 @@ use std::time::Duration;
 use atomos_pppoe::Concentrator;
 
 use super::booted::{reported, tail};
-use super::building::{a_db_key, shipped};
+use super::building::{shipped, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
@@ -142,7 +142,7 @@ fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
         .position(|&word| word == "--keys")
         .and_then(|at| arguments.get(at + 1))
     {
-        a_db_key(Path::new(keys));
+        signing_keys(Path::new(keys));
         return keyed;
     }
     let project = if image.is_dir() {
@@ -154,7 +154,7 @@ fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
     };
     let Some(project) = project else {
         let keys = at.join("db-keys");
-        a_db_key(&keys);
+        signing_keys(&keys);
         keyed.extend(["--keys".to_owned(), keys.display().to_string()]);
         return keyed;
     };
@@ -166,7 +166,7 @@ fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
             .filter(|&name| name != atomos_config::project::FILE)
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
         {
-            a_db_key(&keys.join(machine));
+            signing_keys(&keys.join(machine));
         }
     }
     keyed

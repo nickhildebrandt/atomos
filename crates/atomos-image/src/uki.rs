@@ -66,11 +66,19 @@ pub enum Section {
     /// `.breaks` — how each claim is shown able to fail where its kind does
     /// not say (Q-230), for a test that breaks what it asked.
     Breakers,
+    /// `.pcrpkey` — the public half of the key the image's PCR policy is
+    /// signed with, in PEM: what a secret is sealed to on the machine, so
+    /// that every image signed with the key opens it ([`crate::pcr`]).
+    PcrPublicKey,
+    /// `.pcrsig` — the signed PCR policy: PCR 11 as the stub measures this
+    /// image, at each moment of the boot a secret may be opened, signed
+    /// ([`crate::pcr`]). The one section the stub does not measure.
+    PcrSignature,
 }
 
 impl Section {
     /// Every section a UKI may carry.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::Linux,
         Self::Initrd,
         Self::Cmdline,
@@ -80,6 +88,8 @@ impl Section {
         Self::Networks,
         Self::World,
         Self::Breakers,
+        Self::PcrPublicKey,
+        Self::PcrSignature,
     ];
 
     /// The name as it appears in the PE section table.
@@ -95,6 +105,8 @@ impl Section {
             Self::Networks => ".nets",
             Self::World => ".world",
             Self::Breakers => ".breaks",
+            Self::PcrPublicKey => ".pcrpkey",
+            Self::PcrSignature => ".pcrsig",
         }
     }
 }
@@ -187,6 +199,30 @@ pub enum Error {
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
 /// [`Error::Missing`] for one without the section.
 pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
+    located(image, section.word())?
+        .map(|located| located.stored)
+        .ok_or(Error::Missing(section.word()))
+}
+
+/// A section found in an image by its name: the bytes the file holds of it,
+/// and how large it is loaded.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Located<'a> {
+    /// What the file holds of it: as much of its loaded size as the file
+    /// stores, without the padding the file aligns it with.
+    pub(crate) stored: &'a [u8],
+    /// Its size loaded, `VirtualSize`: past what the file stores, the
+    /// loader fills it with noughts.
+    pub(crate) loaded: u32,
+}
+
+/// The first section of `image` named `word`, where there is one -- any
+/// section of the table, the stub's own among them.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
+pub(crate) fn located<'a>(image: &'a [u8], word: &str) -> Result<Option<Located<'a>>, Error> {
     let bad = |why: &str| Error::Unreadable(why.to_owned());
     let at = |offset: usize, len: usize| image.get(offset..offset.checked_add(len)?);
     let u16_at = |offset: usize| at(offset, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
@@ -205,7 +241,10 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
     let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
     let table = pe + 24 + usize::from(optional);
     let mut wanted = [0u8; 8];
-    wanted[..section.word().len()].copy_from_slice(section.word().as_bytes());
+    let Some(name) = wanted.get_mut(..word.len()) else {
+        return Ok(None);
+    };
+    name.copy_from_slice(word.as_bytes());
     for index in 0..usize::from(count) {
         let entry = table + index * SECTION_HEADER_SIZE as usize;
         if at(entry, 8) != Some(wanted.as_slice()) {
@@ -220,10 +259,14 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
         // its alignment.
         let length = usize::try_from(size.min(raw)).map_err(|_| bad("a section too large"))?;
         let offset = usize::try_from(pointer).map_err(|_| bad("a section past the end"))?;
-        return at(offset, length)
-            .ok_or_else(|| bad("a section's data is past the end of the file"));
+        let stored = at(offset, length)
+            .ok_or_else(|| bad("a section's data is past the end of the file"))?;
+        return Ok(Some(Located {
+            stored,
+            loaded: size,
+        }));
     }
-    Err(Error::Missing(section.word()))
+    Ok(None)
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
@@ -827,7 +870,7 @@ mod tests {
     //! Everything else about this module is tested as a black box, in
     //! `tests/uki.rs`, because that is how it is used.
 
-    use super::{Error, Payload, Pe, Place, Section, lay_out, open_within, pe_checksum};
+    use super::{Error, Payload, Pe, Place, Section, lay_out, located, open_within, pe_checksum};
 
     /// What a build makes of these, with `limit` in place of the real one.
     fn built(stub: &[u8], payloads: &[Payload<'_>], limit: u64) -> Result<Vec<u8>, Error> {
@@ -1013,5 +1056,26 @@ mod tests {
         // bottom; a plain 32-bit addition would give 0x1FFFE and be accepted
         // by every test that only ever adds small numbers.
         assert_eq!(pe_checksum(&[0xFF, 0xFF, 0xFF, 0xFF]), 0xFFFF + 4);
+    }
+
+    #[test]
+    fn a_name_longer_than_a_pe_s_eight_bytes_names_no_section() {
+        // A section's name is eight bytes in the table: one longer is no
+        // section's, rather than a slice past the end of the name.
+        let image = built(
+            &minimal_stub(),
+            &[Payload {
+                section: Section::Cmdline,
+                data: b"quiet",
+            }],
+            u64::from(u32::MAX),
+        )
+        .expect("an image");
+        assert!(located(&image, ".cmdline").expect("read").is_some());
+        assert!(
+            located(&image, ".cmdline-and-more")
+                .expect("read")
+                .is_none()
+        );
     }
 }

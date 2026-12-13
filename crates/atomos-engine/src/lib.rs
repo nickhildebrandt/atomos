@@ -30,6 +30,7 @@ mod moment;
 pub mod openpgp;
 mod order;
 pub mod outputs;
+pub mod pcr_policy;
 pub mod peers;
 pub mod plan;
 pub mod pool;

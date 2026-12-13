@@ -179,6 +179,75 @@ pub(crate) fn members_key(directory: &Path) -> Result<Zeroizing<[u8; 32]>> {
     Ok(key)
 }
 
+/// What a machine's PCR policy key is kept as, in its directory of its
+/// project's keys (decision 0065).
+pub(crate) const PCR_POLICY_KEY: &str = "pcr-policy.key";
+
+/// The key a machine's images sign their PCR policy with (decision 0065):
+/// [`PCR_POLICY_KEY`] in `directory`, RSA-2048 as PKCS #8 in PEM, read as
+/// every private key here is. Never made here: a key made where the
+/// machine's was lost would ship an update no installed machine opens its
+/// sealed secrets under, and nobody would be told until it stopped at its
+/// next start. [`pcr_policy_key_made`] makes one, asked.
+///
+/// # Errors
+///
+/// If it is not there, if the directory or the file cannot be trusted or
+/// read, or if the file is no such key.
+pub(crate) fn pcr_policy_key(directory: &Path) -> Result<atomos_engine::pcr_policy::PolicyKey> {
+    given(directory, &[])?;
+    let path = directory.join(PCR_POLICY_KEY);
+    let Some(contents) = private(&path)? else {
+        bail!(
+            "no PCR policy key in {}: every image of the machine signs its PCR policy with \
+             `{PCR_POLICY_KEY}`, and an installed machine opens what it sealed only under the key \
+             it sealed to (decision 0065). Put the machine's key back. `atomos init` makes the \
+             first machine's; for a machine never installed, or one whose sealed secrets are to \
+             be opened by its recovery path once and sealed again, `atomos build \
+             --new-pcr-policy-key` makes one",
+            directory.display()
+        );
+    };
+    atomos_engine::pcr_policy::PolicyKey::new(&contents)
+        .with_context(|| format!("{} is no PCR policy key", path.display()))
+}
+
+/// A PCR policy key made and kept as [`PCR_POLICY_KEY`] in `directory`,
+/// never over one that is there: whether it was made -- or one was there,
+/// or another build kept one meanwhile, which is then the key.
+///
+/// # Errors
+///
+/// If the directory is there and cannot be trusted, or the key cannot be
+/// made or kept.
+pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool> {
+    given(directory, &[])?;
+    if unlinked(&directory.join(PCR_POLICY_KEY))?.is_some() {
+        return Ok(false);
+    }
+    let made =
+        atomos_engine::pcr_policy::PolicyKey::generate().context("making the PCR policy key")?;
+    keep_file(directory, PCR_POLICY_KEY, &made.private_pem()?, 0o600)
+}
+
+/// A new PCR policy key in `directory`, for a build that asks for one
+/// (`--new-pcr-policy-key`): refused where one is there, which is never
+/// replaced.
+///
+/// # Errors
+///
+/// If a key is there, or none could be made or kept.
+pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<()> {
+    if !pcr_policy_key_made(directory)? {
+        bail!(
+            "{} is there, and --new-pcr-policy-key makes a key only where none is: a machine's \
+             key is never replaced. Leave --new-pcr-policy-key out to build with it",
+            directory.join(PCR_POLICY_KEY).display()
+        );
+    }
+    Ok(())
+}
+
 /// The private key at `path`, read as every one here is: a file of its own,
 /// not a link, the builder's and readable by nobody else -- or `None` where
 /// nothing is there.
@@ -285,15 +354,16 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
         // is what gets pasted into somebody else's `authorized_keys`, and
         // having to open a private key file to read it out is how private keys
         // end up in places.
-        for (path, contents, mode) in [
-            (directory.join(name), pair.private(), 0o600),
+        for (file, contents, mode) in [
+            (name.to_owned(), pair.private(), 0o600),
             (
-                directory.join(format!("{name}.pub")),
+                format!("{name}.pub"),
                 &*format!("{}\n", pair.public()),
                 0o644,
             ),
         ] {
-            if write(&path, contents.as_bytes(), mode)? {
+            let path = directory.join(&file);
+            if write(directory, &file, contents.as_bytes(), mode)? {
                 written.push(path);
             } else if made_now {
                 bail!(
@@ -377,23 +447,24 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
 /// If the directory or the file cannot be made.
 pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<bool> {
     make(directory)?;
-    write(&directory.join(file), contents.as_bytes(), mode)
+    write(directory, file, contents.as_bytes(), mode)
 }
 
 /// One file of `contents` at `mode`, in place of the one that is there: the
 /// public part of what the project derives, made or made anew (M3.5). Whole
-/// or not at all -- written beside it and renamed over it.
+/// or not at all -- written beside it, synced, renamed over it, and the
+/// directory synced.
 ///
 /// # Errors
 ///
 /// If the directory or the file cannot be made, or the rename fails.
 pub(crate) fn replace_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<()> {
     make(directory)?;
-    let partial = directory.join(format!("{file}.partial"));
-    let _ = std::fs::remove_file(&partial);
-    write(&partial, contents.as_bytes(), mode)?;
-    std::fs::rename(&partial, directory.join(file))
-        .with_context(|| format!("putting {} in place", directory.join(file).display()))
+    let path = directory.join(file);
+    let partial = written_beside(directory, file, contents.as_bytes(), mode)?;
+    std::fs::rename(&partial.path, &path)
+        .with_context(|| format!("putting {} in place", path.display()))?;
+    synced(directory)
 }
 
 /// The directory, at 0700, made if it is not there.
@@ -410,34 +481,79 @@ pub(crate) fn make(directory: &Path) -> Result<()> {
         .with_context(|| format!("making {}", directory.display()))
 }
 
-/// One file, at the mode it must have, and only if it is not there.
+/// One file `file` in `directory`, at the mode it must have, and only if it
+/// is not there -- whole or not at all, and on the disk once it is said
+/// written.
 ///
-/// `create_new` rather than a check and a write: two builds at once would
-/// otherwise both see nothing and the second would overwrite the first's key.
-/// Answers whether it was written.
-fn write(path: &Path, contents: &[u8], mode: u32) -> Result<bool> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-
-    let mut file = match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(path)
-    {
-        Ok(file) => file,
+/// Written beside it under a name of its own, synced, and linked into
+/// place: a link never replaces what is there, so two builds at once cannot
+/// both keep a key -- the second answers that it was not written, and reads
+/// the first's -- and nobody reads a key half written, nor does a crash
+/// leave an empty one. Then the directory is synced: the image that trusts
+/// the key is put in place right after, and a crash between the two must
+/// not keep the image and lose the key's name. Answers whether it was
+/// written.
+fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool> {
+    let path = directory.join(file);
+    let partial = written_beside(directory, file, contents, mode)?;
+    match std::fs::hard_link(&partial.path, &path) {
+        Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
         Err(error) => {
             return Err(error).with_context(|| format!("writing {}", path.display()));
         }
-    };
-    // On the disk, not only handed to it: the image that trusts this key is
-    // put in place right after, and a crash between the two must not leave
-    // the image and lose the key.
-    file.write_all(contents)
-        .and_then(|()| file.sync_all())
-        .with_context(|| format!("writing {}", path.display()))?;
+    }
+    synced(directory)?;
     Ok(true)
+}
+
+/// A file written beside its place under a name of its own: the name taken
+/// away again when this is dropped -- once the file is linked or renamed
+/// into place, or could not be written whole.
+struct Partial {
+    path: PathBuf,
+}
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// `contents` at `mode` in a file of its own in `directory`, on the disk,
+/// for `file`: a hidden name this process has not used, made new, never one
+/// that is there -- and shorter than any name it is put in place as.
+fn written_beside(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<Partial> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static WRITTEN: AtomicU32 = AtomicU32::new(0);
+    let path = directory.join(format!(
+        ".atomos-{}-{}.partial",
+        std::process::id(),
+        WRITTEN.fetch_add(1, Ordering::Relaxed)
+    ));
+    let said = || format!("writing {}", directory.join(file).display());
+    let mut opened = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&path)
+        .with_context(said)?;
+    let partial = Partial { path };
+    opened
+        .write_all(contents)
+        .and_then(|()| opened.sync_all())
+        .with_context(said)?;
+    Ok(partial)
+}
+
+/// `directory` synced: the names in it on the disk, as the files are.
+fn synced(directory: &Path) -> Result<()> {
+    std::fs::File::open(directory)
+        .and_then(|opened| opened.sync_all())
+        .with_context(|| format!("syncing {}", directory.display()))
 }
 
 #[cfg(test)]
@@ -559,6 +675,132 @@ mod tests {
             super::members_key(&directory.path).expect_err("a link")
         );
         assert!(said.contains("is a link"), "{said}");
+    }
+
+    #[test]
+    fn the_pcr_policy_key_is_made_only_where_asked_and_never_over_one() {
+        // Decision 0065: a machine's own RSA-2048 key, the builder's alone,
+        // and the same key at every build after. A build never makes one
+        // where it is missing -- an update signed with another key strands
+        // every installed machine at its next start -- but says how one is
+        // made; asked for one where one is, it is refused.
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = Directory::new("pcr-policy");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_key(&directory.path).expect_err("none there")
+        );
+        assert!(said.starts_with("no PCR policy key in "), "{said}");
+        assert!(said.contains("Put the machine's key back"), "{said}");
+        assert!(said.contains("--new-pcr-policy-key"), "{said}");
+        assert!(said.contains("`atomos init`"), "{said}");
+        assert!(
+            !directory.path.join(super::PCR_POLICY_KEY).exists(),
+            "nothing made"
+        );
+
+        super::new_pcr_policy_key(&directory.path).expect("made");
+        let path = directory.path.join(super::PCR_POLICY_KEY);
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(&directory.path), 0o700);
+        let kept = std::fs::read_to_string(&path).expect("kept");
+        assert!(kept.starts_with("-----BEGIN PRIVATE KEY-----"));
+        let print =
+            |key: &atomos_engine::pcr_policy::PolicyKey| key.fingerprint().expect("a print");
+        let made = super::pcr_policy_key(&directory.path).expect("read");
+        assert_eq!(
+            print(&super::pcr_policy_key(&directory.path).expect("read")),
+            print(&made)
+        );
+        // Made again where it is: refused, the key as it was.
+        let said = format!(
+            "{:#}",
+            super::new_pcr_policy_key(&directory.path).expect_err("one is there")
+        );
+        assert!(said.contains("is never replaced"), "{said}");
+        assert!(!super::pcr_policy_key_made(&directory.path).expect("kept"));
+        assert_eq!(std::fs::read_to_string(&path).expect("kept"), kept);
+        // Another machine's is another key.
+        let other = Directory::new("pcr-policy-other");
+        assert!(super::pcr_policy_key_made(&other.path).expect("made"));
+        assert_ne!(
+            print(&super::pcr_policy_key(&other.path).expect("read")),
+            print(&made)
+        );
+        // One others may read is not trusted; one that is no key is said.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_key(&directory.path).expect_err("read by others")
+        );
+        assert!(said.contains("can be read by others"), "{said}");
+        std::fs::remove_file(&path).expect("removed");
+        super::keep_file(&directory.path, super::PCR_POLICY_KEY, "not a key\n", 0o600)
+            .expect("kept");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_key(&directory.path).expect_err("no key")
+        );
+        assert!(said.contains("is no PCR policy key"), "{said}");
+        assert!(said.contains("not a private key"), "{said}");
+        // A link where it belongs is not followed, nor made over.
+        std::fs::remove_file(&path).expect("removed");
+        std::os::unix::fs::symlink("elsewhere", &path).expect("a link");
+        let said = format!(
+            "{:#}",
+            super::pcr_policy_key_made(&directory.path).expect_err("a link")
+        );
+        assert!(said.contains("is a link"), "{said}");
+    }
+
+    #[test]
+    fn a_file_is_kept_whole_beside_nothing_of_its_making_or_not_at_all() {
+        // Written beside its place and linked into it: what is there is the
+        // whole file, nothing of the writing is left beside it, and a name
+        // that cannot be had leaves nothing either.
+        let directory = Directory::new("whole");
+        assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
+        assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
+        super::replace_file(&directory.path, "replaced", "first\n", 0o644).expect("replaced");
+        super::replace_file(&directory.path, "replaced", "second\n", 0o644).expect("replaced");
+        let mut names: Vec<String> = std::fs::read_dir(&directory.path)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["kept", "replaced"]);
+        assert_eq!(
+            std::fs::read_to_string(directory.path.join("kept")).expect("read"),
+            "all of it\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.path.join("replaced")).expect("read"),
+            "second\n"
+        );
+        assert_eq!(mode(&directory.path.join("replaced")), 0o644);
+        // A name longer than a directory holds: refused naming it, nothing
+        // left -- the file beside it has a short name of its own.
+        let long = "k".repeat(256);
+        let said = format!(
+            "{:#}",
+            super::keep_file(&directory.path, &long, "a key\n", 0o600).expect_err("too long")
+        );
+        assert!(said.starts_with(&format!("writing {}", directory.path.join(&long).display())));
+        let said = format!(
+            "{:#}",
+            super::replace_file(&directory.path, &long, "a key\n", 0o600).expect_err("too long")
+        );
+        assert!(said.starts_with("putting "), "{said}");
+        assert_eq!(
+            std::fs::read_dir(&directory.path).expect("listed").count(),
+            2
+        );
     }
 
     #[test]

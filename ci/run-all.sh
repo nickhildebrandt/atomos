@@ -4877,6 +4877,12 @@ oracle_tests() {
         "atomos-oci:python3:tarfile_and_this_reader_agree"
         "atomos-oci:tar python3:gnu_tar_s_archives_read_as_tarfile_reads_them"
         "atomos-engine:ssh-keygen"
+        # The signed PCR policy (decision 0065): held byte for byte to
+        # systemd-measure's on Debian's own stub, and to a software TPM opening
+        # what systemd-creds sealed to it, and refusing it after sysinit,
+        # under another PCR 12 or another PCR 7.
+        "atomos-engine:/usr/lib/systemd/systemd-measure file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd_measure_signs_an_image_s_policy"
+        "atomos-engine:/usr/bin/swtpm systemd-creds /usr/lib/systemd/systemd-measure tpm2_pcrextend tpm2_pcrread unshare file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:a_tpm_opens_what_is_sealed_to_the_policy_key"
         # The file a generated WireGuard peer is handed (Q-158), as wg-quick
         # strips it and the kernel's interface takes it, in a namespace.
         "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
@@ -4923,6 +4929,9 @@ oracle_tests() {
                 # cannot see, asked of python3 itself.
                 python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
                                || missing+=("python3's ${tool#python3/}") ;;
+                # file=<path>: a file a test reads, no program, which `command
+                # -v` cannot see either: systemd-boot-efi's stub.
+                file=*) [ -f "${tool#file=}" ] || missing+=("${tool#file=}") ;;
                 *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
             esac
         done

@@ -279,6 +279,9 @@ pub struct Delivery<'a> {
     /// module the build makes are signed with (Q-137): every project has its
     /// keys, and nothing is built unsigned (Q-405).
     pub signer: &'a crate::secure_boot::Signer,
+    /// The machine's PCR policy key, which the UKI's signed policy is signed
+    /// with (decision 0065): what the machine seals its secrets to.
+    pub policy: &'a crate::pcr_policy::PolicyKey,
     /// What ends the build when its own process is stuck past a stage's limit
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
@@ -299,6 +302,7 @@ impl std::fmt::Debug for Delivery<'_> {
             .field("members", &self.members)
             .field("variables", &self.variables)
             .field("signer", self.signer)
+            .field("policy", self.policy)
             .finish_non_exhaustive()
     }
 }
@@ -700,6 +704,7 @@ fn bootable(
             world: &world,
             breakers: &breakers,
         },
+        delivery.policy,
     )
     .map_err(Error::from)
 }

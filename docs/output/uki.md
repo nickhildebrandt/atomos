@@ -19,6 +19,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
 | `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
+| `.pcrpkey`, `.pcrsig` | The machine's PCR policy key's public half, and PCR 11 as the stub will leave it once it has measured this image, signed: the one moment of the boot a secret sealed to the key opens at ([below](#the-signed-pcr-policy)) |
 
 The list is closed, and it is closed in the type rather than in a comment. The
 stub looks its payloads up *by name*, which means a misspelled section does not
@@ -36,6 +37,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
+| `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../cli.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, then signed, and the image laid out again with it |
 
 **Everything but the init comes out of the image.** The kernel, the modules
 beside it and the EFI stub are installed into the image by the `kernel` module
@@ -75,7 +77,9 @@ from the UKI a build wrote, on whichever machine wrote it
 (`atomos_engine::deliver::tested`): the stub it was made from, recovered from
 its headers, and every section it carries as it is — but for two. Its command
 line is the test fitting's, a serial console and the journal on it and the
-rescue shell; and its initrd is the shipped one with the test's parts after it:
+rescue shell; its signed PCR policy is not carried at all, so that nothing a
+test makes opens what a machine sealed ([below](#the-signed-pcr-policy));
+and its initrd is the shipped one with the test's parts after it:
 the [assertion daemon](../boot/testd.md), the claims it reads — the ones the
 UKI carries — and the unit that starts it. Made again from the same image, it is
 the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
@@ -86,8 +90,8 @@ are an archive of their own, written after the image's archive in the same
 initrd, below `atomos/test/`. The kernel unpacks both, and
 [`atomos-init`](../boot/atomos-init.md) lays the test's parts over the root
 before it enters it, where they land in the writable layer. Every section but
-those two is the shipped image's, byte for byte, and the shipped initrd is the
-start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
+those two -- and the policy, which it does not carry -- is the shipped
+image's, byte for byte, and the shipped initrd is the start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
 
 **Not signed with the db key**: a test image is no machine's, and the build's
 signature covers bytes it no longer has. Signing one with the db key would make an image with a rescue shell
@@ -127,6 +131,53 @@ again ([decision 0037](../decisions/0037-authenticode.md),
 refused rather than signed twice. `sbverify` and OVMF enforcing Secure Boot
 are what it is held to; one changed byte of the root filesystem is an image the
 firmware refuses.
+
+## The signed PCR policy
+
+A machine seals what must open without anybody there -- a pool's early key
+(Q-399), the vault's way in (M8.4) -- to its TPM, and a secret sealed to PCR
+values would not open after the next update. So it is sealed to a **key**
+instead, and to PCR 7, the Secure Boot state, and PCR 12, what configured
+the kernel from outside the image, by their values: the TPM opens it where
+PCR 7 is as it was, where PCR 12 holds noughts, and where PCR 11 holds a
+value the key signed
+([decision 0065](../decisions/0065-the-signed-pcr-policy.md), roadmap M8.13).
+Every build signs what its own image will measure:
+
+- **What the stub measures** (`atomos_image::pcr`): every section of the
+  image systemd 257's stub knows and that is not empty loaded, in its own
+  order -- `.linux`, `.osrel`, `.cmdline`, `.initrd`, `.uname`, the stub's
+  own `.sbat`, `.pcrpkey` -- each as its name with a nought and then its
+  bytes as loaded, extended into PCR 11 from noughts. `.pcrsig` is the one
+  it leaves out; the claims, which it does not know, too. A stub whose
+  `.sdmagic` does not name systemd 257 is refused: another release measures
+  other sections.
+- **The one moment it is signed for**: PCR 11 as the stub leaves it, which
+  is where the initramfs and the system's early units run -- `atomos-init`
+  is the initramfs and measures no phase. `systemd-pcrphase-sysinit.service`
+  extends `sysinit` before `basic.target`, before anything with systemd's
+  default dependencies starts, every daemon on a network among them: what is
+  sealed opens in the early boot, and never once anything reachable from
+  outside runs.
+- **The policy and the signature**: TPM2's `PolicyPCR` digest of PCR 11 in
+  the SHA-256 bank, signed with RSA PKCS #1 v1.5 over SHA-256 by the
+  machine's own RSA-2048 key (`atomos_engine::pcr_policy`), in
+  systemd-measure's short JSON -- the PCR, the key's fingerprint, the policy,
+  the signature.
+- **Handed to systemd**: the stub lays both into the initramfs under
+  `/.extra/`, and [`atomos-init`](../boot/atomos-init.md) copies them to the
+  new root's `/run/systemd/`, where `systemd-creds` and the service manager
+  look for them once the system runs.
+
+The image is laid out twice: without `.pcrsig`, measured and signed, and
+again with it -- which measures the same, since the stub does not measure
+it. `systemd-measure sign`, told of every section of the image's own table
+it has an option for, writes the same bytes for the same image on Debian's
+own stub; and a software TPM, its PCR 11 extended as the stub measures and
+held to `systemd-measure calculate`, opens what `systemd-creds` sealed to
+the image's key and to PCR 7 and 12, and refuses it once `sysinit` is
+extended, once PCR 12 is extended once, or once PCR 7 changes
+(`crates/atomos-engine/tests/deliver.rs`, the oracles).
 
 ## The root hash on the command line
 

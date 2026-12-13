@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
-//! for a disk the FAT filesystem, the GPT and the qcow2 file -- and the one
+//! for a disk the FAT filesystem, the GPT and the qcow2 file, what the UKI
+//! will measure into PCR 11 ([`pcr`]) -- and the one
 //! reader, [`read`], that finds the UKI again in whatever a build wrote. A
 //! disk that holds another system is the one written in place: its table
 //! read and added to ([`gpt::read`]) and its ESP shared ([`esp`]).
@@ -23,6 +24,7 @@ pub mod gpt;
 pub mod initramfs;
 mod long_names;
 pub mod medium;
+pub mod pcr;
 pub mod qcow2;
 pub mod raw;
 pub mod read;

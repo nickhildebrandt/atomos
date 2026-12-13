@@ -12,7 +12,7 @@ use atomos_testkit::qemu::{Card, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::building::{a_db_key, built_answering, enrolled_firmware, started_from, tested};
+use super::building::{built_answering, enrolled_firmware, signing_keys, started_from, tested};
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use super::vm::in_its_project;
@@ -213,7 +213,7 @@ pub(crate) fn keeper_booted(
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
-    a_db_key(&at.join("keys"));
+    signing_keys(&at.join("keys"));
     the_keeper_s_vault(at, &target);
     let disk = built_answering(
         at,
