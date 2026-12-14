@@ -9,7 +9,8 @@
 //! costs a fraction of a second per derivation and is the point rather than
 //! the price.
 
-use atomos_vault::{Cost, Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
+use atomos_cryptography::password::Cost;
+use atomos_vault::{Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
 use secrecy::SecretBox;
 
 /// A passphrase, as the type that will not print itself.
@@ -119,10 +120,11 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
 
     let Err(error) = Vault::create(
         &phrase("a long passphrase"),
-        Cost {
-            m_cost: Cost::CEILING.m_cost + 1,
-            ..Cost::DEFAULT
-        },
+        Cost::new(
+            Cost::CEILING.memory() + 1,
+            Cost::DEFAULT.passes(),
+            Cost::DEFAULT.lanes(),
+        ),
     ) else {
         panic!("nor one to make");
     };
@@ -317,11 +319,7 @@ fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
 fn a_vault_cannot_be_made_below_the_floor_either() {
     // The floor is not a rule about files somebody else wrote: it is a rule
     // about vaults, so there are no fast parameters for a test to use.
-    let cheap = Cost {
-        m_cost: 8,
-        t_cost: 1,
-        p_cost: 1,
-    };
+    let cheap = Cost::new(8, 1, 1);
     let Err(error) = Vault::create(&phrase("a long passphrase"), cheap) else {
         panic!("that is not a vault anybody should have");
     };
@@ -361,9 +359,9 @@ fn what_the_default_cost_costs() {
 
     println!(
         "m={} KiB, t={}, p={}: create {made:?}, write {saved:?}, open {opened:?}",
-        Cost::DEFAULT.m_cost,
-        Cost::DEFAULT.t_cost,
-        Cost::DEFAULT.p_cost
+        Cost::DEFAULT.memory(),
+        Cost::DEFAULT.passes(),
+        Cost::DEFAULT.lanes()
     );
 }
 
@@ -581,6 +579,88 @@ fn a_vault_written_before_openssl_is_converted_as_it_was_written() {
     let again = vault.written().expect("written");
     let reopened = Vault::open(&again, &phrase(PASSPHRASE)).expect("it opens");
     assert_eq!(seen(&reopened, "pppoe-isp"), b"hunter2");
+}
+
+/// What the vaults of `fixtures/move/` were written with.
+const BEFORE_THE_MOVE: &str = "the passphrase of a vault written before the move";
+
+#[test]
+fn what_the_vault_sealed_and_derived_before_its_cryptography_moved_opens_as_it_was() {
+    // Written by the vault as it was at f5fd66de -- its seal, its Argon2id,
+    // its HKDF and its randomness its own -- by the generator its README
+    // holds, and read by atomos-cryptography's (decision 0074): every
+    // byte a vault, a runtime vault and an early key hold opens as it was
+    // written, and every key derived is the one derived then.
+    use secrecy::ExposeSecret as _;
+
+    let written = include_str!("fixtures/move/before-the-move.vault");
+    let runtime = include_str!("fixtures/move/before-the-move.runtime");
+    let early = include_str!("fixtures/move/before-the-move.early");
+    let keys: std::collections::BTreeMap<&str, &str> =
+        include_str!("fixtures/move/before-the-move.keys")
+            .lines()
+            .filter_map(|line| line.rsplit_once(' '))
+            .collect();
+    let vault = Vault::open(written, &phrase(BEFORE_THE_MOVE)).expect("it opens");
+    assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
+    assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
+    assert_eq!(
+        hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
+        keys["pool tank"]
+    );
+    assert_eq!(
+        hex::encode(vault.members_key().expect("a key").expose_secret()),
+        keys["members"]
+    );
+    let runtime = Runtime::open(runtime, vault.runtime_key().expect("a key")).expect("it opens");
+    assert_eq!(
+        runtime
+            .get("wireguard")
+            .expect("the entry")
+            .expose_secret()
+            .as_slice(),
+        b"a private key"
+    );
+    let early = atomos_vault::EarlyKey::open(early, &phrase(BEFORE_THE_MOVE)).expect("it opens");
+    assert_eq!(hex::encode(early.bytes()), keys["early"]);
+    // And what is written now is read back by the same code.
+    let again = vault.written().expect("written");
+    let reopened = Vault::open(&again, &phrase(BEFORE_THE_MOVE)).expect("it opens");
+    assert_eq!(seen(&reopened, "pppoe-isp"), b"hunter2");
+}
+
+#[test]
+fn the_project_vault_and_the_key_written_before_the_move_open_as_they_were() {
+    // A project vault for one administrator, and that administrator's key
+    // file, written by the vault at f5fd66de (fixtures/move/README.md): the
+    // key opens under its passphrase, and the vault's recipient wrapping and
+    // its seal under the key -- atomos-cryptography's seal now -- give every
+    // entry back, the generated one still said to be generated.
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+    use secrecy::ExposeSecret as _;
+
+    let key = PrivateKey::read(
+        include_str!("fixtures/move/before-the-move.administrator"),
+        &phrase("the administrator's passphrase before the move"),
+    )
+    .expect("the key opens");
+    let written = include_str!("fixtures/move/before-the-move.project");
+    let vault = project::Vault::open(written, &key).expect("it opens");
+    let entry = |name: &str| vault.get(name).expect("the entry").expose_secret().clone();
+    assert_eq!(entry("registry"), b"a registry's token");
+    assert_eq!(entry("backup"), b"a generated backup key");
+    assert!(vault.is_generated("backup") && !vault.is_generated("registry"));
+    // And what is written now is read back by the same code.
+    let again = project::Vault::open(&vault.written().expect("written"), &key).expect("it opens");
+    assert_eq!(
+        again
+            .get("registry")
+            .expect("the entry")
+            .expose_secret()
+            .as_slice(),
+        b"a registry's token"
+    );
 }
 
 #[test]

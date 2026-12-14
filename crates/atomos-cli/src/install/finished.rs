@@ -223,7 +223,7 @@ pub(crate) mod tests {
     ) -> PathBuf {
         let path = at.join(format!("{name}.efi"));
         std::fs::write(&path, uki).expect("written");
-        let sha256 = |bytes: &[u8]| hex::encode(openssl::sha::sha256(bytes));
+        let sha256 = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::sha256(bytes));
         let mut outputs = vec![format!(
             "{{\"format\": \"uki\", \"bytes\": 1, \"sha256\": \"{}\"}}",
             sha256(uki)

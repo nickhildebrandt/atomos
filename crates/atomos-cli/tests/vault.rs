@@ -1519,7 +1519,8 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     let at = project_of_gw("holds");
     let passphrase: SecretBox<str> = SecretBox::new(Box::from(PHRASE));
     let mut vault =
-        atomos_vault::Vault::create(&passphrase, atomos_vault::Cost::DEFAULT).expect("a vault");
+        atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::DEFAULT)
+            .expect("a vault");
     vault
         .put("isp", &SecretBox::new(Box::new(b"line".to_vec())))
         .expect("put");

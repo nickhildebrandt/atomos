@@ -3,14 +3,14 @@
 //! Where the machine keeps the roots it trusts, found by this crate rather
 //! than where the OpenSSL it links was built to look: an OpenSSL compiled
 //! into a program -- the static command line's, when it is built
-//! ([decision 0045](../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md))
+//! ([decision 0045](../../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md))
 //! -- looks under its own `/usr/local/ssl`, which no distribution fills.
-//! The same rule for every client [`crate::agent`] makes, Debian's libssl
-//! or not:
+//! The same rule for every [`super::Client::machine`], Debian's libssl or
+//! not:
 //!
 //! - **The file**: `SSL_CERT_FILE` where it is set, and otherwise the first
 //!   bundle there of Debian's and Ubuntu's, Fedora's and RHEL's,
-//!   openSUSE's, Alpine's ([`BUNDLES`]) -- read whole when the client is
+//!   openSUSE's, Alpine's (`BUNDLES`) -- read whole when the client is
 //!   made.
 //! - **The directories**: `SSL_CERT_DIR` where it is set, colons apart, and
 //!   otherwise `/etc/ssl/certs` where it holds hashed certificates --
@@ -30,7 +30,7 @@
 //! configuration file's `MinProtocol`, `CipherString`, security level -- is
 //! read where the linked OpenSSL reads it: Debian's libssl reads
 //! `/etc/ssl/openssl.cnf`, a compiled-in OpenSSL reads none of the
-//! distribution's. This crate's own floor, TLS 1.2, is set in code either
+//! distribution's. The client's own floor, TLS 1.2, is set in code either
 //! way. No root is compiled in (Q-237).
 
 use std::ffi::{OsStr, OsString};
@@ -63,11 +63,11 @@ const AT_SECURE: usize = 23;
 /// One place roots are read from, and the variable that named it, where
 /// one did.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Place {
+pub struct Place {
     /// The file or the directory.
-    pub(crate) path: PathBuf,
+    pub path: PathBuf,
     /// The variable that named it; none where it was looked for.
-    pub(crate) named_by: Option<&'static str>,
+    pub named_by: Option<&'static str>,
 }
 
 impl Place {
@@ -100,17 +100,18 @@ impl fmt::Display for Place {
 
 /// Where the roots are read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Store {
+pub struct Store {
     /// The file of roots, read whole when a client is made.
-    pub(crate) file: Option<Place>,
+    pub file: Option<Place>,
     /// The directories of hashed roots, looked in when a root is needed.
-    pub(crate) directories: Vec<Place>,
+    pub directories: Vec<Place>,
 }
 
 impl Store {
     /// The directories as OpenSSL takes them, colons apart; none where
     /// there are none.
-    pub(crate) fn lookup_path(&self) -> Option<OsString> {
+    #[must_use]
+    pub fn lookup_path(&self) -> Option<OsString> {
         let mut joined = OsString::new();
         for (at, directory) in self.directories.iter().enumerate() {
             if at > 0 {
@@ -140,7 +141,7 @@ impl fmt::Display for Store {
 
 /// Why no client could be made that trusts the machine's roots.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
+pub enum Error {
     /// None of the places is there, and no variable named one.
     #[error(
         "no trust store on this machine: {read}and none of {searched} is there with a root in it; \
@@ -519,7 +520,7 @@ mod tests {
 
     #[test]
     fn a_directory_counts_only_with_a_name_openssl_looks_a_root_up_by() {
-        let temporary = crate::tests::directory("hashed");
+        let temporary = crate::tls::tests::directory("hashed");
         let at = temporary.path();
         assert!(!hashed(at));
         assert!(!hashed(&at.join("nonexistent")));

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use atomos_https::tls::GROUPS;
+use atomos_cryptography::tls::GROUPS;
 
 use super::Prober;
 use crate::answer::{Answer, output_within};
@@ -156,7 +156,7 @@ mod tests {
         let curves = argv.iter().position(|word| *word == "--curves");
         assert_eq!(
             curves.and_then(|at| argv.get(at + 1)),
-            Some(&atomos_https::tls::GROUPS)
+            Some(&atomos_cryptography::tls::GROUPS)
         );
         assert_eq!(
             argv[argv.len() - 3..],

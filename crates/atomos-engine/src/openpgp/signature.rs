@@ -657,7 +657,7 @@ pub(super) mod tests {
         message.extend_from_slice(&body);
         message.extend_from_slice(&[0x04, 0xff]);
         message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
-        let digest = openssl::sha::sha256(&message);
+        let digest = atomos_cryptography::digest::sha256(&message);
         body.extend_from_slice(&[0, 0]);
         body.extend_from_slice(&digest[..2]);
         body.extend(sign(&message, &digest));

@@ -49,10 +49,18 @@ fn exercise(data: &[u8]) {
         for byte in &bytes[32..] {
             crc ^= u32::from(*byte);
             for _ in 0..8 {
-                crc = if crc & 1 == 1 { (crc >> 1) ^ 0x82F6_3B78 } else { crc >> 1 };
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0x82F6_3B78
+                } else {
+                    crc >> 1
+                };
             }
         }
-        assert_eq!(bytes[..4], (!crc).to_le_bytes(), "the checksum of what is there");
+        assert_eq!(
+            bytes[..4],
+            (!crc).to_le_bytes(),
+            "the checksum of what is there"
+        );
     }
 }
 

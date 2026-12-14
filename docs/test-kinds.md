@@ -24,8 +24,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
+| atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
-| atomos-https | yes | no -- one function of its own reads; the rest is ureq and OpenSSL, asked by its callers' tests | yes | yes |
+| atomos-https | yes | no -- the agent and its transport, asked by its unit tests against `openssl s_server` and by its callers' | no -- it reads nothing of its own: an answer is ureq's to read, a server's hello atomos-cryptography's | no -- likewise |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
@@ -43,7 +44,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |
 | atomos-template | yes | yes | yes | yes |
-| atomos-testd | yes | yes | yes | no -- runs only inside a test image (Q-102), its readers held by property tests |
+| atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | no -- test machinery, reads what its own runs write | no -- test machinery |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-vault | yes | yes | yes | yes |

@@ -58,6 +58,9 @@ anyhow = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
+# The cost a vault is made at, digests, randomness and base64: the policy's
+# (decision 0074).
+atomos-cryptography = { workspace = true }
 atomos-engine = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button

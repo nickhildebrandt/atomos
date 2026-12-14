@@ -323,7 +323,7 @@ pub fn covered(uses: &[(RecoveryUse, Signature)]) -> String {
         all.extend(used.statement());
         all.extend(signature.to_string().into_bytes());
     }
-    let digest = openssl::base64::encode_block(&openssl::sha::sha256(&all));
+    let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(&all));
     format!("SHA256:{}", digest.trim_end_matches('='))
 }
 

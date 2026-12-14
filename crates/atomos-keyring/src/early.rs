@@ -128,7 +128,7 @@ where
 pub fn first<F>(
     written: &str,
     mut next: F,
-    cost: atomos_vault::Cost,
+    cost: atomos_cryptography::password::Cost,
 ) -> Result<(EarlyKey, SecretBox<str>, String), Unopened>
 where
     F: FnMut() -> std::io::Result<Option<SecretBox<str>>>,
@@ -158,7 +158,7 @@ where
 pub fn made(
     written: &str,
     passphrase: &SecretBox<str>,
-    cost: atomos_vault::Cost,
+    cost: atomos_cryptography::password::Cost,
 ) -> Result<(EarlyKey, String), Unopened> {
     atomos_vault::Vault::open(written, passphrase).map_err(Unopened::Vault)?;
     let key = EarlyKey::create().map_err(Unopened::Made)?;
@@ -487,7 +487,10 @@ mod tests {
     fn sealed(passphrase: &str) -> (atomos_vault::EarlyKey, String) {
         let key = atomos_vault::EarlyKey::create().expect("a key");
         let sealed = key
-            .sealed(&phrase(passphrase), atomos_vault::Cost::FLOOR)
+            .sealed(
+                &phrase(passphrase),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
             .expect("sealed");
         (key, sealed)
     }
@@ -583,10 +586,13 @@ mod tests {
 
     /// A vault that opens with `passphrase`, as it is written.
     fn vault(passphrase: &str) -> String {
-        atomos_vault::Vault::create(&phrase(passphrase), atomos_vault::Cost::FLOOR)
-            .expect("a vault")
-            .written()
-            .expect("written")
+        atomos_vault::Vault::create(
+            &phrase(passphrase),
+            atomos_cryptography::password::Cost::FLOOR,
+        )
+        .expect("a vault")
+        .written()
+        .expect("written")
     }
 
     #[test]
@@ -605,21 +611,25 @@ mod tests {
         let (key, passphrase, sealed) = first(
             &written,
             || Ok(asked.borrow_mut().pop().map(phrase)),
-            atomos_vault::Cost::FLOOR,
+            atomos_cryptography::password::Cost::FLOOR,
         )
         .expect("made");
         assert_eq!(passphrase.expose_secret(), "right");
         let reopened = atomos_vault::EarlyKey::open(&sealed, &phrase("right")).expect("opens");
         assert_eq!(reopened.bytes(), key.bytes());
         assert!(matches!(
-            first(&written, || Ok(None), atomos_vault::Cost::FLOOR),
+            first(
+                &written,
+                || Ok(None),
+                atomos_cryptography::password::Cost::FLOOR
+            ),
             Err(Unopened::Withdrawn)
         ));
         assert!(matches!(
             first(
                 &written,
                 || Err(std::io::Error::other("no agent")),
-                atomos_vault::Cost::FLOOR
+                atomos_cryptography::password::Cost::FLOOR
             ),
             Err(Unopened::Asking(_))
         ));
@@ -628,19 +638,21 @@ mod tests {
             first(
                 "not a vault",
                 || Ok(Some(phrase("right"))),
-                atomos_vault::Cost::FLOOR
+                atomos_cryptography::password::Cost::FLOOR
             ),
             Err(Unopened::Vault(atomos_vault::Error::Damaged { .. }))
         ));
         assert!(matches!(
-            made(&written, &phrase("wrong"), atomos_vault::Cost::FLOOR),
+            made(
+                &written,
+                &phrase("wrong"),
+                atomos_cryptography::password::Cost::FLOOR
+            ),
             Err(Unopened::Vault(atomos_vault::Error::Passphrase))
         ));
         // A cost below the floor seals nothing.
-        let below = atomos_vault::Cost {
-            m_cost: 1,
-            ..atomos_vault::Cost::FLOOR
-        };
+        let floor = atomos_cryptography::password::Cost::FLOOR;
+        let below = atomos_cryptography::password::Cost::new(1, floor.passes(), floor.lanes());
         let refused = made(&written, &phrase("right"), below).expect_err("below the floor");
         assert!(matches!(refused, Unopened::Made(_)), "{refused:?}");
         assert!(refused.to_string().contains("could not be made"));

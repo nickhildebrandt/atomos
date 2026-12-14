@@ -9,7 +9,10 @@ use atomos_vault::administrator::Commit;
 /// One run: the bytes as a commit object.
 fn exercise(data: &[u8]) {
     if let Ok(commit) = Commit::read(data) {
-        let _ = commit.signer(&[], atomos_vault::administrator::Day::at(commit.committed()));
+        let _ = commit.signer(
+            &[],
+            atomos_vault::administrator::Day::at(commit.committed()),
+        );
     }
 }
 

@@ -27,7 +27,7 @@ const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 /// The groups OpenSSL's client offers in every script, as every TLS client
 /// of atomos's does, never its default (decision 0066): the hybrid
 /// X25519MLKEM768 first. A literal, for the scripts are; held to
-/// `atomos_https::tls::GROUPS`, the one list, by a test.
+/// `atomos_cryptography::tls::GROUPS`, the one list, by a test.
 macro_rules! groups {
     () => {
         "*X25519MLKEM768:*X25519:secp384r1:secp256r1"
@@ -360,7 +360,7 @@ mod tests {
     fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
         // OpenSSL's client in each script, every one of it told the one
         // list (decision 0066), and never left to its default.
-        let told = format!("-groups '{}' ", atomos_https::tls::GROUPS);
+        let told = format!("-groups '{}' ", atomos_cryptography::tls::GROUPS);
         for script in [PORT, CERTIFICATE, PAGE] {
             assert_eq!(script.matches("openssl s_client").count(), 1, "{script}");
             assert_eq!(script.matches(&told).count(), 1, "{script}");

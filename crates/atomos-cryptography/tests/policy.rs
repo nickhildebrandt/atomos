@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The standard as data, read as a caller reads it: every purpose and every
+//! standing exception has its one row, every row says what it is and where
+//! the code stands, and the rows this crate holds say what the profile its
+//! code reads says, and are held by it alone.
+
+use atomos_cryptography::password::Cost;
+use atomos_cryptography::policy::{self, Exception, Profile, Purpose, Status};
+use atomos_cryptography::{derive, digest, mac, password, seal, secret, tls};
+
+#[test]
+fn every_purpose_has_its_one_row_in_the_standard_s_order() {
+    for (index, purpose) in Purpose::ALL.into_iter().enumerate() {
+        assert_eq!(purpose as usize, index, "{purpose:?}");
+        assert_eq!(purpose.row().purpose, purpose);
+    }
+}
+
+#[test]
+fn every_standing_exception_has_its_one_row_and_its_identifier() {
+    for (index, exception) in Exception::ALL.into_iter().enumerate() {
+        assert_eq!(exception as usize, index, "{exception:?}");
+        assert_eq!(exception.row().exception, exception);
+        assert!(exception.word().starts_with("EX-"));
+    }
+    let words: std::collections::BTreeSet<_> =
+        Exception::ALL.into_iter().map(Exception::word).collect();
+    assert_eq!(words.len(), Exception::ALL.len());
+    assert_eq!(Exception::Ex3b.word(), "EX-3b");
+}
+
+#[test]
+fn every_row_says_its_algorithm_its_parameters_a_source_and_where_the_code_stands() {
+    for row in Purpose::ALL.map(Purpose::row) {
+        assert!(!row.primary.is_empty(), "{:?}", row.purpose);
+        assert!(!row.parameters.is_empty(), "{:?}", row.purpose);
+        assert!(!row.sources.is_empty(), "{:?}", row.purpose);
+        match row.status {
+            Status::Planned { item, .. } => assert!(
+                planned(item) || item.starts_with("roadmap M"),
+                "{:?}: {item}",
+                row.purpose
+            ),
+            Status::Delegated { to } => assert!(!to.is_empty(), "{:?}", row.purpose),
+            Status::Held(_) | Status::Unbuilt => {}
+        }
+    }
+    for row in Exception::ALL.map(Exception::row) {
+        for text in [row.place, row.algorithm, row.constraint, row.ends] {
+            assert!(!text.is_empty(), "{:?}", row.exception);
+        }
+    }
+    assert!(planned("phase 2, items 2, 3 and 18"));
+    assert!(!planned("phase 2, item 29"));
+    assert!(!planned("phase 2, items 3 and"));
+}
+
+/// Whether `item` names items of the standard's phase-2 plan, 1 to 28 and
+/// 1a, as a row and `ci/cryptography-dependents.tsv` write them.
+fn planned(item: &str) -> bool {
+    let Some(items) = item
+        .strip_prefix("phase 2, items ")
+        .or_else(|| item.strip_prefix("phase 2, item "))
+    else {
+        return false;
+    };
+    items
+        .split(", ")
+        .flat_map(|part| part.split(" and "))
+        .flat_map(|part| part.split(" to "))
+        .all(|number| number == "1a" || number.parse::<u8>().is_ok_and(|n| (1..=28).contains(&n)))
+}
+
+#[test]
+fn a_held_row_says_what_the_profile_its_code_reads_says() {
+    let mut held = Vec::new();
+    for row in Purpose::ALL.map(Purpose::row) {
+        let Status::Held(profile) = row.status else {
+            continue;
+        };
+        held.push(row.purpose);
+        assert_eq!(profile.primary(), row.primary, "{:?}", row.purpose);
+        if let Some(parameters) = profile.parameters() {
+            assert_eq!(parameters, row.parameters, "{:?}", row.purpose);
+        }
+    }
+    assert_eq!(
+        held,
+        [
+            Purpose::LongLivedAead,
+            Purpose::FormatDigest,
+            Purpose::Identifiers,
+            Purpose::PasswordDerivation,
+            Purpose::Randomness,
+        ]
+    );
+    // What a planned row's code does today is said too, and is not the
+    // row's: the TLS client of TLS 1.2, the HKDF without the P-384 scalar,
+    // the MAC with no floor for its key.
+    for purpose in [
+        Purpose::TlsClientKeyAgreement,
+        Purpose::TlsVersionsAndSuites,
+        Purpose::KeyDerivation,
+        Purpose::Mac,
+    ] {
+        let row = purpose.row();
+        let said = (row.primary.to_owned(), Some(row.parameters.to_owned()));
+        assert!(
+            matches!(row.status, Status::Planned { today: Some(today), .. }
+                if (today.primary(), today.parameters()) != said),
+            "{purpose:?}"
+        );
+    }
+    assert_eq!(
+        Profile::TlsClient(&policy::TLS_CLIENT).primary(),
+        "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
+    );
+    assert_eq!(
+        Profile::Mac(&policy::MAC).parameters().as_deref(),
+        Some("a key of any length the protocol gives; compared in constant time; 256-bit tags")
+    );
+}
+
+#[test]
+fn the_code_does_what_its_profile_says() {
+    // A seal is a nonce, the sealed bytes and a tag, of the profile's
+    // lengths, under a key of its cipher's.
+    let key = secrecy::SecretBox::new(Box::new([1; secret::KEY]));
+    let sealed = seal::seal(&key, b"plain", b"about").expect("sealed");
+    assert_eq!(sealed.len(), policy::SEAL.nonce + 5 + policy::SEAL.tag);
+    assert_eq!(policy::SEAL.aead.key(), secret::KEY);
+    // A MAC is its digest's length.
+    let mac = mac::Key::new(&secret::bytes(b"k")).expect("a key");
+    assert_eq!(
+        mac.sign(b"m").expect("signed").len(),
+        policy::MAC.digest.length()
+    );
+    // HKDF runs over the profile's digest: 255 of its blocks and no more.
+    let most = 255 * policy::KEY_DERIVATION.digest.length();
+    assert!(derive::subkey(&[2; 32], b"label", &mut vec![0; most]).is_ok());
+    assert!(derive::subkey(&[2; 32], b"label", &mut vec![0; most + 1]).is_err());
+    // The cost a key is made with, the floor and the ceiling are the
+    // profile's, and a salt shorter than its salt is none.
+    assert_eq!(Cost::DEFAULT, policy::PASSWORD.default);
+    assert_eq!(Cost::FLOOR, policy::PASSWORD.floor);
+    assert_eq!(Cost::CEILING, policy::PASSWORD.ceiling);
+    assert!(password::Salt::new(&[0; policy::PASSWORD.salt - 1]).is_err());
+    assert!(password::Salt::new(&[0; policy::PASSWORD.salt]).is_ok());
+    // The client's groups are the profile's, which every client is told.
+    assert_eq!(tls::GROUPS, policy::TLS_CLIENT.groups);
+    // A digest is its length.
+    assert_eq!(digest::sha256(b"").len(), policy::Digest::Sha256.length());
+    for (digest, name, length) in [
+        (policy::Digest::Sha256, "SHA-256", 32),
+        (policy::Digest::Sha384, "SHA-384", 48),
+        (policy::Digest::Sha512, "SHA-512", 64),
+    ] {
+        assert_eq!((digest.word(), digest.length()), (name, length));
+    }
+    assert_eq!(policy::TlsVersion::Tls13.word(), "TLS 1.3");
+}
+
+#[test]
+fn a_held_row_is_held_by_this_crate_alone() {
+    // Randomness, the password derivation and the seal are held only if no
+    // other crate of the workspace calls OpenSSL for them: what a row of
+    // `ci/cryptography-dependents.tsv` does is the rows' to end, and none
+    // of them may do this.
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
+    let mut found = Vec::new();
+    let mut stack = vec![crates];
+    while let Some(directory) = stack.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory") {
+            let path = entry.expect("an entry").path();
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if path.is_dir() {
+                if name != "target" && name != "atomos-cryptography" && name != "fixtures" {
+                    stack.push(path);
+                }
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source");
+                for call in [
+                    "rand_bytes(",
+                    "rand_priv_bytes(",
+                    "kdf::argon2id(",
+                    "Cipher::fetch(",
+                    "aes_256_gcm_siv(",
+                ] {
+                    if text.contains(call) {
+                        found.push(format!("{}: {call}", path.display()));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(found, Vec::<String>::new());
+}

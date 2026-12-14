@@ -883,7 +883,7 @@ fn ssid_value(ssid: &str) -> String {
 /// another for any other: derived from what it is, version 8 as RFC 9562 has it
 /// for one.
 fn uuid(what: &str) -> String {
-    let digest = openssl::sha::sha256(what.as_bytes());
+    let digest = atomos_cryptography::digest::sha256(what.as_bytes());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;

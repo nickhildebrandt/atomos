@@ -6,7 +6,7 @@
 //! a key in. The server is the one under test, and may send anything; the
 //! reading ends in a group, none, or an error.
 
-use atomos_https::tls;
+use atomos_cryptography::tls;
 
 /// One run: the bytes as what was heard of the server.
 fn exercise(data: &[u8]) {

@@ -362,7 +362,7 @@ impl Client {
             Version::Digest(digest) => digest::verified(&Digest::read(digest)?, body)?,
             Version::Tag(_) => body,
         };
-        let rendered = render(&openssl::sha::sha256(&body));
+        let rendered = render(&atomos_cryptography::digest::sha256(&body));
         Ok((manifest::read(&media_type, &body)?, rendered, body))
     }
 
@@ -1031,8 +1031,8 @@ mod tests {
         /// gets the manifest, by tag or by digest, or the blob.
         fn guarded(heard: &Heard, port: u16) -> Answered {
             let manifest = manifest();
-            let named = render(&openssl::sha::sha256(&manifest));
-            let blob = render(&openssl::sha::sha256(BLOB));
+            let named = render(&atomos_cryptography::digest::sha256(&manifest));
+            let blob = render(&atomos_cryptography::digest::sha256(BLOB));
             if heard.path.starts_with("/token") {
                 return (200, Vec::new(), br#"{"token":"t0ken"}"#.to_vec());
             }
@@ -1068,7 +1068,7 @@ mod tests {
             let mut client = registry.client();
             assert!(format!("{client:?}").contains("authenticated: false"));
             let manifest = manifest();
-            let named = render(&openssl::sha::sha256(&manifest));
+            let named = render(&atomos_cryptography::digest::sha256(&manifest));
 
             // Asked without the token, told where it is, asked again with it.
             let (document, digest, body) = client
@@ -1116,7 +1116,8 @@ mod tests {
                 .document(&Version::Digest(named.clone()))
                 .expect("by digest");
             assert_eq!(client.manifest(&entry).expect("the entry"), manifest);
-            let blob = Digest::read(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
+            let blob = Digest::read(&render(&atomos_cryptography::digest::sha256(BLOB)))
+                .expect("a digest");
             assert_eq!(
                 client.blob(&blob, BLOB.len() as u64).expect("the blob"),
                 BLOB
@@ -1293,7 +1294,8 @@ mod tests {
                 .document(&Version::Tag("latest".to_owned()))
                 .expect("the manifest");
             // More than the manifest said the blob is: refused while it comes.
-            let blob = Digest::read(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
+            let blob = Digest::read(&render(&atomos_cryptography::digest::sha256(BLOB)))
+                .expect("a digest");
             let longer = client.blob(&blob, 3).expect_err("longer than said");
             assert!(matches!(longer, Error::Request { .. }), "{longer:?}");
             // The registry gone: nothing answers where it was.

@@ -216,7 +216,7 @@ fn kept(
     digest: &Digest,
     bytes: Vec<u8>,
 ) -> Result<Vec<u8>, Refusal> {
-    let found = hex::encode(openssl::sha::sha256(&bytes));
+    let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
     if u64::try_from(bytes.len()).ok() != Some(pinned.size) || found != pinned.sha256 {
         return Err(Refusal(format!(
             "{} is {} bytes with the SHA-256 {found}, and atomos pins {} bytes with {}",
@@ -350,7 +350,7 @@ mod tests {
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let sha256 = hex::encode(openssl::sha::sha256(b"release"));
+        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
@@ -395,7 +395,7 @@ mod tests {
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
-        let sha256 = hex::encode(openssl::sha::sha256(b"release"));
+        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",

@@ -76,9 +76,9 @@ impl PublicKey {
                 ),
             });
         }
-        let blob = openssl::base64::decode_block(encoded)
+        let blob = atomos_cryptography::base64::decode(encoded)
             .ok()
-            .filter(|blob| openssl::base64::encode_block(blob) == encoded)
+            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
             .ok_or_else(|| Error::Key {
                 why: "what follows `ssh-ed25519` is not base64".to_owned(),
             })?;
@@ -125,7 +125,8 @@ impl PublicKey {
     /// of its blob in base64, the padding left off.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest = openssl::base64::encode_block(&openssl::sha::sha256(&self.blob()));
+        let digest =
+            atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(&self.blob()));
         format!("SHA256:{}", digest.trim_end_matches('='))
     }
 
@@ -195,7 +196,7 @@ impl std::fmt::Display for PublicKey {
         write!(
             formatter,
             "{KIND} {}",
-            openssl::base64::encode_block(&self.blob())
+            atomos_cryptography::base64::encode(&self.blob())
         )
     }
 }
@@ -301,8 +302,9 @@ impl PrivateKey {
     pub fn written(&self, passphrase: &SecretBox<str>) -> Result<SecretString, Error> {
         let mut salt = [0u8; 16];
         let mut iv = [0u8; 16];
-        openssl::rand::rand_bytes(&mut salt).map_err(unusable("the key could not be salted"))?;
-        openssl::rand::rand_bytes(&mut iv).map_err(unusable("the key could not be salted"))?;
+        // Public values, from the policy's public generator.
+        atomos_cryptography::random::public(&mut salt).map_err(unsalted)?;
+        atomos_cryptography::random::public(&mut iv).map_err(unsalted)?;
         let mut derived = SecretBox::new(Box::new([0u8; 32]));
         openssl::pkcs5::scrypt(
             passphrase.expose_secret().as_bytes(),
@@ -327,7 +329,7 @@ impl PrivateKey {
         )
         .map_err(unusable("the key could not be encrypted"))?;
         let der = der::encrypted_key_info(&salt, &iv, &encrypted);
-        let encoded = openssl::base64::encode_block(&der);
+        let encoded = atomos_cryptography::base64::encode(&der);
         let lines: Vec<&str> = encoded
             .as_bytes()
             .chunks(64)
@@ -447,14 +449,33 @@ mod der {
     }
 }
 
+/// No randomness for a salt or an IV, said as the key's other failures are.
+fn unsalted(error: atomos_cryptography::random::Unavailable) -> Error {
+    let atomos_cryptography::random::Unavailable { why } = error;
+    Error::Unusable {
+        what: format!("the key could not be salted: {why}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use openssl::derive::Deriver;
     use openssl::pkey::{Id, PKey};
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{PrivateKey, PublicKey};
+    use super::{PrivateKey, PublicKey, unsalted};
     use crate::administrator::Error;
+
+    #[test]
+    fn a_machine_without_randomness_is_said_as_an_unusable_key() {
+        let said = unsalted(atomos_cryptography::random::Unavailable {
+            why: openssl::error::ErrorStack::get().into(),
+        });
+        assert!(
+            matches!(&said, Error::Unusable { what } if what.starts_with("the key could not be salted: ")),
+            "{said:?}"
+        );
+    }
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(Box::from(text))

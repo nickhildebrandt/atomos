@@ -26,6 +26,9 @@ name = "sandbox"
 [dependencies]
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
+# Every cache key, every package and output digest, a member's GUID,
+# randomness and base64: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
 atomos-image = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
@@ -42,10 +45,11 @@ hex = { workspace = true }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = { workspace = true }
-# Every cache key, every package and output digest, every signature, the
-# internal CA, Secure Boot's signature, SSH and WireGuard keys: OpenSSL, the one
-# cryptography library (decision 0040). The structures around them -- DER,
-# OpenSSH's key file -- are written here.
+# Debian's and OpenZFS's OpenPGP signatures verified (EX-5), Secure Boot's
+# signature, the PCR policy's, SSH and WireGuard keys and the test world's
+# certificates, until the standard's phase 2 moves them into
+# atomos-cryptography (`ci/cryptography-dependents.tsv`). The structures
+# around them -- DER, OpenSSH's key file -- are written here.
 openssl = { workspace = true }
 rustix = { workspace = true, features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { workspace = true, features = ["derive"] }

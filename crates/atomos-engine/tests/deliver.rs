@@ -1303,8 +1303,8 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
         "{entry}"
     );
     assert_eq!(entry["pol"], hex::encode(policy), "{entry}");
-    let signature =
-        openssl::base64::decode_block(entry["sig"].as_str().expect("base64")).expect("base64");
+    let signature = atomos_cryptography::base64::decode(entry["sig"].as_str().expect("base64"))
+        .expect("base64");
     let public = openssl::pkey::PKey::public_key_from_pem(&key.public_pem().expect("public"))
         .expect("a key");
     let mut verifier =
@@ -1542,7 +1542,7 @@ impl SoftwareTpm {
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
-                hex::encode(openssl::sha::sha256(event))
+                hex::encode(atomos_cryptography::digest::sha256(event))
             ))
             .output()
             .expect("tpm2_pcrextend runs");

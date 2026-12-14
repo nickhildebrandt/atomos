@@ -14,6 +14,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
+use atomos_cryptography::password::Cost;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
@@ -21,7 +22,7 @@ use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::{Cost, EarlyKey, Runtime, Vault};
+use atomos_vault::{EarlyKey, Runtime, Vault};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// A vault with one entry, at the floor's cost.

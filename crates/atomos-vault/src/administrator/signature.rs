@@ -90,9 +90,9 @@ impl Signature {
         if !ended {
             return Err(refused(&format!("it does not end with `{END}`")));
         }
-        let blob = openssl::base64::decode_block(&encoded)
+        let blob = atomos_cryptography::base64::decode(&encoded)
             .ok()
-            .filter(|blob| openssl::base64::encode_block(blob) == encoded)
+            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
             .ok_or_else(|| refused("what the armour holds is not base64"))?;
         Self::from_blob(&blob)
     }
@@ -156,8 +156,9 @@ impl Signature {
     /// that names this very signature, and no other, holds.
     #[must_use]
     pub fn digest(&self) -> String {
-        let digest =
-            openssl::base64::encode_block(&openssl::sha::sha256(self.to_string().as_bytes()));
+        let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(
+            self.to_string().as_bytes(),
+        ));
         format!("SHA256:{}", digest.trim_end_matches('='))
     }
 
@@ -207,7 +208,7 @@ impl std::fmt::Display for Signature {
         put_string(&mut inner, &self.bytes);
         put_string(&mut blob, &inner);
         writeln!(formatter, "{BEGIN}")?;
-        let encoded = openssl::base64::encode_block(&blob);
+        let encoded = atomos_cryptography::base64::encode(&blob);
         for line in encoded.as_bytes().chunks(LINE) {
             writeln!(formatter, "{}", String::from_utf8_lossy(line))?;
         }
@@ -219,7 +220,7 @@ impl std::fmt::Display for Signature {
 /// field, the digest's name and the message's digest.
 fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Vec<u8> {
     let digest = if hash == "sha256" {
-        openssl::sha::sha256(message).to_vec()
+        atomos_cryptography::digest::sha256(message).to_vec()
     } else {
         openssl::sha::sha512(message).to_vec()
     };
@@ -283,8 +284,12 @@ TQuHWb5gMfWYqsXTHcgQs=
 
     #[test]
     fn what_is_no_signature_says_what_about_it_is_not() {
-        let blob =
-            |bytes: &[u8]| format!("{BEGIN}\n{}\n{END}", openssl::base64::encode_block(bytes));
+        let blob = |bytes: &[u8]| {
+            format!(
+                "{BEGIN}\n{}\n{END}",
+                atomos_cryptography::base64::encode(bytes)
+            )
+        };
         let mut short = b"SSHSIG".to_vec();
         short.extend_from_slice(&1u32.to_be_bytes());
         let mut version_two = b"SSHSIG".to_vec();
@@ -292,7 +297,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         let good = Signature::read(MADE_BY_SSH_KEYGEN)
             .expect("good")
             .to_string();
-        let mut trailing = openssl::base64::decode_block(
+        let mut trailing = atomos_cryptography::base64::decode(
             &good
                 .lines()
                 .filter(|line| !line.starts_with("-----"))
@@ -334,7 +339,10 @@ TQuHWb5gMfWYqsXTHcgQs=
             put_string(&mut inner, kind);
             put_string(&mut inner, &[0; 64]);
             put_string(&mut blob, &inner);
-            format!("{BEGIN}\n{}\n{END}", openssl::base64::encode_block(&blob))
+            format!(
+                "{BEGIN}\n{}\n{END}",
+                atomos_cryptography::base64::encode(&blob)
+            )
         };
         for (text, said) in [
             (made(b"git", b"md5", b"ssh-ed25519"), "neither sha256"),
@@ -364,7 +372,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         }
         let refused = Signature::read(&format!(
             "{BEGIN}\n{}\n{END}",
-            openssl::base64::encode_block(&inner_short)
+            atomos_cryptography::base64::encode(&inner_short)
         ))
         .expect_err("cut short");
         assert!(

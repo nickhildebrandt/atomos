@@ -1,0 +1,964 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The cryptography standard as data: what atomos uses for each purpose,
+//! with its parameters and its sources, and the standing exceptions a
+//! constraint outside atomos dictates -- the tables of sections 3.1 and 3.8
+//! of the standard the owner accepted on 2026-12-13 (decision 0074).
+//!
+//! A row says the standard, not today's code: where the code does not yet
+//! meet it, the row's [`Status`] names the item of the standard's phase-2
+//! plan that brings it there, and what the code does today, so that a
+//! reader sees the gap rather than a claim.
+//!
+//! What this crate implements, it reads from here: the parameters are typed
+//! values -- [`SEAL`], [`PASSWORD`], [`KEY_DERIVATION`], [`MAC`],
+//! [`TLS_CLIENT`] -- that the modules take their constants from, so that the
+//! table and the code cannot say two things. A row is [`Status::Held`] only
+//! with the profile the code reads, and its words are held to that
+//! profile's by this crate's tests.
+
+use crate::password::Cost;
+
+/// What cryptography is used for: one row of the standard each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Purpose {
+    /// Every signature atomos makes.
+    Signature,
+    /// Every key atomos wraps to a recipient.
+    KeyWrapping,
+    /// The key agreement of a TLS server atomos runs.
+    TlsServerKeyAgreement,
+    /// The key agreement of a TLS client atomos runs.
+    TlsClientKeyAgreement,
+    /// TLS's protocol versions and suites, in both directions.
+    TlsVersionsAndSuites,
+    /// SSH's key exchange.
+    SshKeyAgreement,
+    /// SSH's ciphers and MACs.
+    SshCiphersAndMacs,
+    /// SSH's host, user and CA keys.
+    SshSignatures,
+    /// The key agreement of `WireGuard`.
+    WireGuard,
+    /// Wi-Fi's authentication.
+    WiFi,
+    /// RADIUS (Q-348).
+    Radius,
+    /// atomos's own seals under a long-lived key.
+    LongLivedAead,
+    /// A one-time key inside a standard construction.
+    OneTimeAead,
+    /// Pool encryption.
+    DiskEncryption,
+    /// The digest of everything atomos signs.
+    SignedDigest,
+    /// A digest a format fixes.
+    FormatDigest,
+    /// Identifiers: cache keys, store names, UUIDs.
+    Identifiers,
+    /// The hashes inside a scheme, listed so that an audit knows them.
+    SchemeHashes,
+    /// A key from a passphrase.
+    PasswordDerivation,
+    /// The passphrases atomos proposes and takes.
+    Passphrases,
+    /// A key from another key.
+    KeyDerivation,
+    /// A MAC, where a protocol asks for one.
+    Mac,
+    /// Randomness.
+    Randomness,
+    /// The certificates of the internal CA.
+    InternalCertificates,
+    /// A certificate a browser is shown.
+    BrowserCertificates,
+    /// Secure Boot's keys and signatures.
+    SecureBoot,
+    /// What lives inside a TPM.
+    Tpm,
+    /// The key that signs a PCR policy.
+    PcrPolicyKey,
+    /// Backup repositories.
+    BackupEncryption,
+    /// DNSSEC zone signing.
+    DnssecSigning,
+}
+
+/// Where the code stands against a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Built as the row says: the profile the code reads, whose words are
+    /// the row's.
+    Held(Profile),
+    /// Not yet as the row says.
+    Planned {
+        /// The item of the phase-2 plan, or the roadmap row, that brings it
+        /// there.
+        item: &'static str,
+        /// What the code does today, where anything of atomos's does it
+        /// through this crate.
+        today: Option<Profile>,
+    },
+    /// Built as the row says by software atomos configures, which chooses
+    /// the algorithm itself: no code of atomos's names it.
+    Delegated {
+        /// The software, and what it does.
+        to: &'static str,
+    },
+    /// Nothing of atomos does this yet; what is built is built to the row.
+    Unbuilt,
+}
+
+/// One row of the standard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Row {
+    /// What it is for.
+    pub purpose: Purpose,
+    /// The algorithm, or the construction, used.
+    pub primary: &'static str,
+    /// Its parameters and its limits.
+    pub parameters: &'static str,
+    /// The documents it follows.
+    pub sources: &'static [&'static str],
+    /// The standing exception it is, where a constraint outside atomos
+    /// dictates it.
+    pub exception: Option<Exception>,
+    /// Where the code stands against it.
+    pub status: Status,
+}
+
+/// The parameters the code reads for a purpose: what a [`Row`] holds when
+/// the code does it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    /// [`crate::seal`]'s.
+    Seal(&'static SealProfile),
+    /// [`crate::password`]'s.
+    Password(&'static PasswordProfile),
+    /// [`crate::derive`]'s.
+    KeyDerivation(&'static DerivationProfile),
+    /// [`crate::mac`]'s.
+    Mac(&'static MacProfile),
+    /// [`crate::digest`]'s, for what a format or an identifier fixes.
+    Digest(Digest),
+    /// [`crate::random`]'s: OpenSSL's generator, its private instance for
+    /// private material and its public one for public values.
+    Randomness,
+    /// [`crate::tls::Client`]'s.
+    TlsClient(&'static TlsClientProfile),
+}
+
+impl Profile {
+    /// The algorithm, as a row says it.
+    #[must_use]
+    pub fn primary(self) -> String {
+        match self {
+            Self::Seal(seal) => seal.aead.word().to_owned(),
+            Self::Password(_) => "Argon2id".to_owned(),
+            Self::KeyDerivation(derivation) => format!("HKDF-{}", derivation.digest.word()),
+            Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
+            Self::Digest(digest) => digest.word().to_owned(),
+            Self::Randomness => "OpenSSL's DRBG".to_owned(),
+            Self::TlsClient(client) => format!(
+                "{} at the least, the groups {}",
+                client.oldest.word(),
+                client.groups
+            ),
+        }
+    }
+
+    /// Its parameters, as a row says them, where they are the profile's
+    /// alone: a digest's and the generator's are where they are used.
+    #[must_use]
+    pub fn parameters(self) -> Option<String> {
+        match self {
+            Self::Seal(seal) => Some(format!(
+                "{}-bit key, {}-bit random nonce, {}-bit tag",
+                seal.aead.key() * 8,
+                seal.nonce * 8,
+                seal.tag * 8
+            )),
+            Self::Password(password) => Some(format!(
+                "version {}; default {}; floor {}; salt {} bytes",
+                password.version, password.default, password.floor, password.salt
+            )),
+            Self::KeyDerivation(_) => {
+                Some("extract and expand, no salt, a label per use".to_owned())
+            }
+            Self::Mac(mac) => Some(format!(
+                "a key of any length the protocol gives; compared in constant time; {}-bit tags",
+                mac.digest.length() * 8
+            )),
+            Self::TlsClient(client) => Some(format!(
+                "TLS 1.2's suites {}; TLS 1.3's OpenSSL's own",
+                client.tls12_suites
+            )),
+            Self::Digest(_) | Self::Randomness => None,
+        }
+    }
+}
+
+/// A digest function of the standard's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Digest {
+    /// SHA-256 (FIPS 180-4).
+    Sha256,
+    /// SHA-384 (FIPS 180-4).
+    Sha384,
+    /// SHA-512 (FIPS 180-4).
+    Sha512,
+}
+
+impl Digest {
+    /// Its name, as the standard writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Sha256 => "SHA-256",
+            Self::Sha384 => "SHA-384",
+            Self::Sha512 => "SHA-512",
+        }
+    }
+
+    /// How long a digest is, in bytes.
+    #[must_use]
+    pub const fn length(self) -> usize {
+        match self {
+            Self::Sha256 => 32,
+            Self::Sha384 => 48,
+            Self::Sha512 => 64,
+        }
+    }
+
+    /// OpenSSL's for it.
+    pub(crate) fn md(self) -> &'static openssl::md::MdRef {
+        match self {
+            Self::Sha256 => openssl::md::Md::sha256(),
+            Self::Sha384 => openssl::md::Md::sha384(),
+            Self::Sha512 => openssl::md::Md::sha512(),
+        }
+    }
+
+    /// OpenSSL's for it, as its signing interface takes it.
+    pub(crate) fn message_digest(self) -> openssl::hash::MessageDigest {
+        match self {
+            Self::Sha256 => openssl::hash::MessageDigest::sha256(),
+            Self::Sha384 => openssl::hash::MessageDigest::sha384(),
+            Self::Sha512 => openssl::hash::MessageDigest::sha512(),
+        }
+    }
+}
+
+/// An authenticated cipher of the standard's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aead {
+    /// AES-256-GCM-SIV (RFC 8452): misuse-resistant, so a nonce that came
+    /// up twice tells only that one secret was sealed twice under it.
+    Aes256GcmSiv,
+}
+
+impl Aead {
+    /// Its name, as the standard writes it and OpenSSL fetches it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Aes256GcmSiv => "AES-256-GCM-SIV",
+        }
+    }
+
+    /// How long its key is, in bytes.
+    #[must_use]
+    pub const fn key(self) -> usize {
+        match self {
+            Self::Aes256GcmSiv => 32,
+        }
+    }
+}
+
+/// How atomos seals under a long-lived key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SealProfile {
+    /// The cipher.
+    pub aead: Aead,
+    /// How long a nonce is, in bytes: random, with no counter and no state.
+    pub nonce: usize,
+    /// How long the tag is, in bytes.
+    pub tag: usize,
+}
+
+/// How atomos derives a key from a passphrase: Argon2id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PasswordProfile {
+    /// Argon2's version, as a PHC string writes it.
+    pub version: u32,
+    /// What a key made today is made with.
+    pub default: Cost,
+    /// The least a derivation is let do, a cost read from a file included.
+    pub floor: Cost,
+    /// The most a cost read from a file may ask for.
+    pub ceiling: Cost,
+    /// How long a salt is at the least, in bytes.
+    pub salt: usize,
+}
+
+/// How atomos derives a key from another key: HKDF, extract and expand,
+/// no salt, a label per use as its info.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DerivationProfile {
+    /// The digest HKDF runs over.
+    pub digest: Digest,
+}
+
+/// How atomos makes a MAC, where a protocol asks for one: HMAC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MacProfile {
+    /// The digest HMAC runs over.
+    pub digest: Digest,
+}
+
+/// A version of TLS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TlsVersion {
+    /// TLS 1.2 (RFC 5246).
+    Tls12,
+    /// TLS 1.3 (RFC 8446).
+    Tls13,
+}
+
+impl TlsVersion {
+    /// Its name.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Tls12 => "TLS 1.2",
+            Self::Tls13 => "TLS 1.3",
+        }
+    }
+}
+
+/// How atomos's TLS clients speak, as OpenSSL's lists say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TlsClientProfile {
+    /// The oldest version spoken.
+    pub oldest: TlsVersion,
+    /// The groups a key is agreed in, most wanted first, a share of each
+    /// marked `*` sent at once.
+    pub groups: &'static str,
+    /// The suites of TLS 1.2.
+    pub tls12_suites: &'static str,
+}
+
+/// How atomos seals under a long-lived key (Q-236): AES-256-GCM-SIV, its
+/// 96-bit nonce random and its tag 128 bits.
+pub const SEAL: SealProfile = SealProfile {
+    aead: Aead::Aes256GcmSiv,
+    nonce: 12,
+    tag: 16,
+};
+
+/// How atomos derives a key from a passphrase (RFC 9106, decision 0001):
+/// Argon2id version 0x13, OpenSSL's only one. The default is 128 MiB
+/// (Q-245): the gibibyte decision 0001 started with left a machine of a
+/// gibibyte unable to open its own vault at boot. The floor is RFC 9106's
+/// second recommended option, held for values read from a header too,
+/// because a header is an input like any other. The ceiling is four times
+/// the gibibyte vaults were made with until Q-245, ten times the default's
+/// passes, sixteen times its lanes: a header asking for more than any
+/// vault this project wrote is damage, or somebody's attempt to hold the
+/// command for hours.
+pub const PASSWORD: PasswordProfile = PasswordProfile {
+    version: 19,
+    default: Cost::new(131_072, 3, 4),
+    floor: Cost::new(65_536, 3, 4),
+    ceiling: Cost::new(4_194_304, 30, 64),
+    salt: 16,
+};
+
+/// How atomos derives a key from another key: HKDF over SHA-256 (RFC 5869).
+pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
+    digest: Digest::Sha256,
+};
+
+/// How atomos makes a MAC where a protocol asks for one: HMAC-SHA-256
+/// (RFC 2104), TSIG's (RFC 8945).
+pub const MAC: MacProfile = MacProfile {
+    digest: Digest::Sha256,
+};
+
+/// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
+/// the least, for the world's servers that speak no newer, until the
+/// standard's TLS 1.3 alone is built (phase 2, item 10). The groups: the
+/// hybrid X25519MLKEM768, which a key recorded today cannot be read back
+/// from by a quantum computer tomorrow, and X25519 for the server that has
+/// no hybrid, a share of each sent at once; then P-384 and P-256, the
+/// stronger first, at the cost of one more round trip. Nothing under 128
+/// bits: no `ffdhe2048`, which OpenSSL's own list holds. TLS 1.2's suites a
+/// key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305 -- not OpenSSL's
+/// own list, which still holds a key carried under the server's RSA key and
+/// finite-field DHE.
+pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
+    oldest: TlsVersion::Tls12,
+    groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
+    tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
+};
+
+/// A standing exception: a constraint outside atomos dictates the algorithm
+/// for every machine alike, and the exception ends when the constraint does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Exception {
+    /// Secure Boot and the kernel's module signatures.
+    Ex1,
+    /// The internal CA's certificates, and browser-facing chains.
+    Ex2,
+    /// Keys inside a TPM, and the PCR bank.
+    Ex3,
+    /// The PCR policy key.
+    Ex3b,
+    /// SSH's keys.
+    Ex4,
+    /// Protocols and formats whose peer dictates.
+    Ex5,
+    /// Programs with a cryptography library of their own.
+    Ex6,
+    /// Reads of what was written before, until 1.0.
+    Ex7,
+    /// Classical key agreement where the other side can do nothing else.
+    Ex8,
+    /// SHA-256 where a format fixes it.
+    Ex9,
+}
+
+/// One standing exception's row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExceptionRow {
+    /// The exception.
+    pub exception: Exception,
+    /// Where it applies.
+    pub place: &'static str,
+    /// The algorithm the constraint dictates.
+    pub algorithm: &'static str,
+    /// The constraint outside atomos.
+    pub constraint: &'static str,
+    /// What ends it.
+    pub ends: &'static str,
+}
+
+impl Exception {
+    /// Every standing exception, in the standard's order.
+    pub const ALL: [Self; 10] = [
+        Self::Ex1,
+        Self::Ex2,
+        Self::Ex3,
+        Self::Ex3b,
+        Self::Ex4,
+        Self::Ex5,
+        Self::Ex6,
+        Self::Ex7,
+        Self::Ex8,
+        Self::Ex9,
+    ];
+
+    /// Its identifier, as the standard and the CI lists write it: `EX-1`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Ex1 => "EX-1",
+            Self::Ex2 => "EX-2",
+            Self::Ex3 => "EX-3",
+            Self::Ex3b => "EX-3b",
+            Self::Ex4 => "EX-4",
+            Self::Ex5 => "EX-5",
+            Self::Ex6 => "EX-6",
+            Self::Ex7 => "EX-7",
+            Self::Ex8 => "EX-8",
+            Self::Ex9 => "EX-9",
+        }
+    }
+
+    /// Its row.
+    #[must_use]
+    pub fn row(self) -> &'static ExceptionRow {
+        &EXCEPTIONS[self as usize]
+    }
+}
+
+impl Purpose {
+    /// Every purpose, in the standard's order.
+    pub const ALL: [Self; 30] = [
+        Self::Signature,
+        Self::KeyWrapping,
+        Self::TlsServerKeyAgreement,
+        Self::TlsClientKeyAgreement,
+        Self::TlsVersionsAndSuites,
+        Self::SshKeyAgreement,
+        Self::SshCiphersAndMacs,
+        Self::SshSignatures,
+        Self::WireGuard,
+        Self::WiFi,
+        Self::Radius,
+        Self::LongLivedAead,
+        Self::OneTimeAead,
+        Self::DiskEncryption,
+        Self::SignedDigest,
+        Self::FormatDigest,
+        Self::Identifiers,
+        Self::SchemeHashes,
+        Self::PasswordDerivation,
+        Self::Passphrases,
+        Self::KeyDerivation,
+        Self::Mac,
+        Self::Randomness,
+        Self::InternalCertificates,
+        Self::BrowserCertificates,
+        Self::SecureBoot,
+        Self::Tpm,
+        Self::PcrPolicyKey,
+        Self::BackupEncryption,
+        Self::DnssecSigning,
+    ];
+
+    /// Its row.
+    #[must_use]
+    pub fn row(self) -> &'static Row {
+        &PURPOSES[self as usize]
+    }
+}
+
+/// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
+/// order.
+const PURPOSES: [Row; 30] = [
+    Row {
+        purpose: Purpose::Signature,
+        primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
+        parameters: "RFC 10073 exactly: M' with a SHA-512 pre-hash; pure, hedged ML-DSA-87 with \
+                     the label as its context; ECDSA P-384 with SHA-384 and RFC 6979 \
+                     deterministic nonces; keys made for the composite alone",
+        sources: &[
+            "RFC 10073",
+            "FIPS 204",
+            "FIPS 186-5",
+            "RFC 6979",
+            "BSI TR-02102-1",
+        ],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 2",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::KeyWrapping,
+        primary: "HPKE with MLKEM1024-P384",
+        parameters: "RFC 9180 base mode; KEM 0x0051, KDF HKDF-SHA384 (0x0002), AEAD \
+                     AES-256-GCM (0x0002)",
+        sources: &[
+            "RFC 9180",
+            "draft-ietf-hpke-pq-05",
+            "draft-irtf-cfrg-hybrid-kems-12",
+            "FIPS 203",
+            "SP 800-227",
+        ],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 3",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::TlsServerKeyAgreement,
+        primary: "hybrid alone: SecP384r1MLKEM1024:X25519MLKEM768, the server's preference",
+        parameters: "classical groups refused; a declared classical_key_agreement adds X25519, \
+                     P-384 and P-256 after them",
+        sources: &["draft-ietf-tls-ecdhe-mlkem", "FIPS 203"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 10",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::TlsClientKeyAgreement,
+        primary: "to atomos's servers SecP384r1MLKEM1024:X25519MLKEM768 alone; to the world \
+                  X25519MLKEM768, then SecP384r1MLKEM1024, X25519, P-384, P-256",
+        parameters: "a classical group accepted from the world only where the peer offers no \
+                     hybrid",
+        sources: &["draft-ietf-tls-ecdhe-mlkem", "decision 0066"],
+        exception: Some(Exception::Ex8),
+        status: Status::Planned {
+            item: "phase 2, item 10",
+            today: Some(Profile::TlsClient(&TLS_CLIENT)),
+        },
+    },
+    Row {
+        purpose: Purpose::TlsVersionsAndSuites,
+        primary: "TLS 1.3 alone, in both directions",
+        parameters: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; only a declared \
+                     tls_1_2 or tls_aes_128 relaxes it",
+        sources: &["RFC 8446", "RFC 9325", "RFC 9151"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 10",
+            today: Some(Profile::TlsClient(&TLS_CLIENT)),
+        },
+    },
+    Row {
+        purpose: Purpose::SshKeyAgreement,
+        primary: "mlkem768x25519-sha256 alone",
+        parameters: "a declared ssh_sntrup761 adds sntrup761x25519-sha512 after it; a \
+                     classical key exchange cannot be declared",
+        sources: &["draft-ietf-sshm-mlkem-hybrid-kex"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 11",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::SshCiphersAndMacs,
+        primary: "aes256-gcm@openssh.com; hmac-sha2-512-etm@openssh.com",
+        parameters: "for sshd and the backup's client",
+        sources: &["BSI TR-02102-4"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 11",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::SshSignatures,
+        primary: "Ed25519, sk-ssh-ed25519",
+        parameters: "host, user and CA keys; RSA refused",
+        sources: &["RFC 8709"],
+        exception: Some(Exception::Ex4),
+        status: Status::Planned {
+            item: "phase 2, item 11",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::WireGuard,
+        primary: "Noise IK over X25519 with a 32-byte random preshared key per peer pair",
+        parameters: "the preshared key kept in the vault and delivered through its hybrid \
+                     wrapping",
+        sources: &["the WireGuard paper, section 5.2"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 9",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::WiFi,
+        primary: "WPA3-Personal (SAE) alone, PMF required",
+        parameters: "hash-to-element wherever the access point offers it; enterprise: EAP-TLS \
+                     with device certificates",
+        sources: &["IEEE 802.11-2020"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 15",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::Radius,
+        primary: "RADIUS over TLS 1.3 alone, with RADIUS/1.1",
+        parameters: "mutual authentication by the internal CA's certificates; UDP RADIUS not \
+                     offered",
+        sources: &["RFC 6614", "RFC 9765", "RFC 9190"],
+        exception: None,
+        status: Status::Unbuilt,
+    },
+    Row {
+        purpose: Purpose::LongLivedAead,
+        primary: "AES-256-GCM-SIV",
+        parameters: "256-bit key, 96-bit random nonce, 128-bit tag",
+        sources: &["RFC 8452", "Q-236"],
+        exception: None,
+        status: Status::Held(Profile::Seal(&SEAL)),
+    },
+    Row {
+        purpose: Purpose::OneTimeAead,
+        primary: "AES-256-GCM, inside HPKE, TLS and SSH",
+        parameters: "ChaCha20-Poly1305 second, in TLS alone",
+        sources: &["RFC 9180", "RFC 8446"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 3",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::DiskEncryption,
+        primary: "ZFS's native aes-256-gcm, keyformat=raw",
+        parameters: "the key derived from the vault's master key under `atomos pool <name>`; \
+                     on by default",
+        sources: &["Q-369", "Q-131"],
+        exception: None,
+        status: Status::Planned {
+            item: "roadmap M8.4",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::SignedDigest,
+        primary: "SHA-512",
+        parameters: "SHA512SUMS, update manifests, M''s pre-hash, the names of signed records",
+        sources: &["FIPS 180-4", "RFC 10073"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 2",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::FormatDigest,
+        primary: "SHA-256",
+        parameters: "dm-verity, OCI, Debian's archive, the TPM bank, UEFI",
+        sources: &["FIPS 180-4"],
+        exception: Some(Exception::Ex9),
+        status: Status::Held(Profile::Digest(Digest::Sha256)),
+    },
+    Row {
+        purpose: Purpose::Identifiers,
+        primary: "SHA-256",
+        parameters: "truncated where a format asks; no security boundary",
+        sources: &["FIPS 180-4"],
+        exception: None,
+        status: Status::Held(Profile::Digest(Digest::Sha256)),
+    },
+    Row {
+        purpose: Purpose::SchemeHashes,
+        primary: "SHA-384, SHAKE256, SHA3-256, SHA-512",
+        parameters: "fixed by the scheme that holds each",
+        sources: &["FIPS 180-4", "FIPS 202"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, items 2, 3 and 18",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::PasswordDerivation,
+        primary: "Argon2id",
+        parameters: "version 19; default m=128 MiB, t=3, p=4; floor m=64 MiB, t=3, p=4; salt 16 \
+                     bytes",
+        sources: &["RFC 9106", "decision 0001"],
+        exception: None,
+        status: Status::Held(Profile::Password(&PASSWORD)),
+    },
+    Row {
+        purpose: Purpose::Passphrases,
+        primary: "8 words of the EFF large list, generated",
+        parameters: "an own passphrase of at least 15 characters, not on the blocklist",
+        sources: &["NIST SP 800-63B-4"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, item 4",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::KeyDerivation,
+        primary: "HKDF-SHA-256",
+        parameters: "extract and expand, no salt, a label per use; HKDF-SHA-384 for a P-384 \
+                     scalar",
+        sources: &["RFC 5869", "SP 800-56C"],
+        exception: None,
+        status: Status::Planned {
+            item: "phase 2, items 3 and 18",
+            today: Some(Profile::KeyDerivation(&KEY_DERIVATION)),
+        },
+    },
+    Row {
+        purpose: Purpose::Mac,
+        primary: "HMAC-SHA-256, where a protocol asks",
+        parameters: "a key of at least 256 bits; compared in constant time",
+        sources: &["RFC 2104", "RFC 8945"],
+        exception: Some(Exception::Ex5),
+        status: Status::Planned {
+            item: "phase 2, item 25",
+            today: Some(Profile::Mac(&MAC)),
+        },
+    },
+    Row {
+        purpose: Purpose::Randomness,
+        primary: "OpenSSL's DRBG",
+        parameters: "a generator of its own for private material, another for public values",
+        sources: &["SP 800-90A"],
+        exception: None,
+        status: Status::Held(Profile::Randomness),
+    },
+    Row {
+        purpose: Purpose::InternalCertificates,
+        primary: "ECDSA P-384 with SHA-384",
+        parameters: "a root valid until 2035-12-31 at the latest; intermediates one year; \
+                     serials of 159 bits; name constraints",
+        sources: &["RFC 5480", "NIST IR 8547"],
+        exception: Some(Exception::Ex2),
+        status: Status::Planned {
+            item: "phase 2, item 18",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::BrowserCertificates,
+        primary: "ECDSA P-384 with SHA-384",
+        parameters: "the strongest curve browsers verify",
+        sources: &["RFC 5480"],
+        exception: Some(Exception::Ex2),
+        status: Status::Unbuilt,
+    },
+    Row {
+        purpose: Purpose::SecureBoot,
+        primary: "RSA-4096; RSA-3072 for a machine whose firmware refuses 4096; never RSA-2048",
+        parameters: "Authenticode over SHA-256, PKCS#1 v1.5; PK, KEK and db separate",
+        sources: &["UEFI 2.10", "BSI TR-02102-1"],
+        exception: Some(Exception::Ex1),
+        status: Status::Planned {
+            item: "phase 2, item 13",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::Tpm,
+        primary: "what the TPM offers: ECC P-256 or RSA-2048; the SHA-256 bank",
+        parameters: "the storage root key the TPM makes",
+        sources: &["TCG PC Client Platform TPM Profile"],
+        exception: Some(Exception::Ex3),
+        status: Status::Delegated {
+            to: "systemd-cryptenroll and the TPM, which make the storage root key and seal to the SHA-256 bank",
+        },
+    },
+    Row {
+        purpose: Purpose::PcrPolicyKey,
+        primary: "RSA-2048, PKCS#1 v1.5 over SHA-256, rotated at every update",
+        parameters: "exponent 65537",
+        sources: &["decision 0065"],
+        exception: Some(Exception::Ex3b),
+        status: Status::Planned {
+            item: "phase 2, item 14",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::BackupEncryption,
+        primary: "restic's format, its key 256 random bits from the vault",
+        parameters: "the device's data key wrapped by HPKE to the project's backup key",
+        sources: &["decision 0058"],
+        exception: Some(Exception::Ex6),
+        status: Status::Planned {
+            item: "phase 2, item 17",
+            today: None,
+        },
+    },
+    Row {
+        purpose: Purpose::DnssecSigning,
+        primary: "ECDSA P-384 (algorithm 14), should atomos sign a zone",
+        parameters: "DNSSEC has no post-quantum algorithm",
+        sources: &["RFC 8624"],
+        exception: Some(Exception::Ex5),
+        status: Status::Unbuilt,
+    },
+];
+
+/// The standing exceptions (section 3.8), in [`Exception::ALL`]'s order.
+const EXCEPTIONS: [ExceptionRow; 10] = [
+    ExceptionRow {
+        exception: Exception::Ex1,
+        place: "Secure Boot's PK, KEK and db; Authenticode of the UKI and systemd-boot; kernel \
+                module signatures",
+        algorithm: "RSA-4096, RSA-3072 per recorded machine, PKCS#1 v1.5 over SHA-256",
+        constraint: "UEFI 2.10 requires RSA-2048 alone; Authenticode is PKCS#7 with RSA",
+        ends: "UEFI firmware accepts ML-DSA",
+    },
+    ExceptionRow {
+        exception: Exception::Ex2,
+        place: "every certificate the internal CA issues, and browser-facing chains",
+        algorithm: "ECDSA P-384 with SHA-384; a root until 2035-12-31 at the latest",
+        constraint: "TLS 1.3 carries one signature per certificate; browsers, GnuTLS and \
+                     PostgreSQL's clients verify no ML-DSA",
+        ends: "the clients accept composite or ML-DSA-87 certificates",
+    },
+    ExceptionRow {
+        exception: Exception::Ex3,
+        place: "keys inside a TPM; the PCR bank",
+        algorithm: "ECC P-256, RSA-2048; the SHA-256 bank",
+        constraint: "the TCG PC Client Platform TPM Profile",
+        ends: "TPMs with post-quantum algorithms",
+    },
+    ExceptionRow {
+        exception: Exception::Ex3b,
+        place: "the PCR policy key, outside the TPM and verified by it",
+        algorithm: "RSA-2048, PKCS#1 v1.5 over SHA-256, rotated at every update",
+        constraint: "systemd 257's PolicyAuthorize takes RSASSA-SHA256 alone",
+        ends: "systemd signs PCR policies with ECDSA",
+    },
+    ExceptionRow {
+        exception: Exception::Ex4,
+        place: "SSH's host keys, users' keys and CA certificates; the administrator's SSH \
+                login key",
+        algorithm: "Ed25519, sk-ssh-ed25519",
+        constraint: "Debian 13's OpenSSH 10.0 has no post-quantum signature",
+        ends: "Debian's OpenSSH has a hybrid signature",
+    },
+    ExceptionRow {
+        exception: Exception::Ex5,
+        place: "protocols and formats whose peer dictates: TSIG, PPPoE, WebAuthn, foreign \
+                DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
+                backup target's SSH host key",
+        algorithm: "as the peer, never below the policy's floor per format",
+        constraint: "the RFCs and the peers' deployments",
+        ends: "per protocol",
+    },
+    ExceptionRow {
+        exception: Exception::Ex6,
+        place: "programs with a library of their own: chrony (GnuTLS), Chromium (BoringSSL), \
+                restic and the cluster stack (Go)",
+        algorithm: "configured to the strongest each supports",
+        constraint: "upstream's choice of library",
+        ends: "never by itself",
+    },
+    ExceptionRow {
+        exception: Exception::Ex7,
+        place: "legacy reads: XChaCha20-Poly1305 vaults, SSHSIG admissions and commits, \
+                PKCS#8 Ed25519 administrator keys, a converted project's SHA-1 history, and \
+                the SHA-1 object names of atomos's own repository, read at build time",
+        algorithm: "read-only, converted on contact",
+        constraint: "data written before",
+        ends: "1.0",
+    },
+    ExceptionRow {
+        exception: Exception::Ex8,
+        place: "classical key agreement where the other side can do nothing else: PostgreSQL \
+                17, chrony's NTS, the world client profile's classical groups, EAP-TLS \
+                supplicants",
+        algorithm: "ECDHE",
+        constraint: "PostgreSQL 17 takes one group; Debian's GnuTLS has no ML-KEM; the peers \
+                     offer no hybrid",
+        ends: "PostgreSQL 18 with OpenSSL 3.5 or later; an ML-KEM GnuTLS; the peers",
+    },
+    ExceptionRow {
+        exception: Exception::Ex9,
+        place: "dm-verity, OCI, Debian's archive, the TPM bank, UEFI",
+        algorithm: "SHA-256",
+        constraint: "the formats",
+        ends: "the formats move",
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::Digest;
+
+    #[test]
+    fn each_digest_is_openssl_s_of_its_length() {
+        for digest in [Digest::Sha256, Digest::Sha384, Digest::Sha512] {
+            assert_eq!(digest.md().size(), digest.length(), "{digest:?}");
+            assert_eq!(
+                digest.message_digest().size(),
+                digest.length(),
+                "{digest:?}"
+            );
+        }
+    }
+}

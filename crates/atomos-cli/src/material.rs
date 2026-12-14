@@ -200,16 +200,14 @@ pub(crate) const MEMBERS_KEY: &str = "pool-members.key";
 /// If the directory or the file is there and cannot be trusted or read, or
 /// the file is no key; or no key could be made or kept.
 pub(crate) fn members_key(directory: &Path) -> Result<Zeroizing<[u8; 32]>> {
-    use std::io::Read as _;
     given(directory, &[])?;
     let path = directory.join(MEMBERS_KEY);
     let contents = if let Some(contents) = private(&path)? {
         contents
     } else {
         let mut key = Zeroizing::new([0u8; 32]);
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut random| random.read_exact(key.as_mut_slice()))
-            .context("the key of the pools' members: reading /dev/urandom")?;
+        atomos_cryptography::random::private(key.as_mut_slice())
+            .context("the key of the pools' members")?;
         let mut written = Zeroizing::new(hex::encode(key.as_slice()));
         written.push('\n');
         keep_file(directory, MEMBERS_KEY, &written, 0o600)?;

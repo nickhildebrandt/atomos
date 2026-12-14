@@ -8,7 +8,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::Cost;
+use atomos_cryptography::password::{self, Cost, PHC_NAME, SALT, VERSION};
+use atomos_cryptography::secret::Key;
+use atomos_cryptography::{random, seal};
+use secrecy::SecretBox;
 
 /// Base64 without its padding, which is what a PHC string uses and what keeps a
 /// `=` out of a file that is read by people: OpenSSL's, the padding taken off
@@ -16,7 +19,7 @@ use crate::Cost;
 pub(crate) mod base64 {
     /// `bytes`, written.
     pub(crate) fn encode(bytes: &[u8]) -> String {
-        let mut text = openssl::base64::encode_block(bytes);
+        let mut text = atomos_cryptography::base64::encode(bytes);
         text.truncate(text.trim_end_matches('=').len());
         text
     }
@@ -32,7 +35,7 @@ pub(crate) mod base64 {
             return None;
         }
         let padded = format!("{text}{}", "=".repeat((4 - text.len() % 4) % 4));
-        let bytes = openssl::base64::decode_block(&padded).ok()?;
+        let bytes = atomos_cryptography::base64::decode(&padded).ok()?;
         (encode(&bytes) == text).then_some(bytes)
     }
 }
@@ -102,8 +105,8 @@ pub enum Error {
         "the key derivation asks for m={}, t={}, p={}, and the floor is m={}, t={}, p={}. \
          Below it a stolen vault is a vault somebody opens, so this is refused rather than \
          warned about (decision 0001)",
-        asked.m_cost, asked.t_cost, asked.p_cost,
-        Cost::FLOOR.m_cost, Cost::FLOOR.t_cost, Cost::FLOOR.p_cost
+        asked.memory(), asked.passes(), asked.lanes(),
+        Cost::FLOOR.memory(), Cost::FLOOR.passes(), Cost::FLOOR.lanes()
     )]
     Weak {
         /// What the header asked for, or the caller.
@@ -116,8 +119,8 @@ pub enum Error {
          is m={}, t={}, p={}. The cost is read before anything in the vault can be checked, so \
          a damaged or rewritten header would otherwise hold the command for hours rather than \
          fail",
-        asked.m_cost, asked.t_cost, asked.p_cost,
-        Cost::CEILING.m_cost, Cost::CEILING.t_cost, Cost::CEILING.p_cost
+        asked.memory(), asked.passes(), asked.lanes(),
+        Cost::CEILING.memory(), Cost::CEILING.passes(), Cost::CEILING.lanes()
     )]
     Excessive {
         /// What the header asked for, or the caller.
@@ -222,10 +225,10 @@ pub(crate) fn covered(lines: &str) -> Vec<u8> {
 /// The header line for a cost and a salt, in PHC form.
 pub(crate) fn header(cost: Cost, salt: &[u8]) -> String {
     format!(
-        "$argon2id$v=19$m={},t={},p={}${}",
-        cost.m_cost,
-        cost.t_cost,
-        cost.p_cost,
+        "${PHC_NAME}$v={VERSION}$m={},t={},p={}${}",
+        cost.memory(),
+        cost.passes(),
+        cost.lanes(),
         base64::encode(salt)
     )
 }
@@ -242,10 +245,10 @@ pub(crate) fn parameters(header: &str) -> Result<(Cost, Vec<u8>), Error> {
 
     let mut parts = header.split('$');
     // A PHC string starts with an empty field, because it starts with `$`.
-    if parts.next() != Some("") || parts.next() != Some("argon2id") {
+    if parts.next() != Some("") || parts.next() != Some(PHC_NAME) {
         return Err(damaged("the header does not say argon2id"));
     }
-    if parts.next() != Some("v=19") {
+    if parts.next() != Some(format!("v={VERSION}").as_str()) {
         return Err(damaged("the header is not Argon2 version 19"));
     }
 
@@ -273,20 +276,74 @@ pub(crate) fn parameters(header: &str) -> Result<(Cost, Vec<u8>), Error> {
             _ => return Err(damaged("a parameter this version does not know")),
         }
     }
-    let (Some(m_cost), Some(t_cost), Some(p_cost)) = (memory, passes, lanes) else {
+    let (Some(memory), Some(passes), Some(lanes)) = (memory, passes, lanes) else {
         return Err(damaged("the header leaves out one of m, t and p"));
     };
-    let cost = Cost {
-        m_cost,
-        t_cost,
-        p_cost,
-    };
+    let cost = Cost::new(memory, passes, lanes);
 
     let salt = base64::decode(salt).ok_or_else(|| damaged("the salt is not base64"))?;
-    if salt.len() < 16 {
+    if salt.len() < SALT {
         return Err(damaged("the salt is shorter than a salt"));
     }
     Ok((cost, salt))
+}
+
+/// A fresh salt for a header: public randomness, of the length the policy
+/// asks for.
+pub(crate) fn salt() -> Result<[u8; SALT], Error> {
+    Ok(random::public_array::<SALT>()?)
+}
+
+/// The key a passphrase opens a vault with, at the cost and under the salt
+/// `header` carries.
+///
+/// The parameters come out of the header, which is also what the result is
+/// bound to: a header edited to ask for a cheaper derivation produces a
+/// different key and therefore does not unwrap anything -- one refusal,
+/// before the floor's.
+pub(crate) fn derive(passphrase: &SecretBox<str>, header: &str) -> Result<Key, Error> {
+    let (cost, salt) = parameters(header)?;
+    Ok(password::derive(
+        passphrase,
+        cost,
+        password::Salt::new(&salt)?,
+    )?)
+}
+
+impl From<password::Error> for Error {
+    /// A cost below the floor or above the ceiling as the vault says it; a
+    /// salt too short as a damaged header; a derivation OpenSSL refused as
+    /// OpenSSL said it.
+    fn from(error: password::Error) -> Self {
+        match error {
+            password::Error::Unsalted { .. } => Self::Damaged {
+                what: "the salt is shorter than a salt".to_owned(),
+            },
+            password::Error::Weak { asked } => Self::Weak { asked },
+            password::Error::Excessive { asked } => Self::Excessive { asked },
+            password::Error::Underived { .. } => Self::Unusable {
+                what: error.to_string(),
+            },
+        }
+    }
+}
+
+impl From<random::Unavailable> for Error {
+    /// The machine produced no randomness: said as it said it.
+    fn from(error: random::Unavailable) -> Self {
+        Self::Unusable {
+            what: error.to_string(),
+        }
+    }
+}
+
+impl From<seal::Error> for Error {
+    /// Nothing was sealed: said as the seal said it.
+    fn from(error: seal::Error) -> Self {
+        Self::Unusable {
+            what: error.to_string(),
+        }
+    }
 }
 
 /// Read a vault file of one half into its parts: its header is the line its
@@ -455,10 +512,53 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_cryptography::password::{self, Cost};
+    use atomos_cryptography::{random, seal};
+
     use super::{
         Error, Half, MAGIC, base64, header, parameters, read, usable_name, with_seal, write,
     };
-    use crate::Cost;
+
+    #[test]
+    fn what_the_cryptography_refused_is_said_in_the_vault_s_words() {
+        let weak = Error::from(password::Error::Weak { asked: Cost::FLOOR });
+        assert!(
+            matches!(weak, Error::Weak { asked } if asked == Cost::FLOOR),
+            "{weak:?}"
+        );
+        let excessive = Error::from(password::Error::Excessive {
+            asked: Cost::CEILING,
+        });
+        assert!(
+            matches!(excessive, Error::Excessive { asked } if asked == Cost::CEILING),
+            "{excessive:?}"
+        );
+        let unsalted = Error::from(password::Error::Unsalted { length: 8 });
+        assert!(
+            matches!(&unsalted, Error::Damaged { what } if what == "the salt is shorter than a salt"),
+            "{unsalted:?}"
+        );
+        let why = || openssl::error::ErrorStack::get().into();
+        for (error, said) in [
+            (
+                Error::from(password::Error::Underived { why: why() }),
+                "the key could not be derived: ",
+            ),
+            (
+                Error::from(random::Unavailable { why: why() }),
+                "this machine would not produce randomness: ",
+            ),
+            (
+                Error::from(seal::Error::Unsealed),
+                "the secret could not be sealed",
+            ),
+        ] {
+            assert!(
+                matches!(&error, Error::Unusable { what } if what.starts_with(said)),
+                "{error:?}"
+            );
+        }
+    }
 
     /// A header a test can use, at the floor.
     fn a_header() -> String {
@@ -658,9 +758,9 @@ mod tests {
 
         use std::collections::BTreeMap;
 
+        use atomos_cryptography::password::Cost;
         use proptest::prelude::*;
 
-        use crate::Cost;
         use crate::format::{Half, MAGIC, base64, header, read, with_seal, write};
 
         /// One line of something that looks like a vault, often enough that the

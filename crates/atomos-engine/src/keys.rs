@@ -26,8 +26,8 @@
 //! version (`atomos-modules/build.rs`) — and the `contract` stage refuses a
 //! module that answers with anything else.
 
+use atomos_cryptography::digest::Sha256;
 use atomos_modulekit::step::Step;
-use openssl::sha::Sha256;
 
 /// The name a step's result is stored under.
 ///
@@ -43,7 +43,7 @@ impl Key {
     /// a root that could be produced by accident is a root that eventually is.
     #[must_use]
     pub fn root() -> Self {
-        Self(openssl::sha::sha256(b"atomos layer 0"))
+        Self(atomos_cryptography::digest::sha256(b"atomos layer 0"))
     }
 
     /// The same key, for a step whose result also depends on the state of
@@ -93,7 +93,7 @@ pub struct AuxInput {
 /// The digest of some bytes, for building an [`AuxInput`].
 #[must_use]
 pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    openssl::sha::sha256(bytes)
+    atomos_cryptography::digest::sha256(bytes)
 }
 
 /// The key for one step, given what came before it.

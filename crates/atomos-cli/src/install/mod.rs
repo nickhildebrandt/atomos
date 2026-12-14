@@ -13,7 +13,6 @@
 //! read back.
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -661,13 +660,10 @@ fn fresh_machine_id() -> Result<String> {
     Ok(id)
 }
 
-/// Sixteen bytes of the system's randomness.
+/// Sixteen bytes of randomness, for an identifier: the policy's (decision
+/// 0074).
 fn drawn() -> Result<[u8; 16]> {
-    let mut bytes = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .context("reading /dev/urandom")?;
-    Ok(bytes)
+    Ok(atomos_cryptography::random::public_array::<16>()?)
 }
 
 /// A size, in gibibytes with a decimal.

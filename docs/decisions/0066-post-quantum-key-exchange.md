@@ -3,7 +3,14 @@
 **Date:** 2026-12-13 · **Status:** accepted 2026-12-13 by the owner (the
 hybrid key exchange now, Ed25519 the one signature standard with three named
 exceptions, post-quantum signatures later); how and where it is built the
-builder's · **Paragraphs:** §4 ("Cryptography"), §12 ("What is exposed is
+builder's. **Amended 2026-12-13 by the owner's cryptography standard and
+[0074](0074-the-cryptography-crate.md):** the key-exchange half stands --
+it is what the code does today, TLS 1.2 by ECDHE still taken by the agent --
+and the standard will tighten it (TLS 1.3 alone, hybrid groups alone on
+atomos's servers: phase 2, item 10, roadmap M4.23); **the signature half is
+superseded** -- see
+[Signatures](#signatures-superseded) -- and the constants it names live in
+`atomos-cryptography` · **Paragraphs:** §4 ("Cryptography"), §12 ("What is exposed is
 encrypted") · Q-202, Q-204, Q-237, Q-249; extends
 [0040](0040-openssl-everywhere.md)
 
@@ -57,7 +64,7 @@ Debian 13's, and neither library can be told to.
 
 1. **Every client of atomos's offers the groups `*X25519MLKEM768:*X25519:
    secp384r1:secp256r1`, said, never left to a default**
-   ([`atomos_https::tls::GROUPS`](../../crates/atomos-https/src/tls/mod.rs)):
+   ([`atomos_cryptography::tls::GROUPS`](../../crates/atomos-cryptography/src/tls/mod.rs)):
    the hybrid first; X25519 as the fallback for a server without it, a share
    of each sent in the first flight, so that a server with either answers
    without a second round trip; then P-384 and P-256, the stronger first,
@@ -89,7 +96,7 @@ Debian 13's, and neither library can be told to.
    OpenSSL's to agree alone.** The `openssl` crate has no safe accessor for
    the group a handshake agreed, and its C function is out of reach
    without `unsafe` (§3). So the group is read from the wire:
-   [`atomos_https::tls::hello::read`](../../crates/atomos-https/src/tls/hello.rs)
+   [`atomos_cryptography::tls::hello::read`](../../crates/atomos-cryptography/src/tls/hello.rs)
    reads the records a server sends before its first encrypted one, the
    handshake across them, a `HelloRetryRequest` passed over -- one only
    where its random is the retry's and it selects TLS 1.3 (RFC 8446 section
@@ -142,7 +149,28 @@ decision, recorded here, and the owner's to rule on.
 | `atomos-https`'s agent | TLS 1.2 | Its peers are the world's -- an operator's mirror, a private registry, a DynDNS provider -- some of which answer 1.2 alone (Q-237). Its 1.2 keys are agreed by ECDHE alone, in X25519, P-384 or P-256 (decision 2 above); every peer that speaks 1.3 gets the hybrid |
 | The test daemon's checker | TLS 1.3 for what it asks, each older version offered alone to be refused | It audits servers held to 1.3 |
 
-### Signatures: Ed25519, and three exceptions
+### Signatures (superseded)
+
+**Superseded on 2026-12-13** by the owner's cryptography standard (its O4,
+3.2, 3.6 and EX-1 to EX-4), recorded with
+[0074](0074-the-cryptography-crate.md), which makes `atomos-cryptography`
+the one place an algorithm is chosen:
+
+- **Every signature atomos makes is RFC 10073's
+  `COMPSIG-MLDSA87-ECDSA-P384-SHA512`**: ML-DSA-87 and ECDSA P-384 with
+  RFC 6979 nonces, both required -- releases, update manifests,
+  administrators' signatures, the vault's signing pair (phase 2, items 2,
+  4 and 5). P-384 is atomos's one classical curve. Ed25519 stays only where
+  a protocol fixes it: SSH's host, user and CA keys (EX-4).
+- **Secure Boot is RSA-4096**, RSA-3072 for a machine whose firmware
+  refuses 4096, never RSA-2048 (EX-1; item 13) -- not the RSA-2048 below.
+- **The internal CA and every browser-facing chain are ECDSA P-384 with
+  SHA-384** (EX-2), the root ending by 2035-12-31 (item 18) -- not Ed25519,
+  and not the browser's P-256 below; roadmap M4.13 is amended to it.
+- **A key inside a TPM** stays what the TPM offers (EX-3); the PCR policy
+  key is RSA-2048, rotated at every update (EX-3b).
+
+What follows is the decision as it was taken, kept for its record.
 
 **Ed25519 is the one signature algorithm wherever atomos chooses** -- keys it
 makes, certificates it issues, signatures it writes. An exception exists only

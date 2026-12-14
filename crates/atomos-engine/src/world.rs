@@ -438,7 +438,7 @@ fn key_of(seed: &[u8; 32]) -> Result<openssl::pkey::PKey<openssl::pkey::Private>
 /// A trust anchor for the root, as dnsmasq's `trust-anchor=` writes one: the
 /// key's tag, its algorithm and the SHA-256 of the key (RFC 4034, 5).
 fn anchored(dnskey: &[u8]) -> String {
-    let digest = openssl::sha::sha256(&[&wire(".")[..], dnskey].concat());
+    let digest = atomos_cryptography::digest::sha256(&[&wire(".")[..], dnskey].concat());
     format!(
         "trust-anchor=.,{},{ALGORITHM},2,{}\n",
         key_tag(dnskey),
@@ -484,7 +484,7 @@ fn named(dnskey: &[u8], public: &[u8], clocks: &[(String, Ipv4Addr)]) -> Vec<Rec
             data: dnskey.to_vec(),
             text: format!(
                 "257 3 {ALGORITHM} {}",
-                openssl::base64::encode_block(public)
+                atomos_cryptography::base64::encode(public)
             ),
         },
     ];
@@ -592,7 +592,7 @@ fn signatures(
                 name_of(kind),
                 crate::moment::compact(expiration),
                 crate::moment::compact(inception),
-                openssl::base64::encode_block(&signature)
+                atomos_cryptography::base64::encode(&signature)
             ),
             owner,
             kind: RRSIG,
@@ -723,13 +723,13 @@ pub fn provided(
             let account = [keeper.account.as_bytes(), b":", secret].concat();
             format!(
                 "dyndns2\t{path}\tBasic {}\n",
-                openssl::base64::encode_block(&account)
+                atomos_cryptography::base64::encode(&account)
             )
         }
         Protocol::Rfc2136 => {
             let (host, port) =
                 primary_at(&keeper.server).ok_or_else(|| refused("its server is no host"))?;
-            let key = openssl::base64::decode_block(String::from_utf8_lossy(secret).trim())
+            let key = atomos_cryptography::base64::decode(String::from_utf8_lossy(secret).trim())
                 .map_err(|_| refused("its key is not base64, as tsig-keygen prints a key"))?;
             let zone = domain
                 .split_once('.')
@@ -861,7 +861,7 @@ pub fn target_host_key() -> Result<(String, String), Error> {
     body.extend(1u32.to_be_bytes());
     ssh_string(&mut body, &blob);
     ssh_string(&mut body, &section);
-    let encoded = openssl::base64::encode_block(&body);
+    let encoded = atomos_cryptography::base64::encode(&body);
     let mut pem = String::from("-----BEGIN OPENSSH PRIVATE KEY-----\n");
     for line in encoded.as_bytes().chunks(70) {
         pem.push_str(&String::from_utf8_lossy(line));
@@ -870,7 +870,7 @@ pub fn target_host_key() -> Result<(String, String), Error> {
     pem.push_str("-----END OPENSSH PRIVATE KEY-----\n");
     Ok((
         pem,
-        format!("ssh-ed25519 {}", openssl::base64::encode_block(&blob)),
+        format!("ssh-ed25519 {}", atomos_cryptography::base64::encode(&blob)),
     ))
 }
 
@@ -883,7 +883,7 @@ pub fn public_of(private: &[u8]) -> Option<String> {
     let (_, after) = text.split_once("-----BEGIN OPENSSH PRIVATE KEY-----")?;
     let (inner, _) = after.split_once("-----END OPENSSH PRIVATE KEY-----")?;
     let joined: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
-    let body = openssl::base64::decode_block(&joined).ok()?;
+    let body = atomos_cryptography::base64::decode(&joined).ok()?;
     let mut rest = body.strip_prefix(b"openssh-key-v1\0")?;
     for _ in 0..3 {
         rest = skip_string(rest)?;
@@ -895,7 +895,10 @@ pub fn public_of(private: &[u8]) -> Option<String> {
     let (blob, _) = read_string(after)?;
     let (kind, _) = read_string(blob)?;
     let kind = std::str::from_utf8(kind).ok()?;
-    Some(format!("{kind} {}", openssl::base64::encode_block(blob)))
+    Some(format!(
+        "{kind} {}",
+        atomos_cryptography::base64::encode(blob)
+    ))
 }
 
 /// A string as SSH writes one: its length, four bytes big-endian, and it.
@@ -965,7 +968,7 @@ mod tests {
     #[test]
     fn a_key_s_tag_is_rfc_4034_s() {
         // The root zone's KSK-2017, as IANA publishes it, tag 20326.
-        let public = openssl::base64::decode_block(
+        let public = atomos_cryptography::base64::decode(
             "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=",
         )
         .expect("base64");
@@ -1082,7 +1085,7 @@ mod tests {
             b"pass:word\n",
         )
         .expect("stood for");
-        let basic = openssl::base64::encode_block(b"office-update.example.net.:pass:word");
+        let basic = atomos_cryptography::base64::encode(b"office-update.example.net.:pass:word");
         assert!(
             asked
                 .terms
@@ -1302,7 +1305,7 @@ mod tests {
             .lines()
             .find(|line| line.starts_with(&format!("{BOGUS}.\t3600\tIN\tRRSIG\tA ")))
             .and_then(|line| line.rsplit(' ').next())
-            .and_then(|signature| openssl::base64::decode_block(signature).ok())
+            .and_then(|signature| atomos_cryptography::base64::decode(signature).ok())
             .expect("the honest signature");
         let data = broken[0].rsplit(' ').next().expect("its data");
         let last = u8::from_str_radix(&data[data.len() - 2..], 16).expect("hex");
@@ -1323,7 +1326,7 @@ mod tests {
                 .lines()
                 .find(|line| line.starts_with(&format!("{BOGUS}.\t3600\tIN\tRRSIG\tNSEC ")))
                 .and_then(|line| line.rsplit(' ').next())
-                .and_then(|signature| openssl::base64::decode_block(signature).ok())
+                .and_then(|signature| atomos_cryptography::base64::decode(signature).ok())
                 .expect("the NSEC's signature"),
         );
         assert!(
@@ -1436,16 +1439,17 @@ mod tests {
         for plain in [&b"none"[..], b"none", b""] {
             super::ssh_string(&mut body, plain);
         }
-        let blob =
-            openssl::base64::decode_block(public.split_once(' ').expect("a kind and its key").1)
-                .expect("base64");
+        let blob = atomos_cryptography::base64::decode(
+            public.split_once(' ').expect("a kind and its key").1,
+        )
+        .expect("base64");
         let headed = |count: u32| {
             let mut whole = body.clone();
             whole.extend(count.to_be_bytes());
             super::ssh_string(&mut whole, &blob);
             format!(
                 "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
-                openssl::base64::encode_block(&whole)
+                atomos_cryptography::base64::encode(&whole)
             )
         };
         assert_eq!(super::public_of(headed(2).as_bytes()), None);

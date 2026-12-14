@@ -10,7 +10,8 @@ use std::time::{Duration, SystemTime};
 use atomos_engine::openpgp::{Keyring, verify};
 
 /// A message the test key signed, to ask the keyring about.
-const SIGNED: &[u8] = include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-signed.txt");
+const SIGNED: &[u8] =
+    include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-signed.txt");
 
 /// One run: the key file, then the message checked against it -- which is
 /// what makes every binding and self-signature in it be checked -- and again

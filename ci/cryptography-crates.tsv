@@ -1,0 +1,36 @@
+# CONTRIBUTING §4 ("The one cryptography crate"), decision 0074; the
+# standard's section 5.4, rule 2: every package of Cargo.lock and
+# fuzz/Cargo.lock that does cryptography -- by its crates.io category
+# `cryptography`, a `links` key naming a native cryptography library, or a
+# name of ci/cryptography.py's lexicon -- is a row here, with its kind:
+# `policy` (what atomos-cryptography is built on), `legacy` (read-only,
+# standing exception EX-7), `memory` (a secret's memory: wiping, constant
+# time) or `non-security`. The contract stage (ci/cryptography.py) fails an
+# unlisted one, whatever its name, and a row that names no package.
+#
+# crate	kind	why
+openssl	policy	Debian's OpenSSL, the one implementation of atomos's cryptography (Q-204, decision 0040)
+openssl-sys	policy	the binding's C declarations, linking libssl3t64
+openssl-macros	policy	the binding's own macros
+foreign-types	policy	the binding's ownership of OpenSSL's objects
+chacha20poly1305	legacy	XChaCha20-Poly1305, read by the vault's conversion alone, until 1.0 (Q-236, EX-7)
+aead	legacy	chacha20poly1305's interface
+chacha20	legacy	chacha20poly1305's cipher; proptest's generator, no secret's
+poly1305	legacy	chacha20poly1305's MAC
+cipher	legacy	chacha20's interface
+universal-hash	legacy	poly1305's interface
+crypto-common	legacy	the RustCrypto interfaces' common types
+block-buffer	legacy	cipher's buffering
+ctutils	legacy	universal-hash's constant-time selection
+cmov	legacy	ctutils's conditional moves
+sha1dc	legacy	SHA-1 with collision detection, the Git object names gitoxide reads from atomos's own repository at build time (EX-7)
+secrecy	memory	the box a secret lives in, wiped and never printed
+zeroize	memory	memory wiped when a secret goes
+getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases
+fastrand	non-security	tempfile's names
+rand	non-security	proptest's cases
+rand_core	non-security	the interface of rand's and getrandom's generators
+sha2	non-security	mdBook's fingerprints of the manual's files, in the names a browser caches them under (atomos-xtask, never shipped)
+digest	non-security	sha2's interface
+const-oid	non-security	digest's object identifiers
+siphasher	non-security	phf's perfect hash of a table built at compile time

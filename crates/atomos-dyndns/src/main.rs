@@ -31,6 +31,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_cryptography::base64;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, tsig, update};
@@ -110,7 +111,7 @@ enum Error {
     /// A key in the vault that is not base64.
     #[error("the key in the vault is not base64, as tsig-keygen prints a key's secret")]
     NotBase64,
-    /// A secret OpenSSL could not hold as a key.
+    /// A secret that could not be held as a key.
     #[error(transparent)]
     Unkeyed(#[from] tsig::Unkeyed),
     /// The dyndns2 provider could not be asked.
@@ -438,7 +439,7 @@ impl Keeper {
                 })?,
                 key: tsig::Key::new(
                     key_name,
-                    &openssl::base64::decode_block(secret.trim()).map_err(|_| Error::NotBase64)?,
+                    &base64::decode_secret(secret.trim()).map_err(|_| Error::NotBase64)?,
                 )?,
                 zone: None,
             },
@@ -482,7 +483,7 @@ impl Keeper {
 /// A message id nobody between can guess.
 fn id() -> Result<u16, Error> {
     let mut bytes = [0u8; 2];
-    openssl::rand::rand_bytes(&mut bytes).map_err(|_| Error::Unrandom)?;
+    atomos_cryptography::random::public(&mut bytes).map_err(|_| Error::Unrandom)?;
     Ok(u16::from_be_bytes(bytes))
 }
 

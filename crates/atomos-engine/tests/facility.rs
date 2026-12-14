@@ -58,7 +58,9 @@ fn line(
     depends: &str,
     (provides, essential, priority): (&str, &str, &str),
 ) -> String {
-    let sha256 = hex::encode(openssl::sha::sha256(format!("{name} {version}").as_bytes()));
+    let sha256 = hex::encode(atomos_cryptography::digest::sha256(
+        format!("{name} {version}").as_bytes(),
+    ));
     format!(
         "{name}\t{version}\t{architecture}\t{sha256}\tpool/{name}_{version}.deb\t1\t1\t\t{depends}\t\
          {provides}\t{essential}\t{priority}\n"
@@ -267,7 +269,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     };
 
     // Kept: from the store, nothing fetched.
-    let small = hex::encode(openssl::sha::sha256(b"release"));
+    let small = hex::encode(atomos_cryptography::digest::sha256(b"release"));
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
     cache.keep_blob(&digest, b"release").expect("kept");
     assert_eq!(
@@ -403,7 +405,7 @@ fn a_build_signs_its_modules_with_its_db_key() {
     );
     assert_eq!(
         keyed.signed_by(),
-        openssl::sha::sha256(
+        atomos_cryptography::digest::sha256(
             &openssl::x509::X509::from_pem(certificate.as_bytes())
                 .and_then(|certificate| certificate.to_der())
                 .expect("DER")
@@ -512,7 +514,7 @@ impl atomos_modulekit::module::Module for Recipe {
             "held: {}",
             facility.holds_only(&tree, &packages).is_ok()
         ));
-        let sha256 = hex::encode(openssl::sha::sha256(b"release"));
+        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let source = facility
             .source(&Pinned {
                 url: "https://example.org/release.tar.gz",
@@ -600,7 +602,7 @@ fn bench() -> Bench {
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
             .expect("a plan");
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let kept = hex::encode(openssl::sha::sha256(b"release"));
+    let kept = hex::encode(atomos_cryptography::digest::sha256(b"release"));
     Cache::at(directory.path())
         .expect("a store")
         .keep_blob(

@@ -1,0 +1,41 @@
+[package]
+name = "atomos-cryptography"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for"
+
+[dependencies]
+# XChaCha20-Poly1305, which sealed a vault until Q-236: read by the vault's
+# conversion and nothing else, until 1.0 (EX-7). `zeroize`, so that the copy
+# of the key the cipher holds is wiped when it goes.
+chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"] }
+# Every algorithm the policy names, Debian's libcrypto and libssl (Q-204,
+# decision 0040): the only crate of the product's that depends on it, but
+# for those `ci/cryptography-dependents.tsv` names with the row of the
+# phase-2 plan that moves them here.
+openssl = { workspace = true }
+# A key leaves no copy behind when it goes, and cannot be printed by
+# accident (§4a: secrets in memory).
+secrecy = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits, and the TLS fixtures several crates' tests share:
+# a root, a server certificate, `openssl s_server` (§5d rule 30).
+atomos-testkit = { workspace = true }
+# The known answers, written as their documents write them (decision 0053).
+hex = { workspace = true }
+# Property tests over the server's hello and an HTTP head (§7: every parser
+# boundary); the afl targets are fuzz/targets/read_server_hello.rs and
+# read_https_head.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

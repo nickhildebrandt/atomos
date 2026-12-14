@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one place atomos's own code chooses cryptography
+//! ([decision 0074](../../../docs/decisions/0074-the-cryptography-crate.md)).
+//!
+//! The standard the owner accepted on 2026-12-13 says, purpose by purpose,
+//! which algorithm atomos uses, with which parameters, and why; [`policy`]
+//! holds it as data -- the parameters the modules here read, typed, beside
+//! the standard's words -- with the standing exceptions a constraint outside
+//! atomos dictates. Every other module here is what a crate asks for in its
+//! stead: a [`digest`], [`random`] bytes, a [`seal`], a key from a
+//! [`password`] or from another key ([`mod@derive`]), a [`mac`], a [`tls`]
+//! client. A change of the standard is a change of this crate.
+//!
+//! The implementations are OpenSSL's, Debian's (Q-204, decision 0040). This
+//! crate is the one that links it but for the crates and files
+//! `ci/cryptography-dependents.tsv` lists, each with the item of the
+//! standard's phase-2 plan or the standing exception that ends it, which
+//! the `contract` stage holds on what Cargo resolved. None of OpenSSL's
+//! types leaves this crate: a refusal is a [`Refused`], which says
+//! what OpenSSL said and is nothing that can be called. [`base64`] is here
+//! for the same reason: OpenSSL writes it (Q-205).
+//!
+//! Secrets in memory that this crate makes or is handed live in
+//! [`secret`]'s types, which wipe them and print nothing of them, and are
+//! compared there, in constant time.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod base64;
+pub mod derive;
+pub mod digest;
+pub mod mac;
+pub mod password;
+pub mod policy;
+pub mod random;
+pub mod seal;
+pub mod secret;
+pub mod tls;
+
+// The box every secret of this crate's is in (`secret::Key`,
+// `secret::Bytes`), and the one way to read one: a caller that holds a
+// secret needs no dependency of its own to read it.
+pub use secrecy::{ExposeSecret, SecretBox};
+
+/// What OpenSSL said when it refused, as its words: the one form an error
+/// of the library's leaves this crate in, so that no crate holds an
+/// OpenSSL object it could call.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct Refused(openssl::error::ErrorStack);
+
+impl From<openssl::error::ErrorStack> for Refused {
+    fn from(stack: openssl::error::ErrorStack) -> Self {
+        Self(stack)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Refused;
+
+    #[test]
+    fn a_library_error_says_what_openssl_said_and_nothing_else() {
+        let stack = openssl::bn::BigNum::from_hex_str("not hexadecimal").expect_err("refused");
+        let words = stack.to_string();
+        assert_ne!(words, "");
+        let error = Refused::from(stack);
+        assert_eq!(error.to_string(), words);
+        assert!(std::error::Error::source(&error).is_none());
+    }
+}

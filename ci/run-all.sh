@@ -573,17 +573,17 @@ check_dependency_direction() {
         # other way.
         # And what carries a disk `atomos install` writes, read by the check
         # of a pool's members' own reading of sysfs (Q-370).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version atomos-cryptography"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build.
-        "atomos-config: atomos-vault"
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch"
+        "atomos-config: atomos-vault atomos-cryptography"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography"
         "atomos-modulekit: atomos-config"
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography"
         "atomos-cache:"
-        "atomos-oci: atomos-https"
-        "atomos-image:"
+        "atomos-oci: atomos-https atomos-cryptography"
+        "atomos-image: atomos-cryptography"
         # The machine the harness boots on, and what a program is linked
         # against, read by atomos-image; and a failure to accept a
         # connection, waited out as atomos-journal decides it, in what it
@@ -594,32 +594,33 @@ check_dependency_direction() {
         "atomos-init: atomos-journal atomos-version"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version"
-        # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
-        # the judging in the daemon; and a failure to accept a connection,
-        # waited out and said as every program that serves a socket does.
-        "atomos-testd: atomos-https atomos-journal atomos-mounts atomos-version"
-        "atomos-vault:"
+        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography"
+        # The TLS checker's handshake (Q-249): the basics in the policy's
+        # crate, the judging in the daemon; and a failure to accept a
+        # connection, waited out and said as every program that serves a
+        # socket does.
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version"
+        "atomos-vault: atomos-cryptography"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
-        "atomos-keyring: atomos-vault atomos-journal atomos-version"
-        "atomos-dyndns: atomos-https atomos-journal atomos-version"
-        # One HTTPS client on OpenSSL (Q-237): both sides ask over it, so it
-        # depends on nothing of this project.
-        "atomos-https:"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography"
+        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography"
+        # One HTTPS client (Q-237): both sides ask over it, so it depends on
+        # nothing of this project but the policy's TLS client.
+        "atomos-https: atomos-cryptography"
         # The hypervisor a machine under test runs on: QEMU's and its
         # firmware's paths and QMP, which atomos test and the harness both
         # start a machine by; depending on nothing of this project.
         "atomos-qemu:"
         # The provider a machine under test dials (Q-157): run by atomos test
         # and the acceptance tests on the host, and depending on nothing of
-        # this project.
-        "atomos-pppoe:"
+        # this project but the policy's randomness.
+        "atomos-pppoe: atomos-cryptography"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
-        # the build through them.
-        "atomos-settings:"
+        # the build through them -- and the policy's digest, a leaf.
+        "atomos-settings: atomos-cryptography"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
@@ -656,6 +657,10 @@ check_dependency_direction() {
         # error as the journal's one line does (§5d rule 28).
         "atomos-version: atomos-revision"
         "atomos-revision: atomos-vault atomos-journal"
+        # The one place atomos's own code chooses cryptography (decision
+        # 0074): a leaf every crate but PID 1 may reach, and which reaches
+        # nothing of this project -- atomos-init stays free of OpenSSL.
+        "atomos-cryptography:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -701,6 +706,59 @@ check_dependency_direction() {
     # Normal and build dependencies only: a development dependency is in no
     # build, and may reach what its tests need (§5).
     note "$crates_seen crates, $edges_seen internal edge(s) a build links, all permitted by §5; development dependencies are in no build and not held to it"
+}
+
+# §4 ("The one cryptography crate"), decision 0074: atomos-cryptography is
+# the one crate that chooses cryptography. ci/cryptography.py holds the rule
+# on what Cargo resolved for both workspaces with every feature on -- every
+# edge into a cryptography crate, under whatever name, section, target or
+# feature, and through whatever crate pulled it in -- and on every Rust file
+# of a crate that has such an edge, read as tokens: each is a row of
+# ci/cryptography-dependents.tsv in the narrowest scope that admits it, every
+# cryptography crate of either lock is a row of ci/cryptography-crates.tsv,
+# and the policy hands none of OpenSSL's types on. A row of atomos's own
+# code that the affected stage's base has not fails: the list only shrinks.
+# It asks itself fixed cases and a breaker for each way around first.
+check_cryptography_dependents() {
+    have_python "the cryptography dependents" || return
+    local scratch said status=0
+    scratch="$(mktemp -d)"
+    if ! (cd "$REPO_ROOT" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/metadata.json" 2>"$scratch/error") \
+        || ! (cd "$REPO_ROOT/fuzz" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/fuzz.json" 2>>"$scratch/error"); then
+        fail "the cryptography dependents: cargo metadata could not say what is resolved: $(head -c 400 "$scratch/error")"
+        rm -r "$scratch"
+        return
+    fi
+    local base=()
+    if git -C "$REPO_ROOT" show "$(affected_base):ci/cryptography-dependents.tsv" >"$scratch/base.tsv" 2>/dev/null; then
+        base=("$scratch/base.tsv")
+    else
+        note "the affected stage's base has no ci/cryptography-dependents.tsv: no row is new against it"
+    fi
+    said="$(python3 -I "$REPO_ROOT/ci/cryptography.py" dependents "$REPO_ROOT" "$scratch/metadata.json" "$scratch/fuzz.json" "${base[@]}")" || status=$?
+    rm -r "$scratch"
+    if [ "$status" -eq 2 ]; then
+        fail "the cryptography dependents: ci/cryptography.py could not read what it checks; its error is above"
+        return
+    fi
+    if [ "$status" -ne 0 ]; then
+        local where why
+        while IFS=$'\t' read -r where why; do
+            [ -z "$where" ] && continue
+            if [ "$where" = FAIL ]; then
+                fail "the cryptography dependents: $why"
+                action "ci/cryptography.py's fixed cases and breakers say what it must answer; mend the rule, not the case"
+                continue
+            fi
+            fail "$where: $why"
+        done <<<"$said"
+        action "atomos-cryptography holds what a crate asks for (decision 0074); what moves there later is a row of ci/cryptography-dependents.tsv with the item that moves it"
+        return
+    fi
+    local rows crates
+    rows="$(grep -cvE '^(#|$)' "$REPO_ROOT/ci/cryptography-dependents.tsv")"
+    crates="$(grep -cvE '^(#|$)' "$REPO_ROOT/ci/cryptography-crates.tsv")"
+    note "cryptography is atomos-cryptography's alone, but for the $rows row(s) of ci/cryptography-dependents.tsv, each with what ends it; $crates cryptography crate(s) in the locks, each with its kind"
 }
 
 check_processor_target() {
@@ -903,11 +961,12 @@ check_argon2_floor() {
     # Decision 0001 / §12: fast, insecure key-derivation parameters exist only
     # behind #[cfg(test)] and must be unreachable from a release build. The
     # floor is RFC 9106's second recommended option: m = 64 MiB, t = 3, p = 4.
-    local vault="$REPO_ROOT/crates/atomos-vault"
-    [ -d "$vault" ] || { note "no vault crate yet"; return; }
+    # The policy holds the floor and the derivation (decision 0074); the
+    # vault reads a cost from a header and the keyring seals at one.
+    local places=("$REPO_ROOT/crates/atomos-cryptography" "$REPO_ROOT/crates/atomos-vault" "$REPO_ROOT/crates/atomos-keyring")
 
     local violations
-    violations="$(find "$vault" -name '*.rs' -type f -print0 | xargs -0 --no-run-if-empty python3 -c '
+    violations="$(find "${places[@]}" -name '*.rs' -type f -print0 | xargs -0 --no-run-if-empty python3 -c '
 import re, sys
 
 FLOOR = {"m_cost": 65536, "t_cost": 3, "p_cost": 4}
@@ -954,7 +1013,7 @@ for path in sys.argv[1:]:
 ' 2>/dev/null)"
 
     if [ -z "$violations" ]; then
-        if grep -rqE '\b(m_cost|t_cost|p_cost)\b' "$vault" 2>/dev/null; then
+        if grep -rqE '\b(m_cost|t_cost|p_cost)\b' "${places[@]}" 2>/dev/null; then
             note "every Argon2 parameter outside #[cfg(test)] is at or above the floor"
         else
             note "no Argon2 parameters to inspect yet"
@@ -1629,7 +1688,10 @@ check_string_errors() {
     # function in a library crate's src/ that returns one -- Result<_, String>,
     # Result<_, &str>, also inside io::Result<...> or an impl Fn it returns --
     # is on ci/string-errors.tsv or fails; atomos-cli and test code are the
-    # rule's exceptions. An entry whose function returns a typed error, or is
+    # rule's exceptions, and so is a program's own module beside a library --
+    # one its src/main.rs declares and its src/lib.rs does not, as
+    # atomos-testd's are beside the reader its fuzz target links (§5d rule
+    # 4). An entry whose function returns a typed error, or is
     # gone, fails too, so that the list only shrinks. A signature spans lines
     # and nests its generics, which a grep cannot follow, so a few lines of
     # Python read it: comments blanked, the inside of every literal masked,
@@ -1638,10 +1700,18 @@ check_string_errors() {
     local listed="$REPO_ROOT/ci/string-errors.tsv"
     local -A excepted=()
     local sources=() file crate entry function reason
+    local module
     while IFS= read -r file; do
         crate="$(rel "$file")"; crate="${crate#crates/}"; crate="${crate%%/*}"
         [ "$crate" = atomos-cli ] && continue
         [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ] || continue
+        module="$(rel "$file")"; module="${module#crates/"$crate"/src/}"
+        module="${module%%/*}"; module="${module%.rs}"
+        if [ -f "$REPO_ROOT/crates/$crate/src/main.rs" ] \
+            && grep -qE "^mod $module;" "$REPO_ROOT/crates/$crate/src/main.rs" \
+            && ! grep -qE "^(pub )?mod $module;" "$REPO_ROOT/crates/$crate/src/lib.rs"; then
+            continue
+        fi
         sources+=("$file")
     done < <(tracked_files 'crates/*/src/*.rs')
     if [ -f "$listed" ]; then
@@ -3784,6 +3854,7 @@ stage_contract() {
     check_no_async
     check_allow_comments
     check_dependency_direction
+    check_cryptography_dependents
     check_processor_target
     check_cache_epoch
     check_test_levels

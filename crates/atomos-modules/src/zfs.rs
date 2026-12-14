@@ -355,7 +355,7 @@ fn environment(kernel: &str) -> Vec<String> {
 /// hash, the kernel, and every package of the environment -- and nothing
 /// else, so that what does not change the result does not miss.
 fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
-    let mut hasher = openssl::sha::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Sha256::new();
     let mut field = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
@@ -1138,14 +1138,17 @@ mod tests {
             .skip(1)
             .take_while(|line| !line.starts_with('=') && !line.starts_with("-----"))
             .collect();
-        let binary = openssl::base64::decode_block(&armoured).expect("base64");
+        let binary = atomos_cryptography::base64::decode(&armoured).expect("base64");
         assert_eq!(binary[0], 0xc6, "a public key packet, new format");
         assert!((192..224).contains(&binary[1]), "two bytes of length");
         let length = ((usize::from(binary[1]) - 192) << 8) + usize::from(binary[2]) + 192;
         let mut framed = vec![0x99];
         framed.extend(u16::try_from(length).expect("short").to_be_bytes());
         framed.extend(&binary[3..3 + length]);
-        assert_eq!(hex::encode(openssl::sha::sha256(&framed)), KEY_SHA256);
+        assert_eq!(
+            hex::encode(atomos_cryptography::digest::sha256(&framed)),
+            KEY_SHA256
+        );
         assert_eq!(
             hex::encode_upper(openssl::sha::sha1(&framed)),
             "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"
@@ -1259,7 +1262,7 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: VERSION.to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(openssl::sha::sha256(local.deb())),
+                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
                 source: format!(
                     "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
                      .tar.gz"
@@ -1461,7 +1464,7 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: "1:2.4.5-1".to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(openssl::sha::sha256(local.deb())),
+                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
                 source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
             }]
         );

@@ -11,9 +11,9 @@ license = "Apache-2.0"
 [dependencies]
 afl = "0.18.2"
 atomos-config = { path = "../crates/atomos-config" }
+atomos-cryptography = { path = "../crates/atomos-cryptography" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
-atomos-https = { path = "../crates/atomos-https" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
@@ -26,6 +26,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
+# The head of an HTTP answer as the TLS checker reads it (`read_https_head`):
+# the test daemon's library, which holds that alone.
+atomos-testd = { path = "../crates/atomos-testd" }
 atomos-vault = { path = "../crates/atomos-vault" }
 
 [[bin]]

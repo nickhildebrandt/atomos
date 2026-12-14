@@ -25,10 +25,11 @@
 //! how the key it is sealed with is derived from the passphrase, and the
 //! early key sealed with that key against the two before it.
 
+use atomos_cryptography::password::Cost;
+use atomos_cryptography::{random, seal};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::format::{self, Error};
-use crate::{Cost, seal};
 
 /// How long the early key is: the raw key `aes-256-gcm` takes, as ZFS reads
 /// one (`keyformat=raw`).
@@ -57,7 +58,7 @@ impl EarlyKey {
     pub fn create() -> Result<Self, Error> {
         let mut made = Ok(());
         let key = SecretBox::init_with_mut(|key: &mut [u8; EARLY_KEY]| {
-            made = seal::fill(key);
+            made = random::private(key);
         });
         made?;
         Ok(Self(key))
@@ -78,8 +79,8 @@ impl EarlyKey {
     /// vault may be made with; [`Error::Unusable`] if the machine cannot
     /// produce randomness or derive a key.
     pub fn sealed(&self, passphrase: &SecretBox<str>, cost: Cost) -> Result<String, Error> {
-        let header = format::header(cost, &seal::random::<16>()?);
-        let wrapping = seal::derive(passphrase, &header)?;
+        let header = format::header(cost, &format::salt()?);
+        let wrapping = format::derive(passphrase, &header)?;
         let sealed = seal::seal(
             &wrapping,
             self.0.expose_secret().as_slice(),
@@ -114,9 +115,9 @@ impl EarlyKey {
             return Err(damaged("is not its three parts, apart by spaces"));
         };
         let body = format::base64::decode(body).ok_or_else(|| damaged("is not base64"))?;
-        let wrapping = seal::derive(passphrase, header)?;
+        let wrapping = format::derive(passphrase, header)?;
         let opened = seal::unseal(&wrapping, &body, bound(header).as_bytes())
-            .map_err(|()| Error::Passphrase)?;
+            .map_err(|seal::Shut| Error::Passphrase)?;
         if opened.expose_secret().len() != EARLY_KEY {
             return Err(damaged("is not the size the key is"));
         }
@@ -137,10 +138,11 @@ fn bound(header: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::password::Cost;
     use secrecy::SecretBox;
 
     use super::{EARLY_KEY, EarlyKey};
-    use crate::{Cost, Error};
+    use crate::Error;
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(text.into())
@@ -239,9 +241,10 @@ mod tests {
         // Sealed as the early key is, but sixteen bytes: what was sealed is
         // held to the key's length after it opens.
         let header = crate::format::header(CHEAP, &[7; 16]);
-        let wrapping = crate::seal::derive(&phrase("p"), &header).expect("derived");
-        let sealed = crate::seal::seal(&wrapping, &[1; 16], super::bound(&header).as_bytes())
-            .expect("sealed");
+        let wrapping = crate::format::derive(&phrase("p"), &header).expect("derived");
+        let sealed =
+            atomos_cryptography::seal::seal(&wrapping, &[1; 16], super::bound(&header).as_bytes())
+                .expect("sealed");
         let line = format!(
             "atomos-early-key {header} {}",
             crate::format::base64::encode(&sealed)
@@ -255,18 +258,16 @@ mod tests {
     #[test]
     fn a_cost_outside_the_vault_s_bounds_seals_nothing() {
         let key = EarlyKey::create().expect("a key");
-        let weak = Cost {
-            t_cost: 1,
-            ..Cost::FLOOR
-        };
+        let weak = Cost::new(Cost::FLOOR.memory(), 1, Cost::FLOOR.lanes());
         assert!(matches!(
             key.sealed(&phrase("p"), weak),
             Err(Error::Weak { .. })
         ));
-        let excessive = Cost {
-            t_cost: Cost::CEILING.t_cost + 1,
-            ..Cost::FLOOR
-        };
+        let excessive = Cost::new(
+            Cost::FLOOR.memory(),
+            Cost::CEILING.passes() + 1,
+            Cost::FLOOR.lanes(),
+        );
         assert!(matches!(
             key.sealed(&phrase("p"), excessive),
             Err(Error::Excessive { .. })

@@ -30,9 +30,10 @@ use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PrivateKey;
-use atomos_vault::{Cost, Vault, project};
+use atomos_vault::{Vault, project};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// How a vault command has the answers it needs: asked on the terminal, or
@@ -1153,7 +1154,7 @@ pub(crate) fn show(
         output.note(&format!(
             "{entry} is no text, and is printed in base64 -- `base64 -d` gives its bytes back"
         ));
-        atomos_output::answer(&atomos_vault::base64(bytes));
+        atomos_output::answer(&atomos_cryptography::base64::encode(bytes));
     }
     Ok(())
 }
@@ -1660,8 +1661,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
+    use atomos_cryptography::password::Cost;
     use atomos_vault::administrator::PrivateKey;
-    use atomos_vault::{Cost, Runtime, Vault, project};
+    use atomos_vault::{Runtime, Vault, project};
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{

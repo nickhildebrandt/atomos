@@ -24,7 +24,11 @@ fn context() -> Context {
         .with("t", true)
         .with(
             "l",
-            Value::List(vec![Value::from(1_i64), Value::from("a"), Value::from(2.5_f64)]),
+            Value::List(vec![
+                Value::from(1_i64),
+                Value::from("a"),
+                Value::from(2.5_f64),
+            ]),
         )
         .with("m", Value::Table(table))
 }

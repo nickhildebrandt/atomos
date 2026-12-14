@@ -26,7 +26,7 @@
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
-use openssl::sha::Sha256;
+use atomos_cryptography::digest::Sha256;
 
 /// The size of a data block and of a hash block: the page size, which is what
 /// dm-verity reads in and what `veritysetup` chooses.

@@ -55,7 +55,7 @@
 
 use std::io::Write;
 
-use openssl::sha::Sha256;
+use atomos_cryptography::digest::Sha256;
 
 use crate::fat::{self, File};
 use crate::gpt::{self, Guid, Kind, Partition, Table};

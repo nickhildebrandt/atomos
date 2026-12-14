@@ -158,7 +158,7 @@ impl PolicyKey {
     /// [`Error::Unmade`] where OpenSSL cannot write it.
     pub fn fingerprint(&self) -> Result<[u8; 32], Error> {
         let public = self.key.rsa()?.public_key_to_der_pkcs1()?;
-        Ok(openssl::sha::sha256(&public))
+        Ok(atomos_cryptography::digest::sha256(&public))
     }
 
     /// What `.pcrsig` carries for `image`, a whole UKI whose `.pcrpkey` is
@@ -233,7 +233,7 @@ mod tests {
             .expect("DER");
         assert_eq!(
             key.fingerprint().expect("a print"),
-            openssl::sha::sha256(&public)
+            atomos_cryptography::digest::sha256(&public)
         );
     }
 

@@ -41,12 +41,13 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_https::tls::{Met, Offer, handshake, headers};
 use openssl::asn1::Asn1Time;
 use openssl::nid::Nid;
 use openssl::pkey::Id;
 use openssl::ssl::SslVersion;
 use openssl::x509::{X509, X509Ref};
+
+use crate::handshake::{Met, Offer, handshake, headers};
 
 /// How long one connection, and each read or write on it, may take.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -979,10 +980,10 @@ mod tests {
 
     #[test]
     fn a_hello_that_names_no_group_is_found_out() {
-        use atomos_https::tls::{Offer, handshake};
         use openssl::ssl::SslVersion;
 
         use super::{connected, group};
+        use crate::handshake::{Offer, handshake};
 
         // TLS 1.2, which names its group in no hello: the handshake made for
         // it, and the group asked of it.

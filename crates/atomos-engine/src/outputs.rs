@@ -14,9 +14,9 @@
 use std::io::Write as _;
 
 use atomos_config::schema::{Artefact, Config, Target};
+use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_image::sparse::{Disk, Sink, Stretch};
-use openssl::sha::Sha256;
 
 use crate::manifest;
 use crate::progress::{self, Progress};
@@ -66,7 +66,7 @@ pub enum Error {
 
     /// A member's GUID could not be derived.
     #[error("deriving the GUID of a member of a pool")]
-    Derived(#[source] openssl::error::ErrorStack),
+    Derived(#[source] atomos_cryptography::derive::Underived),
 
     /// One format could not be written.
     #[error("writing the {format} image")]
@@ -362,16 +362,8 @@ impl MembersKey {
         info.push(0);
         info.extend_from_slice(member.as_bytes());
         let mut bytes = [0u8; 16];
-        openssl::kdf::hkdf(
-            openssl::md::Md::sha256(),
-            self.0.as_slice(),
-            None,
-            Some(&info),
-            openssl::kdf::HkdfMode::ExtractAndExpand,
-            None,
-            &mut bytes,
-        )
-        .map_err(Error::Derived)?;
+        atomos_cryptography::derive::subkey(self.0.as_slice(), &info, &mut bytes)
+            .map_err(Error::Derived)?;
         Ok(atomos_image::gpt::Guid::from_bytes(bytes))
     }
 }
@@ -832,7 +824,7 @@ storage:
         whole.extend_from_slice(b"a footer");
         assert_eq!(
             digest(&disk, b"a footer"),
-            hex::encode(openssl::sha::sha256(&whole))
+            hex::encode(atomos_cryptography::digest::sha256(&whole))
         );
     }
 

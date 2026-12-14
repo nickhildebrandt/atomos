@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 
 use atomos_mounts::Mount;
 
-/// What each place is filled with, a mebibyte at a time: read once from the
-/// kernel's randomness, which no compression makes smaller -- zstd's in a
+/// What each place is filled with, a mebibyte at a time: drawn once from the
+/// policy's randomness, which no compression makes smaller -- zstd's in a
 /// pool, zRAM's where the writable layer is swapped out.
 const CHUNK: usize = 1 << 20;
 
@@ -67,8 +67,7 @@ fn places_in(mounts: &[Mount]) -> Vec<(String, PathBuf)> {
 pub(crate) fn filled(at: &Path) -> Result<u64, String> {
     let file = at.join(FILE);
     let mut chunk = vec![0_u8; CHUNK];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut random| std::io::Read::read_exact(&mut random, &mut chunk))
+    atomos_cryptography::random::public(&mut chunk)
         .map_err(|error| format!("no randomness to fill it with: {error}"))?;
     let mut opened = std::fs::OpenOptions::new()
         .write(true)

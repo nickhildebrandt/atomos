@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use atomos_https::tls::GROUPS;
+use atomos_cryptography::tls::GROUPS;
 
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, output_within};
@@ -270,7 +270,7 @@ mod tests {
                 "openssl",
                 "s_client",
                 "-groups",
-                atomos_https::tls::GROUPS,
+                atomos_cryptography::tls::GROUPS,
                 "-connect",
                 "10.0.0.1:443"
             ]
@@ -282,7 +282,7 @@ mod tests {
                 "openssl",
                 "s_client",
                 "-groups",
-                atomos_https::tls::GROUPS,
+                atomos_cryptography::tls::GROUPS,
                 "-connect",
                 "10.0.0.1:443"
             ]

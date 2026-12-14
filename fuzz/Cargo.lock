@@ -73,10 +73,20 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-vault",
- "openssl",
  "serde",
  "serde-saphyr",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-cryptography"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "openssl",
+ "secrecy",
  "thiserror",
 ]
 
@@ -84,10 +94,10 @@ dependencies = [
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
  "atomos-version",
- "openssl",
  "rustix",
  "thiserror",
  "ureq",
@@ -99,6 +109,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cache",
  "atomos-config",
+ "atomos-cryptography",
  "atomos-epoch",
  "atomos-image",
  "atomos-journal",
@@ -131,9 +142,9 @@ version = "0.0.0"
 dependencies = [
  "afl",
  "atomos-config",
+ "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
- "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-jinja",
@@ -146,6 +157,7 @@ dependencies = [
  "atomos-revision",
  "atomos-settings",
  "atomos-template",
+ "atomos-testd",
  "atomos-vault",
 ]
 
@@ -153,8 +165,7 @@ dependencies = [
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
- "openssl",
- "thiserror",
+ "atomos-cryptography",
  "ureq",
 ]
 
@@ -162,9 +173,9 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "flate2",
  "hex",
- "openssl",
  "thiserror",
  "zstd",
 ]
@@ -207,10 +218,10 @@ dependencies = [
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-https",
  "flate2",
  "hex",
- "openssl",
  "serde",
  "serde_json",
  "thiserror",
@@ -222,10 +233,10 @@ dependencies = [
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-init",
  "atomos-journal",
  "atomos-version",
- "openssl",
  "thiserror",
 ]
 
@@ -233,6 +244,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "openssl",
  "secrecy",
 ]
@@ -259,8 +271,8 @@ dependencies = [
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "hex",
- "openssl",
  "serde",
  "serde-saphyr",
  "thiserror",
@@ -276,10 +288,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-testd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-journal",
+ "atomos-mounts",
+ "atomos-version",
+ "hex",
+ "openssl",
+ "rustix",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
- "chacha20poly1305",
+ "atomos-cryptography",
  "hex",
  "openssl",
  "secrecy",

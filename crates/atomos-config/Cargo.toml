@@ -9,21 +9,20 @@ rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
 [dependencies]
+# The digest an account's id is derived from (Q-125), and the one list of
+# groups every TLS client of atomos's offers, which the scripts a machine
+# asks the others with are held to (decision 0066): the policy's (decision
+# 0074).
+atomos-cryptography = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
 atomos-vault = { workspace = true }
-# The digest an account's id is derived from (Q-125): SHA-256, OpenSSL's, the
-# one cryptography library (decision 0040).
-openssl = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The one list of groups every TLS client of atomos's offers, which the
-# scripts a machine asks the others with are held to (decision 0066).
-atomos-https = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }

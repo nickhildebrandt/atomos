@@ -30,10 +30,10 @@
 use std::collections::BTreeSet;
 
 use atomos_cache::Store;
+use atomos_cryptography::digest::Sha256;
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::digest::{self, Digest};
-use openssl::sha::Sha256;
 
 use crate::keys::{self, Key};
 use crate::layer;

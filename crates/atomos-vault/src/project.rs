@@ -34,12 +34,12 @@
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::{random, seal};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::administrator::recipient::{self, KEY, Stanza};
 use crate::administrator::{PrivateKey, PublicKey};
 use crate::format::{self, Error};
-use crate::seal;
 
 /// The first line of a project's vault.
 pub const MAGIC: &str = "atomos project vault";
@@ -407,7 +407,7 @@ impl Vault {
             what: format!("the line for {fingerprint} does not open with that key"),
         })?;
         let (sealed, over) = &file.seal;
-        seal::unseal(&opened, sealed, over).map_err(|()| Error::Unsealed)?;
+        seal::unseal(&opened, sealed, over).map_err(|seal::Shut| Error::Unsealed)?;
         Ok(Self {
             key: opened,
             recipients: file.recipients,
@@ -426,9 +426,10 @@ impl Vault {
         let Some(sealed) = &self.anchor else {
             return Ok(None);
         };
-        let lines = seal::unseal(&self.key, sealed, ANCHORED).map_err(|()| Error::Damaged {
-            what: "the anchor does not open with this vault's key".to_owned(),
-        })?;
+        let lines =
+            seal::unseal(&self.key, sealed, ANCHORED).map_err(|seal::Shut| Error::Damaged {
+                what: "the anchor does not open with this vault's key".to_owned(),
+            })?;
         let lines =
             String::from_utf8(lines.expose_secret().clone()).map_err(|_| Error::Damaged {
                 what: "the anchor is not text".to_owned(),
@@ -511,8 +512,10 @@ impl Vault {
         let entry = self.entries.get(name).ok_or_else(|| Error::Missing {
             name: name.to_owned(),
         })?;
-        seal::unseal(&self.key, &entry.sealed, name.as_bytes()).map_err(|()| Error::Damaged {
-            what: format!("the entry {name:?} does not open with this vault's key"),
+        seal::unseal(&self.key, &entry.sealed, name.as_bytes()).map_err(|seal::Shut| {
+            Error::Damaged {
+                what: format!("the entry {name:?} does not open with this vault's key"),
+            }
         })
     }
 
@@ -654,7 +657,7 @@ fn said(error: &crate::administrator::Error) -> Error {
 fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
     let mut made = Ok(());
     let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-        made = seal::fill(key);
+        made = random::private(key);
     });
     made?;
     Ok(key)
@@ -662,11 +665,12 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::password::Cost;
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{Anchor, MAGIC, Vault, read, said};
+    use crate::Error;
     use crate::administrator::PrivateKey;
-    use crate::{Cost, Error};
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
         SecretBox::new(Box::new(text.as_bytes().to_vec()))
@@ -1117,12 +1121,16 @@ mod tests {
         let mut vault = Vault::create(std::slice::from_ref(&public)).expect("made");
         vault.anchor = Some(vec![0; 40]);
         assert!(matches!(vault.anchor(), Err(Error::Damaged { .. })));
-        vault.anchor =
-            Some(crate::seal::seal(&vault.key, &[0xff, 0xfe], super::ANCHORED).expect("sealed"));
+        vault.anchor = Some(
+            atomos_cryptography::seal::seal(&vault.key, &[0xff, 0xfe], super::ANCHORED)
+                .expect("sealed"),
+        );
         let error = vault.anchor().expect_err("no text").to_string();
         assert!(error.contains("not text"), "{error}");
-        vault.anchor =
-            Some(crate::seal::seal(&vault.key, b"nobody\n", super::ANCHORED).expect("sealed"));
+        vault.anchor = Some(
+            atomos_cryptography::seal::seal(&vault.key, b"nobody\n", super::ANCHORED)
+                .expect("sealed"),
+        );
         assert!(vault.anchor().is_err());
     }
 }

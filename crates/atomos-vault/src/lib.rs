@@ -38,10 +38,12 @@ pub mod authority;
 mod early;
 mod format;
 pub mod project;
-mod seal;
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::password::Cost;
+use atomos_cryptography::secret::{KEY, Key};
+use atomos_cryptography::{derive, random, seal};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use format::Half;
@@ -60,73 +62,6 @@ pub fn usable_name(name: &str) -> Result<(), Error> {
     format::usable_name(name)
 }
 
-/// What a key derivation costs, as the vault header records it.
-///
-/// Read from the file, never assumed: that is what lets the cost be raised
-/// later without invalidating vaults written before the change
-/// ([decision 0001](../../../docs/decisions/0001-argon2-parameters.md)).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Cost {
-    /// Memory, in kibibytes.
-    pub m_cost: u32,
-    /// Passes.
-    pub t_cost: u32,
-    /// Lanes.
-    pub p_cost: u32,
-}
-
-impl Cost {
-    /// RFC 9106's second recommended option, and the floor this project
-    /// refuses to go below — including for values read from a header, because
-    /// a header is an input like any other and an attacker who can rewrite one
-    /// could otherwise derive a key from nothing.
-    pub const FLOOR: Self = Self {
-        m_cost: 65_536,
-        t_cost: 3,
-        p_cost: 4,
-    };
-
-    /// What a vault made today is made with.
-    ///
-    /// 128 MiB (Q-245): the gibibyte decision 0001 started with left a
-    /// machine of a gibibyte unable to open its own vault at boot -- the
-    /// kernel killed the keyring -- and decision 0001 drops the memory to
-    /// what the smallest machine can afford, above its floor. `t` left
-    /// alone. A vault keeps the cost it was made with.
-    pub const DEFAULT: Self = Self {
-        m_cost: 131_072,
-        t_cost: 3,
-        p_cost: 4,
-    };
-
-    /// The most a derivation may ask for: four times the gibibyte vaults were
-    /// made with until Q-245, ten times the default's passes, sixteen times
-    /// its lanes. A header is read before anything it guards can be checked,
-    /// and one asking for more than any vault this project wrote is damage,
-    /// or somebody's attempt to hold the command for hours.
-    pub const CEILING: Self = Self {
-        m_cost: 4_194_304,
-        t_cost: 30,
-        p_cost: 64,
-    };
-
-    /// Whether this is at or above [`Self::FLOOR`] in every parameter.
-    #[must_use]
-    pub fn is_sound(self) -> bool {
-        self.m_cost >= Self::FLOOR.m_cost
-            && self.t_cost >= Self::FLOOR.t_cost
-            && self.p_cost >= Self::FLOOR.p_cost
-    }
-
-    /// Whether this is at or below [`Self::CEILING`] in every parameter.
-    #[must_use]
-    pub fn is_bounded(self) -> bool {
-        self.m_cost <= Self::CEILING.m_cost
-            && self.t_cost <= Self::CEILING.t_cost
-            && self.p_cost <= Self::CEILING.p_cost
-    }
-}
-
 /// A passphrase nobody chose and nobody types: 32 random bytes, as hex. What
 /// a test's copy of a vault is sealed under ([`Vault::under`], Q-170), and
 /// handed to the machine as its hypervisor or its console would hand the
@@ -136,7 +71,8 @@ impl Cost {
 ///
 /// [`Error::Unusable`] if the machine cannot produce randomness.
 pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
-    let bytes = SecretBox::new(Box::new(seal::random::<32>()?));
+    let mut bytes = SecretBox::new(Box::new([0u8; 32]));
+    random::private(secrecy::ExposeSecretMut::expose_secret_mut(&mut bytes))?;
     Ok(SecretBox::new(
         hex::encode(bytes.expose_secret()).into_boxed_str(),
     ))
@@ -173,7 +109,8 @@ pub fn random_secret(length: usize) -> Result<SecretBox<str>, Error> {
     let kept = 256 - 256 % alphabet;
     let mut out = String::with_capacity(length);
     while out.len() < length {
-        let drawn = SecretBox::new(Box::new(seal::random::<64>()?));
+        let mut drawn = SecretBox::new(Box::new([0u8; 64]));
+        random::private(secrecy::ExposeSecretMut::expose_secret_mut(&mut drawn))?;
         for byte in drawn.expose_secret() {
             let byte = usize::from(*byte);
             if byte < kept && out.len() < length {
@@ -182,13 +119,6 @@ pub fn random_secret(length: usize) -> Result<SecretBox<str>, Error> {
         }
     }
     Ok(SecretBox::new(out.into_boxed_str()))
-}
-
-/// `bytes` in standard base64, padded, as `base64 -d` reads it back:
-/// OpenSSL's, for a secret that is no text to be shown (Q-205, Q-224).
-#[must_use]
-pub fn base64(bytes: &[u8]) -> String {
-    openssl::base64::encode_block(bytes)
 }
 
 /// An open vault.
@@ -203,7 +133,7 @@ pub struct Vault {
     /// master key is wrapped with. Kept from opening to writing: deriving it
     /// is the one expensive thing a vault does, on purpose, and once a command
     /// is enough.
-    opener: SecretBox<[u8; seal::KEY]>,
+    opener: Key,
     /// Its entries, and the key they are sealed with.
     keyed: Keyed,
 }
@@ -235,12 +165,12 @@ impl Vault {
         if !cost.is_bounded() {
             return Err(Error::Excessive { asked: cost });
         }
-        let header = format::header(cost, &seal::random::<16>()?);
+        let header = format::header(cost, &format::salt()?);
         // Derived here although nothing is written yet: a passphrase that
         // cannot derive a key is a vault that cannot be saved, and finding
         // that out after somebody has typed their secrets in would be finding
         // it out too late.
-        let opener = seal::derive(passphrase, &header)?;
+        let opener = format::derive(passphrase, &header)?;
         Ok(Self {
             header,
             opener,
@@ -258,7 +188,7 @@ impl Vault {
     /// a file that is wrong rather than a person who typed the wrong thing.
     pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let file = format::read(written, Half::Build)?;
-        let opener = seal::derive(passphrase, &file.header)?;
+        let opener = format::derive(passphrase, &file.header)?;
         let header = file.header.clone();
         let keyed = Keyed::open(file, &opener, Error::Passphrase)?;
         Ok(Self {
@@ -280,7 +210,7 @@ impl Vault {
     /// in neither form.
     pub fn converted(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let file = format::read(written, Half::Build)?;
-        let opener = seal::derive(passphrase, &file.header)?;
+        let opener = format::derive(passphrase, &file.header)?;
         let header = file.header.clone();
         let keyed = Keyed::converted(&file, &opener)?;
         Ok(Self {
@@ -351,9 +281,9 @@ impl Vault {
     /// a key.
     pub fn under(&self, passphrase: &SecretBox<str>) -> Result<Self, Error> {
         let (cost, _) = format::parameters(&self.header)?;
-        let header = format::header(cost, &seal::random::<16>()?);
-        let opener = seal::derive(passphrase, &header)?;
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+        let header = format::header(cost, &format::salt()?);
+        let opener = format::derive(passphrase, &header)?;
+        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(self.keyed.master.expose_secret());
         });
         Ok(Self {
@@ -443,18 +373,10 @@ impl Vault {
     /// HKDF-SHA256 under `label` -- the runtime vault's and each pool's are
     /// that long -- `what` it is for said where the derivation refuses.
     fn derived(&self, label: &[u8], what: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
-        const _: () = assert!(seal::KEY == POOL_KEY, "one derivation for both keys");
+        const _: () = assert!(KEY == POOL_KEY, "one derivation for both keys");
         let mut derived = Ok(());
         let key = SecretBox::init_with_mut(|key: &mut [u8; POOL_KEY]| {
-            derived = openssl::kdf::hkdf(
-                openssl::md::Md::sha256(),
-                self.keyed.master.expose_secret().as_slice(),
-                None,
-                Some(label),
-                openssl::kdf::HkdfMode::ExtractAndExpand,
-                None,
-                key,
-            );
+            derived = derive::subkey(self.keyed.master.expose_secret().as_slice(), label, key);
         });
         derived.map_err(|_| Error::Unusable {
             what: format!("{what} could not be derived"),
@@ -482,7 +404,7 @@ const RUNTIME_LABEL: &[u8] = b"atomos runtime vault";
 
 /// The key a machine's runtime vault is opened with, as
 /// [`Vault::runtime_key`] gives it: never printed, and wiped when it goes.
-pub struct RuntimeKey(SecretBox<[u8; seal::KEY]>);
+pub struct RuntimeKey(Key);
 
 impl std::fmt::Debug for RuntimeKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -590,7 +512,7 @@ impl Runtime {
 /// Both halves' entries and the master key they are sealed with.
 struct Keyed {
     /// The key the entries are sealed with.
-    master: SecretBox<[u8; seal::KEY]>,
+    master: Key,
     /// The entries, sealed, by name.
     entries: BTreeMap<String, Vec<u8>>,
 }
@@ -600,8 +522,8 @@ impl Keyed {
     fn new() -> Result<Self, Error> {
         // Made in its box, as a derived key is.
         let mut made = Ok(());
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
-            made = seal::fill(key);
+        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+            made = random::private(key);
         });
         made?;
         Ok(Self {
@@ -613,38 +535,36 @@ impl Keyed {
     /// The entries of a file read, its master key unwrapped with `wrapping`
     /// -- `wrong` where that does not -- and only if every line is the one
     /// its seal was made over.
-    fn open(
-        file: format::File,
-        wrapping: &SecretBox<[u8; seal::KEY]>,
-        wrong: Error,
-    ) -> Result<Self, Error> {
+    fn open(file: format::File, wrapping: &Key, wrong: Error) -> Result<Self, Error> {
         // A key that opens the master key only as it was sealed before Q-236
         // is the right one, on a vault in the old form: said so, with what
         // converts it, rather than as a wrong passphrase.
-        let master =
-            seal::unseal(wrapping, &file.wrapped, file.header.as_bytes()).map_err(|()| {
+        let master = seal::unseal(wrapping, &file.wrapped, file.header.as_bytes()).map_err(
+            |seal::Shut| {
                 if seal::unseal_before_q236(wrapping, &file.wrapped, file.header.as_bytes()).is_ok()
                 {
                     Error::Before
                 } else {
                     wrong
                 }
-            })?;
+            },
+        )?;
         // The same care as in the derivation: copied straight into the box,
         // never through an array on the stack.
-        if master.expose_secret().len() != seal::KEY {
+        if master.expose_secret().len() != KEY {
             return Err(Error::Damaged {
                 what: "the master key is not the size a key is".to_owned(),
             });
         }
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
         // The whole file, before any of it is trusted: an entry put back from
         // an older version of the vault opens with its name as well as it ever
         // did, and only a seal over every line says it is not this vault's
         // (Q-100).
-        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|()| Error::Unsealed)?;
+        seal::unseal(&master, &file.seal.sealed, &file.seal.over)
+            .map_err(|seal::Shut| Error::Unsealed)?;
         Ok(Self {
             master,
             entries: file.entries,
@@ -654,33 +574,29 @@ impl Keyed {
     /// The entries of a file sealed before Q-236, each opened with the cipher
     /// they were sealed with and sealed again with today's -- the seal over
     /// every line checked first, as [`Self::open`] checks it.
-    fn converted(
-        file: &format::File,
-        wrapping: &SecretBox<[u8; seal::KEY]>,
-    ) -> Result<Self, Error> {
+    fn converted(file: &format::File, wrapping: &Key) -> Result<Self, Error> {
         let master = seal::unseal_before_q236(wrapping, &file.wrapped, file.header.as_bytes())
-            .map_err(|()| Error::Passphrase)?;
-        if master.expose_secret().len() != seal::KEY {
+            .map_err(|seal::Shut| Error::Passphrase)?;
+        if master.expose_secret().len() != KEY {
             return Err(Error::Damaged {
                 what: "the master key is not the size a key is".to_owned(),
             });
         }
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
         seal::unseal_before_q236(&master, &file.seal.sealed, &file.seal.over)
-            .map_err(|()| Error::Unsealed)?;
+            .map_err(|seal::Shut| Error::Unsealed)?;
         let mut keyed = Self {
             master,
             entries: BTreeMap::new(),
         };
         for (name, sealed) in &file.entries {
-            let secret =
-                seal::unseal_before_q236(&keyed.master, sealed, name.as_bytes()).map_err(|()| {
-                    Error::Damaged {
-                        what: format!("the entry {name:?} does not open with this vault's key"),
-                    }
-                })?;
+            let secret = seal::unseal_before_q236(&keyed.master, sealed, name.as_bytes()).map_err(
+                |seal::Shut| Error::Damaged {
+                    what: format!("the entry {name:?} does not open with this vault's key"),
+                },
+            )?;
             keyed.put(name, &secret)?;
         }
         Ok(keyed)
@@ -697,7 +613,7 @@ impl Keyed {
         let sealed = self.entries.get(name).ok_or_else(|| Error::Missing {
             name: name.to_owned(),
         })?;
-        seal::unseal(&self.master, sealed, name.as_bytes()).map_err(|()| Error::Damaged {
+        seal::unseal(&self.master, sealed, name.as_bytes()).map_err(|seal::Shut| Error::Damaged {
             what: format!("the entry {name:?} does not open with this vault's key"),
         })
     }
@@ -706,12 +622,7 @@ impl Keyed {
     /// against `header`, and every line sealed whole with the master key, so
     /// that nobody without the key can change, add, take away or put back a
     /// line (Q-100).
-    fn written(
-        &self,
-        half: Half,
-        header: &str,
-        wrapping: &SecretBox<[u8; seal::KEY]>,
-    ) -> Result<String, Error> {
+    fn written(&self, half: Half, header: &str, wrapping: &Key) -> Result<String, Error> {
         let wrapped = seal::seal(
             wrapping,
             self.master.expose_secret().as_slice(),
@@ -727,10 +638,13 @@ impl Keyed {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_cryptography::password::Cost;
+    use atomos_cryptography::secret::{KEY, Key};
+    use atomos_cryptography::{random, seal};
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use crate::format::{self, Half};
-    use crate::{Cost, Error, Vault, seal};
+    use crate::{Error, Vault};
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(Box::from(text))
@@ -739,10 +653,10 @@ mod tests {
     /// Seal something as a vault was sealed before Q-236, XChaCha20-Poly1305
     /// with its 192-bit nonce in front: what an old vault is made with here,
     /// to show it converted.
-    fn seal_before_q236(key: &SecretBox<[u8; seal::KEY]>, plain: &[u8], about: &[u8]) -> Vec<u8> {
+    fn seal_before_q236(key: &Key, plain: &[u8], about: &[u8]) -> Vec<u8> {
         use chacha20poly1305::aead::{Aead, KeyInit, Payload};
         use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-        let nonce = seal::random::<{ seal::NONCE_BEFORE }>().expect("randomness");
+        let nonce = random::public_array::<{ seal::NONCE_BEFORE }>().expect("randomness");
         let mut sealed = XChaCha20Poly1305::new(key.expose_secret().into())
             .encrypt(
                 &XNonce::from(nonce),
@@ -760,9 +674,9 @@ mod tests {
     /// A vault written as a vault was before Q-236: every sealing
     /// XChaCha20-Poly1305's, its two entries `isp` and `wifi`.
     fn before_q236(passphrase: &str) -> String {
-        let header = format::header(Cost::FLOOR, &seal::random::<16>().expect("a salt"));
-        let opener = seal::derive(&phrase(passphrase), &header).expect("a key");
-        let master = SecretBox::new(Box::new(seal::random::<{ seal::KEY }>().expect("a key")));
+        let header = format::header(Cost::FLOOR, &random::public_array::<16>().expect("a salt"));
+        let opener = format::derive(&phrase(passphrase), &header).expect("a key");
+        let master = SecretBox::new(Box::new(random::public_array::<{ KEY }>().expect("a key")));
         let wrapped = seal_before_q236(&opener, master.expose_secret(), header.as_bytes());
         let mut entries = BTreeMap::new();
         for (name, secret) in [("isp", "hunter2"), ("wifi", "a long phrase")] {
@@ -835,30 +749,28 @@ mod tests {
     /// bytes, its one entry `isp` sealed with `entry`'s key and the seal over
     /// every line with the master key: as today's sealing or, with
     /// `old`, as before Q-236.
-    fn crafted(master: &[u8], entry: &SecretBox<[u8; seal::KEY]>, old: bool) -> String {
-        let sealed = |key: &SecretBox<[u8; seal::KEY]>, plain: &[u8], about: &[u8]| {
+    fn crafted(master: &[u8], entry: &Key, old: bool) -> String {
+        let sealed = |key: &Key, plain: &[u8], about: &[u8]| {
             if old {
                 seal_before_q236(key, plain, about)
             } else {
                 seal::seal(key, plain, about).expect("sealed")
             }
         };
-        let header = format::header(Cost::FLOOR, &seal::random::<16>().expect("a salt"));
-        let opener = seal::derive(&phrase("the passphrase"), &header).expect("a key");
+        let header = format::header(Cost::FLOOR, &random::public_array::<16>().expect("a salt"));
+        let opener = format::derive(&phrase("the passphrase"), &header).expect("a key");
         let wrapped = sealed(&opener, master, header.as_bytes());
         let mut entries = BTreeMap::new();
         entries.insert("isp".to_owned(), sealed(entry, b"hunter2", b"isp"));
         let lines = format::write(Half::Build, &header, &wrapped, &entries);
-        let key = SecretBox::new(Box::new(
-            <[u8; seal::KEY]>::try_from(master).unwrap_or([0; seal::KEY]),
-        ));
+        let key = SecretBox::new(Box::new(<[u8; KEY]>::try_from(master).unwrap_or([0; KEY])));
         let over = sealed(&key, &[], &format::covered(&lines));
         format::with_seal(lines, &over)
     }
 
     #[test]
     fn a_master_key_of_another_size_is_damage_in_either_form() {
-        let another = SecretBox::new(Box::new([7; seal::KEY]));
+        let another = SecretBox::new(Box::new([7; KEY]));
         for old in [false, true] {
             let file = crafted(&[1; 16], &another, old);
             let opened = if old {
@@ -875,8 +787,8 @@ mod tests {
 
     #[test]
     fn an_entry_sealed_with_another_key_is_damage_where_it_is_opened() {
-        let another = SecretBox::new(Box::new([7; seal::KEY]));
-        let master = [3; seal::KEY];
+        let another = SecretBox::new(Box::new([7; KEY]));
+        let master = [3; KEY];
         // Today's: the vault opens, and the entry is said damaged when asked.
         let file = crafted(&master, &another, false);
         let vault = Vault::open(&file, &phrase("the passphrase")).expect("it opens");
@@ -887,12 +799,5 @@ mod tests {
             Vault::converted(&file, &phrase("the passphrase")),
             Err(Error::Damaged { .. })
         ));
-    }
-
-    #[test]
-    fn bytes_are_written_in_base64_as_base64_reads_them() {
-        assert_eq!(crate::base64(b""), "");
-        assert_eq!(crate::base64(b"hi"), "aGk=");
-        assert_eq!(crate::base64(&[0xff, 0xfe, 0xfd]), "//79");
     }
 }

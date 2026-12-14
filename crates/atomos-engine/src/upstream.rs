@@ -28,9 +28,9 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_cryptography::digest::Sha256;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::upstream::{Archive, Release};
-use openssl::sha::Sha256;
 use serde::{Deserialize, Serialize};
 
 use crate::index::Index;

@@ -148,6 +148,7 @@ dependencies = [
  "anyhow",
  "atomos-cache",
  "atomos-config",
+ "atomos-cryptography",
  "atomos-engine",
  "atomos-image",
  "atomos-modulekit",
@@ -181,11 +182,10 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
- "atomos-https",
+ "atomos-cryptography",
  "atomos-testkit",
  "atomos-vault",
  "indoc",
- "openssl",
  "proptest",
  "serde",
  "serde-saphyr",
@@ -194,14 +194,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cryptography"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "chacha20poly1305",
+ "hex",
+ "openssl",
+ "proptest",
+ "secrecy",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
  "atomos-testkit",
  "atomos-version",
- "openssl",
  "proptest",
  "rustix",
  "tempfile",
@@ -215,6 +229,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cache",
  "atomos-config",
+ "atomos-cryptography",
  "atomos-epoch",
  "atomos-image",
  "atomos-journal",
@@ -252,11 +267,9 @@ dependencies = [
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-testkit",
- "openssl",
- "proptest",
  "tempfile",
- "thiserror",
  "ureq",
 ]
 
@@ -264,10 +277,10 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-pools",
  "flate2",
  "hex",
- "openssl",
  "proptest",
  "tempfile",
  "thiserror",
@@ -317,6 +330,7 @@ name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-cryptography",
  "atomos-journal",
  "atomos-testkit",
  "atomos-vault",
@@ -345,6 +359,7 @@ name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -379,6 +394,7 @@ dependencies = [
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
  "atomos-testkit",
@@ -409,11 +425,11 @@ dependencies = [
 name = "atomos-pools"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-init",
  "atomos-journal",
  "atomos-testkit",
  "atomos-version",
- "openssl",
  "proptest",
  "tempfile",
  "thiserror",
@@ -423,6 +439,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-testkit",
  "openssl",
  "proptest",
@@ -458,8 +475,8 @@ dependencies = [
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "hex",
- "openssl",
  "serde",
  "serde-saphyr",
  "thiserror",
@@ -484,6 +501,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-https",
@@ -496,6 +514,7 @@ dependencies = [
  "proptest",
  "rustix",
  "tempfile",
+ "thiserror",
  "ureq",
 ]
 
@@ -528,6 +547,7 @@ dependencies = [
 name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-testkit",
  "chacha20poly1305",
  "hex",

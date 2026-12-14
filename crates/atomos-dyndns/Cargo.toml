@@ -9,16 +9,16 @@ rust-version.workspace = true
 description = "Determines the public address and keeps the record current"
 
 [dependencies]
-# dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
-# OpenSSL with the machine's own trust store (Q-237).
+# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64: the
+# policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
+# the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64:
-# OpenSSL, Debian's (decision 0040).
-openssl = { workspace = true }
 # The kernel's addresses over route netlink, without unsafe code (§3).
 rustix = { workspace = true, features = ["net", "time"] }
 thiserror = { workspace = true }

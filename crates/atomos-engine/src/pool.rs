@@ -298,9 +298,9 @@ fn held(kept: &Path, package: &Package) -> Option<std::fs::File> {
     if !metadata.is_file() || metadata.len() != package.size {
         return None;
     }
-    let mut hasher = openssl::hash::Hasher::new(openssl::hash::MessageDigest::sha256()).ok()?;
+    let mut hasher = atomos_cryptography::digest::Sha256::new();
     std::io::copy(&mut file, &mut hasher).ok()?;
-    (hex::encode(hasher.finish().ok()?) == package.sha256).then_some(file)
+    (hex::encode(hasher.finish()) == package.sha256).then_some(file)
 }
 
 /// Put a package at `handed`, a file of this build's own, written by `fill`.

@@ -1,0 +1,146 @@
+# 0074 -- One crate chooses cryptography: `atomos-cryptography`
+
+**Date:** 2026-12-13 · **Status:** accepted 2026-12-13: the owner accepted
+the cryptography standard the same day, whose phase-2 plan makes this crate
+its first item; how it is cut and built the builder's · **Amends:**
+[§4](../../CONTRIBUTING.md#4-dependencies) (the one cryptography crate),
+[§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (a crate,
+thirty), [0066](0066-post-quantum-key-exchange.md) (its signature half,
+superseded), roadmap M4.13 · **Paragraphs:** §4, §5, §5d · Q-204, Q-205,
+Q-236, Q-237, Q-249; [0001](0001-argon2-parameters.md),
+[0040](0040-openssl-everywhere.md), [0066](0066-post-quantum-key-exchange.md)
+
+The standard's section 3.0 cites "decision 0067" for the one-policy rule;
+its section 3 says that number stands for the next free one. This is that
+record: 0067 went to the updater's record, and 0070 to 0073 to the
+manual's.
+
+## Context
+
+The owner's standard of 2026-12-13 (O1-O3: only modern, strong
+cryptography; one uniform standard, written once and enforced by tests)
+found atomos's choices of algorithm in many places: AES-256-GCM-SIV and
+Argon2id in the vault, HKDF-SHA-256 in the vault and the engine, SHA-256
+through `openssl::sha` in eleven crates, randomness from OpenSSL in six and
+from `/dev/urandom` in two more, HMAC-SHA-256 in the DynDNS client and the
+test world's DNS server, the TLS client's groups and suites in
+`atomos-https`. Every one went through OpenSSL, as Q-204 asks -- but
+"through OpenSSL" is no place: twenty crates could name any algorithm
+OpenSSL has, and a change of the standard meant finding every call.
+
+## Decision
+
+**`atomos-cryptography` is the one place atomos's own code chooses
+cryptography.** It depends on `openssl` (and, for EX-7's legacy read,
+`chacha20poly1305`) and on nothing of this project. Every other crate asks
+it; one that still names an algorithm itself is a row of the list below,
+with what ends it.
+
+| Module | Holds | Moved from |
+| --- | --- | --- |
+| `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT` | new |
+| `digest` | SHA-256, at once and streamed (`io::Write`), for formats and identifiers | `openssl::sha` in cli, config, engine, image, modules, oci, pools, settings, vault |
+| `random` | `private` (OpenSSL's private generator) for what stays secret, `public` for salts, nonces and identifiers | vault, engine, dyndns, pppoe; `/dev/urandom` in cli and testd |
+| `secret` | the 256-bit `Key` and `Bytes` of any length in a wiping box, and `equal`, the one constant-time comparison | vault, dyndns |
+| `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7) | `atomos-vault/src/seal.rs` |
+| `password` | Argon2id with `Cost`'s floor, default and ceiling, a `Salt` that is one, and its PHC name and version | vault |
+| `derive` | HKDF-SHA-256, extract and expand, no salt, a label per use (`subkey`) | vault, engine |
+| `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `secret::Bytes`, verified in constant time | dyndns, testd |
+| `base64` | OpenSSL's encoder (Q-205), and `decode_secret` into `secret::Bytes`: an encoding, here because this crate links OpenSSL | dyndns, engine, image, vault |
+| `tls` | the client's groups (`GROUPS`), TLS 1.2 suites and floor, the one `Client` and its `Stream`; the machine's trust store (`trust`); the hello reader (`hello`) | `atomos-https` |
+| `Refused` | what OpenSSL said, as words: the one form an error of the library's leaves the crate in | new |
+
+**Moved, not rewritten.** Each function keeps its calls and their order, so
+every byte is what it was. A vault, a runtime vault and an early key written
+by the vault at `f5fd66de`, before the move, are fixtures the vault's tests
+open (`tests/fixtures/move/`), with the pool and members keys derived then;
+the vault of 2026-10-19 still converts; Argon2id, HKDF and HMAC are held to
+the `openssl` command's own answers and to RFC 4231 and RFC 5869; and the TLS
+client and the checker's handshake keep their tests against `openssl
+s_server`. Two things
+changed on purpose: a client given roots that hold no certificate is refused
+(`Error::Rootless`) rather than made to refuse every server, and private
+material is drawn from OpenSSL's private generator, as the standard's 3.7
+asks of the one random module.
+
+**The table drives the code.** What the crate implements it reads from
+`policy`: the seal's cipher, nonce and tag, Argon2's version, salt, floor,
+default and ceiling, HKDF's and HMAC's digest, the TLS client's groups,
+suites and oldest version are typed values there, and the modules' constants
+are those values -- a seal of another cipher's key length does not build. A
+row is `Held` only with the profile its code reads, and a test holds the
+row's words to the profile's rendering, so that a change of either is seen.
+A row the code does not meet yet says what the code does today: the TLS
+client's TLS 1.2 and P-256, the HKDF without the P-384 scalar (items 3 and
+18; `administrator/recipient.rs` still calls HKDF itself), the MAC without
+a floor for its key (item 25). Randomness is `Held` because no crate but
+this one calls OpenSSL's generator, which a test of the crate holds by
+reading the workspace; so are the password derivation and the seal.
+
+**`atomos-https` keeps HTTP.** The agent, the resolver asked again, and the
+transport over `tls::Client`; it depends on `atomos-cryptography` and
+`ureq` alone.
+
+**The checker's handshake is the test daemon's.** It offers what the policy
+refuses -- OpenSSL's security level nought, any version, any suite -- to
+ask a server whether it still takes it (Q-249). The standard's section 5.1
+asks for it to be "a type production code cannot name"; a module of the
+crate every crate depends on is the opposite. It lives in `atomos-testd`'s
+program (`src/handshake.rs`), which has no library a crate could link but
+the HTTP head reader its fuzz target reads (`atomos_testd::head`), so that
+nothing that ships for a connection can reach it.
+
+**What still names cryptography elsewhere is a list, and the list only
+shrinks.** The `contract` stage's `check_cryptography_dependents`
+(`ci/cryptography.py`, CONTRIBUTING §4) holds the rule on what `cargo
+metadata --all-features` resolved for the workspace and for `fuzz/`: every
+cryptography package of either lock -- by its category, its `links` or the
+lexicon -- is a row of `ci/cryptography-crates.tsv` with its kind; every
+edge into one that is not a secret's memory, from a member or from a crate
+that does no cryptography itself (a transitive pull), is a row of
+`ci/cryptography-dependents.tsv` admitting its kind; and in a member with
+such an edge, every file that names the package, read as tokens, is a row
+admitting its scope -- test code, code, or a public API that hands the
+package's type on. Each row ends with an item of the phase-2 plan, a
+standing exception `policy.rs` defines, `test`, `audit` or
+`non-security`. A row of atomos's own code that the `affected` stage's base
+has not, or that admits more, fails; a row that matches nothing fails. The
+script asks itself fixed cases and a breaker for each way around the rule
+first: a target's section, a workspace rename, an absolute path, code in a
+file listed for its tests, a dependency's kind widened, a crate known by its
+category alone, a transitive pull, a new row, the policy's own API handing
+an OpenSSL type on, and an end that is none.
+
+## Alternatives
+
+- **A module of `atomos-vault`**: the vault is a format and the machine's
+  secrets; the DynDNS client, the image writer and PID 1's neighbours would
+  inherit it, and §5 keeps the target side small.
+- **Each crate keeps OpenSSL, a lint forbids names**: a lint on names is
+  what the standard's item 21 adds as a second net; a dependency a crate
+  does not have is a name it cannot write, and Cargo enforces that.
+- **The audit behind a cargo feature of this crate**: Cargo unifies a
+  feature across a build, so a crate built beside the test daemon would
+  compile against the audit too; only a crate no one can link keeps it out.
+- **The manifests read as text**: a target's section, a rename in the
+  workspace's table, an optional dependency and a crate pulled in by
+  another all escape a reader of `[dependencies]`; Cargo's resolution
+  sees each.
+- **Rewriting while moving** (SHA-512 types, the composite, profiles): every
+  byte would change at once and no test could tell a move from a change.
+  The plan's later items change behaviour, each against these tests.
+
+## Consequences
+
+- §5 has thirty crates; the crate is a leaf every crate but `atomos-init`
+  may reach (PID 1 stays free of OpenSSL).
+- `atomos_https::tls` is `atomos_cryptography::tls`; the fuzz target
+  `read_server_hello` reads it there, and `read_https_head` reads
+  `atomos_testd::head::read`.
+- The standard's Git SHA-1, which `atomos-revision` reads from atomos's own
+  repository at build time, is EX-7's (a read of what was written), not
+  EX-9's (SHA-256 where a format fixes it).
+- The standard's later items each shrink the list: the composite signature
+  and the seed (2, 4, 5), HPKE (3), keys (9, 13, 14), the CA's scalar (18),
+  the md5sums (24); item 21 adds the lexicon of algorithm names in string
+  literals and configuration, which this list does not see.

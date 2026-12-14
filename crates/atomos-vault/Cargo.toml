@@ -9,18 +9,16 @@ rust-version.workspace = true
 description = "Secrets, keys and TPM sealing"
 
 [dependencies]
-# XChaCha20-Poly1305, which sealed a vault until Q-236: read by the conversion
-# `atomos vault check` makes, and nothing else, until 1.0.
-# `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
-chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"] }
+# The seal, the passphrase's derivation and its cost, the derivation of the
+# runtime vault's and the pools' keys, randomness and base64: the policy's
+# (decision 0074).
+atomos-cryptography = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# Argon2id, with the parameters read from the vault header rather than
-# compiled in (decision 0001); HKDF-SHA256, which derives the key a machine's
-# runtime vault is wrapped with from the build-time vault's master key (Q-128,
-# decision 0033); base64 and randomness. OpenSSL, Debian's (decision 0040),
-# which wipes what its derivation held from the passphrase when it is done.
+# The administrators' keys and signatures and the internal CA, until the
+# standard's phase 2 moves them into atomos-cryptography (items 2 to 5 and
+# 18; `ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
 # Keys leave no copy behind when they go out of scope, and cannot be printed
 # by accident (master prompt section 20).
@@ -31,6 +29,9 @@ thiserror = { workspace = true }
 # The program Git asks for a passphrase, written so that starting it is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }
+# A vault sealed as it was before Q-236, XChaCha20-Poly1305, made by the
+# tests of its conversion: the cipher is read-only everywhere else (EX-7).
+chacha20poly1305 = { workspace = true, features = ["alloc"] }
 # Property tests over the file format (§7: every parser boundary). The vault
 # has no afl target: a file whose header parses goes on to derive a key with a
 # gigabyte of memory, which no fuzzer can do millions of times an hour, and the

@@ -5,11 +5,10 @@
 //! it answers.
 //!
 //! HMAC-SHA256 alone: the algorithm RFC 8945 §6 says implementations must
-//! support and the one `tsig-keygen` makes by default.
+//! support and the one `tsig-keygen` makes by default -- the policy's MAC
+//! (decision 0074).
 
-use openssl::hash::MessageDigest;
-use openssl::pkey::{PKey, Private};
-use openssl::sign::Signer;
+use atomos_cryptography::{mac, secret};
 
 use crate::wire::{self, CLASS_ANY, Malformed, TYPE_TSIG};
 
@@ -24,7 +23,7 @@ pub const FUDGE: u16 = 300;
 /// and the secret.
 pub struct Key {
     name: String,
-    secret: PKey<Private>,
+    secret: mac::Key,
 }
 
 impl std::fmt::Debug for Key {
@@ -37,12 +36,12 @@ impl std::fmt::Debug for Key {
     }
 }
 
-/// A secret OpenSSL could not hold as a key.
+/// A secret that could not be held as a key.
 #[derive(Debug, thiserror::Error)]
 #[error("the key: {why}")]
 pub struct Unkeyed {
-    /// What OpenSSL said.
-    pub why: openssl::error::ErrorStack,
+    /// Why.
+    pub why: mac::Refused,
 }
 
 impl Key {
@@ -50,20 +49,17 @@ impl Key {
     ///
     /// # Errors
     ///
-    /// [`Unkeyed`], with what OpenSSL said, where it could not hold the
-    /// secret as a key.
-    pub fn new(name: &str, secret: &[u8]) -> Result<Self, Unkeyed> {
+    /// [`Unkeyed`], with why, where the secret could not be held as a key.
+    pub fn new(name: &str, secret: &secret::Bytes) -> Result<Self, Unkeyed> {
         Ok(Self {
             name: name.trim_end_matches('.').to_ascii_lowercase(),
-            secret: PKey::hmac(secret).map_err(|why| Unkeyed { why })?,
+            secret: mac::Key::new(secret).map_err(|why| Unkeyed { why })?,
         })
     }
 
-    /// HMAC-SHA256 of `message` with this key, OpenSSL's (decision 0040).
-    fn mac(&self, message: &[u8]) -> Result<Vec<u8>, openssl::error::ErrorStack> {
-        let mut signer = Signer::new(MessageDigest::sha256(), &self.secret)?;
-        signer.update(message)?;
-        signer.sign_to_vec()
+    /// HMAC-SHA256 of `message` with this key.
+    fn mac(&self, message: &[u8]) -> Result<Vec<u8>, mac::Refused> {
+        self.secret.sign(message)
     }
 }
 
@@ -230,9 +226,9 @@ pub fn verify(answer: &[u8], key: &Key, request: &[u8], now: u64) -> Result<(), 
     digested.extend_from_slice(&error.to_be_bytes());
     digested.extend_from_slice(&u16::try_from(other.len()).unwrap_or(0).to_be_bytes());
     digested.extend_from_slice(other);
-    let made = key.mac(&digested).map_err(|_| Unbelieved::Forged)?;
     // Compared in constant time, as a MAC is.
-    if made.len() != mac.len() || !openssl::memcmp::eq(&made, mac) {
+    let verified = key.secret.verify(&digested, mac);
+    if !verified.map_err(|_| Unbelieved::Forged)? {
         return Err(Unbelieved::Forged);
     }
 
@@ -260,7 +256,7 @@ mod tests {
     fn key() -> Key {
         Key::new(
             "office-update.example.net",
-            b"0123456789abcdef0123456789abcdef",
+            &atomos_cryptography::secret::bytes(b"0123456789abcdef0123456789abcdef"),
         )
         .expect("a key")
     }

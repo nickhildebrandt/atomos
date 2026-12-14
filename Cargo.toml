@@ -1,4 +1,4 @@
-# The twenty-nine crates of CONTRIBUTING.md §5, each added deliberately and
+# The thirty crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -35,6 +35,7 @@ members = [
     "crates/atomos-revision",
     "crates/atomos-version",
     "crates/atomos-xtask",
+    "crates/atomos-cryptography",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -104,6 +105,7 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }
 atomos-config = { path = "crates/atomos-config", version = "0.1.0" }
+atomos-cryptography = { path = "crates/atomos-cryptography", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }

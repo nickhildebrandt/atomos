@@ -180,7 +180,8 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     // answer believed -- and a name the key does not keep refused.
     let server: update::Server = format!("127.0.0.1:{port}").parse().expect("a server");
     // SECRET's bytes: 0 to 31.
-    let key = tsig::Key::new(KEY_NAME, &(0u8..32).collect::<Vec<u8>>()).expect("a key");
+    let secret = atomos_cryptography::secret::bytes(&(0u8..32).collect::<Vec<u8>>());
+    let key = tsig::Key::new(KEY_NAME, &secret).expect("a key");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after 1970")

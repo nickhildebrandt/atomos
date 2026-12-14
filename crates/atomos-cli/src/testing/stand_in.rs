@@ -162,14 +162,9 @@ pub(crate) struct Member {
 ///
 /// No randomness to draw from.
 pub(crate) fn drawn(pools: &[(String, u32)]) -> Result<Vec<Member>> {
-    use std::io::Read as _;
-    let mut random = std::fs::File::open("/dev/urandom")
-        .context("the GUIDs of the pools' members: opening /dev/urandom")?;
-    let mut guid = || -> Result<atomos_image::gpt::Guid> {
-        let mut bytes = [0u8; 16];
-        random
-            .read_exact(&mut bytes)
-            .context("the GUIDs of the pools' members: reading /dev/urandom")?;
+    let guid = || -> Result<atomos_image::gpt::Guid> {
+        let bytes = atomos_cryptography::random::public_array::<16>()
+            .context("the GUIDs of the pools' members")?;
         Ok(atomos_image::gpt::Guid::from_bytes(bytes))
     };
     let mut out = Vec::new();

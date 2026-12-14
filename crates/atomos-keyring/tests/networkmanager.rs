@@ -18,10 +18,11 @@ use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::password::Cost;
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::{Cost, Vault};
+use atomos_vault::Vault;
 use dbus::Message;
 use dbus::arg::{RefArg, Variant};
 use dbus::blocking::LocalConnection;

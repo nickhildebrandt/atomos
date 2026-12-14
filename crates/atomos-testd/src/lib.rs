@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a fuzz target must link of the test daemon (CONTRIBUTING §5d rule
+//! 4): the head of an HTTP answer as the TLS checker reads it, from a
+//! server under test that may send anything ([`head`]). The rest is the
+//! program's, `src/main.rs`, and no crate can link it -- the checker's
+//! handshake, which offers what the policy refuses, among it (decision
+//! 0074).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod head;

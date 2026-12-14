@@ -1287,7 +1287,7 @@ pub(crate) mod tests {
         use rustix::fs::SeekFrom;
         let file = File::open(disk).expect("opened");
         let end = file.metadata().expect("its size").len();
-        let mut hash = openssl::sha::Sha256::new();
+        let mut hash = atomos_cryptography::digest::Sha256::new();
         let mut at = 0;
         while let Ok(data) = rustix::fs::seek(&file, SeekFrom::Data(at)) {
             let hole = rustix::fs::seek(&file, SeekFrom::Hole(data)).expect("a hole after");

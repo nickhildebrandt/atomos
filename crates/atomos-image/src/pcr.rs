@@ -43,7 +43,7 @@
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
 //! sealed with it.
 
-use openssl::sha::{Sha256, sha256};
+use atomos_cryptography::digest::{Sha256, sha256};
 
 use crate::uki;
 
@@ -240,7 +240,7 @@ pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
         "{{\"sha256\":[{{\"pcrs\":[{KERNEL_BOOT_PCR}],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
         hex::encode(fingerprint),
         hex::encode(signed.policy),
-        openssl::base64::encode_block(&signed.signature)
+        atomos_cryptography::base64::encode(&signed.signature)
     )
     .into_bytes()
 }

@@ -751,12 +751,11 @@ fn tsig_rr_other(
     rr(key, TSIG, ANY, 0, &data)
 }
 
-/// HMAC-SHA256 of `data` with the key `secret`, hex: OpenSSL's. None where
-/// the secret is not hex, or OpenSSL refuses.
+/// HMAC-SHA256 of `data` with the key `secret`, hex: the policy's MAC. None
+/// where the secret is not hex, or the MAC is refused.
 fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
-    let key = openssl::pkey::PKey::hmac(&unhex(secret)?).ok()?;
-    openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &key)
-        .and_then(|mut signer| signer.sign_oneshot_to_vec(data))
+    atomos_cryptography::mac::Key::new(&atomos_cryptography::secret::bytes(&unhex(secret)?))
+        .and_then(|key| key.sign(data))
         .ok()
 }
 

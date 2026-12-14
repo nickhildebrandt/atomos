@@ -5,11 +5,11 @@
 //! the one under test, and may send anything; the reading ends in a head or
 //! in an error.
 
-use atomos_https::tls;
+use atomos_testd::head;
 
 /// One run: the bytes as what was read of the answer.
 fn exercise(data: &[u8]) {
-    let _ = tls::head(data);
+    let _ = head::read(data);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

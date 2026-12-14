@@ -28,10 +28,10 @@
 //! the `SignedData` is byte for byte the one this signer makes -- no other
 //! signer's is believed, as no other is made.
 
+use atomos_cryptography::digest::Sha256;
 use openssl::hash::MessageDigest;
 use openssl::pkey::{PKey, Private, Public};
 use openssl::rsa::Padding;
-use openssl::sha::Sha256;
 use openssl::sign::Signer as Signing;
 use openssl::x509::X509;
 
@@ -280,7 +280,7 @@ impl Signer {
     /// key is never served to a build with another.
     #[must_use]
     pub fn certificate_digest(&self) -> [u8; 32] {
-        openssl::sha::sha256(&self.certificate)
+        atomos_cryptography::digest::sha256(&self.certificate)
     }
 
     /// `module`, a kernel module ([decision 0054]),
@@ -510,7 +510,7 @@ fn attributes(hash: &[u8; 32]) -> Vec<u8> {
         &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
         &sequence(&[
             &oid(&MESSAGE_DIGEST),
-            &set_of(&[&octets(&openssl::sha::sha256(&content))]),
+            &set_of(&[&octets(&atomos_cryptography::digest::sha256(&content))]),
         ]),
     ])
 }

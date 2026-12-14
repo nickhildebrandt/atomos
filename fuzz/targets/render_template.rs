@@ -15,11 +15,19 @@ use atomos_jinja::{Environment, Value};
 /// A value of each kind a template meets: text, numbers of every size, a
 /// truth, none, a list and a table that nest.
 fn context() -> Value {
-    let list = Value::from(vec![Value::from(1), Value::from("a"), Value::from(vec![2.5])]);
-    let table: Value = [("k", Value::from("v")), ("n", Value::from(-3)), ("l", list.clone())]
-        .into_iter()
-        .map(|(key, value)| (Value::from(key), value))
-        .collect();
+    let list = Value::from(vec![
+        Value::from(1),
+        Value::from("a"),
+        Value::from(vec![2.5]),
+    ]);
+    let table: Value = [
+        ("k", Value::from("v")),
+        ("n", Value::from(-3)),
+        ("l", list.clone()),
+    ]
+    .into_iter()
+    .map(|(key, value)| (Value::from(key), value))
+    .collect();
     [
         ("s", Value::from("text with <b>&</b>")),
         ("n", Value::from(42)),

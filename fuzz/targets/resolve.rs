@@ -33,7 +33,10 @@ fn exercise(data: &[u8]) {
     for name in &names {
         let one = std::slice::from_ref(name);
         let installed = resolve::install(&universe, &Held::default(), one);
-        assert_eq!(installed, resolve::install(&universe, &Held::default(), one));
+        assert_eq!(
+            installed,
+            resolve::install(&universe, &Held::default(), one)
+        );
         if let Ok(batches) = installed {
             let all: Vec<&str> = batches
                 .iter()

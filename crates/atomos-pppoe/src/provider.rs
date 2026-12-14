@@ -385,7 +385,7 @@ impl Provider {
         }
         let mut value = [0_u8; 16];
         // A challenge nobody could have known: a provider's are random.
-        openssl::rand::rand_bytes(&mut value).ok()?;
+        atomos_cryptography::random::public(&mut value).ok()?;
         let mut data = vec![16];
         data.extend(value);
         data.extend(NAME);

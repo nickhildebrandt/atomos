@@ -30,6 +30,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_cryptography::{ExposeSecret as _, random};
 use atomos_modulekit::material::Generated;
 use zeroize::Zeroizing;
 
@@ -242,12 +243,12 @@ fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
 /// OpenSSL makes the key (decision 0040); the file it is kept in is
 /// OpenSSH's own, written here.
 fn made(comment: &str) -> Result<Pair, Error> {
-    let unusable = |what: &'static str| {
-        move |error: openssl::error::ErrorStack| Error::Unusable {
+    fn unusable<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> Error {
+        move |error| Error::Unusable {
             what,
             errno: error.to_string(),
         }
-    };
+    }
     let key = openssl::pkey::PKey::generate_ed25519().map_err(unusable("making an ed25519 key"))?;
     let seed = Zeroizing::new(
         key.raw_private_key()
@@ -267,7 +268,8 @@ fn made(comment: &str) -> Result<Pair, Error> {
     };
     let seed = Zeroizing::new(seed);
     let mut check = [0u8; 4];
-    openssl::rand::rand_bytes(&mut check).map_err(unusable("randomness for a key file"))?;
+    let filled = random::private(&mut check).map_err(|error| error.why);
+    filled.map_err(unusable("randomness for a key file"))?;
     Ok(Pair {
         public: openssh::public(&public, comment),
         private: openssh::private(&seed, &public, comment, check),
@@ -331,7 +333,7 @@ mod openssh {
 
     /// The line `authorized_keys` takes.
     pub(super) fn public(public: &[u8; 32], comment: &str) -> String {
-        let encoded = openssl::base64::encode_block(&blob(public));
+        let encoded = atomos_cryptography::base64::encode(&blob(public));
         if comment.is_empty() {
             format!("{TYPE} {encoded}")
         } else {
@@ -371,7 +373,7 @@ mod openssh {
         string(&mut file, &blob(public));
         string(&mut file, &section);
 
-        let encoded = Zeroizing::new(openssl::base64::encode_block(&file));
+        let encoded = Zeroizing::new(atomos_cryptography::base64::encode(&file));
         let mut out = Zeroizing::new(String::with_capacity(encoded.len() + 80));
         out.push_str(BEGIN);
         out.push('\n');
@@ -394,8 +396,9 @@ mod openssh {
             .and_then(|rest| rest.strip_suffix(END))
             .ok_or(Error::NotAKeyFile)?;
         let joined: String = body.split_whitespace().collect();
-        let file =
-            Zeroizing::new(openssl::base64::decode_block(&joined).map_err(|_| Error::NotBase64)?);
+        let file = Zeroizing::new(
+            atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
+        );
         let mut at = file.strip_prefix(MAGIC).ok_or(Error::NotOpenSsh)?;
         let cipher = take(&mut at)?;
         take(&mut at)?;
@@ -410,7 +413,7 @@ mod openssh {
             let mut inside = blob;
             String::from_utf8_lossy(take(&mut inside)?).into_owned()
         };
-        let encoded = openssl::base64::encode_block(blob);
+        let encoded = atomos_cryptography::base64::encode(blob);
         // The comment is in the private section, which is readable only where
         // the key is not encrypted.
         let comment = if cipher == b"none" {
@@ -512,9 +515,9 @@ impl WireGuardPair {
     /// [`Error::Unusable`] if the machine cannot produce randomness.
     pub fn made() -> Result<Self, Error> {
         let mut secret = Zeroizing::new([0u8; 32]);
-        openssl::rand::rand_bytes(secret.as_mut_slice()).map_err(|error| Error::Unusable {
+        random::private(secret.as_mut_slice()).map_err(|error| Error::Unusable {
             what: "randomness for a WireGuard key",
-            errno: error.to_string(),
+            errno: error.why.to_string(),
         })?;
         clamped(&mut secret);
         let public = public_of(&secret).map_err(|error| Error::Unusable {
@@ -522,8 +525,8 @@ impl WireGuardPair {
             errno: error.to_string(),
         })?;
         Ok(Self {
-            public: openssl::base64::encode_block(&public),
-            private: Zeroizing::new(openssl::base64::encode_block(secret.as_slice())),
+            public: atomos_cryptography::base64::encode(&public),
+            private: Zeroizing::new(atomos_cryptography::base64::encode(secret.as_slice())),
         })
     }
 
@@ -537,7 +540,7 @@ impl WireGuardPair {
     ///
     /// [`Error::Unusable`] where OpenSSL could not multiply the base point.
     pub fn the_tests(network: &str) -> Result<Self, Error> {
-        let mut secret = Zeroizing::new(openssl::sha::sha256(
+        let mut secret = Zeroizing::new(atomos_cryptography::digest::sha256(
             format!("atomos test device: {network}").as_bytes(),
         ));
         clamped(&mut secret);
@@ -546,8 +549,8 @@ impl WireGuardPair {
             errno: error.to_string(),
         })?;
         Ok(Self {
-            public: openssl::base64::encode_block(&public),
-            private: Zeroizing::new(openssl::base64::encode_block(secret.as_slice())),
+            public: atomos_cryptography::base64::encode(&public),
+            private: Zeroizing::new(atomos_cryptography::base64::encode(secret.as_slice())),
         })
     }
 
@@ -576,10 +579,10 @@ impl WireGuardPair {
             name: name.to_owned(),
             why: why.to_owned(),
         };
-        let decoded = openssl::base64::decode_block(private.trim())
+        let decoded = atomos_cryptography::base64::decode_secret(private.trim())
             .map_err(|_| not_a_key("not base64, as `wg genkey` writes a key"))?;
         let secret = Zeroizing::new(
-            <[u8; 32]>::try_from(decoded.as_slice())
+            <[u8; 32]>::try_from(decoded.expose_secret())
                 .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?,
         );
         let public = public_of(&secret).map_err(|error| Error::Unusable {
@@ -587,7 +590,7 @@ impl WireGuardPair {
             errno: error.to_string(),
         })?;
         Ok(Self {
-            public: openssl::base64::encode_block(&public),
+            public: atomos_cryptography::base64::encode(&public),
             private: Zeroizing::new(private.trim().to_owned()),
         })
     }
@@ -678,7 +681,7 @@ mod tests {
         clamped(&mut again);
         assert_eq!(private, again, "clamped as wg genkey clamps");
         assert_eq!(
-            openssl::base64::encode_block(&public_of(&private).expect("derived")),
+            atomos_cryptography::base64::encode(&public_of(&private).expect("derived")),
             pair.public()
         );
         assert!(
@@ -710,7 +713,7 @@ mod tests {
         assert_eq!(kept.public(), vpn.public(), "its halves belong together");
         // And clamped, as wg genkey clamps: what the kernel would make of it
         // is what it is.
-        let private: [u8; 32] = openssl::base64::decode_block(vpn.private())
+        let private: [u8; 32] = atomos_cryptography::base64::decode(vpn.private())
             .expect("base64")
             .try_into()
             .expect("32 bytes");
@@ -777,9 +780,9 @@ mod tests {
         (
             format!(
                 "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
-                openssl::base64::encode_block(&body)
+                atomos_cryptography::base64::encode(&body)
             ),
-            format!("{kind} {}", openssl::base64::encode_block(&blob)),
+            format!("{kind} {}", atomos_cryptography::base64::encode(&blob)),
         )
     }
 

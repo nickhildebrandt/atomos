@@ -29,7 +29,10 @@ fn exercise(data: &[u8]) {
         let _ = update::zone_in(answer, "office.example.com");
         return;
     }
-    let Ok(key) = tsig::Key::new("office-update.example.net", SECRET) else {
+    let Ok(key) = tsig::Key::new(
+        "office-update.example.net",
+        &atomos_cryptography::secret::bytes(SECRET),
+    ) else {
         return;
     };
     let Ok(message) = update::message(

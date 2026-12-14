@@ -1,0 +1,891 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! TLS, as atomos's clients speak it: the groups a key is agreed in, the
+//! suites and the oldest version -- the policy's client profile
+//! ([`crate::policy::TLS_CLIENT`], decision 0066) -- and the one [`Client`]
+//! every HTTPS request of atomos's is made over: the machine's own trust
+//! store, as [`trust`] finds it, and the host name checked. And the
+//! server's hello, read for the group a handshake agreed ([`hello`]), which
+//! the test daemon's TLS checker asks.
+//!
+//! Moved here from `atomos-https` (decision 0074), call for call: every
+//! handshake offers what it offered. `atomos-https` keeps HTTP. The
+//! checker's own handshake, which offers what the policy refuses, is the
+//! test daemon's alone and is not here.
+
+pub mod hello;
+pub mod trust;
+
+use std::fmt;
+use std::io::{Read, Write};
+use std::path::Path;
+
+use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
+
+use crate::policy::{self, TlsVersion};
+
+/// The groups a client of atomos's agrees a key in, as OpenSSL's list says
+/// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision
+/// 0066) -- the hybrid X25519MLKEM768 and X25519, a share of each sent at
+/// once, then P-384 and P-256 -- and nothing under 128 bits. Every client
+/// atomos configures is told this list, never left to its default.
+pub const GROUPS: &str = policy::TLS_CLIENT.groups;
+
+/// The suites of TLS 1.2 a [`Client`] agrees, as OpenSSL's list says them:
+/// the policy's, a key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305.
+/// TLS 1.3's suites are another list, and OpenSSL's own.
+const TLS12_SUITES: &str = policy::TLS_CLIENT.tls12_suites;
+
+/// The oldest version a [`Client`] speaks: the policy's, TLS 1.2 for the
+/// world's servers that speak no newer (Q-237), until the standard's TLS
+/// 1.3 alone is built (phase 2, item 10).
+const OLDEST: SslVersion = match policy::TLS_CLIENT.oldest {
+    TlsVersion::Tls12 => SslVersion::TLS1_2,
+    TlsVersion::Tls13 => SslVersion::TLS1_3,
+};
+
+/// Why there is no client, or no connection.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The machine's trust store could not be found or read.
+    #[error(transparent)]
+    Untrusted(#[from] trust::Error),
+    /// OpenSSL would not make the client.
+    #[error("OpenSSL's TLS client: {why}")]
+    Unmade {
+        /// What OpenSSL said.
+        why: crate::Refused,
+    },
+    /// The roots given hold no certificate: a client trusting nothing
+    /// would refuse every server, so none is made.
+    #[error("the roots given hold no certificate")]
+    Rootless,
+    /// The handshake did not come to a connection.
+    #[error("TLS with {host}: {why}")]
+    Unmet {
+        /// The host asked for.
+        host: String,
+        /// Why: the certificate's verdict where that refused it, else
+        /// OpenSSL's.
+        why: String,
+    },
+}
+
+/// A TLS client as atomos's clients are: TLS 1.2 at the least with
+/// `TLS12_SUITES`, the key agreed in [`GROUPS`] -- the hybrid
+/// X25519MLKEM768 first -- and the server's certificate checked against the
+/// roots it trusts, with the host name.
+pub struct Client {
+    connector: SslConnector,
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Client").finish_non_exhaustive()
+    }
+}
+
+impl Client {
+    /// A client trusting the machine's store as [`trust`] finds it -- never
+    /// where OpenSSL was built to look, and never nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Untrusted`] where the machine has no store, or it yields no
+    /// root; [`Error::Unmade`] where OpenSSL would not make the client.
+    pub fn machine() -> Result<Self, Error> {
+        Self::trusting(trust::machine)
+    }
+
+    /// [`Client::machine`], with the machine's store as `machine` finds it.
+    fn trusting(
+        machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+    ) -> Result<Self, Error> {
+        let mut builder = builder()?;
+        let store = machine()?;
+        loaded(&mut builder, &store)?;
+        let connector = builder.build();
+        if store.file.is_some()
+            && connector
+                .context()
+                .cert_store()
+                .all_certificates()
+                .is_empty()
+        {
+            return Err(Error::Untrusted(trust::Error::Unread {
+                store,
+                why: "its file holds no certificate".to_owned(),
+            }));
+        }
+        Ok(Self { connector })
+    }
+
+    /// A client that trusts the roots `pem` holds, and only them -- not the
+    /// machine's store: for a world a test stands up itself, whose servers
+    /// are certified by an authority of its own and by nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Rootless`] where `pem` holds no certificate, and
+    /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make the
+    /// client.
+    pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
+        let roots = openssl::x509::X509::stack_from_pem(pem).map_err(unmade)?;
+        if roots.is_empty() {
+            return Err(Error::Rootless);
+        }
+        let mut builder = builder()?;
+        let mut store = openssl::x509::store::X509StoreBuilder::new().map_err(unmade)?;
+        for root in roots {
+            store.add_cert(root).map_err(unmade)?;
+        }
+        builder
+            .set_verify_cert_store(store.build())
+            .map_err(unmade)?;
+        Ok(Self {
+            connector: builder.build(),
+        })
+    }
+
+    /// A handshake for `host` over `stream`: the connection, or why there
+    /// is none. How long each step may take is the stream's to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not configure the connection,
+    /// [`Error::Unmet`] where the handshake failed.
+    pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
+        let connector = &self.connector;
+        let configured = connector.configure().map_err(unmade)?;
+        configured
+            .connect(host, stream)
+            .map(Stream)
+            .map_err(|error| Error::Unmet {
+                host: host.to_owned(),
+                why: unmet(error),
+            })
+    }
+
+    /// How many roots the client holds whole -- a directory's are looked up
+    /// when needed, and are not among them.
+    #[cfg(test)]
+    fn held(&self) -> usize {
+        self.connector
+            .context()
+            .cert_store()
+            .all_certificates()
+            .len()
+    }
+}
+
+/// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
+/// agreed in [`GROUPS`].
+fn builder() -> Result<SslConnectorBuilder, Error> {
+    let made = (|| {
+        let mut builder = SslConnector::builder(SslMethod::tls_client())?;
+        builder.set_min_proto_version(Some(OLDEST))?;
+        builder.set_cipher_list(TLS12_SUITES)?;
+        // Said here rather than left to OpenSSL's default, which holds
+        // ffdhe2048 and may change with a release (decision 0066).
+        builder.set_groups_list(GROUPS)?;
+        Ok(builder)
+    })();
+    made.map_err(unmade)
+}
+
+/// What OpenSSL said where it would not make or configure a client.
+fn unmade(why: openssl::error::ErrorStack) -> Error {
+    Error::Unmade { why: why.into() }
+}
+
+/// `builder` trusting `store` and nothing else: `SslConnector` begins from
+/// where OpenSSL was built to look, and that store is replaced. Its file is
+/// read whole, its directories looked in when a root is needed.
+///
+/// # Errors
+///
+/// [`trust::Error::Unread`] where OpenSSL could not read the store.
+fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(), trust::Error> {
+    let unread = |why: String| trust::Error::Unread {
+        store: store.clone(),
+        why,
+    };
+    let fresh =
+        openssl::x509::store::X509StoreBuilder::new().map_err(|error| unread(error.to_string()))?;
+    builder.set_cert_store(fresh.build());
+    let directories = store.lookup_path();
+    builder
+        .load_verify_locations(
+            store.file.as_ref().map(|file| file.path.as_path()),
+            directories.as_deref().map(Path::new),
+        )
+        .map_err(|error| unread(error.to_string()))
+}
+
+/// Why a handshake did not come to a connection: the certificate's verdict
+/// where that refused it, else OpenSSL's.
+fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> String {
+    use openssl::ssl::HandshakeError;
+    use openssl::x509::X509VerifyResult;
+    match error {
+        HandshakeError::SetupFailure(stack) => stack.to_string(),
+        HandshakeError::Failure(midway) | HandshakeError::WouldBlock(midway) => {
+            match midway.ssl().verify_result() {
+                X509VerifyResult::OK => midway.error().to_string(),
+                verdict => format!("certificate verify failed: {}", verdict.error_string()),
+            }
+        }
+    }
+}
+
+/// A connection over TLS, over the stream it was made on.
+pub struct Stream<S>(SslStream<S>);
+
+impl<S> fmt::Debug for Stream<S> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Stream").finish_non_exhaustive()
+    }
+}
+
+impl<S> Stream<S> {
+    /// The stream it is made over, to set how long a step may take.
+    pub fn get_mut(&mut self) -> &mut S {
+        self.0.get_mut()
+    }
+}
+
+impl<S: Read + Write> Read for Stream<S> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl<S: Read + Write> Write for Stream<S> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buffer)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::io::{BufRead as _, Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::mpsc;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Client, Error, trust};
+
+    // A TLS server for a test to ask, from OpenSSL's own command: a root and
+    // a server certificate it signs, made by `openssl req` and `openssl
+    // x509`, and `openssl s_server` showing it -- the reference the client
+    // is held to. Each panics where the command fails: a test that cannot
+    // make its fixture has nothing to say.
+
+    /// `openssl` with `arguments`, in `at`, which has to succeed.
+    ///
+    /// # Panics
+    ///
+    /// Where it does not run, or fails.
+    pub(crate) fn openssl(at: &Path, arguments: &[&str]) {
+        let done = Command::new("openssl")
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            done.status.success(),
+            "openssl {arguments:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+
+    /// A root, and a server certificate it signs for `name`, in `at`:
+    /// `root.crt` and its `root.key`, `server.crt` and `server.key`, each of a
+    /// P-256 key, and `names.ext`, the name the server's is for.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL's command fails.
+    pub(crate) fn certificates(at: &Path, name: &str) {
+        openssl(
+            at,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "root.key",
+                "-out",
+                "root.crt",
+                "-days",
+                "2",
+                "-subj",
+                "/CN=a test's root",
+            ],
+        );
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "server.key",
+                "-out",
+                "server.csr",
+                "-subj",
+                &format!("/CN={name}"),
+            ],
+        );
+        std::fs::write(at.join("names.ext"), format!("subjectAltName=DNS:{name}\n"))
+            .expect("written");
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "server.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "server.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "names.ext",
+            ],
+        );
+    }
+
+    /// A second server certificate for `name` in `at`, of an RSA key, which
+    /// the root of [`certificates`] signs: what `openssl s_server` is told to
+    /// show beside its own, for the suites of TLS 1.2 that need one -- the
+    /// arguments that tell it.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL's command fails.
+    #[must_use]
+    pub(crate) fn rsa_certificate(at: &Path, name: &str) -> [&'static str; 4] {
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "rsa:3072",
+                "-nodes",
+                "-keyout",
+                "rsa.key",
+                "-out",
+                "rsa.csr",
+                "-subj",
+                &format!("/CN={name}"),
+            ],
+        );
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "rsa.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "rsa.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "names.ext",
+            ],
+        );
+        ["-dcert", "rsa.crt", "-dkey", "rsa.key"]
+    }
+
+    /// `openssl s_server` with `server.crt`, answering a page, with what more it
+    /// is told, on a port of its own choosing -- killed when it goes.
+    ///
+    /// The port is the one it says it listens on, once it does: one picked
+    /// beforehand and handed to it was taken in between, under a test run that
+    /// binds many, and the test asked somebody else's server.
+    #[derive(Debug)]
+    pub(crate) struct Server {
+        child: Child,
+        port: u16,
+    }
+
+    impl Server {
+        /// The server, in `at`, `more` said to it.
+        ///
+        /// # Panics
+        ///
+        /// Where it does not start, or does not say where it listens within its
+        /// time.
+        #[must_use]
+        pub(crate) fn start(at: &Path, more: &[&str]) -> Self {
+            let mut child = Command::new("openssl")
+                .args([
+                    "s_server",
+                    "-accept",
+                    "127.0.0.1:0",
+                    "-cert",
+                    "server.crt",
+                    "-key",
+                    "server.key",
+                    "-www",
+                ])
+                .args(more)
+                .current_dir(at)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("openssl s_server");
+            let output = child.stdout.take().expect("its output");
+            let (said, heard) = mpsc::channel();
+            // What it says after its port is read on, so that it never waits on
+            // a pipe nobody empties.
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(output)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    if let Some(address) = line.strip_prefix("ACCEPT ") {
+                        let _ = said.send(address.to_owned());
+                    }
+                }
+            });
+            let address = heard
+                .recv_timeout(Timeout::Start.duration())
+                .expect("s_server says where it listens");
+            let port = address
+                .rsplit_once(':')
+                .and_then(|(_, port)| port.parse().ok())
+                .expect("a port");
+            Self { child, port }
+        }
+
+        /// The loopback's port it listens on.
+        #[must_use]
+        pub(crate) fn port(&self) -> u16 {
+            self.port
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    /// A directory of the test's own, gone when the test is.
+    pub(crate) fn directory(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-cryptography-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    /// A connection to the loopback's `port`, given ten seconds a step.
+    pub(crate) fn connected(port: u16) -> TcpStream {
+        let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        stream
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("a timeout");
+        stream
+    }
+
+    /// A client of the roots in `root`, or the machine's store where it is
+    /// given none, asking for `name` at the loopback's `port`: the page
+    /// `openssl s_server -www` answers, which says what the client offered.
+    fn answered(root: Option<&Path>, name: &str, port: u16) -> Result<String, String> {
+        let client = match root {
+            Some(root) => Client::trusting_only(&std::fs::read(root).expect("the root")),
+            None => Client::machine(),
+        }
+        .map_err(|error| error.to_string())?;
+        let mut stream = client
+            .connect(name, connected(port))
+            .map_err(|error| error.to_string())?;
+        stream
+            .write_all(format!("GET / HTTP/1.0\r\nHost: {name}\r\n\r\n").as_bytes())
+            .map_err(|error| error.to_string())?;
+        let mut page = String::new();
+        // `s_server` closes without a close_notify: what came before is the
+        // page.
+        let _ = stream.read_to_string(&mut page);
+        Ok(page)
+    }
+
+    #[test]
+    fn a_server_whose_root_is_trusted_is_answered_and_any_other_refused() {
+        let temporary = directory("trusted");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
+        let root = at.join("root.crt");
+        let page = answered(Some(&root), "registry.test", server.port()).expect("answered");
+        assert!(page.starts_with("HTTP/1.0 200 ok"), "{page}");
+        // Its root not trusted: the machine's store holds no root of a
+        // test's.
+        let refused = answered(None, "registry.test", server.port()).expect_err("refused");
+        assert!(
+            refused.starts_with("TLS with registry.test: certificate verify failed"),
+            "{refused}"
+        );
+        // Another name than the certificate's.
+        let refused = answered(Some(&root), "elsewhere.test", server.port()).expect_err("refused");
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+    }
+
+    #[test]
+    fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
+        let temporary = directory("old");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let refused = answered(Some(&at.join("root.crt")), "registry.test", server.port())
+            .expect_err("refused");
+        assert!(
+            refused.starts_with("TLS with registry.test") && refused.contains("protocol version"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_key_is_agreed_in_the_hybrid_where_the_server_has_it_and_classically_where_not() {
+        let temporary = directory("groups");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let root = at.join("root.crt");
+        // A server of the hybrid alone answers: the client offered it. Its
+        // page says what the client offered, in the client's order.
+        let hybrid = Server::start(at, &["-groups", "X25519MLKEM768"]);
+        let page = answered(Some(&root), "registry.test", hybrid.port()).expect("answered");
+        assert!(
+            page.contains("Supported groups: X25519MLKEM768:x25519:secp384r1:secp256r1\n"),
+            "{page}"
+        );
+        assert!(page.contains("Shared groups: X25519MLKEM768\n"), "{page}");
+        drop(hybrid);
+        // A server without it: X25519, or the curves of NIST -- PostgreSQL
+        // 17 agrees P-256 alone -- and TLS 1.2's.
+        for groups in [
+            &["-groups", "X25519"][..],
+            &["-groups", "P-256"],
+            &["-groups", "P-384"],
+            &["-tls1_2", "-groups", "P-256"],
+        ] {
+            let server = Server::start(at, groups);
+            assert!(
+                answered(Some(&root), "registry.test", server.port()).is_ok(),
+                "{groups:?}"
+            );
+        }
+        // TLS 1.2 without ECDHE -- the key carried under the server's RSA
+        // key, or agreed in a finite field the server chooses -- is not
+        // offered at all; with it, it is.
+        let rsa = rsa_certificate(at, "registry.test");
+        for (suite, agreed) in [
+            ("AES128-GCM-SHA256", false),
+            ("DHE-RSA-AES128-GCM-SHA256", false),
+            ("ECDHE-RSA-AES128-GCM-SHA256", true),
+        ] {
+            let server = Server::start(at, &[&rsa[..], &["-tls1_2", "-cipher", suite]].concat());
+            let answer = answered(Some(&root), "registry.test", server.port());
+            assert_eq!(answer.is_ok(), agreed, "{suite}: {answer:?}");
+        }
+        // A group under 128 bits is not offered at all.
+        let weak = Server::start(at, &["-groups", "ffdhe2048"]);
+        let refused = answered(Some(&root), "registry.test", weak.port()).expect_err("refused");
+        assert!(refused.starts_with("TLS with registry.test"), "{refused}");
+    }
+
+    #[test]
+    fn a_client_and_its_connection_say_nothing_of_themselves_and_pem_without_a_root_is_refused() {
+        let client = Client::trusting_only(b"").map(|_| ()).expect_err("refused");
+        assert_eq!(client.to_string(), "the roots given hold no certificate");
+        let client = Client::trusting_only(b"-----BEGIN CERTIFICATE-----\nAAAA\n")
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(
+            client.to_string().starts_with("OpenSSL's TLS client: "),
+            "{client}"
+        );
+        let temporary = directory("said");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let client = Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the root"))
+            .expect("a client");
+        assert_eq!(format!("{client:?}"), "Client { .. }");
+        let server = Server::start(at, &[]);
+        let mut stream = client
+            .connect("registry.test", connected(server.port()))
+            .expect("a connection");
+        assert_eq!(format!("{stream:?}"), "Stream { .. }");
+        stream.flush().expect("flushed");
+        stream
+            .get_mut()
+            .set_read_timeout(Some(Timeout::Answer.duration()))
+            .expect("the stream under it reached");
+        // A stream that is no server's is said as OpenSSL's refusal.
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            let (mut accepted, _) = listener.accept().expect("a connection");
+            let _ = accepted.write_all(b"SSH-2.0-OpenSSH_10.0\r\n");
+        });
+        let said = client
+            .connect("registry.test", connected(port))
+            .expect_err("refused")
+            .to_string();
+        assert!(said.starts_with("TLS with registry.test: "), "{said}");
+        assert!(!said.contains("certificate verify failed"), "{said}");
+    }
+
+    /// A file of roots: the test's own root, made in `at`.
+    fn rooted(at: &Path) -> trust::Store {
+        certificates(at, "registry.test");
+        trust::Store {
+            file: Some(trust::Place {
+                path: at.join("root.crt"),
+                named_by: Some(trust::FILE_VARIABLE),
+            }),
+            directories: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_store_found_is_the_only_one_trusted() {
+        // One root in the file, one root held: nothing of where OpenSSL was
+        // built to look -- Debian's `/usr/lib/ssl/cert.pem` holds the whole
+        // bundle -- beside it.
+        let temporary = directory("only");
+        let mut store = rooted(temporary.path());
+        let client = Client::trusting(|| Ok(store.clone())).expect("a client");
+        assert_eq!(client.held(), 1);
+        // A directory beside it is looked in, not read.
+        store.directories.push(trust::Place {
+            path: temporary.path().to_path_buf(),
+            named_by: None,
+        });
+        let client = Client::trusting(|| Ok(store)).expect("a client");
+        assert_eq!(client.held(), 1);
+    }
+
+    #[test]
+    fn a_store_that_yields_no_root_is_refused_naming_it() {
+        let temporary = directory("yields");
+        let at = temporary.path();
+        let refused = |contents: &str| {
+            std::fs::write(at.join("roots.pem"), contents).expect("a file");
+            let store = trust::Store {
+                file: Some(trust::Place {
+                    path: at.join("roots.pem"),
+                    named_by: Some(trust::FILE_VARIABLE),
+                }),
+                directories: Vec::new(),
+            };
+            Client::trusting(|| Ok(store))
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string()
+        };
+        let named = format!(
+            "the trust store, the file {} (named by SSL_CERT_FILE), yields no root: ",
+            at.join("roots.pem").display()
+        );
+        // Empty, and no certificate at all: OpenSSL reads nothing.
+        for contents in ["", "no certificate\n"] {
+            let said = refused(contents);
+            assert!(said.contains(&named), "{said}");
+        }
+        // A revocation list alone, which OpenSSL reads without complaint,
+        // and no root in it.
+        certificates(at, "registry.test");
+        std::fs::write(at.join("index.txt"), "").expect("the authority's database");
+        std::fs::write(at.join("crlnumber"), "01\n").expect("its number");
+        std::fs::write(
+            at.join("ca.cnf"),
+            "[ca]\ndefault_ca = here\n[here]\ndatabase = index.txt\ncrlnumber = crlnumber\n\
+             default_md = sha256\ndefault_crl_days = 1\n",
+        )
+        .expect("the authority's configuration");
+        openssl(
+            at,
+            &[
+                "ca", "-gencrl", "-config", "ca.cnf", "-keyfile", "root.key", "-cert", "root.crt",
+                "-out", "list.pem",
+            ],
+        );
+        let list = std::fs::read_to_string(at.join("list.pem")).expect("the list");
+        assert_eq!(
+            refused(&list),
+            format!("{named}its file holds no certificate")
+        );
+    }
+
+    #[test]
+    fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
+        let said = Client::trusting(|| {
+            Err(trust::Error::Nowhere {
+                read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
+            })
+        })
+        .map(|_| ())
+        .expect_err("refused");
+        assert!(matches!(said, Error::Untrusted(_)), "{said:?}");
+        assert!(
+            said.to_string().contains("no trust store on this machine"),
+            "{said}"
+        );
+    }
+
+    /// The test `name` run again, with `set` set and `removed` unset in its
+    /// environment, its end awaited for a minute: passed, and as the one
+    /// test it names -- a filter that matched nothing would pass too.
+    pub(crate) fn again(name: &str, set: &[(&str, &std::ffi::OsStr)], removed: &[&str]) {
+        let mut command = Command::new(std::env::current_exe().expect("this test"));
+        command
+            .args(["--exact", name, "--test-threads=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (variable, value) in set {
+            command.env(variable, value);
+        }
+        for variable in removed {
+            command.env_remove(variable);
+        }
+        let child = command.spawn().expect("the test again");
+        let (said, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = said.send(child.wait_with_output());
+        });
+        let ran = heard
+            .recv_timeout(Timeout::Start.duration())
+            .expect("the test run again ends within a minute")
+            .expect("its output");
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        assert!(
+            ran.status.success() && stdout.contains("1 passed"),
+            "{stdout}{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+
+    /// Set in a test run again, for the part of it that runs there.
+    const AGAIN: &str = "ATOMOS_CRYPTOGRAPHY_TEST_AGAIN";
+
+    #[test]
+    fn the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look() {
+        // With neither variable set, the machine's bundle is read into the
+        // store whole, and nothing else: a compiled-in OpenSSL would look
+        // under its own `/usr/local/ssl`, which no distribution has
+        // (decision 0045). The variables are the process's own, which a test
+        // does not change in place (`set_var` is unsafe): the test runs
+        // itself again with neither set.
+        if std::env::var_os(AGAIN).is_some() {
+            let store = trust::machine().expect("the machine's store");
+            let bundle = store.file.as_ref().expect("a bundle on a build machine");
+            let pem = std::fs::read_to_string(&bundle.path).expect("the bundle");
+            let client = Client::machine().expect("a client");
+            assert_eq!(
+                client.held(),
+                pem.matches("-----BEGIN CERTIFICATE-----").count()
+            );
+            return;
+        }
+        again(
+            "tls::tests::the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look",
+            &[(AGAIN, "1".as_ref())],
+            &[trust::FILE_VARIABLE, trust::DIRECTORY_VARIABLE],
+        );
+    }
+
+    #[test]
+    fn the_machine_s_client_trusts_the_roots_ssl_cert_file_names_and_no_others() {
+        // The roots are where `SSL_CERT_FILE` says, in place of the bundle,
+        // in every build: one root in the file, one root held, and a server
+        // it certifies answered.
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let client = Client::machine().expect("a client");
+            assert_eq!(client.held(), 1);
+            let port = port.to_string_lossy().parse().expect("a port");
+            assert!(answered(None, "registry.test", port).is_ok());
+            return;
+        }
+        let temporary = directory("variable");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
+        let port = server.port().to_string();
+        let root = at.join("root.crt");
+        again(
+            "tls::tests::the_machine_s_client_trusts_the_roots_ssl_cert_file_names_and_no_others",
+            &[
+                (AGAIN, port.as_ref()),
+                (trust::FILE_VARIABLE, root.as_os_str()),
+            ],
+            &[trust::DIRECTORY_VARIABLE],
+        );
+    }
+
+    #[test]
+    fn what_the_variables_name_that_holds_no_root_is_refused() {
+        // A file that is not there, or a directory that is not: refused by
+        // the variable's name, not a client that trusts nothing.
+        if let Some(expected) = std::env::var_os(AGAIN) {
+            let said = Client::machine()
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string();
+            assert!(said.contains(&*expected.to_string_lossy()), "{said}");
+            return;
+        }
+        let name = "tls::tests::what_the_variables_name_that_holds_no_root_is_refused";
+        again(
+            name,
+            &[
+                (
+                    AGAIN,
+                    "/nonexistent.pem (named by SSL_CERT_FILE) is not there".as_ref(),
+                ),
+                (trust::FILE_VARIABLE, "/nonexistent.pem".as_ref()),
+            ],
+            &[trust::DIRECTORY_VARIABLE],
+        );
+        again(
+            name,
+            &[
+                (
+                    AGAIN,
+                    "/nonexistent (named by SSL_CERT_DIR) holds no hashed certificate".as_ref(),
+                ),
+                (trust::DIRECTORY_VARIABLE, "/nonexistent".as_ref()),
+            ],
+            &[trust::FILE_VARIABLE],
+        );
+    }
+}

@@ -9,6 +9,8 @@ rust-version.workspace = true
 description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
 [dependencies]
+# The cost an early key is sealed at (decision 0001), the policy's.
+atomos-cryptography = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

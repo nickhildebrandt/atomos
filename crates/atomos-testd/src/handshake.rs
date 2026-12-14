@@ -2,36 +2,29 @@
 
 //! A handshake offered on terms of the caller's (Q-249): the protocol
 //! versions, the TLS 1.3 suites, the groups, the roots and the name -- and
-//! what was met: the version, the suite and the group agreed, the chain the
+//! what was met: the version and the group agreed, the chain the
 //! server showed, and whether it verified. The basics a TLS checker is built
-//! on; what counts as safe is the checker's to say, not this crate's.
+//! on; what counts as safe is the checker's to say, not this module's.
 //!
-//! And the groups every client of atomos's offers ([`GROUPS`], decision
-//! 0066): the hybrid of X25519 and ML-KEM-768 first.
-
-pub mod hello;
+//! The one place atomos offers what its policy refuses, OpenSSL's security
+//! level at nought, so that a server can be asked whether it still takes
+//! what is weak: an audit, never a connection anything is sent over but
+//! the question. It lives in the test daemon, which no crate can depend on
+//! -- a program with no library -- so that nothing that ships for a
+//! connection can name it (decision 0074; the standard's section 5.1: "a
+//! type production code cannot name").
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 
+use atomos_cryptography::tls::{GROUPS, hello};
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::X509;
 
-/// The groups a client of atomos's agrees a key in, as OpenSSL's list says
-/// them, most wanted first (decision 0066): X25519MLKEM768, the hybrid of
-/// X25519 and ML-KEM-768 that a key recorded today cannot be read back from
-/// by a quantum computer tomorrow -- and X25519 for the server that has no
-/// hybrid, a share of each sent at once (`*`), so that a server with either
-/// answers without asking again; then P-384 and P-256, the stronger first,
-/// for the server that has neither -- PostgreSQL 17 among them, which
-/// agrees one curve alone -- at the cost of one more round trip. Nothing
-/// under 128 bits: no `ffdhe2048`, which OpenSSL's own list holds.
-pub const GROUPS: &str = "*X25519MLKEM768:*X25519:secp384r1:secp256r1";
-
 /// Why there was no handshake, or no answer over one.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     /// OpenSSL's client would not take what is offered.
     #[error("OpenSSL's client: {why}")]
     Unoffered {
@@ -70,36 +63,36 @@ pub enum Error {
     },
     /// What was read is no HTTP answer.
     #[error("no answer to / that is HTTP")]
-    NotHttp,
+    NotHttp(#[from] atomos_testd::head::NotHttp),
 }
 
 /// What a handshake offers.
 #[derive(Debug, Clone, Copy)]
-pub struct Offer<'a> {
+pub(crate) struct Offer<'a> {
     /// The oldest protocol version offered, and the newest.
-    pub versions: (SslVersion, SslVersion),
+    pub(crate) versions: (SslVersion, SslVersion),
     /// The TLS 1.3 suites offered, by OpenSSL's names apart by colons;
     /// OpenSSL's own where none are said.
-    pub suites: Option<&'a str>,
+    pub(crate) suites: Option<&'a str>,
     /// The groups a key is agreed in, the same way.
-    pub groups: Option<&'a str>,
+    pub(crate) groups: Option<&'a str>,
     /// The roots a certificate is checked against, and nothing the machine
     /// trusts besides; none, where none are given, and the chain is then not
     /// verified.
-    pub roots: Option<&'a Path>,
+    pub(crate) roots: Option<&'a Path>,
     /// The protocol the handshake names (ALPN, RFC 7301), where one is
     /// asked for: `postgresql`, which PostgreSQL takes TLS at once for.
-    pub protocol: Option<&'a str>,
+    pub(crate) protocol: Option<&'a str>,
     /// The certificate the client shows, and its key, by their files --
     /// none where it shows none.
-    pub identity: Option<(&'a Path, &'a Path)>,
+    pub(crate) identity: Option<(&'a Path, &'a Path)>,
 }
 
 impl Offer<'_> {
     /// TLS 1.3 alone, in OpenSSL's suites and [`GROUPS`], as atomos's
     /// clients offer them, trusting nothing.
     #[must_use]
-    pub fn tls13() -> Self {
+    pub(crate) fn tls13() -> Self {
         Self {
             versions: (SslVersion::TLS1_3, SslVersion::TLS1_3),
             suites: None,
@@ -113,31 +106,29 @@ impl Offer<'_> {
 
 /// What a completed handshake met.
 #[derive(Debug)]
-pub struct Met {
+pub(crate) struct Met {
     /// The version agreed, as OpenSSL names it: `TLSv1.3`.
-    pub version: &'static str,
-    /// The suite agreed, as OpenSSL names it: `TLS_AES_256_GCM_SHA384`.
-    pub suite: String,
+    pub(crate) version: &'static str,
     /// The group the key was agreed in, as the server's hello names it --
     /// none where TLS 1.2 or older was agreed, whose hello names none and
     /// is not read -- or why the hello was not read ([`hello::read`]). The
     /// handshake is OpenSSL's to agree: a hello this crate cannot read is
     /// said here, and never turns one agreed into one refused.
-    pub group: Result<Option<hello::Group>, hello::Error>,
+    pub(crate) group: Result<Option<hello::Group>, hello::Error>,
     /// The server's certificate, then what it showed with it.
-    pub chain: Vec<X509>,
+    pub(crate) chain: Vec<X509>,
     /// Whether the chain verified to one of the roots for the name, within
     /// its lifetime -- and if not, why; `None` where no roots were given.
-    pub verified: Option<Result<(), String>>,
+    pub(crate) verified: Option<Result<(), String>>,
     /// The connection, for what is asked over it.
-    pub stream: SslStream<Recorded>,
+    pub(crate) stream: SslStream<Recorded>,
 }
 
 /// The connection a handshake is made over: what the server sends is kept
 /// until the handshake is over, for its hello to be read from -- the first
 /// 64 KiB of it, in which the hello always is.
 #[derive(Debug)]
-pub struct Recorded {
+pub(crate) struct Recorded {
     /// The connection.
     stream: TcpStream,
     /// What was read from it so far, while it is kept.
@@ -185,7 +176,7 @@ impl Write for Recorded {
 ///
 /// [`Error`]: a handshake the client could not offer, or that the server
 /// refused or broke off.
-pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, Error> {
+pub(crate) fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, Error> {
     let refused = |why| Error::Unoffered { why };
     let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(refused)?;
     let (oldest, newest) = offer.versions;
@@ -268,9 +259,6 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
         .collect();
     Ok(Met {
         version: ssl.version_str(),
-        suite: ssl
-            .current_cipher()
-            .map_or_default(|cipher| cipher.name().to_owned()),
         group,
         chain,
         verified,
@@ -295,7 +283,7 @@ fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> Error {
 /// # Errors
 ///
 /// [`Error`]: the request cannot be written, or no answer is read.
-pub fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<String, Error> {
+pub(crate) fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<String, Error> {
     let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
@@ -313,35 +301,155 @@ pub fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<String, E
             Err(why) => return Err(Error::Unanswered { why }),
         }
     }
-    head(&read)
-}
-
-/// The head of an HTTP answer -- the status line and the headers, each line
-/// ending in a newline alone -- from what was read of it. Public for the
-/// fuzz target `read_https_head`: the server under test may send anything.
-///
-/// # Errors
-///
-/// [`Error::NotHttp`]: what was read is no HTTP answer.
-pub fn head(read: &[u8]) -> Result<String, Error> {
-    let text = String::from_utf8_lossy(read);
-    let head = text.split("\r\n\r\n").next().unwrap_or_default();
-    if head.starts_with("HTTP/") {
-        Ok(head.replace("\r\n", "\n"))
-    } else {
-        Err(Error::NotHttp)
-    }
+    Ok(atomos_testd::head::read(&read)?)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::BufRead as _;
     use std::net::TcpStream;
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
 
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::SslVersion;
 
     use super::{Offer, handshake, headers};
-    use crate::tests::{Server, certificates, directory};
+
+    // A TLS server for a test to ask, from OpenSSL's own command: a root and
+    // a server certificate it signs, made by `openssl req` and `openssl
+    // x509`, and `openssl s_server` showing it -- the reference the
+    // handshake is held to. Each panics where the command fails: a test
+    // that cannot make its fixture has nothing to say.
+
+    /// `openssl` with `arguments`, in `at`, which has to succeed.
+    fn openssl(at: &Path, arguments: &[&str]) {
+        let done = Command::new("openssl")
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            done.status.success(),
+            "openssl {arguments:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+
+    /// A root, and a server certificate it signs for `name`, in `at`:
+    /// `root.crt` and its `root.key`, `server.crt` and `server.key`, each of
+    /// a P-256 key.
+    fn certificates(at: &Path, name: &str) {
+        let p256 = [
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+        ];
+        let root = ["req", "-x509", "-keyout", "root.key", "-out", "root.crt"];
+        openssl(
+            at,
+            &[
+                &root[..],
+                &p256,
+                &["-days", "2", "-subj", "/CN=a test's root"],
+            ]
+            .concat(),
+        );
+        let subject = format!("/CN={name}");
+        let request = [
+            "req",
+            "-keyout",
+            "server.key",
+            "-out",
+            "server.csr",
+            "-subj",
+            &subject,
+        ];
+        openssl(at, &[&request[..], &p256].concat());
+        std::fs::write(at.join("names.ext"), format!("subjectAltName=DNS:{name}\n"))
+            .expect("written");
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "server.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "server.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "names.ext",
+            ],
+        );
+    }
+
+    /// `openssl s_server` with `server.crt`, answering a page, with what
+    /// more it is told, on the port it says it listens on -- killed when it
+    /// goes.
+    struct Server(Child, u16);
+
+    impl Server {
+        fn start(at: &Path, more: &[&str]) -> Self {
+            let mut child = Command::new("openssl")
+                .args(["s_server", "-accept", "127.0.0.1:0"])
+                .args(["-cert", "server.crt", "-key", "server.key", "-www"])
+                .args(more)
+                .current_dir(at)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("openssl s_server");
+            let output = child.stdout.take().expect("its output");
+            let (said, heard) = std::sync::mpsc::channel();
+            // Read on once its port is said, so that it never waits on a
+            // pipe nobody empties.
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(output)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    if let Some(address) = line.strip_prefix("ACCEPT ") {
+                        let _ = said.send(address.to_owned());
+                    }
+                }
+            });
+            let port = heard
+                .recv_timeout(Timeout::Start.duration())
+                .ok()
+                .and_then(|address| address.rsplit_once(':')?.1.parse().ok())
+                .expect("s_server says where it listens within thirty seconds");
+            Self(child, port)
+        }
+
+        fn port(&self) -> u16 {
+            self.1
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// A directory of the test's own, gone when the test is.
+    fn directory(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-testd-handshake-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
 
     /// A connection to the loopback's `port`, given ten seconds a step.
     fn connected(port: u16) -> TcpStream {
@@ -352,13 +460,45 @@ mod tests {
         stream
     }
 
+    /// The test `name` run again, with `set` set and `removed` unset in its
+    /// environment, its end awaited for a minute: passed, and as the one
+    /// test it names -- a filter that matched nothing would pass too.
+    fn again(name: &str, set: &[(&str, &std::ffi::OsStr)], removed: &[&str]) {
+        let mut command = Command::new(std::env::current_exe().expect("this test"));
+        command
+            .args(["--exact", name, "--test-threads=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (variable, value) in set {
+            command.env(variable, value);
+        }
+        for variable in removed {
+            command.env_remove(variable);
+        }
+        let child = command.spawn().expect("the test again");
+        let (said, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = said.send(child.wait_with_output());
+        });
+        let ran = heard
+            .recv_timeout(Timeout::Start.duration())
+            .expect("the test run again ends within a minute")
+            .expect("its output");
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        assert!(
+            ran.status.success() && stdout.contains("1 passed"),
+            "{stdout}{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+
     #[test]
     fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
         let temporary = directory("met");
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &[]);
-        let port = server.port;
+        let port = server.port();
         let root = at.join("root.crt");
         let mut met = handshake(
             connected(port),
@@ -370,7 +510,15 @@ mod tests {
         )
         .expect("a handshake");
         assert_eq!(met.version, "TLSv1.3");
-        assert!(met.suite.starts_with("TLS_"), "{}", met.suite);
+        let suite = met
+            .stream
+            .ssl()
+            .current_cipher()
+            .map(openssl::ssl::SslCipherRef::name);
+        assert!(
+            suite.is_some_and(|name| name.starts_with("TLS_")),
+            "{suite:?}"
+        );
         assert_eq!(met.chain.len(), 1);
         assert_eq!(met.verified, Some(Ok(())));
         let head = headers(&mut met.stream, "site.test").expect("an answer");
@@ -400,7 +548,7 @@ mod tests {
     }
 
     /// Set in the test run again, for the part of it that runs there.
-    const AGAIN: &str = "ATOMOS_HTTPS_TEST_TLS_AGAIN";
+    const AGAIN: &str = "ATOMOS_TESTD_TEST_HANDSHAKE_AGAIN";
 
     #[test]
     fn a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts() {
@@ -429,10 +577,10 @@ mod tests {
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &[]);
-        let port = server.port.to_string();
+        let port = server.port().to_string();
         let root = at.join("root.crt");
-        crate::tests::again(
-            "tls::tests::a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts",
+        again(
+            "handshake::tests::a_chain_is_verified_against_the_roots_given_and_nothing_the_machine_trusts",
             &[(AGAIN, port.as_ref()), ("SSL_CERT_FILE", root.as_os_str())],
             &["SSL_CERT_DIR"],
         );
@@ -446,7 +594,7 @@ mod tests {
         let met = |more: &[&str], versions: (SslVersion, SslVersion)| {
             let server = Server::start(at, more);
             let met = handshake(
-                connected(server.port),
+                connected(server.port()),
                 "site.test",
                 &Offer {
                     versions,
@@ -481,9 +629,8 @@ mod tests {
 
     #[test]
     fn what_openssl_passes_over_before_a_hello_is_no_refusal_and_no_blind_spot() {
+        use atomos_cryptography::tls::hello;
         use atomos_testkit::prefaced::Prefaced;
-
-        use super::hello;
 
         let temporary = directory("prefaced");
         let at = temporary.path();
@@ -494,7 +641,7 @@ mod tests {
         // sends its preface first.
         let met = |preface: &[u8], versions| {
             let server = Server::start(at, &[]);
-            let relay = Prefaced::start(server.port, preface.to_vec());
+            let relay = Prefaced::start(server.port(), preface.to_vec());
             handshake(
                 connected(relay.port()),
                 "site.test",
@@ -579,7 +726,7 @@ mod tests {
         certificates(at, "site.test");
         let server = Server::start(at, &["-alpn", "postgresql"]);
         let met = handshake(
-            connected(server.port),
+            connected(server.port()),
             "site.test",
             &Offer {
                 protocol: Some("postgresql"),
@@ -593,7 +740,7 @@ mod tests {
         );
         let long = "p".repeat(256);
         let refused = handshake(
-            connected(server.port),
+            connected(server.port()),
             "site.test",
             &Offer {
                 protocol: Some(&long),
@@ -614,7 +761,7 @@ mod tests {
         let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
         let (certificate, key) = (at.join("server.crt"), at.join("server.key"));
         let mut shown = handshake(
-            connected(server.port),
+            connected(server.port()),
             "site.test",
             &Offer {
                 identity: Some((&certificate, &key)),
@@ -626,13 +773,13 @@ mod tests {
         assert!(head.starts_with("HTTP/1."), "{head}");
         drop(shown);
         let mut none =
-            handshake(connected(server.port), "site.test", &Offer::tls13()).expect("a handshake");
+            handshake(connected(server.port()), "site.test", &Offer::tls13()).expect("a handshake");
         assert!(headers(&mut none.stream, "site.test").is_err());
         drop(none);
         // A key that is not there is said before anything is sent.
         let missing = at.join("missing.key");
         let refused = handshake(
-            connected(server.port),
+            connected(server.port()),
             "site.test",
             &Offer {
                 identity: Some((&certificate, &missing)),
@@ -648,7 +795,7 @@ mod tests {
         let at = temporary.path();
         certificates(at, "site.test");
         let server = Server::start(at, &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"]);
-        let port = server.port;
+        let port = server.port();
         let offered = |offer: &Offer<'_>| handshake(connected(port), "site.test", offer);
         let older = offered(&Offer {
             versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
@@ -668,7 +815,14 @@ mod tests {
             ..Offer::tls13()
         })
         .expect("a handshake");
-        assert_eq!(agreed.suite, "TLS_AES_256_GCM_SHA384");
+        assert_eq!(
+            agreed
+                .stream
+                .ssl()
+                .current_cipher()
+                .map(openssl::ssl::SslCipherRef::name),
+            Some("TLS_AES_256_GCM_SHA384")
+        );
         // The server answers one connection at a time.
         drop(agreed);
         // No groups said: OpenSSL's own are offered, the hybrid among them.
@@ -695,33 +849,5 @@ mod tests {
             })
             .is_err_and(|error| error.to_string().starts_with("OpenSSL's client: "))
         );
-    }
-
-    #[test]
-    fn the_head_of_an_answer_is_read_and_what_is_no_http_refused() {
-        assert_eq!(
-            super::head(b"HTTP/1.1 204 No Content\r\nServer: x\r\n\r\nbody")
-                .map_err(|error| error.to_string()),
-            Ok("HTTP/1.1 204 No Content\nServer: x".to_owned())
-        );
-        assert_eq!(
-            super::head(b"SSH-2.0-OpenSSH_9.9\r\n").map_err(|error| error.to_string()),
-            Err("no answer to / that is HTTP".to_owned())
-        );
-    }
-
-    proptest::proptest! {
-        /// Whatever a server answers -- it is the one under test -- the head
-        /// is read or refused, and what is read is HTTP's.
-        #[test]
-        fn any_answer_is_read_or_refused(
-            answer in proptest::collection::vec(proptest::num::u8::ANY, 0..200),
-            http in proptest::bool::ANY,
-        ) {
-            let answer = if http { [b"HTTP/1.1 200 OK\r\n".as_slice(), &answer].concat() } else { answer };
-            if let Ok(head) = super::head(&answer) {
-                proptest::prop_assert!(head.starts_with("HTTP/"));
-            }
-        }
     }
 }

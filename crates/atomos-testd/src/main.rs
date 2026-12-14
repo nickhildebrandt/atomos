@@ -41,6 +41,7 @@ mod claim;
 mod dhcp;
 mod dns;
 mod full;
+mod handshake;
 mod json;
 mod nft;
 mod page;

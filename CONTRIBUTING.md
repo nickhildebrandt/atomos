@@ -266,7 +266,7 @@ The owner's rule (2026-10-18), and not one to argue with:
   0066](docs/decisions/0066-post-quantum-key-exchange.md)): every TLS client
   atomos runs, ships or writes a command for offers the hybrid
   X25519MLKEM768 first and X25519 after it, from the one list
-  `atomos_https::tls::GROUPS`, never a default -- `-groups` to `openssl
+  `atomos_cryptography::tls::GROUPS`, never a default -- `-groups` to `openssl
   s_client`, `--curves` to curl, a test holding a script's text to the
   constant; a client that cannot be told is a named exception in the
   decision, with why. TLS 1.2, where a client takes it, agrees its key by
@@ -275,11 +275,76 @@ The owner's rule (2026-10-18), and not one to argue with:
   groups, and is held by its claim to the group it agrees -- read from its
   hello, which never decides whether a handshake was agreed -- where it
   cannot, named in the decision with what it takes.
-- **Ed25519 is the one signature algorithm wherever atomos chooses**
-  (the owner, 2026-12-13, decision 0066), with exactly three exceptions,
-  each dictated by a standard outside atomos: Secure Boot's db key,
-  RSA-2048; a TLS certificate a browser is shown, and its chain, ECDSA
-  P-256; a key inside a TPM, what the TPM offers.
+- **Every signature atomos makes is RFC 10073's
+  `COMPSIG-MLDSA87-ECDSA-P384-SHA512`** -- ML-DSA-87 and ECDSA P-384, both
+  required -- and **P-384 is the one classical curve atomos chooses** (the
+  owner's cryptography standard of 2026-12-13, superseding decision 0066's
+  Ed25519, [decision 0074](docs/decisions/0074-the-cryptography-crate.md)).
+  Its standing exceptions, each dictated by a constraint outside atomos:
+  Secure Boot, RSA-4096 (RSA-3072 for a machine whose firmware refuses
+  4096, never RSA-2048); the internal CA and every chain a browser is
+  shown, ECDSA P-384 with SHA-384; SSH's keys, Ed25519; a key inside a TPM,
+  what the TPM offers. Built item by item through the standard's phase 2
+  (roadmap M4.14).
+
+### The one cryptography crate
+
+**One crate chooses cryptography: `atomos-cryptography`** ([decision
+0074](docs/decisions/0074-the-cryptography-crate.md)). It holds the
+standard as data (`policy`: each purpose's algorithm, parameters and
+sources, where the code stands against it, and the standing exceptions) and
+every digest, randomness, secret, seal, password and key derivation, MAC,
+base64 and TLS client of atomos's own. What it implements it reads from
+that data: the parameters are typed values (`policy::SEAL`, `PASSWORD`,
+`KEY_DERIVATION`, `MAC`, `TLS_CLIENT`) the modules take their constants
+from, a row is `Held` only with the profile its code reads, and its words
+are held to that profile's by a test. A crate asks it for a digest, a seal,
+a key, a client; a crate that still names an algorithm itself is a row of
+`ci/cryptography-dependents.tsv` with the item of the standard's phase-2
+plan or the standing exception that ends it. None of OpenSSL's types
+leaves the crate -- a refusal is its `Refused`, words and nothing to
+call. Secrets it makes or decodes live in its `secret` types, wiped and
+never printed, and are compared there in constant time; randomness for what
+stays secret is drawn from OpenSSL's private generator. The TLS checker's
+handshake, which offers what the policy refuses (OpenSSL's security level
+nought), is the test daemon's alone: a program no crate can link.
+
+**Enforcement:** the `contract` stage's `check_cryptography_dependents`
+(`ci/cryptography.py`) holds the rule on what `cargo metadata
+--all-features` resolved for both workspaces -- not on a manifest's text --
+so a dependency is seen whatever section, target or feature declares it,
+however it is renamed, and through whatever crate pulls it in:
+
+1. Every package of either lock that does cryptography -- by its crates.io
+   category `cryptography`, a `links` key naming a native cryptography
+   library, or a name of the script's lexicon -- is a row of
+   `ci/cryptography-crates.tsv` with its kind (`policy`, `legacy`,
+   `memory`, `non-security`); an unlisted one fails, whatever its name.
+2. Every edge into such a package that is not `memory`, from a member of
+   either workspace but the policy or from a package that does no
+   cryptography itself, is a `dependency` row of
+   `ci/cryptography-dependents.tsv` admitting its kind (`dev`, `build`,
+   `normal`).
+3. In a member with such an edge, every Rust file that names the package --
+   read as tokens: a path from the root (`::openssl::` too), a `use` alone
+   or in a group, `extern crate`, under the name the member gave it -- is a
+   `file` row admitting its scope: `test` where every naming is test code
+   (`tests/`, a `#[cfg(test)]` or `#[test]` item, a module only those
+   declare), `code`, or `public` where the file's public API hands the
+   package's type on. A member without the edge cannot name it: the
+   compiler refuses.
+4. `atomos-cryptography`'s own public API names no type of a cryptography
+   crate but a secret's box.
+5. A row's end is a phase-2 item, a standing exception `policy.rs`
+   defines, `test`, `audit` or `non-security`; `test` admits test code
+   alone. A row of atomos's own code that the `affected` stage's base has
+   not, or that admits more than it did, fails, and a row that matches
+   nothing fails: the list only shrinks.
+
+The script asks itself fixed cases and a breaker for each way around the
+rule first. What it cannot see, said: an algorithm named in a string
+literal or a configuration line (the standard's item 21 adds the token
+audit), and one assembled at run time (the claims on a running machine).
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -319,9 +384,12 @@ which PID 1, linking the C library alone, cannot carry, and [decision
 0068](docs/decisions/0068-every-program-names-its-commit.md), which made
 what every program says of the commit it was built from a leaf every
 program may reach, and the reading of that commit from Git's own files,
-which no program may carry, a build dependency of its own), and decision
+which no program may carry, a build dependency of its own), decision
 0070, which gave the workspace's own tasks -- the manual built and checked --
-a program of their own that is never shipped).
+a program of their own that is never shipped, and [decision
+0074](docs/decisions/0074-the-cryptography-crate.md), which made the one
+place atomos's own code chooses cryptography a leaf every crate but PID 1
+may reach).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -360,7 +428,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
-| `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
@@ -368,6 +436,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
+| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -383,7 +452,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, and on `atomos-journal`. It runs on the target,
   as the units that create and import a pool ask it.
-- `atomos-settings` depends on nothing of this project. It is a file format,
+- `atomos-settings` depends on nothing of this project but
+  `atomos-cryptography`, whose digest names a profile. It is a file format,
   and both sides of the machine's life read it: whoever may read the settings
   may not inherit half the build through them.
 - `atomos-installer` may depend on `atomos-settings`, the file it writes, on
@@ -402,11 +472,18 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   do both would put the one dangerous half everywhere the safe half is wanted.
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
-- `atomos-https` depends on nothing of this project, and on `openssl` and
-  `ureq` alone. Both sides ask over it -- `atomos-oci` on the build machine,
-  `atomos-dyndns` on the machine built, and `atomos-testd`'s TLS checker its
-  handshake (Q-249) -- so it carries nothing either side could not.
-- `atomos-pppoe` depends on nothing of this project. It is the world outside an
+- `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
+  over, and on `ureq`, and on nothing else. Both sides ask over it --
+  `atomos-oci` on the build machine, `atomos-dyndns` on the machine built --
+  so it carries nothing either side could not.
+- `atomos-cryptography` depends on nothing of this project, and on OpenSSL
+  (with `chacha20poly1305` for EX-7's legacy read). Every crate but
+  `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
+  reaches into none: the policy cannot inherit what it governs. The TLS
+  checker's handshake (Q-249), which offers what the policy refuses, is not
+  in it but in `atomos-testd`'s program, which no crate can link.
+- `atomos-pppoe` depends on nothing of this project but
+  `atomos-cryptography`'s randomness. It is the world outside an
   image, simulated (§7): a test stands it in front of a network the image
   dials, and nothing it does reaches into what it tests.
 - `atomos-qemu` depends on nothing of this project. It is the machine
@@ -747,12 +824,12 @@ only shrinks: four files that read another crate's source as source), and a
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: config, dyndns, engine, image, init, keyring,
-    modulekit, modules, oci, qemu, testkit. A crate with a small surface keeps
-    its modules private behind the root: jinja, output, settings, template. A
-    crate may have a module of each kind -- https's `tls`, pppoe's `frame`,
-    revision's `directive` and vault's `authority` are `pub` beside a private
-    rest -- and cache, tui and version are one file each.
+    only what `lib.rs` defines: config, cryptography, dyndns, engine, image,
+    init, keyring, modulekit, modules, oci, qemu, testkit. A crate with a small
+    surface keeps its modules private behind the root: jinja, output,
+    settings, template. A crate may have a module of each kind -- pppoe's
+    `frame`, revision's `directive` and vault's `authority` are `pub` beside a
+    private rest -- and cache, https, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,

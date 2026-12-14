@@ -1,0 +1,84 @@
+# CONTRIBUTING §4 ("The one cryptography crate"), decision 0074:
+# atomos-cryptography is the one crate that chooses cryptography. What still
+# does elsewhere is listed here, held by the contract stage
+# (ci/cryptography.py) on what `cargo metadata --all-features` resolved for
+# both workspaces:
+#
+# - `dependency` dependent/package: an edge into a package of
+#   ci/cryptography-crates.tsv that is not `memory`, from a member of either
+#   workspace -- a renamed one, a target's or a feature's alike -- or from a
+#   package that does no cryptography itself, which is how one is pulled in
+#   transitively. Its scope is the kind it admits: `dev`, `build` or
+#   `normal`, each admitting the ones before it.
+# - `file`: a Rust file of such a member that names the package, by a path
+#   from the root, a `use` or `extern crate`. Its scope: `test` where every
+#   naming is test code, `code` where any is not, `public` where the file's
+#   public API hands the package's type on; each admits the ones before it.
+#
+# What ends a row: an item of the standard's phase-2 plan
+# (atomos-coordination/research/crypto-policy.md §6), a standing exception
+# of policy.rs (EX-n), `test` (test code alone), `audit` (the TLS checker) or
+# `non-security` (a third party's). A row of atomos's own code that the base
+# of the `affected` stage has not, or that admits more than it did, fails,
+# and a row that matches nothing fails: the list only shrinks.
+#
+# kind	subject	scope	ends	why
+dependency	atomos-vault/openssl	normal	phase 2, items 2 to 5 and 18	the administrators' keys, their SSHSIG signatures and the vault's age recipients, and the internal CA's P-384 keys and certificates
+dependency	atomos-vault/chacha20poly1305	dev	EX-7	the tests of the conversion make a vault sealed as before Q-236; atomos-cryptography reads the cipher, until 1.0
+file	crates/atomos-vault/src/administrator/key.rs	code	phase 2, item 4	the administrator's Ed25519 key in encrypted PKCS#8, which the seed file replaces
+file	crates/atomos-vault/src/administrator/mod.rs	code	phase 2, item 4	an administrator's key read and its errors, which the seed file replaces
+file	crates/atomos-vault/src/administrator/recipient.rs	code	phase 2, item 3	the vault's key wrapped age-style to X25519 under HKDF-SHA-256 with a salt, which HPKE with MLKEM1024-P384 replaces
+file	crates/atomos-vault/src/administrator/signature.rs	code	phase 2, items 2 and 5	SSHSIG over SHA-512, which the composite signature replaces
+file	crates/atomos-vault/src/authority.rs	code	phase 2, item 18	the internal CA: P-384 keys, HKDF-SHA-384 scalars and X.509, until its one scalar function moves into derive
+file	crates/atomos-vault/src/format.rs	test	test	the test module's OpenSSL error, the cause of a refusal the cryptography passes on, said in the vault's words
+file	crates/atomos-vault/src/lib.rs	test	EX-7	the test module's vault sealed as before Q-236, to show it converted
+file	crates/atomos-vault/tests/authority.rs	test	test	the CA's certificates read back and checked by OpenSSL's own verifier, the reference
+dependency	atomos-engine/openssl	normal	phase 2, items 4, 9, 13, 14 and 22	SSH and WireGuard keys, Secure Boot's signature, the PCR policy's, Debian's and OpenZFS's OpenPGP signatures, the test world's certificates
+file	crates/atomos-engine/src/material.rs	code	phase 2, items 4 and 9	SSH's Ed25519 keys (EX-4) and WireGuard's X25519 keys, which the keys module makes
+file	crates/atomos-engine/src/openpgp/key.rs	code	EX-5	an OpenPGP key's v4 fingerprint, SHA-1, the format's name for a key; its pins move to SHA-256 with item 22
+file	crates/atomos-engine/src/openpgp/signature.rs	code	EX-5	Debian's and OpenZFS's RSA and Ed25519 signatures verified, a format verifier that keeps its structure and takes its floors from the policy (item 22)
+file	crates/atomos-engine/src/pcr_policy.rs	public	phase 2, item 14	the PCR policy's RSA-2048 key and signature (EX-3b); its error hands OpenSSL's on
+file	crates/atomos-engine/src/secure_boot.rs	public	phase 2, item 13	Secure Boot's db key, Authenticode and the kernel module's signature (EX-1); its error hands OpenSSL's on
+file	crates/atomos-engine/src/world.rs	code	phase 2, items 4 and 10	the test world's authority, its Ed25519 keys and its certificates
+file	crates/atomos-engine/tests/deliver.rs	test	test	the PCR policy's signature verified by OpenSSL's own verifier, the reference
+file	crates/atomos-engine/tests/facility.rs	test	test	a db key and its certificate, made as an operator makes them
+file	crates/atomos-engine/tests/secure_boot.rs	test	test	the signer's certificate and signatures read back by OpenSSL, the reference
+dependency	atomos-cli/openssl	dev	phase 2, item 13	a db key and its certificate, made for the tests of the firmware that enrols it
+file	crates/atomos-cli/src/testing/building.rs	test	phase 2, item 13	the prober's own db certificate read back for the name it is made with
+file	crates/atomos-cli/src/testing/enrolling.rs	test	phase 2, item 13	the test of the enrolment makes a db key as an operator makes one
+file	crates/atomos-cli/tests/acceptance/building.rs	test	phase 2, item 13	the db certificate read for the firmware an acceptance test enrols it in
+dependency	atomos-keyring/openssl	dev	test	the intermediate the keyring issues, held to its root by OpenSSL's own verifier
+file	crates/atomos-keyring/tests/runtime.rs	test	test	the intermediate the keyring issues, held to its root by OpenSSL's own verifier
+file	crates/atomos-keyring/tests/watch.rs	test	test	the intermediate the keyring issues, read back by OpenSSL
+dependency	atomos-modules/openssl	normal	phase 2, item 24	the MD5 of each file a package of atomos's lists in md5sums, which nothing reads
+file	crates/atomos-modules/src/deb.rs	code	phase 2, item 24	the MD5 of each file a package of atomos's lists in md5sums, which nothing reads
+file	crates/atomos-modules/src/zfs.rs	test	EX-5	the OpenZFS release key's v4 fingerprint, SHA-1, the format's name for a key, held beside the SHA-256 pin it is read by
+file	crates/atomos-modules/tests/trust.rs	test	phase 2, item 10	a TLS server of the test's, until test acceptors take the policy's server profile
+file	crates/atomos-modules/tests/zfs_built.rs	test	phase 2, item 13	a db key and its certificate, made as an operator makes them, for the signed zfs.ko
+dependency	atomos-oci/openssl	dev	phase 2, item 10	the registry a test stands for, until test acceptors take the policy's server profile
+file	crates/atomos-oci/src/client/mod.rs	test	phase 2, item 10	the registry a test stands for, until test acceptors take the policy's server profile
+dependency	atomos-pppoe/openssl	normal	EX-5	CHAP's MD5 (RFC 1994), which the provider the simulator plays dictates
+file	crates/atomos-pppoe/src/provider.rs	code	EX-5	CHAP's MD5 (RFC 1994), which the provider the simulator plays dictates
+dependency	atomos-revision/openssl	dev	EX-7	SHA-1, which names every object a test writes into a repository as Git does
+file	crates/atomos-revision/tests/common/mod.rs	test	EX-7	a repository's index and pack sealed as Git seals them
+file	crates/atomos-revision/tests/found.rs	test	EX-7	a repository written as Git writes it, its objects named by SHA-1
+dependency	atomos-testd/openssl	normal	audit	the TLS checker's handshake, which offers what the policy refuses, and the certificates it judges: their keys, signatures, names and lifetimes
+file	crates/atomos-testd/src/handshake.rs	code	audit	the TLS checker's handshake at OpenSSL's security level nought, in a program no crate can depend on
+file	crates/atomos-testd/src/tls.rs	code	audit	the TLS checker judges the certificates a handshake met: their keys, signatures, names and lifetimes
+file	crates/atomos-testd/src/probe/tls.rs	test	phase 2, item 10	a TLS server of the test's, until test acceptors take the policy's server profile
+dependency	tempfile/getrandom	normal	non-security	a temporary file's name
+dependency	tempfile/fastrand	normal	non-security	a temporary file's name
+dependency	ahash/getrandom	normal	non-security	a hash table's seed, against collisions an input is made for
+dependency	jsonschema/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
+dependency	jsonschema-value/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
+dependency	referencing/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
+dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, at build time
+dependency	proptest/rand	normal	non-security	the cases a property test is run on
+dependency	proptest/chacha20	normal	non-security	the generator a property test's cases come from
+dependency	rand_xorshift/rand_core	normal	non-security	proptest's fast generator
+dependency	mdbook-html/sha2	normal	non-security	the manual's files fingerprinted for a browser's cache (atomos-xtask, never shipped)
+dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is searched from, at compile time
+dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time
+dependency	gix-hash/sha1dc	normal	EX-7	Git's SHA-1 object names, collisions detected, read from atomos's own repository at build time
+dependency	gix-utils/fastrand	normal	non-security	the jitter of a retried lock, and a temporary file's name
+dependency	gix-utils/getrandom	normal	non-security	the seed of the jitter of a retried lock

@@ -9,8 +9,9 @@ rust-version.workspace = true
 description = "The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157)"
 
 [dependencies]
-# CHAP's MD5, and its challenges' randomness: OpenSSL, the one cryptography
-# library (Q-204, decision 0040).
+# Its challenges' randomness: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# CHAP's MD5 (RFC 1994), which the provider it plays dictates (EX-5).
 openssl = { workspace = true }
 # The account's password, held where it is wiped when the concentrator stops.
 secrecy = { workspace = true }

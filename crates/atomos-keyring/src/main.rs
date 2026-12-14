@@ -53,6 +53,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
+use atomos_cryptography::password::Cost;
 use atomos_journal::Priority;
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
@@ -356,7 +357,7 @@ fn early_giving(
         }
         ("hypervisor", None) => {
             let passphrase = hypervisor::passphrase(credentials)?;
-            let (key, sealed) = early::made(&written()?, &passphrase, atomos_vault::Cost::DEFAULT)?;
+            let (key, sealed) = early::made(&written()?, &passphrase, Cost::DEFAULT)?;
             (key, None, sealed)
         }
         ("passphrase", Some(kept)) => {
@@ -364,8 +365,7 @@ fn early_giving(
             (key, Some(passphrase), kept.to_owned())
         }
         ("passphrase", None) => {
-            let (key, passphrase, sealed) =
-                early::first(&written()?, next, atomos_vault::Cost::DEFAULT)?;
+            let (key, passphrase, sealed) = early::first(&written()?, next, Cost::DEFAULT)?;
             (key, Some(passphrase), sealed)
         }
         (other, _) => return Err(Failure::Way(other.to_owned())),
@@ -574,11 +574,11 @@ mod tests {
     use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
     use atomos_testkit::timeout::Timeout;
-    use atomos_vault::{Cost, EarlyKey, Vault};
+    use atomos_vault::{EarlyKey, Vault};
     use secrecy::{ExposeSecret, SecretBox};
 
     use super::{
-        ASKED, Failure, asked, by_passphrase, early_at_boot, early_given, early_giving,
+        ASKED, Cost, Failure, asked, by_passphrase, early_at_boot, early_given, early_giving,
         early_unlocked, hand_over, place, tables,
     };
 
