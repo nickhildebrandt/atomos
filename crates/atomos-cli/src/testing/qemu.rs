@@ -600,8 +600,12 @@ impl Running {
     ///
     /// # Errors
     ///
-    /// It stopped, or `patience` ran out first: what it said last, and what
-    /// QEMU said when it stopped.
+    /// It stopped, it halted, or `patience` ran out first: what it said last,
+    /// and what QEMU said when it stopped. A halted machine says nothing more
+    /// and QEMU goes on running it, so its kernel's last line, [`HALTED`], is
+    /// an end as QEMU's own is -- never `patience` waited out on a machine
+    /// that a failed unit's `FailureAction=halt` stopped seconds into its
+    /// boot.
     pub(crate) fn until(
         &mut self,
         waiting_for: &str,
@@ -627,6 +631,14 @@ impl Running {
                     self.serial.display()
                 );
             }
+            if said.contains(HALTED) {
+                bail!(
+                    "{} halted before {waiting_for}{}\nall it said is in {}",
+                    self.name,
+                    said_last(&said, "it said last"),
+                    self.serial.display()
+                );
+            }
             if Instant::now() > deadline {
                 bail!(
                     "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
@@ -647,6 +659,11 @@ impl Drop for Running {
         let _ = self.guest.wait();
     }
 }
+
+/// What Linux says last when the machine halts rather than powers off --
+/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
+/// more is said and QEMU, not asked to end, goes on running it.
+const HALTED: &str = "reboot: System halted";
 
 /// A path as QEMU takes it in an option: a comma in it written twice, since
 /// one ends the option.
@@ -936,6 +953,52 @@ mod tests {
         drop(running);
         drop(line);
         assert_eq!(&typed, b"abc123\rabc123\r");
+    }
+
+    #[test]
+    fn a_machine_that_halted_is_given_up_at_once_saying_so() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-halted-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "[    6.9] atomos-keyring[525]: the runtime vault: Permission denied\n\
+             [    8.7] reboot: System halted\n",
+        )
+        .expect("written");
+        let mut running = Running {
+            name: "gw".to_owned(),
+            // QEMU goes on running a halted machine.
+            guest: std::process::Command::new("sleep")
+                .arg("60")
+                .spawn()
+                .expect("sleep runs"),
+            serial,
+            errors: at.join("qemu.log"),
+            qmp: at.join("qmp.sock"),
+            typing: None,
+            asked: None,
+            clock: super::Clock::Real,
+        };
+        let started = std::time::Instant::now();
+        let refused = running
+            .until(
+                "the summary of its answers",
+                Timeout::Boot.duration(),
+                |said| said.contains("TESTD summary"),
+            )
+            .expect_err("a halted machine answers nothing")
+            .to_string();
+        assert!(started.elapsed() < Timeout::Answer.duration(), "{refused}");
+        assert!(
+            refused.starts_with("gw halted before the summary of its answers\n"),
+            "{refused}"
+        );
+        assert!(refused.contains("Permission denied"), "{refused}");
+        drop(running);
     }
 
     #[test]

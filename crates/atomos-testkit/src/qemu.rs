@@ -841,7 +841,7 @@ impl Machine {
     /// middle of included, which is where a machine that hangs stopped: for
     /// what no list of markers says, such as a line said again by a machine
     /// started more than once. A machine whose QEMU has ended says no more,
-    /// and is not waited for.
+    /// and is not waited for; nor is one that halted, `reboot: System halted`.
     #[must_use]
     pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + patience;
@@ -854,13 +854,21 @@ impl Machine {
             if enough(whole) {
                 return whole.to_owned();
             }
-            if ended || Instant::now() > deadline {
+            // A halted machine says nothing more, and QEMU goes on running
+            // it: its kernel's last line is an end as QEMU's own is, and a
+            // test that waited for something else fails at once, showing it.
+            if ended || whole.contains(HALTED) || Instant::now() > deadline {
                 return said;
             }
             std::thread::sleep(Duration::from_millis(200));
         }
     }
 }
+
+/// What Linux says last when the machine halts rather than powers off --
+/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
+/// more is said.
+const HALTED: &str = "reboot: System halted";
 
 impl Drop for Machine {
     fn drop(&mut self) {
