@@ -11,7 +11,8 @@ use atomos_template::{Context, Error, Value, render};
 use atomos_testkit::timeout::Timeout;
 
 fn rendered(template: &str, context: &Context) -> String {
-    render("a.j2", template, context).unwrap_or_else(|error| panic!("{error}"))
+    render("a.j2", template, context)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 // --- what an operator can write ---------------------------------------
@@ -301,7 +302,11 @@ fn a_mistake_whose_place_the_engine_cannot_draw_is_still_said() {
     ) else {
         panic!("that is not a loop");
     };
-    assert!(error.to_string().starts_with("users.j2:2: "), "{error}");
+    assert!(
+        error.to_string().starts_with("users.j2:2: "),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -315,7 +320,11 @@ fn a_template_that_works_without_end_is_stopped() {
     ) else {
         panic!("a hundred million turns");
     };
-    assert!(error.to_string().contains("fuel"), "{error}");
+    assert!(
+        error.to_string().contains("fuel"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -325,7 +334,11 @@ fn what_a_template_renders_to_is_bounded() {
     let Err(error) = render("big.j2", "{{ 'x' * 20000000 }}", &Context::new()) else {
         panic!("twenty megabytes");
     };
-    assert!(error.to_string().contains("16 MiB"), "{error}");
+    assert!(
+        error.to_string().contains("16 MiB"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 /// What rendering said, or a failure if it had not said it in half a minute:
@@ -335,7 +348,8 @@ fn within_half_a_minute(template: &'static str) -> Result<String, String> {
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = said.send(
-            render("repeat.j2", template, &Context::new()).map_err(|error| error.to_string()),
+            render("repeat.j2", template, &Context::new())
+                .map_err(|error| atomos_journal::said(&error)),
         );
     });
     heard
@@ -354,11 +368,8 @@ fn a_sequence_repeated_past_what_a_length_can_hold_is_refused() {
         "{{ (1, 2) * 1000000000 }}",
         "{{ [1] * 100001 }}",
     ] {
-        let said = within_half_a_minute(template).expect_err("too long");
-        assert!(
-            said.contains("more than 100000 items"),
-            "{template}: {said}"
-        );
+        let why = within_half_a_minute(template).expect_err("too long");
+        assert!(why.contains("more than 100000 items"), "{template}: {why}");
     }
 }
 
@@ -384,7 +395,7 @@ fn a_long_sequence_stops_where_the_output_does() {
         "{% set a = [[1, 2] * 50000] * 100000 %}{{ a|string|length }}",
         "{% set a = [[1, 2] * 50000] * 100000 %}{{ a|join }}",
     ] {
-        let said = within_half_a_minute(template).expect_err("past the bound");
-        assert!(said.contains("16 MiB"), "{template}: {said}");
+        let why = within_half_a_minute(template).expect_err("past the bound");
+        assert!(why.contains("16 MiB"), "{template}: {why}");
     }
 }

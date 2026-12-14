@@ -180,10 +180,11 @@ mod tests {
             let (accepted, _) = listener.accept().expect("a connection");
             let mut tls = server
                 .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| atomos_journal::said(&error))?;
             let mut asked = [0_u8; 64];
             let _ = tls.read(&mut asked);
-            tls.write_all(answer).map_err(|error| error.to_string())?;
+            tls.write_all(answer)
+                .map_err(|error| atomos_journal::said(&error))?;
             tls.close();
             Ok(())
         });
@@ -218,10 +219,11 @@ mod tests {
             .connect("localhost", recorded)
             .map_err(unmet)
             .and_then(|mut tls| {
-                tls.write_all(b"?\n").map_err(|error| error.to_string())?;
+                tls.write_all(b"?\n")
+                    .map_err(|error| atomos_journal::said(&error))?;
                 let mut answer = Vec::new();
                 tls.read_to_end(&mut answer)
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| atomos_journal::said(&error))?;
                 assert_eq!(answer, b"ok");
                 let suite = tls
                     .ssl()
@@ -288,8 +290,8 @@ mod tests {
         ] {
             let (client, server) = asked_by_openssl(configure);
             assert!(client.is_err(), "{what}: {client:?}");
-            let said = server.expect_err("refused");
-            assert!(said.starts_with("TLS with a client: "), "{what}: {said}");
+            let why = server.expect_err("refused");
+            assert!(why.starts_with("TLS with a client: "), "{what}: {why}");
         }
     }
 
@@ -350,6 +352,10 @@ mod tests {
         let refused = Server::self_certified(&"a".repeat(65))
             .map(|_| ())
             .expect_err("refused");
-        assert!(matches!(refused, Error::Unmade { .. }), "{refused}");
+        assert!(
+            matches!(refused, Error::Unmade { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
     }
 }

@@ -14,6 +14,8 @@
 use std::path::Path;
 use std::process::Command;
 
+use atomos_journal::said;
+
 use crate::claim::Claim;
 
 /// What came of asking.
@@ -151,7 +153,9 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
                     Answer::Failed(format!("{path} points at {target:?}"))
                 }
             }
-            Err(error) => Answer::Failed(format!("{path} is not a symbolic link: {error}")),
+            Err(error) => {
+                Answer::Failed(format!("{path} is not a symbolic link: {}", said(&error)))
+            }
         },
 
         ("file-mode", [path, bits]) => match mode(path) {
@@ -336,7 +340,7 @@ const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// same, and says so in its answer.
 pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
     let asking = |what: &str, error: std::io::Error| {
-        format!("asking {server} for the time: {what}: {error}")
+        format!("asking {server} for the time: {what}: {}", said(&error))
     };
     let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
         .map_err(|error| asking("a socket to ask from", error))?;
@@ -536,7 +540,8 @@ fn acl_of(path: &str) -> Result<Vec<String>, String> {
         Err(rustix::io::Errno::NODATA) => Ok(Vec::new()),
         Err(rustix::io::Errno::NOENT) => Err(format!("{path} is not there")),
         Err(error) => Err(format!(
-            "{path}'s access control list cannot be read: {error}"
+            "{path}'s access control list cannot be read: {}",
+            said(&error)
         )),
     }
 }
@@ -680,7 +685,7 @@ fn in_this_zone(zone: &str) -> Answer {
 /// line a program wrote into the kernel's log and keeps it as the line's
 /// identifier, so the line it shows is what came after.
 fn id_kept() -> Answer {
-    let said = match output_of(&[
+    let journal = match output_of(&[
         "journalctl",
         "--boot",
         "--identifier",
@@ -697,8 +702,11 @@ fn id_kept() -> Answer {
         Err(why) => return Answer::Failed(why),
     };
     match std::fs::read_to_string("/etc/machine-id") {
-        Ok(id) => kept_as_said(&said, id.trim()),
-        Err(error) => Answer::Failed(format!("/etc/machine-id could not be read: {error}")),
+        Ok(id) => kept_as_said(&journal, id.trim()),
+        Err(error) => Answer::Failed(format!(
+            "/etc/machine-id could not be read: {}",
+            said(&error)
+        )),
     }
 }
 
@@ -972,7 +980,7 @@ pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
         .stderr(Stdio::null())
         .spawn()
         .map(Running)
-        .map_err(|error| format!("{program} could not be started: {error}"))
+        .map_err(|error| format!("{program} could not be started: {}", said(&error)))
 }
 
 /// What a command did: whether it worked, how it ended, and what it said.
@@ -1001,7 +1009,7 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("{program} could not be run: {error}"))?;
+        .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
 
     // Read while it runs: a program that fills a pipe nobody empties waits
     // for ever, and so would this.
@@ -1097,7 +1105,11 @@ fn the_machines_own(root: &Path, path: &Path) -> bool {
 /// key, and a claim about it is not a pass.
 fn private_key_under(root: &Path) -> Result<Option<String>, String> {
     let unreadable = |path: &Path, error: std::io::Error| {
-        format!("{} could not be looked at: {error}", path.display())
+        format!(
+            "{} could not be looked at: {}",
+            path.display(),
+            said(&error)
+        )
     };
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
@@ -1141,7 +1153,11 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
 /// or a log that is a link to `/dev/null` -- and links are not followed.
 fn logs_under(root: &Path, excused: &[&str]) -> Result<Vec<String>, String> {
     let unreadable = |path: &Path, error: std::io::Error| {
-        format!("{} could not be looked at: {error}", path.display())
+        format!(
+            "{} could not be looked at: {}",
+            path.display(),
+            said(&error)
+        )
     };
     let excused = |path: &Path| {
         excused
@@ -1218,6 +1234,33 @@ fn shorten(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-answer-unreadable-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("file");
+        std::fs::write(&file, "x").expect("written");
+        let beneath = format!("{}/x", file.display());
+        let why = super::acl_of(&beneath).expect_err("not a directory");
+        assert!(
+            why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
+                && why.ends_with("(os error 20)"),
+            "{why}"
+        );
+        let nowhere = temporary.path().join("nowhere");
+        let program = nowhere.to_str().expect("UTF-8");
+        let Err(why) = super::start(&[program]) else {
+            panic!("a program that is not there was started");
+        };
+        assert!(
+            why.starts_with(&format!("{program} could not be started: "))
+                && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+    }
 
     #[test]
     fn an_access_control_list_is_read_as_getfacl_writes_it() {
@@ -2094,8 +2137,8 @@ mod tests {
             ),
         ];
         for (answer, why) in answers {
-            let said = super::asked_for_the_time(a_clock(answer)).expect_err(why);
-            assert!(said.contains(why), "{said}");
+            let refused = super::asked_for_the_time(a_clock(answer)).expect_err(why);
+            assert!(refused.contains(why), "{refused:?}");
         }
     }
 
@@ -2109,8 +2152,8 @@ mod tests {
             };
             at
         };
-        let said = super::asked_for_the_time(at).expect_err("nobody is there");
-        assert!(said.contains("no answer"), "{said}");
+        let why = super::asked_for_the_time(at).expect_err("nobody is there");
+        assert!(why.contains("no answer"), "{why}");
     }
 
     #[test]

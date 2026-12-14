@@ -192,9 +192,9 @@ pub(crate) fn serve_request(
         return Err("its one argument is the file of the world's pages".to_owned());
     };
     let pages = std::fs::read_to_string(pages)
-        .map_err(|error| format!("{pages}: {error}"))
+        .map_err(|error| format!("{pages}: {}", atomos_journal::said(&error)))
         .and_then(|text| stood(&text))?;
-    answer(&pages, input, output).map_err(|error| error.to_string())
+    answer(&pages, input, output).map_err(|error| atomos_journal::said(&error))
 }
 
 #[cfg(test)]

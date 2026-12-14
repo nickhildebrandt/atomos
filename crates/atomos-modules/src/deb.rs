@@ -21,6 +21,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_journal::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 /// Why a package could not be written.
@@ -207,7 +208,7 @@ fn paragraph(control: &Control, installed: u64) -> Result<String, Error> {
 fn md5(contents: &[u8]) -> Result<String, Error> {
     let digest = openssl::hash::hash(openssl::hash::MessageDigest::md5(), contents);
     Ok(hex::encode(
-        digest.map_err(|error| Error::Digest(error.to_string()))?,
+        digest.map_err(|error| Error::Digest(said(&error)))?,
     ))
 }
 

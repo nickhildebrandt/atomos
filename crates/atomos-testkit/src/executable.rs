@@ -199,12 +199,22 @@ mod tests {
             .spawn()
             .expect("cat runs");
         let refused = started(&path).expect_err("busy while another holds it");
-        assert_eq!(refused.kind(), ErrorKind::ExecutableFileBusy, "{refused}");
+        assert_eq!(
+            refused.kind(),
+            ErrorKind::ExecutableFileBusy,
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // A rename moves the name, not the file: still busy.
         let renamed = temporary.path().join("renamed");
         std::fs::rename(&path, &renamed).expect("renamed");
         let refused = started(&renamed).expect_err("busy under its new name");
-        assert_eq!(refused.kind(), ErrorKind::ExecutableFileBusy, "{refused}");
+        assert_eq!(
+            refused.kind(),
+            ErrorKind::ExecutableFileBusy,
+            "{}",
+            atomos_journal::said(&refused)
+        );
         drop(holder.stdin.take());
         assert!(holder.wait().expect("cat ends").success());
         started(&renamed).expect("startable once nobody holds it");
@@ -253,7 +263,9 @@ mod tests {
             for round in 0..200 {
                 let path = temporary.path().join(format!("program-{round}"));
                 write(&path, SCRIPT, 0o755);
-                started(&path).unwrap_or_else(|error| panic!("round {round}: {error}"));
+                started(&path).unwrap_or_else(|error| {
+                    panic!("round {round}: {}", atomos_journal::said(&error))
+                });
             }
         });
     }

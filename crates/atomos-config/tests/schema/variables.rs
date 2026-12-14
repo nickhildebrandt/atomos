@@ -105,14 +105,17 @@ fn a_variable_is_named_as_a_template_tag_can_hold_it() {
     use atomos_config::schema::variables::block_of;
     let named = |name: &str| block_of("gw.yaml", &format!("variables:\n  {name}:\n    value: x\n"));
     for refused in ["Release", "1st", "_x", "a-b", "a.b", &"a".repeat(65)] {
-        let error = named(refused).expect_err(refused).to_string();
+        let error = named(refused).expect_err(refused);
         assert!(
-            error.contains("not a name a template tag can hold"),
-            "{refused}: {error}"
+            error
+                .to_string()
+                .contains("not a name a template tag can hold"),
+            "{refused}: {}",
+            atomos_journal::said(&error)
         );
     }
     for name in ["release", "r2", "a_b", &"a".repeat(64)] {
-        named(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+        named(name).unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
     }
 }
 
@@ -151,7 +154,11 @@ fn a_time_limit_without_a_command_is_refused() {
     // Only a command can take long; a file is read and a value is written.
     let error = expect_invalid_body("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
     assert_eq!(error.field, "variables.a.timeout");
-    assert!(error.expected.contains("beside `command`"), "{error}");
+    assert!(
+        error.expected.contains("beside `command`"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -218,7 +225,8 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
     let error = <Datum as serde::Deserialize>::deserialize(bytes).expect_err("bytes are no value");
     assert!(
         error.to_string().contains("text, a number, true or false"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 
     // And the largest there is, either way, is held as it was written.
@@ -268,7 +276,12 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
             panic!("a variable on its own terms");
         };
         for error in [through_the_block, through_the_file] {
-            assert_eq!(error.location.line, line, "{block}: {error}");
+            assert_eq!(
+                error.location.line,
+                line,
+                "{block}: {}",
+                atomos_journal::said(&error)
+            );
         }
     }
 
@@ -276,7 +289,7 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     let error =
         expect_invalid_body("variables:\n  a:\n    value: one\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
-    assert_eq!(error.location.line, 5, "{error}");
+    assert_eq!(error.location.line, 5, "{}", atomos_journal::said(&error));
 }
 
 #[test]
@@ -356,7 +369,11 @@ fn a_statement_inside_the_variables_block_is_refused_like_a_reference() {
         "variables:\n  a:\n    value: \"{% if true %}x{% endif %}\"\n",
     )
     .expect_err("a statement in the block");
-    assert!(error.to_string().contains("resolved once"), "{error}");
+    assert!(
+        error.to_string().contains("resolved once"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

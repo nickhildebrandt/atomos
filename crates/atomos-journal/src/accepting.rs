@@ -65,9 +65,10 @@ impl Backoff {
             (
                 priority,
                 format!(
-                    "{socket}: a connection could not be accepted, {} time(s) in a row: {error}; \
+                    "{socket}: a connection could not be accepted, {} time(s) in a row: {}; \
                      asked again in {} ms",
                     self.failed,
+                    crate::said(&error),
                     pause.as_millis()
                 ),
             )

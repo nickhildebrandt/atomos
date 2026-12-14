@@ -73,7 +73,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             &cache,
             &recorded,
         )
-        .unwrap_or_else(|error| panic!("round {round}: {error}"));
+        .unwrap_or_else(|error| panic!("round {round}: {}", atomos_journal::said(&error)));
         assert_eq!(
             recorded.said(),
             [

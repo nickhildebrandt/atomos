@@ -16,6 +16,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::said;
 use atomos_mounts::Mount;
 
 /// What each place is filled with, a mebibyte at a time: drawn once from the
@@ -68,12 +69,12 @@ pub(crate) fn filled(at: &Path) -> Result<u64, String> {
     let file = at.join(FILE);
     let mut chunk = vec![0_u8; CHUNK];
     atomos_cryptography::random::public(&mut chunk)
-        .map_err(|error| format!("no randomness to fill it with: {error}"))?;
+        .map_err(|error| format!("no randomness to fill it with: {}", said(&error)))?;
     let mut opened = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&file)
-        .map_err(|error| format!("{}: {error}", file.display()))?;
+        .map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
     let started = Instant::now();
     let mut written: u64 = 0;
     let refused = loop {
@@ -100,7 +101,7 @@ pub(crate) fn filled(at: &Path) -> Result<u64, String> {
             "{written} bytes in, a write was refused: {refused}"
         ));
     }
-    removed.map_err(|error| format!("full, and not emptied again: {error}"))?;
+    removed.map_err(|error| format!("full, and not emptied again: {}", said(&error)))?;
     Ok(written)
 }
 
@@ -156,7 +157,7 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
-        let refused = filled(at).expect_err("there already");
-        assert!(refused.contains(".atomos-full"), "{refused}");
+        let why = filled(at).expect_err("there already");
+        assert!(why.contains(".atomos-full"), "{why}");
     }
 }

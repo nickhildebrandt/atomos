@@ -59,7 +59,7 @@ pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
                     field: "files.from".to_owned(),
                     problem: "the source is not there".to_owned(),
                     expected: "a readable file on the build machine".to_owned(),
-                    found: format!("{}: {error}", resolved.display()),
+                    found: format!("{}: {}", resolved.display(), atomos_journal::said(&error)),
                     remedy: "paths are relative to the configuration file. This is checked \
                              before anything is built, so the build has not started"
                         .to_owned(),
@@ -227,7 +227,7 @@ fn unreadable(display: &str, location: Location, path: &Path, error: &std::io::E
         field: "files.from".to_owned(),
         problem: "something inside the tree cannot be read".to_owned(),
         expected: "every directory and entry under the source readable".to_owned(),
-        found: format!("{}: {error}", path.display()),
+        found: format!("{}: {}", path.display(), atomos_journal::said(&error)),
         remedy: "the build copies what it can see. What it cannot see would become a missing \
                  file or an empty directory in the image, which is a worse answer than this one"
             .to_owned(),

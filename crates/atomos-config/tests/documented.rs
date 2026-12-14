@@ -110,7 +110,10 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
         };
         match (checked, &example.refused) {
             (Ok(()), None) => {}
-            (Err(error), None) => wrong.push(format!("{at}: does not check out: {error}")),
+            (Err(error), None) => wrong.push(format!(
+                "{at}: does not check out: {}",
+                atomos_journal::said(&error)
+            )),
             (Ok(()), Some(_)) => wrong.push(format!("{at}: is marked refused and checks out")),
             (Err(error), Some(expected)) => {
                 let field = refused_at(&error);

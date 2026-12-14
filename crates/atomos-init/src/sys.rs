@@ -401,8 +401,12 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
         Some("xz" | "gz" | "zst")
     );
     let flags = if compressed { MODULE_COMPRESSED } else { 0 };
-    raw::load_module(&file, flags)
-        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+    raw::load_module(&file, flags).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("{}: {}", path.display(), atomos_journal::said(&error)),
+        )
+    })
 }
 
 /// The SHA-256 of `bytes`, as the kernel takes it: its crypto API's hash
@@ -528,7 +532,11 @@ mod tests {
         );
         // A hash the kernel has not, refused before anything is sent.
         let refused = raw::hasher("no such hash").expect_err("unknown");
-        assert!(refused.raw_os_error().is_some(), "{refused}");
+        assert!(
+            refused.raw_os_error().is_some(),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         let long = raw::hasher(&"x".repeat(64)).expect_err("too long a name");
         assert_eq!(long.kind(), std::io::ErrorKind::InvalidInput);
     }
@@ -546,12 +554,25 @@ mod tests {
             raw::mount("proc", Path::new("/proc"), "proc", 0, "a\0b"),
         ] {
             let error = refused.expect_err("a NUL in it");
-            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{error}");
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::InvalidInput,
+                "{}",
+                atomos_journal::said(&error)
+            );
         }
         let error = raw::exec(Path::new("/sbin/in\0it"), "init");
-        assert!(error.to_string().contains("NUL"), "{error}");
+        assert!(
+            error.to_string().contains("NUL"),
+            "{}",
+            atomos_journal::said(&error)
+        );
         let error = raw::exec(Path::new("/bin/sh"), "s\0h");
-        assert!(error.to_string().contains("NUL"), "{error}");
+        assert!(
+            error.to_string().contains("NUL"),
+            "{}",
+            atomos_journal::said(&error)
+        );
         assert!(raw::enter_root(Path::new("/mnt/mer\0ged")).is_err());
     }
 

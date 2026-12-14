@@ -100,7 +100,7 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
         &common::sandboxes::Nothing,
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(image.read(DROP_IN).is_none());
     assert!(image.read(DHCP_DROP_IN).is_none());
 }

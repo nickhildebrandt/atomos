@@ -600,8 +600,13 @@ impl Sandbox for Supplied<'_> {
                 })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        std::fs::create_dir_all(&archives)
-            .map_err(|error| refused(format!("{}: {error}", archives.display())))?;
+        std::fs::create_dir_all(&archives).map_err(|error| {
+            refused(format!(
+                "{}: {}",
+                archives.display(),
+                atomos_journal::said(&error)
+            ))
+        })?;
         let started = std::time::Instant::now();
         let handed = crate::pool::Pool::at(kept.join(crate::pool::DIRECTORY))
             .hand_over(&packages, supplies.fetch, &archives)
@@ -641,13 +646,14 @@ impl Supplied<'_> {
 
 impl Packages for Supplied<'_> {
     fn root(&self) -> Result<Root, Refusal> {
-        crate::resolve::root(self.supplied()?.universe).map_err(|error| Refusal(error.to_string()))
+        crate::resolve::root(self.supplied()?.universe)
+            .map_err(|error| Refusal(atomos_journal::said(&error)))
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
         let held = crate::resolve::Held::of(held);
         crate::resolve::install(self.supplied()?.universe, &held, names)
-            .map_err(|error| Refusal(error.to_string()))
+            .map_err(|error| Refusal(atomos_journal::said(&error)))
     }
 
     /// Each package read from where [`Supplied::fetch`] handed it over and
@@ -664,8 +670,13 @@ impl Packages for Supplied<'_> {
             .iter()
             .map(|chosen| {
                 let path = archives.join(&chosen.file.file);
-                let bytes = std::fs::read(&path)
-                    .map_err(|error| Refusal(format!("{}: {error}", path.display())))?;
+                let bytes = std::fs::read(&path).map_err(|error| {
+                    Refusal(format!(
+                        "{}: {}",
+                        path.display(),
+                        atomos_journal::said(&error)
+                    ))
+                })?;
                 let entry = supplies
                     .catalogue
                     .entry(&chosen.name, &chosen.version, &chosen.architecture)
@@ -1420,16 +1431,16 @@ mod tests {
                 supplies: Some(&supplies),
             }
             .fetch(&[wanted()])
-            .map_err(|refused| refused.to_string())
+            .map_err(|refused| atomos_journal::said(&refused))
         };
         let handed_over = at.join("archives/libc6_2.41-12+deb13u4_amd64.deb");
         // Another package pinned for the image, and not this one: refused
         // before anything is fetched or handed over.
-        let said = handed("0".repeat(64)).expect_err("refused");
+        let why = handed("0".repeat(64)).expect_err("refused");
         assert!(
-            said.contains("not as locked: the programs want ")
-                && said.contains("which the lock list does not pin for gw"),
-            "{said}"
+            why.contains("not as locked: the programs want ")
+                && why.contains("which the lock list does not pin for gw"),
+            "{why}"
         );
         assert!(!handed_over.exists(), "nothing handed over");
         // This one pinned: handed over as to any build.
@@ -1632,7 +1643,11 @@ mod tests {
         let unknown = laying
             .resolve(&Rootfs::new(), &["emacs".to_owned()])
             .expect_err("refused");
-        assert!(unknown.to_string().contains("emacs"), "{unknown}");
+        assert!(
+            unknown.to_string().contains("emacs"),
+            "{}",
+            atomos_journal::said(&unknown)
+        );
 
         // An environment's sandbox chooses as the image's does.
         let environment = super::Unadmitted {

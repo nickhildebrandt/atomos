@@ -1149,10 +1149,15 @@ pub(crate) mod tests {
         let table = table_read_back(&file, &plan).expect_err("nothing added yet");
         assert!(
             table.to_string().contains("partition table read back"),
-            "{table}"
+            "{}",
+            atomos_journal::said(table.as_ref())
         );
         let slot = slots_read_back(&file, &plan, system).expect_err("nothing written yet");
-        assert!(slot.to_string().contains("slot A read back"), "{slot}");
+        assert!(
+            slot.to_string().contains("slot A read back"),
+            "{}",
+            atomos_journal::said(slot.as_ref())
+        );
         let image_at = atomos_image::disk::boot_image(system.version);
         let files = Files {
             uki: (&image_at, &uki),
@@ -1178,7 +1183,11 @@ pub(crate) mod tests {
             ..files
         };
         let other = esp_read_back(esp, &plan, &another).expect_err("another UKI");
-        assert!(other.to_string().contains("UKI read back"), "{other}");
+        assert!(
+            other.to_string().contains("UKI read back"),
+            "{}",
+            atomos_journal::said(other.as_ref())
+        );
         let another = Files {
             loader: b"another",
             ..files
@@ -1186,7 +1195,8 @@ pub(crate) mod tests {
         let other = esp_read_back(esp, &plan, &another).expect_err("another loader");
         assert!(
             other.to_string().contains("boot loader read back"),
-            "{other}"
+            "{}",
+            atomos_journal::said(other.as_ref())
         );
     }
 
@@ -1480,7 +1490,7 @@ pub(crate) mod tests {
                 .args(arguments)
                 .env("MTOOLS_SKIP_CHECK", "1")
                 .output()
-                .unwrap_or_else(|error| panic!("{program}: {error}"));
+                .unwrap_or_else(|error| panic!("{program}: {}", atomos_journal::said(&error)));
             let said = format!(
                 "{}{}",
                 String::from_utf8_lossy(&produced.stdout),
@@ -1621,7 +1631,7 @@ pub(crate) mod tests {
             let Err(error) = attempt(vec![at]) else {
                 break;
             };
-            let said = format!("{error:#}");
+            let said = atomos_journal::said(error.as_ref());
             assert!(
                 said.contains("every byte written was put back as it was")
                     && said.ends_with("a write that failed"),
@@ -1650,8 +1660,9 @@ pub(crate) mod tests {
         // putting it back fails at once too.
         let undone = attempt(vec![3, 4]).expect_err("failed, and not put back");
         assert!(
-            format!("{undone:#}").contains("putting it back failed too"),
-            "{undone:#}"
+            atomos_journal::said(undone.as_ref()).contains("putting it back failed too"),
+            "{}",
+            atomos_journal::said(undone.as_ref())
         );
     }
 
@@ -1762,8 +1773,9 @@ pub(crate) mod tests {
         )
         .expect_err("nobody there");
         assert!(
-            format!("{unconfirmed:#}").contains("laptop"),
-            "{unconfirmed:#}"
+            atomos_journal::said(unconfirmed.as_ref()).contains("laptop"),
+            "{}",
+            atomos_journal::said(unconfirmed.as_ref())
         );
         let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
         let carrying = directory.path().join("carrying.efi");
@@ -1783,8 +1795,9 @@ pub(crate) mod tests {
         )
         .expect_err("no slot");
         assert!(
-            format!("{slotless:#}").contains("names no slot"),
-            "{slotless:#}"
+            atomos_journal::said(slotless.as_ref()).contains("names no slot"),
+            "{}",
+            atomos_journal::said(slotless.as_ref())
         );
     }
 
@@ -1803,13 +1816,15 @@ pub(crate) mod tests {
         let large = whole_disk(&disk, (0, 0), &devices).expect_err("4096-byte sectors");
         assert!(
             large.to_string().contains("sectors of 4096 bytes"),
-            "{large}"
+            "{}",
+            atomos_journal::said(large.as_ref())
         );
         std::fs::write(sys.join("partition"), "1\n").expect("written");
         let partition = whole_disk(&disk, (0, 0), &devices).expect_err("a partition");
         assert!(
             partition.to_string().contains("is a partition"),
-            "{partition}"
+            "{}",
+            atomos_journal::said(partition.as_ref())
         );
         // The disk's partitions under its numbers, as /sys/dev/block links
         // a device's numbers to its directory -- whatever the path it was
@@ -1854,7 +1869,8 @@ pub(crate) mod tests {
         let mounted = unmounted(&disk, ((8, 0), &plan), &block, &mounts).expect_err("mounted");
         assert!(
             mounted.to_string().contains("mounted at /boot/efi"),
-            "{mounted}"
+            "{}",
+            atomos_journal::said(mounted.as_ref())
         );
         // A partition the kernel still knows where the slots go.
         partition("sda3", (plan.beside.slots[2].0, 8), "8:3");
@@ -1863,7 +1879,8 @@ pub(crate) mod tests {
             stale
                 .to_string()
                 .starts_with("the kernel knows a partition, sda3, from sector"),
-            "{stale}"
+            "{}",
+            atomos_journal::said(stale.as_ref())
         );
     }
 

@@ -44,7 +44,7 @@ fn main() -> ExitCode {
     }
     // What the sandbox says of its own is logged, from a thread of its own,
     // so whatever listens has to listen everywhere.
-    tracing::subscriber::set_global_default(Heard).expect("the only listener");
+    atomos_testkit::heard::listen();
     run()
 }
 
@@ -642,10 +642,13 @@ fn who_the_answers_say(
 /// and none is in the image (Q-305): squashfs, the image's filesystem, has no
 /// place for one.
 fn acls_said(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
-    let heard = HEARD.lock().expect("what was heard").clone();
+    let heard = atomos_testkit::heard::heard();
     let said: Vec<&String> = heard
         .iter()
-        .filter(|line| line.contains("access control list"))
+        .filter(|(level, line)| {
+            *level <= tracing::Level::INFO && line.contains("access control list")
+        })
+        .map(|(_, line)| line)
         .collect();
     let access = said.iter().any(|line| {
         line.starts_with("an access control list was set on /acl.target, and is not in the image")
@@ -665,44 +668,6 @@ fn acls_said(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
         format!("each access control list set is said, and none is in the image: {said:?}"),
         access && default && !carried,
     )
-}
-
-/// Every line logged at `info` or louder, in the order it was: what the
-/// sandbox said of its own among it.
-static HEARD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-/// A listener for the log that keeps what it says at `info` and louder.
-struct Heard;
-
-impl tracing::Subscriber for Heard {
-    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-        *metadata.level() <= tracing::Level::INFO
-    }
-
-    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-        tracing::span::Id::from_u64(1)
-    }
-
-    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-
-    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        use std::fmt::Write as _;
-        let mut message = String::new();
-        event.record(
-            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                if field.name() == "message" {
-                    let _ = write!(message, "{value:?}");
-                }
-            },
-        );
-        HEARD.lock().expect("what was heard").push(message);
-    }
-
-    fn enter(&self, _: &tracing::span::Id) {}
-
-    fn exit(&self, _: &tracing::span::Id) {}
 }
 
 /// What [`SCRIPT`] writes, what it shows, and what it must say.

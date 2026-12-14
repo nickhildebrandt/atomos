@@ -60,14 +60,24 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
     match left {
         Left::AsItWas => {
-            assert!(machine.slot_b() == slot_b, "slot B changed: {error}");
-            assert_eq!(machine.esp_hashed(), esp, "the ESP changed: {error}");
+            assert!(
+                machine.slot_b() == slot_b,
+                "slot B changed: {}",
+                atomos_journal::said(&error)
+            );
+            assert_eq!(
+                machine.esp_hashed(),
+                esp,
+                "the ESP changed: {}",
+                atomos_journal::said(&error)
+            );
         }
         Left::Cleared { noted } => {
             let (system, verity) = machine.slot_b();
             assert!(
                 system.iter().chain(&verity).all(|byte| *byte == 0),
-                "slot B not cleared: {error}"
+                "slot B not cleared: {}",
+                atomos_journal::said(&error)
             );
             assert_eq!(on_the_esp(&machine), [format!("atomos_{RUNNING}.efi")]);
             let failed = written::newest(
@@ -79,7 +89,8 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
             assert_eq!(
                 matches!(failed, Newest::Failed { .. }),
                 noted,
-                "{error}: {failed:?}"
+                "{}: {failed:?}",
+                atomos_journal::said(&error)
             );
         }
     }
@@ -103,7 +114,11 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
         "slot a is the one the machine runs from: an update is written only into the free one, \
          b, and nothing is written"
     );
-    assert!(matches!(error, Error::Running { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Running { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // Nothing asked of the fetcher, and nothing changed.
     assert!(handing.names().is_empty(), "{:?}", handing.names());
     assert_eq!(machine.esp_hashed(), esp);
@@ -199,8 +214,16 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     let handing = Handing::of(Update::of(NEWER).served(&machine.key));
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("on trial");
-    assert!(matches!(error, Error::OnTrial { .. }), "{error}");
-    assert!(error.to_string().contains("is on trial"), "{error}");
+    assert!(
+        matches!(error, Error::OnTrial { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("is on trial"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // Nothing asked, nothing changed.
     assert!(handing.names().is_empty(), "{:?}", handing.names());
     assert_eq!(machine.esp_hashed(), esp);
@@ -257,7 +280,8 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("failed");
     assert!(
         failed.to_string().contains("did not start here"),
-        "{failed}"
+        "{}",
+        atomos_journal::said(&failed)
     );
 }
 
@@ -287,7 +311,11 @@ fn an_unsigned_manifest_is_refused_and_nothing_is_written() {
         );
         Handing::of(served)
     });
-    assert!(matches!(error, Error::Manifest(_)), "{error}");
+    assert!(
+        matches!(error, Error::Manifest(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(atomos_journal::said(&error).contains("carries no signature"));
 }
 
@@ -328,7 +356,8 @@ fn a_manifest_changed_after_it_was_signed_or_past_its_day_is_refused() {
             error,
             Error::Refused(atomos_update::judged::Refusal::Expired { .. })
         ),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -349,7 +378,8 @@ fn a_part_changed_after_it_was_signed_is_refused_the_slot_cleared_and_the_versio
     );
     assert!(
         error.to_string().contains("changed after it was signed"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -363,17 +393,26 @@ fn a_verity_partition_or_a_uki_not_the_manifest_s_is_refused_too() {
             .push(0);
         Handing::of(served)
     });
-    assert!(matches!(error, Error::Unheld(_)), "{error}");
+    assert!(
+        matches!(error, Error::Unheld(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let error = refused(Left::Cleared { noted: true }, |machine| {
         let mut served = Update::of(NEWER).served(&machine.key);
         let uki = served.get_mut(&format!("{NEWER}.efi")).expect("the UKI");
         *uki.last_mut().expect("a byte") ^= 1;
         Handing::of(served)
     });
-    assert!(atomos_journal::said(&error).contains("UKI"), "{error}");
+    assert!(
+        atomos_journal::said(&error).contains("UKI"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         atomos_journal::said(&error).contains("changed after it was signed"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -386,7 +425,8 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
         error
             .to_string()
             .contains("never taken back to an older version"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -399,8 +439,16 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
         update.manifest.uki.sha256 = atomos_cryptography::digest::sha256(&update.uki);
         Handing::of(update.served(&machine.key))
     });
-    assert!(matches!(error, Error::RootHash { .. }), "{error}");
-    assert!(error.to_string().contains(&"77".repeat(32)), "{error}");
+    assert!(
+        matches!(error, Error::RootHash { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains(&"77".repeat(32)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let none = refused(Left::Cleared { noted: true }, |machine| {
         let mut update = Update::of(NEWER);
         update.uki = b"MZ, but no PE".to_vec();
@@ -415,7 +463,7 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
 }
 
 #[test]
-fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
+fn a_part_larger_than_its_partition_is_refused() {
     let error = refused(Left::AsItWas, |machine| {
         let mut update = Update::of(NEWER);
         update.system = vec![1; usize::try_from(common::SYSTEM_SECTORS * 512 + 1).expect("small")];
@@ -425,8 +473,13 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
     });
     assert!(
         error.to_string().contains("free slot's partition"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
+}
+
+#[test]
+fn a_part_cut_short_is_tried_again() {
     // An address that stops answering is no fault of the version's: it is
     // tried again. A part the server does not have yet -- the fetcher
     // hands nothing, as for a 404 -- one whose connection is cut, and one
@@ -438,12 +491,17 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
             1000,
         )
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         error
             .to_string()
             .starts_with(&format!("asking the fetcher for the {NEWER}.root.raw")),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let error = refused(Left::Cleared { noted: false }, |machine| {
         let mut served = Update::of(NEWER).served(&machine.key);
@@ -453,7 +511,11 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
             .truncate(1000);
         Handing::of(served)
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let error = refused(Left::Cleared { noted: false }, |machine| {
         Handing::cutting(
             Update::of(NEWER).served(&machine.key),
@@ -461,7 +523,11 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
             2,
         )
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let error = refused(Left::Cleared { noted: false }, |machine| {
         let mut served = Update::of(NEWER).served(&machine.key);
         served.remove(&format!("{NEWER}.root-verity.raw"));
@@ -471,14 +537,19 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
         error.to_string().starts_with(&format!(
             "asking the fetcher for the {NEWER}.root-verity.raw"
         )),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let error = refused(Left::Cleared { noted: false }, |machine| {
         let mut served = Update::of(NEWER).served(&machine.key);
         served.remove(&format!("{NEWER}.efi"));
         Handing::of(served)
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // The fetcher's socket gone once the manifest came: the part not even
     // asked.
     let error = refused(Left::Cleared { noted: false }, |machine| {
@@ -486,18 +557,34 @@ fn a_part_larger_than_its_partition_is_refused_and_one_cut_short_tried_again() {
         handing.gone_after = Some(1);
         handing
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // An address that could not be reached at all: the manifest asked for,
     // and nothing handed over.
     let error = refused(Left::AsItWas, |_| {
         Handing::of(std::collections::BTreeMap::new())
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
-    assert!(error.to_string().contains("the manifest"), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("the manifest"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let error = refused(Left::AsItWas, |machine| {
         Handing::cutting(Update::of(NEWER).served(&machine.key), "manifest", 20)
     });
-    assert!(matches!(error, Error::Asked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -511,7 +598,8 @@ fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
     assert!(
         error.to_string().contains("putting the UKI in place"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let (system, verity) = machine.slot_b();
     assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
@@ -534,7 +622,11 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     let handing = Handing::of(Update::of(NEWER).served(&machine.key));
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("doubled");
-    assert!(error.to_string().contains("is written already"), "{error}");
+    assert!(
+        error.to_string().contains("is written already"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // A later version written over its slot: its UKI renamed aside, so
@@ -567,7 +659,8 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("doubled");
     assert!(
         error.to_string().contains("under its staged one"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_a, "slot B changed");
@@ -604,11 +697,16 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
         error.to_string().contains(&format!(
             "LoaderEntryDefault tells the boot loader to start atomos_{RUNNING}.efi"
         )),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("pinned");
-    assert!(error.to_string().contains("is not written"), "{error}");
+    assert!(
+        error.to_string().contains("is not written"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
 }
@@ -626,7 +724,11 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     let handing = Handing::of(Update::of(NEWER).served(&machine.key));
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("aliased");
-    assert!(error.to_string().contains("under the alias"), "{error}");
+    assert!(
+        error.to_string().contains("under the alias"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // In small letters, as the driver may show it, too.
@@ -664,7 +766,11 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
     );
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("passed");
-    assert!(error.to_string().contains("was never started"), "{error}");
+    assert!(
+        error.to_string().contains("was never started"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // Marked good, and passed over since: the same. In small letters, as
@@ -684,7 +790,8 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("passed");
     assert!(
         error.to_string().contains("was started after it"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     // Out of tries: failed, as before.
     std::fs::rename(
@@ -706,7 +813,11 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
     let handing = Handing::of(Update::of(NEWER).served(&machine.key));
     let error =
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
-    assert!(error.to_string().starts_with("opening"), "{error}");
+    assert!(
+        error.to_string().starts_with("opening"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // A partition that opens and has no end to measure: a pipe.
     std::fs::remove_dir(machine.path("dev/vda5")).expect("removed");
     rustix::fs::mknodat(
@@ -721,7 +832,8 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
         written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
     assert!(
         error.to_string().starts_with("asking the size of"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     // No link udev made for the slot: no slot to tell free.
     std::fs::remove_file(machine.path("dev/disk/atomos/b-verity")).expect("removed");
@@ -798,16 +910,32 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     let spoiled = partition(|bytes| bytes[0] ^= 1, Failing::Nothing);
     let error = written::part_written((&spoiled, &at), &update.manifest, Part::System, &handing)
         .expect_err("spoiled");
-    assert!(matches!(error, Error::ReadBack { .. }), "{error}");
-    assert!(error.to_string().contains("disk is failing"), "{error}");
+    assert!(
+        matches!(error, Error::ReadBack { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("disk is failing"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let unsettled = partition(|_| {}, Failing::Settling);
     let error = written::part_written((&unsettled, &at), &update.manifest, Part::System, &handing)
         .expect_err("gone");
-    assert!(error.to_string().starts_with("settling"), "{error}");
+    assert!(
+        error.to_string().starts_with("settling"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let unread = partition(|_| {}, Failing::Loading);
     let error = written::part_written((&unread, &at), &update.manifest, Part::System, &handing)
         .expect_err("gone");
-    assert!(error.to_string().starts_with("reading back"), "{error}");
+    assert!(
+        error.to_string().starts_with("reading back"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // One that cannot be read back at all, being shorter than it was said.
     let short = Spoiling {
         file: std::fs::File::open(machine.path("efi/EFI/Linux/atomos_20261201T0800Z.efi"))
@@ -817,7 +945,11 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     };
     let error = written::part_written((&short, &at), &update.manifest, Part::System, &handing)
         .expect_err("short");
-    assert!(error.to_string().starts_with("writing"), "{error}");
+    assert!(
+        error.to_string().starts_with("writing"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

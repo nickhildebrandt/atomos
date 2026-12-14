@@ -76,12 +76,12 @@ impl Prober {
         run(&["mkdir", "-p", &directory])?;
         run(&["chown", &format!("{user}:"), &directory])?;
         let held = Path::new(RUN).join("backup");
-        std::fs::create_dir_all(&held).map_err(|error| error.to_string())?;
-        std::fs::create_dir_all("/run/sshd").map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(&held).map_err(|error| atomos_journal::said(&error))?;
+        std::fs::create_dir_all("/run/sshd").map_err(|error| atomos_journal::said(&error))?;
         let written = |name: &str, contents: &str, mode: &str| {
             let path = held.join(name);
             std::fs::write(&path, contents)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
+                .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))?;
             run(&["chmod", mode, &path.to_string_lossy()]).map(|_| path)
         };
         let key = written("host_key", host_key, "0600")?;

@@ -223,7 +223,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
             &recording,
             &Cache::none(),
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let asked = recording.0.lock().expect("nothing else holds it").clone();
         asked.contains(&"locales".to_owned())
     };
@@ -272,10 +272,15 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         ) else {
             panic!("{id} took a step with nothing in it");
         };
-        assert!(error.to_string().contains(id), "{error}");
+        assert!(
+            error.to_string().contains(id),
+            "{}",
+            atomos_journal::said(&error)
+        );
         assert!(
             error.to_string().contains("the planner does not produce"),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -354,7 +359,11 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     ) else {
         panic!("nothing can be written through a link");
     };
-    assert!(error.to_string().contains("/etc/hostname"), "{error}");
+    assert!(
+        error.to_string().contains("/etc/hostname"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- what reads them (§7) -----------------------------------------------
@@ -368,7 +377,10 @@ fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bo
         .env("LANG", "C")
         .output()
         .unwrap_or_else(|error| {
-            panic!("{program} runs; the mechanism stage checks it is installed: {error}")
+            panic!(
+                "{program} runs; the mechanism stage checks it is installed: {}",
+                atomos_journal::said(&error)
+            )
         });
     (
         out.status.success(),

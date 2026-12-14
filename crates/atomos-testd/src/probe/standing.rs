@@ -60,7 +60,7 @@ impl Prober {
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
-            std::fs::write(&root, authority).map_err(|error| error.to_string())?;
+            std::fs::write(&root, authority).map_err(|error| atomos_journal::said(&error))?;
             prober.instance_root = Some(root);
         }
         prober.logins = keys(logins)?;

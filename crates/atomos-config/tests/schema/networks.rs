@@ -66,7 +66,9 @@ fn the_three_ways_of_having_an_address_are_accepted() {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: consumer\n    address: {good}\n{credentials}"
         ));
-        read("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("test.yaml", &source).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
 }
 
@@ -195,7 +197,11 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
         ),
     )
     .expect_err("no such value");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -342,7 +348,11 @@ fn vlan_ids_outside_the_standard_are_rejected() {
         // it once, and saying it twice is a different error.
         let source = one_network("").replace("vlan: 20", &format!("vlan: {bad}"));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("VLAN"), "for {bad}: {error}");
+        assert!(
+            error.to_string().contains("VLAN"),
+            "for {bad}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -355,9 +365,14 @@ fn a_network_this_machine_runs_says_which_vlan_it_is() {
     let error = read("t.yaml", &source).expect_err("rejected");
     assert!(
         error.to_string().contains("does not say which VLAN"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
-    assert!(error.to_string().contains("1 to 4094"), "{error}");
+    assert!(
+        error.to_string().contains("1 to 4094"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -369,7 +384,8 @@ fn a_network_this_machine_only_joins_may_leave_it_out() {
         "networks:\n  - name: wan\n    role: consumer\n    vlan: 7\n    address: dhcp\n",
     ] {
         let source = with_preamble(network);
-        read("t.yaml", &source).unwrap_or_else(|error| panic!("{network}: {error}"));
+        read("t.yaml", &source)
+            .unwrap_or_else(|error| panic!("{network}: {}", atomos_journal::said(&error)));
     }
 }
 
@@ -380,7 +396,8 @@ fn a_subdomain_is_one_label() {
         let error = read("t.yaml", &source).expect_err("rejected");
         assert!(
             error.to_string().contains("DNS label"),
-            "for {bad:?}: {error}"
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -395,7 +412,11 @@ fn dhcp_ranges_that_are_not_ranges_are_rejected() {
     ] {
         let source = one_network(&format!("    dhcp:\n      range: {bad:?}\n"));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("range"), "for {bad:?}: {error}");
+        assert!(
+            error.to_string().contains("range"),
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -406,7 +427,11 @@ fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: {bad:?}\n      passphrase: vault:wifi\n"
         ));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("SSID"), "for {bad:?}: {error}");
+        assert!(
+            error.to_string().contains("SSID"),
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -420,7 +445,9 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
              pppoe:\n      username: {good:?}\n      password: vault:isp\n\
              vault:\n  unlock: passphrase\n"
         ));
-        read("t.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("t.yaml", &source).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
 
     for bad in ["", "with space", "with\"quote", "back\\slash"] {
@@ -431,7 +458,8 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
         let error = read("t.yaml", &source).expect_err("rejected");
         assert!(
             error.to_string().contains("PPPoE account name"),
-            "for {bad:?}: {error}"
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -451,8 +479,8 @@ fn a_pppoe_method_is_one_of_three_and_the_two_never_admitted_are_refused_saying_
         ("chap", Authentication::Chap),
         ("ms_chap_v2", Authentication::MsChapV2),
     ] {
-        let config =
-            read("t.yaml", &written(method)).unwrap_or_else(|error| panic!("{method}: {error}"));
+        let config = read("t.yaml", &written(method))
+            .unwrap_or_else(|error| panic!("{method}: {}", atomos_journal::said(&error)));
         let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
         assert_eq!(
             pppoe.authentication.as_ref().map(|m| m.value),
@@ -494,7 +522,11 @@ fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
          pppoe:\n      username: ISP-user\n      password: hunter2\n",
     );
     let error = read("t.yaml", &source).expect_err("rejected");
-    assert!(error.to_string().contains("vault:"), "{error}");
+    assert!(
+        error.to_string().contains("vault:"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

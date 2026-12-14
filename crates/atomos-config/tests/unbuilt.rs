@@ -101,7 +101,8 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until
     let source = "name: gw\ndomain: home.arpa\ntarget: installation\nnetworks:\n  - name: lan\n    \
                   role: provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
                   tpm\n";
-    let config = read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+    let config =
+        read("gw.yaml", source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(
         config
             .references()

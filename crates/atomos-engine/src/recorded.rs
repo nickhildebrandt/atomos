@@ -105,8 +105,12 @@ impl Recorded {
     /// atomos that built it or of this one is not known, or the archive's
     /// state it names is no state, or not the one its release files make.
     pub fn read(text: &str, commit: Option<&str>) -> Result<Self, Refusal> {
-        let unread =
-            |error: serde_json::Error| Refusal(format!("it is not the record of a build: {error}"));
+        let unread = |error: serde_json::Error| {
+            Refusal(format!(
+                "it is not the record of a build: {}",
+                atomos_journal::said(&error)
+            ))
+        };
         let value: serde_json::Value = serde_json::from_str(text).map_err(unread)?;
         // The base image a record written before Q-375 names: none in one
         // this atomos writes.
@@ -404,7 +408,10 @@ impl Origin {
             Self::Archive => fetch(url),
             Self::Snapshot(taken) => snapshot(taken),
             Self::Pinned(taken) => fetch(url).or_else(|missing| {
-                tracing::debug!("{url}: {missing}; from snapshot.debian.org");
+                tracing::debug!(
+                    "{url}: {}; from snapshot.debian.org",
+                    atomos_journal::said(&missing)
+                );
                 snapshot(taken)
             }),
         }
@@ -445,7 +452,7 @@ pub fn heard(
         )),
         (Some((state, releases)), true) => {
             let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch)
-                .map_err(|error| Refusal(error.to_string()))?;
+                .map_err(|error| Refusal(atomos_journal::said(&error)))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
     }
@@ -706,11 +713,13 @@ mod tests {
         let none = read("<html>").expect_err("no record");
         assert!(
             none.0.starts_with("it is not the record of a build: "),
-            "{none}"
+            "{}",
+            atomos_journal::said(&none)
         );
         assert!(
             none.to_string().starts_with("not as recorded: it is not"),
-            "{none}"
+            "{}",
+            atomos_journal::said(&none)
         );
     }
 

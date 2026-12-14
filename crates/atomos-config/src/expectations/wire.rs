@@ -1714,7 +1714,7 @@ mod tests {
                      vault:\n  unlock: {unlock}\n"
                 ),
             )
-            .unwrap_or_else(|error| panic!("{unlock}: {error}"))
+            .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_journal::said(&error)))
         };
         let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()

@@ -450,8 +450,12 @@ mod tests {
             administrator_named(None, Some("Ada.Lovelace".to_owned())).ok(),
             Some("adalovelace".to_owned())
         );
-        let said = administrator_named(None, None).expect_err("no name");
-        assert!(said.to_string().contains("--administrator"), "{said}");
+        let error = administrator_named(None, None).expect_err("no name");
+        assert!(
+            error.to_string().contains("--administrator"),
+            "{}",
+            atomos_journal::said(error.as_ref())
+        );
     }
 
     #[test]

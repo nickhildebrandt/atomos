@@ -55,8 +55,9 @@ fn main() -> ExitCode {
             // The chain is the message. Each layer added the context it had,
             // and saying only the outermost would throw away the line number
             // the parser worked to keep. Each cause is said once, by the layer
-            // that returns it (§6).
-            output.error(&format!("{error:#}"));
+            // that returns it (§6), and said as every program says its last
+            // word (§5d rule 39).
+            output.error(&atomos_journal::said(error.as_ref()));
             ExitCode::FAILURE
         }
     }
@@ -803,9 +804,10 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
 
     if let Err(error) = atomos_image::elf::read(&binary) {
         anyhow::bail!(
-            "{} is not usable: {error}. It runs on the machine the image is for -- build it with \
+            "{} is not usable: {}. It runs on the machine the image is for -- build it with \
              `cargo build -p {program} --release`",
-            path.display()
+            path.display(),
+            atomos_journal::said(&error)
         );
     }
     Ok(binary)

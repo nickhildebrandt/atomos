@@ -341,13 +341,15 @@ fn a_store_without_room_is_refused_and_left_as_it_was() {
     let error = store.enrol(&[0x30; 200], &[]).expect_err("no room");
     assert!(
         matches!(error, Error::Full { needed, room: 228 } if needed > 228),
-        "{error:?}"
+        "{}",
+        atomos_journal::said(&error)
     );
     assert!(
         error
             .to_string()
             .starts_with("the variable store holds 228 bytes of variables"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     assert_eq!(store, before);
     assert_eq!(

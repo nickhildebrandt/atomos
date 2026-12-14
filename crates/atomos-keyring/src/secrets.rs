@@ -198,10 +198,18 @@ mod tests {
             ),
         ] {
             let error = read(&text).expect_err(&text);
-            assert!(error.to_string().contains(why), "{text:?}: {error}");
+            assert!(
+                error.to_string().contains(why),
+                "{text:?}: {}",
+                atomos_journal::said(&error)
+            );
         }
         let error = read(&format!("# a remark\n\n{UUID}\tx")).expect_err("a short line");
-        assert!(error.to_string().starts_with("line 3 of "), "{error}");
+        assert!(
+            error.to_string().starts_with("line 3 of "),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     proptest::proptest! {

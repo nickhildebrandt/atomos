@@ -302,7 +302,12 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
         let refused: Result<(), dbus::Error> =
             proxy.method_call(AGENT_INTERFACE, method, (&empty, &path));
         let error = refused.expect_err(method);
-        assert_eq!(error.name(), Some(failed), "{method}: {error}");
+        assert_eq!(
+            error.name(),
+            Some(failed),
+            "{method}: {}",
+            atomos_journal::said(&error)
+        );
     }
     let cancelled: Result<(), dbus::Error> =
         proxy.method_call(AGENT_INTERFACE, "CancelGetSecrets", (&path, "pppoe"));

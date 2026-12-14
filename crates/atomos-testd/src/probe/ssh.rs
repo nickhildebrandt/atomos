@@ -36,14 +36,14 @@ pub(super) fn keys(handed: &str) -> Result<BTreeMap<String, PathBuf>, String> {
         return Ok(out);
     }
     let directory = Path::new(RUN).join("logins");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&directory).map_err(|error| atomos_journal::said(&error))?;
     run(&["chmod", "0700", &directory.to_string_lossy()])?;
     for line in handed.lines().filter(|line| !line.is_empty()) {
         let Some((account, key)) = line.split_once('\t') else {
             return Err(format!("logins: {line:?} is no account and key"));
         };
         let file = directory.join(account);
-        std::fs::write(&file, unescape(key)).map_err(|error| error.to_string())?;
+        std::fs::write(&file, unescape(key)).map_err(|error| atomos_journal::said(&error))?;
         run(&["chmod", "0600", &file.to_string_lossy()])?;
         out.insert(account.to_owned(), file);
     }

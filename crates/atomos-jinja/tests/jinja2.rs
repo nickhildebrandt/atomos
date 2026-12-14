@@ -3,7 +3,8 @@
 //! Templates rendered as Jinja2 renders them.
 //!
 //! Every case in `cases/` was rendered by Jinja2 3.1.6 and by this engine, and
-//! records what the engine answers: its output, or its error as it prints. A
+//! records what the engine answers: its output, or its error as it prints --
+//! said with every cause under it (CONTRIBUTING §5d rule 39). A
 //! case Jinja2 answers the same way says nothing more. A case it answers
 //! otherwise also records Jinja2's answer and names the difference, which is
 //! one of [`DIFFERENCES`] -- the engine's own choices, which
@@ -140,8 +141,8 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
         .enumerate()
         .map(|(index, line)| {
             let at = format!("fixtures/jinja2/{name}.jsonl:{}", index + 1);
-            let case: serde_json::Value =
-                serde_json::from_str(line).unwrap_or_else(|error| panic!("{at}: {error}"));
+            let case: serde_json::Value = serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("{at}: {}", atomos_journal::said(&error)));
             let template = text(&case, "t").unwrap_or_else(|| panic!("{at}: no template"));
             let answer = match (text(&case, "out"), text(&case, "err")) {
                 (Some(output), None) => Ok(output),
@@ -173,12 +174,12 @@ fn render_case(template: &str) -> Result<String, String> {
     environment.set_fuel(1_000_000);
     let template = environment
         .template_from_named_str("case", template)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| atomos_journal::said(&error))?;
     let mut out = Vec::new();
     template
         .render_to_write(Value::from(()), &mut out)
-        .map_err(|error| error.to_string())?;
-    String::from_utf8(out).map_err(|error| format!("not UTF-8: {error}"))
+        .map_err(|error| atomos_journal::said(&error))?;
+    String::from_utf8(out).map_err(|error| format!("not UTF-8: {}", atomos_journal::said(&error)))
 }
 
 /// Renders every case of `name` and says which answer otherwise than
@@ -507,8 +508,8 @@ fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case
     for (index, (template, theirs)) in templates.iter().zip(&answers).enumerate() {
         let chunk = &characters[index / filters.len() * 4096..];
         let read = |answer: &Result<String, String>| -> Vec<String> {
-            serde_json::from_str(answer.as_deref().unwrap_or_else(|error| panic!("{error}")))
-                .unwrap_or_else(|error| panic!("{error}"))
+            serde_json::from_str(answer.as_deref().unwrap_or_else(|why| panic!("{why}")))
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
         };
         let (ours, theirs) = (read(&render_case(template)), read(theirs));
         for ((ours, theirs), c) in ours.iter().zip(&theirs).zip(chunk) {
@@ -590,9 +591,10 @@ fn python_says(program: &str) -> String {
     let output = Command::new("python3")
         .args(["-c", program])
         .output()
-        .unwrap_or_else(|error| panic!("python3: {error}"));
+        .unwrap_or_else(|error| panic!("python3: {}", atomos_journal::said(&error)));
     assert!(output.status.success(), "python3 failed");
-    String::from_utf8(output.stdout).unwrap_or_else(|error| panic!("python3 printed {error}"))
+    String::from_utf8(output.stdout)
+        .unwrap_or_else(|error| panic!("python3 printed {}", atomos_journal::said(&error)))
 }
 
 /// What Jinja2 answers for each template: its output, or the name of the
@@ -615,7 +617,7 @@ for line in sys.stdin:
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap_or_else(|error| panic!("python3: {error}"));
+        .unwrap_or_else(|error| panic!("python3: {}", atomos_journal::said(&error)));
     let mut input = String::new();
     for template in templates {
         input.push_str(&serde_json::Value::from(template).to_string());
@@ -628,11 +630,11 @@ for line in sys.stdin:
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
     let output = python
         .wait_with_output()
-        .unwrap_or_else(|error| panic!("python3: {error}"));
+        .unwrap_or_else(|error| panic!("python3: {}", atomos_journal::said(&error)));
     writer
         .join()
         .unwrap_or_else(|_| panic!("writing to python3"))
-        .unwrap_or_else(|error| panic!("writing to python3: {error}"));
+        .unwrap_or_else(|error| panic!("writing to python3: {}", atomos_journal::said(&error)));
     assert!(
         output.status.success(),
         "python3 with Jinja2 failed: is python3-jinja2 installed?"
@@ -640,8 +642,8 @@ for line in sys.stdin:
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(|line| {
-            let answer: serde_json::Value =
-                serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"));
+            let answer: serde_json::Value = serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("{line}: {}", atomos_journal::said(&error)));
             match (text(&answer, "ok"), text(&answer, "error")) {
                 (Some(output), _) => Ok(output),
                 (None, Some(error)) => Err(error),

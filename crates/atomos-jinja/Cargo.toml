@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The template engine: Jinja2's language, atomos's own (decision 0030)"
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it
+# (§5d rule 39).
+atomos-journal = { workspace = true }
 # Properties the engine holds for any value or template, checked inside
 # every `cargo test` (CONTRIBUTING §7). Already in the build.
 proptest = { workspace = true }

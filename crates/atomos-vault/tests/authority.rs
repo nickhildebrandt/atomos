@@ -90,8 +90,12 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
             "not its certificate's",
         ),
     ] {
-        let error = Root::read(&bytes).expect_err(what).to_string();
-        assert!(error.contains(says), "{what}: {error}");
+        let error = Root::read(&bytes).expect_err(what);
+        assert!(
+            error.to_string().contains(says),
+            "{what}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -311,7 +315,11 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     assert_eq!(server.ends(), servers.ends());
     assert!(server.key().expose_secret().contains("BEGIN PRIVATE KEY"));
     let nobody = servers.server(&[], SystemTime::now()).expect_err("no name");
-    assert!(nobody.to_string().contains("names no server"), "{nobody}");
+    assert!(
+        nobody.to_string().contains("names no server"),
+        "{}",
+        atomos_journal::said(&nobody)
+    );
 }
 
 #[test]

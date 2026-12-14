@@ -164,7 +164,11 @@ fn a_file_that_is_not_there_says_which_path_the_configuration_wrote() {
     let Err(error) = workspace.sources().read("./motd") else {
         panic!("there is no such file");
     };
-    assert!(error.to_string().contains("./motd"), "{error}");
+    assert!(
+        error.to_string().contains("./motd"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -188,18 +192,30 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     let Err(error) = workspace.sources().read("site/secret") else {
         panic!("a file nothing may read is not a file the build can copy");
     };
-    assert!(error.to_string().contains("site/secret"), "{error}");
+    assert!(
+        error.to_string().contains("site/secret"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let Err(error) = workspace.sources().walk("site", false) else {
         panic!("a tree with a file nothing may read is not one the build can copy");
     };
-    assert!(error.to_string().contains("site/secret"), "{error}");
+    assert!(
+        error.to_string().contains("site/secret"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let Err(error) = workspace.sources().walk("shut", false) else {
         panic!("a directory nothing may list is not a tree the build can copy");
     };
     // The directory that could not be listed, not only the tree it is in.
-    assert!(error.to_string().contains("shut/inside"), "{error}");
+    assert!(
+        error.to_string().contains("shut/inside"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // Put it back, or the workspace cannot be cleaned up.
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
@@ -222,7 +238,11 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
         panic!("a name that is not text should be refused");
     };
     // Quoted, so the backslash of the escaped byte is doubled.
-    assert!(error.to_string().contains(r"site/caf\\xe9"), "{error}");
+    assert!(
+        error.to_string().contains(r"site/caf\\xe9"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     fs::remove_file(&odd).expect("removed");
 
     // And a link whose target is not text.
@@ -234,8 +254,16 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     let Err(error) = workspace.sources().walk("site", false) else {
         panic!("a link whose target is not text should be refused");
     };
-    assert!(error.to_string().contains("site/menu"), "{error}");
-    assert!(error.to_string().contains("not UTF-8"), "{error}");
+    assert!(
+        error.to_string().contains("site/menu"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("not UTF-8"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -263,11 +291,19 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     let Err(error) = sources.tree_root("releases/42/index.html") else {
         panic!("a file is not a tree");
     };
-    assert!(error.to_string().contains("not one"), "{error}");
+    assert!(
+        error.to_string().contains("not one"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let Err(error) = sources.tree_root("nowhere") else {
         panic!("nothing is not a tree");
     };
-    assert!(error.to_string().contains("nowhere"), "{error}");
+    assert!(
+        error.to_string().contains("nowhere"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -289,5 +325,9 @@ fn something_a_copy_cannot_carry_is_refused_by_name() {
     let Err(error) = workspace.sources().read("listening") else {
         panic!("a socket is not something a copy can carry");
     };
-    assert!(error.to_string().contains("cannot carry"), "{error}");
+    assert!(
+        error.to_string().contains("cannot carry"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

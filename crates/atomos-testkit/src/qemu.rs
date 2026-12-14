@@ -1052,8 +1052,9 @@ fn emptied(path: &Path) {
     };
     if let Err(error) = removed {
         panic!(
-            "{} could not be emptied for the test: {error}",
-            path.display()
+            "{} could not be emptied for the test: {}",
+            path.display(),
+            atomos_journal::said(&error)
         );
     }
 }
@@ -1129,8 +1130,9 @@ fn connected(socket: &Path, guest: &mut Child) -> Option<std::os::unix::net::Uni
             Err(_) if matches!(guest.try_wait(), Ok(Some(_))) => return None,
             Err(error) if std::time::Instant::now() > until => {
                 panic!(
-                    "QEMU did not open the serial line {}: {error}",
-                    socket.display()
+                    "QEMU did not open the serial line {}: {}",
+                    socket.display(),
+                    atomos_journal::said(&error)
                 )
             }
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),

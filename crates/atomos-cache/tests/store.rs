@@ -520,7 +520,11 @@ fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
     fs::create_dir_all(&staged).expect("a store's folder");
     symlink(&elsewhere, staged.join("staging")).expect("a link");
     let refused = Store::open(&staged).expect_err("no store through a link");
-    assert!(matches!(refused, Error::Unusable { .. }), "{refused}");
+    assert!(
+        matches!(refused, Error::Unusable { .. }),
+        "{}",
+        atomos_journal::said(&refused)
+    );
 
     // A folder of entries a link: nothing written there, nothing read.
     let store = workspace.store();
@@ -764,7 +768,8 @@ fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
     let refused = store.writing().expect_err("not through a link");
     assert!(
         refused.to_string().starts_with("the cache at "),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }
 

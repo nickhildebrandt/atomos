@@ -586,7 +586,8 @@ fn a_path_that_tries_to_leave_the_image_is_refused() {
         };
         assert!(
             error.to_string().contains(expected),
-            "for {path} expected {expected:?}, got: {error}"
+            "for {path} expected {expected:?}, got: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -640,9 +641,13 @@ fn writing_onto_a_symbolic_link_is_refused_too() {
     let error = rootfs
         .write("/etc/passwd", b"root:x:0:0\n", 0o644)
         .expect_err("a link at the destination");
-    assert!(error.to_string().contains("symbolic link"), "{error}");
+    assert!(
+        error.to_string().contains("symbolic link"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let Error::ThroughLink { link, target, .. } = error else {
-        panic!("{error:?}");
+        panic!("{}", atomos_journal::said(&error));
     };
     assert_eq!((link.as_str(), target.as_str()), ("passwd", "/etc/shadow"));
 }
@@ -717,12 +722,20 @@ fn a_directory_is_not_replaced_by_a_file_without_saying_so() {
     let error = rootfs
         .write("/etc/ssh/sshd_config.d", b"not a directory", 0o644)
         .expect_err("a directory is there");
-    assert!(error.to_string().contains("already a directory"), "{error}");
+    assert!(
+        error.to_string().contains("already a directory"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let error = rootfs
         .link("/etc/ssh/sshd_config.d", "elsewhere")
         .expect_err("a directory is there");
-    assert!(error.to_string().contains("already a directory"), "{error}");
+    assert!(
+        error.to_string().contains("already a directory"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -764,7 +777,11 @@ fn a_directory_cannot_be_made_where_something_else_already_is() {
         let error = rootfs
             .directory(path, 0o755, Owner::ROOT)
             .expect_err("something is already there");
-        assert!(error.to_string().contains(what), "for {path}: {error}");
+        assert!(
+            error.to_string().contains(what),
+            "for {path}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -795,7 +812,11 @@ fn a_link_cannot_replace_something_that_is_not_a_link() {
         ("/usr/bin/sh", "a hard link"),
     ] {
         let error = rootfs.link(path, "elsewhere").expect_err("occupied");
-        assert!(error.to_string().contains(what), "for {path}: {error}");
+        assert!(
+            error.to_string().contains(what),
+            "for {path}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -839,7 +860,11 @@ fn a_file_may_replace_a_file_but_not_a_directory() {
     let error = rootfs
         .write("/etc", b"not a directory", 0o644)
         .expect_err("a directory is there");
-    assert!(error.to_string().contains("already a directory"), "{error}");
+    assert!(
+        error.to_string().contains("already a directory"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -852,7 +877,11 @@ fn a_link_still_cannot_be_made_through_a_link() {
     let error = rootfs
         .link("/etc/elsewhere/thing", "../x")
         .expect_err("through a link");
-    assert!(error.to_string().contains("symbolic link"), "{error}");
+    assert!(
+        error.to_string().contains("symbolic link"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -984,7 +1013,8 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
         error
             .to_string()
             .contains("not written the way the image writes names"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let error = refused(vec![
         ("evil", link("../../outside")),
@@ -992,17 +1022,23 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
     ]);
     assert!(
         matches!(&error, Error::ThroughFile { part, .. } if part == "evil"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     let error = refused(vec![("usr/bin/sh", hard("/etc/passwd"))]);
-    assert!(matches!(error, Error::Unlinked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Unlinked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let error = refused(vec![
         ("usr/bin", Entry::directory(0o755)),
         ("usr/bin/sh", hard("usr/bin")),
     ]);
     assert!(
         error.to_string().contains("not a file in the image"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -1018,7 +1054,11 @@ fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
     let error = rootfs
         .put("/usr/bin/sh", link.clone())
         .expect_err("nothing to link to yet");
-    assert!(matches!(error, Error::Unlinked { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Unlinked { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     rootfs
         .write("/usr/bin/dash", b"a shell", 0o755)

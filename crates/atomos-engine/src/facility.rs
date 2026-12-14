@@ -99,7 +99,7 @@ impl<'a> Recipes<'a> {
     pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
         self.signer
             .sign_module(module)
-            .map_err(|error| Refusal(error.to_string()))
+            .map_err(|error| Refusal(atomos_journal::said(&error)))
     }
 
     /// What signs this build's modules, as a result's name in the store
@@ -188,8 +188,13 @@ pub fn source(
     pinned: &Pinned<'_>,
     now: SystemTime,
 ) -> Result<Vec<u8>, Refusal> {
-    let digest = Digest::read(&format!("sha256:{}", pinned.sha256))
-        .map_err(|error| Refusal(format!("the pinned SHA-256 of {}: {error}", pinned.url)))?;
+    let digest = Digest::read(&format!("sha256:{}", pinned.sha256)).map_err(|error| {
+        Refusal(format!(
+            "the pinned SHA-256 of {}: {}",
+            pinned.url,
+            atomos_journal::said(&error)
+        ))
+    })?;
     if let Some(kept) = cache.blob(&digest) {
         tracing::debug!("{}: from the store", pinned.url);
         return Ok(kept);
@@ -228,7 +233,10 @@ fn kept(
     }
     if let Err(error) = cache.keep_blob(digest, &bytes) {
         let url = pinned.url;
-        tracing::info!("{url}: not kept, so fetched again next time: {error}");
+        tracing::info!(
+            "{url}: not kept, so fetched again next time: {}",
+            atomos_journal::said(&error)
+        );
     }
     Ok(bytes)
 }
@@ -246,9 +254,12 @@ pub fn signed_for(
     now: SystemTime,
 ) -> Result<(), Refusal> {
     let mut keyring = Keyring::default();
-    keyring
-        .read(pinned.key)
-        .map_err(|error| Refusal(format!("the release key atomos carries: {error}")))?;
+    keyring.read(pinned.key).map_err(|error| {
+        Refusal(format!(
+            "the release key atomos carries: {}",
+            atomos_journal::said(&error)
+        ))
+    })?;
     if !keyring.anchor(pinned.key_sha256) {
         return Err(Refusal(format!(
             "the release key atomos carries is not the key whose SHA-256 is {}, which it pins",
@@ -257,8 +268,9 @@ pub fn signed_for(
     }
     let verified = verify(&keyring, checksums, now).map_err(|error| {
         Refusal(format!(
-            "{}, the signed list of checksums: {error}",
-            pinned.checksums
+            "{}, the signed list of checksums: {}",
+            pinned.checksums,
+            atomos_journal::said(&error)
         ))
     })?;
     let named = verified.text.lines().any(|line| {
@@ -290,7 +302,10 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
         }
         Err(error) => {
             let key = hex::encode(key);
-            tracing::info!("a result kept under {key}: unread, built again: {error}");
+            tracing::info!(
+                "a result kept under {key}: unread, built again: {}",
+                atomos_journal::said(&error)
+            );
             None
         }
     }
@@ -302,7 +317,10 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
     if let Err(error) = cache.keep_recipe_result(key, &bytes) {
         let key = hex::encode(key);
-        tracing::info!("a result built under {key}: not kept, built again next time: {error}");
+        tracing::info!(
+            "a result built under {key}: not kept, built again next time: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -387,8 +405,14 @@ mod tests {
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
         use std::os::unix::fs::PermissionsExt as _;
+        atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
+        // A result kept whole that is no layer: read, and built again.
+        cache
+            .keep_recipe_result(&[4; 32], b"no layer")
+            .expect("kept");
+        assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
@@ -414,6 +438,43 @@ mod tests {
         result.write("/out", b"built", 0o644).expect("written");
         super::keep(&cache, &[3; 32], &result);
         assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
+        // Each said with why, every cause under it (§5d rule 39).
+        let heard: Vec<String> = atomos_testkit::heard::heard()
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect();
+        let said = |start: &str| {
+            heard
+                .iter()
+                .find(|line| line.starts_with(start))
+                .unwrap_or_else(|| panic!("nothing said {start}: {heard:?}"))
+        };
+        assert!(
+            said("https://example.org/release.tar.gz: not kept, so fetched again next time: ")
+                .contains("Permission denied"),
+            "{heard:?}"
+        );
+        assert!(
+            said(&format!(
+                "a result built under {}: not kept",
+                hex::encode([3; 32])
+            ))
+            .contains("Permission denied"),
+            "{heard:?}"
+        );
+        let unread = crate::layer::apply(&mut atomos_modulekit::rootfs::Rootfs::new(), b"no layer")
+            .expect_err("no layer");
+        assert_eq!(
+            said(&format!(
+                "a result kept under {}: unread",
+                hex::encode([4; 32])
+            )),
+            &format!(
+                "a result kept under {}: unread, built again: {}",
+                hex::encode([4; 32]),
+                atomos_journal::said(&unread)
+            )
+        );
         for place in ["blobs", "recipes"] {
             std::fs::set_permissions(
                 directory.path().join(place),

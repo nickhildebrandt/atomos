@@ -203,7 +203,8 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
         Err(error) => (
             format!(
                 "atomos-init: the machine ID is made for this boot, because it could not be \
-                 kept on the ESP: {error}\n"
+                 kept on the ESP: {}\n",
+                atomos_journal::said(&error)
             ),
             Warning,
             None,
@@ -265,7 +266,10 @@ pub(crate) fn name(root: &Path) {
         Ok(None) => {}
         Err(error) => crate::say(
             Warning,
-            &format!("atomos-init: the host name is the class's, unfilled, because {error}\n"),
+            &format!(
+                "atomos-init: the host name is the class's, unfilled, because {}\n",
+                atomos_journal::said(&error)
+            ),
         ),
     }
 }

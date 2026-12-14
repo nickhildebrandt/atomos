@@ -38,7 +38,7 @@ fn each_suite_verifies_with_the_signers_gpgv_names() {
     let keyring = debian();
     for (suite, signers) in SUITES {
         let verified = verify(&keyring, &common::fixture("openpgp", suite), common::then())
-            .unwrap_or_else(|error| panic!("{suite}: {error}"));
+            .unwrap_or_else(|error| panic!("{suite}: {}", atomos_journal::said(&error)));
         assert_eq!(
             verified.signers.len(),
             signers,
@@ -628,7 +628,7 @@ fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
             .arg(&signed)
             .arg(&file)
             .output()
-            .unwrap_or_else(|error| panic!("{program} runs: {error}"))
+            .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_journal::said(&error)))
             .status
             .success()
     };

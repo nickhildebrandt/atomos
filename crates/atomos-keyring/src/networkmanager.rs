@@ -135,9 +135,12 @@ impl Agent {
             String,
             Vec<String>,
             u32,
-        ) = question
-            .read5()
-            .map_err(|error| Refusal::Failed(format!("not a question this answers: {error}")))?;
+        ) = question.read5().map_err(|error| {
+            Refusal::Failed(format!(
+                "not a question this answers: {}",
+                atomos_journal::said(&error)
+            ))
+        })?;
         let uuid = connection
             .get("connection")
             .and_then(|identity| identity.get("uuid"))

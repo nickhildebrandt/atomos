@@ -888,7 +888,7 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     use atomos_config::schema::units::Size;
     text.parse::<Size>()
         .map(|size| size.bytes())
-        .map_err(|error| error.to_string())
+        .map_err(|error| atomos_journal::said(&error))
 }
 
 /// The things that can be done with the lock list.

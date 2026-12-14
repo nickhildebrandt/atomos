@@ -495,8 +495,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   made.
 - `atomos-output` and `atomos-tui` depend on nothing of this project. Every
   tool shows and asks through them, and they cannot reach into what they show.
-- `atomos-template` depends on nothing of this project but `atomos-jinja`, and
-  on nothing that can reach a process or a file. That is the split §15.7
+- `atomos-template` depends on nothing of this project but `atomos-jinja`
+  and the journal's leaf (rule 39 below), and on nothing that can reach a
+  process or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's
   work (§14b), **rendering** with it is this crate's, and a library that could
   do both would put the one dangerous half everywhere the safe half is wanted.
@@ -507,7 +508,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `ureq`, and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` on the
   machine built -- so it carries nothing either side could not.
-- `atomos-cryptography` depends on nothing of this project, and on OpenSSL
+- `atomos-cryptography` depends on nothing of this project but
+  `atomos-journal`, a leaf whose one form it says OpenSSL's errors in (§5d
+  rule 39), and on OpenSSL
   (with `chacha20poly1305` for EX-7's legacy read). Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
@@ -529,7 +532,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   rule 28): the programs inside an image say their journal lines with the
   one's priorities -- and a failure to accept a connection, waited out, as
   one decides it, which the harness's server waits out the same way -- and
-  the build its errors as one line too; the other is the one reader of the
+  the build its errors as one line too, as every program, `atomos` and
+  `cargo xtask` among them, says its last word and every test a failure
+  (rule 39) -- and so every crate that makes an error text may reach it;
+  the other is the one reader of the
   mount table that `atomos write-image`, the build sandbox and the test
   daemon read.
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
@@ -537,8 +543,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   fetches them over, on `atomos-config`, whose catalogue names the warnings
   it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
   `dpkg --compare-versions` -- and moment as a record writes it it takes
-  rather than a second copy, and on `atomos-cryptography`, whose SHA-256
-  pins each feed (decision 0074). It is the build side's: a scan runs where
+  rather than a second copy, on `atomos-cryptography`, whose SHA-256
+  pins each feed (decision 0074), and on `atomos-journal`, whose one form it
+  says a feed's errors in (§5d rule 39). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-epoch` depends on nothing of this project, and is only ever a
@@ -547,8 +554,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the commit through
-  `atomos-revision`, its build dependency alone ([decision
-  0068](docs/decisions/0068-every-program-names-its-commit.md)).
+  `atomos-revision`, a build dependency ([decision
+  0068](docs/decisions/0068-every-program-names-its-commit.md)), and says
+  the error it stops on through `atomos-journal`, its other (§5d rule 39).
 - `atomos-revision` depends on `atomos-vault`, whose reader of a Git
   commit and whose civil day it reads a commit with, and on
   `atomos-journal`, whose one line it says an error in (§5d rule 28), and
@@ -560,7 +568,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `[build-dependencies]`.
 - `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
-  (decision 0071), on `atomos-output`, and on `atomos-engine`,
+  (decision 0071), on `atomos-output`, on `atomos-journal`, whose one line
+  it says its last word in (§5d rule 39), and on `atomos-engine`,
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
   archive and extractor pin and lay out the oracles' packages (decision
   0077), and on `atomos-cryptography`, whose digest names a laid-out
@@ -1115,6 +1124,34 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     it is safe. The breaker is atomos-https's `tests/interrupted.rs`, a
     binary of its own, which stops its process while a thread of it waits
     to read: a server's and a client's side.
+39. **An error reported to a person or a test, or made text, is said
+    whole**, by `atomos_journal::said` -- `said(error.as_ref())` for
+    anyhow's: its message, then each cause under it, each once. An error
+    says its cause once, as its source when the cause is an error (§6),
+    so its `Display` alone leaves out why: a sandbox test failed with "the
+    sandbox at …/2330087-0", and the full disk under it was never printed
+    (2026-12-14). A report is a panic, an assertion's message, a line on
+    standard output or error, a log line or field, a program's journal
+    line and a tool's output -- a program's last word and a test helper's
+    `unwrap_or_else(|error| panic!(…))` alike. Text is the boundary where
+    an error stops being one before it is reported: a `format!`, anyhow's
+    `anyhow!` and `bail!`, a `map_err(|error| error.to_string())`, the
+    `why` of another error -- an https client's failure flattened to a
+    `String` lost the io error under it there. Every error value is held
+    to the one form, whether it has a source today or not: a source added
+    later must not go unsaid where nobody looks, and anyhow's `{error:#}`,
+    which does say the chain, is refused for the same uniformity, not
+    because it loses a cause. `Debug` is the fallback only for a value
+    that has no `Display` -- an `Err` that holds no error -- since it
+    writes every field, those `Display` keeps to itself among them;
+    `expect` on a `Result` prints it so, which is the standard library's
+    choice. A text that tells nothing but an error's own message -- what
+    a test holds its `Display` to -- is read with `to_string()` and
+    reported whole beside it; a `String` an error was made into is a
+    reason, and bound as `why` (rule 16). `said` passes over a cause whose
+    whole text the layer directly above it holds, so a layer of another
+    crate's that says its source twice says it once, and a short cause
+    that a message further up happens to contain is still said.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1166,7 +1203,35 @@ own. The same reading finds a `ureq` agent made outside `atomos-https` --
 `ureq`'s free functions, its constructors, a configuration made an agent by
 `From` or `Into` -- and a connector of `ureq`'s own anywhere; a TLS feature
 of `ureq`'s is refused by `check_cryptography_dependents`, since it brings a
-TLS crate `ci/cryptography-crates.tsv` does not list.
+TLS crate `ci/cryptography-crates.tsv` does not list. And
+`check_error_chains` (rule 39): `ci/error-chains.py` reads every Rust file
+of a crate for a report -- `panic!` and its kin, an assertion's message
+(proptest's among them), `print!`, `eprint!` and their lines, `write!` and
+`writeln!` to standard error or output, `tracing`'s log lines and their
+`%` fields, a program's `say!`, `say(…)` and PID 1's `last_words(…)`, a
+tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
+text made of an error -- `format!`, `anyhow!`, `bail!`, `ensure!`, and a
+closure handed a `Result`'s error that answers `error.to_string()` or is
+`ToString::to_string` -- that writes an error value bare: `{error}`,
+`{error:#}`, or `{}` with `error`, `*error`, `error.to_string()` or
+`error.as_ref()` as its argument, and `{error:?}` in a report (a `format!`
+of it is a test of `Debug` itself). An error value is
+a name bound as `error` (rule 16); or one an `Err(..)` pattern binds, for
+an `if let`'s or `while let`'s body and the block around it otherwise, the
+parameter of a closure handed a `Result`'s error (`map_or_else` among
+them), or a `let` of a `Result`'s `expect_err(..)` or `unwrap_err()`, each
+until a later `let` shadows it; such a name may hold no error, and is held
+to `Display` alone. `why`, a `String` reason, is none. It asks itself its
+`FIXED` cases first, then puts the incident back into
+`crates/atomos-engine/tests/sandbox.rs`, its breaker, and must find it at
+its line. A name bound otherwise -- a function's parameter, a field --
+and an `Err(Error::Io { source, .. })` that takes a cause out are beyond
+it, and review holds them. The same reading holds §6's rule on secrets: a
+`#[source]` or `#[from]` field, or one named `source`, of an error derived
+in `atomos-vault`, `atomos-keyring` or `atomos-dyndns` is an error of
+`std::io`'s or of atomos's own, each of which it reads in turn; a cause
+named by a plain imported name, and a `source()` written by hand, are
+beyond it.
 
 ### The glossary
 
@@ -1204,7 +1269,15 @@ or returns it as `source()`, never both. Which one: `source()` when the cause is
 another error type a caller might inspect, the message when it is a string that
 exists only to be read. A layer that does both makes a printed chain repeat its
 innermost cause once per layer above it — a failed package step once said "the
-sandbox could not be set up" four times.
+sandbox could not be set up" four times. **Where an error is reported or
+made text, it is said whole** — `atomos_journal::said`, its message and every
+cause under it (§5d rule 39) — since a message alone leaves its source out.
+**No cause under an error a secret passes through may carry that secret.** An
+error of the vault, the keyring or a credential's client holds as `#[source]`
+an error of `std::io`'s or of atomos's own, never one of another crate's that
+may say the input it was handed — a serde or base64 error over secret bytes
+would put them in the journal the moment the chain is said; its reason is
+said in its own message, in words that name no input (`check_error_chains`).
 
 ### Error messages are a product feature
 

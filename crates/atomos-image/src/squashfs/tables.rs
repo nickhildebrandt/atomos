@@ -406,7 +406,11 @@ mod tests {
             ids.index_of(id).expect("inside the range");
         }
         assert_eq!(ids.count(), 65_535);
-        let error = ids.index_of(65_535).expect_err("one too many").to_string();
-        assert!(error.contains("16-bit index"), "{error}");
+        let error = ids.index_of(65_535).expect_err("one too many");
+        assert!(
+            error.to_string().contains("16-bit index"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }

@@ -395,9 +395,14 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 ..
             }
         ),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
-    assert!(error.to_string().contains("would do nothing"), "{error}");
+    assert!(
+        error.to_string().contains("would do nothing"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -429,7 +434,11 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
     let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
-    assert!(atomos_journal::said(&error).contains("refuses:"), "{error}");
+    assert!(
+        atomos_journal::said(&error).contains("refuses:"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -443,7 +452,11 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
     let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("a cycle has no plan");
     };
-    assert!(atomos_journal::said(&error).contains("no order"), "{error}");
+    assert!(
+        atomos_journal::said(&error).contains("no order"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- reading a plan ----------------------------------------------------
@@ -543,7 +556,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
         registry.add(Box::new(module)).expect("registers");
     }
     let plan = plan::derive(&common::config("name: gw\n"), &registry, &nothing())
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["z-writer", "a-reader"]);
 }

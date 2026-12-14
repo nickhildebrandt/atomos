@@ -872,14 +872,14 @@ mod tests {
         std::fs::write(&source, &image).expect("written");
         // Confirmed in advance, so that what refuses it is the one thing
         // asked before any question: whether this is root.
-        let said = write_image(&source, &disk, true, &Output::new(false))
-            .map_err(|error| format!("{error:#}"));
-        let said = said.expect_err("refused");
+        let why = write_image(&source, &disk, true, &Output::new(false))
+            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .expect_err("refused");
         assert!(
-            said.contains("needs root") && said.contains("nothing has been written"),
-            "{said}"
+            why.contains("needs root") && why.contains("nothing has been written"),
+            "{why}"
         );
-        assert!(said.contains("sudo atomos write-image"), "{said}");
+        assert!(why.contains("sudo atomos write-image"), "{why}");
     }
 
     // The whole way onto a device, as root, is a QEMU test in

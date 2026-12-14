@@ -644,7 +644,11 @@ mod tests {
             panic!("a terabyte");
         };
         assert!(matches!(error, Error::Declared { size } if size == 1 << 40));
-        assert!(error.to_string().contains("1048576 MiB"), "{error}");
+        assert!(
+            error.to_string().contains("1048576 MiB"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     #[test]

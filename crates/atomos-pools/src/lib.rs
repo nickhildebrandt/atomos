@@ -2403,14 +2403,14 @@ mod tests {
             "/dev/sdap1 is the member 1 of the pool data, and its disk is on USB: it is taken as \
              the list on the ESP names it"
         );
-        let (_, error, _) = super::told(
+        let (_, said, _) = super::told(
             &super::Noticed {
                 passed: BTreeSet::new(),
                 transported: BTreeSet::from([noticed[2].clone()]),
             },
             Ok(answered),
         );
-        assert!(error.starts_with("<5>atomos-pools: /dev/sdap1 "), "{error}");
+        assert!(said.starts_with("<5>atomos-pools: /dev/sdap1 "), "{said}");
     }
 
     #[test]
@@ -2934,7 +2934,8 @@ mod tests {
             unasked
                 .to_string()
                 .starts_with("asked [\"pools\", \"data\"]"),
-            "{unasked}"
+            "{}",
+            atomos_journal::said(&unasked)
         );
         let small = Faked::new();
         small.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);

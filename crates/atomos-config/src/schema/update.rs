@@ -243,7 +243,7 @@ mod tests {
                  - name: gw\n    instances: one\nadministrators:\n{entry}{update}"
             ),
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| atomos_journal::said(&error))
     }
 
     #[test]
@@ -252,19 +252,19 @@ mod tests {
             .expect("it reads");
         let update = read.update.expect("the block");
         assert_eq!(update.from.value, "https://images.example.net/office");
-        let plain = project("update:\n  from: http://images.example.net/office/\n", true)
+        let why = project("update:\n  from: http://images.example.net/office/\n", true)
             .expect_err("refused");
-        assert!(plain.contains("update.from"), "{plain}");
-        assert!(plain.contains("not an HTTPS address"), "{plain}");
-        let unsigned = project(
+        assert!(why.contains("update.from"), "{why}");
+        assert!(why.contains("not an HTTPS address"), "{why}");
+        let why = project(
             "update:\n  from: https://images.example.net/office/\n",
             false,
         )
         .expect_err("refused");
-        assert!(unsigned.contains("no administrator to sign"), "{unsigned}");
-        let unknown = project("update:\n  from: https://a.example/\n  every: 1d\n", true)
+        assert!(why.contains("no administrator to sign"), "{why}");
+        let why = project("update:\n  from: https://a.example/\n  every: 1d\n", true)
             .expect_err("refused");
-        assert!(unknown.contains("every"), "{unknown}");
+        assert!(why.contains("every"), "{why}");
         assert!(project("", false).expect("no update").update.is_none());
     }
 

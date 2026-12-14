@@ -269,7 +269,11 @@ the message\n";
         let refused = commit
             .signer(&list, "2025-12-14".parse().expect("a day"))
             .expect_err("expired");
-        assert!(refused.to_string().contains("2025-12-14"), "{refused}");
+        assert!(
+            refused.to_string().contains("2025-12-14"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
     }
 
     #[test]
@@ -297,7 +301,8 @@ the message\n";
             let refused = Commit::read(object).expect_err(said);
             assert!(
                 matches!(&refused, Error::Commit { why } if why.contains(said)),
-                "{said}: {refused}"
+                "{said}: {}",
+                atomos_journal::said(&refused)
             );
         }
     }

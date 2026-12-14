@@ -7,7 +7,10 @@ use atomos_config::read;
 
 /// Every claim a machine built from `source` is asked.
 pub(crate) fn claims(source: &str) -> Vec<Expectation> {
-    derive(&read("gw.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}")))
+    derive(
+        &read("gw.yaml", source)
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+    )
 }
 
 /// The claim `id` among `claims`.

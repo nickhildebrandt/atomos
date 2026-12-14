@@ -530,7 +530,12 @@ pub(crate) fn empty(directory: &Path) -> io::Result<()> {
 /// An error, said about the image path it happened at: a tree is a hundred
 /// thousand paths, and "No such file or directory" alone does not say which.
 pub(super) fn at(path: &str) -> impl Fn(io::Error) -> io::Error + '_ {
-    move |error| io::Error::new(error.kind(), format!("/{path}: {error}"))
+    move |error| {
+        io::Error::new(
+            error.kind(),
+            format!("/{path}: {}", atomos_journal::said(&error)),
+        )
+    }
 }
 
 /// A name read back as the text an image names paths with, or a refusal.

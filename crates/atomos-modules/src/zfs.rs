@@ -66,6 +66,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
 use atomos_config::schema::Config;
+use atomos_journal::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::limit::Limit;
@@ -671,7 +672,7 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
         conffiles,
     };
     Local::written((&control, &scripts), &tree, RELEASED, release_url())
-        .map_err(|error| unsupported(format!("writing {PACKAGE}: {error}")))
+        .map_err(|error| unsupported(format!("writing {PACKAGE}: {}", said(&error))))
 }
 
 /// The package's `postinst`: `depmod` for the one kernel it adds to, so that
@@ -704,7 +705,7 @@ fn compressed(module: &[u8], name: &str) -> Result<Vec<u8>, Error> {
         encoder.write_all(module)?;
         encoder.finish()
     };
-    xz().map_err(|error| unsupported(format!("compressing {name}: {error}")))
+    xz().map_err(|error| unsupported(format!("compressing {name}: {}", said(&error))))
 }
 
 /// What this module cannot do, said as its own.
@@ -1320,10 +1321,7 @@ mod tests {
         let refused = |workshop: Option<&Workshop>, kernels: &[&str], said: &str| {
             let (done, _) = ran(workshop, &mut image_with(kernels));
             let error = done.expect_err("refused");
-            let whole = format!(
-                "{error}: {}",
-                std::error::Error::source(&error).map_or_else(String::new, ToString::to_string)
-            );
+            let whole = atomos_journal::said(&error);
             assert!(whole.contains(said), "{said}: {whole}");
         };
         refused(None, &[KERNEL], "gives no build facility");
@@ -1426,8 +1424,8 @@ mod tests {
             ),
         ] {
             let (done, _) = ran_refusing(Some(&workshop), Some(word), &mut image_with(&[KERNEL]));
-            let error = atomos_journal::said(&done.expect_err("refused"));
-            assert!(error.contains(said), "{word}: {error}");
+            let why = atomos_journal::said(&done.expect_err("refused"));
+            assert!(why.contains(said), "{word}: {why}");
         }
     }
 
@@ -1523,7 +1521,8 @@ mod tests {
             refused
                 .to_string()
                 .contains("which atomos built, names no source it was built from"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
         assert!(!image.exists("/var/cache/atomos"), "nothing laid");
         let mut occupied = image_with(&[KERNEL]);
@@ -1542,7 +1541,8 @@ mod tests {
         .expect_err("nowhere to lay it");
         assert!(
             refused.to_string().contains("laying atomos-openzfs"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
         // Nor one dpkg refused.
         let refusing = Machine {

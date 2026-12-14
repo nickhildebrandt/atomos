@@ -117,14 +117,14 @@ fn peek<const N: usize>(path: &Path, at: u64) -> [u8; N] {
 }
 
 /// Why the file is refused, which must say which file it was.
-fn refused(path: &Path) -> String {
+fn refused(path: &Path) -> read::Error {
     let error = read::image(path)
         .err()
-        .unwrap_or_else(|| panic!("{} is read", path.display()))
-        .to_string();
+        .unwrap_or_else(|| panic!("{} is read", path.display()));
     assert!(
-        error.starts_with(&path.display().to_string()),
-        "the error names the file: {error}"
+        error.to_string().starts_with(&path.display().to_string()),
+        "the error names the file: {}",
+        atomos_journal::said(&error)
     );
     error
 }
@@ -191,7 +191,8 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
     let uki = uki();
     for format in FORMATS {
         let path = disk_file(at, format, &uki);
-        let read = read::image(&path).unwrap_or_else(|error| panic!("{format:?}: {error}"));
+        let read = read::image(&path)
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
         assert_eq!(read.format, format, "what the file is");
         assert_eq!(
             differs(&read.uki, &uki),
@@ -327,7 +328,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
     let at = temporary.path();
     let text = at.join("notes.txt");
     std::fs::write(&text, "not a disk\n".repeat(200)).expect("written");
-    assert!(refused(&text).contains("no GPT"));
+    says(&refused(&text), "no GPT");
 
     let empty = at.join("empty");
     std::fs::write(&empty, b"").expect("written");
@@ -338,7 +339,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
     let raw = disk_file(at, Format::Raw, &uki());
     let first_entry = 2 * 512;
     patch(&raw, first_entry, &guid(9).bytes());
-    assert!(refused(&raw).contains("no EFI System Partition"));
+    says(&refused(&raw), "no EFI System Partition");
 
     // A disk whose ESP holds no boot file.
     let raw = disk_file(at, Format::Raw, &uki());
@@ -356,7 +357,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
     );
     entry[..11].copy_from_slice(b"LINUX      ");
     patch(&raw, root, &entry);
-    assert!(refused(&raw).contains("no EFI/BOOT/BOOTX64.EFI"));
+    says(&refused(&raw), "no EFI/BOOT/BOOTX64.EFI");
 }
 
 #[test]
@@ -368,16 +369,19 @@ fn what_this_does_not_read_is_refused_by_name_rather_than_read_wrong() {
     let vhd = disk_file(at, Format::Vhd, &uki);
     let length = std::fs::metadata(&vhd).expect("there").len();
     patch(&vhd, length - 512 + 60, &3u32.to_be_bytes());
-    assert!(refused(&vhd).contains("a VHD of type 3"), "a dynamic VHD");
+    assert!(
+        refused(&vhd).to_string().contains("a VHD of type 3"),
+        "a dynamic VHD"
+    );
 
     let with_backing = disk_file(at, Format::Qcow2, &uki);
     patch(&with_backing, 8, &4096u64.to_be_bytes());
-    assert!(refused(&with_backing).contains("backing file"));
+    says(&refused(&with_backing), "backing file");
 
     // Extended second-level entries, which are twice as long.
     let extended = disk_file(at, Format::Qcow2, &uki);
     patch(&extended, 72, &(1u64 << 4).to_be_bytes());
-    assert!(refused(&extended).contains("features this does not read (0x10)"));
+    says(&refused(&extended), "features this does not read (0x10)");
 
     let compressed = disk_file(at, Format::Qcow2, &uki);
     let l1_at = u64::from_be_bytes(peek(&compressed, 40));
@@ -385,12 +389,12 @@ fn what_this_does_not_read_is_refused_by_name_rather_than_read_wrong() {
     let first = u64::from_be_bytes(peek(&compressed, l2_at));
     assert_ne!(first, 0, "the partition table's cluster is in the file");
     patch(&compressed, l2_at, &(first | 1 << 62).to_be_bytes());
-    assert!(refused(&compressed).contains("compressed qcow2 cluster"));
+    says(&refused(&compressed), "compressed qcow2 cluster");
 
     let monolithic = disk_file(at, Format::Vmdk, &uki);
     let flags = u32::from_le_bytes(peek(&monolithic, 8));
     patch(&monolithic, 8, &(flags & !(1 << 16)).to_le_bytes());
-    assert!(refused(&monolithic).contains("not stream-optimised"));
+    says(&refused(&monolithic), "not stream-optimised");
 }
 
 #[test]
@@ -402,13 +406,13 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
     // A first table of four billion entries: 32 GiB, were it believed.
     let huge = disk_file(at, Format::Qcow2, &uki);
     patch(&huge, 36, &u32::MAX.to_be_bytes());
-    assert!(refused(&huge).contains("first table of"));
+    says(&refused(&huge), "first table of");
 
     // A grain said to be four gibibytes compressed.
     let vmdk = disk_file(at, Format::Vmdk, &uki);
     let first_grain = 128 * 512;
     patch(&vmdk, first_grain + 8, &u32::MAX.to_le_bytes());
-    assert!(refused(&vmdk).contains("compressed bytes"));
+    says(&refused(&vmdk), "compressed bytes");
 
     // A grain that inflates to twice a grain: a bomb, in a small way.
     let vmdk = disk_file(at, Format::Vmdk, &uki);
@@ -423,7 +427,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
         &u32::try_from(bomb.len()).expect("small").to_le_bytes(),
     );
     patch(&vmdk, first_grain + 12, &bomb);
-    assert!(refused(&vmdk).contains("inflates past a grain"));
+    says(&refused(&vmdk), "inflates past a grain");
 
     // A root directory whose chain leads back to itself.
     let raw = disk_file(at, Format::Raw, &uki);
@@ -433,7 +437,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
     let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
     let entry = (esp + reserved) * 512 + u64::from(root) * 4;
     patch(&raw, entry, &root.to_le_bytes());
-    assert!(refused(&raw).contains(&format!("comes back to cluster {root}")));
+    says(&refused(&raw), &format!("comes back to cluster {root}"));
 }
 
 #[test]
@@ -449,7 +453,7 @@ fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
     let vmdk = disk_file(at, Format::Vmdk, &uki);
     let footer = std::fs::metadata(&vmdk).expect("there").len() - 2 * 512;
     patch(&vmdk, footer + 20, &u64::MAX.to_le_bytes());
-    assert!(refused(&vmdk).contains(&format!("grains of {} sectors", u64::MAX)));
+    says(&refused(&vmdk), &format!("grains of {} sectors", u64::MAX));
 
     // An ESP that ends at the last sector a GPT can name -- its size one
     // sector more than a count holds -- and one that starts there, past any
@@ -469,8 +473,7 @@ fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
             .expect("an ESP");
         patch(&raw, entry + 32, &first.to_le_bytes());
         patch(&raw, entry + 40, &last.to_le_bytes());
-        let error = refused(&raw);
-        assert!(error.contains(why), "{error}");
+        says(&refused(&raw), why);
     }
 }
 
@@ -492,32 +495,27 @@ fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() 
     // and no GPT is found.
     let clusters = disk_file(at, Format::Qcow2, &uki);
     patch(&clusters, 20, &30u32.to_be_bytes());
-    assert!(refused(&clusters).contains("qcow2 clusters of 2^30 bytes"));
+    says(&refused(&clusters), "qcow2 clusters of 2^30 bytes");
     let encrypted = disk_file(at, Format::Qcow2, &uki);
     patch(&encrypted, 32, &1u32.to_be_bytes());
-    assert!(refused(&encrypted).contains("an encrypted qcow2"));
+    says(&refused(&encrypted), "an encrypted qcow2");
     // A version before and after the two there are.
     for version in [1u32, 4] {
         let versioned = disk_file(at, Format::Qcow2, &uki);
         patch(&versioned, 4, &version.to_be_bytes());
-        let error = refused(&versioned);
-        assert!(
-            error.contains(&format!("qcow2 version {version}")),
-            "{error}"
-        );
+        says(&refused(&versioned), &format!("qcow2 version {version}"));
     }
     // A first table said to be far past the end of the file.
     let beyond = disk_file(at, Format::Qcow2, &uki);
     patch(&beyond, 40, &(1u64 << 40).to_be_bytes());
-    let error = refused(&beyond);
-    assert!(error.contains("the qcow2's first table: "), "{error}");
+    says(&refused(&beyond), "the qcow2's first table: ");
     let emptied = disk_file(at, Format::Qcow2, &uki);
     let l1_at = u64::from_be_bytes(peek(&emptied, 40));
     patch(&emptied, l1_at, &0u64.to_be_bytes());
-    assert!(refused(&emptied).contains("no GPT"));
+    says(&refused(&emptied), "no GPT");
     let none = disk_file(at, Format::Qcow2, &uki);
     patch(&none, 36, &0u32.to_be_bytes());
-    assert!(refused(&none).contains("no GPT"));
+    says(&refused(&none), "no GPT");
 
     // VMDK: a directory entry and a table entry left out, each read as
     // zeroes where the GPT was.
@@ -530,26 +528,24 @@ fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() 
     let undirected = disk_file(at, Format::Vmdk, &uki);
     let (directory, _) = vmdk_table(&undirected);
     patch(&undirected, directory, &0u32.to_le_bytes());
-    assert!(refused(&undirected).contains("no GPT"));
+    says(&refused(&undirected), "no GPT");
     let ungrained = disk_file(at, Format::Vmdk, &uki);
     let (_, table) = vmdk_table(&ungrained);
     patch(&ungrained, table, &0u32.to_le_bytes());
-    assert!(refused(&ungrained).contains("no GPT"));
+    says(&refused(&ungrained), "no GPT");
     // A header that says the directory is in the footer, and no footer
     // there.
     let footless = disk_file(at, Format::Vmdk, &uki);
     let footer = std::fs::metadata(&footless).expect("there").len() - 2 * 512;
     patch(&footless, footer, b"none");
-    let error = refused(&footless);
-    assert!(error.contains("footer is not where"), "{error}");
+    says(&refused(&footless), "footer is not where");
     // The first grain, where the GPT is, compressed by nothing zlib reads:
     // its data starts after the marker's sector number and length.
     let uninflated = disk_file(at, Format::Vmdk, &uki);
     let (_, table) = vmdk_table(&uninflated);
     let grain = u64::from(u32::from_le_bytes(peek(&uninflated, table))) * 512;
     patch(&uninflated, grain + 12, &[0xFF; 4]);
-    let error = refused(&uninflated);
-    assert!(error.contains("does not inflate"), "{error}");
+    says(&refused(&uninflated), "does not inflate");
     // A header that says where the directory is itself, rather than "at
     // the end": read from there, the footer not looked for.
     let headed = disk_file(at, Format::Vmdk, &uki);
@@ -570,13 +566,13 @@ fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() 
         &u32::try_from(last).expect("small").to_le_bytes(),
     );
     patch(&cut, last * 512 + 8, &1000u32.to_le_bytes());
-    assert!(refused(&cut).contains("a VMDK grain: "));
+    says(&refused(&cut), "a VMDK grain: ");
     // A directory larger than any disk this reads needs: a capacity of
     // 2^40 sectors, in the footer.
     let vast = disk_file(at, Format::Vmdk, &uki);
     let footer = std::fs::metadata(&vast).expect("there").len() - 2 * 512;
     patch(&vast, footer + 12, &(1u64 << 40).to_le_bytes());
-    assert!(refused(&vast).contains("a VMDK directory of"));
+    says(&refused(&vast), "a VMDK directory of");
 }
 
 #[test]
@@ -587,7 +583,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
     // Entries of a size no table has; an ESP that ends before it starts.
     let sized = disk_file(at, Format::Raw, &uki);
     patch(&sized, 512 + 84, &100u32.to_le_bytes());
-    assert!(refused(&sized).contains("entries of 100 bytes"));
+    says(&refused(&sized), "entries of 100 bytes");
     let backwards = disk_file(at, Format::Raw, &uki);
     let table: [u8; 92] = peek(&backwards, 512);
     let entries = u64::from_le_bytes(table[72..80].try_into().expect("eight")) * 512;
@@ -599,7 +595,7 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
         .expect("an ESP");
     patch(&backwards, entry + 32, &100u64.to_le_bytes());
     patch(&backwards, entry + 40, &50u64.to_le_bytes());
-    assert!(refused(&backwards).contains("ends before it starts"));
+    says(&refused(&backwards), "ends before it starts");
 }
 
 #[test]
@@ -622,8 +618,7 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
     ] {
         let raw = disk_file(at, Format::Raw, &uki);
         patch(&raw, boot_at + offset, bytes);
-        let error = refused(&raw);
-        assert!(error.contains(why), "{error}");
+        says(&refused(&raw), why);
     }
     let chained = disk_file(at, Format::Raw, &uki);
     let boot: [u8; 512] = peek(&chained, boot_at);
@@ -634,7 +629,7 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
         boot_at + reserved * 512 + u64::from(root) * 4,
         &0x0FFF_FF00_u32.to_le_bytes(),
     );
-    assert!(refused(&chained).contains("past the volume"));
+    says(&refused(&chained), "past the volume");
     // The boot file's entry is in the first mebibyte after the tables,
     // where the directories are written first.
     let longer = disk_file(at, Format::Raw, &uki);
@@ -653,7 +648,7 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
         .position(|name| name == b"BOOTX64 EFI")
         .expect("the boot file's entry") as u64;
     patch(&longer, data_at + named + 28, &u32::MAX.to_le_bytes());
-    assert!(refused(&longer).contains(&format!("a file of {} bytes", u32::MAX)));
+    says(&refused(&longer), &format!("a file of {} bytes", u32::MAX));
 }
 
 /// A small disk -- a UKI of a few kilobytes, a data partition of one
@@ -698,7 +693,8 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
             })
             .collect();
         for (format, bytes) in &written {
-            let read = read_bytes(bytes).unwrap_or_else(|error| panic!("{format:?}: {error}"));
+            let read = read_bytes(bytes)
+                .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
             assert_eq!(read.uki, uki, "{format:?}: the disk as written is read");
         }
         written
@@ -745,21 +741,31 @@ fn get<const N: usize>(bytes: &[u8], at: u64) -> [u8; N] {
 /// The UKI read from `bytes`.
 fn read_uki(bytes: &[u8]) -> Vec<u8> {
     read_bytes(bytes)
-        .unwrap_or_else(|error| panic!("{error}"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
         .uki
 }
 
 /// Why `bytes` are refused, which must say they were the input.
-fn refused_bytes(bytes: &[u8]) -> String {
+fn refused_bytes(bytes: &[u8]) -> read::Error {
     let error = read_bytes(bytes)
         .err()
-        .unwrap_or_else(|| panic!("the input is read"))
-        .to_string();
+        .unwrap_or_else(|| panic!("the input is read"));
     assert!(
-        error.starts_with("input"),
-        "the error names the input: {error}"
+        error.to_string().starts_with("input"),
+        "the error names the input: {}",
+        atomos_journal::said(&error)
     );
     error
+}
+
+/// That `error` says `text` in its own message; where it does not, the
+/// failure shows the whole of it, every cause under it.
+fn says(error: &read::Error, text: &str) {
+    assert!(
+        error.to_string().contains(text),
+        "{} does not say {text:?}",
+        atomos_journal::said(error)
+    );
 }
 
 /// Where in the small qcow2 the disk's first cluster is: 64 KiB, which holds
@@ -788,8 +794,7 @@ fn a_vhd_is_its_footer_only_when_it_is_long_enough_for_one() {
     let mut footer = [0u8; 512];
     footer[..8].copy_from_slice(b"conectix");
     footer[60..64].copy_from_slice(&3u32.to_be_bytes());
-    let error = refused_bytes(&footer);
-    assert!(error.contains("a VHD of type 3"), "{error}");
+    says(&refused_bytes(&footer), "a VHD of type 3");
 
     // An ESP moved onto the footer's sector: the footer is no part of the
     // disk, and a read of it is a read past the disk's end.
@@ -803,13 +808,9 @@ fn a_vhd_is_its_footer_only_when_it_is_long_enough_for_one() {
     assert_eq!(peek::<16>(&vhd, entry), esp, "the ESP is the first entry");
     patch(&vhd, entry + 32, &footer.to_le_bytes());
     patch(&vhd, entry + 40, &footer.to_le_bytes());
-    let error = refused(&vhd);
-    assert!(
-        error.contains(&format!(
-            "512 bytes at {} are past the end of the disk",
-            footer * 512
-        )),
-        "{error}"
+    says(
+        &refused(&vhd),
+        &format!("512 bytes at {} are past the end of the disk", footer * 512),
     );
 }
 
@@ -819,8 +820,7 @@ fn a_qcow2_first_table_of_the_largest_size_is_read() {
     // file.
     let mut qcow2 = small(Format::Qcow2);
     put(&mut qcow2, 36, &(4u32 << 20).to_be_bytes());
-    let error = refused_bytes(&qcow2);
-    assert!(error.contains("the qcow2's first table: "), "{error}");
+    says(&refused_bytes(&qcow2), "the qcow2's first table: ");
 }
 
 #[test]
@@ -832,20 +832,17 @@ fn a_vmdk_is_read_at_the_largest_grain_and_directory_and_refused_past_them() {
     // the file does not hold. Grains of a sector more are refused.
     let mut largest = vmdk.clone();
     put(&mut largest, footer + 20, &2048u64.to_le_bytes());
-    let error = refused_bytes(&largest);
-    assert!(error.contains("not FAT32"), "{error}");
+    says(&refused_bytes(&largest), "not FAT32");
     let mut larger = vmdk.clone();
     put(&mut larger, footer + 20, &2049u64.to_le_bytes());
-    let error = refused_bytes(&larger);
-    assert!(error.contains("grains of 2049 sectors"), "{error}");
+    says(&refused_bytes(&larger), "grains of 2049 sectors");
 
     // A capacity of 2^39 sectors: 2^23 tables of 512 grains of 64 KiB, a
     // directory of 32 MiB, the largest allowed -- read, and longer than the
     // file.
     let mut vast = vmdk.clone();
     put(&mut vast, footer + 12, &(1u64 << 39).to_le_bytes());
-    let error = refused_bytes(&vast);
-    assert!(error.contains("the VMDK's directory: "), "{error}");
+    says(&refused_bytes(&vast), "the VMDK's directory: ");
 }
 
 #[test]
@@ -862,15 +859,13 @@ fn a_vmdk_grain_of_one_is_zeroes_where_the_header_says_so_and_only_there() {
     put(&mut flagged, footer + 8, &(flags | 1 << 2).to_le_bytes());
     assert_eq!(read_uki(&flagged), small_uki());
     put(&mut flagged, table, &1u32.to_le_bytes());
-    let error = refused_bytes(&flagged);
-    assert!(error.contains("no GPT"), "{error}");
+    says(&refused_bytes(&flagged), "no GPT");
 
     // Without it, one is sector 1, where the description is, read as a
     // grain: its text is no marker's length.
     let mut unflagged = vmdk.clone();
     put(&mut unflagged, table, &1u32.to_le_bytes());
-    let error = refused_bytes(&unflagged);
-    assert!(error.contains("compressed bytes"), "{error}");
+    says(&refused_bytes(&unflagged), "compressed bytes");
 }
 
 #[test]
@@ -890,10 +885,9 @@ fn a_vmdk_grain_is_as_long_as_deflate_makes_a_grain_and_no_longer() {
     let read = read::image(&vmdk).expect("read");
     assert_eq!(differs(&read.uki, &uki), None);
     patch(&vmdk, first_grain + 8, &(largest + 1).to_le_bytes());
-    let error = refused(&vmdk);
-    assert!(
-        error.contains(&format!("a VMDK grain of {} compressed bytes", largest + 1)),
-        "{error}"
+    says(
+        &refused(&vmdk),
+        &format!("a VMDK grain of {} compressed bytes", largest + 1),
     );
 }
 
@@ -918,12 +912,9 @@ fn a_partition_table_is_read_at_every_size_and_count_a_gpt_may_have_and_no_other
         if read {
             assert_eq!(read_uki(&changed), small_uki(), "{count} of {size}");
         } else {
-            let error = refused_bytes(&changed);
-            assert!(
-                error.contains(&format!(
-                    "a partition table of {count} entries of {size} bytes, which no GPT is"
-                )),
-                "{error}"
+            says(
+                &refused_bytes(&changed),
+                &format!("a partition table of {count} entries of {size} bytes, which no GPT is"),
             );
         }
     }
@@ -1051,21 +1042,17 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
     let entry = entry_in(atomos, b"MEMBERS ID ");
     // A list of a few bytes, one cluster: a chain on past it.
     volume.link(&raw, first_of(&entry), first_of(&entry) + 1);
-    let error = refused(&raw);
-    assert!(
-        error.contains("a FAT chain that goes on past the 1 clusters its size allows"),
-        "{error}"
+    says(
+        &refused(&raw),
+        "a FAT chain that goes on past the 1 clusters its size allows",
     );
     // And a directory on the way to it whose chain leads off the volume.
     let raw = disk_beside(at, Format::Raw, &uki, &beside);
     let past = u32::try_from(volume.clusters + 2).expect("a cluster number");
     volume.link(&raw, atomos, past);
-    let error = refused(&raw);
-    assert!(
-        error.contains(&format!(
-            "a FAT chain through cluster {past}, past the volume"
-        )),
-        "{error}"
+    says(
+        &refused(&raw),
+        &format!("a FAT chain through cluster {past}, past the volume"),
     );
 }
 
@@ -1087,13 +1074,9 @@ fn a_fat_chain_reaches_the_volumes_last_cluster_and_no_further() {
     // And through the one after it, which is not on the volume.
     let raw = disk_file(at, Format::Raw, &uki);
     volume.link(&raw, volume.root, last + 1);
-    let error = refused(&raw);
-    assert!(
-        error.contains(&format!(
-            "a FAT chain through cluster {}, past the volume",
-            last + 1
-        )),
-        "{error}"
+    says(
+        &refused(&raw),
+        &format!("a FAT chain through cluster {}, past the volume", last + 1),
     );
 }
 
@@ -1112,10 +1095,9 @@ fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
         previous = number;
     }
     volume.link(&raw, previous, volume.root);
-    let error = refused(&raw);
-    assert!(
-        error.contains(&format!("comes back to cluster {}", volume.root)),
-        "{error}"
+    says(
+        &refused(&raw),
+        &format!("comes back to cluster {}", volume.root),
     );
     // One that comes back only after the 512 clusters a directory may have:
     // refused as longer than any directory, not read as its first 512.
@@ -1126,10 +1108,9 @@ fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
         previous = number;
     }
     volume.link(&raw, previous, volume.root);
-    let error = refused(&raw);
-    assert!(
-        error.contains("goes on past the 512 clusters its size allows"),
-        "{error}"
+    says(
+        &refused(&raw),
+        "goes on past the 512 clusters its size allows",
     );
 
     // A boot file whose last cluster leads back to its first: a chain longer
@@ -1156,13 +1137,12 @@ fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
     }
     assert_eq!(volume.next(&raw, last), END, "the file's last cluster");
     volume.link(&raw, last, first);
-    let error = refused(&raw);
-    assert!(
-        error.contains(&format!(
+    says(
+        &refused(&raw),
+        &format!(
             "goes on past the {} clusters its size allows",
             length.div_ceil(4096)
-        )),
-        "{error}"
+        ),
     );
 }
 
@@ -1238,7 +1218,11 @@ proptest::proptest! {
             bytes.truncate(cut % (bytes.len() + 1));
         }
         if let Err(error) = read_bytes(&bytes) {
-            proptest::prop_assert!(error.to_string().starts_with("input"), "{error}");
+            proptest::prop_assert!(
+                error.to_string().starts_with("input"),
+                "{}",
+                atomos_journal::said(&error)
+            );
         }
     }
 }
@@ -1289,7 +1273,8 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
         ),
     ] {
         let path = converted(name, arguments);
-        let read = read::image(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let read = read::image(&path)
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
         assert_eq!(read.format, format, "{name}");
         assert_eq!(
             differs(&read.uki, &uki),
@@ -1299,5 +1284,5 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
     }
     // What qemu-img compresses, this refuses by name.
     let compressed = converted("theirs-compressed.qcow2", &["-O", "qcow2", "-c"]);
-    assert!(refused(&compressed).contains("compressed qcow2 cluster"));
+    says(&refused(&compressed), "compressed qcow2 cluster");
 }

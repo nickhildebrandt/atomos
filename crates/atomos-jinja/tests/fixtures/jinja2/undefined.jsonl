@@ -21,12 +21,12 @@
 {"t": "{{ x|join(',', attribute='a') }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ x|length }}", "err": "undefined value (in case:1)"}
-{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1): undefined value"}
 {"t": "{{ x|lower }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|map('upper') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|map(attribute='a') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
-{"t": "{{ x|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ x|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|max }}", "err": "invalid operation: cannot convert value to list (in case:1): undefined value"}
+{"t": "{{ x|min }}", "err": "invalid operation: cannot convert value to list (in case:1): undefined value"}
 {"t": "{{ x|reject }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|rejectattr('a') }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|replace('a', 'b') }}", "err": "undefined value (in case:1)"}
@@ -36,7 +36,7 @@
 {"t": "{{ x|select }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|selectattr('a') }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|slice(2) }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
-{"t": "{{ x|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): undefined value"}
 {"t": "{{ x|string }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|sum }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|title }}", "err": "undefined value (in case:1)"}
@@ -271,16 +271,16 @@
 {"t": "{{ none|indent }}", "err": "invalid operation: indent takes text, not none (in case:1)"}
 {"t": "{{ none|int }}", "out": "0"}
 {"t": "{{ none|items }}", "err": "invalid operation: cannot convert value into pairs (in case:1)", "j2": "<generator object do_items at 0x>", "why": "refused-not-iterated"}
-{"t": "{{ none|join }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
-{"t": "{{ none|join(',', attribute='a') }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
+{"t": "{{ none|join }}", "err": "invalid operation: cannot join value of type none (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|join(',', attribute='a') }}", "err": "invalid operation: cannot join value of type none (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ none|length }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
-{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|lower }}", "out": "none"}
 {"t": "{{ none|map('upper') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
 {"t": "{{ none|map(attribute='a') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
-{"t": "{{ none|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|reject }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ none|rejectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ none|replace('a', 'b') }}", "out": "None"}
@@ -290,7 +290,7 @@
 {"t": "{{ none|select }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ none|selectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ none|slice(2) }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
-{"t": "{{ none|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|string }}", "out": "None"}
 {"t": "{{ none|sum }}", "err": "invalid operation: none is not iterable (in case:1)"}
 {"t": "{{ none|title }}", "out": "None"}

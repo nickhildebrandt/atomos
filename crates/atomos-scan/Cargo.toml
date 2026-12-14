@@ -22,6 +22,8 @@ atomos-cryptography = { workspace = true }
 atomos-engine = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, Debian's tracker is served
 # gzip-encoded, and OSV's archive holds its records deflated: Debian's zlib,
 # as every other reader of a compressed file in atomos takes it.

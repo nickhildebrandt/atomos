@@ -535,7 +535,11 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
     let refused = settings
         .check_with(&not_a_session)
         .expect_err("the port rule");
-    assert!(refused.to_string().contains("none untagged"), "{refused}");
+    assert!(
+        refused.to_string().contains("none untagged"),
+        "{}",
+        atomos_journal::said(&refused)
+    );
     settings.check().expect("which the file alone cannot tell");
 }
 

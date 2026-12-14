@@ -85,8 +85,12 @@ fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
             "kept\n".to_owned()
         }
         Err(error) => {
-            say!(Priority::Warning, "something was not kept: {error}");
-            format!("refused: {error}\n")
+            say!(
+                Priority::Warning,
+                "something was not kept: {}",
+                atomos_journal::said(&error)
+            );
+            format!("refused: {}\n", atomos_journal::said(&error))
         }
     };
     // A unit that left before the answer is told nothing.

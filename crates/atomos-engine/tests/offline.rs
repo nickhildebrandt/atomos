@@ -117,7 +117,7 @@ fn main() -> ExitCode {
 
     // What a build says of what it did is logged, some of it from threads of
     // its own, so whatever listens has to listen everywhere.
-    common::heard::listen();
+    atomos_testkit::heard::listen();
 
     let mut failed = 0;
     let mut passed = 0;
@@ -438,10 +438,10 @@ fn installed_the_root_and_the_greeting(built: &Built) {
 fn installs_and_says(work: &Path) {
     let served = Served::start();
     let (cache, lock) = empty_cache(work);
-    let before = common::heard::heard().len();
+    let before = atomos_testkit::heard::heard().len();
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     let built = finished(&outcome);
-    let logged: Vec<String> = common::heard::heard()
+    let logged: Vec<String> = atomos_testkit::heard::heard()
         .split_off(before)
         .into_iter()
         .map(|(_, line)| line)
@@ -763,7 +763,11 @@ fn unknown_package(work: &Path) {
     let Err(error) = refused.built else {
         panic!("a package nobody has was installed");
     };
-    assert!(matches!(error, build::Error::Unknown(_)), "{error:?}");
+    assert!(
+        matches!(error, build::Error::Unknown(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let said = error.to_string();
     assert!(
         said.contains(&format!(
@@ -826,7 +830,11 @@ fn archive_never_answered(work: &Path) {
     let Err(error) = refused.built else {
         panic!("a build installed from an archive nobody heard");
     };
-    assert!(matches!(error, build::Error::IndexesUnread(_)), "{error:?}");
+    assert!(
+        matches!(error, build::Error::IndexesUnread(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let said = error.to_string();
     assert!(
         said.contains(&format!(
@@ -969,7 +977,11 @@ fn a_vault_carried(work: &Path) {
     let Err(error) = refused.built else {
         panic!("a vault that opens at boot was left out");
     };
-    assert!(matches!(error, build::Error::Vaulting(true)), "{error:?}");
+    assert!(
+        matches!(error, build::Error::Vaulting(true)),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(
         error.to_string(),
         "the configuration's vault opens at boot, and the build was handed no vault or keyring \
@@ -988,5 +1000,9 @@ fn a_vault_carried(work: &Path) {
     let Err(error) = refused.built else {
         panic!("a vault nothing opens was put in");
     };
-    assert!(matches!(error, build::Error::Vaulting(false)), "{error:?}");
+    assert!(
+        matches!(error, build::Error::Vaulting(false)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

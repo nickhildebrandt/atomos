@@ -19,5 +19,10 @@ serde = { workspace = true, features = ["derive"] }
 serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# An error a test reports, said with every cause under it
+# (§5d rule 39).
+atomos-journal = { workspace = true }
+
 [lints]
 workspace = true

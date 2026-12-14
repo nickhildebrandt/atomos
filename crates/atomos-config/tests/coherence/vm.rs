@@ -41,7 +41,7 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
     assert_eq!(config.artefacts().len(), 5);
     // A real machine as its UKI and a boot stick.
     atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]
@@ -124,7 +124,11 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             Err(error @ (Error::Contradiction(_) | Error::Invalid(_))) => error,
             other => panic!("expected a refusal for:\n{source}\ngot {other:?}"),
         };
-        assert!(error.to_string().contains(says), "{error}\nfor:\n{source}");
+        assert!(
+            error.to_string().contains(says),
+            "{}\nfor:\n{source}",
+            atomos_journal::said(&error)
+        );
     }
 }
 

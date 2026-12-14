@@ -27,6 +27,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
 
+use atomos_journal::said;
 use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
 
 use crate::policy::{self, TlsVersion};
@@ -227,7 +228,7 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
         why,
     };
     let fresh =
-        openssl::x509::store::X509StoreBuilder::new().map_err(|error| unread(error.to_string()))?;
+        openssl::x509::store::X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
     builder.set_cert_store(fresh.build());
     let directories = store.lookup_path();
     builder
@@ -235,7 +236,7 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
             store.file.as_ref().map(|file| file.path.as_path()),
             directories.as_deref().map(Path::new),
         )
-        .map_err(|error| unread(error.to_string()))
+        .map_err(|error| unread(said(&error)))
 }
 
 /// Why a handshake did not come to a connection: the certificate's verdict
@@ -548,13 +549,13 @@ pub(crate) mod tests {
             Some(root) => Client::trusting_only(&std::fs::read(root).expect("the root")),
             None => Client::machine(),
         }
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| atomos_journal::said(&error))?;
         let mut stream = client
             .connect(name, connected(port))
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| atomos_journal::said(&error))?;
         stream
             .write_all(format!("GET / HTTP/1.0\r\nHost: {name}\r\n\r\n").as_bytes())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| atomos_journal::said(&error))?;
         let mut page = String::new();
         // `s_server` closes without a close_notify: what came before is the
         // page.
@@ -573,14 +574,14 @@ pub(crate) mod tests {
         assert!(page.starts_with("HTTP/1.0 200 ok"), "{page}");
         // Its root not trusted: the machine's store holds no root of a
         // test's.
-        let refused = answered(None, "registry.test", server.port()).expect_err("refused");
+        let why = answered(None, "registry.test", server.port()).expect_err("refused");
         assert!(
-            refused.starts_with("TLS with registry.test: certificate verify failed"),
-            "{refused}"
+            why.starts_with("TLS with registry.test: certificate verify failed"),
+            "{why}"
         );
         // Another name than the certificate's.
-        let refused = answered(Some(&root), "elsewhere.test", server.port()).expect_err("refused");
-        assert!(refused.contains("certificate verify failed"), "{refused}");
+        let why = answered(Some(&root), "elsewhere.test", server.port()).expect_err("refused");
+        assert!(why.contains("certificate verify failed"), "{why}");
     }
 
     #[test]
@@ -589,11 +590,11 @@ pub(crate) mod tests {
         let at = temporary.path();
         certificates(at, "registry.test");
         let server = Server::start(at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
-        let refused = answered(Some(&at.join("root.crt")), "registry.test", server.port())
+        let why = answered(Some(&at.join("root.crt")), "registry.test", server.port())
             .expect_err("refused");
         assert!(
-            refused.starts_with("TLS with registry.test") && refused.contains("protocol version"),
-            "{refused}"
+            why.starts_with("TLS with registry.test") && why.contains("protocol version"),
+            "{why}"
         );
     }
 
@@ -642,8 +643,8 @@ pub(crate) mod tests {
         }
         // A group under 128 bits is not offered at all.
         let weak = Server::start(at, &["-groups", "ffdhe2048"]);
-        let refused = answered(Some(&root), "registry.test", weak.port()).expect_err("refused");
-        assert!(refused.starts_with("TLS with registry.test"), "{refused}");
+        let why = answered(Some(&root), "registry.test", weak.port()).expect_err("refused");
+        assert!(why.starts_with("TLS with registry.test"), "{why}");
     }
 
     #[test]
@@ -655,7 +656,8 @@ pub(crate) mod tests {
             .expect_err("refused");
         assert!(
             client.to_string().starts_with("OpenSSL's TLS client: "),
-            "{client}"
+            "{}",
+            atomos_journal::said(&client)
         );
         let temporary = directory("said");
         let at = temporary.path();
@@ -776,17 +778,22 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
-        let said = Client::trusting(|| {
+        let error = Client::trusting(|| {
             Err(trust::Error::Nowhere {
                 read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
             })
         })
         .map(|_| ())
         .expect_err("refused");
-        assert!(matches!(said, Error::Untrusted(_)), "{said:?}");
         assert!(
-            said.to_string().contains("no trust store on this machine"),
-            "{said}"
+            matches!(error, Error::Untrusted(_)),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            error.to_string().contains("no trust store on this machine"),
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 

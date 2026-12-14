@@ -180,7 +180,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
         Err(error) => {
-            say!(Priority::Error, "{error}");
+            say!(Priority::Error, "{}", atomos_journal::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -287,7 +287,8 @@ impl Record {
             Err(error) => say!(
                 to journal;
                 Priority::Error,
-                "the address could not be learned: {error}; the record stays {}",
+                "the address could not be learned: {}; the record stays {}",
+                atomos_journal::said(&error),
                 said(self.address)
             ),
             Ok(None) => {}
@@ -358,7 +359,8 @@ impl Record {
                     say!(
                         to journal;
                         Priority::Warning,
-                        "{error}; the record stays {}, asked again in a minute",
+                        "{}; the record stays {}, asked again in a minute",
+                        atomos_journal::said(&error),
                         said(self.address)
                     );
                     self.not_before = Some(now + RETRY);

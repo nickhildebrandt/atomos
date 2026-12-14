@@ -48,7 +48,8 @@ fn block(source: &str) -> BTreeMap<String, Spanned<Variable>> {
 }
 
 fn resolve(source: &str, beside: &Path) -> Resolved {
-    variables::resolve("gw.yaml", &block(source), beside).unwrap_or_else(|error| panic!("{error}"))
+    variables::resolve("gw.yaml", &block(source), beside)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 #[test]
@@ -156,7 +157,11 @@ variables:
         &directory,
     )
     .expect_err("nothing this process holds is in the child");
-    assert!(error.to_string().contains("inherited"), "{error}");
+    assert!(
+        error.to_string().contains("inherited"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // And the locale is the one the build chose rather than the one the machine
     // happens to have, so what a command prints is the same everywhere.
@@ -650,9 +655,17 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     }
     let error = variables::resolve("gw.yaml", &sourceless, &directory)
         .expect_err("a variable with no source");
-    assert!(error.to_string().contains("nothing"), "{error}");
+    assert!(
+        error.to_string().contains("nothing"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // Where the variable is, since it has no part of its own that failed.
-    assert!(error.to_string().starts_with("gw.yaml:3:"), "{error}");
+    assert!(
+        error.to_string().starts_with("gw.yaml:3:"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let mut empty = block("variables:\n  empty:\n    command: [/usr/bin/true]\n");
     if let Some(variable) = empty.get_mut("empty") {
@@ -660,7 +673,11 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     }
     let error = variables::resolve("gw.yaml", &empty, &directory)
         .expect_err("a command with no program in it");
-    assert!(error.to_string().contains("empty"), "{error}");
+    assert!(
+        error.to_string().contains("empty"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

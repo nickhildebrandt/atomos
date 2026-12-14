@@ -134,7 +134,11 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     let Err(error) = second.document(&reference.version) else {
         panic!("that tag does not exist");
     };
-    assert!(error.to_string().contains("404"), "{error}");
+    assert!(
+        error.to_string().contains("404"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(second.token_source(), Some(source.as_str()));
 
     // An address that gives no token is a request without one, and the
@@ -143,6 +147,10 @@ fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     let Err(error) = third.document(&reference.version) else {
         panic!("that tag does not exist");
     };
-    assert!(error.to_string().contains("404"), "{error}");
+    assert!(
+        error.to_string().contains("404"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(third.token_source(), Some(source.as_str()));
 }

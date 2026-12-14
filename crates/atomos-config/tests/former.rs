@@ -34,10 +34,12 @@ struct Former<'a> {
 /// `former` read, said, refused beside its successor and silent without it;
 /// `check` holds of what the former file and the successor's are read as.
 fn holds(former: &Former<'_>, check: impl Fn(&Config)) {
-    let old = read("test.yaml", former.old).unwrap_or_else(|error| panic!("{error}"));
+    let old = read("test.yaml", former.old)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     check(&old);
     assert_eq!(former_spellings(&old), [former.said]);
-    let new = read("test.yaml", former.new).unwrap_or_else(|error| panic!("{error}"));
+    let new = read("test.yaml", former.new)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     check(&new);
     assert_eq!(new.translated, []);
     assert_eq!(former_spellings(&new), Vec::<String>::new());
@@ -148,8 +150,8 @@ fn backed_up(every: &str) -> Result<Config, Error> {
 #[test]
 fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
     for (word, days, calendar) in [("daily", 1, "daily"), ("weekly", 7, "weekly")] {
-        let old =
-            backed_up(&format!("  every: {word}\n")).unwrap_or_else(|error| panic!("{error}"));
+        let old = backed_up(&format!("  every: {word}\n"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let backup = old.backup.as_ref().expect("a backup");
         assert_eq!(
             (backup.days(), backup.calendar().as_str()),
@@ -167,8 +169,8 @@ fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
                  {days}d`; write that instead"
             )]
         );
-        let new =
-            backed_up(&format!("  every: {days}d\n")).unwrap_or_else(|error| panic!("{error}"));
+        let new = backed_up(&format!("  every: {days}d\n"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(
             new.backup
                 .as_ref()
@@ -200,7 +202,8 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
         } else {
             format!("  every: {every}\n")
         };
-        let config = backed_up(&written).unwrap_or_else(|error| panic!("{error}"));
+        let config =
+            backed_up(&written).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let backup = config.backup.as_ref().expect("a backup");
         assert_eq!(
             (backup.days(), backup.calendar().as_str()),
@@ -364,7 +367,7 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
     // of connections, as a firewall group says it; the bare count it was
     // written as is read as that.
     let old = read("test.yaml", &connected("  connections: 40\n"))
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let postgres = &old.postgres.as_ref().expect("postgres").value;
     assert_eq!(postgres.connections(), 40);
     assert_eq!(
@@ -386,7 +389,8 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
         "  connections:\n    concurrent: 40\n",
         "  connections: {concurrent: 40}\n",
     ] {
-        let new = read("test.yaml", &connected(written)).unwrap_or_else(|error| panic!("{error}"));
+        let new = read("test.yaml", &connected(written))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(
             new.postgres
                 .as_ref()
@@ -398,7 +402,8 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
         assert_eq!(former_spellings(&new), Vec::<String>::new());
     }
     // Unwritten, PostgreSQL's own, and nothing said.
-    let unwritten = read("test.yaml", &connected("")).unwrap_or_else(|error| panic!("{error}"));
+    let unwritten = read("test.yaml", &connected(""))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(
         unwritten
             .postgres
@@ -466,7 +471,7 @@ fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
         ("0.0.0.0/0", "0.0.0.0-255.255.255.255"),
     ] {
         let old = read("test.yaml", &leasing(&format!("    dhcp: {range}\n")))
-            .unwrap_or_else(|error| panic!("{range}: {error}"));
+            .unwrap_or_else(|error| panic!("{range}: {}", atomos_journal::said(&error)));
         assert_eq!(
             old.tests[0]
                 .dhcp
@@ -484,13 +489,13 @@ fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
             )]
         );
         let new = read("test.yaml", &leasing(&format!("    dhcp: {run}\n")))
-            .unwrap_or_else(|error| panic!("{run}: {error}"));
+            .unwrap_or_else(|error| panic!("{run}: {}", atomos_journal::said(&error)));
         assert_eq!(leased_within(&new), run);
         assert_eq!(new.translated, [], "{run}");
     }
     // `any` is no range, and stays what it is.
-    let any =
-        read("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|error| panic!("{error}"));
+    let any = read("test.yaml", &leasing("    dhcp: any\n"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(leased_within(&any), "any");
     assert_eq!(any.translated, []);
     // What is no range at all is not translated, and is refused as the

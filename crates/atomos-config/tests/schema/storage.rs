@@ -196,7 +196,8 @@ fn a_pool_s_members_are_on_the_machine_s_own_disks_unless_it_says_external() {
         ))
     };
     let read = |source: &str| {
-        let config = super::read("t.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        let config = super::read("t.yaml", source)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let pool = &config.storage.as_ref().expect("storage").pools[0];
         (
             pool.is_external(),

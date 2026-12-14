@@ -705,7 +705,11 @@ mod tests {
         let mut block = header(b"file", b'0', 0, POSIX);
         block[0] = b'F';
         let refused = read(&archive(&[(block, b"")])).expect_err("refused");
-        assert!(refused.to_string().contains("checksum"), "{refused}");
+        assert!(
+            refused.to_string().contains("checksum"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
     }
 
     #[test]
@@ -745,7 +749,11 @@ mod tests {
     fn a_pax_header_larger_than_a_megabyte_is_not_read_to_find_out() {
         let block = header(b"x", b'x', 2 << 20, POSIX);
         let refused = read(&archive(&[(block, b"")])).expect_err("refused");
-        assert!(refused.to_string().contains("megabyte"), "{refused}");
+        assert!(
+            refused.to_string().contains("megabyte"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
     }
 
     #[test]

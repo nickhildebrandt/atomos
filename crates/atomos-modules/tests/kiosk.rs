@@ -126,8 +126,12 @@ fn the_session_is_opened_without_a_password_and_registered_with_logind() {
 #[test]
 fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
     let policy = text(&build(&kiosk(""), &Recording::default()), POLICY);
-    let read: serde_json::Value = serde_json::from_str(&policy)
-        .unwrap_or_else(|error| panic!("JSON, with no comment on top: {error}\n{policy}"));
+    let read: serde_json::Value = serde_json::from_str(&policy).unwrap_or_else(|error| {
+        panic!(
+            "JSON, with no comment on top: {}\n{policy}",
+            atomos_journal::said(&error)
+        )
+    });
     for (name, value) in [
         ("DeveloperToolsAvailability", serde_json::json!(2)),
         ("DownloadRestrictions", serde_json::json!(3)),
@@ -221,7 +225,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("a step that does not say what to show should be refused");
     };
-    assert!(error.to_string().contains("no user"), "{error}");
+    assert!(
+        error.to_string().contains("no user"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

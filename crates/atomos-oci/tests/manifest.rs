@@ -114,7 +114,8 @@ fn an_index_whose_entries_say_nothing_about_machines_says_that_instead() {
         error
             .to_string()
             .contains("nothing that says which machine"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -174,7 +175,11 @@ fn something_that_is_neither_says_what_it_was() {
         panic!("v1 is not read");
     };
     assert!(matches!(error, Error::UnknownType { .. }));
-    assert!(error.to_string().contains("prettyjws"), "{error}");
+    assert!(
+        error.to_string().contains("prettyjws"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -186,7 +191,11 @@ fn a_document_that_does_not_parse_says_which_type_it_claimed_to_be() {
         panic!("an index is not a manifest");
     };
     assert!(matches!(error, Error::Malformed { .. }));
-    assert!(error.to_string().contains("image.manifest"), "{error}");
+    assert!(
+        error.to_string().contains("image.manifest"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -221,5 +230,9 @@ fn a_kept_document_that_is_not_json_is_malformed() {
     let Err(error) = manifest::read_kept(b"not a document") else {
         panic!("bytes that are not JSON are not a document");
     };
-    assert!(matches!(error, Error::Malformed { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Malformed { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

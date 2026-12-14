@@ -769,7 +769,10 @@ fn a_compressor_that_panics_ends_the_write_instead_of_the_image() {
     let mut buffer = Cursor::new(Vec::new());
     let error = write(&tree, &mut buffer, &Panics).expect_err("a write that cannot compress");
     let Error::Stopped = error else {
-        panic!("a panicking compressor should read as a stopped thread: {error}");
+        panic!(
+            "a panicking compressor should read as a stopped thread: {}",
+            atomos_journal::said(&error)
+        );
     };
     let why = error.to_string();
     assert!(why.contains("stopped without saying why"), "{why}");
@@ -795,7 +798,8 @@ fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
             .expect_err("not a usable path");
         assert!(
             error.to_string().contains(expected),
-            "for {path:?} expected {expected:?}, got: {error}"
+            "for {path:?} expected {expected:?}, got: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -813,7 +817,11 @@ fn a_name_the_kernel_reads_and_a_link_target_linux_holds_are_the_limits() {
     let error = tree
         .add("srv/farther", symlink(&"t".repeat(4096)))
         .expect_err("past it");
-    assert!(error.to_string().contains("4095"), "{error}");
+    assert!(
+        error.to_string().contains("4095"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // And written, both are there to read.
     let found = walk(&tree);
     assert!(found.contains_key(&format!("srv/{}", "n".repeat(256))));
@@ -889,7 +897,8 @@ fn a_hard_link_to_something_that_cannot_be_linked_says_which_and_why() {
         let error = write(&tree, &mut buffer, &Zstd::default()).expect_err("an unusable link");
         assert!(
             error.to_string().contains(expected),
-            "for {name} expected {expected:?}, got: {error}"
+            "for {name} expected {expected:?}, got: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -919,11 +928,13 @@ fn an_attribute_with_a_prefix_the_format_cannot_number_is_refused() {
     let error = write(&tree, &mut buffer, &Zstd::default()).expect_err("no number for system.");
     assert!(
         error.to_string().contains("user., trusted. and security."),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     assert!(
         error.to_string().contains("file:"),
-        "and it says which file carries it: {error}"
+        "and it says which file carries it: {}",
+        atomos_journal::said(&error)
     );
 }
 

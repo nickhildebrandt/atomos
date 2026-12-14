@@ -548,7 +548,13 @@ fn the_sbom_is_valid_cyclonedx() {
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let errors: Vec<String> = schema
         .iter_errors(&document)
-        .map(|error| format!("{} at {}", error, error.instance_path()))
+        .map(|error| {
+            format!(
+                "{} at {}",
+                atomos_journal::said(&error),
+                error.instance_path()
+            )
+        })
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
     record.outputs.clear();

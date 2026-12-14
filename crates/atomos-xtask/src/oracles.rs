@@ -270,7 +270,7 @@ fn fetched(
         why,
     };
     let digest = Digest::read(&format!("sha256:{}", package.sha256))
-        .map_err(|error| refused(error.to_string()))?;
+        .map_err(|error| refused(atomos_journal::said(&error)))?;
     let deb = match download(&package.url, package.size) {
         Ok(deb) => deb,
         Err(archive) => {
@@ -280,13 +280,19 @@ fn fetched(
                 let listed = |url: &str| download(url, LISTED_AT_MOST);
                 Snapshot::locate(lock.releases(), &listed).map_err(|error| {
                     refused(format!(
-                        "{archive}; and snapshot.debian.org cannot be asked: {error}"
+                        "{}; and snapshot.debian.org cannot be asked: {}",
+                        atomos_journal::said(&archive),
+                        atomos_journal::said(&error)
                     ))
                 })?
             };
             let sized = |url: &str| download(url, package.size);
             let deb = located.fetch(&package.url, &sized).map_err(|error| {
-                refused(format!("{archive}; and from snapshot.debian.org: {error}"))
+                refused(format!(
+                    "{}; and from snapshot.debian.org: {}",
+                    atomos_journal::said(&archive),
+                    atomos_journal::said(&error)
+                ))
             });
             *snapshot = Some(located);
             deb?
@@ -299,7 +305,7 @@ fn fetched(
             package.size
         )));
     }
-    verified(&digest, deb).map_err(|error| refused(error.to_string()))
+    verified(&digest, deb).map_err(|error| refused(atomos_journal::said(&error)))
 }
 
 /// Write `tree` into `root`, as whoever runs this: every file with its
@@ -774,7 +780,8 @@ pub(crate) mod tests {
                 "{} {}, at {}: ",
                 first.name, first.version, first.url
             )),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
         // A digest no list could read, given to it all the same.
         let mut unread = first.clone();
@@ -810,7 +817,8 @@ pub(crate) mod tests {
             error
                 .to_string()
                 .starts_with(&format!("{} does not read", garbled.display())),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 

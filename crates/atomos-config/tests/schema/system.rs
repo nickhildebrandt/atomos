@@ -201,7 +201,9 @@ fn a_non_utf8_locale_is_rejected() {
 fn utf8_has_one_spelling() {
     for good in ["de_DE.UTF-8", "C.UTF-8"] {
         let source = with_preamble(&format!("system:\n  locale: {good}\n"));
-        read("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("test.yaml", &source).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
     // The same codeset to the C library, and said so: `C.utf8` is not the
     // C.UTF-8 built into it, and would install a package to compile it again.
@@ -279,8 +281,9 @@ fn a_single_label_is_not_a_domain() {
 #[test]
 fn a_local_or_public_fqdn_is_accepted() {
     for good in ["gw.local", "office.example.com", "a.b.c.d.example"] {
-        read("t.yaml", &format!("name: gw\ndomain: {good}\n"))
-            .unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("t.yaml", &format!("name: gw\ndomain: {good}\n")).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
 }
 
@@ -292,5 +295,9 @@ fn there_is_no_release_to_choose() {
     // believes otherwise.
     let error =
         read("gw.yaml", "name: gw\nrelease: bookworm\n").expect_err("the field does not exist");
-    assert!(error.to_string().contains("release"), "{error}");
+    assert!(
+        error.to_string().contains("release"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

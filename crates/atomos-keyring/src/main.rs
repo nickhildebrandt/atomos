@@ -175,8 +175,9 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
         Err(error) => {
             say!(
                 Priority::Error,
-                "{} cannot be read: {error}",
-                file.display()
+                "{} cannot be read: {}",
+                file.display(),
+                atomos_journal::said(&error)
             );
             return ExitCode::FAILURE;
         }
@@ -190,8 +191,9 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
                 {
                     say!(
                         Priority::Error,
-                        "{entry} was kept, and {} could not be taken away: {error}",
-                        taken.display()
+                        "{entry} was kept, and {} could not be taken away: {}",
+                        taken.display(),
+                        atomos_journal::said(&error)
                     );
                     return ExitCode::FAILURE;
                 }
@@ -204,14 +206,19 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            say!(Priority::Error, "{entry} was not kept: {error}");
+            say!(
+                Priority::Error,
+                "{entry} was not kept: {}",
+                atomos_journal::said(&error)
+            );
             ExitCode::FAILURE
         }
         Err(error) => {
             say!(
                 Priority::Error,
-                "the keyring at {} did not answer: {error}",
-                socket.display()
+                "the keyring at {} did not answer: {}",
+                socket.display(),
+                atomos_journal::said(&error)
             );
             ExitCode::FAILURE
         }
@@ -443,7 +450,7 @@ fn answer(
                 issued
             }
             Err(error) => {
-                say!(Priority::Error, "{error}");
+                say!(Priority::Error, "{}", atomos_journal::said(&error));
                 issue::Issued::default()
             }
         };
@@ -557,7 +564,8 @@ fn hold(
         let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
         say!(
             Priority::Warning,
-            "the system bus: {error}; asked again in a second"
+            "the system bus: {}; asked again in a second",
+            atomos_journal::said(&error)
         );
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
@@ -619,6 +627,24 @@ mod tests {
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::SUCCESS);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(!file.exists() && !public.exists());
+    }
+
+    #[test]
+    fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let at = directory();
+        let socket = at.path().join("keep");
+        let answered = keyring(&socket, "kept\n");
+        let made_in = at.path().join("made");
+        std::fs::create_dir(&made_in).expect("its directory");
+        let (file, public) = made(&made_in);
+        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
+            .expect("read-only");
+        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
+        assert!(file.exists() && public.exists(), "nothing was taken away");
+        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
+            .expect("its own again, to be removed");
     }
 
     #[test]

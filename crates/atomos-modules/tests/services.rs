@@ -248,25 +248,25 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
             .with("command", "/usr/sbin/nginx")
             .with("privileged", "no")
             .with("reads", "");
-        let said = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
-        assert!(said.contains(says), "{said}");
-        assert!(said.contains(&format!("/{taken}")), "{said}");
-        assert!(said.contains("name the service otherwise"), "{said}");
+        let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
+        assert!(why.contains(says), "{why}");
+        assert!(why.contains(&format!("/{taken}")), "{why}");
+        assert!(why.contains("name the service otherwise"), "{why}");
     }
 }
 
 #[test]
 fn a_step_with_nothing_in_it_says_so() {
     let mut image = common::image();
-    let said = run_step(
+    let why = run_step(
         &Step::new("services", "Run the service", Limit::seconds(30)),
         &mut image,
         &common::sandboxes::Nothing,
     )
     .expect_err("refused");
     assert!(
-        said.contains("a step with no name in it, which the planner does not produce"),
-        "{said}"
+        why.contains("a step with no name in it, which the planner does not produce"),
+        "{why}"
     );
 }
 

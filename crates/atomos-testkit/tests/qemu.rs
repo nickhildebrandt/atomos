@@ -292,7 +292,9 @@ impl Debian {
             let deb = self
                 .client
                 .fetch_package(&package.url, package.size)
-                .unwrap_or_else(|error| panic!("{}: {error}", package.url));
+                .unwrap_or_else(|error| {
+                    panic!("{}: {}", package.url, atomos_journal::said(&error))
+                });
             assert_eq!(
                 deb.len() as u64,
                 package.size,
@@ -301,8 +303,9 @@ impl Debian {
             );
             let digest = Digest::read(&format!("sha256:{}", package.sha256))
                 .expect("the index names a digest");
-            let deb =
-                verified(&digest, deb).unwrap_or_else(|error| panic!("{}: {error}", package.url));
+            let deb = verified(&digest, deb).unwrap_or_else(|error| {
+                panic!("{}: {}", package.url, atomos_journal::said(&error))
+            });
             taken(&deb, wanted)
         })
     }

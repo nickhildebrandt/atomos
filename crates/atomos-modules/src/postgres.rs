@@ -977,7 +977,7 @@ mod tests {
              notes\n  clients:\n    - name: reporting\n      reachable_from: [home, uplink]\n      \
              databases:\n        - database: notes\n",
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let block = config.postgres.as_ref().expect("a postgres block");
         assert_eq!(
             clients(&config, &block.value),

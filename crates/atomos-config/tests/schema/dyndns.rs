@@ -111,7 +111,7 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
         let body = dyndns(&RFC2136.replace("ns1.example.net\n", &format!("{server}\n")));
         if fine {
             read("test.yaml", &with_preamble(&body))
-                .unwrap_or_else(|error| panic!("{server}: {error}"));
+                .unwrap_or_else(|error| panic!("{server}: {}", atomos_journal::said(&error)));
         } else {
             assert_eq!(
                 expect_invalid_body(&body).field,
@@ -178,7 +178,7 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
         let body = dyndns(&format!("{asked}  every: {every}\n"));
         if fine {
             read("test.yaml", &with_preamble(&body))
-                .unwrap_or_else(|error| panic!("{every}: {error}"));
+                .unwrap_or_else(|error| panic!("{every}: {}", atomos_journal::said(&error)));
         } else {
             assert_eq!(expect_invalid_body(&body).field, "dyndns.every", "{every}");
         }

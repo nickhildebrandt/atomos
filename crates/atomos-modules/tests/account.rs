@@ -18,7 +18,8 @@ use atomos_modules::account::{self, Account, Ids};
 use common::files::line;
 
 fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
-    account::install(rootfs, account).unwrap_or_else(|error| panic!("{error}"))
+    account::install(rootfs, account)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 // --- what an account is ------------------------------------------------
@@ -274,13 +275,21 @@ fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
     let Err(error) = account::authorise(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
         panic!("keys for an account nobody created");
     };
-    assert!(error.to_string().contains("no such account"), "{error}");
+    assert!(
+        error.to_string().contains("no such account"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     install(&mut rootfs, &Account::service("svc"));
     let Err(error) = account::authorise(&mut rootfs, "svc", &["k".to_owned()]) else {
         panic!("keys for an account with no home");
     };
-    assert!(error.to_string().contains("is not a directory"), "{error}");
+    assert!(
+        error.to_string().contains("is not a directory"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -291,7 +300,11 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
         .write("/home/ada", b"somebody's file", 0o644)
         .expect("a file");
     let error = account::install(&mut rootfs, &Account::person("ada")).expect_err("no home");
-    assert!(error.to_string().contains("making /home/ada"), "{error}");
+    assert!(
+        error.to_string().contains("making /home/ada"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // A link where `.ssh` goes, and then where the keys go: neither followed.
     let mut rootfs = common::image();
@@ -300,7 +313,8 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     let error = account::authorise(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
     assert!(
         error.to_string().contains("making /home/ada/.ssh"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     rootfs.remove("/home/ada/.ssh").expect("taken away");
     rootfs
@@ -311,7 +325,8 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
         error
             .to_string()
             .contains("writing /home/ada/.ssh/authorized_keys"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -509,7 +524,11 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 
     let error =
         account::install(&mut rootfs, &Account::person("ada")).expect_err("nothing can be written");
-    assert!(error.to_string().contains("/etc/group"), "{error}");
+    assert!(
+        error.to_string().contains("/etc/group"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -535,6 +554,14 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
-    assert!(error.to_string().contains("contributes none"), "{error}");
-    assert!(error.to_string().contains("account::install"), "{error}");
+    assert!(
+        error.to_string().contains("contributes none"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("account::install"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

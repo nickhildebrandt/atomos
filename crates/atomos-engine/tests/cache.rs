@@ -24,7 +24,7 @@ use tempfile::TempDir;
 fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
     cache
         .restore(key, image)
-        .unwrap_or_else(|error| panic!("{error}"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
         .is_some()
 }
 
@@ -236,7 +236,11 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     let error = cache
         .restore(&key(), &mut elsewhere)
         .expect_err("it stops rather than missing");
-    assert!(matches!(error, layer::Error::Midway { .. }), "{error}");
+    assert!(
+        matches!(error, layer::Error::Midway { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 /// The one entry in the step store.

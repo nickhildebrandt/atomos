@@ -93,7 +93,10 @@ impl PolicyKey {
     /// RSA-2048 with the exponent 65537.
     pub fn new(pem: &str) -> Result<Self, Error> {
         let key = PKey::private_key_from_pem(pem.as_bytes()).map_err(|error| Error::Unusable {
-            why: format!("it is not a private key in PEM: {error}"),
+            why: format!(
+                "it is not a private key in PEM: {}",
+                atomos_journal::said(&error)
+            ),
         })?;
         let Ok(rsa) = key.rsa() else {
             return Err(Error::Unusable {

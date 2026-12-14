@@ -754,8 +754,13 @@ fn derivation_strings() -> Vec<String> {
     for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
         if entry.path().extension().is_some_and(|kind| kind == "rs") {
             let source = std::fs::read_to_string(entry.path()).expect("readable");
-            let file = syn::parse_file(&source)
-                .unwrap_or_else(|error| panic!("{}: {error}", entry.path().display()));
+            let file = syn::parse_file(&source).unwrap_or_else(|error| {
+                panic!(
+                    "{}: {}",
+                    entry.path().display(),
+                    atomos_journal::said(&error)
+                )
+            });
             strings.visit_file(&file);
         }
     }
@@ -788,8 +793,10 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
     let mut found: Vec<(String, atomos_config::schema::Config)> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
-            let config = atomos_config::read("variant.yaml", &variant.source)
-                .unwrap_or_else(|error| panic!("{}: {error}", variant.levels));
+            let config =
+                atomos_config::read("variant.yaml", &variant.source).unwrap_or_else(|error| {
+                    panic!("{}: {}", variant.levels, atomos_journal::said(&error))
+                });
             (variant.levels, config)
         })
         .collect();
@@ -813,7 +820,7 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
             } else if shown.ends_with(".atomos.yaml") {
                 let source = std::fs::read_to_string(&path).expect("readable");
                 let config = atomos_config::read(&shown, &source)
-                    .unwrap_or_else(|error| panic!("{shown}: {error}"));
+                    .unwrap_or_else(|error| panic!("{shown}: {}", atomos_journal::said(&error)));
                 found.push((shown, config));
             }
         }
@@ -845,7 +852,7 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         })
         .collect();
     project::assemble_every(&read_project, &shown, machines)
-        .unwrap_or_else(|error| panic!("{shown} assembles: {error}"))
+        .unwrap_or_else(|error| panic!("{shown} assembles: {}", atomos_journal::said(&error)))
         .into_iter()
         .map(|(_, path, config)| (path, config))
         .collect()

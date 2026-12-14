@@ -181,7 +181,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         &common::sandboxes::Nothing,
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 
     let entry = image.entry("/etc/machine-id").expect("still there");
     assert_eq!(
@@ -289,7 +289,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
         },
         &atomos_modules::apt::Request::of(["anything"]).expect("packages by name"),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
 }
 
@@ -315,7 +315,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("a step with no name should be refused");
     };
-    assert!(error.to_string().contains("no name"), "{error}");
+    assert!(
+        error.to_string().contains("no name"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- how the image reaches its machine ---------------------------------

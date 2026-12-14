@@ -718,7 +718,8 @@ mod tests {
             .expect_err("plain HTTP");
         assert!(
             matches!(refused, ureq::Error::RequireHttpsOnly(_)),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
         // The archive's is let out over HTTP, and finds nobody there.
         let unanswered = archive_agent()
@@ -727,7 +728,8 @@ mod tests {
             .expect_err("nobody listens");
         assert!(
             !matches!(unanswered, ureq::Error::RequireHttpsOnly(_)),
-            "{unanswered}"
+            "{}",
+            atomos_journal::said(&unanswered)
         );
     }
 
@@ -1128,7 +1130,8 @@ mod tests {
             let error = client.blob(&missing, 1000).expect_err("not there");
             assert!(
                 matches!(&error, Error::Status { status: 404, detail, .. } if detail.contains("NOT_FOUND")),
-                "{error:?}"
+                "{}",
+                atomos_journal::said(&error)
             );
         }
 

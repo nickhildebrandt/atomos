@@ -9,6 +9,8 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_journal::said;
+
 use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
 use crate::answer::{output_within, start};
 use crate::asked::Service;
@@ -153,7 +155,7 @@ pub(super) fn zone() -> String {
 /// The world's zone, as the prober was handed it.
 pub(super) fn the_world_s_zone() -> Result<crate::dns::Zone, String> {
     std::fs::read_to_string(zone())
-        .map_err(|error| format!("the world's zone: {error}"))
+        .map_err(|error| format!("the world's zone: {}", said(&error)))
         .and_then(|text| crate::dns::Zone::read(&text))
 }
 
@@ -224,11 +226,12 @@ pub(super) fn certified_apart(
     let key_at = certified
         .find("-----BEGIN PRIVATE KEY-----")
         .ok_or_else(|| format!("{what} was handed no certificate and key"))?;
-    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(directory).map_err(|error| said(&error))?;
     run(&["chmod", "0700", &directory.to_string_lossy()])?;
     let written = |name: &str, contents: &str| {
         let path = directory.join(name);
-        std::fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))?;
+        std::fs::write(&path, contents)
+            .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
         run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
     };
     Ok((
@@ -343,7 +346,7 @@ impl Prober {
                 on_the_loopback(&namespace, *address)?;
             }
             let own = directory.join(&namespace);
-            std::fs::create_dir_all(&own).map_err(|error| error.to_string())?;
+            std::fs::create_dir_all(&own).map_err(|error| said(&error))?;
             private(&own)?;
             let configuration = own.join("chrony.conf");
             std::fs::write(
@@ -357,7 +360,7 @@ impl Prober {
                     own = own.display()
                 ),
             )
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| said(&error))?;
             self.running.push(start(&[
                 "ip",
                 "netns",
@@ -402,9 +405,9 @@ impl Prober {
                 .map(crate::page::Stood::line)
                 .collect::<String>(),
         )
-        .map_err(|error| format!("{}: {error}", served.display()))?;
-        let myself =
-            std::env::current_exe().map_err(|error| format!("the daemon's own path: {error}"))?;
+        .map_err(|error| format!("{}: {}", served.display(), said(&error)))?;
+        let myself = std::env::current_exe()
+            .map_err(|error| format!("the daemon's own path: {}", said(&error)))?;
         for namespace in self.worlds() {
             for &(address, port) in &places {
                 on_the_loopback(&namespace, address)?;
@@ -570,6 +573,23 @@ mod tests {
     use crate::probe::{Address, Internet};
 
     #[test]
+    fn a_world_not_handed_to_this_machine_is_no_zone_and_says_so() {
+        // The prober is handed the world over QEMU's firmware configuration;
+        // a machine no test started has none.
+        assert!(
+            !Path::new(super::HANDED).exists(),
+            "this is a machine under test"
+        );
+        let Err(why) = super::the_world_s_zone() else {
+            panic!("a zone read from nowhere");
+        };
+        assert!(
+            why.starts_with("the world's zone: ") && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+    }
+
+    #[test]
     fn the_world_s_pages_are_listened_for_where_it_has_each_once_a_place() {
         // As `atomos test` signs the world: the page's host among the
         // servers it stands for, at the next of RFC 2544's addresses.
@@ -731,13 +751,13 @@ mod tests {
         super::on_the_host_s_time("true").expect("the prober's clock is the host's");
         // One that never follows the hypervisor's clock: said, and nothing
         // served.
-        let refused = super::on_the_host_s_time("false").expect_err("a clock that follows nothing");
+        let why = super::on_the_host_s_time("false").expect_err("a clock that follows nothing");
         assert!(
-            refused.starts_with(
+            why.starts_with(
                 "the prober's own clock, which the world's time servers serve, is not the \
                  hypervisor's within 60 s: false waitsync 110 0 0 0.5"
             ),
-            "{refused}"
+            "{why}"
         );
         assert!(super::on_the_host_s_time("/nonexistent/chronyc").is_err());
     }

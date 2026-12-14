@@ -159,9 +159,10 @@ impl Watch {
                     said.push((
                         Priority::Critical,
                         format!(
-                            "{unit} was not restarted to take the new intermediate ({error}): it \
+                            "{unit} was not restarted to take the new intermediate ({}): it \
                              serves the one that ends on {} until it is, and is asked for again \
                              tomorrow",
+                            atomos_journal::said(&error),
                             written(serving)
                         ),
                     ));

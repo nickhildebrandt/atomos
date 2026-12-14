@@ -59,7 +59,11 @@ fn a_client_address_must_be_an_address() {
     for bad in ["192.168.10", "192.168.10.1/32", "printer.local", ""] {
         let source = one_group(&format!("        - address: {bad:?}\n"));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("IPv4"), "for {bad:?}: {error}");
+        assert!(
+            error.to_string().contains("IPv4"),
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -121,7 +125,8 @@ fn hardware_addresses_have_one_spelling() {
         let error = read("t.yaml", &source).expect_err("rejected");
         assert!(
             error.to_string().contains("hardware address"),
-            "for {bad:?}: {error}"
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -142,7 +147,11 @@ fn only_tcp_and_udp_ports_exist() {
             "networks:\n  - name: lan\n    role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
         ));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("port"), "for {bad:?}: {error}");
+        assert!(
+            error.to_string().contains("port"),
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -163,7 +172,11 @@ fn rates_have_a_count_and_a_unit_of_time() {
     ] {
         let source = with_preamble(&rated_body(&format!("{bad:?}")));
         let error = read("t.yaml", &source).expect_err("rejected");
-        assert!(error.to_string().contains("rate"), "for {bad:?}: {error}");
+        assert!(
+            error.to_string().contains("rate"),
+            "for {bad:?}: {}",
+            atomos_journal::said(&error)
+        );
     }
     // What the firewall cannot count, refused where the reason is readable
     // rather than rewritten into something else.
@@ -233,7 +246,11 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
     }
     // The map of before is no shape a rate has.
     let error = read("t.yaml", &rated("{ ingress: 10MiB/s }")).expect_err("refused");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -266,8 +283,9 @@ fn the_three_units_of_time_are_accepted() {
         "500KiB/min",
         "4096B/s",
     ] {
-        read("t.yaml", &rated(&format!("{good:?}")))
-            .unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("t.yaml", &rated(&format!("{good:?}"))).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
 }
 

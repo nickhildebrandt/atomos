@@ -173,7 +173,8 @@ impl Layer {
 }
 
 fn read(layer: &[u8]) -> Vec<Entry> {
-    layer::read(layer, &mut Allowance::whole()).unwrap_or_else(|error| panic!("{error}"))
+    layer::read(layer, &mut Allowance::whole())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 fn present(entries: &[Entry], path: &str) -> atomos_oci::layer::Present {
@@ -319,10 +320,14 @@ fn something_the_image_cannot_carry_is_refused_and_named() {
             panic!("{expected} should be refused");
         };
         let Error::Unsupported { path, kind } = &error else {
-            panic!("expected Unsupported, got {error:?}");
+            panic!("expected Unsupported, got {}", atomos_journal::said(&error));
         };
         assert_eq!((path.as_str(), *kind), ("dev/thing", expected));
-        assert!(error.to_string().contains("cannot describe it"), "{error}");
+        assert!(
+            error.to_string().contains("cannot describe it"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -334,13 +339,25 @@ fn bytes_that_are_not_a_layer_are_a_message_rather_than_a_panic() {
         let Err(error) = layer::read(bytes, &mut Allowance::whole()) else {
             panic!("{bytes:?} is not a layer");
         };
-        assert!(matches!(error, Error::NotGzip { .. }), "{error:?}");
-        assert!(error.to_string().contains("not gzip"), "{error}");
+        assert!(
+            matches!(error, Error::NotGzip { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            error.to_string().contains("not gzip"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
     let Err(error) = layer::read(&[0x1f, 0x8b, 0x08, 0x00], &mut Allowance::whole()) else {
         panic!("a gzip header and nothing else is not a layer");
     };
-    assert!(matches!(error, Error::Malformed(_)), "{error:?}");
+    assert!(
+        matches!(error, Error::Malformed(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -391,8 +408,16 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
         let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
             panic!("{} is not text", name.escape_ascii());
         };
-        assert!(matches!(error, Error::NotText { .. }), "{error:?}");
-        assert!(error.to_string().contains("caf\\xe9"), "{error}");
+        assert!(
+            matches!(error, Error::NotText { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            error.to_string().contains("caf\\xe9"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -410,8 +435,16 @@ fn a_name_that_climbs_out_of_the_image_is_refused() {
         let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
             panic!("{name} -> {link:?} should be refused");
         };
-        assert!(matches!(error, Error::Unsafe { .. }), "{error:?}");
-        assert!(error.to_string().contains("`..`"), "{error}");
+        assert!(
+            matches!(error, Error::Unsafe { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            error.to_string().contains("`..`"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -425,7 +458,8 @@ fn an_owner_past_what_an_owner_can_be_is_refused_rather_than_wrapped() {
     };
     assert!(
         matches!(&error, Error::Owner { path, id } if path == "usr/bin/thing" && *id == 1 << 32),
-        "{error:?}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -465,7 +499,11 @@ fn a_global_header_is_refused_by_its_own_name() {
     ) else {
         panic!("a global header is not applied, so it is refused");
     };
-    assert!(error.to_string().contains("global PAX header"), "{error}");
+    assert!(
+        error.to_string().contains("global PAX header"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

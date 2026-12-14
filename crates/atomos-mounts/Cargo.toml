@@ -12,6 +12,8 @@ description = "The kernel's mount table, `/proc/self/mountinfo`, read by one pur
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

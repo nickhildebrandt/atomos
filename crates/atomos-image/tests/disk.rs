@@ -975,7 +975,8 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
             "the slots need 16896 MiB in one piece, and the disk's largest free stretch is 10239 \
              MiB"
         ),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     // atomos's own, but so full that the slots would leave it less than it
     // holds and its margin.
@@ -1019,7 +1020,8 @@ fn a_disk_without_an_esp_of_a_gibibyte_is_refused_and_none_is_made() {
     assert_eq!(refused, disk::NoRoom::Esp);
     assert!(
         refused.to_string().contains("1024 MiB or more"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     present.remove(0);
     assert_eq!(disk::beside(&present, sectors), Err(disk::NoRoom::Esp));

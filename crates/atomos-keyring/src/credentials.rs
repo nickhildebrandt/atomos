@@ -41,6 +41,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_journal::said;
+
 /// Where the tables are: a file for each part of the image that asks.
 pub const TABLES: &str = "/etc/atomos/credentials.d";
 
@@ -166,17 +168,16 @@ impl Table {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
                 ["give", unit, credential, entry] => {
-                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
-                    credential_name(credential).map_err(|error| malformed(error.to_string()))?;
-                    atomos_vault::usable_name(entry)
-                        .map_err(|error| malformed(error.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    credential_name(credential).map_err(|error| malformed(said(&error)))?;
+                    atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
                     self.give(unit, credential, (*entry).to_owned())
-                        .map_err(|error| malformed(error.to_string()))?;
+                        .map_err(|error| malformed(said(&error)))?;
                 }
                 ["issue", unit, certificate, key, names] => {
-                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
-                    credential_name(certificate).map_err(|error| malformed(error.to_string()))?;
-                    credential_name(key).map_err(|error| malformed(error.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    credential_name(certificate).map_err(|error| malformed(said(&error)))?;
+                    credential_name(key).map_err(|error| malformed(said(&error)))?;
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
                     if let Some(bad) = names.iter().find(|name| !server_name(name)) {
                         return Err(malformed(format!("{bad:?} is no server's name")));
@@ -187,29 +188,28 @@ impl Table {
                         (*key, format!("{entry}{KEY}")),
                     ] {
                         self.give(unit, credential, entry)
-                            .map_err(|error| malformed(error.to_string()))?;
+                            .map_err(|error| malformed(said(&error)))?;
                     }
                     self.issues.insert(entry, names);
                 }
                 ["postgres", unit, certificate] => {
-                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
-                    credential_name(certificate).map_err(|error| malformed(error.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    credential_name(certificate).map_err(|error| malformed(said(&error)))?;
                     self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
-                        .map_err(|error| malformed(error.to_string()))?;
+                        .map_err(|error| malformed(said(&error)))?;
                 }
                 ["pool", unit, credential, pool] => {
-                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
-                    credential_name(credential).map_err(|error| malformed(error.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    credential_name(credential).map_err(|error| malformed(said(&error)))?;
                     if !pool_name(pool) {
                         return Err(malformed(format!("{pool:?} is no pool's name")));
                     }
                     self.give(unit, credential, pool_key_as(pool))
-                        .map_err(|error| malformed(error.to_string()))?;
+                        .map_err(|error| malformed(said(&error)))?;
                 }
                 ["keep", unit, entry] => {
-                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
-                    atomos_vault::usable_name(entry)
-                        .map_err(|error| malformed(error.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
                     self.keeps.insert(((*unit).to_owned(), (*entry).to_owned()));
                 }
                 _ => {
@@ -429,7 +429,11 @@ mod tests {
             ),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
-            assert!(refused.to_string().contains(why), "{line}: {refused}");
+            assert!(
+                refused.to_string().contains(why),
+                "{line}: {}",
+                atomos_journal::said(&refused)
+            );
         }
     }
 
@@ -460,7 +464,11 @@ mod tests {
             ("postgres\ta.service\tc.pem\tc.key\n", "a line is"),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
-            assert!(refused.to_string().contains(why), "{line}: {refused}");
+            assert!(
+                refused.to_string().contains(why),
+                "{line}: {}",
+                atomos_journal::said(&refused)
+            );
         }
     }
 
@@ -490,7 +498,11 @@ mod tests {
             ("pool\ta.service\tkey\n", "a line is"),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
-            assert!(refused.to_string().contains(why), "{line}: {refused}");
+            assert!(
+                refused.to_string().contains(why),
+                "{line}: {}",
+                atomos_journal::said(&refused)
+            );
         }
     }
 
@@ -511,8 +523,16 @@ mod tests {
             ),
         ] {
             let error = Table::default().read("ssh", text).expect_err("refused");
-            assert!(error.to_string().starts_with("ssh, line "), "{error}");
-            assert!(error.to_string().contains(why), "{text:?}: {error}");
+            assert!(
+                error.to_string().starts_with("ssh, line "),
+                "{}",
+                atomos_journal::said(&error)
+            );
+            assert!(
+                error.to_string().contains(why),
+                "{text:?}: {}",
+                atomos_journal::said(&error)
+            );
         }
     }
 

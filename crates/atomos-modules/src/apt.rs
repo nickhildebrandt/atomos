@@ -1392,12 +1392,14 @@ mod tests {
         image
             .restore("/usr/share/locale/de", Entry::file(b"y".to_vec(), 0o644))
             .unwrap();
-        let error = super::filtered(&mut image, &laid(&["usr/share/locale/de/sed.mo"]))
-            .unwrap_err()
-            .to_string();
+        let error =
+            super::filtered(&mut image, &laid(&["usr/share/locale/de/sed.mo"])).unwrap_err();
         assert!(
-            error.contains("taking /usr/share/locale/de/sed.mo away"),
-            "{error}"
+            error
+                .to_string()
+                .contains("taking /usr/share/locale/de/sed.mo away"),
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 
@@ -1451,8 +1453,12 @@ mod tests {
             image
                 .write("/usr/lib/os-release", said.as_bytes(), 0o644)
                 .unwrap();
-            let error = super::suite_of(&image).unwrap_err().to_string();
-            assert!(error.contains("VERSION_CODENAME"), "{said}: {error}");
+            let error = super::suite_of(&image).unwrap_err();
+            assert!(
+                error.to_string().contains("VERSION_CODENAME"),
+                "{said}: {}",
+                atomos_journal::said(&error)
+            );
         }
     }
 

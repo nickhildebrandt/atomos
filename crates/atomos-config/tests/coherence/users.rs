@@ -190,8 +190,16 @@ fn a_service_user_with_a_shell_is_refused() {
             service: true
             shell: /bin/bash
     "});
-    assert!(error.to_string().contains("no shell at all"), "{error}");
-    assert!(error.to_string().contains("users.service"), "{error}");
+    assert!(
+        error.to_string().contains("no shell at all"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("users.service"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -224,7 +232,11 @@ fn a_service_user_granted_ssh_access_is_refused() {
             - user: backups
               keys: [generate]
     "});
-    assert!(error.to_string().contains("granted SSH access"), "{error}");
+    assert!(
+        error.to_string().contains("granted SSH access"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

@@ -60,7 +60,10 @@ fn expect_unreadable(body: &str) -> String {
             location: Some(_),
             ..
         }) => message,
-        Err(other) => panic!("expected the value to be unreadable, got: {other}"),
+        Err(other) => panic!(
+            "expected the value to be unreadable, got: {}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
     }
 }

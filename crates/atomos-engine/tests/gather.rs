@@ -49,7 +49,7 @@ fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
         &Sources::new(directory.path()),
         &Generated::unknown(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     gathered
         .digest(&need_again)
         .unwrap_or_else(|| panic!("{name} was not gathered"))
@@ -170,7 +170,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
         &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(gathered.is_empty());
     assert!(
         !gathered.generated().produced(),
@@ -196,7 +196,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
         &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(gathered.len(), 1);
 }
 
@@ -213,8 +213,16 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     ) else {
         panic!("there is no such file");
     };
-    assert!(error.to_string().contains("./motd"), "{error}");
-    assert!(error.to_string().contains("a step reads"), "{error}");
+    assert!(
+        error.to_string().contains("./motd"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("a step reads"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -283,7 +291,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
             &Sources::new(workspace.path()),
             &Generated::unknown(),
         )
-        .unwrap_or_else(|error| panic!("{error}"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     };
 
     let before = gathered();

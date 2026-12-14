@@ -221,7 +221,7 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
             .mode(0o600)
             .open(&file)
             .and_then(|mut written| written.write_all(configuration.as_bytes()))
-            .map_err(|error| format!("{file}: {error}"))?;
+            .map_err(|error| format!("{file}: {}", atomos_journal::said(&error)))?;
     }
     on_the_air(index, &radio)?;
     Ok(namespace)
@@ -276,7 +276,7 @@ fn radio_of(index: usize) -> Result<String, String> {
 fn off_the_air(index: usize) -> Result<(), String> {
     let file = pid_of(index);
     let pid = std::fs::read_to_string(&file)
-        .map_err(|error| format!("{file}: {error}"))?
+        .map_err(|error| format!("{file}: {}", atomos_journal::said(&error)))?
         .trim()
         .to_owned();
     run(&["kill", &pid])?;

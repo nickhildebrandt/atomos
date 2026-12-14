@@ -141,7 +141,11 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
         "name: lab\ntime:\n  servers: [10.0.0.123]\n  nts: false\n",
     )
     .expect_err("refused");
-    assert!(plain.to_string().contains("unknown field `nts`"), "{plain}");
+    assert!(
+        plain.to_string().contains("unknown field `nts`"),
+        "{}",
+        atomos_journal::said(&plain)
+    );
 }
 
 // --- a machine that serves ---------------------------------------------
@@ -444,7 +448,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
             panic!("a step that does not even say \"no networks\" should be refused");
         };
-        assert!(error.to_string().contains("not even no"), "{error}");
+        assert!(
+            error.to_string().contains("not even no"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -478,7 +486,8 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
     };
     assert!(
         atomos_journal::said(&error).contains("verified no index of the archive"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 

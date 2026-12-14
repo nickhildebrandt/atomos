@@ -528,7 +528,11 @@ mod tests {
             std::fs::write(at.join(format!("{name}.atomos.yaml")), "").expect("a machine");
         }
         let refused = command(&asked(at), &asking, &output).expect_err("two");
-        assert!(refused.to_string().contains("names 2"), "{refused}");
+        assert!(
+            refused.to_string().contains("names 2"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
     }
 
     #[test]
@@ -584,20 +588,22 @@ mod tests {
         // left staged of a part that was missing.
         let file = at.join("a file");
         std::fs::write(&file, b"").expect("written");
-        let refused = super::staged(&uki, &version, &file.join("gw")).expect_err("under a file");
-        assert!(
-            format!("{refused:#}").starts_with("creating "),
-            "{refused:#}"
+        let why = atomos_journal::said(
+            super::staged(&uki, &version, &file.join("gw"))
+                .expect_err("under a file")
+                .as_ref(),
         );
+        assert!(why.starts_with("creating "), "{why}");
         let directory = at.join("published");
         let system = uki.with_extension("root.raw");
         let kept = std::fs::read(&system).expect("the system");
         std::fs::remove_file(&system).expect("removed");
-        let refused = super::staged(&uki, &version, &directory).expect_err("no system");
-        assert!(
-            format!("{refused:#}").starts_with("copying "),
-            "{refused:#}"
+        let why = atomos_journal::said(
+            super::staged(&uki, &version, &directory)
+                .expect_err("no system")
+                .as_ref(),
         );
+        assert!(why.starts_with("copying "), "{why}");
         assert_eq!(std::fs::read_dir(&directory).expect("listed").count(), 0);
         std::fs::write(&system, &kept).expect("restored");
         let parts = super::staged(&uki, &version, &directory).expect("staged");
@@ -660,12 +666,12 @@ mod tests {
             parts.iter().all(|part| !part.exists()),
             "nothing staged left"
         );
-        let refused =
-            super::published(&directory, &manifest, "signed").expect_err("nothing staged");
-        assert!(
-            format!("{refused:#}").starts_with("putting "),
-            "{refused:#}"
+        let why = atomos_journal::said(
+            super::published(&directory, &manifest, "signed")
+                .expect_err("nothing staged")
+                .as_ref(),
         );
+        assert!(why.starts_with("putting "), "{why}");
         super::unstaged(&parts);
     }
 
@@ -695,8 +701,9 @@ mod tests {
         let refused = super::published(&directory, &manifest, "signed").expect_err("unsynced");
         mode(0o700);
         assert!(
-            format!("{refused:#}").starts_with("syncing "),
-            "{refused:#}"
+            atomos_journal::said(refused.as_ref()).starts_with("syncing "),
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         assert!(!directory.join("manifest").exists(), "no manifest");
     }
@@ -723,11 +730,12 @@ mod tests {
             to: &to,
             keys: Some(&at.join("keys")),
         };
-        let refused = command(&asked, &Asking::holding(key, None), &output).expect_err("refused");
-        assert!(
-            format!("{refused:#}").starts_with("writing "),
-            "{refused:#}"
+        let why = atomos_journal::said(
+            command(&asked, &Asking::holding(key, None), &output)
+                .expect_err("refused")
+                .as_ref(),
         );
+        assert!(why.starts_with("writing "), "{why}");
         assert_eq!(
             listed(&to.join("gw")),
             [

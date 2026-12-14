@@ -179,7 +179,7 @@ fn tunnelled(
     let interface = format!("join{index}");
     let key = Path::new(RUN).join(format!("{namespace}.key"));
     std::fs::write(&key, format!("{}\n", device.private))
-        .map_err(|error| format!("{}: {error}", key.display()))?;
+        .map_err(|error| format!("{}: {}", key.display(), atomos_journal::said(&error)))?;
     run(&["chmod", "0600", &key.to_string_lossy()])?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
@@ -317,12 +317,12 @@ mod tests {
         );
         assert_eq!(stood[0].allowed, ["10.99.0.0/24", "192.168.20.0/24"]);
         assert_eq!(stood[0].port, 51820);
-        let refused = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
+        let why = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
         assert!(
             crate::probe::world::world("tunnel\tvpn\tnowhere\t51820\t-\n")
                 .expect_err("refused")
                 .contains("no address with a prefix")
         );
-        assert!(refused.contains("line 1"), "{refused}");
+        assert!(why.contains("line 1"), "{why}");
     }
 }

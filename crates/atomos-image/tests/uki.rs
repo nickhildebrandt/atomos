@@ -356,7 +356,11 @@ fn a_section_written_in_place_is_the_section_assembled_whole() {
 fn a_section_written_in_place_cannot_be_one_given_already() {
     let stub = Stub::new(3, 67);
     let error = open(&stub.bytes, &payloads(), Section::Linux).expect_err("given twice");
-    assert!(matches!(error, Error::Duplicate(".linux")), "{error:?}");
+    assert!(
+        matches!(error, Error::Duplicate(".linux")),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- what is refused ---------------------------------------------------
@@ -373,12 +377,16 @@ fn a_stub_whose_headers_are_full_says_so_in_those_terms() {
         wanted,
     } = error
     else {
-        panic!("expected NoHeaderRoom, got {error:?}");
+        panic!(
+            "expected NoHeaderRoom, got {}",
+            atomos_journal::said(&error)
+        );
     };
     assert_eq!((capacity, used, wanted), (3, 3, 3));
     assert!(
         error.to_string().contains("property of the stub"),
-        "the message must say what will not help: {error}"
+        "the message must say what will not help: {}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -399,7 +407,11 @@ fn the_same_section_twice_is_refused_rather_than_written_twice() {
         ],
     )
     .expect_err("two command lines");
-    assert!(matches!(error, Error::Duplicate(".cmdline")), "{error:?}");
+    assert!(
+        matches!(error, Error::Duplicate(".cmdline")),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -442,7 +454,8 @@ fn something_that_is_not_a_pe_binary_says_which_part_was_wrong() {
         .expect_err("not a usable stub");
         assert!(
             error.to_string().contains(expected),
-            "expected the message to mention {expected:?}, got: {error}"
+            "expected the message to mention {expected:?}, got: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -459,7 +472,11 @@ fn an_alignment_of_zero_is_refused_rather_than_divided_by() {
         }],
     )
     .expect_err("an alignment of zero");
-    assert!(error.to_string().contains("alignment of zero"), "{error}");
+    assert!(
+        error.to_string().contains("alignment of zero"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -513,7 +530,8 @@ fn what_a_stub_carries_past_its_last_section_is_refused_rather_than_cut_off() {
     let error = assemble(&signed, &payloads()).expect_err("it would be cut off");
     assert!(
         error.to_string().contains("64 bytes past its last section"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 
     // Zero padding is nothing to lose.
@@ -529,12 +547,20 @@ fn a_stub_no_real_one_resembles_is_refused_rather_than_added_up_past_four_gigaby
     let mut far = Stub::new(1, 67).bytes;
     put32(&mut far, SECTION_TABLE + 12, 0xFFFF_F000);
     let error = assemble(&far, &payloads()).expect_err("refused");
-    assert!(error.to_string().contains("ends past"), "{error}");
+    assert!(
+        error.to_string().contains("ends past"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let mut huge = Stub::new(1, 67).bytes;
     huge.resize(17 << 20, 0);
     let error = assemble(&huge, &payloads()).expect_err("refused");
-    assert!(error.to_string().contains("not a stub"), "{error}");
+    assert!(
+        error.to_string().contains("not a stub"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -545,7 +571,11 @@ fn a_stub_cut_short_after_its_headers_is_refused_rather_than_padded() {
     let keep = cut.len() - 1;
     cut.truncate(keep);
     let error = assemble(&cut, &payloads()).expect_err("refused");
-    assert!(error.to_string().contains("cut short"), "{error}");
+    assert!(
+        error.to_string().contains("cut short"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -811,10 +841,18 @@ fn a_signed_image_reads_apart_into_what_was_signed_and_its_signature() {
         (tiny, "not the file's end"),
     ] {
         let error = signed(&case).expect_err("refused");
-        assert!(error.to_string().contains(said), "{said}: {error}");
+        assert!(
+            error.to_string().contains(said),
+            "{said}: {}",
+            atomos_journal::said(&error)
+        );
     }
     let error = signed(&cut).expect_err("refused");
-    assert!(matches!(error, Refused::NotAnImage(_)), "{error}");
+    assert!(
+        matches!(error, Refused::NotAnImage(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

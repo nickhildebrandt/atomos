@@ -30,6 +30,9 @@ atomos-qemu = { workspace = true }
 # caller's.
 rustix = { workspace = true, features = ["net", "process"] }
 thiserror = { workspace = true }
+# The log of a test's process, listened to: what its code says, kept for its
+# tests to ask -- one listener, as every crate's tests listen.
+tracing = { workspace = true }
 
 [dev-dependencies]
 # Debian's archive as a build asks it: the signed release files verified, the

@@ -131,7 +131,7 @@ struct Data {
 pub fn read(input: impl std::io::Read) -> Result<Vec<Scored>, Error> {
     let feed: Feed =
         serde_json::from_reader(std::io::BufReader::new(input)).map_err(|error| Error::Unread {
-            why: error.to_string(),
+            why: atomos_journal::said(&error),
         })?;
     feed.vulnerabilities
         .into_iter()

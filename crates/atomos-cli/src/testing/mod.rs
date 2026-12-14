@@ -570,7 +570,7 @@ pub(crate) fn project(
         let neighbours = machine.sampled(neighbours, output)?;
         let run = workspace(&crate::cache_root(asked.building.cache)?)?;
         if let Err(error) = machine.tested(&run, (&neighbours, Some(name)), asked, output) {
-            output.note(&format!("{name}: {error:#}"));
+            output.note(&format!("{name}: {}", atomos_journal::said(error.as_ref())));
             failed.get_or_insert(error);
         }
     }
@@ -1035,8 +1035,8 @@ mod tests {
             Ok(Report::Junit("out/report.xml".into()))
         );
         for refused in ["junit", "junit=", "json=x.json", "report.xml"] {
-            let said = refused.parse::<Report>().expect_err("refused");
-            assert!(said.contains("junit=<file>"), "{refused}: {said}");
+            let why = refused.parse::<Report>().expect_err("refused");
+            assert!(why.contains("junit=<file>"), "{refused}: {why}");
         }
     }
 
@@ -1338,7 +1338,8 @@ mod tests {
                 refused
                     .to_string()
                     .contains("the list of its pools' members"),
-                "{refused}"
+                "{}",
+                atomos_journal::said(refused.as_ref())
             );
         }
     }

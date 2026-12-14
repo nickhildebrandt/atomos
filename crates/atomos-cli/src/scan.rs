@@ -457,14 +457,17 @@ mod tests {
         );
         let missing = taking(Some(&directory.path().join("none.json"))).expect_err("none");
         assert!(
-            format!("{missing:#}").starts_with("reading the report"),
-            "{missing:#}"
+            atomos_journal::said(missing.as_ref()).starts_with("reading the report"),
+            "{}",
+            atomos_journal::said(missing.as_ref())
         );
         std::fs::write(&report, b"[]").expect("written");
         let unread = taking(Some(&report)).expect_err("no report");
         assert!(
-            format!("{unread:#}").contains("it is no report of `atomos scan --json`"),
-            "{unread:#}"
+            atomos_journal::said(unread.as_ref())
+                .contains("it is no report of `atomos scan --json`"),
+            "{}",
+            atomos_journal::said(unread.as_ref())
         );
         assert_eq!(
             held_back(1),

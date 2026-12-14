@@ -11,7 +11,7 @@
 //! proven to be [`listening`] on a port of its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
-//! [`oracle`].
+//! [`oracle`]. And the log of a test's process, [`heard`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -20,6 +20,7 @@
 #![warn(missing_docs)]
 
 pub mod executable;
+pub mod heard;
 pub mod linked;
 pub mod listening;
 pub mod oracle;

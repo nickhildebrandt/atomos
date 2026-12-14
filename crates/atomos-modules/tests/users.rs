@@ -165,7 +165,11 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     ) else {
         panic!("an account is a person's or a service's");
     };
-    assert!(error.to_string().contains("\"cat\""), "{error}");
+    assert!(
+        error.to_string().contains("\"cat\""),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

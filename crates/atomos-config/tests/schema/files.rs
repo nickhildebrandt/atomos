@@ -70,7 +70,12 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
             "test.yaml",
             &with_preamble(&format!("files:\n  - from: ./x\n    to: {to}\n")),
         )
-        .unwrap_or_else(|error| panic!("{to} is not where the hardening lives: {error}"));
+        .unwrap_or_else(|error| {
+            panic!(
+                "{to} is not where the hardening lives: {}",
+                atomos_journal::said(&error)
+            )
+        });
     }
 }
 
@@ -288,8 +293,9 @@ fn symbolic_modes_are_read_the_way_ls_writes_them() {
         let source = with_preamble(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {symbolic:?}\n"
         ));
-        let config = read("test.yaml", &source)
-            .unwrap_or_else(|error| panic!("{symbolic} should parse: {error}"));
+        let config = read("test.yaml", &source).unwrap_or_else(|error| {
+            panic!("{symbolic} should parse: {}", atomos_journal::said(&error))
+        });
         assert_eq!(
             config.files[0].declared_mode(),
             Some(bits),

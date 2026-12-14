@@ -686,7 +686,8 @@ mod tests {
         };
         assert!(
             matches!(&error, Error::Unreadable { because, .. } if because.contains("error")),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 
@@ -717,7 +718,11 @@ mod tests {
         ) else {
             panic!("thirty seconds is past two hundred milliseconds");
         };
-        assert!(matches!(error, Error::Slow { .. }), "{error}");
+        assert!(
+            matches!(error, Error::Slow { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "and it was stopped rather than waited for"
@@ -741,8 +746,16 @@ mod tests {
         ) else {
             panic!("its output was not finished within the bound");
         };
-        assert!(matches!(error, Error::Slow { .. }), "{error}");
-        assert!(started.elapsed() < Duration::from_secs(10), "{error}");
+        assert!(
+            matches!(error, Error::Slow { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     #[test]

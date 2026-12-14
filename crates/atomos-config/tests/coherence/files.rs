@@ -192,7 +192,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
         "name: gw\nfiles:\n  - from: ./sources.list\n    \
          to: /etc/apt/sources.list\n    replaces_atomos: true\n",
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let replaced: Vec<_> = atomos_config::decisions::derive(&config)
         .into_iter()
         .filter(|decision| decision.about == "replaced")

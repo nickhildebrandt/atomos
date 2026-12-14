@@ -25,7 +25,7 @@ fn ran(program: &str, arguments: &[&str]) -> (bool, String) {
         .args(arguments)
         .stdin(std::process::Stdio::null())
         .output()
-        .unwrap_or_else(|error| panic!("{program} runs: {error}"));
+        .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_journal::said(&error)));
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr),
@@ -499,7 +499,7 @@ impl atomos_modulekit::sandbox::Sandbox for DebiansScript {
         );
         image
             .undergo(&[], entries.into_iter().collect())
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)))
     }
 }
 

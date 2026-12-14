@@ -177,7 +177,7 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
              ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         );
         if let Err(error) = atomos_config::read("gw.yaml", &source) {
-            panic!("{key} was refused: {error}");
+            panic!("{key} was refused: {}", atomos_journal::said(&error));
         }
     }
 }
@@ -228,7 +228,7 @@ fn a_security_key_is_accepted() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
-    read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+    read("gw.yaml", source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]

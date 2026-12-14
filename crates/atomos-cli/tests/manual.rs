@@ -174,8 +174,12 @@ fn configuration_fault(block: &Block) -> Option<String> {
     } else {
         let source = std::fs::read_to_string(directory.join(project::FILE))
             .unwrap_or_else(|_| panic!("{at}: {included} is in no project"));
-        let read = project::read(project::FILE, &source)
-            .unwrap_or_else(|error| panic!("{at}: the project of {included}: {error}"));
+        let read = project::read(project::FILE, &source).unwrap_or_else(|error| {
+            panic!(
+                "{at}: the project of {included}: {}",
+                atomos_journal::said(&error)
+            )
+        });
         let Some(entry) = read.machines.iter().find(|entry| entry.file() == name) else {
             return Some(format!(
                 "{at}: includes {included}, which its project names no machine of"
@@ -187,7 +191,10 @@ fn configuration_fault(block: &Block) -> Option<String> {
     };
     match (checked, refused) {
         (Ok(()), None) => None,
-        (Err(error), None) => Some(format!("{at}: does not check out: {error}")),
+        (Err(error), None) => Some(format!(
+            "{at}: does not check out: {}",
+            atomos_journal::said(&error)
+        )),
         (Ok(()), Some(_)) => Some(format!("{at}: is marked refused and checks out")),
         (Err(error), Some(expected)) => (expected != error.field()).then(|| {
             format!(

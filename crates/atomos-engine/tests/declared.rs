@@ -152,7 +152,8 @@ fn refused(does: Does, silent: bool) -> String {
 
 #[test]
 fn a_step_inside_what_it_declares_runs() {
-    let report = built(Does::AsDeclared, false).unwrap_or_else(|error| panic!("{error}"));
+    let report = built(Does::AsDeclared, false)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(report.ran.len(), 1);
 }
 
@@ -199,7 +200,8 @@ fn a_step_that_runs_a_program_says_it_writes_anywhere() {
     assert!(said.contains("ran a program in the sandbox"), "{said}");
     // And one that says nothing is taken to write anywhere, which is what a
     // program does.
-    built(Does::RunsAProgram, true).unwrap_or_else(|error| panic!("{error}"));
+    built(Does::RunsAProgram, true)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]

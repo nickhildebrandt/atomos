@@ -116,11 +116,8 @@ mod tests {
             Ok(LeftOut::Claims("tests:the-page".to_owned()))
         );
         for refused in ["cable", "", "sites", "a: b"] {
-            let said = refused.parse::<LeftOut>().expect_err("refused");
-            assert!(
-                said.contains("cables, provider, air, uplink, dhcp"),
-                "{said}"
-            );
+            let why = refused.parse::<LeftOut>().expect_err("refused");
+            assert!(why.contains("cables, provider, air, uplink, dhcp"), "{why}");
         }
     }
 
@@ -158,9 +155,9 @@ mod tests {
             ],
             "an id is that claim and no other that begins with it"
         );
-        let refused = left_claims(&[LeftOut::Claims("tests:the-pag".to_owned())], claims)
+        let why = left_claims(&[LeftOut::Claims("tests:the-pag".to_owned())], claims)
             .expect_err("refused");
-        assert!(refused.contains("tests:the-pag"), "{refused}");
+        assert!(why.contains("tests:the-pag"), "{why}");
         assert!(left_claims(&[LeftOut::Claims("ssh:".to_owned())], claims).is_err());
         assert_eq!(
             left_claims(&[LeftOut::Reboot], claims),
@@ -186,7 +183,7 @@ mod tests {
             unbroken.keys().map(String::as_str).collect::<Vec<_>>(),
             ["firewall:answers/lab", "firewall:answers/office"]
         );
-        let said = unbroken_claims(&[Unbroken("ssh:".to_owned())], claims).expect_err("none");
-        assert!(said.starts_with("--unbroken ssh: says none"), "{said}");
+        let why = unbroken_claims(&[Unbroken("ssh:".to_owned())], claims).expect_err("none");
+        assert!(why.starts_with("--unbroken ssh: says none"), "{why}");
     }
 }

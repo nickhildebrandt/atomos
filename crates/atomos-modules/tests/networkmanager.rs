@@ -252,7 +252,11 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("this module contributes no steps, so a step arriving is a defect");
     };
-    assert!(error.to_string().contains("own_the_interfaces"), "{error}");
+    assert!(
+        error.to_string().contains("own_the_interfaces"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- what NetworkManager itself says (§7) --------------------------------

@@ -13,7 +13,8 @@ use atomos_template::{Context, Error, Value, render_yaml};
 use proptest::prelude::*;
 
 fn rendered_yaml(template: &str, context: &Context) -> String {
-    render_yaml("a.yaml", template, context).unwrap_or_else(|error| panic!("{error}"))
+    render_yaml("a.yaml", template, context)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 fn refused(template: &str, context: &Context) -> String {
@@ -24,7 +25,8 @@ fn refused(template: &str, context: &Context) -> String {
 }
 
 fn read<T: serde::de::DeserializeOwned>(text: &str) -> T {
-    serde_saphyr::from_str(text).unwrap_or_else(|error| panic!("{text:?}: {error}"))
+    serde_saphyr::from_str(text)
+        .unwrap_or_else(|error| panic!("{text:?}: {}", atomos_journal::said(&error)))
 }
 
 fn with(value: &str) -> Context {
@@ -277,7 +279,11 @@ fn a_template_that_is_not_one_says_where() {
         panic!("that is not a template");
     };
     assert!(matches!(error, Error::Unreadable { .. }));
-    assert!(error.to_string().starts_with("a.yaml:2:"), "{error}");
+    assert!(
+        error.to_string().starts_with("a.yaml:2:"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -335,7 +341,11 @@ fn the_bounds_hold_for_a_configuration_too() {
         panic!("twenty megabytes of values");
     };
     assert!(matches!(error, Error::Unrenderable { .. }));
-    assert!(error.to_string().contains("MiB"), "{error}");
+    assert!(
+        error.to_string().contains("MiB"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // What it renders to, before a value is placed and after -- the first
     // by the engine, which writes no more than the same 16 MiB.
@@ -396,7 +406,7 @@ fn a_configuration_prints_at_most_a_hundred_thousand_values() {
         "{said}"
     );
     let at_the_bound = render_yaml("a.yaml", "a: {{ range(99999)|list }}\n", &Context::new())
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let read: std::collections::BTreeMap<String, Vec<u32>> = read(&at_the_bound);
     assert_eq!(read["a"].len(), 99_999);
     // Every print of the configuration together, not each alone.

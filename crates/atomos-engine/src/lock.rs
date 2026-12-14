@@ -757,7 +757,12 @@ pub fn heard(
     }
     let said = behind(&locking.lock, &asked.asked);
     let (heard, snapshot) = upstream::recall(registry, (&state, &locking.lock.releases), fetch)
-        .map_err(|error| Unlocked(format!("the archive's state the lock list names: {error}")))?;
+        .map_err(|error| {
+            Unlocked(format!(
+                "the archive's state the lock list names: {}",
+                atomos_journal::said(&error)
+            ))
+        })?;
     Ok((heard, Origin::Pinned(snapshot), said))
 }
 

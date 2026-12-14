@@ -79,7 +79,9 @@ proptest! {
     #[test]
     fn a_float_prints_as_the_shortest_text_that_reads_back(x in any::<f64>().prop_filter("finite", |x| x.is_finite())) {
         let text = render_pairs("{{ x }}", &[("x", Value::from(x))]).unwrap_or_default();
-        let read: f64 = text.parse().unwrap_or_else(|error| panic!("{text}: {error}"));
+        let read: f64 = text
+            .parse()
+            .unwrap_or_else(|error| panic!("{text}: {}", atomos_journal::said(&error)));
         prop_assert_eq!(read.to_bits(), x.to_bits(), "{} printed {}", x, text);
         // As few significant digits as Rust's shortest form, which is the
         // same shortest form Python's repr writes.

@@ -266,7 +266,7 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
             server
                 .accept(bare(accepted))
                 .map(drop)
-                .map_err(|error| error.to_string())
+                .map_err(|error| atomos_journal::said(&error))
         }
     });
     let thread = heard
@@ -286,7 +286,7 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
         client
             .connect(HOST, bare(asking))
             .map(drop)
-            .map_err(|error| error.to_string())
+            .map_err(|error| atomos_journal::said(&error))
     });
     let thread = heard
         .recv_timeout(Timeout::Answer.duration())
@@ -322,11 +322,11 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
         let server = Arc::clone(&server);
         move || {
             said.send(Thread::current()).expect("said");
-            let mut tls = server
-                .accept(uninterrupted(accepted))
-                .map_err(|error| format!("the server's handshake: {error}"))?;
+            let mut tls = server.accept(uninterrupted(accepted)).map_err(|error| {
+                format!("the server's handshake: {}", atomos_journal::said(&error))
+            })?;
             tls.write_all(b"made")
-                .map_err(|error| format!("the server's word: {error}"))?;
+                .map_err(|error| format!("the server's word: {}", atomos_journal::said(&error)))?;
             tls.close();
             Ok::<_, String>(())
         }
@@ -338,10 +338,10 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let mut word = [0_u8; 4];
     let asked = client
         .connect(HOST, uninterrupted(asking))
-        .map_err(|error| format!("the client's handshake: {error}"))
+        .map_err(|error| format!("the client's handshake: {}", atomos_journal::said(&error)))
         .and_then(|mut tls| {
             tls.read_exact(&mut word)
-                .map_err(|error| format!("the client's read: {error}"))
+                .map_err(|error| format!("the client's read: {}", atomos_journal::said(&error)))
         });
     // The server's word first: it is the side the stops were made at.
     serving
@@ -363,7 +363,7 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
             .get(&format!("https://{HOST}:{port}/"))
             .call()
             .and_then(|mut answer| answer.body_mut().read_to_string())
-            .map_err(|error| format!("the fetch: {error}"))
+            .map_err(|error| format!("the fetch: {}", atomos_journal::said(&error)))
     });
     let thread = heard
         .recv_timeout(Timeout::Answer.duration())
@@ -372,19 +372,19 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     stopper.when_reading(&thread);
     let server_said = server
         .accept(uninterrupted(accepted))
-        .map_err(|error| format!("the server's handshake: {error}"))
+        .map_err(|error| format!("the server's handshake: {}", atomos_journal::said(&error)))
         .and_then(|mut tls| {
             let mut asked = Vec::new();
             let mut byte = [0_u8; 1];
             while !asked.ends_with(b"\r\n\r\n") {
                 tls.read_exact(&mut byte)
-                    .map_err(|error| format!("the request: {error}"))?;
+                    .map_err(|error| format!("the request: {}", atomos_journal::said(&error)))?;
                 asked.push(byte[0]);
             }
             tls.write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfetched",
             )
-            .map_err(|error| format!("the answer: {error}"))?;
+            .map_err(|error| format!("the answer: {}", atomos_journal::said(&error)))?;
             tls.close();
             Ok(())
         });
@@ -446,7 +446,7 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
                     .get(&url)
                     .call()
                     .and_then(|mut answer| answer.body_mut().read_to_string())
-                    .map_err(|error| format!("{url}: {error}"))
+                    .map_err(|error| format!("{url}: {}", atomos_journal::said(&error)))
             })
         })
         .collect();

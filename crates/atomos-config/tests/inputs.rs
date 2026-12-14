@@ -50,7 +50,9 @@ impl Workspace {
     /// Write a configuration and require the input check to pass it.
     fn accepts(&self, body: &str) {
         let path = self.config(body);
-        check(&path).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
+        check(&path).unwrap_or_else(|error| {
+            panic!("should be accepted:\n{}", atomos_journal::said(&error))
+        });
     }
 }
 
@@ -64,7 +66,10 @@ fn check(config_path: &Path) -> Result<(), Error> {
 fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
     match check(config_path) {
         Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("expected an input error, got: {other}"),
+        Err(other) => panic!(
+            "expected an input error, got: {}",
+            atomos_journal::said(&other)
+        ),
         Ok(()) => panic!("expected the inputs to be rejected"),
     }
 }

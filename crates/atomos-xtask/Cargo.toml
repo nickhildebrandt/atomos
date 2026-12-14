@@ -23,6 +23,9 @@ atomos-cryptography = { workspace = true }
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages.
 atomos-engine = { workspace = true }
+# An error said with every cause under it, as every program says its
+# last word (§5d rule 39).
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-oci = { workspace = true }

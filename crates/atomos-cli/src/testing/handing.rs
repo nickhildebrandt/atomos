@@ -620,8 +620,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&again).expect("read"), "another\n");
         let unwritable = hand(&run.join("absent"), "logins", "x").expect_err("no directory");
         assert!(
-            format!("{unwritable:#}").contains("writing"),
-            "{unwritable:#}"
+            atomos_journal::said(unwritable.as_ref()).contains("writing"),
+            "{}",
+            atomos_journal::said(unwritable.as_ref())
         );
     }
 
@@ -644,8 +645,12 @@ mod tests {
         );
         let elsewhere = at.join("elsewhere");
         std::fs::create_dir_all(elsewhere.join("ca-root.crt")).expect("a directory");
-        let said = instance_root(Some(&elsewhere)).expect_err("not a file");
-        assert!(format!("{said:#}").contains("ca-root.crt"), "{said:#}");
+        let error = instance_root(Some(&elsewhere)).expect_err("not a file");
+        assert!(
+            atomos_journal::said(error.as_ref()).contains("ca-root.crt"),
+            "{}",
+            atomos_journal::said(error.as_ref())
+        );
     }
 
     /// A gateway whose lab is a network of its own, with a camera whose key
@@ -754,8 +759,9 @@ mod tests {
             )
             .expect_err("refused");
             assert!(
-                format!("{refused:#}").contains(said),
-                "{borrowed}: {refused:#}"
+                atomos_journal::said(refused.as_ref()).contains(said),
+                "{borrowed}: {}",
+                atomos_journal::said(refused.as_ref())
             );
         }
         for written in [
@@ -816,7 +822,8 @@ mod tests {
             refused
                 .to_string()
                 .starts_with("gw's PostgreSQL is reached"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
     }
 }

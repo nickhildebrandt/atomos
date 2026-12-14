@@ -175,8 +175,16 @@ fn an_index_that_names_another_index_is_not_followed() {
     ) else {
         panic!("an index of an index was followed");
     };
-    assert!(matches!(error, images::Error::Unfollowed(_)), "{error:?}");
-    assert!(error.to_string().contains("names another index"), "{error}");
+    assert!(
+        matches!(error, images::Error::Unfollowed(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("names another index"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -191,7 +199,11 @@ fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said
     let Err(error) = resolved.layers(&cache, &mut unkept) else {
         panic!("a layer came from nowhere");
     };
-    assert!(matches!(error, images::Error::Registry(_)), "{error:?}");
+    assert!(
+        matches!(error, images::Error::Registry(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

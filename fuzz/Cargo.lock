@@ -74,6 +74,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "atomos-vault",
  "serde",
  "serde-saphyr",
@@ -84,6 +85,7 @@ dependencies = [
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "chacha20poly1305",
  "openssl",
  "secrecy",
@@ -280,6 +282,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-engine",
  "atomos-https",
+ "atomos-journal",
  "flate2",
  "hex",
  "serde",
@@ -304,6 +307,7 @@ name = "atomos-template"
 version = "0.1.0"
 dependencies = [
  "atomos-jinja",
+ "atomos-journal",
  "granit-parser",
  "thiserror",
 ]
@@ -344,6 +348,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "hex",
  "openssl",
  "secrecy",
@@ -354,6 +359,7 @@ dependencies = [
 name = "atomos-version"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "atomos-revision",
 ]
 

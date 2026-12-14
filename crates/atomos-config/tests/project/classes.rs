@@ -76,7 +76,8 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         refused
             .to_string()
             .contains("a card's hardware address on a class"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     // A slot every device of the class has.
     office(&[
@@ -149,7 +150,8 @@ fn a_class_s_name_leaves_room_for_its_devices_digits() {
     let refused = project::read("atomos.project.yaml", &source).expect_err("too long");
     assert!(
         refused.to_string().contains("eight digits of its own"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     // As a single machine's, it is a name.
     project::read(

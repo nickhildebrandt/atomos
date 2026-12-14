@@ -179,12 +179,11 @@ fn a_malformed_stream_is_a_message_rather_than_a_panic() {
         (vec![0xFF, 0x7F, 0x01], 0, "does not have"),
         (vec![0x10, 0x00, 0x01, 0x02], 0, "does not have"),
     ] {
-        let error = read(&stream, at, &zstd)
-            .expect_err("not a readable block")
-            .to_string();
+        let error = read(&stream, at, &zstd).expect_err("not a readable block");
         assert!(
-            error.contains(expected),
-            "for {stream:?} expected {expected:?}, got: {error}"
+            error.to_string().contains(expected),
+            "for {stream:?} expected {expected:?}, got: {}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -201,12 +200,11 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
         .to_vec();
     stream.extend_from_slice(&oversized);
 
-    let error = read(&stream, 0, &zstd)
-        .expect_err("past the ceiling")
-        .to_string();
+    let error = read(&stream, 0, &zstd).expect_err("past the ceiling");
     assert!(
-        error.contains("more than") || error.contains("past the"),
-        "{error}"
+        error.to_string().contains("more than") || error.to_string().contains("past the"),
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -232,10 +230,12 @@ fn a_stored_block_larger_than_the_ceiling_is_refused_too() {
         .to_vec();
     stream.extend_from_slice(&body);
 
-    let error = read(&stream, 0, &zstd)
-        .expect_err("past the ceiling")
-        .to_string();
-    assert!(error.contains("past the"), "{error}");
+    let error = read(&stream, 0, &zstd).expect_err("past the ceiling");
+    assert!(
+        error.to_string().contains("past the"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

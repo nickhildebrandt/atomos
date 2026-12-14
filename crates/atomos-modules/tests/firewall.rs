@@ -13,6 +13,7 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
+use atomos_journal::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
 
@@ -262,7 +263,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
     ) else {
         panic!("an image whose firewall could not be installed is not an image");
     };
-    assert!(atomos_journal::said(&error).contains("nftables"), "{error}");
+    assert!(said(&error).contains("nftables"), "{}", said(&error));
     assert!(
         !image.exists("/etc/nftables.conf"),
         "and it did not write rules nothing will read"
@@ -292,7 +293,11 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
     let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
         panic!("nothing can be written through a link");
     };
-    assert!(error.to_string().contains("nftables.conf"), "{error}");
+    assert!(
+        error.to_string().contains("nftables.conf"),
+        "{}",
+        said(&error)
+    );
 }
 
 /// The step a machine that opens nothing gets: every slot, each one empty.
@@ -346,7 +351,11 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     ) else {
         panic!("a step that fills one slot of eight");
     };
-    assert!(error.to_string().contains("named_limits"), "{error}");
+    assert!(
+        error.to_string().contains("named_limits"),
+        "{}",
+        said(&error)
+    );
 }
 
 #[test]
@@ -371,7 +380,8 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
     };
     assert!(
         error.to_string().contains("brings the networks up"),
-        "{error}"
+        "{}",
+        said(&error)
     );
 }
 
@@ -1478,7 +1488,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("a step that does not even say \"nothing\" should be refused");
     };
-    assert!(error.to_string().contains("not even none"), "{error}");
+    assert!(
+        error.to_string().contains("not even none"),
+        "{}",
+        said(&error)
+    );
 }
 
 // --- what is always limited --------------------------------------------
@@ -2047,7 +2061,7 @@ fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> 
     else {
         return Err(format!("not a narrowing: {check:?}"));
     };
-    let answer: Value = serde_json::from_str(answer).map_err(|error| error.to_string())?;
+    let answer: Value = serde_json::from_str(answer).map_err(|error| said(&error))?;
     let protocol_of = |port: Port| port.written().split('/').next().map(str::to_owned);
     let mut granted = false;
     for rule in answer["nftables"]

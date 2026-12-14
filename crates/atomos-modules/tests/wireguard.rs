@@ -96,7 +96,11 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
     ) else {
         panic!("a step with no tunnels in it");
     };
-    assert!(error.to_string().contains("no tunnels"), "{error}");
+    assert!(
+        error.to_string().contains("no tunnels"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 /// What `wg genkey` and `wg pubkey` make: a private half and its public one.

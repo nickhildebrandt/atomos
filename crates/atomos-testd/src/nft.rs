@@ -410,22 +410,22 @@ mod tests {
 
         // The web is everyone's: asked as though it were narrowed, the rule
         // that opens it to the whole network is the answer.
-        let said = judged(ANSWERED, &asked(Some("tcp/443"), &[], &admins)).expect_err("open");
+        let why = judged(ANSWERED, &asked(Some("tcp/443"), &[], &admins)).expect_err("open");
         assert!(
-            said.contains("rule 10 accepts tcp/443 from private to uplink from the whole network"),
-            "{said}"
+            why.contains("rule 10 accepts tcp/443 from private to uplink from the whole network"),
+            "{why}"
         );
 
         // A port nothing accepts is not narrowed, it is closed.
-        let said = judged(ANSWERED, &asked(Some("udp/53"), &[], &admins)).expect_err("closed");
-        assert!(said.starts_with("nothing accepts udp/53"), "{said}");
+        let why = judged(ANSWERED, &asked(Some("udp/53"), &[], &admins)).expect_err("closed");
+        assert!(why.starts_with("nothing accepts udp/53"), "{why}");
 
         // Another group's set is not one of these.
-        let said = judged(ANSWERED, &asked(Some("tcp/22"), &[], &["group.printers"]))
+        let why = judged(ANSWERED, &asked(Some("tcp/22"), &[], &["group.printers"]))
             .expect_err("someone else's");
         assert!(
-            said.contains("for @group.admins, which is not group.printers"),
-            "{said}"
+            why.contains("for @group.admins, which is not group.printers"),
+            "{why}"
         );
     }
 
@@ -438,8 +438,8 @@ mod tests {
             judged(ANSWERED, &asked(None, &["tcp/443"], &admins)),
             Ok(())
         );
-        let said = judged(ANSWERED, &asked(None, &[], &admins)).expect_err("the web is open");
-        assert!(said.contains("rule 10"), "{said}");
+        let why = judged(ANSWERED, &asked(None, &[], &admins)).expect_err("the web is open");
+        assert!(why.contains("rule 10"), "{why}");
     }
 
     #[test]
@@ -470,11 +470,11 @@ mod tests {
                  'oifname'}}}}, 'right': 'uplink'}}}}, {{'match': {shape}}}, \
                  {{'accept': null}}]}}}}]}}"
             ));
-            let found = judged(&answer, &asked(Some("tcp/22"), &[], &["group.admins"]))
+            let why = judged(&answer, &asked(Some("tcp/22"), &[], &["group.admins"]))
                 .expect_err("unreadable");
             assert!(
-                found.contains("cannot read") && found.contains(said),
-                "{shape}: {found}"
+                why.contains("cannot read") && why.contains(said),
+                "{shape}: {why}"
             );
         }
         // Any protocol, written as nft writes it for a route with no ports.
@@ -490,9 +490,9 @@ mod tests {
             judged(&any, &asked(Some("udp/123"), &[], &["group.admins"])),
             Ok(())
         );
-        let said =
+        let why =
             judged(&any, &asked(Some("udp/123"), &[], &["group.printers"])).expect_err("theirs");
-        assert!(said.contains("rule without a handle"), "{said}");
+        assert!(why.contains("rule without a handle"), "{why}");
     }
 
     #[test]
@@ -515,13 +515,13 @@ mod tests {
             judged(&echo("group.admins"), &asked(None, &[], &admins)),
             Ok(())
         );
-        let said = judged(&echo("group.printers"), &asked(None, &[], &admins))
+        let why = judged(&echo("group.printers"), &asked(None, &[], &admins))
             .expect_err("another group's");
-        assert!(said.contains("rule 75"), "{said}");
+        assert!(why.contains("rule 75"), "{why}");
         // And it is no port: asked of one, the rule is not about it.
-        let said =
+        let why =
             judged(&echo("group.admins"), &asked(Some("tcp/22"), &[], &admins)).expect_err("no");
-        assert!(said.starts_with("nothing accepts tcp/22"), "{said}");
+        assert!(why.starts_with("nothing accepts tcp/22"), "{why}");
     }
 
     #[test]
@@ -581,10 +581,10 @@ mod tests {
             Ok(())
         );
         // With nothing exempt, the web is a port let through to everyone.
-        let said = judged(&answer, &asked(None, &[], &admins)).expect_err("the web");
-        assert!(said.contains("from the whole network"), "{said}");
-        let said = judged(&answer, &asked(Some("tcp/443"), &[], &admins)).expect_err("open");
-        assert!(said.contains("from the whole network"), "{said}");
+        let why = judged(&answer, &asked(None, &[], &admins)).expect_err("the web");
+        assert!(why.contains("from the whole network"), "{why}");
+        let why = judged(&answer, &asked(Some("tcp/443"), &[], &admins)).expect_err("open");
+        assert!(why.contains("from the whole network"), "{why}");
     }
 
     #[test]

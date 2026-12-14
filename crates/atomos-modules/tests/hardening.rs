@@ -140,8 +140,9 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // namespace of its own is what the image's audit asks of the
             // units the image holds.
             if rest == "root_in_its_own_pids" {
-                atomos_engine::audit::who_the_services_run_as(&image)
-                    .unwrap_or_else(|carried| panic!("hardening:{rest}: {carried}"));
+                atomos_engine::audit::who_the_services_run_as(&image).unwrap_or_else(|error| {
+                    panic!("hardening:{rest}: {}", atomos_journal::said(&error))
+                });
                 continue;
             }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
@@ -353,7 +354,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("a step with no forwarding answer should be refused");
     };
-    assert!(error.to_string().contains("forwarding"), "{error}");
+    assert!(
+        error.to_string().contains("forwarding"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -380,7 +385,11 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     ) else {
         panic!("nothing can be written through a link");
     };
-    assert!(error.to_string().contains("sysctl.d"), "{error}");
+    assert!(
+        error.to_string().contains("sysctl.d"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- the oracle --------------------------------------------------------

@@ -60,6 +60,10 @@ required-features = ["network"]
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39); and,
+# in the tests, a failure to accept a connection, waited out, in the page
+# the kiosk's oracle serves.
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-template = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
@@ -85,10 +89,6 @@ atomos-engine = { workspace = true }
 # own reader reads what the module writes: the two held together, as the
 # dyndns module's are.
 atomos-init = { workspace = true }
-# An error said with every cause under it, as a build says one; and a
-# failure to accept a connection, waited out, in the page the kiosk's oracle
-# serves.
-atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }

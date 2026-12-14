@@ -28,7 +28,9 @@ fn real_package_names_are_accepted() {
         "7zip",
     ] {
         let source = with_preamble(&format!("packages:\n  - {good:?}\n"));
-        read("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
+        read("test.yaml", &source).unwrap_or_else(|error| {
+            panic!("{good} should parse: {}", atomos_journal::said(&error))
+        });
     }
 }
 

@@ -12,6 +12,8 @@ description = "The store a build keeps its results in"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
 # The store held to any key, payload and damage (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

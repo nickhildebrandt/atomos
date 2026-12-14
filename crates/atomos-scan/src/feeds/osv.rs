@@ -108,7 +108,7 @@ pub struct Error {
 /// [`Error`], for a document that is not a record.
 pub fn read(input: &[u8]) -> Result<Record, Error> {
     serde_json::from_slice(input).map_err(|error| Error {
-        why: error.to_string(),
+        why: atomos_journal::said(&error),
     })
 }
 

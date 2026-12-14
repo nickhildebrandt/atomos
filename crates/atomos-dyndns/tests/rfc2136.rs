@@ -56,7 +56,7 @@ fn serve_dns(
                     assert!(Instant::now() < deadline, "nobody connected");
                     std::thread::sleep(Duration::from_millis(20));
                 }
-                Err(error) => panic!("accepting: {error}"),
+                Err(error) => panic!("accepting: {}", atomos_journal::said(&error)),
             }
         };
         stream.set_nonblocking(false).expect("blocking");
@@ -362,13 +362,13 @@ fn a_server_that_failed_in_itself_is_asked_again_rather_than_left() {
 fn a_server_that_does_not_believe_the_key_stops_it() {
     // NOTAUTH with BADSIG or BADKEY, unsigned: nothing mends that but a key
     // changed here or there.
-    for error in [16, 17] {
+    for code in [16, 17] {
         assert!(
             matches!(
-                sent(9, error, |time| time),
+                sent(9, code, |time| time),
                 Err(Error::Unbelieved(Unbelieved::Refused(_)))
             ),
-            "{error}"
+            "{code}"
         );
     }
     // An error this client was not told of: refused, and said as unknown.

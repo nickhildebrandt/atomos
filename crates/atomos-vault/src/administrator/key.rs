@@ -511,7 +511,8 @@ mod tests {
             let refused = PublicKey::read(line).expect_err(line);
             assert!(
                 matches!(&refused, Error::Key { why } if why.contains(said)),
-                "{line:?}: {refused}"
+                "{line:?}: {}",
+                atomos_journal::said(&refused)
             );
         }
     }

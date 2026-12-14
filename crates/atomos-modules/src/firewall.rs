@@ -625,7 +625,10 @@ impl Module for Firewall {
 fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String, Error> {
     atomos_template::render(RULES, template, context).map_err(|source| Error::Unsupported {
         module: ID,
-        problem: format!("the ruleset could not be rendered: {source}"),
+        problem: format!(
+            "the ruleset could not be rendered: {}",
+            atomos_journal::said(&source)
+        ),
     })
 }
 

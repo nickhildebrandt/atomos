@@ -67,7 +67,7 @@ fn build(registry: &Registry, cache: &Cache) -> run::Report {
         &atomos_modulekit::sandbox::Refusing,
         cache,
     )
-    .unwrap_or_else(|error| panic!("{error}"))
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 const MORNING: [u8; 32] = [1; 32];

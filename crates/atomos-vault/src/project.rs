@@ -886,7 +886,8 @@ mod tests {
             let refused = read(&text).expect_err(said);
             assert!(
                 matches!(&refused, Error::Damaged { what } if what.contains(said)),
-                "{said}: {refused}"
+                "{said}: {}",
+                atomos_journal::said(&refused)
             );
         }
         assert!(matches!(
@@ -1066,8 +1067,12 @@ mod tests {
             (vec![MAGIC, recipient, "anchor !!", entry], "not base64"),
         ] {
             let text = format!("{}\nsealed AAAA\n", shuffled.join("\n"));
-            let error = read(&text).expect_err("refused").to_string();
-            assert!(error.contains(said), "{said}: {error}");
+            let error = read(&text).expect_err("refused");
+            assert!(
+                error.to_string().contains(said),
+                "{said}: {}",
+                atomos_journal::said(&error)
+            );
         }
     }
 
@@ -1125,8 +1130,12 @@ mod tests {
             atomos_cryptography::seal::seal(&vault.key, &[0xff, 0xfe], super::ANCHORED)
                 .expect("sealed"),
         );
-        let error = vault.anchor().expect_err("no text").to_string();
-        assert!(error.contains("not text"), "{error}");
+        let error = vault.anchor().expect_err("no text");
+        assert!(
+            error.to_string().contains("not text"),
+            "{}",
+            atomos_journal::said(&error)
+        );
         vault.anchor = Some(
             atomos_cryptography::seal::seal(&vault.key, b"nobody\n", super::ANCHORED)
                 .expect("sealed"),

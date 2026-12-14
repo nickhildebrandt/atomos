@@ -43,7 +43,9 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
     let mut answering = Vec::new();
     for written in ports {
-        let held = |error: std::io::Error| format!("{address}:{written}: {error}");
+        let held = |error: std::io::Error| {
+            format!("{address}:{written}: {}", atomos_journal::said(&error))
+        };
         match port(written) {
             Some(("tcp", number)) => {
                 let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
@@ -270,11 +272,11 @@ mod tests {
         // run, not only when another test took the candidate in between.
         let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let number = holder.local_addr().expect("its address").port();
-        let refused =
+        let why =
             listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")]).expect_err("the port is held");
         assert!(
-            refused.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
-            "{refused}"
+            why.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
+            "{why}"
         );
     }
 

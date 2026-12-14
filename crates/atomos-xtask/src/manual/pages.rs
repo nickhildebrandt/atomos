@@ -125,7 +125,7 @@ pub(super) fn read(page: &str) -> Result<(FrontMatter, &str), Malformed> {
             .ok_or(Malformed::Unclosed)?
     };
     let front = serde_saphyr::from_str(&rest[..end])
-        .map_err(|error| Malformed::Unreadable(error.to_string()))?;
+        .map_err(|error| Malformed::Unreadable(atomos_journal::said(&error)))?;
     Ok((front, &rest[end + "---\n".len()..]))
 }
 

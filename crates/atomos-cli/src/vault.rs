@@ -1880,10 +1880,14 @@ mod tests {
         let mut project_s = the_project_s(&project, &key);
         project_s.remove(&passphrase_of("gw"));
         write_project(&beside(&project), &project_s).expect("written");
-        let said = of_the_machine(&project, &theirs, "gw", &wanted(&["ca_root"]), &keys)
+        let error = of_the_machine(&project, &theirs, "gw", &wanted(&["ca_root"]), &keys)
             .map(|_| ())
             .expect_err("refused");
-        assert!(format!("{said:#}").contains("no longer holds"), "{said:#}");
+        assert!(
+            atomos_journal::said(error.as_ref()).contains("no longer holds"),
+            "{}",
+            atomos_journal::said(error.as_ref())
+        );
         assert!(
             !the_project_s(&project, &key).holds(&passphrase_of("gw")),
             "no new passphrase was kept for it"
@@ -1973,12 +1977,13 @@ mod tests {
 
         // No verb opens it as it is: `vault move` says whom it goes to.
         let asking = Asking::holding(key.clone(), Some("the passphrase of before"));
-        let said = opened(&project, &asking)
+        let error = opened(&project, &asking)
             .map(|_| ())
             .expect_err("not moved");
         assert!(
-            format!("{said:#}").contains("`atomos vault move"),
-            "{said:#}"
+            atomos_journal::said(error.as_ref()).contains("`atomos vault move"),
+            "{}",
+            atomos_journal::said(error.as_ref())
         );
 
         // A passphrase that does not open it: the vault left as it was.
@@ -2014,12 +2019,13 @@ mod tests {
             "{}",
             again.said()
         );
-        let said = of_the_machine(&project, &theirs, "fw", &wanted(&["absent"]), &keys)
+        let error = of_the_machine(&project, &theirs, "fw", &wanted(&["absent"]), &keys)
             .map(|_| ())
             .expect_err("not held");
         assert!(
-            format!("{said:#}").contains("holds no entry called \"absent\""),
-            "{said:#}"
+            atomos_journal::said(error.as_ref()).contains("holds no entry called \"absent\""),
+            "{}",
+            atomos_journal::said(error.as_ref())
         );
     }
 

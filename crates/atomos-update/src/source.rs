@@ -263,7 +263,12 @@ mod tests {
         assert_eq!(refused.to_string(), "the manifest is longer than 4 bytes");
         for _ in 0..2 {
             let cut = bounded(&fetcher, &request, 64).expect_err("cut short");
-            assert_eq!(cut.kind(), std::io::ErrorKind::UnexpectedEof, "{cut}");
+            assert_eq!(
+                cut.kind(),
+                std::io::ErrorKind::UnexpectedEof,
+                "{}",
+                atomos_journal::said(&cut)
+            );
             assert_eq!(
                 cut.to_string(),
                 "the fetcher stopped before it handed the file over whole"
@@ -308,7 +313,12 @@ mod tests {
         let silence =
             bounded(&Fetcher::at(&at, idle), &Request::Manifest, 64).expect_err("nothing said");
         given_up.send(()).expect("the fetcher waits");
-        assert_eq!(silence.kind(), std::io::ErrorKind::TimedOut, "{silence}");
+        assert_eq!(
+            silence.kind(),
+            std::io::ErrorKind::TimedOut,
+            "{}",
+            atomos_journal::said(&silence)
+        );
         assert!(started.elapsed() >= idle, "{:?}", started.elapsed());
         assert_eq!(
             silence.to_string(),

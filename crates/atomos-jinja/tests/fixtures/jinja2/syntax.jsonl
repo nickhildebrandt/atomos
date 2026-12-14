@@ -445,7 +445,7 @@
 {"t": "{{ [1, 'a']|sort }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
 {"t": "{{ 'abc'|list }}", "out": "['a', 'b', 'c']"}
 {"t": "{{ {'a': 1}|list }}", "out": "['a']"}
-{"t": "{{ 5|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 5|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 5|string }}", "out": "5"}
 {"t": "{{ [1]|string }}", "out": "[1]"}
 {"t": "{{ 0|bool }}", "out": "False", "j2err": "TemplateAssertionError", "why": "extra-here"}

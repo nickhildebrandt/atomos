@@ -102,7 +102,8 @@ mod tests {
             error
                 .to_string()
                 .contains("io.systemd.credential:atomos.vault="),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 
@@ -126,7 +127,8 @@ mod tests {
         let error = passphrase(Some(directory)).expect_err("a directory");
         assert!(
             matches!(&error, Missing::Unreadable(error) if error.kind() == io::ErrorKind::IsADirectory),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 }

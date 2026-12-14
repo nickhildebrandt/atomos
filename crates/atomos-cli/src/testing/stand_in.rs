@@ -508,7 +508,8 @@ mod tests {
             refused
                 .to_string()
                 .starts_with(&format!("the disk for the label {long}: the label")),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         let nowhere = at.join("absent");
         let unmade = made(&nowhere, &[stand_in(false, "work", None, "/srv")], &[])
@@ -584,10 +585,15 @@ mod tests {
         let refused = members(at, &long).expect_err("too long");
         assert!(
             refused.to_string().starts_with("the disk 1 of the pool"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         let unmade = members(&at.join("absent"), &drawn).expect_err("no directory");
-        assert!(unmade.to_string().starts_with("writing"), "{unmade}");
+        assert!(
+            unmade.to_string().starts_with("writing"),
+            "{}",
+            atomos_journal::said(unmade.as_ref())
+        );
     }
 
     /// The members of `name`, `disks` of them, each partition `least`
@@ -642,7 +648,8 @@ mod tests {
             refused
                 .to_string()
                 .contains("reserves more than a disk holds"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
     }
 }

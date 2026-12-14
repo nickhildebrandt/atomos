@@ -1461,17 +1461,17 @@
 {"t": "{{ 0|int }}", "out": "0"}
 {"t": "{{ 0|int(9) }}", "out": "0"}
 {"t": "{{ 0|int(base=16) }}", "out": "0"}
-{"t": "{{ 0|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 0|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 0|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ 0|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 0|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ 0|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ 0|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 0|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 0|lower }}", "out": "0"}
-{"t": "{{ 0|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 0|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 0|replace('a', 'b') }}", "out": "0"}
 {"t": "{{ 0|replace('', '-') }}", "out": "-0-"}
 {"t": "{{ 0|replace('a', 'b', 1) }}", "out": "0"}
@@ -1481,10 +1481,10 @@
 {"t": "{{ 0|round(1, 'ceil') }}", "out": "0.0"}
 {"t": "{{ 0|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ 0|safe }}", "out": "0"}
-{"t": "{{ 0|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 0|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 0|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 0|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 0|string }}", "out": "0"}
 {"t": "{{ 0|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ 0|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1621,17 +1621,17 @@
 {"t": "{{ 1|int }}", "out": "1"}
 {"t": "{{ 1|int(9) }}", "out": "1"}
 {"t": "{{ 1|int(base=16) }}", "out": "1"}
-{"t": "{{ 1|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 1|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 1|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ 1|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ 1|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ 1|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1|lower }}", "out": "1"}
-{"t": "{{ 1|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1|replace('a', 'b') }}", "out": "1"}
 {"t": "{{ 1|replace('', '-') }}", "out": "-1-"}
 {"t": "{{ 1|replace('a', 'b', 1) }}", "out": "1"}
@@ -1641,10 +1641,10 @@
 {"t": "{{ 1|round(1, 'ceil') }}", "out": "1.0"}
 {"t": "{{ 1|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ 1|safe }}", "out": "1"}
-{"t": "{{ 1|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1|string }}", "out": "1"}
 {"t": "{{ 1|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ 1|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1781,17 +1781,17 @@
 {"t": "{{ -3|int }}", "out": "-3"}
 {"t": "{{ -3|int(9) }}", "out": "-3"}
 {"t": "{{ -3|int(base=16) }}", "out": "-3"}
-{"t": "{{ -3|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ -3|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ -3|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ -3|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -3|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ -3|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ -3|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -3|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -3|lower }}", "out": "-3"}
-{"t": "{{ -3|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -3|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -3|replace('a', 'b') }}", "out": "-3"}
 {"t": "{{ -3|replace('', '-') }}", "out": "---3-"}
 {"t": "{{ -3|replace('a', 'b', 1) }}", "out": "-3"}
@@ -1801,10 +1801,10 @@
 {"t": "{{ -3|round(1, 'ceil') }}", "out": "-3.0"}
 {"t": "{{ -3|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ -3|safe }}", "out": "-3"}
-{"t": "{{ -3|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -3|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -3|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -3|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -3|string }}", "out": "-3"}
 {"t": "{{ -3|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ -3|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1941,17 +1941,17 @@
 {"t": "{{ 2.5|int }}", "out": "2"}
 {"t": "{{ 2.5|int(9) }}", "out": "2"}
 {"t": "{{ 2.5|int(base=16) }}", "out": "2"}
-{"t": "{{ 2.5|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 2.5|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 2.5|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ 2.5|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 2.5|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ 2.5|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ 2.5|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 2.5|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 2.5|lower }}", "out": "2.5"}
-{"t": "{{ 2.5|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 2.5|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 2.5|replace('a', 'b') }}", "out": "2.5"}
 {"t": "{{ 2.5|replace('', '-') }}", "out": "-2-.-5-"}
 {"t": "{{ 2.5|replace('a', 'b', 1) }}", "out": "2.5"}
@@ -1961,10 +1961,10 @@
 {"t": "{{ 2.5|round(1, 'ceil') }}", "out": "2.5"}
 {"t": "{{ 2.5|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ 2.5|safe }}", "out": "2.5"}
-{"t": "{{ 2.5|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 2.5|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 2.5|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 2.5|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 2.5|string }}", "out": "2.5"}
 {"t": "{{ 2.5|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ 2.5|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2101,17 +2101,17 @@
 {"t": "{{ -0.5|int }}", "out": "0"}
 {"t": "{{ -0.5|int(9) }}", "out": "0"}
 {"t": "{{ -0.5|int(base=16) }}", "out": "0"}
-{"t": "{{ -0.5|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ -0.5|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ -0.5|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ -0.5|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -0.5|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ -0.5|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ -0.5|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -0.5|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -0.5|lower }}", "out": "-0.5"}
-{"t": "{{ -0.5|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -0.5|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -0.5|replace('a', 'b') }}", "out": "-0.5"}
 {"t": "{{ -0.5|replace('', '-') }}", "out": "---0-.-5-"}
 {"t": "{{ -0.5|replace('a', 'b', 1) }}", "out": "-0.5"}
@@ -2121,10 +2121,10 @@
 {"t": "{{ -0.5|round(1, 'ceil') }}", "out": "-0.5"}
 {"t": "{{ -0.5|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ -0.5|safe }}", "out": "-0.5"}
-{"t": "{{ -0.5|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ -0.5|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ -0.5|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ -0.5|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ -0.5|string }}", "out": "-0.5"}
 {"t": "{{ -0.5|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ -0.5|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2261,17 +2261,17 @@
 {"t": "{{ 1e20|int }}", "out": "100000000000000000000"}
 {"t": "{{ 1e20|int(9) }}", "out": "100000000000000000000"}
 {"t": "{{ 1e20|int(base=16) }}", "out": "100000000000000000000"}
-{"t": "{{ 1e20|join }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 1e20|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
-{"t": "{{ 1e20|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1)"}
+{"t": "{{ 1e20|join }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|join('-') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|join(',', 'a') }}", "err": "invalid operation: cannot join value of type number (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1e20|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ 1e20|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ 1e20|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1e20|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1e20|lower }}", "out": "1e+20"}
-{"t": "{{ 1e20|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1e20|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1e20|replace('a', 'b') }}", "out": "1e+20"}
 {"t": "{{ 1e20|replace('', '-') }}", "out": "-1-e-+-2-0-"}
 {"t": "{{ 1e20|replace('a', 'b', 1) }}", "out": "1e+20"}
@@ -2281,10 +2281,10 @@
 {"t": "{{ 1e20|round(1, 'ceil') }}", "out": "1e+20"}
 {"t": "{{ 1e20|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ 1e20|safe }}", "out": "1e+20"}
-{"t": "{{ 1e20|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ 1e20|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1e20|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
+{"t": "{{ 1e20|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 1e20|string }}", "out": "1e+20"}
 {"t": "{{ 1e20|sum }}", "err": "invalid operation: number is not iterable (in case:1)"}
 {"t": "{{ 1e20|sum(attribute='a') }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2421,17 +2421,17 @@
 {"t": "{{ true|int }}", "out": "1"}
 {"t": "{{ true|int(9) }}", "out": "1"}
 {"t": "{{ true|int(base=16) }}", "out": "1"}
-{"t": "{{ true|join }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
-{"t": "{{ true|join('-') }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
-{"t": "{{ true|join(',', 'a') }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
+{"t": "{{ true|join }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|join('-') }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|join(',', 'a') }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ true|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ true|length }}", "err": "invalid operation: cannot calculate length of value of type bool (in case:1)"}
-{"t": "{{ true|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ true|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ true|lower }}", "out": "true"}
-{"t": "{{ true|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ true|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ true|replace('a', 'b') }}", "out": "True"}
 {"t": "{{ true|replace('', '-') }}", "out": "-T-r-u-e-"}
 {"t": "{{ true|replace('a', 'b', 1) }}", "out": "True"}
@@ -2441,10 +2441,10 @@
 {"t": "{{ true|round(1, 'ceil') }}", "out": "1.0"}
 {"t": "{{ true|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ true|safe }}", "out": "True"}
-{"t": "{{ true|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ true|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ true|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ true|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ true|string }}", "out": "True"}
 {"t": "{{ true|sum }}", "err": "invalid operation: bool is not iterable (in case:1)"}
 {"t": "{{ true|sum(attribute='a') }}", "err": "invalid operation: bool is not iterable (in case:1)"}
@@ -2581,17 +2581,17 @@
 {"t": "{{ false|int }}", "out": "0"}
 {"t": "{{ false|int(9) }}", "out": "0"}
 {"t": "{{ false|int(base=16) }}", "out": "0"}
-{"t": "{{ false|join }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
-{"t": "{{ false|join('-') }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
-{"t": "{{ false|join(',', 'a') }}", "err": "invalid operation: cannot join value of type bool (in case:1)"}
+{"t": "{{ false|join }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|join('-') }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|join(',', 'a') }}", "err": "invalid operation: cannot join value of type bool (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ false|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ false|length }}", "err": "invalid operation: cannot calculate length of value of type bool (in case:1)"}
-{"t": "{{ false|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ false|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ false|lower }}", "out": "false"}
-{"t": "{{ false|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ false|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ false|replace('a', 'b') }}", "out": "Fblse"}
 {"t": "{{ false|replace('', '-') }}", "out": "-F-a-l-s-e-"}
 {"t": "{{ false|replace('a', 'b', 1) }}", "out": "Fblse"}
@@ -2601,10 +2601,10 @@
 {"t": "{{ false|round(1, 'ceil') }}", "out": "0.0"}
 {"t": "{{ false|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ false|safe }}", "out": "False"}
-{"t": "{{ false|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ false|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ false|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
+{"t": "{{ false|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: bool is not iterable"}
 {"t": "{{ false|string }}", "out": "False"}
 {"t": "{{ false|sum }}", "err": "invalid operation: bool is not iterable (in case:1)"}
 {"t": "{{ false|sum(attribute='a') }}", "err": "invalid operation: bool is not iterable (in case:1)"}
@@ -2741,17 +2741,17 @@
 {"t": "{{ none|int }}", "out": "0"}
 {"t": "{{ none|int(9) }}", "out": "9"}
 {"t": "{{ none|int(base=16) }}", "out": "0"}
-{"t": "{{ none|join }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
-{"t": "{{ none|join('-') }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
-{"t": "{{ none|join(',', 'a') }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
+{"t": "{{ none|join }}", "err": "invalid operation: cannot join value of type none (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|join('-') }}", "err": "invalid operation: cannot join value of type none (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|join(',', 'a') }}", "err": "invalid operation: cannot join value of type none (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
 {"t": "{{ none|length }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
-{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|lower }}", "out": "none"}
-{"t": "{{ none|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|min }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|max(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|min(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|replace('a', 'b') }}", "out": "None"}
 {"t": "{{ none|replace('', '-') }}", "out": "-N-o-n-e-"}
 {"t": "{{ none|replace('a', 'b', 1) }}", "out": "None"}
@@ -2761,10 +2761,10 @@
 {"t": "{{ none|round(1, 'ceil') }}", "err": "invalid operation: cannot round value (none) (in case:1)"}
 {"t": "{{ none|round(0, 'x') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
 {"t": "{{ none|safe }}", "out": "None"}
-{"t": "{{ none|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
-{"t": "{{ none|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|sort }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|sort(true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|sort(attribute='a') }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
+{"t": "{{ none|sort(case_sensitive=true) }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ none|string }}", "out": "None"}
 {"t": "{{ none|sum }}", "err": "invalid operation: none is not iterable (in case:1)"}
 {"t": "{{ none|sum(attribute='a') }}", "err": "invalid operation: none is not iterable (in case:1)"}

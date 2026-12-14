@@ -301,7 +301,7 @@ pub(crate) fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said
         }
         if std::time::Instant::now() > deadline {
             let shown = picture.map_or_else(
-                |error| error.to_string(),
+                |error| atomos_journal::said(&error),
                 |picture| {
                     let (commonest, share) = picture.commonest();
                     format!(

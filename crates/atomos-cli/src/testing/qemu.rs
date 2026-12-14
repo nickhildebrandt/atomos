@@ -24,6 +24,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_journal::said;
 use atomos_qemu::{QEMU, SECURE_FIRMWARE, VARIABLES, monitor};
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -152,8 +153,9 @@ pub(crate) fn missing() -> Vec<String> {
         && let Err(error) = File::options().read(true).write(true).open(KVM)
     {
         missing.push(format!(
-            "{KVM} cannot be opened ({error}): KVM is needed, and a user is given it by being \
-             in the group kvm"
+            "{KVM} cannot be opened ({}): KVM is needed, and a user is given it by being \
+             in the group kvm",
+            said(&error)
         ));
     }
     missing
@@ -680,8 +682,8 @@ mod tests {
         assert_eq!(Clock::named(None), Ok(Clock::Real));
         assert_eq!(Clock::named(Some("real")), Ok(Clock::Real));
         assert_eq!(Clock::named(Some("virtual")), Ok(Clock::Virtual));
-        let refused = Clock::named(Some("fast")).expect_err("no such clock");
-        assert!(refused.contains("\"fast\""), "{refused}");
+        let why = Clock::named(Some("fast")).expect_err("no such clock");
+        assert!(why.contains("\"fast\""), "{why}");
         assert!(Clock::Real.accelerated().contains(&"-enable-kvm"));
         assert!(
             Clock::Virtual
@@ -689,6 +691,8 @@ mod tests {
                 .contains(&"shift=auto,sleep=off")
         );
         assert_eq!(Clock::Real.slower(), 1);
+        // Twenty times on the virtual clock (measurement 0061).
+        assert_eq!(Clock::Virtual.slower(), 20);
     }
 
     /// The firmware the tests' machines start in.

@@ -188,7 +188,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
         })
         .collect();
     let config = project::assemble_every(&read_project, &shown, machines)
-        .unwrap_or_else(|error| panic!("{example} assembles: {error}"))
+        .unwrap_or_else(|error| panic!("{example} assembles: {}", atomos_journal::said(&error)))
         .into_iter()
         .find_map(|(_, path, config)| (std::path::Path::new(&path) == file).then_some(config))
         .unwrap_or_else(|| panic!("{example} is none of its project's machines"));
@@ -201,13 +201,13 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
 pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schema::Config {
     use atomos_config::project;
     let read = project::read(project::FILE, project)
-        .unwrap_or_else(|error| panic!("the project reads: {error}"));
+        .unwrap_or_else(|error| panic!("the project reads: {}", atomos_journal::said(&error)));
     let entry = read.machines.first().expect("a machine of the project");
     let file = entry.file();
     let machine = project::machine(&file, machine, entry)
-        .unwrap_or_else(|error| panic!("the machine reads: {error}"));
+        .unwrap_or_else(|error| panic!("the machine reads: {}", atomos_journal::said(&error)));
     project::assemble(&read, project::FILE, entry, machine, &file)
-        .unwrap_or_else(|error| panic!("the machine assembles: {error}"))
+        .unwrap_or_else(|error| panic!("the machine assembles: {}", atomos_journal::said(&error)))
 }
 
 /// One of the examples, built in process: what the modules write, without
@@ -470,7 +470,7 @@ pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
 
 fn built_from(source: &str, sources: &Sources) -> Built {
     let config = atomos_config::read("case.yaml", source)
-        .unwrap_or_else(|error| panic!("the case parses: {error}"));
+        .unwrap_or_else(|error| panic!("the case parses: {}", atomos_journal::said(&error)));
     built_config(config, sources)
 }
 

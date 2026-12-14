@@ -131,7 +131,7 @@ fn measure() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            println!("the sandbox: {error}");
+            println!("the sandbox: {}", atomos_journal::said(&error));
             println!("test result: FAILED. 0 passed; 1 failed;");
             ExitCode::FAILURE
         }

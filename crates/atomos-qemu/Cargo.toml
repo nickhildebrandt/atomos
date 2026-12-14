@@ -12,6 +12,9 @@ description = "The hypervisor a machine under test runs on: QEMU and its firmwar
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it
+# (§5d rule 39).
+atomos-journal = { workspace = true }
 # Stores of any variables, read back as they were laid out.
 proptest = { workspace = true }
 

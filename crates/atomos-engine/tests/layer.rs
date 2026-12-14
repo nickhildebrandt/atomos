@@ -347,7 +347,11 @@ fn a_layer_naming_something_that_is_not_a_kind_of_thing_is_refused() {
     let Err(error) = layer::apply(&mut image, &forged(b"etc/thing", 99, &tail)) else {
         panic!("a kind this version does not know is not a kind");
     };
-    assert!(error.to_string().contains("not a layer"), "{error}");
+    assert!(
+        error.to_string().contains("not a layer"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -364,7 +368,11 @@ fn a_length_larger_than_the_layer_is_refused_rather_than_allocated_for() {
     let Err(error) = layer::apply(&mut image, &forged(b"etc/thing", 1, &tail)) else {
         panic!("a file that claims four gigabytes in a hundred bytes is not a file");
     };
-    assert!(error.to_string().contains("ends in the middle"), "{error}");
+    assert!(
+        error.to_string().contains("ends in the middle"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -387,7 +395,11 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     let Err(error) = layer::apply(&mut image, &forged) else {
         panic!("a layer cannot name a path outside the image");
     };
-    assert!(error.to_string().contains("outside"), "{error}");
+    assert!(
+        error.to_string().contains("outside"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -455,7 +467,11 @@ fn a_note_no_record_could_name_a_package_by_is_refused() {
         let Err(error) = layer::apply(&mut image, &noted(&bad)) else {
             panic!("{bad:?} names no package the record could");
         };
-        assert!(error.to_string().contains(why), "{bad:?}: {error}");
+        assert!(
+            error.to_string().contains(why),
+            "{bad:?}: {}",
+            atomos_journal::said(&error)
+        );
         assert_eq!(image.built(), [], "nothing noted");
     }
     let mut image = before();
@@ -484,7 +500,8 @@ fn a_mode_past_the_permission_bits_is_refused_when_the_tree_is_packed() {
     };
     assert!(
         error.to_string().contains("/etc/odd has mode 100644"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -568,7 +585,11 @@ fn a_writer_that_refuses_is_said_rather_than_a_layer_cut_short() {
             .expect("written");
         let changed = image.take_changes();
         let error = layer::write(Full, &image, &changed, &changed).expect_err("a full disk");
-        assert!(error.to_string().contains("no space left"), "{error}");
+        assert!(
+            error.to_string().contains("no space left"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 
@@ -579,7 +600,11 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     let Err(error) = layer::apply_from(&mut before(), Unreadable, 64) else {
         panic!("nothing could be read");
     };
-    assert!(matches!(error, layer::Error::Unread(_)), "{error:?}");
+    assert!(
+        matches!(error, layer::Error::Unread(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // And bytes that end before the length they were given is a layer cut
     // off, wherever the reader stops.
@@ -590,7 +615,11 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     let Err(error) = layer::apply_from(&mut before(), cut, bytes.len() as u64) else {
         panic!("three bytes short");
     };
-    assert!(matches!(error, layer::Error::Truncated { .. }), "{error:?}");
+    assert!(
+        matches!(error, layer::Error::Truncated { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // And in the middle of a file's contents, which are read as a run of
     // their own: what came short there is the same layer cut off.
@@ -604,5 +633,9 @@ fn a_layer_that_cannot_be_read_is_not_mistaken_for_one_that_is_wrong() {
     let Err(error) = layer::apply_from(&mut Rootfs::new(), cut, bytes.len() as u64) else {
         panic!("half a file short");
     };
-    assert!(matches!(error, layer::Error::Truncated { .. }), "{error:?}");
+    assert!(
+        matches!(error, layer::Error::Truncated { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

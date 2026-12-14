@@ -988,7 +988,11 @@ mod tests {
         let full = esp
             .has_room(u64::MAX - (1 << 19), kept)
             .expect_err("no room");
-        assert!(full.to_string().contains("nothing is written"), "{full}");
+        assert!(
+            full.to_string().contains("nothing is written"),
+            "{}",
+            atomos_journal::said(&full)
+        );
         esp.settled().expect("synced");
     }
 
@@ -1012,7 +1016,11 @@ mod tests {
         let refused = esp
             .has_room(bytes, ["20261201T0800Z", "20261101T0800Z"])
             .expect_err("kept");
-        assert!(matches!(refused, Error::Room { .. }), "{refused}");
+        assert!(
+            matches!(refused, Error::Room { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // Asking took nothing away.
         assert!(linux.join("atomos_20261101T0800Z.efi").exists());
         // Nor is a UKI counted that a staged file of its version is beside:
@@ -1025,7 +1033,11 @@ mod tests {
         // An ESP with no directory to sync.
         let nowhere = Esp::at(&directory.path().join("nowhere"));
         let unsynced = nowhere.settled().expect_err("nothing there");
-        assert!(unsynced.to_string().starts_with("syncing"), "{unsynced}");
+        assert!(
+            unsynced.to_string().starts_with("syncing"),
+            "{}",
+            atomos_journal::said(&unsynced)
+        );
     }
 
     #[test]
@@ -1295,7 +1307,8 @@ mod tests {
             .expect_err("not the manifest's");
         assert!(
             matches!(refused, Error::Unheld(Unheld::Hash { .. })),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
         assert!(!esp.staged("20261213T1200Z").exists());
         // Nothing staged, nothing put in place.
@@ -1304,7 +1317,8 @@ mod tests {
             .expect_err("nothing staged");
         assert!(
             missing.to_string().contains("putting the UKI in place"),
-            "{missing}"
+            "{}",
+            atomos_journal::said(&missing)
         );
         esp.unstaged("20261213T1200Z");
         // An ESP whose directory of UKIs cannot be listed.

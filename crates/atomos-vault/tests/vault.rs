@@ -28,7 +28,7 @@ fn seen(vault: &Vault, name: &str) -> Vec<u8> {
     use secrecy::ExposeSecret as _;
     vault
         .get(name)
-        .unwrap_or_else(|error| panic!("{name}: {error}"))
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
         .expose_secret()
         .clone()
 }
@@ -82,10 +82,15 @@ fn another_passphrase_does_not_open_it() {
     let Err(error) = Vault::open(&written, &phrase("a different passphrase")) else {
         panic!("that is not the passphrase");
     };
-    assert!(matches!(error, Error::Passphrase), "{error}");
+    assert!(
+        matches!(error, Error::Passphrase),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         error.to_string().contains("cannot tell the difference"),
-        "and it does not pretend to know which half is wrong: {error}"
+        "and it does not pretend to know which half is wrong: {}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -100,8 +105,16 @@ fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
     let Err(error) = Vault::open(&weakened, &phrase("a long passphrase")) else {
         panic!("a vault that cheap is not one to open");
     };
-    assert!(matches!(error, Error::Weak { .. }), "{error}");
-    assert!(error.to_string().contains("decision 0001"), "{error}");
+    assert!(
+        matches!(error, Error::Weak { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("decision 0001"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -115,7 +128,11 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     let Err(error) = Vault::open(&endless, &phrase("a long passphrase")) else {
         panic!("a vault that costly is not one to open");
     };
-    assert!(matches!(error, Error::Excessive { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Excessive { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 
     let Err(error) = Vault::create(
@@ -128,7 +145,11 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     ) else {
         panic!("nor one to make");
     };
-    assert!(matches!(error, Error::Excessive { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Excessive { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -147,7 +168,11 @@ fn an_entry_written_twice_is_damage_rather_than_an_update() {
     let Err(error) = Vault::open(&twice, &phrase("a long passphrase")) else {
         panic!("one name, two secrets");
     };
-    assert!(error.to_string().contains("in it twice"), "{error}");
+    assert!(
+        error.to_string().contains("in it twice"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -173,7 +198,11 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     let Err(error) = Vault::open(&edited, &phrase("a long passphrase")) else {
         panic!("a header that is not the one sealed opened");
     };
-    assert!(matches!(error, Error::Passphrase), "{error}");
+    assert!(
+        matches!(error, Error::Passphrase),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -189,7 +218,11 @@ fn an_entry_moved_to_another_name_does_not_open() {
     let Err(error) = Vault::open(&swapped, &phrase("a long passphrase")) else {
         panic!("a renamed line opened");
     };
-    assert!(matches!(error, Error::Unsealed), "{error}");
+    assert!(
+        matches!(error, Error::Unsealed),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -204,7 +237,11 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
     let Err(error) = Vault::open(&damaged, &phrase("a long passphrase")) else {
         panic!("an edited line opened");
     };
-    assert!(matches!(error, Error::Unsealed), "{error}");
+    assert!(
+        matches!(error, Error::Unsealed),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -231,8 +268,16 @@ fn an_entry_put_back_from_an_older_version_does_not_open() {
     let Err(error) = Vault::open(&put_back, &phrase("a long passphrase")) else {
         panic!("the leaked password came back");
     };
-    assert!(matches!(error, Error::Unsealed), "{error}");
-    assert!(error.to_string().contains("put back"), "{error}");
+    assert!(
+        matches!(error, Error::Unsealed),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("put back"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -255,7 +300,11 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
         let Err(error) = Vault::open(&edited, &phrase("a long passphrase")) else {
             panic!("an edited vault opened:\n{edited}");
         };
-        assert!(matches!(error, Error::Unsealed), "{error}");
+        assert!(
+            matches!(error, Error::Unsealed),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     // A vault without its seal is no vault at all, and says so before
@@ -302,7 +351,11 @@ fn an_entry_can_be_replaced_and_taken_out() {
     let Err(error) = vault.get("wlan_office") else {
         panic!("it is gone");
     };
-    assert!(matches!(error, Error::Missing { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Missing { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -311,8 +364,16 @@ fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
     let Err(error) = vault.put("Not A Name", &secret(b"x")) else {
         panic!("that is not a name");
     };
-    assert!(matches!(error, Error::Name { .. }), "{error}");
-    assert!(error.to_string().contains("vault:<name>"), "{error}");
+    assert!(
+        matches!(error, Error::Name { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("vault:<name>"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -323,7 +384,11 @@ fn a_vault_cannot_be_made_below_the_floor_either() {
     let Err(error) = Vault::create(&phrase("a long passphrase"), cheap) else {
         panic!("that is not a vault anybody should have");
     };
-    assert!(matches!(error, Error::Weak { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Weak { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -372,7 +437,7 @@ fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
     use secrecy::ExposeSecret as _;
     runtime
         .get(name)
-        .unwrap_or_else(|error| panic!("{name}: {error}"))
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)))
         .expose_secret()
         .clone()
 }
@@ -409,7 +474,11 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
     let Err(error) = Runtime::open(&kept_file, other.runtime_key().expect("a key")) else {
         panic!("another vault's key opened it");
     };
-    assert!(matches!(error, Error::Foreign), "{error}");
+    assert!(
+        matches!(error, Error::Foreign),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -451,7 +520,11 @@ fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
         let Err(error) = Runtime::open(&edited, key()) else {
             panic!("an edited runtime vault opened:\n{edited}");
         };
-        assert!(matches!(error, Error::Unsealed), "{error}");
+        assert!(
+            matches!(error, Error::Unsealed),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
     let unsealed: String = second
         .split_inclusive('\n')

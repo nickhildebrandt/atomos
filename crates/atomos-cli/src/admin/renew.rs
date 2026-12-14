@@ -762,7 +762,7 @@ mod tests {
                 written(kind, path, contents)
             })
             .expect_err("failed");
-            let said = format!("{failed:#}");
+            let said = atomos_journal::said(failed.as_ref());
             assert!(
                 said.starts_with("nothing was renewed") && said.contains("the disk is full"),
                 "{said}"
@@ -791,7 +791,7 @@ mod tests {
             written(kind, path, contents)
         })
         .expect_err("failed");
-        let said = format!("{failed:#}");
+        let said = atomos_journal::said(failed.as_ref());
         assert!(
             said.contains("could not all be put back")
                 && said.contains("one: the disk is gone")

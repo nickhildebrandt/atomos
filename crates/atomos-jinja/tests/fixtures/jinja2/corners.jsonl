@@ -283,7 +283,7 @@
 {"t": "{{ x == 1 }}", "err": "undefined value (in case:1)"}
 {"t": "{% for i in x %}{{ i }}{% endfor %}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|length }}", "err": "undefined value (in case:1)"}
-{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1): undefined value"}
 {"t": "{{ x|string }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|e }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x()|default(1) }}", "err": "unknown function: x is unknown (in case:1)"}

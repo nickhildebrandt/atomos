@@ -318,7 +318,8 @@ TQuHWb5gMfWYqsXTHcgQs=
             let refused = Signature::read(&text).expect_err(said);
             assert!(
                 matches!(&refused, Error::Signature { why } if why.contains(said)),
-                "{said}: {refused}"
+                "{said}: {}",
+                atomos_journal::said(&refused)
             );
         }
     }
@@ -352,7 +353,8 @@ TQuHWb5gMfWYqsXTHcgQs=
             let refused = Signature::read(&text).expect_err(said);
             assert!(
                 matches!(&refused, Error::Signature { why } if why.contains(said)),
-                "{said}: {refused}"
+                "{said}: {}",
+                atomos_journal::said(&refused)
             );
         }
         // Over SHA-256, a digest ssh-keygen may be asked for: read, and

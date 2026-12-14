@@ -518,7 +518,8 @@ mod tests {
         assert!(matches!(refused, Error::Updater(_)), "{refused:?}");
         assert!(
             refused.to_string().contains("writes its updates"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
     }
 }

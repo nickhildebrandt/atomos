@@ -225,7 +225,8 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         ),
     ] {
         let source = format!("name: gw\n{body}");
-        let config = read("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));
+        let config = read("gw.yaml", &source)
+            .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
         let Err(Error::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
             panic!("{id} builds unacknowledged");
         };
@@ -236,7 +237,8 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             "{source}acknowledge:\n  - warning: {id}\n    because: this machine is right anyway\n"
         );
         let config = read("gw.yaml", &acknowledged).expect("acknowledged");
-        warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{id}: {error}"));
+        warnings::weakening("gw.yaml", &config)
+            .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
     }
 }
 
@@ -256,8 +258,10 @@ fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_wh
         "name: gw\n{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
          [lan]\n  users:\n    - user: root\n      keys: [generate]\n{PUBLIC}"
     );
-    let config = read("gw.yaml", &source).unwrap_or_else(|error| panic!("{error}"));
-    warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{error}"));
+    let config =
+        read("gw.yaml", &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    warnings::weakening("gw.yaml", &config)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let root = atomos_config::caveats::derive(&config)
         .into_iter()
         .find(|warning| warning.id() == "root-over-ssh")
@@ -333,8 +337,10 @@ fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
         )
     };
     let raised = |source: &str| {
-        let config = read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
-        warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{error}"));
+        let config = read("gw.yaml", source)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        warnings::weakening("gw.yaml", &config)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         atomos_config::caveats::derive(&config)
             .into_iter()
             .filter(|warning| warning.id() == "pool-on-external-disks")
@@ -505,7 +511,8 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
         .expect_err("refused");
         assert!(
             error.to_string().starts_with("atomos.project.yaml:"),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
         (common::refusals::refused_at(&error), error.to_string())
     };

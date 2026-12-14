@@ -136,7 +136,12 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
     for _ in 0..TIMED {
         let started = std::time::Instant::now();
         let connected = std::net::TcpStream::connect_timeout(&at.into(), CONNECTED_WITHIN)
-            .map_err(|error| format!("no connection is made to {at}: {error}"))?;
+            .map_err(|error| {
+                format!(
+                    "no connection is made to {at}: {}",
+                    atomos_journal::said(&error)
+                )
+            })?;
         times.push(started.elapsed().as_micros());
         drop(connected);
     }
@@ -157,10 +162,10 @@ mod tests {
         // Port 0, which no connection is made to: a port freed here is one
         // another test may take at once.
         let nowhere = std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 0);
-        let refused = super::middle_of(nowhere).expect_err("nothing listens");
+        let why = super::middle_of(nowhere).expect_err("nothing listens");
         assert!(
-            refused.starts_with("no connection is made to 127.0.0.1:0: "),
-            "{refused}"
+            why.starts_with("no connection is made to 127.0.0.1:0: "),
+            "{why}"
         );
         drop(listener);
     }

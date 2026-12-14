@@ -502,7 +502,7 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
         &OpensshPackaging::default(),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 
     assert_eq!(
         text(&image, "/home/nick/.ssh/authorized_keys").trim(),
@@ -542,7 +542,7 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
         &OpensshPackaging::default(),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let written = text(&image, CONFIGURATION);
     for line in [
         "PermitRootLogin prohibit-password\n",
@@ -595,7 +595,7 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
             &OpensshPackaging::default(),
             &Cache::none(),
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(
             text(&image, "/root/.ssh/authorized_keys")
                 .lines()
@@ -644,8 +644,16 @@ fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
     ) else {
         panic!("an account whose key this build did not make is not something to build");
     };
-    assert!(atomos_journal::said(&error).contains("nick"), "{error}");
-    assert!(atomos_journal::said(&error).contains("ssh-nick"), "{error}");
+    assert!(
+        atomos_journal::said(&error).contains("nick"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        atomos_journal::said(&error).contains("ssh-nick"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -689,7 +697,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
                 written: &atomos_modulekit::written::Written::default(),
             },
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"),
         "installed and started"

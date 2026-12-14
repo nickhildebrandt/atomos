@@ -116,14 +116,14 @@ const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this
 /// mdBook says when it cannot build.
 pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Error> {
     let mut config: Config = read(&root.join("book.toml"))?
-        .parse()
-        .map_err(|error| Error::Book(format!("{error:#}")))?;
+        .parse::<Config>()
+        .map_err(|error| Error::Book(atomos_journal::said(error.as_ref())))?;
     runs_nothing(&config)?;
     let into = destination(root, into, target)?;
     write(&into.join(MARK), MARKED.as_bytes())?;
     into.clone_into(&mut config.build.build_dir);
     let mut book = MDBook::load_with_config(root, config)
-        .map_err(|error| Error::Book(format!("{error:#}")))?;
+        .map_err(|error| Error::Book(atomos_journal::said(error.as_ref())))?;
     let found = Rc::new(RefCell::new(Found::default()));
     book.with_preprocessor(Atomos {
         root: root.to_owned(),
@@ -134,7 +134,7 @@ pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Er
     if !found.faults.is_empty() {
         return Err(Error::Faults(found.faults.clone()));
     }
-    built.map_err(|error| Error::Book(format!("{error:#}")))?;
+    built.map_err(|error| Error::Book(atomos_journal::said(error.as_ref())))?;
     // mdBook emptied the directory before it wrote the pages.
     write(&into.join(MARK), MARKED.as_bytes())?;
     Ok(found.written + found.generated)
@@ -217,7 +217,8 @@ fn resolved(path: &Path) -> Result<PathBuf, Error> {
 /// which mdBook would start as a program -- the manual is built by this
 /// task and the HTML renderer alone (§3).
 fn runs_nothing(config: &Config) -> Result<(), Error> {
-    let said = |error: mdbook_driver::errors::Error| Error::Book(format!("{error:#}"));
+    let said =
+        |error: mdbook_driver::errors::Error| Error::Book(atomos_journal::said(error.as_ref()));
     let preprocessors = config
         .preprocessors::<IgnoredAny>()
         .map_err(said)?

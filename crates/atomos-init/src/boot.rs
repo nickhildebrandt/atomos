@@ -376,8 +376,12 @@ mod tests {
 
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
-        let error = read("quiet atomos.upper_size ro").unwrap_err().to_string();
-        assert!(error.contains("not a number"), "{error}");
+        let error = read("quiet atomos.upper_size ro").unwrap_err();
+        assert!(
+            error.to_string().contains("not a number"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     #[test]
@@ -425,15 +429,16 @@ mod tests {
             ("18014398509481984G", "larger than any machine"),
         ] {
             let error = read(&format!("atomos.upper_size={written}"))
-                .expect_err("a value that cannot mean anything")
-                .to_string();
+                .expect_err("a value that cannot mean anything");
             assert!(
-                error.contains(expected),
-                "for {written} expected {expected:?}, got: {error}"
+                error.to_string().contains(expected),
+                "for {written} expected {expected:?}, got: {}",
+                atomos_journal::said(&error)
             );
             assert!(
-                error.contains("such as 80%"),
-                "the message must show what a good value looks like: {error}"
+                error.to_string().contains("such as 80%"),
+                "the message must show what a good value looks like: {}",
+                atomos_journal::said(&error)
             );
         }
     }

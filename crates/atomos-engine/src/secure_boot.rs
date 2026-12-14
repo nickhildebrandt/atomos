@@ -29,6 +29,7 @@
 //! signer's is believed, as no other is made.
 
 use atomos_cryptography::digest::Sha256;
+use atomos_journal::said;
 use openssl::hash::MessageDigest;
 use openssl::pkey::{PKey, Private, Public};
 use openssl::rsa::Padding;
@@ -182,8 +183,9 @@ impl Signer {
             }
             None => return Err(unusable("the db key", "not PEM".to_owned())),
         }
-        let key = PKey::private_key_from_pem(key.as_bytes())
-            .map_err(|error| unusable("the db key", format!("not a key in PEM: {error}")))?;
+        let key = PKey::private_key_from_pem(key.as_bytes()).map_err(|error| {
+            unusable("the db key", format!("not a key in PEM: {}", said(&error)))
+        })?;
         if key.rsa().is_err() {
             return Err(unusable(
                 "the db key",
@@ -191,7 +193,10 @@ impl Signer {
             ));
         }
         let certificate = X509::from_pem(certificate.as_bytes()).map_err(|error| {
-            unusable("the db certificate", format!("not X.509 in PEM: {error}"))
+            unusable(
+                "the db certificate",
+                format!("not X.509 in PEM: {}", said(&error)),
+            )
         })?;
         Self::of(key, &certificate)
     }
@@ -218,7 +223,7 @@ impl Signer {
         let public = certificate.public_key().map_err(|error| {
             unusable(
                 "the db certificate",
-                format!("its key cannot be read: {error}"),
+                format!("its key cannot be read: {}", said(&error)),
             )
         })?;
         if !public.public_eq(&key) {
@@ -266,7 +271,7 @@ impl Signer {
             .signature(&attributes(hash))
             .map_err(|error| Error::Unusable {
                 what: "the db key",
-                why: format!("it could not sign: {error}"),
+                why: format!("it could not sign: {}", said(&error)),
             })?;
         Ok(signed_data(
             (&self.certificate, &self.issuer, &self.serial),
@@ -319,7 +324,7 @@ impl Signer {
         }
         let signature = self.signature(module).map_err(|error| Error::Unusable {
             what: "the db key",
-            why: format!("it could not sign: {error}"),
+            why: format!("it could not sign: {}", said(&error)),
         })?;
         // SHA-256 with its parameters absent, as OpenSSL writes a SHA-2
         // digest algorithm; the signature algorithm's are NULL.
@@ -396,7 +401,7 @@ impl Vouching {
             why,
         };
         let read = X509::from_pem(certificate.as_bytes())
-            .map_err(|error| unusable(format!("not X.509 in PEM: {error}")))?;
+            .map_err(|error| unusable(format!("not X.509 in PEM: {}", said(&error))))?;
         let public = read
             .public_key()
             .ok()
@@ -482,14 +487,14 @@ struct Named {
 fn named(certificate: &X509) -> Result<Named, Error> {
     let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
     let der = |what, result: Result<Vec<u8>, openssl::error::ErrorStack>| {
-        result.map_err(|error| unusable(what, error.to_string()))
+        result.map_err(|error| unusable(what, said(&error)))
     };
     let serial = certificate
         .serial_number()
         .to_bn()
         .and_then(|serial| openssl::asn1::Asn1Integer::from_bn(&serial))
         .and_then(|serial| integer(&serial))
-        .map_err(|error| unusable("the db certificate's serial", error.to_string()))?;
+        .map_err(|error| unusable("the db certificate's serial", said(&error)))?;
     Ok(Named {
         certificate: der("the db certificate", certificate.to_der())?,
         issuer: der(
@@ -590,7 +595,42 @@ fn integer(value: &openssl::asn1::Asn1IntegerRef) -> Result<Vec<u8>, openssl::er
 
 #[cfg(test)]
 mod tests {
-    use super::integer;
+    use super::{Error, Signer, integer, made_for_a_test_run};
+
+    #[test]
+    fn a_key_or_a_certificate_pem_holds_nothing_of_is_refused_saying_what_openssl_said() {
+        let (key, certificate) = made_for_a_test_run().expect("a key of the run's own");
+        let key = String::from_utf8(key.private_key_to_pem_pkcs8().expect("PEM")).expect("ASCII");
+        let certificate = String::from_utf8(certificate.to_pem().expect("PEM")).expect("ASCII");
+        let empty = |label: &str| format!("-----BEGIN {label}-----\nAAAA\n-----END {label}-----\n");
+        for (key, certificate, what, says) in [
+            (
+                empty("PRIVATE KEY"),
+                certificate.clone(),
+                "the db key",
+                "not a key in PEM: ",
+            ),
+            (
+                key,
+                empty("CERTIFICATE"),
+                "the db certificate",
+                "not X.509 in PEM: ",
+            ),
+        ] {
+            let refused = Signer::new(&key, &certificate)
+                .map(|_| ())
+                .expect_err("refused");
+            let Error::Unusable { what: named, why } = &refused else {
+                panic!("{}", atomos_journal::said(&refused));
+            };
+            // OpenSSL's own words follow: the reason it gave, never empty.
+            assert!(
+                *named == what && why.starts_with(says) && why.len() > says.len(),
+                "{}",
+                atomos_journal::said(&refused)
+            );
+        }
+    }
 
     #[test]
     fn an_integer_whose_first_bit_is_set_or_that_is_zero_is_led_by_a_zero_byte() {

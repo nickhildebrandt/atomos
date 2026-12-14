@@ -65,7 +65,7 @@ struct Entry {
 pub fn read(input: impl std::io::Read) -> Result<Catalogue, Error> {
     let written: Written =
         serde_json::from_reader(std::io::BufReader::new(input)).map_err(|error| Error {
-            why: error.to_string(),
+            why: atomos_journal::said(&error),
         })?;
     Ok(Catalogue {
         version: written.version,

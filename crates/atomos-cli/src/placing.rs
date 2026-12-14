@@ -120,9 +120,10 @@ impl Named {
                 directory.display()
             ),
             Err(error) => anyhow::bail!(
-                "the directory {} the files of `--output {text}` go in is not there ({error}): \
+                "the directory {} the files of `--output {text}` go in is not there ({}): \
                  make it first",
-                directory.display()
+                directory.display(),
+                atomos_journal::said(&error)
             ),
         }
         for target in config
@@ -293,7 +294,7 @@ mod tests {
         let several = config("name: gw\noutputs: [uki, raw]\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
-            .map_err(|error| format!("{error:#}"));
+            .map_err(|error| atomos_journal::said(error.as_ref()));
         let other = Named::new(Some(&directory.join("other")), &several).can_go(&several);
         assert!(said.expect_err("refused").contains("is a directory"));
         assert!(other.is_ok());
@@ -311,11 +312,11 @@ mod tests {
             ("/", "--output /gw"),
             (".efi", "--output gw"),
         ] {
-            let said = Named::new(Some(Path::new(output)), &one)
+            let why = Named::new(Some(Path::new(output)), &one)
                 .can_go(&one)
-                .map_err(|error| format!("{error:#}"))
+                .map_err(|error| atomos_journal::said(error.as_ref()))
                 .expect_err("refused");
-            assert!(said.contains(instead), "for {output}: {said}");
+            assert!(why.contains(instead), "for {output}: {why}");
         }
         // A name that starts with a dot is a name somebody chose.
         let temporary = tempfile::Builder::new()
@@ -338,24 +339,24 @@ mod tests {
         let directory = temporary.path();
         let one = config("name: gw\n");
         let missing = directory.join("out");
-        let said = Named::new(Some(&missing.join("ci")), &one)
+        let why = Named::new(Some(&missing.join("ci")), &one)
             .can_go(&one)
-            .map_err(|error| format!("{error:#}"))
+            .map_err(|error| atomos_journal::said(error.as_ref()))
             .expect_err("refused");
         assert!(
-            said.contains(&format!("the directory {} ", missing.display()))
-                && said.ends_with("make it first"),
-            "{said}"
+            why.contains(&format!("the directory {} ", missing.display()))
+                && why.ends_with("make it first"),
+            "{why}"
         );
         // A file where the directory should be is said as that.
         std::fs::write(&missing, b"a file").expect("written");
-        let said = Named::new(Some(&missing.join("ci")), &one)
+        let why = Named::new(Some(&missing.join("ci")), &one)
             .can_go(&one)
-            .map_err(|error| format!("{error:#}"))
+            .map_err(|error| atomos_journal::said(error.as_ref()))
             .expect_err("refused");
         assert!(
-            said.starts_with(&format!("{} is not a directory", missing.display())),
-            "{said}"
+            why.starts_with(&format!("{} is not a directory", missing.display())),
+            "{why}"
         );
         // A bare name goes in this directory, which is always there.
         assert!(Named::new(Some(Path::new("gw")), &one).can_go(&one).is_ok());

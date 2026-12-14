@@ -171,7 +171,8 @@ fn bootable(settings: &str) -> Rootfs {
 #[test]
 fn an_image_with_everything_in_it_becomes_one_file() {
     let image = bootable(CAPABLE);
-    let efi = uki(&image, b"a squashfs", false).unwrap_or_else(|error| panic!("{error}"));
+    let efi = uki(&image, b"a squashfs", false)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 
     assert_eq!(&efi[..2], b"MZ", "what came out is a PE image");
     assert!(
@@ -960,8 +961,16 @@ fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() 
     let Err(error) = deliver::take_the_kernel(&mut image) else {
         panic!("an image with no kernel is not something to assemble");
     };
-    assert!(matches!(error, deliver::Error::NoKernel), "{error}");
-    assert!(error.to_string().contains("`kernel` module"), "{error}");
+    assert!(
+        matches!(error, deliver::Error::NoKernel),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("`kernel` module"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -976,7 +985,11 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     let Err(error) = deliver::take_the_kernel(&mut image) else {
         panic!("a link is not a kernel");
     };
-    assert!(error.to_string().contains("kernel file"), "{error}");
+    assert!(
+        error.to_string().contains("kernel file"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let driver_at = format!("/usr/lib/modules/{VERSION}/kernel/fs/squashfs/squashfs.ko.xz");
     let mut image = bootable(CAPABLE);
@@ -985,7 +998,11 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
         panic!("a link is not a driver");
     };
-    assert!(error.to_string().contains("driver file"), "{error}");
+    assert!(
+        error.to_string().contains("driver file"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -1044,7 +1061,11 @@ fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
     let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
         panic!("a driver that is neither built in nor present is not a boot");
     };
-    assert!(error.to_string().contains("squashfs.ko"), "{error}");
+    assert!(
+        error.to_string().contains("squashfs.ko"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -1099,7 +1120,11 @@ fn an_image_that_does_not_say_what_it_is_says_which_module_writes_that() {
     let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
         panic!("the boot menu reads it out of the image");
     };
-    assert!(error.to_string().contains("identity"), "{error}");
+    assert!(
+        error.to_string().contains("identity"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -1114,7 +1139,8 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
     };
     assert!(
         error.to_string().contains("kernel configuration"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 

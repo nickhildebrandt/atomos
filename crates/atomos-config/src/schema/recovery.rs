@@ -175,7 +175,7 @@ fn key(path: &str, field: &Spanned<String>, name: &str) -> Result<PublicKey, Err
                 "not a recovery key's public half",
                 "ssh-ed25519 and its base64",
             ),
-            format!("{:?}: {error}", field.value),
+            format!("{:?}: {}", field.value, atomos_journal::said(&error)),
             "write the public key `atomos init` or `atomos admin recovery-key` wrote",
         )
     })
@@ -207,7 +207,7 @@ fn armoured(path: &str, field: &Spanned<String>, name: &str) -> Result<Signature
                 "not a signature",
                 "one armoured as `ssh-keygen -Y sign` writes it",
             ),
-            error.to_string(),
+            atomos_journal::said(&error),
             "put back what atomos wrote, as the repository's history has it",
         )
     })
@@ -413,7 +413,7 @@ pub fn validate(path: &str, recovery: &Recovery, list: &[Administrator]) -> Resu
                         "not a recovery key's signature over this use",
                         "the signature `atomos admin add --recovery` wrote",
                     ),
-                    error.to_string(),
+                    atomos_journal::said(&error),
                     "a use is recorded by the recovery key itself; one changed after, or written \
                      by hand, is no record -- put back what the repository's history has",
                 )
@@ -452,7 +452,7 @@ fn vouched(
                     "not the administrator's signature over the recovery key",
                     "the signature `atomos init` or `atomos admin recovery-key` wrote",
                 ),
-                error.to_string(),
+                atomos_journal::said(&error),
                 "a recovery key changed after it was made is made anew with `atomos admin \
                  recovery-key --rotate`",
             )
@@ -528,7 +528,7 @@ fn linked(
                         "the signature `atomos admin recovery-key --rotate` wrote, over the key, \
                          the next and the uses before",
                     ),
-                    error.to_string(),
+                    atomos_journal::said(&error),
                     "a replacement, or a use before it, changed after, or written by hand, is \
                      none -- put back what the repository's history has",
                 )
@@ -640,7 +640,7 @@ fn known(
                     "not the administrator's signature over this use and its reason",
                     "the signature `atomos admin recovery-key --acknowledge` wrote",
                 ),
-                error.to_string(),
+                atomos_journal::said(&error),
                 "an acknowledgement written or changed by hand is none: acknowledge the use with \
                  `atomos admin recovery-key --acknowledge`",
             )
@@ -794,7 +794,7 @@ pub fn admitted(
                 "not the recovery key's signature over this entry",
                 "the signature `atomos admin add --recovery` wrote",
             ),
-            error.to_string(),
+            atomos_journal::said(&error),
             "an entry changed after it was admitted is admitted again, by an administrator, with \
              `atomos admin add`",
         )

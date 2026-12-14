@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use atomos_cryptography::tls::GROUPS;
+use atomos_journal::said;
 
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, output_within};
@@ -174,10 +175,10 @@ impl Prober {
             .instance_root()
             .map_err(|why| format!("the prober has no root to trust a page over TLS by: {why}"))?;
         let bundle = std::fs::read_to_string(root)
-            .map_err(|error| format!("reading {}: {error}", root.display()))?;
+            .map_err(|error| format!("reading {}: {}", root.display(), said(&error)))?;
         let file = Path::new(RUN).join("page-roots.pem");
         std::fs::write(&file, bundle)
-            .map_err(|error| format!("writing {}: {error}", file.display()))?;
+            .map_err(|error| format!("writing {}: {}", file.display(), said(&error)))?;
         Ok(file.display().to_string())
     }
 }

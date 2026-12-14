@@ -977,7 +977,8 @@ storage:
                 .expect_err("the file takes nothing");
             assert!(
                 matches!(&error, Error::Format { format: named, .. } if *named == artefact.word()),
-                "{error:?}"
+                "{}",
+                atomos_journal::said(&error)
             );
             let said = atomos_journal::said(&error);
             assert!(

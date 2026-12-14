@@ -35,13 +35,17 @@ fn at_home(services: &str) -> String {
 }
 
 fn accepted(source: &str) -> Config {
-    read("laptop.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}"))
+    read("laptop.yaml", source)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
 }
 
 fn invalid(source: &str) -> atomos_config::error::Invalid {
     match read("laptop.yaml", source) {
         Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("expected a refused field, got:\n{other}"),
+        Err(other) => panic!(
+            "expected a refused field, got:\n{}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
 }
@@ -49,7 +53,10 @@ fn invalid(source: &str) -> atomos_config::error::Invalid {
 fn contradiction(source: &str) -> Contradiction {
     match read("laptop.yaml", source) {
         Err(Error::Contradiction(contradiction)) => *contradiction,
-        Err(other) => panic!("expected a contradiction, got:\n{other}"),
+        Err(other) => panic!(
+            "expected a contradiction, got:\n{}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("expected this to be refused as a whole:\n{source}"),
     }
 }

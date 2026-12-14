@@ -15,10 +15,15 @@ fn a_kiosk_runs_as_a_declared_service_account() {
     accepts(&kiosk("users:\n  - name: kiosk\n    service: true\n"));
 
     let error = expect_contradiction(&kiosk(""));
-    assert!(error.to_string().contains("no account declares"), "{error}");
+    assert!(
+        error.to_string().contains("no account declares"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         error.to_string().contains("service: true"),
-        "and how: {error}"
+        "and how: {}",
+        atomos_journal::said(&error)
     );
     assert_eq!(error.primary.field, "kiosk.user");
 
@@ -29,11 +34,16 @@ fn a_kiosk_runs_as_a_declared_service_account() {
         error
             .to_string()
             .contains("the service users declared are: screen."),
-        "only the service accounts are offered: {error}"
+        "only the service accounts are offered: {}",
+        atomos_journal::said(&error)
     );
 
     let error = expect_contradiction(&kiosk("users:\n  - name: kiosk\n"));
-    assert!(error.to_string().contains("a person's account"), "{error}");
+    assert!(
+        error.to_string().contains("a person's account"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert_eq!(error.related[0].field, "users.name");
 }
 
@@ -95,12 +105,16 @@ fn a_kiosk_runs_as_its_account_and_never_as_root() {
     );
     // Root is no account a kiosk may name (Q-226): neither by the field that
     // once said so, which no longer exists, nor by its name.
-    let said = atomos_config::read(
+    let error = atomos_config::read(
         "lobby.yaml",
         "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n",
     )
     .expect_err("needs_root is gone");
-    assert!(said.to_string().contains("needs_root"), "{said}");
+    assert!(
+        error.to_string().contains("needs_root"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     let as_root = expect_contradiction(
         "name: lobby\nkiosk:\n  user: root\n  command: [/usr/bin/console-app]\n",
     );

@@ -274,7 +274,7 @@ pub fn authority_looked_up_as() -> Result<String, Error> {
     let pem = authority()?;
     let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).map_err(|error| Error {
         what: "reading the authority's certificate",
-        why: error.to_string(),
+        why: atomos_journal::said(&error),
     })?;
     Ok(format!("{:08x}.0", certificate.subject_name_hash()))
 }

@@ -147,7 +147,9 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
     // property rather than as a list, because a list has to be edited every
     // time a module is added and says nothing more.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
+    let modules = registry
+        .ordered()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let order: Vec<&str> = modules.iter().map(|module| module.id()).collect();
 
     for module in &modules {
@@ -187,8 +189,10 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
-    let derived =
-        || plan::derive(&config, &registry, &auxiliary).unwrap_or_else(|error| panic!("{error}"));
+    let derived = || {
+        plan::derive(&config, &registry, &auxiliary)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    };
     let plan = derived();
     let steps: Vec<(&str, &str, bool)> = plan
         .steps
@@ -288,8 +292,16 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
-    assert!(error.to_string().contains("contributes none"), "{error}");
-    assert!(error.to_string().contains("systemfile::install"), "{error}");
+    assert!(
+        error.to_string().contains("contributes none"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("systemfile::install"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -310,7 +322,8 @@ fn a_link_the_tree_refuses_says_which_link() {
     .expect_err("nothing can be linked");
     assert!(
         error.to_string().contains("linking /etc/resolv.conf"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
     // And put in the place of what is there, by the same name.
     let error = atomos_modules::systemfile::replace(
@@ -324,7 +337,8 @@ fn a_link_the_tree_refuses_says_which_link() {
     .expect_err("nothing can be replaced");
     assert!(
         error.to_string().contains("linking /etc/resolv.conf"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -352,7 +366,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     };
     assert!(
         error.to_string().contains("the planner does not produce"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -397,7 +412,11 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         let Err(error) = run_alone(module.as_ref(), &step, workspace.rootfs()) else {
             panic!("{id} took a step with nothing in it");
         };
-        assert!(error.to_string().contains(id), "{error}");
+        assert!(
+            error.to_string().contains(id),
+            "{}",
+            atomos_journal::said(&error)
+        );
         // Each says the planner never writes such a step: two in words of
         // their own.
         let said = match *id {
@@ -405,7 +424,11 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             "wireguard" => "which is what the planner produces where there are none",
             _ => "which the planner does not",
         };
-        assert!(error.to_string().contains(said), "{error}");
+        assert!(
+            error.to_string().contains(said),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
     // What a step needs past its first input: identity's target after its
     // name, and wireguard's wires after its tunnels.
@@ -435,7 +458,8 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             error
                 .to_string()
                 .contains(&format!("a step with {missing} in it")),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
     // A backup's target that is no SFTP address, which the check refuses
@@ -453,7 +477,8 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     };
     assert!(
         error.to_string().contains("is not an SFTP address"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -521,7 +546,8 @@ fn a_backup_step_whose_pool_s_datasets_are_not_the_planner_s_is_refused() {
             error
                 .to_string()
                 .contains("the pool data's datasets said as"),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
 }
@@ -556,7 +582,8 @@ fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
     };
     assert!(
         error.to_string().contains("atomos-backup-data.service"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -605,7 +632,8 @@ fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
             error.to_string().contains(&format!(
                 "a step whose {spoilt} is none the planner produces"
             )),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
     // An image of a Debian whose PostgreSQL the module does not know.
@@ -623,7 +651,8 @@ fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
     assert!(
         error.to_string().contains("the image is Debian forky")
             && error.to_string().contains("trixie's, 17"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -703,7 +732,9 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
     // number is two modules whose results cannot be told apart -- and that the
     // name is the kebab-case a YAML key would be.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
+    let modules = registry
+        .ordered()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(!modules.is_empty());
 
     let mut epochs: Vec<(u64, &str)> = Vec::new();
@@ -739,7 +770,9 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     // packages install; a module that only writes a file in /etc does not --
     // and every module answers, because the engine asks every one.
     let registry = atomos_modules::registry().expect("registers");
-    let modules = registry.ordered().unwrap_or_else(|error| panic!("{error}"));
+    let modules = registry
+        .ordered()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let installing: Vec<&str> = modules
         .iter()
         .filter(|module| module.installs_packages())
@@ -900,7 +933,11 @@ fn a_user_step_without_what_it_needs_is_refused() {
         ) else {
             panic!("a step with no {missing} should be refused");
         };
-        assert!(error.to_string().contains(missing), "{error}");
+        assert!(
+            error.to_string().contains(missing),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 }
 

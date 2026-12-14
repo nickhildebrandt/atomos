@@ -226,7 +226,7 @@ impl Material {
 fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
     let public = openssh::public_of(private.as_str()).map_err(|error| Error::NotAKey {
         name: name.to_owned(),
-        why: error.to_string(),
+        why: atomos_journal::said(&error),
     })?;
     Ok(Pair {
         public,
@@ -522,7 +522,7 @@ impl WireGuardPair {
         clamped(&mut secret);
         let public = public_of(&secret).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
-            errno: error.to_string(),
+            errno: atomos_journal::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
@@ -546,7 +546,7 @@ impl WireGuardPair {
         clamped(&mut secret);
         let public = public_of(&secret).map_err(|error| Error::Unusable {
             what: "the public half of the test's own WireGuard key",
-            errno: error.to_string(),
+            errno: atomos_journal::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
@@ -587,7 +587,7 @@ impl WireGuardPair {
         );
         let public = public_of(&secret).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
-            errno: error.to_string(),
+            errno: atomos_journal::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),

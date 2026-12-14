@@ -95,7 +95,7 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
         "  memory: 80%\n  connections:\n    concurrent: 1\n",
     ] {
         read("test.yaml", &with_preamble(&block(settings)))
-            .unwrap_or_else(|error| panic!("{settings}: {error}"));
+            .unwrap_or_else(|error| panic!("{settings}: {}", atomos_journal::said(&error)));
     }
     for (settings, field, said) in [
         ("  memory: 15MiB\n", "postgres.memory", "too little"),

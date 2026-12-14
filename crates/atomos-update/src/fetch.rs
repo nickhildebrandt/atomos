@@ -211,7 +211,8 @@ mod tests {
             let refused = Request::read(asked).expect_err("refused");
             assert!(
                 refused.to_string().contains("three files alone"),
-                "{refused}"
+                "{}",
+                atomos_journal::said(&refused)
             );
         }
     }
@@ -328,24 +329,37 @@ mod tests {
         let mut out = Vec::new();
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut out).expect_err("not there");
-        assert!(matches!(refused, Error::Fetch { .. }), "{refused}");
+        assert!(
+            matches!(refused, Error::Fetch { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // Nothing handed on, not even the last piece: cut short, to the
         // writer.
         assert_eq!(out, Vec::<u8>::new());
         assert!(
             refused.to_string().ends_with("/office/gw/manifest"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
 
         let (settings, _asked) = served("200 OK", b"atomos-update 1\n");
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut Gone).expect_err("gone");
-        assert!(refused.to_string().starts_with("handing"), "{refused}");
+        assert!(
+            refused.to_string().starts_with("handing"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // An empty file, its last piece not taken.
         let (settings, _asked) = served("200 OK", b"");
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut Gone).expect_err("gone");
-        assert!(matches!(refused, Error::Handed { .. }), "{refused}");
+        assert!(
+            matches!(refused, Error::Handed { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         // The machine's client asks over HTTPS alone.
         let settings = Settings {
             from: "http://127.0.0.1:9/office/".to_owned(),
@@ -353,7 +367,11 @@ mod tests {
         };
         let insecure = fetched(&agent(), &settings, &Request::Manifest, &mut Vec::new())
             .expect_err("plain HTTP");
-        assert!(matches!(insecure, Error::Fetch { .. }), "{insecure}");
+        assert!(
+            matches!(insecure, Error::Fetch { .. }),
+            "{}",
+            atomos_journal::said(&insecure)
+        );
         assert!(
             Error::Asked(std::io::ErrorKind::UnexpectedEof.into())
                 .to_string()

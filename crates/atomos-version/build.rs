@@ -53,7 +53,8 @@ fn main() {
         .unwrap_or_else(|error| {
             panic!(
                 "{COMMIT} and {DATE} state the commit a build is made from and the day it was \
-                 committed, both or neither: {error} (decision 0068)"
+                 committed, both or neither: {} (decision 0068)",
+                atomos_journal::said(&error)
             )
         });
     for path in &found.watched {
@@ -61,7 +62,10 @@ fn main() {
             Ok(line) => println!("{line}"),
             Err(unsayable) => println!(
                 "{}",
-                directive::warning(&format!("{unsayable}; it is not watched"))
+                directive::warning(&format!(
+                    "{}; it is not watched",
+                    atomos_journal::said(&unsayable)
+                ))
             ),
         }
     }

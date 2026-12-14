@@ -24,8 +24,8 @@ fn main() {
         until,
         &mut noticed,
     );
-    let (out, error, code) = atomos_pools::told(&noticed, answered);
+    let (out, said, code) = atomos_pools::told(&noticed, answered);
     print!("{out}");
-    eprint!("{error}");
+    eprint!("{said}");
     std::process::exit(code);
 }

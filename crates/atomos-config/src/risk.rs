@@ -485,7 +485,7 @@ mod tests {
                  name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n{more}"
             ),
         )
-        .unwrap_or_else(|error| panic!("{error}"))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 
     #[test]
@@ -562,7 +562,7 @@ mod tests {
                      dhcp\n    internet: exposed\n    priority: 1\n{second}{more}"
                 ),
             )
-            .unwrap_or_else(|error| panic!("{error}"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
         };
         let web = |from: &str| {
             format!(
@@ -653,7 +653,8 @@ mod tests {
                       name: phone\n        address: 10.99.0.2\n        key: \
                       AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nssh:\n  reachable_from: \
                       [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
-        let config = crate::read("t.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        let config = crate::read("t.yaml", source)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let ssh = config.ssh.as_ref().expect("ssh");
         let weighed = super::root_over_ssh(&config, ssh);
         assert_eq!(weighed.weight, 1);

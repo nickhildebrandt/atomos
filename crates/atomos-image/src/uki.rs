@@ -907,10 +907,17 @@ mod tests {
         let error = lay_out(&pe, at, ".linux", 0x1_0000, super::MAX_IMAGE_SIZE)
             .expect_err("it ends at 4 GiB in memory");
         let Error::TooLargeLoaded { size } = error else {
-            panic!("expected TooLargeLoaded, got {error:?}");
+            panic!(
+                "expected TooLargeLoaded, got {}",
+                atomos_journal::said(&error)
+            );
         };
         assert_eq!(size, 1 << 32);
-        assert!(error.to_string().contains("32-bit"), "{error}");
+        assert!(
+            error.to_string().contains("32-bit"),
+            "{}",
+            atomos_journal::said(&error)
+        );
 
         // A page less fits, and the next section would start at the last
         // page there is.
@@ -934,7 +941,10 @@ mod tests {
         )
         .expect_err("512 + 600 is past the limit");
         let Error::TooLarge { size } = error else {
-            panic!("expected TooLarge, got {error:?} -- this arm must stay reachable in principle");
+            panic!(
+                "expected TooLarge, got {} -- this arm must stay reachable in principle",
+                atomos_journal::said(&error)
+            );
         };
         assert_eq!(size, 1112, "the reported size is the one that was refused");
     }
@@ -955,7 +965,11 @@ mod tests {
             1200,
         )
         .expect_err("512 + 1024 is past the limit");
-        assert!(matches!(error, Error::TooLarge { size: 1536 }), "{error:?}");
+        assert!(
+            matches!(error, Error::TooLarge { size: 1536 }),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     #[test]
@@ -970,7 +984,7 @@ mod tests {
             }],
             1024,
         )
-        .unwrap_or_else(|error| panic!("512 and 512 are 1024: {error}"));
+        .unwrap_or_else(|error| panic!("512 and 512 are 1024: {}", atomos_journal::said(&error)));
     }
 
     /// The minimal stub with one section of its own: `raw` bytes from 512 on,

@@ -77,7 +77,7 @@ fn held(read: std::io::Result<(String, u64)>, kept: &Kept) -> bool {
 /// [`Error::Unkept`], for a document not kept or not as its digest says;
 /// [`Error::Unread`], for one `parse` refuses, or a gzip file that does not
 /// unpack.
-pub(super) fn parsed<T, E: std::fmt::Display>(
+pub(super) fn parsed<T, E: std::error::Error>(
     store: &Store,
     kept: &Kept,
     form: Form,
@@ -104,7 +104,7 @@ pub(super) fn parsed<T, E: std::fmt::Display>(
     }
     parsed.map_err(|error| {
         if form == Form::Json || unpacks(store, kept) {
-            unread(error.to_string())
+            unread(atomos_journal::said(&error))
         } else {
             unread("it does not unpack".to_owned())
         }
@@ -147,14 +147,14 @@ pub(super) fn records(
     }
     // Read again from its start, by a reader of its own.
     let mut archive = BufReader::new(self::payload(store, kept)?);
-    let read = zip::read(&mut archive).map_err(|error| unread(error.to_string()))?;
+    let read = zip::read(&mut archive).map_err(|error| unread(atomos_journal::said(&error)))?;
     let mut records = Vec::new();
     for entry in &read.entries {
         let contents = entry
             .contents(&mut archive)
-            .map_err(|error| unread(error.to_string()))?;
-        let record =
-            osv::read(&contents).map_err(|error| unread(format!("{}: {error}", entry.name)))?;
+            .map_err(|error| unread(atomos_journal::said(&error)))?;
+        let record = osv::read(&contents)
+            .map_err(|error| unread(format!("{}: {}", entry.name, atomos_journal::said(&error))))?;
         if record.affected.iter().any(|affected| {
             affected.package.ecosystem == ecosystem && wanted.contains(&affected.package.name)
         }) {

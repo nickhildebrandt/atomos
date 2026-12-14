@@ -18,6 +18,8 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::said;
+
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
 
@@ -104,21 +106,47 @@ enum Undo {
 impl Undo {
     fn apply(self) -> Result<(), String> {
         match self {
-            Self::Write(path, content) => std::fs::write(&path, content)
-                .map_err(|error| format!("{} could not be written back: {error}", path.display())),
-            Self::Rename { aside, back } => std::fs::rename(&aside, &back)
-                .map_err(|error| format!("{} could not be moved back: {error}", back.display())),
+            Self::Write(path, content) => std::fs::write(&path, content).map_err(|error| {
+                format!(
+                    "{} could not be written back: {}",
+                    path.display(),
+                    said(&error)
+                )
+            }),
+            Self::Rename { aside, back } => std::fs::rename(&aside, &back).map_err(|error| {
+                format!(
+                    "{} could not be moved back: {}",
+                    back.display(),
+                    said(&error)
+                )
+            }),
             Self::Relink { link, target } => std::fs::remove_file(&link)
                 .and_then(|()| std::os::unix::fs::symlink(&target, &link))
-                .map_err(|error| format!("{} could not be linked back: {error}", link.display())),
+                .map_err(|error| {
+                    format!(
+                        "{} could not be linked back: {}",
+                        link.display(),
+                        said(&error)
+                    )
+                }),
             Self::Chmod(path, mode) => {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).map_err(
-                    |error| format!("{}'s mode could not be put back: {error}", path.display()),
+                    |error| {
+                        format!(
+                            "{}'s mode could not be put back: {}",
+                            path.display(),
+                            said(&error)
+                        )
+                    },
                 )
             }
             Self::Chown(path, uid, gid) => std::os::unix::fs::chown(&path, Some(uid), Some(gid))
                 .map_err(|error| {
-                    format!("{}'s owner could not be put back: {error}", path.display())
+                    format!(
+                        "{}'s owner could not be put back: {}",
+                        path.display(),
+                        said(&error)
+                    )
                 }),
             Self::Acl(path, value) => rustix::fs::setxattr(
                 &path,
@@ -128,12 +156,18 @@ impl Undo {
             )
             .map_err(|error| {
                 format!(
-                    "{}'s access control list could not be put back: {error}",
-                    path.display()
+                    "{}'s access control list could not be put back: {}",
+                    path.display(),
+                    said(&error)
                 )
             }),
-            Self::Remove(path) => std::fs::remove_file(&path)
-                .map_err(|error| format!("{} could not be taken away: {error}", path.display())),
+            Self::Remove(path) => std::fs::remove_file(&path).map_err(|error| {
+                format!(
+                    "{} could not be taken away: {}",
+                    path.display(),
+                    said(&error)
+                )
+            }),
             Self::Run(script) => run(&script),
         }
     }
@@ -252,7 +286,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
 /// Break a claim as its kind says to, and how to put it back.
 fn applied(planned: ByItsKind) -> Result<Undo, String> {
     let failed = |what: &str, path: &Path, error: std::io::Error| {
-        format!("{what} {}: {error}", path.display())
+        format!("{what} {}: {}", path.display(), said(&error))
     };
     match planned {
         ByItsKind::Replaced(path, content) => {
@@ -579,10 +613,10 @@ const NOBODY: u32 = 65534;
 /// `link` pointed at `elsewhere`, and how to point it back.
 fn relinked(link: &Path, elsewhere: &Path) -> Result<Undo, String> {
     let target = std::fs::read_link(link)
-        .map_err(|error| format!("reading the link {}: {error}", link.display()))?;
+        .map_err(|error| format!("reading the link {}: {}", link.display(), said(&error)))?;
     std::fs::remove_file(link)
         .and_then(|()| std::os::unix::fs::symlink(elsewhere, link))
-        .map_err(|error| format!("pointing {} elsewhere: {error}", link.display()))?;
+        .map_err(|error| format!("pointing {} elsewhere: {}", link.display(), said(&error)))?;
     Ok(Undo::Relink {
         link: link.to_owned(),
         target,
@@ -593,7 +627,7 @@ fn relinked(link: &Path, elsewhere: &Path) -> Result<Undo, String> {
 fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
     let path = root.join(name);
     std::fs::write(&path, content)
-        .map_err(|error| format!("writing {}: {error}", path.display()))?;
+        .map_err(|error| format!("writing {}: {}", path.display(), said(&error)))?;
     Ok(Undo::Remove(path))
 }
 
@@ -802,6 +836,65 @@ mod tests {
             .prefix(&format!("atomos-breaking-{name}-"))
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    #[test]
+    fn a_thing_that_cannot_be_put_back_says_where_and_why() {
+        let temporary = scratch("unmendable");
+        let gone = temporary.path().join("gone");
+        let in_gone = gone.join("file");
+        let undone = [
+            (
+                Undo::Write(in_gone.clone(), b"x".to_vec()),
+                "could not be written back",
+            ),
+            (
+                Undo::Rename {
+                    aside: in_gone.clone(),
+                    back: gone.join("back"),
+                },
+                "could not be moved back",
+            ),
+            (
+                Undo::Relink {
+                    link: in_gone.clone(),
+                    target: gone.clone(),
+                },
+                "could not be linked back",
+            ),
+            (
+                Undo::Chmod(in_gone.clone(), 0o644),
+                "'s mode could not be put back",
+            ),
+            (
+                Undo::Chown(in_gone.clone(), 0, 0),
+                "'s owner could not be put back",
+            ),
+            (
+                Undo::Acl(in_gone.clone(), Vec::new()),
+                "'s access control list could not be put back",
+            ),
+            (Undo::Remove(in_gone.clone()), "could not be taken away"),
+        ];
+        for (undo, says) in undone {
+            let why = undo.apply().expect_err("nothing there to put back");
+            assert!(
+                why.contains(says) && why.ends_with("No such file or directory (os error 2)"),
+                "{why}"
+            );
+        }
+        let why = super::relinked(&in_gone, &gone)
+            .map(|_| ())
+            .expect_err("no link");
+        assert!(why.starts_with("reading the link "), "{why}");
+        assert!(why.ends_with("(os error 2)"), "{why}");
+        let why = super::planted(&gone, "key", b"x")
+            .map(|_| ())
+            .expect_err("nowhere");
+        assert!(
+            why.starts_with("writing ") && why.ends_with("(os error 2)"),
+            "{why}"
+        );
     }
 
     #[test]
@@ -1335,8 +1428,8 @@ mod tests {
             by_its_kind("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
             Ok(ByItsKind::Flipped(PathBuf::from("/etc/x")))
         );
-        let none = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
+        let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
             .expect_err("a command's claim");
-        assert!(none.contains("a command-succeeds claim"), "{none}");
+        assert!(why.contains("a command-succeeds claim"), "{why}");
     }
 }

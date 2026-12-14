@@ -314,8 +314,8 @@ fn a_tree_that_cannot_hold_dpkg_s_database_or_the_policy_says_which_before_dpkg_
     let mut image = common::image();
     image.remove("/var/lib/dpkg").expect("taken away");
     image.link("/var/lib/dpkg", "/elsewhere").expect("linked");
-    let (error, asked) = refused_on(image);
-    assert!(error.contains("writing /var/lib/dpkg/status"), "{error}");
+    let (why, asked) = refused_on(image);
+    assert!(why.contains("writing /var/lib/dpkg/status"), "{why}");
     assert!(!asked, "dpkg ran without its database");
 
     // The policy for services where a directory is: dpkg would start what it
@@ -324,8 +324,8 @@ fn a_tree_that_cannot_hold_dpkg_s_database_or_the_policy_says_which_before_dpkg_
     image
         .directory(POLICY, 0o755, Owner::ROOT)
         .expect("something else is there");
-    let (error, asked) = refused_on(image);
-    assert!(error.contains(&format!("writing {POLICY}")), "{error}");
+    let (why, asked) = refused_on(image);
+    assert!(why.contains(&format!("writing {POLICY}")), "{why}");
     assert!(!asked, "dpkg ran with no policy for services");
 }
 
@@ -353,7 +353,11 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
     ) else {
         panic!("a directory where the file goes is not a file");
     };
-    assert!(error.to_string().contains("99-atomos"), "{error}");
+    assert!(
+        error.to_string().contains("99-atomos"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         sandbox.asked.lock().expect("nothing holds it").is_empty(),
         "and nothing was installed before it was settled"
@@ -521,8 +525,16 @@ fn the_base_module_refuses_a_step_that_is_not_its_root() {
     ) else {
         panic!("a step other than the root, its one, should be refused");
     };
-    assert!(error.to_string().contains("not the root"), "{error}");
-    assert!(error.to_string().contains("apt::install"), "{error}");
+    assert!(
+        error.to_string().contains("not the root"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("apt::install"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -678,7 +690,8 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
     .expect_err("no essential package");
     assert!(
         atomos_journal::said(&refused).contains("name no essential package"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }
 
@@ -711,7 +724,7 @@ impl Packages for Laying {
         for (path, _) in SHIPPED {
             image
                 .write(&format!("/{path}"), b"shipped", 0o644)
-                .map_err(|error| Refusal(error.to_string()))?;
+                .map_err(|error| Refusal(atomos_journal::said(&error)))?;
             laid.push(path.to_owned());
         }
         for directory in [
@@ -745,7 +758,7 @@ impl Sandbox for Laying {
         });
         image
             .write("/var/lib/dpkg/info/base-files.list", list.as_bytes(), 0o644)
-            .map_err(|error| Refusal(error.to_string()))
+            .map_err(|error| Refusal(atomos_journal::said(&error)))
     }
 }
 

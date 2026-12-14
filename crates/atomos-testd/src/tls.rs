@@ -42,6 +42,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::said;
 use openssl::asn1::Asn1Time;
 use openssl::nid::Nid;
 use openssl::pkey::Id;
@@ -59,7 +60,7 @@ const WITHIN: Duration = Duration::from_secs(10);
 /// nothing fails the claim then, as one that is not there fails it at once.
 fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {error}"))?;
+        .map_err(|error| format!("{address}: {}", said(&error)))?;
     Ok(Uninterrupted::new(stream, WITHIN))
 }
 
@@ -220,7 +221,7 @@ fn a_stranger_to_postgresql(
     .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
     met.stream
         .write_all(&startup(role, database))
-        .map_err(|error| format!("the start was not sent: {error}"))?;
+        .map_err(|error| format!("the start was not sent: {}", said(&error)))?;
     let (kind, body) = message(&mut met.stream)?;
     refusal(kind, &body)
 }
@@ -231,7 +232,7 @@ fn message(stream: &mut impl std::io::Read) -> Result<(u8, Vec<u8>), String> {
     let mut head = [0_u8; 5];
     stream
         .read_exact(&mut head)
-        .map_err(|error| format!("nothing more was answered: {error}"))?;
+        .map_err(|error| format!("nothing more was answered: {}", said(&error)))?;
     let length = u32::from_be_bytes([head[1], head[2], head[3], head[4]]);
     let length = usize::try_from(length.saturating_sub(4))
         .ok()
@@ -240,7 +241,7 @@ fn message(stream: &mut impl std::io::Read) -> Result<(u8, Vec<u8>), String> {
     let mut body = vec![0_u8; length];
     stream
         .read_exact(&mut body)
-        .map_err(|error| format!("the answer was cut short: {error}"))?;
+        .map_err(|error| format!("the answer was cut short: {}", said(&error)))?;
     Ok((head[0], body))
 }
 
@@ -306,7 +307,7 @@ fn let_in(
     }
     met.stream
         .write_all(&startup(role, database))
-        .map_err(|error| format!("the start was not sent: {error}"))?;
+        .map_err(|error| format!("the start was not sent: {}", said(&error)))?;
     ready(&mut met.stream, "the start")?;
     let mut asked = b"Q".to_vec();
     let statement = b"select session_user\0";
@@ -318,7 +319,7 @@ fn let_in(
     asked.extend_from_slice(statement);
     met.stream
         .write_all(&asked)
-        .map_err(|error| format!("the question was not sent: {error}"))?;
+        .map_err(|error| format!("the question was not sent: {}", said(&error)))?;
     let rows = ready(&mut met.stream, "the question")?;
     match rows.as_slice() {
         [only] if only == role => Ok(()),
@@ -434,7 +435,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     let protocol = served.protocol();
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
-        handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|error| error.to_string())
+        handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|error| said(&error))
     };
     let mut found = Vec::new();
     let mut met = match offered(&Offer {

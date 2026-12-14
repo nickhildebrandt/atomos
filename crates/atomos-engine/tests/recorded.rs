@@ -205,7 +205,11 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
         common::then(),
     )
     .expect_err("not asked");
-    assert!(offline.0.ends_with(": offline"), "{offline}");
+    assert!(
+        offline.0.ends_with(": offline"),
+        "{}",
+        atomos_journal::said(&offline)
+    );
 }
 
 #[test]
@@ -328,6 +332,7 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
         refused
             .0
             .starts_with("the plan has 0 steps, and the record's 1: "),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }

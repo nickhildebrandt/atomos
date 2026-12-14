@@ -17,6 +17,8 @@
 
 use std::net::{Ipv4Addr, UdpSocket};
 
+use atomos_journal::said;
+
 /// The port a server is asked on, and the one a client is answered on.
 const SERVER_PORT: u16 = 67;
 const CLIENT_PORT: u16 = 68;
@@ -173,25 +175,25 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Vec<u8>> {
 /// The port could not be had, or the wire could not be written to.
 pub(crate) fn serve(offer: Offer, taken: &std::path::Path) -> Result<(), String> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, SERVER_PORT))
-        .map_err(|error| format!("port {SERVER_PORT}: {error}"))?;
+        .map_err(|error| format!("port {SERVER_PORT}: {}", said(&error)))?;
     socket
         .set_broadcast(true)
-        .map_err(|error| format!("broadcasting: {error}"))?;
+        .map_err(|error| format!("broadcasting: {}", said(&error)))?;
     let mut message = [0u8; 1500];
     loop {
         let (length, _) = socket
             .recv_from(&mut message)
-            .map_err(|error| format!("reading the wire: {error}"))?;
+            .map_err(|error| format!("reading the wire: {}", said(&error)))?;
         let Some(reply) = answer(&message[..length], offer) else {
             continue;
         };
         socket
             .send_to(&reply, (Ipv4Addr::BROADCAST, CLIENT_PORT))
-            .map_err(|error| format!("answering: {error}"))?;
+            .map_err(|error| format!("answering: {}", said(&error)))?;
         // The message type is the first option the reply carries.
         if reply.get(OPTIONS + 2) == Some(&ACK) {
             std::fs::write(taken, format!("{}\n", offer.address))
-                .map_err(|error| format!("{}: {error}", taken.display()))?;
+                .map_err(|error| format!("{}: {}", taken.display(), said(&error)))?;
         }
     }
 }

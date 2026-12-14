@@ -59,13 +59,15 @@ pub fn read(text: &str) -> Result<Vec<Administrator>, Error> {
         let day = |written: &str| {
             written
                 .parse()
-                .map_err(|error: atomos_vault::administrator::Error| refused(error.to_string()))
+                .map_err(|error: atomos_vault::administrator::Error| {
+                    refused(atomos_journal::said(&error))
+                })
         };
         listed.push(Administrator {
             name: name.to_owned(),
             created: day(created)?,
             expires: day(expires)?,
-            key: PublicKey::read(key).map_err(|error| refused(error.to_string()))?,
+            key: PublicKey::read(key).map_err(|error| refused(atomos_journal::said(&error)))?,
         });
     }
     if listed.is_empty() {

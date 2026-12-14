@@ -68,7 +68,9 @@ fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
                     .args(&argv[1..])
                     .stdin(Stdio::null())
                     .spawn()
-                    .unwrap_or_else(|error| panic!("{} starts: {error}", argv[0])),
+                    .unwrap_or_else(|error| {
+                        panic!("{} starts: {}", argv[0], atomos_journal::said(&error))
+                    }),
             )
         },
         |running| running.0.id(),

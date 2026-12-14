@@ -9,7 +9,10 @@ use atomos_config::read;
 pub(crate) fn expect_invalid(source: &str) -> Invalid {
     match read("gw.yaml", source) {
         Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("expected a refused field, got:\n{other}"),
+        Err(other) => panic!(
+            "expected a refused field, got:\n{}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
 }
@@ -19,7 +22,10 @@ pub(crate) fn expect_invalid(source: &str) -> Invalid {
 pub(crate) fn expect_contradiction(source: &str) -> Contradiction {
     match read("gw.yaml", source) {
         Err(Error::Contradiction(contradiction)) => *contradiction,
-        Err(other) => panic!("expected a contradiction, got:\n{other}"),
+        Err(other) => panic!(
+            "expected a contradiction, got:\n{}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
     }
 }

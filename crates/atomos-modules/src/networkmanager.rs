@@ -56,6 +56,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_config::schema::Config;
+use atomos_journal::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -206,8 +207,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
         build.image,
         &SystemFile {
             path: CONFIGURATION.to_owned(),
-            contents: atomos_template::render(
-                "networkmanager.conf",
+            contents: settings(
                 SETTINGS,
                 &atomos_template::Context::new()
                     .with("resolver_is_ours", resolution == Resolution::ThisMachine)
@@ -220,14 +220,27 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
                             .collect::<Vec<_>>()
                             .join(","),
                     ),
-            )
-            .map_err(|source| Error::Unsupported {
-                module: ID,
-                problem: format!("the backend's own settings could not be rendered: {source}"),
-            })?,
+            )?,
             because: "the network backend is NetworkManager for every network (D-31)".to_owned(),
         },
     )
+}
+
+/// NetworkManager's own settings, rendered.
+///
+/// A function rather than lines inside `own_the_interfaces` so that the
+/// failure has a test, as the firewall's ruleset's has: what a rendering error
+/// becomes is this module's problem, with the reason and every cause under it.
+fn settings(template: &str, context: &atomos_template::Context) -> Result<String, Error> {
+    atomos_template::render("networkmanager.conf", template, context).map_err(|source| {
+        Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the backend's own settings could not be rendered: {}",
+                said(&source)
+            ),
+        }
+    })
 }
 
 /// What the machine is, as far as its network backend is concerned.
@@ -353,5 +366,21 @@ impl Module for NetworkManager {
                 step.summary
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_slot_the_settings_do_not_fill_stops_the_build_saying_so() {
+        let error = super::settings("{{ unset }}\n", &atomos_template::Context::new())
+            .expect_err("a name nobody set");
+        let said = atomos_journal::said(&error);
+        assert!(
+            said.contains("networkmanager")
+                && said.contains("the backend's own settings could not be rendered: ")
+                && said.contains("unset"),
+            "{said}"
+        );
     }
 }

@@ -127,12 +127,17 @@ fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error>
 #[test]
 fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     let cold = run_on(&two_on_one_path(Touch::Write), &Cache::none()).expect_err("refused cold");
-    assert!(matches!(cold, run::Error::Overwrites { .. }), "{cold}");
+    assert!(
+        matches!(cold, run::Error::Overwrites { .. }),
+        "{}",
+        atomos_journal::said(&cold)
+    );
     // And it says where the configuration asked for the step it refused (§6).
     assert!(
         cold.to_string()
             .contains("/etc/one, declared as `second` at line 3, column 5, which first wrote"),
-        "{cold}"
+        "{}",
+        atomos_journal::said(&cold)
     );
 
     // The first step kept, the second not: a warm build of the same plan.
@@ -153,7 +158,11 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
         .expect("kept");
 
     let warm = run_on(&registry, &cache).expect_err("refused warm as well");
-    assert!(matches!(warm, run::Error::Overwrites { .. }), "{warm}");
+    assert!(
+        matches!(warm, run::Error::Overwrites { .. }),
+        "{}",
+        atomos_journal::said(&warm)
+    );
 }
 
 /// A module that writes a path and says another may replace it.
@@ -209,7 +218,8 @@ fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
             does: Touch::Write,
         }))
         .expect("registers");
-    run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+    run_on(&registry, &Cache::none())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]
@@ -280,7 +290,7 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
     // -- a copy that says `replaces_atomos` -- carried as the step's own
     // declaration of the path.
     let report = run_on(&two_on_one_path(Touch::TakeOver), &Cache::none())
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(report.ran.len(), 2, "{report:?}");
 }
 
@@ -288,7 +298,8 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
 fn a_module_may_write_its_own_file_again() {
     let mut registry = Registry::new();
     registry.add(Box::new(Twice)).expect("registers");
-    run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+    run_on(&registry, &Cache::none())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]
@@ -340,7 +351,8 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
         .keep(&plan.steps[1].key, &second, &changed, &changed)
         .expect("kept");
 
-    let ran = run_on(&registry, &cache).unwrap_or_else(|error| panic!("{error}"));
+    let ran = run_on(&registry, &cache)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(ran.reused, ["touch /etc/shared/two"], "{ran:?}");
 }
 
@@ -425,7 +437,8 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
                 ..
             }
         ),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 
     // What a package brought is nobody's to guard here.
@@ -433,7 +446,7 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
         &after_the_installing_one("/etc/from-a-package"),
         &Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]
@@ -471,7 +484,8 @@ fn and_a_step_from_the_cache_says_the_same() {
                 ..
             }
         ),
-        "{warm}"
+        "{}",
+        atomos_journal::said(&warm)
     );
 }
 
@@ -496,7 +510,8 @@ fn two_modules_making_one_directory_are_both_accepted() {
     ] {
         registry.add(Box::new(module)).expect("registers");
     }
-    run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+    run_on(&registry, &Cache::none())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 /// A module that takes a file away and puts a directory in its place.
@@ -555,7 +570,11 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
         .add(Box::new(MakesItADirectory))
         .expect("registers");
     let error = run_on(&registry, &Cache::none()).expect_err("written over");
-    assert!(matches!(error, run::Error::Overwrites { .. }), "{error}");
+    assert!(
+        matches!(error, run::Error::Overwrites { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

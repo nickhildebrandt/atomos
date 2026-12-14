@@ -20,7 +20,7 @@ fn a_network_names_its_socket_by_address_slot_or_bond() {
         "    port: pci-0000:03:00.0\n    tagged: false\n",
     ] {
         read("test.yaml", &with_preamble(&joined(binding)))
-            .unwrap_or_else(|error| panic!("{binding}: {error}"));
+            .unwrap_or_else(|error| panic!("{binding}: {}", atomos_journal::said(&error)));
     }
     let bonded = format!(
         "{}bonds:\n  - name: trunk\n    mode: active-backup\n    ports: [pci-0000:03:00.0, \
@@ -96,7 +96,7 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
         "    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
     ] {
         read("test.yaml", &with_preamble(&wifi(binding)))
-            .unwrap_or_else(|error| panic!("{binding:?}: {error}"));
+            .unwrap_or_else(|error| panic!("{binding:?}: {}", atomos_journal::said(&error)));
     }
     for (binding, field, why) in [
         (
@@ -156,5 +156,9 @@ fn a_bond_is_named_once_and_bundles_sockets() {
         &with_preamble("bonds:\n  - name: trunk\n    mode: roundrobin\n    ports: []\n"),
     )
     .expect_err("an unknown mode");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }

@@ -314,7 +314,7 @@ fn the_restore_s_account_is_made_and_the_keyring_is_asked_by_systemd_alone() {
     // asks (atomos-keyring's give) -- and no user of the moment leaves
     // anything behind: the image's audit of who its services run as.
     atomos_engine::audit::who_the_services_run_as(&image)
-        .unwrap_or_else(|carried| panic!("{carried}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     // A restore given back to root is what that audit refuses.
     let path = "/etc/systemd/system/atomos-restore-check-data.service";
     let mut rooted = image;

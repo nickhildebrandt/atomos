@@ -161,7 +161,8 @@ fn start_rescue_shell() {
     // scrolls everything above it away.
     if let Err(error) = sys::console_as_standard_streams() {
         last_words(&format!(
-            "atomos-init: the console could not be given to the shell: {error}\n"
+            "atomos-init: the console could not be given to the shell: {}\n",
+            atomos_journal::said(&error)
         ));
     }
     for candidate in SHELLS {
@@ -177,7 +178,8 @@ fn start_rescue_shell() {
         // same panic.
         let error = sys::exec(path, "sh");
         last_words(&format!(
-            "atomos-init: {candidate} could not be started: {error}\n"
+            "atomos-init: {candidate} could not be started: {}\n",
+            atomos_journal::said(&error)
         ));
     }
     last_words(
@@ -794,9 +796,10 @@ fn free_the_initramfs() {
             say(
                 Priority::Warning,
                 &format!(
-                    "atomos-init: {} could not be freed ({error}); the machine starts with \
+                    "atomos-init: {} could not be freed ({}); the machine starts with \
                      that much less memory\n",
-                    path.display()
+                    path.display(),
+                    atomos_journal::said(&error)
                 ),
             );
         }
@@ -814,13 +817,15 @@ fn arc_most(root: &Path) {
         return;
     };
     let worked = std::fs::read_to_string("/proc/meminfo")
-        .map_err(|error| format!("/proc/meminfo: {error}"))
-        .and_then(|meminfo| arc::arc(&written, &meminfo).map_err(|error| error.to_string()));
+        .map_err(|error| format!("/proc/meminfo: {}", atomos_journal::said(&error)))
+        .and_then(|meminfo| {
+            arc::arc(&written, &meminfo).map_err(|error| atomos_journal::said(&error))
+        });
     let options = root.join(arc::OPTIONS);
     match worked.and_then(|most| {
         std::fs::write(&options, most.options())
             .map(|()| most)
-            .map_err(|error| format!("{}: {error}", options.display()))
+            .map_err(|error| format!("{}: {}", options.display(), atomos_journal::said(&error)))
     }) {
         Ok(most) => say(
             Priority::Info,
@@ -849,7 +854,7 @@ fn hand_over() -> Result<(), Failure> {
             continue;
         }
         let error = sys::exec(path, candidate);
-        tried.push(format!("{candidate}: {error}"));
+        tried.push(format!("{candidate}: {}", atomos_journal::said(&error)));
     }
     Err(Failure::new(
         "starting the real init",

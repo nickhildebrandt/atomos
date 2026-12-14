@@ -114,7 +114,11 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
               keys: [generate]
     "};
     let error = read("gw.yaml", source).expect_err("rejected");
-    assert!(matches!(error, Error::Invalid(_)), "{error}");
+    assert!(
+        matches!(error, Error::Invalid(_)),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

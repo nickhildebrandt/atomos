@@ -493,7 +493,11 @@ mod tests {
         let unknown = written.replacen("signature ed25519", "signature rsa", 1);
         let said = read(unknown.as_bytes()).expect_err("unknown");
         assert!(matches!(said, Error::Scheme { line: 10 }), "{said:?}");
-        assert!(said.to_string().contains("line 10"), "{said}");
+        assert!(
+            said.to_string().contains("line 10"),
+            "{}",
+            atomos_journal::said(&said)
+        );
         // After one that reads, at the line it begins on.
         let signature = &written[manifest().statement().len()..];
         let second = format!("{written}{}", signature.replacen("ed25519", "rsa", 1));
@@ -546,7 +550,11 @@ mod tests {
              -----END SSH SIGNATURE-----\n"
         );
         let said = read(armour.as_bytes()).expect_err("no signature");
-        assert!(matches!(said, Error::Signature(_)), "{said}");
+        assert!(
+            matches!(said, Error::Signature(_)),
+            "{}",
+            atomos_journal::said(&said)
+        );
     }
 
     #[test]

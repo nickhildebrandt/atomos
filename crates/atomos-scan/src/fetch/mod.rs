@@ -337,7 +337,9 @@ impl Keeper {
                     request = request.header("If-Modified-Since", modified);
                 }
             }
-            let mut answer = request.call().map_err(|error| failed(error.to_string()))?;
+            let mut answer = request
+                .call()
+                .map_err(|error| failed(atomos_journal::said(&error)))?;
             let status = answer.status().as_u16();
             if let (304, Some(last)) = (status, last) {
                 return Ok(Fetched::Unchanged(last.clone()));
@@ -443,7 +445,7 @@ impl Keeper {
             .agent
             .get(&meta_url)
             .call()
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| failed(atomos_journal::said(&error)))?;
         if answer.status().as_u16() != 200 {
             return Err(Error::Status {
                 feed: name.to_owned(),
@@ -456,10 +458,10 @@ impl Keeper {
             .with_config()
             .limit(1 << 16)
             .read_to_string()
-            .map_err(|error| failed(error.to_string()))?;
+            .map_err(|error| failed(atomos_journal::said(&error)))?;
         nvd::meta::read(&text).map_err(|error| Error::Unlike {
             feed: name.to_owned(),
-            why: error.to_string(),
+            why: atomos_journal::said(&error),
         })
     }
 

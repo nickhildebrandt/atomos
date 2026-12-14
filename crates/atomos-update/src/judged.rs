@@ -327,7 +327,11 @@ mod tests {
             today(),
         )
         .expect_err("tampered");
-        assert!(matches!(refused, Refusal::Tampered(_)), "{refused}");
+        assert!(
+            matches!(refused, Refusal::Tampered(_)),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         assert_eq!(
             refused.to_string(),
             "the manifest's signature does not hold, and nothing is written"
@@ -346,7 +350,11 @@ mod tests {
             today(),
         )
         .expect_err("a stranger");
-        assert!(matches!(refused, Refusal::Signer(_)), "{refused}");
+        assert!(
+            matches!(refused, Refusal::Signer(_)),
+            "{}",
+            atomos_journal::said(&refused)
+        );
         let fingerprint = stranger.public().expect("public").fingerprint();
         assert!(
             atomos_journal::said(&refused).contains(&fingerprint),
@@ -404,12 +412,17 @@ mod tests {
             today(),
         )
         .expect_err("older");
-        assert!(matches!(older, Refusal::Older { .. }), "{older}");
+        assert!(
+            matches!(older, Refusal::Older { .. }),
+            "{}",
+            atomos_journal::said(&older)
+        );
         assert!(
             older
                 .to_string()
                 .contains("20261130T2359Z, which is older than 20261201T0800Z"),
-            "{older}"
+            "{}",
+            atomos_journal::said(&older)
         );
     }
 
@@ -428,23 +441,37 @@ mod tests {
         let newer = manifest("20261213T1200Z");
         assert!(on(&newer, "2027-01-12").is_ok(), "taken on its last day");
         let late = on(&newer, "2027-01-13").expect_err("expired");
-        assert!(matches!(late, Refusal::Expired { .. }), "{late}");
+        assert!(
+            matches!(late, Refusal::Expired { .. }),
+            "{}",
+            atomos_journal::said(&late)
+        );
         assert!(
             late.to_string()
                 .starts_with("the manifest expired on 2027-01-12, and today is 2027-01-13"),
-            "{late}"
+            "{}",
+            atomos_journal::said(&late)
         );
         // Built tomorrow, by a clock a little ahead, is taken; later is not.
         assert!(on(&manifest("20261214T2359Z"), "2026-12-13").is_ok());
         let ahead = on(&manifest("20991231T0000Z"), "2026-12-13").expect_err("ahead");
-        assert!(matches!(ahead, Refusal::Future { .. }), "{ahead}");
+        assert!(
+            matches!(ahead, Refusal::Future { .. }),
+            "{}",
+            atomos_journal::said(&ahead)
+        );
         assert!(
             ahead.to_string().contains("built after 2026-12-14"),
-            "{ahead}"
+            "{}",
+            atomos_journal::said(&ahead)
         );
         // A moment of no day at all.
         let nonsense = on(&manifest("20261399T0000Z"), "2026-12-13").expect_err("no day");
-        assert!(matches!(nonsense, Refusal::Future { .. }), "{nonsense}");
+        assert!(
+            matches!(nonsense, Refusal::Future { .. }),
+            "{}",
+            atomos_journal::said(&nonsense)
+        );
     }
 
     #[test]

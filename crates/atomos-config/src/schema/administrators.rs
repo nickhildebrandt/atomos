@@ -196,7 +196,7 @@ fn record(
             at(key),
             &format!("{prefix}.key"),
             ("not an administrator's key", "ssh-ed25519 and its base64"),
-            format!("{:?}: {error}", key.value),
+            format!("{:?}: {}", key.value, atomos_journal::said(&error)),
             "write the public key `atomos admin init` printed, as its `.pub` file has it",
         )
     })?;
@@ -242,7 +242,7 @@ fn record(
                 "a key good for longer than a year",
                 "a day a year after `created` at the latest",
             ),
-            error.to_string(),
+            atomos_journal::said(&error),
             "a key is good for a year at most: a longer one would let a renewal backdated into \
              the grace of a key long expired reach today in one step; renew it with `atomos \
              admin renew`",
@@ -380,7 +380,7 @@ fn renewals(path: &str, entry: &Administrator, keys: &Keys) -> Result<(), Error>
                         "not the key before's signature renewing it to the next",
                         "the signature `atomos admin renew` wrote",
                     ),
-                    error.to_string(),
+                    atomos_journal::said(&error),
                     "a key is renewed by its holder with `atomos admin renew`, signed by the key \
                      before; one whose renewal does not hold is admitted anew by another \
                      administrator",
@@ -459,7 +459,7 @@ fn admissions(
                         "not the admitter's signature over this entry",
                         "the signature `atomos admin add` wrote",
                     ),
-                    error.to_string(),
+                    atomos_journal::said(&error),
                     "an entry changed after it was admitted is admitted again, by an \
                      administrator, with `atomos admin add`",
                 )
@@ -615,7 +615,7 @@ pub fn reminders(
                         "a key made on a day that has not come",
                         "today or a day before",
                     ),
-                    error.to_string(),
+                    atomos_journal::said(&error),
                     "a key is made on the day `atomos admin init` or `renew` runs; a day ahead \
                      is written by hand, and refused",
                 )
@@ -1267,16 +1267,16 @@ mod tests {
                 None,
             )
             .map(|_| ())
-            .map_err(|error| error.to_string())
+            .map_err(|error| atomos_journal::said(&error))
         };
         on("2027-12-01").expect("made today");
-        let said = on("2027-11-30").expect_err("the key made tomorrow");
+        let why = on("2027-11-30").expect_err("the key made tomorrow");
         assert!(
-            said.contains("administrators.created") && said.contains("a day that has not come"),
-            "{said}"
+            why.contains("administrators.created") && why.contains("a day that has not come"),
+            "{why}"
         );
-        let said = on("2026-12-11").expect_err("the key before, made tomorrow too");
-        assert!(said.contains("administrators.renewed.created"), "{said}");
+        let why = on("2026-12-11").expect_err("the key before, made tomorrow too");
+        assert!(why.contains("administrators.renewed.created"), "{why}");
     }
 
     #[test]

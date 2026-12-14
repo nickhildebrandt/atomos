@@ -10,6 +10,8 @@ description = "Rendering a template with a set of values: the pure half, with no
 
 [dependencies]
 atomos-jinja = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
 # The parser the configuration is read with -- serde-saphyr's, at the version
 # it uses, so that one parser says where each printed value landed and reads
 # the result back (Q-101, decision 0021). A second version beside it is one

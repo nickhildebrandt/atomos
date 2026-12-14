@@ -113,12 +113,12 @@ pub(super) fn scripts(directory: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
 
     std::fs::create_dir_all(directory)
-        .map_err(|error| format!("{}: {error}", directory.display()))?;
+        .map_err(|error| format!("{}: {}", directory.display(), atomos_journal::said(&error)))?;
     for (name, script) in [("bound", BOUND), ("handed.sh", HANDED_TO)] {
         let path = directory.join(name);
         std::fs::write(&path, script)
             .and_then(|()| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)))
-            .map_err(|error| format!("{}: {error}", path.display()))?;
+            .map_err(|error| format!("{}: {}", path.display(), atomos_journal::said(&error)))?;
     }
     Ok(())
 }
@@ -1119,14 +1119,11 @@ mod tests {
             failed,
             "the DHCP client failed: exec of \"busybox\" failed: No such file or directory"
         );
-        let absent = heard(output_within(
+        let why = heard(output_within(
             &["/nonexistent/ip", "netns"],
             Timeout::Start.duration(),
         ))
         .expect_err("not asked");
-        assert!(
-            absent.starts_with("/nonexistent/ip could not be run"),
-            "{absent}"
-        );
+        assert!(why.starts_with("/nonexistent/ip could not be run"), "{why}");
     }
 }

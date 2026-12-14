@@ -599,7 +599,7 @@ mod tests {
             wires(&[bound(network, Some("52:54:00:00:04:01"), tagged)]).expect("a wire")
         };
         // Tagged here, untagged there.
-        let said = segments(
+        let why = segments(
             &[
                 ("router", one("guests", false)),
                 ("desk", one("guests", true)),
@@ -608,8 +608,8 @@ mod tests {
         )
         .expect_err("refused");
         assert!(
-            said.contains("guests arrives untagged on router's wire and tagged on desk's"),
-            "{said}"
+            why.contains("guests arrives untagged on router's wire and tagged on desk's"),
+            "{why}"
         );
         // One network on two segments.
         let trunk = wires(&[
@@ -622,9 +622,9 @@ mod tests {
             bound("guests", Some("52:54:00:00:06:01"), true),
         ])
         .expect("another trunk");
-        let said =
+        let why =
             segments(&[("router", trunk), ("desk", other)], &mut Vec::new()).expect_err("refused");
-        assert!(said.contains("two segments"), "{said}");
+        assert!(why.contains("two segments"), "{why}");
     }
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
@@ -692,7 +692,7 @@ mod tests {
                 &mut wired,
             )
             .expect_err("refused");
-            assert!(refused.contains(why), "{refused}");
+            assert!(refused.contains(why), "{refused:?}");
             assert!(wired.is_empty(), "no wire for what is refused");
         }
     }

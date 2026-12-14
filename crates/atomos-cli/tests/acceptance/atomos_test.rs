@@ -269,8 +269,9 @@ pub(crate) fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path
     let written = std::fs::read_to_string(elsewhere.join(lock)).expect("the lock list");
     atomos_engine::lock::read(&written).unwrap_or_else(|error| {
         panic!(
-            "the lock list reads back: {error}
-{written}"
+            "the lock list reads back: {}
+{written}",
+            atomos_journal::said(&error)
         )
     });
     // And nothing kept of the run once it passed: the image built for it

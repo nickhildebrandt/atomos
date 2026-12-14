@@ -22,6 +22,8 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, UdpSocket};
 
+use atomos_journal::said;
+
 /// The header, before the question.
 const HEADER: usize = 12;
 
@@ -350,13 +352,13 @@ pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
 /// had.
 pub(crate) fn serve(address: Ipv4Addr, zone: &str) -> Result<(), String> {
     let zone = Zone::read(zone)?;
-    let socket =
-        UdpSocket::bind((address, 53)).map_err(|error| format!("{address}:53: {error}"))?;
+    let socket = UdpSocket::bind((address, 53))
+        .map_err(|error| format!("{address}:53: {}", said(&error)))?;
     let mut query = [0u8; 4096];
     loop {
         let (length, from) = socket
             .recv_from(&mut query)
-            .map_err(|error| format!("reading: {error}"))?;
+            .map_err(|error| format!("reading: {}", said(&error)))?;
         if let Some(reply) = answer(&query[..length], &zone) {
             let _ = socket.send_to(&reply, from);
         }
@@ -368,7 +370,7 @@ mod tests {
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Zone, answer};
+    use super::{Zone, answer, serve};
 
     /// The world as `atomos test` signs it.
     fn world() -> (Zone, String) {
@@ -424,6 +426,19 @@ mod tests {
             at += 10 + length;
         }
         out
+    }
+
+    #[test]
+    fn a_world_served_where_this_machine_has_no_address_says_why_it_cannot() {
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+        let why = serve(std::net::Ipv4Addr::new(192, 0, 2, 1), &world.zone)
+            .expect_err("no address to bind");
+        assert!(
+            why.starts_with("192.0.2.1:53: ") && why.ends_with("(os error 99)"),
+            "{why}"
+        );
     }
 
     #[test]
@@ -526,11 +541,8 @@ mod tests {
             (". 6 3600 nothex\n", 1),
             (". 6 3600 00\n. 46 3600 00\n", 2),
         ] {
-            let refused = Zone::read(text).expect_err(text);
-            assert!(
-                refused.contains(&format!("line {line}")),
-                "{text}: {refused}"
-            );
+            let why = Zone::read(text).expect_err(text);
+            assert!(why.contains(&format!("line {line}")), "{text}: {why}");
         }
     }
 

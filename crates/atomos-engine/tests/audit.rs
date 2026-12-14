@@ -526,7 +526,10 @@ fn a_log_daemon_is_refused_naming_what_brought_it() {
         wanted_by,
     } = &refused
     else {
-        panic!("refused for something else: {refused}");
+        panic!(
+            "refused for something else: {}",
+            atomos_journal::said(&refused)
+        );
     };
     assert_eq!(package, "rsyslog");
     assert_eq!(*what, "a log daemon");
@@ -619,7 +622,10 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
     let refused = |units: &[(&str, &str)]| match audit::fit_to_ship(&starting(units)) {
         Err(audit::Carries::Unstartable { unit, program, why }) => Some((unit, program, why)),
         Ok(()) => None,
-        Err(other) => panic!("refused for something else: {other}"),
+        Err(other) => panic!(
+            "refused for something else: {}",
+            atomos_journal::said(&other)
+        ),
     };
     // Each line that starts something, past what systemd reads before the
     // path; a unit and a drop-in over one alike.
@@ -750,7 +756,11 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
                 if path == "/usr/lib/dbus" && *said == what && *number == id),
             "{carries:?}"
         );
-        assert!(carries.to_string().contains("/etc/"), "{carries}");
+        assert!(
+            carries.to_string().contains("/etc/"),
+            "{}",
+            atomos_journal::said(&carries)
+        );
     }
 }
 
@@ -771,7 +781,10 @@ fn what_is_left_behind(files: &[(&str, &str)]) -> Option<(String, String)> {
     match audit::who_the_services_run_as(&unit_files(files)) {
         Ok(()) => None,
         Err(audit::Carries::LeftBehind { unit, what }) => Some((unit, what)),
-        Err(other) => panic!("refused for something else: {other}"),
+        Err(error) => panic!(
+            "refused for something else: {}",
+            atomos_journal::said(&error)
+        ),
     }
 }
 

@@ -113,7 +113,11 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     std::fs::remove_dir_all(machine.path("efi/EFI/Linux")).expect("removed");
     machine.write("efi/EFI/Linux", b"not a directory");
     let unlisted = updater.root_hash().expect_err("unlisted");
-    assert!(matches!(unlisted, Error::Esp(_)), "{unlisted}");
+    assert!(
+        matches!(unlisted, Error::Esp(_)),
+        "{}",
+        atomos_journal::said(&unlisted)
+    );
 }
 
 #[test]
@@ -207,7 +211,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
 
     use atomos_image::gpt::{Kind, Partition, Table};
     // The table written again with slot B's two partitions left out.
-    let error = said(|machine| {
+    let why = said(|machine| {
         let mut front = vec![0u8; 34 * 512];
         std::fs::File::open(machine.path("dev/vda"))
             .and_then(|disk| disk.read_exact_at(&mut front, 0))
@@ -243,5 +247,5 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
             .and_then(|()| disk.write_all_at(&written.back, (sectors - 33) * 512))
             .expect("written");
     });
-    assert!(error.contains("does not hold two slots"), "{error}");
+    assert!(why.contains("does not hold two slots"), "{why}");
 }

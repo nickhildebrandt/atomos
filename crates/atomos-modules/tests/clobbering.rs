@@ -89,7 +89,7 @@ fn installed_after(
         },
         &Request::of(["something"]).expect("packages by name"),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| atomos_journal::said(&error))
 }
 
 /// A record in which one module wrote one path.
@@ -207,10 +207,8 @@ fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
             "root:x:0:\n",
             Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
         )
-        .unwrap_or_else(|error| {
-            panic!(
-                "{path}: a package adding a system account is not a package taking ours: {error}"
-            )
+        .unwrap_or_else(|why| {
+            panic!("{path}: a package adding a system account is not a package taking ours: {why}")
         });
     }
 }

@@ -58,7 +58,7 @@ impl Shipped {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|error| panic!("{error}"));
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = common::image();
@@ -79,7 +79,7 @@ impl Shipped {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|error| panic!("{error}"));
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = common::image();
@@ -91,7 +91,7 @@ impl Shipped {
             &common::sandboxes::Nothing,
             &Cache::none(),
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         image
     }
 }
@@ -202,7 +202,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
                 written: &atomos_modulekit::written::Written::default(),
             },
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 
     assert_eq!(
         image.entry("/var/lib/thing").expect("the copy").owner,
@@ -269,7 +269,7 @@ files:
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
     let at = |summary: &str| {
         plan.steps
@@ -425,8 +425,16 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     ) else {
         panic!("an owner the image has never heard of is not an owner");
     };
-    assert!(error.to_string().contains("nobody-here"), "{error}");
-    assert!(error.to_string().contains("belong to nobody"), "{error}");
+    assert!(
+        error.to_string().contains("nobody-here"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("belong to nobody"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -466,7 +474,8 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
         error
             .to_string()
             .contains("`postgresql-common` creates it when it is installed"),
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -495,7 +504,11 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     ) else {
         panic!("a source that is gone cannot be copied");
     };
-    assert!(error.to_string().contains("motd"), "{error}");
+    assert!(
+        error.to_string().contains("motd"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -569,20 +582,20 @@ fn a_copy_replaces_a_file_atomos_writes_only_where_the_configuration_says_so() {
     // configuration says so where it names the file -- never on a command line.
     let sources_list = "/etc/apt/sources.list";
     let image = copied_over(sources_list, &a_copy_over(sources_list, true))
-        .unwrap_or_else(|said| panic!("{said}"));
+        .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(image.read(sources_list), Some(&b"ours\n"[..]));
 
     // Without saying so: refused, naming the module and the field.
-    let said = copied_over(sources_list, &a_copy_over(sources_list, false))
+    let why = copied_over(sources_list, &a_copy_over(sources_list, false))
         .expect_err("not without saying so");
-    assert!(said.contains("the apt module writes"), "{said}");
-    assert!(said.contains("`replaces_atomos: true`"), "{said}");
+    assert!(why.contains("the apt module writes"), "{why}");
+    assert!(why.contains("`replaces_atomos: true`"), "{why}");
 
     // Saying so where atomos writes nothing: a field claiming what is not so.
-    let said =
+    let why =
         copied_over(sources_list, &a_copy_over("/etc/motd", true)).expect_err("nothing to replace");
     assert!(
-        said.contains("nothing atomos writes is at /etc/motd"),
-        "{said}"
+        why.contains("nothing atomos writes is at /etc/motd"),
+        "{why}"
     );
 }

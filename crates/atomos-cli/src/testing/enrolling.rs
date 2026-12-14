@@ -349,7 +349,7 @@ pub(crate) mod tests {
             let told = told(Some(&path), ("gw", &carried), &output);
             assert_eq!(told.is_ok(), holds, "signed with {}", keys.display());
             if let Err(error) = told {
-                let said = format!("{error:#}");
+                let said = atomos_journal::said(error.as_ref());
                 assert!(
                     said.starts_with(&format!(
                         "gw: its boot loader, systemd-boot, is not one the db key of {} signed",

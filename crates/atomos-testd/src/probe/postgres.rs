@@ -52,7 +52,7 @@ pub(super) fn certificates(handed: &str) -> Result<BTreeMap<String, (PathBuf, Pa
         return Ok(out);
     }
     let directory = Path::new(RUN).join("postgres");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&directory).map_err(|error| atomos_journal::said(&error))?;
     run(&["chmod", "0700", &directory.to_string_lossy()])?;
     for line in handed.lines().filter(|line| !line.is_empty()) {
         let [role, certificate, key] = line.split('\t').collect::<Vec<_>>()[..] else {
@@ -64,8 +64,8 @@ pub(super) fn certificates(handed: &str) -> Result<BTreeMap<String, (PathBuf, Pa
             directory.join(format!("{role}.crt")),
             directory.join(format!("{role}.key")),
         );
-        std::fs::write(&at, unescape(certificate)).map_err(|error| error.to_string())?;
-        std::fs::write(&keyed, unescape(key)).map_err(|error| error.to_string())?;
+        std::fs::write(&at, unescape(certificate)).map_err(|error| atomos_journal::said(&error))?;
+        std::fs::write(&keyed, unescape(key)).map_err(|error| atomos_journal::said(&error))?;
         run(&["chmod", "0600", &keyed.to_string_lossy()])?;
         out.insert(role.to_owned(), (at, keyed));
     }

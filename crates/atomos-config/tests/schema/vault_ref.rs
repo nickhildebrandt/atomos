@@ -130,7 +130,8 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
         let source = with_preamble(&format!(
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
         ));
-        read("t.yaml", &source).unwrap_or_else(|error| panic!("{good}: {error}"));
+        read("t.yaml", &source)
+            .unwrap_or_else(|error| panic!("{good}: {}", atomos_journal::said(&error)));
     }
 }
 

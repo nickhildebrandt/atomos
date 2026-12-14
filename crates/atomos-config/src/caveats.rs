@@ -395,7 +395,7 @@ mod tests {
                       address: 192.168.1.1/24\n    vlan: 10\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let said = |more: &str| -> Vec<String> {
             let config = crate::read("t.yaml", &format!("{uplink}{more}"))
-                .unwrap_or_else(|error| panic!("{error}"));
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
             super::derive(&config)
                 .into_iter()
                 .filter(|warning| warning.entry.id == "reached-from-the-internet")
@@ -446,7 +446,7 @@ mod tests {
                  keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
             ),
         )
-        .unwrap_or_else(|error| panic!("{error}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert!(
             super::derive(&config)
                 .iter()

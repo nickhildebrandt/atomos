@@ -14,6 +14,10 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
         "vault:\n  unlock: tpm\n  pcrs: [7]\n",
     ] {
         let error = read("t.yaml", &with_preamble(bad)).expect_err("refused");
-        assert!(matches!(error, Error::Parse { .. }), "{bad}: {error}");
+        assert!(
+            matches!(error, Error::Parse { .. }),
+            "{bad}: {}",
+            atomos_journal::said(&error)
+        );
     }
 }

@@ -223,11 +223,7 @@ mod tests {
 
     #[test]
     fn what_is_no_server_is_refused_at_its_line() {
-        let refused = |source: &str| {
-            crate::read("t.yaml", source)
-                .expect_err("refused")
-                .to_string()
-        };
+        let refused = |source: &str| crate::read("t.yaml", source).expect_err("refused");
         for (source, said) in [
             (
                 "name: gw\ntime:\n  servers: []\n",
@@ -252,11 +248,19 @@ mod tests {
             ),
         ] {
             let error = refused(source);
-            assert!(error.contains(said), "{source}: {error}");
+            assert!(
+                error.to_string().contains(said),
+                "{source}: {}",
+                atomos_journal::said(&error)
+            );
         }
         // Where it is wrong, not where the block begins.
         let error = refused("name: gw\ntime:\n  servers:\n    - a.example\n    - a.example\n");
-        assert!(error.contains(":5:"), "{error}");
+        assert!(
+            error.to_string().contains(":5:"),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
 
     #[test]

@@ -577,11 +577,15 @@ check_dependency_direction() {
         # And the manifest `atomos release` signs, as the machine reads it
         # (decision 0067). And another system's ESP, written in place by the
         # FAT32 code PID 1 repairs it with (§5).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-init atomos-version atomos-cryptography atomos-scan"
+        # And its last word, an error said with every cause under it as
+        # every program says one (§5d rule 39).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build.
-        "atomos-config: atomos-vault atomos-cryptography"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39): a leaf.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
@@ -589,8 +593,12 @@ check_dependency_direction() {
         # order of versions and a moment as a record writes it from the
         # engine; its digests and encodings atomos-cryptography's (decision
         # 0074). Build side: nothing on a device reaches it.
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography"
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39).
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-journal"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39): a leaf.
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal"
         "atomos-cache:"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
@@ -621,7 +629,9 @@ check_dependency_direction() {
         # connection, waited out and said as every program that serves a
         # socket does.
         "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version"
-        "atomos-vault: atomos-cryptography"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39): a leaf both sides reach.
+        "atomos-vault: atomos-cryptography atomos-journal"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
         "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography"
@@ -647,17 +657,20 @@ check_dependency_direction() {
         "atomos-installer: atomos-output atomos-version"
         # The workspace's own tasks, never shipped (decision 0070): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
-        # every tool shows what it does; the oracles' Debian packages pinned
+        # every tool shows what it does, and its last word said as every
+        # program's is (§5d rule 39); the oracles' Debian packages pinned
         # and laid out by the engine's resolver, archive and extractor, from
         # the archive the modules describe (decision 0077), a laid-out
         # environment named by the policy's digest (decision 0074). Nothing
         # depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography"
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
         # reimplementing a substitution each.
-        "atomos-template: atomos-jinja"
+        # And an error made text, said with every cause under it (§5d rule
+        # 39): a leaf.
+        "atomos-template: atomos-jinja atomos-journal"
         # The template engine, atomos's own (decision 0030): a language, and
         # nothing it could reach a process, a file or the network through.
         "atomos-jinja:"
@@ -679,13 +692,16 @@ check_dependency_direction() {
         # that every program may say it; its build script alone reads the
         # commit, through atomos-revision -- only ever a build dependency --
         # which reads a commit with the vault's reader of one and says an
-        # error as the journal's one line does (§5d rule 28).
-        "atomos-version: atomos-revision"
+        # error as the journal's one line does (§5d rule 28), as the build
+        # script says the one it stops on (§5d rule 39).
+        "atomos-version: atomos-revision atomos-journal"
         "atomos-revision: atomos-vault atomos-journal"
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
-        # nothing of this project -- atomos-init stays free of OpenSSL.
-        "atomos-cryptography:"
+        # nothing of this project but the journal's leaf, whose one form it
+        # says an OpenSSL error in (§5d rule 39) -- atomos-init stays free
+        # of OpenSSL.
+        "atomos-cryptography: atomos-journal"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -3674,6 +3690,57 @@ check_uninterrupted_streams() {
     note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or ureq agent(s) made outside atomos-https"
 }
 
+check_error_chains() {
+    # §5d rule 39 (2026-12-14): an error reported to a person or a test, or
+    # made text, is said with every cause under it, by atomos_journal::said.
+    # An error says its cause once (§6), as its source when the cause is an
+    # error, so its Display alone leaves out why: a sandbox test failed with
+    # "the sandbox at .../2330087-0", and the full disk under it was never
+    # printed. ci/error-chains.py reads every crate's Rust files for a
+    # report -- a panic, an assertion's message, a line on standard output
+    # or error, a log line or field, a program's say, a tool's output --
+    # and for a format, anyhow's macros or a closure handed a Result's error
+    # that writes an error value bare; and (§6) for a cause no error of
+    # std::io's or atomos's under an error a secret passes through. It asks
+    # itself its FIXED cases first, then puts the incident back into the
+    # tree's own file, its breaker.
+    have_python "the error chains" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I "$REPO_ROOT/ci/error-chains.py" "$REPO_ROOT" "${sources[@]}")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "error chains: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the reported errors could not be read: ci/error-chains.py failed (§5d rule 39)"
+        action "its FIXED cases and its breaker say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 kind where name refused=0
+    while IFS=$'\t' read -r kind where name; do
+        case "$kind" in
+            "")
+                ;;
+            "inspected "*)
+                count="${kind#inspected }" ;;
+            BARE)
+                refused=$((refused + 1))
+                fail "$where reports the error $name without the causes under it (§5d rule 39)"
+                action "write it as atomos_journal::said(&$name) -- said($name.as_ref()) for anyhow's; a String reason is bound as why (§5d rule 16)" ;;
+            TEXT)
+                refused=$((refused + 1))
+                fail "$where makes the error $name text without the causes under it (§5d rule 39)"
+                action "make it text with atomos_journal::said(&$name) -- said($name.as_ref()) for anyhow's; a String reason is bound as why (§5d rule 16)" ;;
+            SECRET)
+                refused=$((refused + 1))
+                fail "$where: an error a secret passes through holds a cause of type $name, whose message may say the input it was handed (§6)"
+                action "say the cause in the error's own message, a string that names no input -- or hold an error of std::io's or of atomos's own"
+                ;;
+        esac
+    done <<<"$found"
+    note "$count Rust source(s): $refused error(s) reported or made text without the causes under them, or holding a cause that could say a secret"
+}
+
 check_shared_helpers() {
     # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -3976,6 +4043,7 @@ stage_contract() {
     check_executables_written_apart
     check_released_ports
     check_uninterrupted_streams
+    check_error_chains
     check_text_methods
     check_identifier_words
     check_module_names

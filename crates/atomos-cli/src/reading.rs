@@ -1050,7 +1050,7 @@ mod tests {
         std::fs::write(&single, "name: gw\n").expect("a configuration");
         let alone = places(Some(&image)).expect("an image alone");
         assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
-        let refused = places(Some(&single)).map_err(|error| error.to_string());
+        let refused = places(Some(&single)).map_err(|error| atomos_journal::said(error.as_ref()));
         assert!(
             refused.as_ref().is_err_and(|error| error.contains("Q-271")),
             "{refused:?}"
@@ -1075,11 +1075,12 @@ mod tests {
             .expect("a file of the test's own");
         let path = file.path();
         std::fs::write(path, b"name: x\ndescription: caf\xe9\n").expect("written");
-        let said = hand_written(path).map_err(|error| format!("{error:#}"));
-        let said = said.expect_err("Latin-1 is not UTF-8");
+        let why = hand_written(path)
+            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .expect_err("Latin-1 is not UTF-8");
         assert!(
-            said.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
-            "{said}"
+            why.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
+            "{why}"
         );
     }
 

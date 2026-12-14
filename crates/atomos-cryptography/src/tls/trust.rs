@@ -326,7 +326,7 @@ mod tests {
             |path| rehashed.iter().any(|place| Path::new(place) == path),
             false,
         )
-        .map_err(|error| error.to_string())
+        .map_err(|error| atomos_journal::said(&error))
     }
 
     fn of(file: Option<Place>, directories: &[Place]) -> Store {
@@ -373,8 +373,8 @@ mod tests {
         );
         // trixie's `openssl` without `ca-certificates`: the directory is
         // there, and empty.
-        let said = store(&[], &[DIRECTORY], &[]).expect_err("refused");
-        assert!(said.starts_with("no trust store on this machine"), "{said}");
+        let why = store(&[], &[DIRECTORY], &[]).expect_err("refused");
+        assert!(why.starts_with("no trust store on this machine"), "{why}");
     }
 
     #[test]
@@ -478,7 +478,7 @@ mod tests {
                 |_| false,
                 true,
             )
-            .map_err(|error| error.to_string())
+            .map_err(|error| atomos_journal::said(&error))
         };
         // Both variables say `/root.pem`, which is there: the bundle is
         // taken all the same.
@@ -486,12 +486,12 @@ mod tests {
             secure(&["/root.pem", BUNDLES[0]]),
             Ok(of(Some(Place::found(BUNDLES[0])), &[]))
         );
-        let said = secure(&["/root.pem"]).expect_err("refused");
+        let why = secure(&["/root.pem"]).expect_err("refused");
         assert!(
-            said.contains(
+            why.contains(
                 "SSL_CERT_FILE and SSL_CERT_DIR go unread by a program with raised privileges"
             ),
-            "{said}"
+            "{why}"
         );
     }
 

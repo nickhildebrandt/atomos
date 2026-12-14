@@ -216,10 +216,15 @@ fn something_in_the_directory_that_is_not_a_key_stops_the_build() {
         panic!("a note is not a private key");
     };
     assert!(matches!(error, Error::NotAKey { .. }));
-    assert!(error.to_string().contains("ssh-nick"), "{error}");
+    assert!(
+        error.to_string().contains("ssh-nick"),
+        "{}",
+        atomos_journal::said(&error)
+    );
     assert!(
         error.to_string().contains("Move it aside"),
-        "and says what to do about it: {error}"
+        "and says what to do about it: {}",
+        atomos_journal::said(&error)
     );
 }
 
@@ -236,7 +241,11 @@ fn a_key_that_was_truncated_is_not_taken_for_a_key() {
     let Err(error) = Material::produced(&wanted(GENERATED), &given) else {
         panic!("half a key is not a key");
     };
-    assert!(matches!(error, Error::NotAKey { .. }), "{error}");
+    assert!(
+        matches!(error, Error::NotAKey { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- what a module is allowed to see ----------------------------------

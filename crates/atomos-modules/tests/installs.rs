@@ -168,8 +168,8 @@ fn so_does_every_branch_the_examples_do_not_reach() {
          drivers: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
          networks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
     ] {
-        let config =
-            atomos_config::read("fixture.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        let config = atomos_config::read("fixture.yaml", source)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let [declared, asked] =
             declared_and_asked("fixture.yaml", &config, &Sources::new("/nonexistent"));
         assert_eq!(declared, asked, "{source}");

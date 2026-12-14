@@ -231,18 +231,19 @@ fn a_line_a_lock_list_does_not_have_is_refused_naming_it() {
 fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
     let text = office().text();
     let other = "e".repeat(64);
-    let said =
+    let error =
         lock::read(&changed(&text, 6, Some(&format!("archive {other}")))).expect_err("refused");
     assert_eq!(
-        said,
+        error,
         Error::State {
             named: other.clone(),
             made: hex::encode(office().state().expect("a state")),
         }
     );
     assert!(
-        said.to_string().contains("it was changed by hand"),
-        "{said}"
+        error.to_string().contains("it was changed by hand"),
+        "{}",
+        atomos_journal::said(&error)
     );
     // A release file's index changed under the state it names.
     let changed_index = changed(
@@ -281,12 +282,14 @@ fn a_line_out_of_its_order_or_not_written_as_atomos_writes_it_is_refused() {
     let lines: Vec<&str> = text.lines().collect();
     // Two packages swapped.
     let swapped = changed(&changed(&text, 13, Some(lines[13])), 14, Some(lines[12]));
-    let said = lock::read(&swapped).expect_err("out of order");
-    assert_eq!(said, Error::Unordered { line: 14 });
+    let error = lock::read(&swapped).expect_err("out of order");
+    assert_eq!(error, Error::Unordered { line: 14 });
     assert!(
-        said.to_string()
+        error
+            .to_string()
             .starts_with("line 14 is not as atomos writes it: a lock list is written in one order"),
-        "{said}"
+        "{}",
+        atomos_journal::said(&error)
     );
     // One package twice.
     let twice = changed(&text, 14, Some(lines[12]));
@@ -494,7 +497,7 @@ fn heard_by_lock(
         fetch,
         common::then(),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| atomos_journal::said(&error))
 }
 
 #[test]
@@ -517,6 +520,7 @@ fn a_lock_list_of_the_archive_as_it_is_takes_it_from_the_archive() {
 
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
+    atomos_testkit::heard::listen();
     // Locked as trixie was; the archive's trixie is another now.
     let locking = locked("trixie.InRelease", Mode::Kept);
     let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
@@ -564,6 +568,19 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         "from {}",
         import("debian", "20260912T093000Z")
     );
+    // Why the archive did not give it is said, every cause under it.
+    let missing = fetch("http://deb.debian.org/debian/pool/main/v/vim/vim.deb")
+        .expect_err("not on the mirror");
+    let said = format!(
+        "http://deb.debian.org/debian/pool/main/v/vim/vim.deb: {}; from snapshot.debian.org",
+        atomos_journal::said(&missing)
+    );
+    assert!(
+        atomos_testkit::heard::heard()
+            .iter()
+            .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
+        "{said}"
+    );
     let neither = origin
         .fetch("http://deb.debian.org/debian/pool/main/e/emacs.deb", &fetch)
         .expect_err("nowhere")
@@ -578,10 +595,10 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
 fn a_lock_list_s_state_that_cannot_be_had_is_refused() {
     let locking = locked("trixie.InRelease", Mode::Kept);
     let offline = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { Err(not_found(url)) };
-    let refused = heard_by_lock(&locking, &offline).expect_err("refused");
+    let why = heard_by_lock(&locking, &offline).expect_err("refused");
     assert!(
-        refused.starts_with("not as locked: the archive's state the lock list names: "),
-        "{refused}"
+        why.starts_with("not as locked: the archive's state the lock list names: "),
+        "{why}"
     );
 }
 
@@ -749,15 +766,21 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
             && more
                 .0
                 .ends_with(", which the lock list does not pin for gw"),
-        "{more}"
+        "{}",
+        atomos_journal::said(&more)
     );
-    assert!(more.to_string().starts_with("not as locked: "), "{more}");
+    assert!(
+        more.to_string().starts_with("not as locked: "),
+        "{}",
+        atomos_journal::said(&more)
+    );
     let less = held(&[("libssl3t64", "3.5.1-1")]).expect_err("less");
     assert!(
         less.0
             .starts_with("the lock list pins vim 2:9.1.1230-2 (amd64)")
             && less.0.ends_with("for gw, which the image does not hold"),
-        "{less}"
+        "{}",
+        atomos_journal::said(&less)
     );
     // A build of no lock list is held to none.
     assert_eq!(

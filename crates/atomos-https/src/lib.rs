@@ -518,7 +518,7 @@ mod tests {
         let answer = agent
             .get(&format!("https://{name}:{port}/"))
             .call()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| atomos_journal::said(&error))?;
         Ok(answer.status().as_u16())
     }
 
@@ -553,21 +553,20 @@ mod tests {
         );
         // Its root not trusted: the machine's store holds no root of a
         // test's.
-        let refused = asked(None, "registry.test", port).expect_err("refused");
+        let why = asked(None, "registry.test", port).expect_err("refused");
         assert!(
-            refused.contains("TLS with registry.test: certificate verify failed"),
-            "{refused}"
+            why.contains("TLS with registry.test: certificate verify failed"),
+            "{why}"
         );
         // Another name than the certificate's.
-        let refused =
-            asked(Some(&at.join("root.crt")), "elsewhere.test", port).expect_err("refused");
-        assert!(refused.contains("certificate verify failed"), "{refused}");
+        let why = asked(Some(&at.join("root.crt")), "elsewhere.test", port).expect_err("refused");
+        assert!(why.contains("certificate verify failed"), "{why}");
         // And the agent a test's world is asked with, its roots given.
         let pem = std::fs::read_to_string(at.join("root.crt")).expect("the root");
-        let refused = super::agent_trusting_only(config(), "")
+        let why = super::agent_trusting_only(config(), "")
             .map(|_| ())
             .expect_err("no root");
-        assert_eq!(refused.to_string(), "the roots given hold no certificate");
+        assert_eq!(why.to_string(), "the roots given hold no certificate");
         let answer = super::agent_trusting_only(config(), &pem)
             .expect("an agent")
             .get(&format!("https://127.0.0.1:{port}/"))
@@ -859,7 +858,11 @@ mod tests {
             .call()
             .expect_err("never made");
         let took = started.elapsed();
-        assert!(failed.to_string().contains("timeout: global"), "{failed}");
+        assert!(
+            failed.to_string().contains("timeout: global"),
+            "{}",
+            atomos_journal::said(&failed)
+        );
         assert!(took >= bound, "{took:?}");
         assert!(took < Timeout::Answer.duration() / 2, "held for {took:?}");
         // The server stopped dripping once the client had gone.

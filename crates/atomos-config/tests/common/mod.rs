@@ -69,8 +69,9 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
                 .filter(|(_, block)| !block.starts_with("# atomos.project.yaml\n"))
             {
                 let at = format!("{name}:{line}");
-                let config = documented(&at, &block)
-                    .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
+                let config = documented(&at, &block).unwrap_or_else(|error| {
+                    panic!("{at} does not check out: {}", atomos_journal::said(&error))
+                });
                 found.push((at, config));
             }
         }
@@ -147,8 +148,12 @@ fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
         let name = directory.file_name().unwrap_or_default().to_string_lossy();
         let shown = format!("{name}/{}", project::FILE);
         let source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
-        let read = project::read(&shown, &source)
-            .unwrap_or_else(|error| panic!("{shown} does not check out: {error}"));
+        let read = project::read(&shown, &source).unwrap_or_else(|error| {
+            panic!(
+                "{shown} does not check out: {}",
+                atomos_journal::said(&error)
+            )
+        });
         let machines = read
             .machines
             .iter()
@@ -156,13 +161,18 @@ fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
                 let at = format!("{name}/{}", entry.file());
                 let source =
                     std::fs::read_to_string(directory.join(entry.file())).expect("readable");
-                let machine = project::machine(&at, &source, entry)
-                    .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
+                let machine = project::machine(&at, &source, entry).unwrap_or_else(|error| {
+                    panic!("{at} does not check out: {}", atomos_journal::said(&error))
+                });
                 (entry, at, machine)
             })
             .collect();
-        let assembled = project::assemble_every(&read, &shown, machines)
-            .unwrap_or_else(|error| panic!("{shown} does not check out: {error}"));
+        let assembled = project::assemble_every(&read, &shown, machines).unwrap_or_else(|error| {
+            panic!(
+                "{shown} does not check out: {}",
+                atomos_journal::said(&error)
+            )
+        });
         found.extend(assembled.into_iter().map(|(_, at, config)| (at, config)));
     }
     found

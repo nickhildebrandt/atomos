@@ -116,7 +116,10 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap_or_else(|error| {
-            panic!("{program} is installed; the mechanism stage checks: {error}")
+            panic!(
+                "{program} is installed; the mechanism stage checks: {}",
+                atomos_journal::said(&error)
+            )
         });
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(input.unwrap_or_default()).expect("written");

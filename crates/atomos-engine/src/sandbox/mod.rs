@@ -75,6 +75,7 @@ use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use atomos_journal::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 
 use tree::empty;
@@ -173,6 +174,8 @@ const PROFILE: &str = "LLVM_PROFILE_FILE";
 mod coverage {
     use std::path::Path;
 
+    use super::OrUnavailable as _;
+
     /// Where in the sandbox's own `/dev` the records are written.
     const PLACE: &str = ".coverage";
 
@@ -199,9 +202,7 @@ mod coverage {
                 | rustix::mount::MountFlags::NOEXEC,
             c"mode=0700,size=512m,nr_inodes=64",
         )
-        .map_err(|error| super::Error::Unavailable {
-            why: format!("the coverage records' place could not be made in /dev: {error}"),
-        })
+        .or_unavailable("the coverage records' place could not be made in /dev")
     }
 
     /// The record's name, as the programs' process standing in `/dev` reaches
@@ -408,9 +409,8 @@ impl Sandbox {
     /// cannot say where it is, which is the one thing it needs to know to start
     /// a copy of itself.
     pub fn new(beside: impl Into<PathBuf>) -> Result<Self, Error> {
-        let helper = std::env::current_exe().map_err(|error| Error::Unavailable {
-            why: format!("this program cannot find its own path: {error}"),
-        })?;
+        let helper =
+            std::env::current_exe().or_unavailable("this program cannot find its own path")?;
         Self::with_helper(beside, helper, SENTINEL)
     }
 
@@ -619,9 +619,10 @@ impl Sandbox {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|error| Error::Unavailable {
-                why: format!("{} could not be started: {error}", self.helper.display()),
-            })?;
+            .or_unavailable(format_args!(
+                "{} could not be started",
+                self.helper.display()
+            ))?;
         let listening = Said::listen(&mut child);
         let helper = child.id();
         self.running_now().insert(helper);
@@ -820,10 +821,10 @@ impl Sandbox {
             path: path.display().to_string(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, why),
         };
-        let (gone, left) = read.map_err(|error| unreadable(error.to_string()))?;
+        let (gone, left) = read.map_err(|error| unreadable(said(&error)))?;
         image
             .undergo(&gone, left)
-            .map_err(|error| unreadable(error.to_string()))?;
+            .map_err(|error| unreadable(said(&error)))?;
         *kept = Some(image.mark());
         Ok(())
     }
@@ -937,8 +938,9 @@ fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
     let held = lock_file(&work.join(LOCK), &work)?;
     held.try_lock().map_err(|error| {
         at(std::io::Error::other(format!(
-            "{} was locked the moment it was made: {error}",
-            work.display()
+            "{} was locked the moment it was made: {}",
+            work.display(),
+            said(&error)
         )))
     })?;
     Ok((work, held))
@@ -1051,9 +1053,7 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
-            .map_err(|error| Error::Unavailable {
-                why: format!("{program} could not be started: {error}"),
-            })?;
+            .or_unavailable(format_args!("{program} could not be started"))?;
         if !mapped.status.success() {
             return Err(Error::Unavailable {
                 why: format!(
@@ -1143,7 +1143,8 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
-            "this process cannot have a namespace of its own: {error}: {}",
+            "this process cannot have a namespace of its own: {}: {}",
+            said(&error),
             refusing_namespaces()
         ),
     })?;
@@ -1162,20 +1163,19 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // None of the build machine's supplementary groups: ids the namespace
     // does not map, which every program would otherwise hold -- and with them
     // whatever they open on the machine -- without the image saying so.
-    rustix::thread::set_thread_groups(&[]).map_err(|error| Error::Unavailable {
-        why: format!("this sandbox could not leave the build's groups: {error}"),
-    })?;
+    rustix::thread::set_thread_groups(&[])
+        .or_unavailable("this sandbox could not leave the build's groups")?;
 
     // A PID namespace is for the children of the process that made it, not
     // for that process itself: so the programs run under a process of their
     // own, which is the first in it -- and when it ends, so does everything
     // a script left running.
-    let unavailable = |error: std::io::Error| Error::Unavailable {
-        why: format!("the sandbox could not start its first process: {error}"),
+    let failed = |error: std::io::Error| {
+        unavailable("the sandbox could not start its first process", &error)
     };
-    let helper = std::env::current_exe().map_err(unavailable)?;
+    let helper = std::env::current_exe().map_err(failed)?;
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
-        unavailable(std::io::Error::other(
+        failed(std::io::Error::other(
             "this process was not started as the sandbox",
         ))
     })?;
@@ -1186,7 +1186,7 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
         .args(arguments)
         .stdin(Stdio::null())
         .status()
-        .map_err(unavailable)?;
+        .map_err(failed)?;
     if status.success() {
         Ok(())
     } else {
@@ -1280,18 +1280,16 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         )
         .map_err(|error| Error::Unavailable {
             why: format!(
-                "the packages could not be taken out of the tree at /{place}: {error}. Nothing \
-                 was read back, so nothing of it is in the image"
+                "the packages could not be taken out of the tree at /{place}: {}. Nothing \
+                 was read back, so nothing of it is in the image",
+                said(&error)
             ),
         })?;
     }
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
-    rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
-        Error::Unavailable {
-            why: format!("the overlay could not be taken down: {error}"),
-        }
-    })?;
+    rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH)
+        .or_unavailable("the overlay could not be taken down")?;
 
     // Whether they succeeded or not: a run that reached the layer below
     // reached past what the sandbox gives it, and nothing of it is kept. The
@@ -1359,8 +1357,8 @@ fn run_the_programs(work: &Path, arguments: &[String]) -> Result<(), Error> {
 /// programs' arguments, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
 fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> {
-    let unavailable = |error: std::io::Error| Error::Unavailable {
-        why: format!("the sandbox could not start the programs' process: {error}"),
+    let failed = |error: std::io::Error| {
+        unavailable("the sandbox could not start the programs' process", &error)
     };
     if marks == 3 {
         #[expect(
@@ -1368,11 +1366,11 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
             reason = "only FILES is unsound, and this unshares none of it"
         )]
         rustix::thread::unshare(rustix::thread::UnshareFlags::NEWPID)
-            .map_err(|error| unavailable(error.into()))?;
+            .map_err(|error| failed(error.into()))?;
     }
-    let helper = std::env::current_exe().map_err(unavailable)?;
+    let helper = std::env::current_exe().map_err(failed)?;
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
-        unavailable(std::io::Error::other(
+        failed(std::io::Error::other(
             "this process was not started as the sandbox",
         ))
     })?;
@@ -1391,7 +1389,7 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
         #[cfg(coverage)]
         command.envs(coverage::as_the_runner_writes_it().map(|path| (PROFILE, path)));
     }
-    let status = command.status().map_err(unavailable)?;
+    let status = command.status().map_err(failed)?;
     if status.success() {
         Ok(())
     } else {
@@ -1421,9 +1419,8 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
     // a person's keys from.
-    rustix::process::setsid().map_err(|error| Error::Unavailable {
-        why: format!("the programs' process could not leave the build's terminal: {error}"),
-    })?;
+    rustix::process::setsid()
+        .or_unavailable("the programs' process could not leave the build's terminal")?;
 
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
@@ -1431,11 +1428,8 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         deprecated,
         reason = "only FILES is unsound, and this unshares none of it"
     )]
-    rustix::thread::unshare(rustix::thread::UnshareFlags::NEWNS).map_err(|error| {
-        Error::Unavailable {
-            why: format!("the programs' process could not have mounts of its own: {error}"),
-        }
-    })?;
+    rustix::thread::unshare(rustix::thread::UnshareFlags::NEWNS)
+        .or_unavailable("the programs' process could not have mounts of its own")?;
     let merged = work.join(ROOT).join(MERGED);
     // Its own processes, and none of the machine's -- nor the first process,
     // which stands outside the tree.
@@ -1449,9 +1443,7 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
             | rustix::mount::MountFlags::NOEXEC,
         None,
     )
-    .map_err(|error| Error::Unavailable {
-        why: format!("/proc could not be mounted in the tree: {error}"),
-    })?;
+    .or_unavailable("/proc could not be mounted in the tree")?;
     become_the_root(&merged)?;
     name_the_machine()?;
     // Standing in the sandbox's own `/dev` rather than in the tree: whatever
@@ -1542,9 +1534,7 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
         ("gaining privileges by running a file", &privileges),
     ];
     for (what, step) in steps {
-        step().map_err(|error| Error::Unavailable {
-            why: format!("the programs could not be kept from {what}: {error}"),
-        })?;
+        step().or_unavailable(format_args!("the programs could not be kept from {what}"))?;
     }
     Ok(())
 }
@@ -1556,8 +1546,11 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
 /// `chroot` by making a second one below where it stands. After `pivot_root`
 /// and the old root detached, there is nothing above the tree to climb to.
 fn become_the_root(root: &Path) -> Result<(), Error> {
-    let failed = |what: &str, error: rustix::io::Errno| Error::Unavailable {
-        why: format!("the tree could not become the root: {what}: {error}"),
+    let failed = |what: &str, error: rustix::io::Errno| {
+        unavailable(
+            format_args!("the tree could not become the root: {what}"),
+            &error,
+        )
     };
     std::env::set_current_dir(root).map_err(|source| Error::Io {
         path: root.display().to_string(),
@@ -1584,9 +1577,9 @@ fn name_the_machine() -> Result<(), Error> {
         .ok()
         .and_then(|written| written.split_whitespace().next().map(str::to_owned))
         .unwrap_or_else(|| "localhost".to_owned());
-    rustix::system::sethostname(name.as_bytes()).map_err(|error| Error::Unavailable {
-        why: format!("this sandbox could not name its machine {name:?}: {error}"),
-    })
+    rustix::system::sethostname(name.as_bytes()).or_unavailable(format_args!(
+        "this sandbox could not name its machine {name:?}"
+    ))
 }
 
 /// Take what [`mount_the_system`] put in the tree back out, before the
@@ -1604,8 +1597,9 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
         )
         .map_err(|error| Error::Unavailable {
             why: format!(
-                "/{place} could not be taken out of the tree: {error}. Nothing was read \
-                     back"
+                "/{place} could not be taken out of the tree: {}. Nothing was read \
+                     back",
+                said(&error)
             ),
         })?;
     }
@@ -1634,7 +1628,7 @@ fn run_in_order(
                 path: "standard output".to_owned(),
                 source,
             })?;
-        let said = match answer {
+        let output = match answer {
             Some(answer) => Stdio::from(answer.try_clone().map_err(|source| Error::Io {
                 path: "the answer".to_owned(),
                 source,
@@ -1646,7 +1640,7 @@ fn run_in_order(
             // An instrumented build's record is this process's, not theirs.
             .env_remove(PROFILE)
             .current_dir("/")
-            .stdout(said)
+            .stdout(output)
             // Nothing in here has anything to read: a maintainer script that
             // asks a question gets an answer immediately rather than waiting
             // for one that is never coming.
@@ -1657,7 +1651,7 @@ fn run_in_order(
                 // Written down like a status, so that the build says the
                 // program could not be started rather than that the sandbox
                 // never got as far as trying.
-                let status = format!("could not be started: {error}");
+                let status = format!("could not be started: {}", said(&error));
                 let _ = status_file.write_all(format!("{} {status}", command[0]).as_bytes());
                 Error::Refused {
                     program: command[0].clone(),
@@ -1738,12 +1732,10 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<S
     let (handed, inside) = HANDED;
     let source = work.join(handed);
     let target = place_making(root, inside, &mut made)?;
-    rustix::mount::mount_bind(&source, &target).map_err(|error| Error::Unavailable {
-        why: format!(
-            "the packages {} could not be bound into the tree: {error}",
-            source.display()
-        ),
-    })?;
+    rustix::mount::mount_bind(&source, &target).or_unavailable(format_args!(
+        "the packages {} could not be bound into the tree",
+        source.display()
+    ))?;
     Ok((vec![(inside.to_owned(), source)], made))
 }
 
@@ -1845,7 +1837,7 @@ struct Mounted {
 fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
     let failed = |what: String| {
         move |error: rustix::io::Errno| Error::Unavailable {
-            why: format!("{what}: {error}{}", denied(error)),
+            why: format!("{what}: {}{}", said(&error), denied(error)),
         }
     };
     // Nothing mounted from here on reaches back out to the build machine's
@@ -1884,18 +1876,9 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
 /// Each with the flags it carries, as the mount table says them: in a user
 /// namespace they are locked, and a remount that leaves one out is refused.
 fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
-    let unavailable = |why: String| Error::Unavailable { why };
-    let place = std::fs::canonicalize(place).map_err(|error| {
-        unavailable(format!(
-            "/sys in the tree could not be found again: {error}"
-        ))
-    })?;
-    let table = atomos_mounts::table().map_err(|error| {
-        unavailable(format!(
-            "the mount table could not be read: {}",
-            atomos_journal::said(&error)
-        ))
-    })?;
+    let place =
+        std::fs::canonicalize(place).or_unavailable("/sys in the tree could not be found again")?;
+    let table = atomos_mounts::table().or_unavailable("the mount table could not be read")?;
     for mount in table.iter().filter(|mount| mount.point.starts_with(&place)) {
         let mut flags = rustix::mount::MountFlags::BIND | rustix::mount::MountFlags::RDONLY;
         for option in &mount.options {
@@ -1910,12 +1893,10 @@ fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
                 _ => rustix::mount::MountFlags::empty(),
             };
         }
-        rustix::mount::mount_remount(&mount.point, flags, "").map_err(|error| {
-            unavailable(format!(
-                "{} could not be made read-only in the tree: {error}",
-                mount.point.display()
-            ))
-        })?;
+        rustix::mount::mount_remount(&mount.point, flags, "").or_unavailable(format_args!(
+            "{} could not be made read-only in the tree",
+            mount.point.display()
+        ))?;
     }
     Ok(())
 }
@@ -1967,9 +1948,10 @@ fn lay_the_overlay(root: &Path) -> Result<PathBuf, Error> {
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
-            "the tree could not be laid under the programs as an overlay: {error}. A user \
+            "the tree could not be laid under the programs as an overlay: {}. A user \
              namespace mounts one from Linux 5.11 on, on a filesystem that keeps extended \
              attributes in the `user.` namespace -- which {} has to be on",
+            said(&error),
             root.display()
         ),
     })?;
@@ -1984,11 +1966,7 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         let path = path.display().to_string();
         move |source| Error::Io { path, source }
     };
-    let unavailable = |what: String| {
-        move |error: rustix::io::Errno| Error::Unavailable {
-            why: format!("{what}: {error}"),
-        }
-    };
+    let failing = |what: String| move |error: rustix::io::Errno| unavailable(&what, &error);
     rustix::mount::mount(
         "tmpfs",
         dev,
@@ -1998,13 +1976,13 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // are more than enough, and all a program can fill it with.
         c"mode=0755,size=1m,nr_inodes=256",
     )
-    .map_err(unavailable("/dev could not be made in the tree".to_owned()))?;
+    .map_err(failing("/dev could not be made in the tree".to_owned()))?;
     for device in DEVICES {
         let target = dev.join(device);
         std::fs::File::create(&target).map_err(io(&target))?;
-        rustix::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
-            unavailable(format!("/dev/{device} could not be bound into the tree")),
-        )?;
+        rustix::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(failing(
+            format!("/dev/{device} could not be bound into the tree"),
+        ))?;
     }
     // The consoles the machine the image is for will have, by name and not as
     // devices: Debian's console-setup writes a script for every
@@ -2036,9 +2014,7 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
         c"newinstance,ptmxmode=0666,mode=0620",
     )
-    .map_err(unavailable(
-        "/dev/pts could not be made in the tree".to_owned(),
-    ))?;
+    .map_err(failing("/dev/pts could not be made in the tree".to_owned()))?;
     let ptmx = dev.join("ptmx");
     std::os::unix::fs::symlink("pts/ptmx", &ptmx).map_err(io(&ptmx))?;
 
@@ -2054,9 +2030,7 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // script keeps in shared memory is a lock or a semaphore.
         c"mode=1777,size=64m,nr_inodes=4096",
     )
-    .map_err(unavailable(
-        "/dev/shm could not be made in the tree".to_owned(),
-    ))
+    .map_err(failing("/dev/shm could not be made in the tree".to_owned()))
 }
 
 /// A place in the tree to mount something on: made where it is missing, and
@@ -2226,7 +2200,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             image.len()
         );
         let ran = Self::run(self, image, commands, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)));
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",
             if ran.is_ok() {
@@ -2263,7 +2237,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
         tracing::debug!("asked in the sandbox: {}", command.join(" "));
         Self::ask(self, image, command, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)))
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
 
     /// What can be checked without starting anything: a kernel that has not
@@ -2277,10 +2251,12 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     /// one is refused there, naming why ([`Sandbox::run`]). Said here, at the
     /// start, as what the build will do.
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
-        let refused =
-            |error: Error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error));
+        let refused = |error: Error| atomos_modulekit::sandbox::Refusal(said(&error));
         if let Err(unready) = subordinate::ready() {
-            tracing::info!("a package step runs here only from the cache: {unready}");
+            tracing::info!(
+                "a package step runs here only from the cache: {}",
+                said(&unready)
+            );
         }
         for (switch, means) in [
             (
@@ -2311,6 +2287,27 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             return Err(refused(Error::Unavailable { why }));
         }
         Ok(())
+    }
+}
+
+/// The sandbox unavailable: `what` could not be done, and `error` is why,
+/// said with every cause under it (§5d rule 39).
+fn unavailable(what: impl std::fmt::Display, error: &dyn std::error::Error) -> Error {
+    Error::Unavailable {
+        why: format!("{what}: {}", said(error)),
+    }
+}
+
+/// A step of the sandbox's that failed, said as [`unavailable`] says it:
+/// `map_err` with it, written once rather than as a closure at every step.
+trait OrUnavailable<T> {
+    /// The value, or the sandbox unavailable: `what` could not be done.
+    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error>;
+}
+
+impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
+    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
+        self.map_err(|error| unavailable(what, &error))
     }
 }
 
@@ -2438,15 +2435,35 @@ fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
     std::fs::write(exec, format!("exec {SANDBOXED}")).map_err(|error| Error::Unavailable {
         why: format!(
             "atomos runs under its AppArmor profile, and the programs it runs could not be put \
-             under {SANDBOXED}: {error}. The profile installed is older than this atomos: \
+             under {SANDBOXED}: {}. The profile installed is older than this atomos: \
              install packaging/apparmor/atomos again as /etc/apparmor.d/atomos and load it with \
-             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")",
+            said(&error)
         ),
     })
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_failure_on_the_way_in_is_said_with_what_the_system_said() {
+        // A full disk under the tree (2026-12-14): the error's own message is
+        // the place, and the cause is its source, said once, by `said`.
+        let full = super::Error::Io {
+            path: "/var/tmp/atomos-sandbox/2330087-0".to_owned(),
+            source: std::io::Error::from_raw_os_error(28),
+        };
+        assert_eq!(
+            full.to_string(),
+            "the sandbox at /var/tmp/atomos-sandbox/2330087-0"
+        );
+        assert_eq!(
+            atomos_journal::said(&full),
+            "the sandbox at /var/tmp/atomos-sandbox/2330087-0: No space left on device (os error \
+             28)"
+        );
+    }
 
     #[test]
     fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {

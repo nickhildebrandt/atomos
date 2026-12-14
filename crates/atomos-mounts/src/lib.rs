@@ -234,7 +234,11 @@ mod tests {
                 matches!(refused, Error::Malformed { line: 2, .. }),
                 "{refused:?}"
             );
-            assert!(refused.to_string().contains(why), "{refused}");
+            assert!(
+                refused.to_string().contains(why),
+                "{}",
+                atomos_journal::said(&refused)
+            );
         }
         for (line, why) in [
             (

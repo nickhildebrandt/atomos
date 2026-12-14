@@ -112,7 +112,8 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
             refused.to_string().contains(&format!(
                 "{name:?} is root, which is never a name a service is given"
             )),
-            "{refused}"
+            "{}",
+            atomos_journal::said(&refused)
         );
     }
 }
@@ -290,7 +291,7 @@ fn a_user_of_the_moment_leaves_nothing_behind_it() {
     ] {
         let service = plain().running(&["/bin/sh", "-c", script]);
         systemd::install(&mut Rootfs::new(), &service)
-            .unwrap_or_else(|error| panic!("{script}: {error}"));
+            .unwrap_or_else(|error| panic!("{script}: {}", atomos_journal::said(&error)));
     }
     let mut binary = Rootfs::new();
     binary

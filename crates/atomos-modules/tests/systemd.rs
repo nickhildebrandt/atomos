@@ -389,7 +389,11 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
         .expect("a link");
 
     let error = systemd::install(&mut blocked, &plain()).expect_err("nothing can be written");
-    assert!(error.to_string().contains("thing.service"), "{error}");
+    assert!(
+        error.to_string().contains("thing.service"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -466,8 +470,16 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     ) else {
         panic!("a step for a module with no steps should be refused");
     };
-    assert!(error.to_string().contains("contributes none"), "{error}");
-    assert!(error.to_string().contains("systemd::install"), "{error}");
+    assert!(
+        error.to_string().contains("contributes none"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("systemd::install"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- what §12 decided, and what it named an exception for --------------
@@ -1438,7 +1450,8 @@ fn keygen_conditions() -> Conditions<'static> {
 /// The drop-in `condition` writes for the keygen unit.
 fn drop_in() -> String {
     let mut rootfs = Rootfs::new();
-    systemd::condition(&mut rootfs, &keygen_conditions()).unwrap_or_else(|error| panic!("{error}"));
+    systemd::condition(&mut rootfs, &keygen_conditions())
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     String::from_utf8(
         rootfs
             .read("/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf")
@@ -1643,7 +1656,8 @@ fn keygen_changed() -> Changed<'static> {
 /// The drop-in `change` writes.
 fn changed(changed: &Changed<'_>) -> String {
     let mut rootfs = Rootfs::new();
-    systemd::change(&mut rootfs, changed).unwrap_or_else(|error| panic!("{error}"));
+    systemd::change(&mut rootfs, changed)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     String::from_utf8(
         rootfs
             .read(&format!(
@@ -1948,7 +1962,8 @@ fn logins_bounded() -> Bounded<'static> {
 /// The drop-in `bound` writes.
 fn bounded(bounded: &Bounded<'_>) -> String {
     let mut rootfs = Rootfs::new();
-    systemd::bound(&mut rootfs, bounded).unwrap_or_else(|error| panic!("{error}"));
+    systemd::bound(&mut rootfs, bounded)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     String::from_utf8(
         rootfs
             .read(&format!(
@@ -2067,7 +2082,7 @@ fn kept_in_memory() -> String {
         10,
         "What the kiosk keeps, in memory of its own",
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         rootfs.exists("/etc/systemd/system/local-fs.target.wants/var-lib-atomos\\x2dkiosk.mount"),
         "enabled for the local file systems"
@@ -2374,7 +2389,8 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
     ] {
         assert_eq!(escaped_path(path), name, "{path}");
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, &mount_at(path)).unwrap_or_else(|error| panic!("{error}"));
+        systemd::mount(&mut rootfs, &mount_at(path))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let unit = String::from_utf8(
             rootfs
                 .read(&format!("/etc/systemd/system/{name}.mount"))
@@ -2400,7 +2416,7 @@ fn a_filesystem_of_no_named_type_is_left_to_the_kernel_to_find_out() {
             because: "The filesystem by its UUID".to_owned(),
         },
     )
-    .unwrap_or_else(|error| panic!("{error}"));
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let unit = String::from_utf8(
         rootfs
             .read("/etc/systemd/system/srv-cache.mount")
@@ -2501,7 +2517,8 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             continue;
         }
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, &mount_at(path)).unwrap_or_else(|error| panic!("{error}"));
+        systemd::mount(&mut rootfs, &mount_at(path))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let file = at.join(&name);
         std::fs::write(
             &file,
@@ -2527,7 +2544,8 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
     found.what = "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned();
     found.kind = String::new();
     found.options = Vec::new();
-    systemd::mount(&mut rootfs, &found).unwrap_or_else(|error| panic!("{error}"));
+    systemd::mount(&mut rootfs, &found)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let file = at.join("srv-cache.mount");
     std::fs::write(
         &file,
@@ -2625,7 +2643,11 @@ fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
         let Err(error) = systemd::timer(&mut rootfs, &timer) else {
             panic!("{timer:?} should be refused");
         };
-        assert!(error.to_string().contains("timer"), "{error}");
+        assert!(
+            error.to_string().contains("timer"),
+            "{}",
+            atomos_journal::said(&error)
+        );
         assert!(rootfs.entries().is_empty(), "nothing written for {timer:?}");
     }
 }
@@ -2639,7 +2661,11 @@ fn a_timer_that_cannot_be_written_says_which_one() {
         .link("/etc/systemd", "../run/systemd")
         .expect("a link");
     let error = systemd::timer(&mut blocked, &monthly()).expect_err("nothing can be written");
-    assert!(error.to_string().contains("thing.timer"), "{error}");
+    assert!(
+        error.to_string().contains("thing.timer"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -2691,7 +2717,8 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
         Service::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"]);
     halting.kind = systemd::Kind::Oneshot;
     halting.failing = systemd::Failing::Halts;
-    systemd::install(&mut rootfs, &halting).unwrap_or_else(|error| panic!("{error}"));
+    systemd::install(&mut rootfs, &halting)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let unit = String::from_utf8(
         rootfs
             .read("/etc/systemd/system/atomos-early-key.service")
@@ -2708,7 +2735,8 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     // And one that does not, neither.
     let mut plain = Rootfs::new();
     let quiet = Service::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]);
-    systemd::install(&mut plain, &quiet).unwrap_or_else(|error| panic!("{error}"));
+    systemd::install(&mut plain, &quiet)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let unit = String::from_utf8(
         plain
             .read("/etc/systemd/system/atomos-quiet.service")

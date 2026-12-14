@@ -2009,8 +2009,9 @@ fn rescue_shell(
             Some(Warning::new(
                 &warnings::NO_RESCUE_SHELL,
                 format!(
-                    "the initramfs carries no rescue shell ({error}): `atomos.rescue` on this \
-                     image's command line would find nothing to start"
+                    "the initramfs carries no rescue shell ({}): `atomos.rescue` on this \
+                     image's command line would find nothing to start",
+                    atomos_journal::said(&error)
                 ),
             )),
             None,
@@ -2682,7 +2683,8 @@ mod tests {
             assert!(matches!(refused, Error::Checker(_)), "{refused:?}");
             assert!(
                 refused.to_string().contains("creates its pools"),
-                "{refused}"
+                "{}",
+                atomos_journal::said(&refused)
             );
         }
     }

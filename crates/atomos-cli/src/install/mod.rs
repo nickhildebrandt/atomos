@@ -732,7 +732,8 @@ mod tests {
             refused
                 .to_string()
                 .contains("give the pool data 1 disk(s), and its configuration says 2"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
     }
 
@@ -812,7 +813,7 @@ mod tests {
                  keeps its members on the machine's own disks, as the machine would hold it to: \
                  install it on a disk fixed in the machine, or say external: true of the pool"
             ),
-            "{refused}"
+            "{}", atomos_journal::said(refused.as_ref())
         );
         let listed = super::listed(
             &config("      external: true\n"),
@@ -884,7 +885,8 @@ mod tests {
                 "is no machine of a project: an installation is of a \
                  project's machine"
             ),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         // Asked for another command, it says so.
         let other = atomos_cli::arguments::Command::Completions {
@@ -927,7 +929,8 @@ mod tests {
         let other = super::read_back(&targets, b"another", "gw", &output).expect_err("another");
         assert!(
             other.to_string().contains("does not start what was built"),
-            "{other}"
+            "{}",
+            atomos_journal::said(other.as_ref())
         );
     }
 
@@ -960,7 +963,11 @@ mod tests {
         };
         let refused =
             super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
-        assert!(refused.to_string().contains("is not there"), "{refused}");
+        assert!(
+            refused.to_string().contains("is not there"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
     }
 
     #[test]
@@ -1112,7 +1119,11 @@ mod tests {
             assert!(named_disks(&[wrong.to_owned()]).is_err(), "{wrong}");
         }
         let twice = named_disks(&["S1=/a".to_owned(), "S1=/b".to_owned()]).expect_err("twice");
-        assert!(twice.to_string().contains("twice"), "{twice}");
+        assert!(
+            twice.to_string().contains("twice"),
+            "{}",
+            atomos_journal::said(twice.as_ref())
+        );
     }
 
     #[test]

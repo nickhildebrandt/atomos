@@ -197,7 +197,10 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
 fn unreadable(body: &str) -> String {
     match read("gw.yaml", body) {
         Err(Error::Parse { message, .. }) => message,
-        Err(other) => panic!("refused for something else: {other}"),
+        Err(other) => panic!(
+            "refused for something else: {}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("accepted:\n{body}"),
     }
 }
@@ -205,7 +208,10 @@ fn unreadable(body: &str) -> String {
 fn why_refused(body: &str) -> String {
     match read("gw.yaml", body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
-        Err(other) => panic!("refused for something else: {other}"),
+        Err(other) => panic!(
+            "refused for something else: {}",
+            atomos_journal::said(&other)
+        ),
         Ok(_) => panic!("accepted:\n{body}"),
     }
 }
@@ -223,7 +229,7 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
     }
     for keep in ["1d", "90d", "3650d", "48h"] {
         read("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
-            .unwrap_or_else(|error| panic!("{keep}: {error}"));
+            .unwrap_or_else(|error| panic!("{keep}: {}", atomos_journal::said(&error)));
     }
 }
 

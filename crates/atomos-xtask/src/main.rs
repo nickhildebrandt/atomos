@@ -131,7 +131,7 @@ fn main() -> ExitCode {
     }) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            output.error(&said(&error));
+            output.error(&atomos_journal::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -259,25 +259,13 @@ fn plain(path: &Path) -> PathBuf {
     folded
 }
 
-/// An error and every cause under it, each said once (§6).
-fn said(error: &dyn std::error::Error) -> String {
-    let mut said = error.to_string();
-    let mut cause = error.source();
-    while let Some(under) = cause {
-        said.push_str(": ");
-        said.push_str(&under.to_string());
-        cause = under.source();
-    }
-    said
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_output::Output;
 
-    use super::{Error, LOCK, ManualTask, OraclesTask, Task, plain, run, said, target_of};
+    use super::{Error, LOCK, ManualTask, OraclesTask, Task, plain, run, target_of};
     use crate::{manual, oracles};
 
     /// What a task fetches where it is to fetch nothing.
@@ -485,6 +473,9 @@ mod tests {
             path: "manual/book.toml".into(),
             source: std::io::Error::new(std::io::ErrorKind::NotFound, "gone"),
         };
-        assert_eq!(said(&error), "reading manual/book.toml: gone");
+        assert_eq!(
+            atomos_journal::said(&error),
+            "reading manual/book.toml: gone"
+        );
     }
 }

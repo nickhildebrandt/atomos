@@ -102,7 +102,11 @@ fn two_modules_under_one_name_are_refused() {
             after: &[],
         }))
         .expect_err("the name is taken");
-    assert!(matches!(error, Error::Duplicate("files")), "{error:?}");
+    assert!(
+        matches!(error, Error::Duplicate("files")),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -114,10 +118,17 @@ fn coming_after_a_module_that_is_not_there_says_which_one() {
         panic!("apt is not registered, so there is no order");
     };
     let Error::MissingPredecessor { module, missing } = &error else {
-        panic!("expected MissingPredecessor, got {error:?}");
+        panic!(
+            "expected MissingPredecessor, got {}",
+            atomos_journal::said(&error)
+        );
     };
     assert_eq!((*module, *missing), ("files", "apt"));
-    assert!(error.to_string().contains("stale"), "{error}");
+    assert!(
+        error.to_string().contains("stale"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -136,7 +147,7 @@ fn an_order_that_cannot_exist_names_everything_caught_in_it() {
         panic!("a cycle has no order");
     };
     let Error::Cycle(stuck) = &error else {
-        panic!("expected Cycle, got {error:?}");
+        panic!("expected Cycle, got {}", atomos_journal::said(&error));
     };
     assert_eq!(
         stuck, "a, b, c",

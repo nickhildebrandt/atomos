@@ -772,12 +772,17 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
         let Err(error) = pools_set_up(inputs) else {
             panic!("{inputs:?} should be refused");
         };
-        assert!(error.to_string().contains(why), "{inputs:?}: {error}");
+        assert!(
+            error.to_string().contains(why),
+            "{inputs:?}: {}",
+            atomos_journal::said(&error)
+        );
         assert!(
             error
                 .to_string()
                 .contains("which the planner does not produce"),
-            "{error}"
+            "{}",
+            atomos_journal::said(&error)
         );
     }
     // And a pool with nothing mounted from it is a pool still.
@@ -789,7 +794,7 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             ("arc", "50"),
             ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
         ])
-        .unwrap_or_else(|error| panic!("{key}: {error}"));
+        .unwrap_or_else(|error| panic!("{key}: {}", atomos_journal::said(&error)));
     }
 }
 
@@ -882,7 +887,7 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_which_the_audit_holds(
         assert!(unit.contains("\nPrivatePIDs=yes\n"), "{path}:\n{unit}");
     }
     atomos_engine::audit::who_the_services_run_as(&image)
-        .unwrap_or_else(|carried| panic!("{carried}"));
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     // The breaker: one of them in the machine's PID namespace is what the
     // image's audit refuses.
     let path = format!("/etc/systemd/system/{}", key_unit("safe"));

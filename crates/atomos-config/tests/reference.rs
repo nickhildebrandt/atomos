@@ -571,8 +571,13 @@ fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
     let mut out = BTreeSet::new();
     for file in files {
         let text = std::fs::read_to_string(&file).expect("readable");
-        let tree: Tree = serde_saphyr::from_str(&text)
-            .unwrap_or_else(|error| panic!("{} does not read: {error}", file.display()));
+        let tree: Tree = serde_saphyr::from_str(&text).unwrap_or_else(|error| {
+            panic!(
+                "{} does not read: {}",
+                file.display(),
+                atomos_journal::said(&error)
+            )
+        });
         keys(&tree, &[], &mut out);
     }
     out
@@ -1001,7 +1006,9 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses_or_
             unwritten.kind
         );
         match (&unwritten.said, said(unwritten.kind, unwritten.text)) {
-            (Said::Refused(at), Err(error)) => assert_eq!(refused_at(&error), *at, "{error}"),
+            (Said::Refused(at), Err(error)) => {
+                assert_eq!(refused_at(&error), *at, "{}", atomos_journal::said(&error));
+            }
             (Said::Translated(as_), Ok(translated)) => assert!(
                 translated.contains(as_),
                 "{}: translated {translated:?}",
@@ -1015,8 +1022,9 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses_or_
             }
             (Said::Translated(as_), Err(error)) => {
                 panic!(
-                    "{}: refused, not translated as {as_}: {error}",
-                    unwritten.field
+                    "{}: refused, not translated as {as_}: {}",
+                    unwritten.field,
+                    atomos_journal::said(&error)
                 )
             }
         }

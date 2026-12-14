@@ -181,7 +181,7 @@ pub enum Error {
 /// argument wherever a call into it fails only with the machine.
 pub(crate) fn unusable(what: &'static str) -> impl FnOnce(openssl::error::ErrorStack) -> Error {
     move |error| Error::Unusable {
-        what: format!("{what}: {error}"),
+        what: format!("{what}: {}", atomos_journal::said(&error)),
     }
 }
 
@@ -493,11 +493,15 @@ mod tests {
                 "{day}"
             );
         }
-        let said = nick
+        let error = nick
             .renews_on("2028-01-11".parse().expect("a day"))
             .expect_err("lapsed");
-        assert!(matches!(said, Error::Lapsed { .. }), "{said}");
-        let said = said.to_string();
+        assert!(
+            matches!(error, Error::Lapsed { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        let said = error.to_string();
         assert!(
             said.contains("expired on 2027-12-12")
                 && said.contains("until the day before 2028-01-11")
@@ -545,11 +549,19 @@ mod tests {
         // Longer than a year, signed so or not: the next, or the one before.
         let mut longer = next.clone();
         longer.expires = "2030-12-01".parse().expect("a day");
-        let said = longer
+        let error = longer
             .is_renewal_of(&longer.renewed_with(&before).expect("signed"), &previous)
             .expect_err("unbounded");
-        assert!(matches!(said, Error::Unbounded { .. }), "{said}");
-        assert!(said.to_string().contains("at most"), "{said}");
+        assert!(
+            matches!(error, Error::Unbounded { .. }),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(
+            error.to_string().contains("at most"),
+            "{}",
+            atomos_journal::said(&error)
+        );
         let mut long_before = previous.clone();
         long_before.expires = "2029-12-12".parse().expect("a day");
         assert!(matches!(

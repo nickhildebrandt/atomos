@@ -314,12 +314,20 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     let refused = atomos_modules::dyndns::Dyndns
         .run(&step, &mut build)
         .expect_err("nowhere to learn the address");
-    assert!(refused.to_string().contains("nowhere"), "{refused}");
+    assert!(
+        refused.to_string().contains("nowhere"),
+        "{}",
+        atomos_journal::said(&refused)
+    );
     let other = step.with("protocol", "dyndns3").with("interface", "uplink");
     let refused = atomos_modules::dyndns::Dyndns
         .run(&other, &mut build)
         .expect_err("no such protocol");
-    assert!(refused.to_string().contains("dyndns3"), "{refused}");
+    assert!(
+        refused.to_string().contains("dyndns3"),
+        "{}",
+        atomos_journal::said(&refused)
+    );
 }
 
 #[test]

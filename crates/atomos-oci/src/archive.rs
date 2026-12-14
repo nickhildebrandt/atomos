@@ -248,7 +248,11 @@ mod tests {
             (Said::Timeout(Timeout::RecvBody), "not all of it in "),
         ] {
             let words = said(&error, 1024);
-            assert!(words.starts_with(begins), "{error:?}: {words}");
+            assert!(
+                words.starts_with(begins),
+                "{}: {words}",
+                atomos_journal::said(&error)
+            );
         }
     }
 }

@@ -64,9 +64,14 @@ fn tried(source: &str) -> Result<Outcome, String> {
         }
         // A level written as the schema does not read it: the factors' own
         // mistake, not a refusal.
-        Err(other) => return Err(format!("a level the schema does not read: {other}")),
+        Err(other) => {
+            return Err(format!(
+                "a level the schema does not read: {}",
+                atomos_journal::said(&other)
+            ));
+        }
     };
-    let registry = atomos_modules::registry().map_err(|error| error.to_string())?;
+    let registry = atomos_modules::registry().map_err(|error| atomos_journal::said(&error))?;
     let sources = common::nothing_to_read();
     let auxiliary = atomos_engine::plan::gather(
         &config,
@@ -74,9 +79,9 @@ fn tried(source: &str) -> Result<Outcome, String> {
         &sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .map_err(|error| format!("what the steps read: {error}"))?;
+    .map_err(|error| format!("what the steps read: {}", atomos_journal::said(&error)))?;
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)
-        .map_err(|error| format!("the plan: {error}"))?;
+        .map_err(|error| format!("the plan: {}", atomos_journal::said(&error)))?;
     let mut image = common::image();
     let sandbox = common::sandboxes::Recording::default();
     atomos_engine::run::watched(
@@ -255,7 +260,10 @@ fn every_variant_is_the_machine_of_the_project_it_splits_into() {
                     only(&ours, &theirs).join("\n  ")
                 ));
             }
-            Err(error) => wrong.push(format!("{named}: {error}\n{written}{file}")),
+            Err(error) => wrong.push(format!(
+                "{named}: {}\n{written}{file}",
+                atomos_journal::said(&error)
+            )),
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));

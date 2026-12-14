@@ -212,7 +212,7 @@ impl Written {
 /// ancestors do not read.
 pub fn read(input: &[u8]) -> Result<Bill, Error> {
     let document: Document = serde_json::from_slice(input).map_err(|error| Error::Unread {
-        why: error.to_string(),
+        why: atomos_journal::said(&error),
     })?;
     if document.bom_format != "CycloneDX" {
         return Err(Error::Format(document.bom_format));

@@ -292,7 +292,8 @@ mod tests {
             again
                 .to_string()
                 .starts_with("the pool data is recorded with the GUID 17 in "),
-            "{again}"
+            "{}",
+            atomos_journal::said(&again)
         );
         // A line a crash cut short is written over.
         let mut text = std::fs::read_to_string(&file).expect("read");
@@ -314,7 +315,8 @@ mod tests {
                     "holds \"nonsense\", which is no pool and its GUID: a record that cannot be \
                      read binds no pool"
                 ),
-                "{error}"
+                "{}",
+                atomos_journal::said(&error)
             );
         }
     }
@@ -332,7 +334,8 @@ mod tests {
                     "is not there, so the ESP the machine booted from is not at /efi, \
                                 where the GUID of each pool it creates is kept"
                 ),
-                "{error}"
+                "{}",
+                atomos_journal::said(&error)
             );
         }
         // A record that is no file to read.

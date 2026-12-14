@@ -1363,7 +1363,8 @@ mod tests {
             super::members_key(&vm, None, &machine(&blocked), &route).expect_err("no directory");
         assert!(
             refused.to_string().starts_with("keeping the material in "),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         let alone = crate::reading::Place::File(directory.path().join("runner.atomos.yaml"));
         let refused = super::members_key(&vm, None, &alone, &route).expect_err("no project");
@@ -1371,7 +1372,8 @@ mod tests {
             refused
                 .to_string()
                 .ends_with("and it is no project's machine"),
-            "{refused}"
+            "{}",
+            atomos_journal::said(refused.as_ref())
         );
         let own = crate::vault::MachineVault {
             path: directory.path().join("vault"),
@@ -1419,10 +1421,11 @@ mod tests {
         );
         // Not there: said, naming it.
         let missing = std::path::PathBuf::from("/nonexistent/atomos-pools");
-        let said = super::pools_program(&pooled, Some(&missing)).expect_err("missing");
+        let error = super::pools_program(&pooled, Some(&missing)).expect_err("missing");
         assert!(
-            format!("{said:#}").contains("/nonexistent/atomos-pools"),
-            "{said:#}"
+            atomos_journal::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
+            "{}",
+            atomos_journal::said(error.as_ref())
         );
         let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
         assert_eq!(
@@ -1450,8 +1453,9 @@ mod tests {
         let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
         let said = super::update_program(&published, Some(&missing)).expect_err("missing");
         assert!(
-            format!("{said:#}").contains("/nonexistent/atomos-update"),
-            "{said:#}"
+            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-update"),
+            "{}",
+            atomos_journal::said(said.as_ref())
         );
         assert_eq!(
             super::update_program(&bare, Some(&missing)).expect("none"),

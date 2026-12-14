@@ -78,7 +78,7 @@ fn device(said: &str) -> Option<&str> {
 /// `patience`, from a port of its own: a socket connected to it, so that
 /// only its answer is read.
 fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
-    let failed = |error: std::io::Error| format!("{at}: {error}");
+    let failed = |error: std::io::Error| format!("{at}: {}", atomos_journal::said(&error));
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(failed)?;
     socket.connect(at).map_err(failed)?;
     socket.send(&QUESTION).map_err(failed)?;
@@ -87,7 +87,12 @@ fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
     Uninterrupted::new(&socket, patience)
         .received(|socket| socket.recv(&mut answer))
         .map(|_| ())
-        .map_err(|error| format!("{at} did not answer within {patience:?}: {error}"))
+        .map_err(|error| {
+            format!(
+                "{at} did not answer within {patience:?}: {}",
+                atomos_journal::said(&error)
+            )
+        })
 }
 
 #[cfg(test)]

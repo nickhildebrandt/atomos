@@ -169,7 +169,8 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     .expect_err("refused");
     assert!(
         atomos_journal::said(&refused).contains("another vault made it"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }
 
@@ -191,14 +192,16 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let refused = in_memory.keep("no/name", &secret).expect_err("no name");
     assert!(
         matches!(&refused, runtime::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     let mut in_file = open(Place::File(file.clone()), None).expect("made");
     assert_eq!(in_file.place(), &Place::File(file.clone()));
     let refused = in_file.keep("no/name", &secret).expect_err("no name");
     assert!(
         matches!(&refused, runtime::Failure::Vault { path, .. } if *path == file),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     assert!(in_file.is_empty() && in_memory.is_empty());
     // What it shows of itself is where it is, never what it holds.
@@ -212,7 +215,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let refused = in_file.keep("token", &secret).expect_err("not written");
     assert!(
         matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     assert!(!in_file.holds("token"));
 
@@ -222,7 +226,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
     assert!(
         matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
     let marks = at.join("marks");
     std::fs::write(&marks, b"").expect("a file where the marks are");
@@ -230,7 +235,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let refused = marked.keep("token", &secret).expect_err("no marks");
     assert!(
         matches!(&refused, runtime::Failure::File { path, .. } if *path == marks.join("token")),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }
 
@@ -335,7 +341,8 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     .expect_err("refused");
     assert!(
         refused.to_string().starts_with("api_token is both in"),
-        "{refused}"
+        "{}",
+        atomos_journal::said(&refused)
     );
 }
 
@@ -528,7 +535,11 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         ("another", b"x", "may not keep another"),
     ] {
         let refused = handed(entry, secret).expect_err("refused");
-        assert!(refused.why.contains(why), "{entry}: {refused}");
+        assert!(
+            refused.why.contains(why),
+            "{entry}: {}",
+            atomos_journal::said(&refused)
+        );
     }
     let too_much = vec![b'x'; keep::MOST + 1];
     assert!(

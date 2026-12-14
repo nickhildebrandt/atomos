@@ -310,7 +310,11 @@ fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
     .expect("a socket");
 
     let error = read_back(&root).expect_err("refused");
-    assert!(error.to_string().contains("/run/a.sock"), "{error}");
+    assert!(
+        error.to_string().contains("/run/a.sock"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -328,7 +332,11 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
     )
     .expect("a file");
     let error = read_back(&root).expect_err("refused");
-    assert!(error.to_string().contains("/srv holds a name"), "{error}");
+    assert!(
+        error.to_string().contains("/srv holds a name"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     let linked = common::directory("link-bytes");
     let root = linked.path().join("root");
@@ -336,7 +344,11 @@ fn a_name_that_is_not_text_is_refused_rather_than_made_into_another_one() {
     std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(b"caf\xe9"), root.join("to"))
         .expect("a link");
     let error = read_back(&root).expect_err("refused");
-    assert!(error.to_string().contains("/to holds a link to"), "{error}");
+    assert!(
+        error.to_string().contains("/to holds a link to"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- the manifest ------------------------------------------------------
@@ -381,7 +393,11 @@ fn a_path_that_cannot_be_written_out_is_named() {
 
     let error = materialise(&one_of_everything(), &workspace.path().join("root"))
         .expect_err("etc is in the way");
-    assert!(error.to_string().starts_with("/etc"), "{error}");
+    assert!(
+        error.to_string().starts_with("/etc"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // And reading one back that cannot be read says which, the same way.
     let unreadable = workspace.path().join("back");
@@ -397,7 +413,11 @@ fn a_path_that_cannot_be_written_out_is_named() {
         fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o755))
             .expect("open again");
     }
-    assert!(error.to_string().starts_with("/shut"), "{error}");
+    assert!(
+        error.to_string().starts_with("/shut"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 // --- the tree kept from one run to the next (Q-117) ---------------------
@@ -738,12 +758,20 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o000)).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
     fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
-    assert!(error.to_string().starts_with("/d:"), "{error}");
+    assert!(
+        error.to_string().starts_with("/d:"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o600)).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
     fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
-    assert!(error.to_string().starts_with("/d"), "{error}");
+    assert!(
+        error.to_string().starts_with("/d"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 
     // And a lower layer that cannot even be looked at, rather than taken for
     // one that has nothing.
@@ -753,7 +781,8 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     assert_eq!(
         error.kind(),
         std::io::ErrorKind::PermissionDenied,
-        "{error}"
+        "{}",
+        atomos_journal::said(&error)
     );
 }
 

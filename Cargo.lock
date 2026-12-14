@@ -136,6 +136,7 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "proptest",
  "tempfile",
  "thiserror",
@@ -153,6 +154,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-journal",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
@@ -187,6 +189,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "atomos-testkit",
  "atomos-vault",
  "indoc",
@@ -201,6 +204,7 @@ dependencies = [
 name = "atomos-cryptography"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "atomos-testkit",
  "chacha20poly1305",
  "hex",
@@ -274,6 +278,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "atomos-testkit",
  "tempfile",
  "ureq",
@@ -285,6 +290,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-init",
+ "atomos-journal",
  "atomos-pools",
  "flate2",
  "hex",
@@ -321,6 +327,7 @@ dependencies = [
 name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "proptest",
  "serde_json",
 ]
@@ -357,6 +364,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-journal",
  "tempfile",
  "thiserror",
 ]
@@ -395,6 +403,7 @@ dependencies = [
 name = "atomos-mounts"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "proptest",
  "thiserror",
 ]
@@ -460,6 +469,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "proptest",
  "thiserror",
 ]
@@ -489,6 +499,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-engine",
  "atomos-https",
+ "atomos-journal",
  "atomos-testkit",
  "flate2",
  "hex",
@@ -505,6 +516,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "hex",
  "serde",
  "serde-saphyr",
@@ -516,6 +528,7 @@ name = "atomos-template"
 version = "0.1.0"
 dependencies = [
  "atomos-jinja",
+ "atomos-journal",
  "atomos-testkit",
  "granit-parser",
  "proptest",
@@ -564,6 +577,7 @@ dependencies = [
  "rustix",
  "tempfile",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -601,6 +615,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-journal",
  "atomos-testkit",
  "chacha20poly1305",
  "hex",
@@ -615,6 +630,7 @@ dependencies = [
 name = "atomos-version"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "atomos-revision",
 ]
 
@@ -626,6 +642,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-journal",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-oci",

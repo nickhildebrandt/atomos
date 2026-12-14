@@ -32,7 +32,8 @@ mod wireguard;
 use atomos_config::read;
 
 fn accepts(source: &str) {
-    read("gw.yaml", source).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
+    read("gw.yaml", source)
+        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)));
 }
 
 /// Wraps a list of pools in the surrounding block. The body is written

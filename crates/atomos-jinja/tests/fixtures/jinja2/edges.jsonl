@@ -440,7 +440,7 @@
 {"t": "{{ ['B', 'a']|max(case_sensitive=true) }}", "out": "a"}
 {"t": "{{ [{'a': 'B'}, {'a': 'a'}]|min(attribute='a') }}", "out": "{'a': 'a'}"}
 {"t": "{{ 'abc'|max }}", "out": "c"}
-{"t": "{{ 5|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 5|max }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ [1, 2]|unique(attribute='x') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ ['a', 'A']|unique(true)|list }}", "out": "['a', 'A']"}
 {"t": "{{ 'aAb'|unique|list }}", "out": "['a', 'b']"}
@@ -479,9 +479,9 @@
 {"t": "{{ ''|last }}", "err": "undefined value (in case:1)"}
 {"t": "{{ []|last }}", "err": "undefined value (in case:1)"}
 {"t": "{{ 1|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
-{"t": "{{ 1|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: number is not iterable"}
 {"t": "{{ 'ab'|list }}", "out": "['a', 'b']"}
-{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: none is not iterable"}
 {"t": "{{ 1|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
 {"t": "{{ none|length }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
 {"t": "{{ 'ab'|reverse }}", "out": "ba"}
@@ -681,7 +681,7 @@
 {"t": "{% for x in [1] %}{{ loop.foo }}{% endfor %}", "err": "undefined value (in case:1)"}
 {"t": "{% for x in [1] %}{{ loop.cycle }}{% endfor %}", "err": "undefined value (in case:1)", "j2": "<bound method LoopContext.cycle of <LoopContext 1/1>>", "why": "python-objects"}
 {"t": "{% for x in [1] %}{{ loop.changed }}{% endfor %}", "err": "undefined value (in case:1)", "j2": "<bound method LoopContext.changed of <LoopContext 1/1>>", "why": "python-objects"}
-{"t": "{% for x in [1, 2] %}{{ loop|list }}{% endfor %}", "err": "invalid operation: cannot convert value to list (in case:1)", "j2": "[(2, <LoopContext 2/2>)]", "why": "refused-strictly"}
+{"t": "{% for x in [1, 2] %}{{ loop|list }}{% endfor %}", "err": "invalid operation: cannot convert value to list (in case:1): invalid operation: plain object is not iterable", "j2": "[(2, <LoopContext 2/2>)]", "why": "refused-strictly"}
 {"t": "{% for x in [1, 2] %}{{ loop|length }}{% endfor %}", "out": "22"}
 {"t": "{% for x in [1, 2] %}{{ loop.nextitem is defined }}{% endfor %}", "out": "TrueFalse"}
 {"t": "{% for x in [1, 2]|reverse %}{{ loop }}{% endfor %}", "out": "<LoopContext 1/2><LoopContext 2/2>"}
@@ -692,8 +692,8 @@
 {"t": "{% for x in [1, 2] %}{{ loop.changed() }}{% endfor %}", "out": "TrueFalse"}
 {"t": "{% for x in [1, 2] %}{{ loop.changed(x, 1) }}{% endfor %}", "out": "TrueTrue"}
 {"t": "{% for x in [1] recursive %}{{ loop.depth }}{% if x < 3 %}{{ loop([x + 1]) }}{% endif %}{% endfor %}", "out": "123"}
-{"t": "{% for x in [1] recursive %}{{ loop(5) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1)"}
-{"t": "{% for x in [1] recursive %}{{ loop(x) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1)"}
+{"t": "{% for x in [1] recursive %}{{ loop(5) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1): invalid operation: number is not iterable (in case:1)"}
+{"t": "{% for x in [1] recursive %}{{ loop(x) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1): invalid operation: number is not iterable (in case:1)"}
 {"t": "{% for x in [1] recursive %}{{ loop() }}{% endfor %}", "err": "invalid operation: loop() takes one argument (in case:1)"}
 {"t": "{% for x in [[1, [2]]] recursive %}{% if x is sequence %}{{ loop(x) }}{% else %}{{ x }}{% endif %}{% endfor %}", "out": "12"}
 {"t": "{% for x in range(3) if x > 0 %}{{ loop.length }}{{ loop.index }}{% endfor %}", "out": "2122"}

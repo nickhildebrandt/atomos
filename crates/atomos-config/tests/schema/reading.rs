@@ -101,14 +101,22 @@ fn a_target_is_one_of_two_and_network_boot_is_refused_naming_its_decision() {
 #[test]
 fn a_missing_required_field_is_a_parse_error() {
     let error = read("test.yaml", "packages: [vim]\n").expect_err("name is required");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
 fn an_unknown_top_level_field_is_rejected() {
     let source = with_preamble("colour: blue\n");
     let error = read("test.yaml", &source).expect_err("unknown fields are rejected");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -119,7 +127,11 @@ fn an_unknown_field_inside_a_block_is_rejected() {
           timezon: Europe/Berlin
     "});
     let error = read("test.yaml", &source).expect_err("a typo must not be ignored");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
     // The file, the line and the column, once; and none of the lines around
     // it, which is where a secret would be.
     let said = error.to_string();
@@ -135,7 +147,11 @@ fn a_wrong_type_is_a_parse_error() {
         "name: x\nstorage:\n  pools:\n    - name: data\n      disks: two\n",
     )
     .expect_err("disks must be a number");
-    assert!(matches!(error, Error::Parse { .. }), "{error}");
+    assert!(
+        matches!(error, Error::Parse { .. }),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]
@@ -166,7 +182,11 @@ fn a_validation_error_says_what_to_do() {
 #[test]
 fn a_parse_error_names_the_file() {
     let error = read("somewhere/gw.yaml", "").expect_err("rejected");
-    assert!(error.to_string().contains("somewhere/gw.yaml"), "{error}");
+    assert!(
+        error.to_string().contains("somewhere/gw.yaml"),
+        "{}",
+        atomos_journal::said(&error)
+    );
 }
 
 #[test]

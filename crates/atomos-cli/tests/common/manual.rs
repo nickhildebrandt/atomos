@@ -470,8 +470,9 @@ pub(crate) fn held(at: &str, shown: &Shown, ran: &std::process::Output) -> Vec<S
         shown.output.clone().into_data(),
     ) {
         wrong.push(format!(
-            "{at}: `{}` says something else than the page shows:\n{difference}",
-            shown.command.join(" ")
+            "{at}: `{}` says something else than the page shows:\n{}",
+            shown.command.join(" "),
+            atomos_journal::said(&difference)
         ));
     }
     wrong
