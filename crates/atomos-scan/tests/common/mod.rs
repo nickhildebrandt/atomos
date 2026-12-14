@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The feeds of the fixtures, published as their publishers publish them,
+//! and a keeper that fetches them from there.
+
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use atomos_cache::Ceiling;
+use atomos_scan::feeds::Addresses;
+use atomos_scan::fetch::Keeper;
+use atomos_testkit::published::{Document, Published};
+
+/// Where the fixtures of the feeds are.
+pub(crate) fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("data/feeds")
+}
+
+/// The fixture `name`.
+pub(crate) fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(fixtures().join(name)).expect("a fixture")
+}
+
+/// `bytes`, gzip-compressed.
+pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    encoder.write_all(bytes).expect("written");
+    encoder.finish().expect("finished")
+}
+
+/// The SHA-256 of `bytes`, in lowercase hexadecimal.
+pub(crate) fn sha256(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::sha256(bytes))
+}
+
+/// A document of `body`, tagged `tag`.
+pub(crate) fn tagged(body: Vec<u8>, tag: &str) -> Document {
+    Document {
+        body,
+        entity_tag: Some(format!("\"{tag}\"")),
+        ..Document::default()
+    }
+}
+
+/// Every feed of the fixtures, published as its publisher publishes it
+/// ([`Published::feeds`]).
+pub(crate) fn published() -> Published {
+    Published::feeds(&fixtures())
+}
+
+/// Where `published` publishes each feed.
+pub(crate) fn addresses(published: &Published) -> Addresses {
+    Addresses {
+        tracker: published.url("/tracker/data/json"),
+        osv: published.url("/osv"),
+        nvd: published.url("/nvd"),
+        kev: published.url("/kev.json"),
+        epss: published.url("/epss/current.csv.gz"),
+    }
+}
+
+/// A keeper in `directory`, fetching from `published` and trusting it alone.
+pub(crate) fn keeper(directory: &Path, published: &Published) -> Keeper {
+    let agent =
+        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
+    Keeper::open(directory, &ceiling(), agent, addresses(published)).expect("a keeper")
+}
+
+/// The ceiling a test's keeper keeps its feeds under.
+pub(crate) fn ceiling() -> Ceiling {
+    Ceiling::new(1 << 30)
+}
+
+/// Every source package the fixtures' image `gw` holds: what is read of the
+/// tracker's export and OSV's archive.
+pub(crate) fn packages() -> BTreeSet<String> {
+    [
+        "openssh",
+        "openssl",
+        "linux",
+        "linux-signed-amd64",
+        "zlib",
+        "busybox",
+        "caddy",
+        "golang-1.24",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}

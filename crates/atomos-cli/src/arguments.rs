@@ -321,6 +321,23 @@ pub enum Command {
     /// time.
     Test(TestArguments),
 
+    /// Scan images for known vulnerabilities: what each one's bill of
+    /// materials names, held to Debian's security tracker, OSV, NVD, CISA's
+    /// catalogue of vulnerabilities known to be exploited (KEV) and FIRST's
+    /// scores of exploitation (EPSS).
+    ///
+    /// The feeds are fetched where they changed and kept in the cache, each
+    /// by its digest, which the report names; `--feeds` reproduces an
+    /// earlier report from exactly its feeds. Run where images are built,
+    /// never on a device.
+    ///
+    /// Exits with 0 where every image was assessed against current feeds and
+    /// nothing found holds one back; 4 where a finding does -- critical, or
+    /// exploited in the wild; 3 where the scan holds no verdict on all it
+    /// was given -- a Debian package it could not assess, or feeds older
+    /// than a day; 1 where it could not be made; 2 for a usage error.
+    Scan(ScanArguments),
+
     /// Keep the project's lock list: every package its images install,
     /// pinned, and the state of Debian's archive they were resolved against.
     Lock {
@@ -781,6 +798,37 @@ pub struct TestArguments {
     /// be the one the image lets in for it. Given again for each device.
     #[arg(long, value_name = "NETWORK/NAME=FILE")]
     pub peer: Vec<Borrowed>,
+}
+
+/// What `atomos scan` is told.
+#[derive(Debug, clap::Args)]
+pub struct ScanArguments {
+    /// An image's bill of materials, `<image>.cdx.json`, as `atomos build`
+    /// writes it beside the image. Given again for each image.
+    #[arg(long = "bill-of-materials", value_name = "FILE", required = true)]
+    pub bills: Vec<PathBuf>,
+
+    /// Answer with the report as JSON on standard output, in place of the
+    /// tables.
+    #[arg(long)]
+    pub json: bool,
+
+    /// Reproduce an earlier `atomos scan --json` report: take exactly the
+    /// feeds it names, by their digests, as they are kept here, and fetch
+    /// nothing. The same images and the same feeds make the same report;
+    /// feeds older than a day leave it no verdict on today (exit 3).
+    #[arg(long, value_name = "REPORT")]
+    pub feeds: Option<PathBuf>,
+
+    /// Where the feeds are kept, with every build's results. Defaults to
+    /// the user cache.
+    #[arg(long)]
+    pub cache: Option<PathBuf>,
+
+    /// How much the cache may keep, all of it together: a size, `80GiB`.
+    /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+    #[arg(long, value_parser = a_cache_size)]
+    pub cache_size: Option<u64>,
 }
 
 /// A size `--cache-size` or `ATOMOS_CACHE_SIZE` gives, in bytes, as a

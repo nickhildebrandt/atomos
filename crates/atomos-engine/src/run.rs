@@ -1322,7 +1322,7 @@ mod tests {
     fn catalogue() -> Catalogue {
         Catalogue::of(
             &format!(
-                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\n",
+                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\t\t\t\n",
                 digest(DEB)
             ),
             "http://archive/debian",

@@ -1784,9 +1784,9 @@ mod tests {
             // The root's zlib1g and base-files, and vim: 3 MiB, 2 MiB and 1
             // MiB to fetch.
             let catalogue = Catalogue::of(
-                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\t\t\tno\t\n\
-                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\n\
-                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\n",
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\t\t\tno\t\t\t\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\t\t\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\t\t\t\n",
                 "http://archive/debian",
             )
             .expect("a kept table");
@@ -2395,6 +2395,9 @@ mod tests {
                 sha256: sha256.map(str::to_owned),
                 url: None,
                 built_from: None,
+                source: None,
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
             }
         }
 

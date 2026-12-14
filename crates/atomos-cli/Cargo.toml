@@ -80,6 +80,8 @@ atomos-pools = { workspace = true }
 # (Q-157).
 atomos-pppoe = { workspace = true }
 atomos-qemu = { workspace = true }
+# `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
+atomos-scan = { workspace = true }
 atomos-settings = { workspace = true }
 atomos-tui = { workspace = true }
 atomos-vault = { workspace = true }
@@ -103,6 +105,9 @@ secrecy = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# The agent that fetches `atomos scan`'s feeds from the publisher its tests
+# stand up, trusting that publisher alone.
+atomos-https = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants: a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }

@@ -63,7 +63,7 @@ fn line(
     ));
     format!(
         "{name}\t{version}\t{architecture}\t{sha256}\tpool/{name}_{version}.deb\t1\t1\t\t{depends}\t\
-         {provides}\t{essential}\t{priority}\n"
+         {provides}\t{essential}\t{priority}\t\t\t\n"
     )
 }
 

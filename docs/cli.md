@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        b547e7a4600c  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        9f16e276bc08  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        752c0418ca5f  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   10b832fa1a32  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     32adddb512f9  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        b3c3628a44b6  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   b90cb4cc951f  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     737b2af62c4c  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1248,6 +1248,91 @@ atomos lock update examples/office
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init`, `--keyring`, `--dyndns`, `--pools` | The programs the images carry, as `build`'s |
+
+## `atomos scan --bill-of-materials <file>`
+
+Holds what an image's bill of materials names to what is known to be
+vulnerable -- Debian's security tracker, OSV, NVD, CISA's catalogue of
+vulnerabilities known to be exploited and FIRST's scores of exploitation --
+and lists every finding, most severe first ([the scan](build/scan.md),
+[decision 0075](decisions/0075-the-vulnerability-scan.md)). It reads the
+`<image>.cdx.json` a build writes beside the image, and nothing else of it;
+it runs where images are built, never on a device.
+
+The feeds are fetched live, where they changed since the last scan kept
+them, in the cache under `scan/`, each held to its SHA-256; the report names
+each by it. The first scan fetches some hundreds of megabytes -- the one
+below, of the test fixture's bill on 2026-12-14, took 73 seconds from an
+empty cache; with the feeds kept and asked only whether they changed, 27;
+and the same bill with `--feeds` of that report 5.1 (a debug build, on a
+machine under load): the feeds are read as they are kept, and only the
+packages the image holds are kept of them.
+
+**It exits with 0 where every image was assessed against current feeds and
+no finding holds one back; with 4 where one does** -- a critical finding, or
+one CISA knows exploited in the wild (round 16, Q-338); **with 3 where it
+holds no verdict** -- any package of an image not assessed, nothing of an
+image assessed, a feed older than a day or never fetched here. 1 is a scan
+that could not be made -- a bill that does not read, a feed that could not
+be fetched or is not as it was kept -- and 2 a usage error, as everywhere.
+
+```sh
+atomos scan --bill-of-materials gw.cdx.json
+```
+
+```text
+ ✓ [1] Read the bill of materials                                                              0.0 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                                6.2 s
+ ✓ [3] Match the packages                                                                      0.2 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                  1 min 06 s
+┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
+│ Bill of materials  gw.cdx.json                                                                   │
+│ Debian             trixie                                                                        │
+│ Assessed           9 source packages                                                             │
+│ Found              509 critical, 3044 high, 1600 medium, 33 low, 77 negligible, 4152 unknown     │
+├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
+│ SEVERITY                                                                                         │
+│ VULNERABILITY                                                                                    │
+│                PACKAGE      EXPLOITED   EPSS    FIXED IN                                         │
+│ critical                                                                                         │
+│ CVE-2026-98432                                                                                   │
+│                linux        no          81.6%   6.12.113-1                                       │
+│ critical                                                                                         │
+...
+├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
+│ linux        6.12.57-1                 9149 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ openssh      1:9.2p1-2                 49 findings, held by openssh-client, openssh-server       │
+│ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
+│ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
+│ golang-1.24  1.24.4-1                  86 findings, held by caddy                                │
+│ caddy        2.6.2-12                  12 findings, held by caddy                                │
+│ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Feeds, as fetched, by their SHA-256 ────────────────────────────────────────────────────────────┐
+│ debian-security-tracker  2026-12-14T05:54:13Z                                                    │
+│ 8d8b8b96d5f712ae23f47e010eee3a8bfcf6bc6892e6bd37052b49a19c91df3c                                 │
+│ osv-debian-13            2026-12-14T05:54:14Z                                                    │
+│ 5dcb47e9fd435ab0c9dca95d97c54f9a10659f4cd4b489f9703009b310c7de96                                 │
+...
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: 514 findings hold the scan to failing: critical, or exploited in the wild
+```
+
+(A bill of old versions, the scan's test fixture: trixie's own are some
+hundred kernel updates on. Its ninth source package is `atomos-openzfs`,
+assessed as the OpenZFS 2.4.5 it was built from against Debian's
+`zfs-linux`, of which nothing affects it. A table wider than the frame is
+set a cell to a line, as every summary is.) Each finding says whether CISA knows it
+exploited, since when; its EPSS probability; and the version that fixes it,
+`not yet` where none does, `undetermined` where Debian has not looked. The
+last frame names every feed by its digest and when it was fetched.
+
+| Option | Meaning |
+| --- | --- |
+| `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
+| `--json` | The report on standard output in the versioned envelope of roadmap M3.19: `{"version": 1, "result": {"feeds": [...], "images": [...]}, "warnings": [{"id": ..., "text": ...}]}` |
+| `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day exit 3 |
+| `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |
 
 ## `atomos test [file]`
 

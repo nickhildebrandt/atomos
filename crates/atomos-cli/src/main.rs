@@ -32,6 +32,7 @@ mod material;
 mod peers;
 mod placing;
 mod reading;
+mod scan;
 mod slot;
 mod testing;
 mod validate;
@@ -90,7 +91,8 @@ fn one_machine_where_asked(
 }
 
 /// The command `cli` names, run: what the program exits with -- a success
-/// but for `atomos lock update`, whose exit says whether anything changed.
+/// but for `atomos lock update`, whose exit says whether anything changed,
+/// and `atomos scan`, whose exit says whether a finding holds an image back.
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
     let ran = match &cli.command {
         Command::Validate {
@@ -191,6 +193,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Lock { what } => return lock::command(what, cli.yes, output),
+        Command::Scan(arguments) => return scan::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)
 }

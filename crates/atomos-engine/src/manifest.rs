@@ -175,6 +175,34 @@ pub struct Package {
     /// by its digest. Left out of the record for every other package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_from: Option<String>,
+    /// The source package it was built from, by the name and version dpkg
+    /// keeps (its `Source` field, or the package itself where it names
+    /// none): what Debian's security tracker files a vulnerability against.
+    /// Absent in a record written before atomos kept it, and for a package
+    /// dpkg did not install.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
+    /// The source packages whose code it carries beyond its own, each at
+    /// the version it was built with (`Built-Using`): a signed kernel's
+    /// `linux`, a static program's libraries. A vulnerability of one is a
+    /// vulnerability of this package too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub built_using: Vec<Source>,
+    /// The source packages linked statically into it, each at the version
+    /// it was linked with (`Static-Built-Using`, Debian Policy 7.8): a Go
+    /// or Rust program's standard library and crates, which dh-golang and
+    /// dh-cargo record there. A vulnerability of one is this package's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub static_built_using: Vec<Source>,
+}
+
+/// A source package, at one version: what a binary package was built from.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Source {
+    /// Its name.
+    pub name: String,
+    /// Its version.
+    pub version: String,
 }
 
 /// The package tooling a finished image does without (Q-402, decision
@@ -280,7 +308,8 @@ pub fn version(record: &str) -> Option<String> {
 /// which no index names, as the step that installed it noted it beside the
 /// tree ([`crate::run::Report::built`]): the SHA-256 of its file and the
 /// source it was built from. Nothing in the image is taken for such a note,
-/// so nothing a step ran can name a package by one.
+/// so nothing a step ran can name a package by one. With each, the source
+/// packages it was built from and carries, as dpkg's database names them.
 ///
 /// Read from the image rather than from what was asked for: what was asked for
 /// is a list of names, and what is installed is those and everything they
@@ -292,30 +321,41 @@ pub fn installed(
     catalogue: &crate::index::Catalogue,
     built: &[Built],
 ) -> Vec<Package> {
-    let mut packages: Vec<Package> = versions(image)
+    let mut packages: Vec<Package> = statuses(image)
         .into_iter()
-        .map(|((name, architecture), version)| {
-            if let Some(entry) = catalogue.entry(&name, &version, &architecture) {
-                return Package {
-                    sha256: Some(entry.sha256.clone()),
-                    url: Some(entry.url.clone()),
-                    built_from: None,
-                    name,
-                    version,
-                    architecture,
+        .map(|installed| {
+            let Installed {
+                name,
+                architecture,
+                version,
+                source,
+                built_using,
+                static_built_using,
+            } = installed;
+            let (sha256, url, built_from) =
+                if let Some(entry) = catalogue.entry(&name, &version, &architecture) {
+                    (Some(entry.sha256.clone()), Some(entry.url.clone()), None)
+                } else {
+                    let ours = built.iter().find(|built| {
+                        (&built.name, &built.version, &built.architecture)
+                            == (&name, &version, &architecture)
+                    });
+                    (
+                        ours.map(|built| built.sha256.clone()),
+                        None,
+                        ours.map(|built| built.source.clone()),
+                    )
                 };
-            }
-            let ours = built.iter().find(|built| {
-                (&built.name, &built.version, &built.architecture)
-                    == (&name, &version, &architecture)
-            });
             Package {
-                sha256: ours.map(|built| built.sha256.clone()),
-                url: None,
-                built_from: ours.map(|built| built.source.clone()),
                 name,
                 version,
                 architecture,
+                sha256,
+                url,
+                built_from,
+                source: Some(source),
+                built_using,
+                static_built_using,
             }
         })
         .collect();
@@ -328,26 +368,85 @@ pub fn installed(
 /// behind. Nothing for an image with no `dpkg` database.
 #[must_use]
 pub fn versions(image: &Rootfs) -> Versions {
+    statuses(image)
+        .into_iter()
+        .map(|installed| ((installed.name, installed.architecture), installed.version))
+        .collect()
+}
+
+/// One package as dpkg's database says it is installed.
+struct Installed {
+    name: String,
+    architecture: String,
+    version: String,
+    source: Source,
+    built_using: Vec<Source>,
+    static_built_using: Vec<Source>,
+}
+
+/// Every package dpkg's database in `image` says is installed, by its
+/// paragraph: `Status` ending in `installed`, and a name, an architecture and
+/// a version. dpkg wrote the file itself, so a paragraph short of one is one
+/// it is still writing, and passed over.
+fn statuses(image: &Rootfs) -> Vec<Installed> {
     let Some(status) = image.read(DPKG_STATUS) else {
-        return Versions::new();
+        return Vec::new();
     };
-    String::from_utf8_lossy(status)
-        .split("\n\n")
-        .filter_map(|paragraph| {
-            let field = |name: &str| {
-                paragraph
-                    .lines()
-                    .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
-                    .map(|value| value.trim().to_owned())
+    let status = String::from_utf8_lossy(status);
+    crate::audit::Package::all(&status)
+        .into_iter()
+        .filter(crate::audit::Package::installed)
+        .filter_map(|package| {
+            let given = |name: &str| {
+                Some(package.field(name))
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
             };
-            // `install ok installed`.
-            if !field("Status")?.ends_with(" installed") {
-                return None;
-            }
-            Some((
-                (field("Package")?, field("Architecture")?),
-                field("Version")?,
-            ))
+            let (name, version) = (given("Package")?, given("Version")?);
+            Some(Installed {
+                source: source(given("Source").as_deref(), &name, &version),
+                built_using: built_using(package.field("Built-Using")),
+                static_built_using: built_using(package.field("Static-Built-Using")),
+                architecture: given("Architecture")?,
+                name,
+                version,
+            })
+        })
+        .collect()
+}
+
+/// The source package a `Source` field names -- `openssl`, or `gcc-14
+/// (14.2.0-19)` where its version is not the package's -- and where there
+/// is none, the package itself (Debian Policy 5.6.1).
+pub(crate) fn source(field: Option<&str>, name: &str, version: &str) -> Source {
+    let (named, versioned) = match field {
+        Some(field) => match field.split_once('(') {
+            Some((named, rest)) => (named.trim(), rest.trim().trim_end_matches(')').trim()),
+            None => (field.trim(), version),
+        },
+        None => (name, version),
+    };
+    Source {
+        name: named.to_owned(),
+        version: versioned.to_owned(),
+    }
+}
+
+/// The source packages a `Built-Using` or `Static-Built-Using` field names,
+/// each at the one version it was built with: `linux (= 6.12.57-1), gcc-14
+/// (= 14.2.0-19)` (Debian Policy 7.8). A part with no `(= version)` names no version, and nothing
+/// it could be matched at: it is passed over.
+pub(crate) fn built_using(field: &str) -> Vec<Source> {
+    field
+        .split(',')
+        .filter_map(|part| {
+            let (name, rest) = part.split_once('(')?;
+            let version = rest.trim().strip_prefix('=')?.strip_suffix(')')?.trim();
+            let name = name.trim();
+            (!name.is_empty() && !version.is_empty()).then(|| Source {
+                name: name.to_owned(),
+                version: version.to_owned(),
+            })
         })
         .collect()
 }

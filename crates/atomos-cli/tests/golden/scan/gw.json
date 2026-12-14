@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "result": {
+    "feeds": [
+      {
+        "feed": "debian-security-tracker",
+        "url": "https://localhost:<port>/tracker/data/json",
+        "sha256": "c97d43ab35f9744f5df8ef07d8dc397b2a594e3c136306fcea7628c474de785a",
+        "size": 2380,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"tracker-1\""
+      },
+      {
+        "feed": "osv-debian-13",
+        "url": "https://localhost:<port>/osv/Debian:13/all.zip",
+        "sha256": "82ebbc46837808c7c2d7996c911c447e96a3b741b170ae0fe57f386f1be20dae",
+        "size": 2645,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"osv-1\""
+      },
+      {
+        "feed": "cisa-kev",
+        "url": "https://localhost:<port>/kev.json",
+        "sha256": "22c0736884ddf868a01646efd6311425d47fb3f9e4b0907dce5c7f9710b7e52c",
+        "size": 750,
+        "fetched": "<when it was fetched>",
+        "modified": "Fri, 11 Dec 2026 20:18:40 GMT"
+      },
+      {
+        "feed": "first-epss",
+        "url": "https://localhost:<port>/epss/current.csv.gz",
+        "sha256": "0c27f9b78666aef1ca41ad1181941e249a8597adb490cbb0e1024468fae64f27",
+        "size": 145,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"epss-1\""
+      },
+      {
+        "feed": "nvd-2008",
+        "url": "https://localhost:<port>/nvd/nvdcve-2.0-2008.json.gz",
+        "sha256": "30f592146e4881ca0e8d0e1be57a4754cc61ad3269d576a66c08b5abf200a7e9",
+        "size": 329,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"nvd-2008\""
+      },
+      {
+        "feed": "nvd-2024",
+        "url": "https://localhost:<port>/nvd/nvdcve-2.0-2024.json.gz",
+        "sha256": "c4d25ae2a3fc6c6a9d083b8cd5179e2516a848970a08a9a2f71de0bfc92bf133",
+        "size": 349,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"nvd-2024\""
+      },
+      {
+        "feed": "nvd-2026",
+        "url": "https://localhost:<port>/nvd/nvdcve-2.0-2026.json.gz",
+        "sha256": "d01deb4b5489121694ff5dea0d766f5b3025b434d77ea8cd48a9cf54abaad872",
+        "size": 410,
+        "fetched": "<when it was fetched>",
+        "entity_tag": "\"nvd-2026\""
+      }
+    ],
+    "images": [
+      {
+        "bill_of_materials": "gw.cdx.json",
+        "image": {
+          "name": "gw",
+          "sha256": "abababababababababababababababababababababababababababababababab"
+        },
+        "release": "trixie",
+        "assessed": 9,
+        "counts": {
+          "critical": 1,
+          "high": 1,
+          "medium": 3,
+          "low": 0,
+          "negligible": 1,
+          "unknown": 1,
+          "blocking": 2
+        },
+        "vulnerabilities": [
+          {
+            "id": "CVE-2026-2",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "openssl",
+              "version": "3.5.1-1",
+              "binaries": [
+                "libssl3t64"
+              ],
+              "carried_by": []
+            },
+            "status": "unfixed",
+            "severity": "critical",
+            "cvss": {
+              "version": "3.1",
+              "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "score": 9.8,
+              "source": "openssl.org"
+            },
+            "epss": {
+              "probability": 0.00052,
+              "percentile": 0.18342
+            },
+            "debian": {
+              "urgency": "not_yet_assigned",
+              "scope": "remote"
+            },
+            "description": "A heap overflow in the QUIC client.",
+            "sources": [
+              "debian-security-tracker"
+            ]
+          },
+          {
+            "id": "CVE-2024-6387",
+            "aliases": [
+              "DEBIAN-CVE-2024-6387",
+              "DSA-5724-1"
+            ],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "openssh",
+              "version": "1:9.2p1-2",
+              "binaries": [
+                "openssh-client",
+                "openssh-server"
+              ],
+              "carried_by": []
+            },
+            "status": "fixable",
+            "fixed": "1:9.7p1-7",
+            "severity": "high",
+            "cvss": {
+              "version": "3.1",
+              "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+              "score": 8.1,
+              "source": "redhat.com"
+            },
+            "exploited": {
+              "added": "2026-11-02",
+              "due": "2026-11-23",
+              "ransomware": false
+            },
+            "epss": {
+              "probability": 0.4318,
+              "percentile": 0.97411
+            },
+            "debian": {
+              "urgency": "high",
+              "scope": "remote"
+            },
+            "description": "A signal handler race condition in sshd (regreSSHion).",
+            "sources": [
+              "debian-security-tracker",
+              "osv-debian-13"
+            ]
+          },
+          {
+            "id": "CVE-2026-3",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "linux",
+              "version": "6.12.57-1",
+              "binaries": [],
+              "carried_by": [
+                "linux-image-6.12.57+deb13-amd64"
+              ]
+            },
+            "status": "fixable",
+            "fixed": "6.12.58-1",
+            "severity": "medium",
+            "cvss": {
+              "version": "4.0",
+              "vector": "CVSS:4.0/AV:L/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:H/SC:N/SI:N/SA:N",
+              "score": 5.3,
+              "source": "nvd.nist.gov"
+            },
+            "debian": {
+              "urgency": "medium",
+              "scope": "local",
+              "no_advisory": "postponed"
+            },
+            "description": "A use after free in netfilter.",
+            "sources": [
+              "debian-security-tracker"
+            ]
+          },
+          {
+            "id": "CVE-2026-5",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "golang-1.24",
+              "version": "1.24.4-1",
+              "binaries": [],
+              "carried_by": [
+                "caddy"
+              ]
+            },
+            "status": "fixable",
+            "fixed": "1.24.6-1",
+            "severity": "medium",
+            "debian": {
+              "urgency": "medium",
+              "scope": "remote"
+            },
+            "description": "A race in database/sql.",
+            "sources": [
+              "debian-security-tracker"
+            ]
+          },
+          {
+            "id": "CVE-2026-6",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "zfs-linux",
+              "version": "2.4.5",
+              "upstream": "OpenZFS",
+              "binaries": [
+                "atomos-openzfs"
+              ],
+              "carried_by": []
+            },
+            "status": "fixable",
+            "fixed": "2.4.6",
+            "severity": "medium",
+            "debian": {
+              "urgency": "medium",
+              "scope": "local"
+            },
+            "description": "A fault in zfs receive.",
+            "sources": [
+              "debian-security-tracker"
+            ]
+          },
+          {
+            "id": "CVE-2008-3844",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "openssh",
+              "version": "1:9.2p1-2",
+              "binaries": [
+                "openssh-client",
+                "openssh-server"
+              ],
+              "carried_by": []
+            },
+            "status": "unfixed",
+            "severity": "negligible",
+            "cvss": {
+              "version": "2.0",
+              "vector": "AV:N/AC:M/Au:N/C:C/I:C/A:C",
+              "score": 9.3,
+              "source": "nvd.nist.gov"
+            },
+            "epss": {
+              "probability": 0.0128,
+              "percentile": 0.78021
+            },
+            "debian": {
+              "urgency": "unimportant",
+              "scope": "remote",
+              "no_advisory": "ignored"
+            },
+            "description": "Certain Red Hat packages of OpenSSH were signed by an intruder.",
+            "sources": [
+              "debian-security-tracker"
+            ]
+          },
+          {
+            "id": "CVE-2026-4",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "busybox",
+              "version": "1:1.37.0-6",
+              "binaries": [
+                "busybox-static"
+              ],
+              "carried_by": []
+            },
+            "status": "fixable",
+            "fixed": "1:1.37.0-7",
+            "severity": "unknown",
+            "description": "busybox's wget follows a redirect to a file.",
+            "sources": [
+              "osv-debian-13"
+            ]
+          }
+        ],
+        "unassessed": []
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "id": "feeds-reproduced",
+      "text": "the feeds of feeds.json, fetched <when it was fetched>: a reproduction of that report, not an assessment of today"
+    }
+  ]
+}

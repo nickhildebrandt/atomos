@@ -119,6 +119,7 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
             "build",
             "vault",
             "settings",
+            "scan",
             "completions",
         ] {
             assert!(script.contains(command), "{shell} has no {command}");
@@ -370,7 +371,10 @@ fn with_verbose_everything_is_logged_between_the_steps() {
 /// Run `atomos` in `at` with nobody there: no terminal to read, standard
 /// input closed, in a process group of its own so that a read of the terminal
 /// it was started from would stop it rather than wait. Answers whether it
-/// ended in time, and what it said.
+/// ended in time, and what it said -- read while it runs, so that an answer
+/// larger than a pipe holds (the completion script for bash is) is not
+/// taken for a wait; past the deadline its whole process group is ended,
+/// so that nothing it started holds what it said open.
 fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", at.join(".administrator/id_atomos"))
@@ -383,25 +387,36 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
         .process_group(0)
         .spawn()
         .expect("the binary this test was built beside");
+    let reading = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_string(&mut text);
+            }
+            text
+        })
+    };
+    let out = reading(child.stdout.take().map(|pipe| Box::new(pipe) as _));
+    let error = reading(child.stderr.take().map(|pipe| Box::new(pipe) as _));
     let started = Instant::now();
     let ended = loop {
         if let Some(status) = child.try_wait().expect("waitable") {
             break Some(status.success());
         }
         if started.elapsed() > Timeout::Start.duration() {
-            let _ = child.kill();
+            // Its whole group: a child of its own that holds its output
+            // open would keep the readers waiting past the deadline.
+            let _ = rustix::process::kill_process_group(
+                rustix::process::Pid::from_child(&child),
+                rustix::process::Signal::KILL,
+            );
             let _ = child.wait();
             break None;
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    let mut said = String::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_string(&mut said);
-    }
-    if let Some(mut stderr) = child.stderr.take() {
-        let _ = stderr.read_to_string(&mut said);
-    }
+    let mut said = out.join().expect("its answer");
+    said.push_str(&error.join().expect("what it said"));
     (ended, said)
 }
 
@@ -414,6 +429,7 @@ fn every_command_runs_to_its_end_without_a_person() {
     image[512..520].copy_from_slice(b"EFI PART");
     std::fs::write(at.join("gw.img"), &image).expect("an image");
     std::fs::write(at.join("machine.yaml"), "hostname: gw01\n").expect("settings");
+    std::fs::write(at.join("gw.cdx.json"), "{\"bomFormat\": \"CycloneDX\"}").expect("a bill");
 
     let commands: &[&[&str]] = &[
         &["validate", "gw.atomos.yaml"],
@@ -453,6 +469,17 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at the first machine's build, which stops without its init
         // before it fetches anything.
         &["lock", "update", "--init", "missing"],
+        // Ends at the report whose feeds it is to take, which is not there,
+        // before anything is fetched.
+        &[
+            "scan",
+            "--feeds",
+            "gw.scan.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+        ],
     ];
     let covered: Vec<String> = commands
         .iter()

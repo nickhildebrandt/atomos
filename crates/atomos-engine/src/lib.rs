@@ -26,7 +26,7 @@ pub mod lock;
 pub mod manifest;
 pub mod material;
 pub mod miss;
-mod moment;
+pub mod moment;
 pub mod openpgp;
 mod order;
 pub mod outputs;

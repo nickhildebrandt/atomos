@@ -431,9 +431,12 @@ fn tarball_name() -> String {
     format!("zfs-{VERSION}.tar.gz")
 }
 
-/// Where the release is, which [`SHA256`] pins: what the package is built
-/// from, and what the build's record names it by.
-fn release_url() -> String {
+/// Where the release is, which this module pins by its SHA-256: what the
+/// package is built from, and what the build's record names it by -- and
+/// what `atomos scan` holds the package to OpenZFS's upstream by (decision
+/// 0075).
+#[must_use]
+pub fn release_url() -> String {
     format!("{RELEASES}/zfs-{VERSION}/{}", tarball_name())
 }
 

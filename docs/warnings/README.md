@@ -64,7 +64,8 @@ that did.
 | not built yet | What the configuration says and nothing builds yet |
 | the build | What the build machine could not do for this build: the archive, the cache |
 | the test | What a test could not show |
-| notice | What the build did that the operator may not expect: information, not a warning |
+| the scan | What a vulnerability scan could not show: a verdict it does not hold on all of an image |
+| notice | What a build or a scan did that the operator may not expect: information, not a warning |
 
 ## Acknowledging a warning
 
@@ -160,4 +161,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the build | The record was built by an atomos whose tree was not its commit | no |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | no |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | no |
+| [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | no |
+| [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are older than a day | no |
 | [`package-unit-disabled`](package-unit-disabled.md) | notice | A package's unit is left disabled: a service runs only through a module | no |
+| [`feeds-reproduced`](feeds-reproduced.md) | notice | The scan took the feeds an earlier report names, and fetched none | no |

@@ -698,7 +698,7 @@ fn catalogue() -> Catalogue {
         .chain([&pinned("vim", "2:9.1.1230-3", DEBIAN, &[])])
         .map(|one| {
             format!(
-                "{}\t{}\t{}\t{}\t{}\t{}\t0\t\t\t\tno\t\n",
+                "{}\t{}\t{}\t{}\t{}\t{}\t0\t\t\t\tno\t\t\t\t\n",
                 one.name,
                 one.version,
                 one.architecture,
@@ -790,6 +790,9 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             sha256: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).sha256),
             url: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).url),
             built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         },
     };
     let left = lock::held(

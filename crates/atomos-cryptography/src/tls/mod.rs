@@ -6,7 +6,9 @@
 //! every HTTPS request of atomos's is made over: the machine's own trust
 //! store, as [`trust`] finds it, and the host name checked. And the
 //! server's hello, read for the group a handshake agreed ([`hello`]), which
-//! the test daemon's TLS checker asks.
+//! the test daemon's TLS checker asks. And a [`Server`] as the policy's
+//! server profile says one speaks ([`crate::policy::TLS_SERVER`]), which a
+//! test stands up for those clients to ask.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -14,6 +16,7 @@
 //! test daemon's alone and is not here.
 
 pub mod hello;
+mod server;
 pub mod trust;
 
 use std::fmt;
@@ -23,6 +26,8 @@ use std::path::Path;
 use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
 
 use crate::policy::{self, TlsVersion};
+
+pub use server::Server;
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
 /// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision
@@ -67,6 +72,12 @@ pub enum Error {
         host: String,
         /// Why: the certificate's verdict where that refused it, else
         /// OpenSSL's.
+        why: String,
+    },
+    /// A [`Server`]'s handshake did not come to a connection.
+    #[error("TLS with a client: {why}")]
+    Unaccepted {
+        /// Why, as OpenSSL said it.
         why: String,
     },
 }
@@ -251,6 +262,15 @@ impl<S> Stream<S> {
     /// The stream it is made over, to set how long a step may take.
     pub fn get_mut(&mut self) -> &mut S {
         self.0.get_mut()
+    }
+}
+
+impl<S: Read + Write> Stream<S> {
+    /// The connection closed as TLS closes one: its `close_notify` sent,
+    /// so that the peer can tell the end from a connection cut short.
+    /// Where it can no longer be sent, the stream is dropped all the same.
+    pub fn close(mut self) {
+        let _ = self.0.shutdown();
     }
 }
 

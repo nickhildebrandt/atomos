@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
 [dependencies]
+# The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
+# server as the policy's server profile says one speaks, under a certificate
+# of its own -- chosen there and nowhere else (decision 0074).
+atomos-cryptography = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.

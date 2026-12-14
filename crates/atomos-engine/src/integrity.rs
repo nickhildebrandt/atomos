@@ -675,7 +675,7 @@ mod tests {
     fn catalogue(deb: &[u8]) -> Catalogue {
         Catalogue::of(
             &format!(
-                "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\t\t\tno\t\n",
+                "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\t\t\tno\t\t\t\t\n",
                 digest(deb),
                 deb.len()
             ),

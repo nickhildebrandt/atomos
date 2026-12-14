@@ -43,7 +43,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::io::{Read as _, Write as _};
+use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -170,6 +170,16 @@ impl Ceiling {
         self
     }
 
+    /// The same ceiling, counting the store at `directory` too, as though
+    /// it were opened under it ([`Store::within`]): a store another process
+    /// writes -- the vulnerability scan's feeds beside a build's results --
+    /// is weighed by this one's, one number for all of a machine's cache.
+    #[must_use]
+    pub fn storing(self, directory: impl Into<PathBuf>) -> Self {
+        self.add(Place::Store(directory.into()));
+        self
+    }
+
     fn add(&self, place: Place) {
         let mut places = self.places();
         if !places.contains(&place) {
@@ -288,13 +298,83 @@ impl Store {
     ///
     /// [`Error`], naming the cache and what the system said.
     pub fn put(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
-        self.write(key, payload)?;
-        // After the write rather than before it, so that an entry is never
-        // refused for being the one that would not fit: what is kept is
-        // decided by what has been used, not by what happens to arrive last.
-        // And only when the store may be full, which the first write of a
-        // handle does not know and the rest are counted towards.
-        let added = (HEADER + payload.len()) as u64;
+        // The key is a name before anything is written for it.
+        self.entry(key)?;
+        let mut writing = self.writing()?;
+        let written = writing.write_all(payload);
+        writing.finish(key, written)
+    }
+
+    /// An entry written as it comes -- a feed of hundreds of megabytes as it
+    /// arrives, never held whole -- and kept under a key named only once it
+    /// is whole: [`Writing::keep`]. Written to a temporary file, as
+    /// [`Store::put`] writes, and taken away again where it is never kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`], naming the cache, where no file can be made in
+    /// its staging folder, or that folder is a link.
+    pub fn writing(&self) -> Result<Writing<'_>, Error> {
+        let staging = self.staging();
+        if !a_folder(&staging) {
+            return Err(self.unusable(std::io::Error::other(format!(
+                "{} is a link, and a store writes nothing through one",
+                staging.display()
+            ))));
+        }
+        let (temporary, file) = self.temporary().map_err(|source| self.unusable(source))?;
+        Ok(Writing {
+            store: self,
+            temporary,
+            file: std::io::BufWriter::new(file),
+            length: 0,
+            kept: false,
+        })
+    }
+
+    /// What is stored under a key, as a reader of its payload that reads no
+    /// more of it than it is asked for: a feed of hundreds of megabytes read
+    /// as it is parsed. A miss as [`Store::get`]'s; and a file cut short
+    /// since it was opened ends early, which its reader's hash catches, as
+    /// it catches every other wrong entry.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadKey`] for a key that is not a name. Everything else is a
+    /// miss.
+    pub fn reader(&self, key: &str) -> Result<Option<Payload>, Error> {
+        let (directory, path) = self.entry(key)?;
+        let linked = std::fs::symlink_metadata(&path).is_ok_and(|found| !found.is_file());
+        if !a_folder(&directory) || linked {
+            return Ok(None);
+        }
+        let Ok(mut file) = std::fs::File::open(&path) else {
+            return Ok(None);
+        };
+        let Some(length) = length_of(&file) else {
+            return Ok(None);
+        };
+        // Used now, as [`Store::get`] says.
+        let _ = file.set_modified(std::time::SystemTime::now());
+        Ok(file
+            .seek(std::io::SeekFrom::Start(HEADER as u64))
+            .ok()
+            .map(|_| Payload {
+                file,
+                length,
+                at: 0,
+            }))
+    }
+
+    /// Account for `added` bytes just written: tidy where the store may now
+    /// be past its ceiling.
+    ///
+    /// After the write rather than before it, so that an entry is never
+    /// refused for being the one that would not fit: what is kept is decided
+    /// by what has been used, not by what happens to arrive last. And only
+    /// when the store may be full, which the first write of a handle does
+    /// not know and the rest are counted towards.
+    fn written(&self, added: u64) {
         let shared = &self.ceiling.shared;
         let counted = shared
             .held
@@ -304,39 +384,6 @@ impl Store {
         if counted.map_or(true, |before| before.saturating_add(added) > shared.bytes) {
             self.tidy();
         }
-        Ok(())
-    }
-
-    /// Write one entry.
-    fn write(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
-        let (directory, path) = self.entry(key)?;
-        // Keys are spread by their first two characters, because a cache with
-        // one directory and a hundred thousand files in it is slow on every
-        // filesystem in a different way.
-        std::fs::create_dir_all(&directory).map_err(|source| self.unusable(source))?;
-        if let Some(linked) = [&directory, &self.staging()]
-            .into_iter()
-            .find(|folder| !a_folder(folder))
-        {
-            return Err(self.unusable(std::io::Error::other(format!(
-                "{} is a link, and a store writes nothing through one",
-                linked.display()
-            ))));
-        }
-
-        let (temporary, mut file) = self.temporary().map_err(|source| self.unusable(source))?;
-
-        let mut write = || -> std::io::Result<()> {
-            file.write_all(MAGIC)?;
-            file.write_all(&(payload.len() as u64).to_le_bytes())?;
-            file.write_all(payload)?;
-            std::fs::rename(&temporary, &path)
-        };
-
-        write().map_err(|source| {
-            let _ = std::fs::remove_file(&temporary);
-            self.unusable(source)
-        })
     }
 
     /// A file of its own in the staging directory, made where no other is:
@@ -353,7 +400,13 @@ impl Store {
                 .create_new(true)
                 .open(&temporary)
             {
-                Ok(file) => return Ok((temporary, file)),
+                // The payload begins after the header, which is written
+                // once its length is known.
+                Ok(mut file) => {
+                    return file
+                        .seek(std::io::SeekFrom::Start(HEADER as u64))
+                        .map(|_| (temporary, file));
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
             }
@@ -448,6 +501,151 @@ impl Store {
             path: self.root.display().to_string(),
             source,
         }
+    }
+}
+
+/// An entry being written as it comes ([`Store::writing`]): kept under its
+/// key by [`Writing::keep`], and taken away, never kept, where it is
+/// dropped before.
+#[derive(Debug)]
+pub struct Writing<'a> {
+    store: &'a Store,
+    temporary: PathBuf,
+    file: std::io::BufWriter<std::fs::File>,
+    /// How much of the payload is written.
+    length: u64,
+    /// Whether it is kept: renamed away from its temporary name, which
+    /// another writer may take again.
+    kept: bool,
+}
+
+impl Writing<'_> {
+    /// How much of the payload is written.
+    #[must_use]
+    pub fn length(&self) -> u64 {
+        self.length
+    }
+
+    /// The entry, whole, kept under `key`: its length written in its
+    /// header and the file renamed into place, so that nobody reads it
+    /// while it is being written -- not synced, as [`Store::put`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadKey`] for a key that is not a name; [`Error::Unusable`],
+    /// naming the cache, where it could not be kept. Either way nothing is
+    /// left behind.
+    pub fn keep(self, key: &str) -> Result<(), Error> {
+        self.finish(key, Ok(()))
+    }
+
+    /// The entry kept under `key`, as [`Writing::keep`] keeps it -- unless
+    /// what was `written` into it failed, which is said as a failure to keep
+    /// it, and nothing is left behind.
+    fn finish(mut self, key: &str, written: std::io::Result<()>) -> Result<(), Error> {
+        let store = self.store;
+        let (directory, path) = store.entry(key)?;
+        // Keys are spread by their first two characters, because a cache with
+        // one directory and a hundred thousand files in it is slow on every
+        // filesystem in a different way.
+        std::fs::create_dir_all(&directory).map_err(|source| store.unusable(source))?;
+        if !a_folder(&directory) {
+            return Err(store.unusable(std::io::Error::other(format!(
+                "{} is a link, and a store writes nothing through one",
+                directory.display()
+            ))));
+        }
+        let length = self.length;
+        let finish = || -> std::io::Result<()> {
+            written?;
+            self.file.flush()?;
+            let mut header = MAGIC.to_vec();
+            header.extend(length.to_le_bytes());
+            std::os::unix::fs::FileExt::write_all_at(self.file.get_ref(), &header, 0)?;
+            std::fs::rename(&self.temporary, &path)
+        };
+        finish().map_err(|source| store.unusable(source))?;
+        self.kept = true;
+        store.written(HEADER as u64 + length);
+        Ok(())
+    }
+}
+
+impl std::io::Write for Writing<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.file.write(bytes)?;
+        self.length += written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
+    }
+}
+
+impl Drop for Writing<'_> {
+    /// What was never kept goes: a file half-written stays in staging only
+    /// where the process itself did not live to take it away.
+    fn drop(&mut self) {
+        if !self.kept {
+            let _ = std::fs::remove_file(&self.temporary);
+        }
+    }
+}
+
+/// The payload of an entry ([`Store::reader`]), read and sought within it
+/// alone: its header is never part of it, and nothing past its length is.
+#[derive(Debug)]
+pub struct Payload {
+    file: std::fs::File,
+    /// How long the payload is.
+    length: u64,
+    /// Where in it the next read starts.
+    at: u64,
+}
+
+impl Payload {
+    /// How long the payload is, as its header says.
+    #[must_use]
+    pub fn length(&self) -> u64 {
+        self.length
+    }
+}
+
+impl std::io::Read for Payload {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.length.saturating_sub(self.at);
+        let most = usize::try_from(left).map_or(buffer.len(), |left| left.min(buffer.len()));
+        let read = self.file.read(&mut buffer[..most])?;
+        self.at += read as u64;
+        Ok(read)
+    }
+}
+
+impl std::io::Seek for Payload {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let from = |base: u64, offset: i64| {
+            base.checked_add_signed(offset).ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "a position before the payload's start",
+                )
+            })
+        };
+        let at = match to {
+            std::io::SeekFrom::Start(at) => at,
+            std::io::SeekFrom::End(offset) => from(self.length, offset)?,
+            std::io::SeekFrom::Current(offset) => from(self.at, offset)?,
+        };
+        let position = (HEADER as u64).checked_add(at).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a position past what a file can hold",
+            )
+        })?;
+        self.file.seek(std::io::SeekFrom::Start(position))?;
+        self.at = at;
+        Ok(at)
     }
 }
 
@@ -562,14 +760,10 @@ fn abandoned(staging: &Path) {
     }
 }
 
-/// The payload inside a stored file, if this version can read it.
-///
-/// Read from behind the header, into one allocation of the right size: an
-/// entry can be a whole folded root filesystem, and reading it whole to move
-/// it down by sixteen bytes is time spent on nothing. A length field that
-/// claims more than the file holds is a miss, however large it is — nothing
-/// is allocated from it.
-fn payload_of(mut file: &std::fs::File) -> Option<Vec<u8>> {
+/// The length of the payload of a stored file, read from its header, if
+/// this version can read it: a length that claims more than the file holds
+/// is a miss, however large it is. The file is left behind the header.
+fn length_of(mut file: &std::fs::File) -> Option<u64> {
     let mut header = [0u8; HEADER];
     file.read_exact(&mut header).ok()?;
     let (magic, length) = header.split_at(MAGIC.len());
@@ -578,9 +772,18 @@ fn payload_of(mut file: &std::fs::File) -> Option<Vec<u8>> {
     }
     let length = u64::from_le_bytes(length.try_into().ok()?);
     let held = file.metadata().ok()?.len().saturating_sub(HEADER as u64);
-    if length > held {
-        return None;
-    }
+    (length <= held).then_some(length)
+}
+
+/// The payload inside a stored file, if this version can read it.
+///
+/// Read from behind the header, into one allocation of the right size: an
+/// entry can be a whole folded root filesystem, and reading it whole to move
+/// it down by sixteen bytes is time spent on nothing. A length field that
+/// claims more than the file holds is a miss, however large it is — nothing
+/// is allocated from it.
+fn payload_of(file: &std::fs::File) -> Option<Vec<u8>> {
+    let length = length_of(file)?;
     let mut payload = Vec::with_capacity(usize::try_from(length).ok()?);
     file.take(length).read_to_end(&mut payload).ok()?;
     // A file cut short since it was measured is as short as one cut before.

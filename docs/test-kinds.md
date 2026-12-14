@@ -42,6 +42,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pools | yes | yes | yes | yes |
 | atomos-pppoe | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
+| atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |

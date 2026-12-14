@@ -719,3 +719,146 @@ fn the_ceiling_holds_across_writes_the_store_only_counts() {
         .collect();
     assert_eq!(left, ["aa03"], "only what fits, and the newest");
 }
+
+#[test]
+fn an_entry_written_as_it_comes_is_kept_under_the_key_named_at_its_end() {
+    use std::io::Write as _;
+    // A feed of hundreds of megabytes arrives in pieces, and its key -- its
+    // digest -- is known only once it is whole.
+    let workspace = Workspace::new("writing");
+    let store = workspace.store();
+    let mut writing = store.writing().expect("a file to write");
+    writing.write_all(b"a feed, ").expect("written");
+    writing.write_all(b"as it arrives").expect("written");
+    writing.flush().expect("flushed");
+    assert_eq!(writing.length(), 21);
+    assert_eq!(store.get(KEY).expect("asked"), None, "not kept yet");
+    writing.keep(KEY).expect("kept");
+    assert_eq!(
+        store.get(KEY).expect("read"),
+        Some(b"a feed, as it arrives".to_vec())
+    );
+    let staging = workspace.path().join("staging");
+    assert_eq!(fs::read_dir(&staging).expect("there").count(), 0);
+
+    // One dropped before it is kept leaves nothing; one kept under a key
+    // that is no name is refused, and leaves nothing either.
+    let mut dropped = store.writing().expect("a file to write");
+    dropped.write_all(b"cut short").expect("written");
+    drop(dropped);
+    let refused = store.writing().expect("a file").keep("../x");
+    assert!(matches!(refused, Err(Error::BadKey { .. })), "{refused:?}");
+    assert_eq!(fs::read_dir(&staging).expect("there").count(), 0);
+
+    // Its folder of entries a link: refused, and nothing written there.
+    let elsewhere = workspace.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).expect("somebody's folder");
+    std::os::unix::fs::symlink(&elsewhere, workspace.path().join(&OTHER[..2])).expect("a link");
+    let linked = store.writing().expect("a file").keep(OTHER);
+    assert!(matches!(linked, Err(Error::Unusable { .. })), "{linked:?}");
+    assert_eq!(fs::read_dir(&elsewhere).expect("there").count(), 0);
+
+    // Its staging folder a link once the store is open: no file to write.
+    fs::remove_dir(&staging).expect("emptied");
+    std::os::unix::fs::symlink(&elsewhere, &staging).expect("a link");
+    let refused = store.writing().expect_err("not through a link");
+    assert!(
+        refused.to_string().starts_with("the cache at "),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_payload_is_read_and_sought_within_itself_alone() {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let workspace = Workspace::new("payload");
+    let store = workspace.store();
+    store.put(KEY, b"0123456789").expect("written");
+    let mut payload = store.reader(KEY).expect("asked").expect("there");
+    assert_eq!(payload.length(), 10);
+    let mut start = [0u8; 4];
+    payload.read_exact(&mut start).expect("read");
+    assert_eq!(&start, b"0123");
+    assert_eq!(payload.seek(SeekFrom::End(-3)).expect("sought"), 7);
+    let mut rest = Vec::new();
+    payload.read_to_end(&mut rest).expect("read");
+    assert_eq!(rest, b"789", "nothing past its length");
+    assert_eq!(payload.seek(SeekFrom::Current(-5)).expect("sought"), 5);
+    assert_eq!(payload.seek(SeekFrom::Start(1)).expect("sought"), 1);
+    let mut one = [0u8; 1];
+    payload.read_exact(&mut one).expect("read");
+    assert_eq!(&one, b"1", "the header is no part of it");
+    for before in [SeekFrom::Current(-3), SeekFrom::End(-11)] {
+        let refused = payload.seek(before).expect_err("before its start");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+    }
+    let refused = payload
+        .seek(SeekFrom::Start(u64::MAX))
+        .expect_err("past what a file holds");
+    assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+
+    // A miss is a miss, as for `get`: nothing there, not one of ours, a
+    // link; a key that is no name is refused.
+    assert!(store.reader(OTHER).expect("asked").is_none());
+    let (head, rest) = OTHER.split_at(2);
+    fs::create_dir_all(workspace.path().join(head)).expect("a folder of entries");
+    fs::write(workspace.path().join(head).join(rest), b"not ours").expect("written");
+    assert!(store.reader(OTHER).expect("asked").is_none());
+    std::os::unix::fs::symlink(
+        workspace.path().join(&KEY[..2]).join(&KEY[2..]),
+        workspace.path().join("ab"),
+    )
+    .expect("a link");
+    let linked = format!("ab{}", &KEY[2..]);
+    assert!(store.reader(&linked).expect("asked").is_none());
+    std::os::unix::fs::symlink(
+        workspace.path().join(&KEY[..2]),
+        workspace.path().join("cd"),
+    )
+    .expect("a folder linked");
+    assert!(
+        store
+            .reader(&format!("cd{}", &KEY[2..]))
+            .expect("asked")
+            .is_none()
+    );
+    assert!(matches!(store.reader("../x"), Err(Error::BadKey { .. })));
+    fs::remove_file(workspace.path().join(head).join(rest)).expect("removed");
+    fs::create_dir(workspace.path().join(head).join(rest)).expect("a folder in its place");
+    assert!(store.reader(OTHER).expect("asked").is_none(), "no file");
+
+    // One this user may not open is a miss too.
+    let entry = workspace.path().join(&KEY[..2]).join(&KEY[2..]);
+    fs::set_permissions(&entry, std::os::unix::fs::PermissionsExt::from_mode(0o000))
+        .expect("closed");
+    assert!(
+        store.reader(KEY).expect("asked").is_none(),
+        "not to be opened"
+    );
+}
+
+#[test]
+fn a_store_another_process_writes_is_weighed_under_the_same_ceiling() {
+    // The vulnerability scan's feeds are kept by `atomos scan`, beside the
+    // build's results: a build's tidying weighs them too, though it never
+    // opens their store.
+    let workspace = Workspace::new("storing");
+    let other = workspace.path().join("scan");
+    Store::open(&other)
+        .expect("the other store")
+        .put(KEY, &[1u8; 40])
+        .expect("written");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let ceiling = Ceiling::new(64).storing(&other);
+    let store = Store::within(workspace.path().join("steps"), &ceiling).expect("a store");
+    store.put(OTHER, &[2u8; 30]).expect("written");
+    assert!(
+        Store::open(&other)
+            .expect("reopened")
+            .get(KEY)
+            .expect("asked")
+            .is_none(),
+        "the oldest of either went"
+    );
+    assert!(holds(&store, OTHER));
+}

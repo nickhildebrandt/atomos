@@ -1,0 +1,676 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Fetching the feeds, keeping them, and taking them again.
+//!
+//! **Fetched live**, always but to reproduce a report (round 16: the
+//! sources are fetched live, no offline database is kept): each feed from
+//! its publisher, over the one HTTPS client ([`atomos_https::agent`]),
+//! asked whether it changed since it was last fetched -- by its entity tag
+//! and its date -- so that an unchanged feed costs a question and not a
+//! download. NVD's feed is held to the size and SHA-256 its `.meta` file
+//! says before it is taken; a feed and its `.meta` that disagree are asked
+//! for once more, since NVD may have changed both between the two
+//! requests. Every wait is bounded: half a minute to connect, a quarter of
+//! an hour for a feed of hundreds of megabytes to arrive.
+//!
+//! **Kept** in a store of the cache (`atomos-cache`), under its document's
+//! SHA-256 -- JSON gzip-compressed, a compressed file as it came -- written
+//! as it arrives and read as it is parsed, never held whole in memory, and
+//! held to that digest each time it is read. What the last fetch took of
+//! each feed is kept beside: what the next fetch asks whether it still is.
+//! And when each document was last confirmed current by its publisher:
+//! how old a report's feeds are is this machine's knowledge, never the
+//! report's word.
+//!
+//! **Taken again** exactly as an earlier report names them
+//! ([`Taking::Pinned`]), by their digests, nothing fetched: the same images
+//! and the same feeds make the same report -- a reproduction, which a scan
+//! says it is.
+//!
+//! What a year's NVD feed says of each CVE's CVSS is kept too, under the
+//! feed's digest: a few megabytes read in place of hundreds. An entry this
+//! version cannot read is made again from the feed.
+
+mod arrival;
+mod document;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, SystemTime};
+
+use atomos_cache::{Ceiling, Store};
+
+use self::arrival::{Received, Unreceived};
+use crate::feeds::nvd::{self, Assessment, Scored};
+use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, osv, tracker};
+
+/// How long connecting to a publisher may take.
+const CONNECT: Duration = Duration::from_secs(30);
+
+/// How long a feed may take to arrive: NVD's largest year is tens of
+/// megabytes compressed, its tracker's export a hundred unpacked.
+const ARRIVE: Duration = Duration::from_mins(15);
+
+/// The form of NVD's assessments as they are kept reduced: a part of their
+/// key, so that a later form is kept beside, never read as this one.
+const REDUCED: u32 = 1;
+
+/// How many of NVD's years are fetched at once.
+const AT_ONCE: usize = 4;
+
+/// How a scan takes its feeds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Taking {
+    /// Each fetched from its publisher where it changed, and kept.
+    Live,
+    /// Exactly these, by their digests, as they are kept; nothing fetched:
+    /// a reproduction of the report that names them.
+    Pinned(Vec<Kept>),
+}
+
+/// A feed as it was taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Taken {
+    /// What a report names of it.
+    pub kept: Kept,
+    /// Whether it is what was kept already: unchanged at its publisher, or
+    /// not fetched at all.
+    pub current: bool,
+    /// When its publisher last said it was current, as this machine knows
+    /// it: now, for a feed fetched; for one taken again, the last time a
+    /// fetch here took it or found it unchanged -- none where no fetch here
+    /// ever did.
+    pub confirmed: Option<SystemTime>,
+}
+
+/// Why a feed could not be taken.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The store the feeds are kept in.
+    #[error("the store of the feeds")]
+    Store(#[from] atomos_cache::Error),
+    /// The publisher could not be asked.
+    #[error("{feed} could not be fetched from {url}: {why}")]
+    Fetch {
+        /// The feed.
+        feed: String,
+        /// Where it was asked for.
+        url: String,
+        /// What went wrong.
+        why: String,
+    },
+    /// The publisher answered with a status that is no feed.
+    #[error("{feed}: {url} answered {status}")]
+    Status {
+        /// The feed.
+        feed: String,
+        /// Where it was asked for.
+        url: String,
+        /// The status.
+        status: u16,
+    },
+    /// A document that does not unpack, or is not what NVD's `.meta` says.
+    #[error("{feed} is not what its publisher says it is: {why}")]
+    Unlike {
+        /// The feed.
+        feed: String,
+        /// What is unlike.
+        why: String,
+    },
+    /// A feed the report a scan is pinned to does not name.
+    #[error("the report the scan is to take its feeds from names no {feed}, which it needs")]
+    Unpinned {
+        /// The feed.
+        feed: String,
+    },
+    /// A feed's document that is no longer kept, or not as its digest says.
+    #[error(
+        "{feed} of SHA-256 {sha256} is not kept here (any more): only a scan that fetches anew \
+         can take {feed}"
+    )]
+    Unkept {
+        /// The feed.
+        feed: String,
+        /// The digest it is named by.
+        sha256: String,
+    },
+    /// A document that does not read.
+    #[error("{feed} does not read: {why}")]
+    Unread {
+        /// The feed.
+        feed: String,
+        /// What its reader said.
+        why: String,
+    },
+}
+
+/// The feeds a scan matches against, read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Feeds {
+    /// Debian's security tracker, of the source packages wanted.
+    pub tracker: tracker::Tracker,
+    /// OSV's records of the release's ecosystem, of the source packages
+    /// wanted.
+    pub records: Vec<osv::Record>,
+    /// CISA's catalogue of known exploited vulnerabilities.
+    pub catalogue: kev::Catalogue,
+    /// FIRST's scores.
+    pub scores: epss::Scores,
+    /// Each as it was taken, in the order of [`Feed`].
+    pub taken: Vec<Taken>,
+}
+
+/// NVD's assessments of each CVE wanted, and each of its feeds as it was
+/// taken.
+pub type Assessed = (BTreeMap<String, Vec<Assessment>>, Vec<Taken>);
+
+/// Where the feeds are fetched from and kept.
+#[derive(Debug)]
+pub struct Keeper {
+    store: Store,
+    agent: ureq::Agent,
+    addresses: Addresses,
+}
+
+impl Keeper {
+    /// A keeper of the feeds in `directory`, under `ceiling` with the rest
+    /// of the machine's cache (Q-213), fetching with `agent` from
+    /// `addresses`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Store`], where the directory cannot be a store.
+    pub fn open(
+        directory: &std::path::Path,
+        ceiling: &Ceiling,
+        agent: ureq::Agent,
+        addresses: Addresses,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            store: Store::within(directory, ceiling)?,
+            agent,
+            addresses,
+        })
+    }
+
+    /// How every request to a publisher is made: HTTPS alone, a redirect
+    /// followed to HTTPS alone, every wait bounded, the status read here.
+    #[must_use]
+    pub fn config() -> ureq::config::Config {
+        ureq::Agent::config_builder()
+            .https_only(true)
+            .timeout_connect(Some(CONNECT))
+            .timeout_global(Some(ARRIVE))
+            .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
+            .http_status_as_error(false)
+            .build()
+    }
+
+    /// The agent a scan fetches with: [`Keeper::config`], over the one
+    /// HTTPS client, trusting the machine's store (decision 0066's floor
+    /// and groups).
+    #[must_use]
+    pub fn agent() -> ureq::Agent {
+        atomos_https::agent(Self::config())
+    }
+
+    /// `feed` as the last fetch kept it, where one did.
+    #[must_use]
+    pub fn latest(&self, feed: &Feed) -> Option<Kept> {
+        self.store
+            .get(&latest_key(feed))
+            .ok()
+            .flatten()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    }
+
+    /// When the document of digest `sha256` was last confirmed current by
+    /// its publisher, as a fetch here found it.
+    fn confirmed(&self, sha256: &str) -> Option<SystemTime> {
+        let said = self.store.get(&confirmed_key(sha256)).ok()??;
+        atomos_engine::moment::of_recorded(std::str::from_utf8(&said).ok()?)
+    }
+
+    /// `kept`, just fetched or found unchanged, remembered as the latest
+    /// of `feed` and as confirmed current now. Each under a key of its
+    /// own, written whole: two scans at once in one cache, in one process
+    /// or two, lose nothing of each other's.
+    fn remembered(&self, feed: &Feed, kept: &Kept) -> Result<(), Error> {
+        // Strings and numbers: it serialises.
+        let text = serde_json::to_vec(kept).unwrap_or_default();
+        self.store.put(&latest_key(feed), &text)?;
+        Ok(self
+            .store
+            .put(&confirmed_key(&kept.sha256), kept.fetched.as_bytes())?)
+    }
+
+    /// `feed`, taken as `taking` says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], for a feed that could not be fetched, or that the report
+    /// a scan is pinned to does not name.
+    pub fn take(&self, feed: &Feed, taking: &Taking) -> Result<Taken, Error> {
+        match taking {
+            Taking::Pinned(pinned) => {
+                let name = feed.to_string();
+                let kept = pinned
+                    .iter()
+                    .find(|kept| kept.feed == name)
+                    .cloned()
+                    .ok_or(Error::Unpinned { feed: name })?;
+                Ok(Taken {
+                    confirmed: self.confirmed(&kept.sha256),
+                    kept,
+                    current: true,
+                })
+            }
+            Taking::Live => {
+                let url = feed.url(&self.addresses);
+                let last = self
+                    .latest(feed)
+                    .filter(|last| last.url == url)
+                    .filter(|last| self.store.reader(&last.sha256).ok().flatten().is_some());
+                self.fetched(feed, last.as_ref())
+            }
+        }
+    }
+
+    /// `feed`, taken as `taking` says, and its document read by `read`: a
+    /// document found unchanged at its publisher and not as it was kept is
+    /// fetched again, whole, and read again.
+    fn read<T>(
+        &self,
+        feed: &Feed,
+        taking: &Taking,
+        read: impl Fn(&Taken) -> Result<T, Error>,
+    ) -> Result<(T, Taken), Error> {
+        let taken = self.take(feed, taking)?;
+        match read(&taken) {
+            Err(Error::Unkept { .. }) if *taking == Taking::Live && taken.current => {
+                let again = self.fetched(feed, None)?;
+                Ok((read(&again)?, again))
+            }
+            read => Ok((read?, taken)),
+        }
+    }
+
+    /// `feed`, fetched -- asked whether it changed since `last` -- kept,
+    /// and remembered as the latest.
+    fn fetched(&self, feed: &Feed, last: Option<&Kept>) -> Result<Taken, Error> {
+        let (mut kept, current) = match self.answered(feed, last)? {
+            Fetched::Unchanged(kept) => (kept, true),
+            Fetched::Kept(kept) => (kept, false),
+        };
+        // To the second, as a report says it and as it is remembered.
+        kept.fetched = atomos_engine::moment::recorded(SystemTime::now());
+        let taken = Taken {
+            confirmed: atomos_engine::moment::of_recorded(&kept.fetched),
+            kept,
+            current,
+        };
+        self.remembered(feed, &taken.kept)?;
+        Ok(taken)
+    }
+
+    /// What `feed`'s publisher answers, asked whether it changed since
+    /// `last`: unchanged, or the feed, received and kept -- NVD's held to
+    /// its `.meta`, and asked for once more where the two disagree.
+    fn answered(&self, feed: &Feed, last: Option<&Kept>) -> Result<Fetched, Error> {
+        let name = feed.to_string();
+        let url = feed.url(&self.addresses);
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            let failed = |why: String| Error::Fetch {
+                feed: name.clone(),
+                url: url.clone(),
+                why,
+            };
+            let mut request = self.agent.get(&url);
+            if feed.form() == Form::Json {
+                request = request.header("Accept-Encoding", "gzip");
+            }
+            if let Some(last) = last {
+                if let Some(tag) = &last.entity_tag {
+                    request = request.header("If-None-Match", tag);
+                }
+                if let Some(modified) = &last.modified {
+                    request = request.header("If-Modified-Since", modified);
+                }
+            }
+            let mut answer = request.call().map_err(|error| failed(error.to_string()))?;
+            let status = answer.status().as_u16();
+            if let (304, Some(last)) = (status, last) {
+                return Ok(Fetched::Unchanged(last.clone()));
+            }
+            if status != 200 {
+                return Err(Error::Status {
+                    feed: name,
+                    url,
+                    status,
+                });
+            }
+            let said = |header: &str| {
+                answer
+                    .headers()
+                    .get(header)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let (encoded, entity_tag, modified) = (
+                said("content-encoding").is_some_and(|encoding| encoding == "gzip"),
+                said("etag"),
+                said("last-modified"),
+            );
+            let nvd = matches!(feed, Feed::Nvd(_));
+            let mut body = answer
+                .body_mut()
+                .with_config()
+                .limit(arrival::ARRIVING)
+                .reader();
+            let received = arrival::received(
+                &mut body,
+                self.store.writing()?,
+                arrival::handled(feed.form(), encoded, nvd),
+            )
+            .map_err(|unreceived| self.unreceived(feed, unreceived))?;
+            let Received {
+                writing,
+                body,
+                unpacked,
+            } = received;
+            if nvd {
+                let meta = self.meta(&name, &url)?;
+                if unpacked.as_ref() != Some(&(meta.sha256.clone(), meta.size)) {
+                    if attempt < 2 {
+                        continue;
+                    }
+                    return Err(Error::Unlike {
+                        feed: name,
+                        why: format!(
+                            "unpacked, it is not the {} bytes of SHA-256 {} its .meta says",
+                            meta.size, meta.sha256
+                        ),
+                    });
+                }
+            }
+            let (sha256, size) = match (feed.form(), unpacked) {
+                (Form::Json, Some(unpacked)) => unpacked,
+                _ => body,
+            };
+            writing.keep(&sha256)?;
+            return Ok(Fetched::Kept(Kept {
+                feed: name,
+                url,
+                sha256,
+                size,
+                // Said once it is taken.
+                fetched: String::new(),
+                modified,
+                entity_tag,
+            }));
+        }
+    }
+
+    /// Why `feed`'s answer could not be received, as a scan says it.
+    fn unreceived(&self, feed: &Feed, unreceived: Unreceived) -> Error {
+        let name = feed.to_string();
+        match unreceived {
+            Unreceived::Body(error) => Error::Fetch {
+                feed: name,
+                url: feed.url(&self.addresses),
+                why: error.to_string(),
+            },
+            Unreceived::Unpacked => Error::Unlike {
+                feed: name,
+                why: "its gzip does not unpack, or unpacks to more than a feed may be".to_owned(),
+            },
+            Unreceived::Store(source) => Error::Store(atomos_cache::Error::Unusable {
+                path: self.store.path().display().to_string(),
+                source,
+            }),
+        }
+    }
+
+    /// What the `.meta` beside NVD's feed at `url` says.
+    fn meta(&self, name: &str, url: &str) -> Result<nvd::meta::Meta, Error> {
+        let meta_url = format!("{}.meta", url.trim_end_matches(".json.gz"));
+        let failed = |why: String| Error::Fetch {
+            feed: name.to_owned(),
+            url: meta_url.clone(),
+            why,
+        };
+        let mut answer = self
+            .agent
+            .get(&meta_url)
+            .call()
+            .map_err(|error| failed(error.to_string()))?;
+        if answer.status().as_u16() != 200 {
+            return Err(Error::Status {
+                feed: name.to_owned(),
+                url: meta_url,
+                status: answer.status().as_u16(),
+            });
+        }
+        let text = answer
+            .body_mut()
+            .with_config()
+            .limit(1 << 16)
+            .read_to_string()
+            .map_err(|error| failed(error.to_string()))?;
+        nvd::meta::read(&text).map_err(|error| Error::Unlike {
+            feed: name.to_owned(),
+            why: error.to_string(),
+        })
+    }
+
+    /// The tracker and OSV's records of `ecosystem`, each of the source
+    /// packages `wanted` alone, CISA's catalogue and FIRST's scores, taken
+    /// as `taking` says -- the four at once, none waiting for another --
+    /// and read as they stream from the store.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], for a feed that could not be taken or does not read.
+    pub fn feeds(
+        &self,
+        ecosystem: &str,
+        wanted: &BTreeSet<String>,
+        taking: &Taking,
+    ) -> Result<Feeds, Error> {
+        let osv = Feed::Osv(ecosystem.to_owned());
+        let (tracker, osv, kev, epss) = std::thread::scope(|scope| {
+            let osv = scope.spawn(|| {
+                self.read(&osv, taking, |taken| {
+                    document::records(&self.store, &taken.kept, ecosystem, wanted)
+                })
+            });
+            let kev = scope.spawn(|| {
+                self.read(&Feed::Kev, taking, |taken| {
+                    document::parsed(&self.store, &taken.kept, Form::Json, |input| {
+                        kev::read(input)
+                    })
+                })
+            });
+            let epss = scope.spawn(|| {
+                self.read(&Feed::Epss, taking, |taken| {
+                    document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
+                        epss::read(input)
+                    })
+                })
+            });
+            let tracker = self.read(&Feed::Tracker, taking, |taken| {
+                document::parsed(&self.store, &taken.kept, Form::Json, |input| {
+                    tracker::read(input, wanted)
+                })
+            });
+            (tracker, joined(osv), joined(kev), joined(epss))
+        });
+        let (
+            (tracker, tracker_taken),
+            (records, osv_taken),
+            (catalogue, kev_taken),
+            (scores, epss_taken),
+        ) = (tracker?, osv?, kev?, epss?);
+        Ok(Feeds {
+            tracker,
+            records,
+            catalogue,
+            scores,
+            taken: vec![tracker_taken, osv_taken, kev_taken, epss_taken],
+        })
+    }
+
+    /// NVD's assessments of each CVE of `wanted`, from the feed of each of
+    /// its years -- four years at once -- and each feed as it was taken.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], for a feed that could not be taken or does not read.
+    pub fn assessments(
+        &self,
+        wanted: &BTreeSet<String>,
+        years: &BTreeSet<u16>,
+        taking: &Taking,
+    ) -> Result<Assessed, Error> {
+        let years: Vec<u16> = years.iter().copied().collect();
+        let mut assessed = BTreeMap::new();
+        let mut taken = Vec::new();
+        for batch in years.chunks(AT_ONCE) {
+            let done: Vec<Result<(Vec<Scored>, Taken), Error>> = std::thread::scope(|scope| {
+                let running: Vec<_> = batch
+                    .iter()
+                    .map(|year| scope.spawn(move || self.scored(*year, taking)))
+                    .collect();
+                running.into_iter().map(joined).collect()
+            });
+            for result in done {
+                let (scored, took) = result?;
+                assessed.extend(
+                    scored
+                        .into_iter()
+                        .filter(|scored| wanted.contains(&scored.id))
+                        .map(|scored| (scored.id, scored.assessments)),
+                );
+                taken.push(took);
+            }
+        }
+        Ok((assessed, taken))
+    }
+
+    /// What NVD's feed of `year` says of every CVE of it: kept under its
+    /// digest, or read from it and kept.
+    fn scored(&self, year: u16, taking: &Taking) -> Result<(Vec<Scored>, Taken), Error> {
+        self.read(&Feed::Nvd(year), taking, |taken| {
+            let reduced = reduced(&taken.kept.sha256);
+            if let Some(scored) = self
+                .store
+                .get(&reduced)?
+                .and_then(|bytes| serde_json::from_slice::<Vec<Scored>>(&bytes).ok())
+            {
+                return Ok(scored);
+            }
+            let scored = document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
+                nvd::read(input)
+            })?;
+            // Strings, numbers and booleans: it serialises.
+            self.store
+                .put(&reduced, &serde_json::to_vec(&scored).unwrap_or_default())?;
+            Ok(scored)
+        })
+    }
+}
+
+/// What a publisher answered.
+enum Fetched {
+    /// The feed is unchanged since it was last fetched, as it was kept.
+    Unchanged(Kept),
+    /// The feed, received and kept.
+    Kept(Kept),
+}
+
+/// What a thread of a scope returned; a panic in it, carried on.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// The key `feed` is remembered under as the last fetch kept it.
+fn latest_key(feed: &Feed) -> String {
+    sha256(format!("atomos scan: the latest of {feed}").as_bytes())
+}
+
+/// The key when the document of digest `sha256` was last confirmed current
+/// is kept under.
+fn confirmed_key(sha256: &str) -> String {
+    self::sha256(format!("atomos scan: {sha256} confirmed current").as_bytes())
+}
+
+/// The key NVD's assessments of the feed of digest `sha256` are kept under,
+/// reduced: the digest of what they are, in the form this version keeps.
+#[must_use]
+pub fn reduced(sha256: &str) -> String {
+    self::sha256(format!("atomos scan: NVD's assessments of {sha256}, form {REDUCED}").as_bytes())
+}
+
+/// The SHA-256 of `bytes`, in lowercase hexadecimal.
+fn sha256(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::sha256(bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arrival::Unreceived;
+    use super::{Error, Keeper, joined, sha256};
+    use crate::feeds::{Addresses, Feed};
+
+    #[test]
+    fn an_answer_not_received_is_said_by_what_failed_and_where() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let keeper = Keeper::open(
+            directory.path(),
+            &atomos_cache::Ceiling::new(1 << 20),
+            Keeper::agent(),
+            Addresses::default(),
+        )
+        .expect("a keeper");
+        let said = |unreceived| keeper.unreceived(&Feed::Kev, unreceived).to_string();
+        assert!(
+            said(Unreceived::Body(std::io::Error::other("reset")))
+                .starts_with("cisa-kev could not be fetched from https://www.cisa.gov/"),
+            "{}",
+            said(Unreceived::Body(std::io::Error::other("reset")))
+        );
+        assert!(said(Unreceived::Unpacked).contains("its gzip does not unpack"));
+        let full = keeper.unreceived(
+            &Feed::Kev,
+            Unreceived::Store(std::io::ErrorKind::StorageFull.into()),
+        );
+        assert!(
+            matches!(
+                &full,
+                Error::Store(atomos_cache::Error::Unusable { path, .. })
+                    if path == &directory.path().display().to_string()
+            ),
+            "{full:?}"
+        );
+    }
+
+    #[test]
+    fn a_panic_in_a_thread_of_the_fetch_is_carried_on_to_its_caller() {
+        let carried = std::panic::catch_unwind(|| {
+            std::thread::scope(|scope| joined(scope.spawn(|| -> u8 { panic!("a reader's fault") })))
+        });
+        let panic = carried.expect_err("carried on");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"a reader's fault"));
+    }
+
+    #[test]
+    fn a_digest_is_lowercase_hexadecimal() {
+        assert_eq!(
+            sha256(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+}

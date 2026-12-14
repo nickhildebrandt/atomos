@@ -1,0 +1,588 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos scan` through the binary: the fixtures' image `gw` scanned
+//! against the fixtures' feeds, kept in a cache the test fills from a
+//! publisher on the loopback as a scan with the network fills it
+//! ([`atomos_testkit::published::Published::feeds`]) -- the report as a
+//! table and as JSON held to its golden copy, the exit that says a finding
+//! holds the image back, the same report again from the feeds it names, and
+//! what is refused.
+
+#[expect(
+    dead_code,
+    reason = "a directory of the test's own and the summary's reader alone"
+)]
+mod common;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_scan::feeds::{Addresses, Kept};
+use atomos_scan::fetch::{Keeper, Taking};
+use atomos_testkit::published::{Published, YEARS};
+
+use common::Workspace;
+use common::summary::report_line;
+
+/// Where the scan's fixtures are: the image's bill and the feeds.
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds")
+}
+
+/// A cache at `at` holding every feed of the fixtures, as a scan with the
+/// network leaves it -- where `atomos scan --cache <at>` keeps them -- or,
+/// not `with_nvd`, all but NVD's; and a report at `report`, naming those
+/// feeds, that `--feeds` takes them by.
+fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
+    let published = Published::feeds(&fixtures());
+    let agent =
+        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
+    let keeper = Keeper::open(
+        &at.join("scan"),
+        &atomos_cache::Ceiling::new(1 << 30),
+        agent,
+        Addresses {
+            tracker: published.url("/tracker/data/json"),
+            osv: published.url("/osv"),
+            nvd: published.url("/nvd"),
+            kev: published.url("/kev.json"),
+            epss: published.url("/epss/current.csv.gz"),
+        },
+    )
+    .expect("a keeper");
+    let wanted: BTreeSet<String> = [
+        "openssh",
+        "openssl",
+        "linux",
+        "zlib",
+        "busybox",
+        "golang-1.24",
+    ]
+    .map(str::to_owned)
+    .into();
+    let feeds = keeper
+        .feeds("Debian:13", &wanted, &Taking::Live)
+        .expect("the feeds");
+    let mut named: Vec<Kept> = feeds.taken.into_iter().map(|taken| taken.kept).collect();
+    if with_nvd {
+        let (_, assessing) = keeper
+            .assessments(
+                &BTreeSet::new(),
+                &YEARS.into_iter().collect(),
+                &Taking::Live,
+            )
+            .expect("NVD's feeds");
+        named.extend(assessing.into_iter().map(|taken| taken.kept));
+    }
+    write_report(report, &named);
+}
+
+/// A report naming `feeds`, as `atomos scan --json` writes one, at `path`.
+fn write_report(path: &Path, feeds: &[Kept]) {
+    let report = serde_json::json!({"version": 1, "result": {"feeds": feeds, "images": []},
+                                    "warnings": []});
+    std::fs::write(path, report.to_string()).expect("the report");
+}
+
+/// What `atomos <arguments>` in `at` exits with, answers and says.
+fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
+    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(arguments)
+        .current_dir(at)
+        .output()
+        .expect("the binary this test was built beside");
+    (
+        produced.status.code(),
+        String::from_utf8_lossy(&produced.stdout).into_owned(),
+        String::from_utf8_lossy(&produced.stderr).into_owned(),
+    )
+}
+
+/// A report as it was answered, with what changes from run to run -- when
+/// each feed was fetched, the publisher's port -- written as words.
+fn steady(report: &str) -> String {
+    let value: serde_json::Value = serde_json::from_str(report).expect("JSON");
+    let mut steady = report.to_owned();
+    for feed in value["result"]["feeds"].as_array().expect("its feeds") {
+        let fetched = feed["fetched"].as_str().expect("when");
+        steady = steady.replace(fetched, "<when it was fetched>");
+        steady = steady.replace(
+            "fetched <when it was fetched> to <when it was fetched>",
+            "fetched <when it was fetched>",
+        );
+        let url = feed["url"].as_str().expect("a URL");
+        let port = url
+            .strip_prefix("https://localhost:")
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(port, _)| port)
+            .expect("the publisher's");
+        steady = steady.replace(&format!("localhost:{port}/"), "localhost:<port>/");
+    }
+    steady
+}
+
+/// `written` held to the golden copy `tests/golden/scan/<case>`; with
+/// `ATOMOS_BLESS=1` written as it instead, for its diff to be read.
+fn golden(case: &str, written: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/scan")
+        .join(case);
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
+        std::fs::write(&path, written).expect("the golden copy");
+        return;
+    }
+    let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+        panic!(
+            "{} is not there: write it with ATOMOS_BLESS=1 and read it",
+            path.display()
+        )
+    });
+    assert!(
+        expected == written,
+        "the report is other than {} holds; if that is meant, ATOMOS_BLESS=1 writes it again, \
+         for its diff to be read\n{written}",
+        path.display()
+    );
+}
+
+#[test]
+fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
+    let at = Workspace::new("scan");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let bill = fixtures().join("gw.cdx.json");
+    std::fs::copy(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
+    let (code, answered, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+            "--json",
+        ],
+    );
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains("2 findings hold the scan to failing: critical, or exploited in the wild"),
+        "{said}"
+    );
+    assert!(
+        said.contains("note[feeds-reproduced]: the feeds of feeds.json, fetched "),
+        "{said}"
+    );
+    golden("gw.json", &steady(&answered));
+
+    // The feeds it names, taken again: the same report.
+    std::fs::write(at.join("report.json"), &answered).expect("the report");
+    let (code, again, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "report.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+            "--json",
+        ],
+    );
+    assert_eq!(code, Some(4), "{said}");
+    let result = |text: &str| {
+        serde_json::from_str::<serde_json::Value>(text).expect("JSON")["result"].clone()
+    };
+    assert_eq!(result(&again), result(&answered), "exactly the same report");
+
+    let (code, tables, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(4), "{said}");
+    assert!(tables.contains("Scan of gw"), "{tables}");
+    assert_eq!(report_line(&tables, "Bill of materials"), "gw.cdx.json");
+    assert_eq!(report_line(&tables, "Assessed"), "9 source packages");
+    assert_eq!(
+        report_line(&tables, "Found"),
+        "1 critical, 1 high, 3 medium, 0 low, 1 negligible, 1 unknown"
+    );
+    assert_eq!(
+        report_line(&tables, "critical"),
+        "CVE-2026-2 openssl no 0.1% not yet"
+    );
+    assert_eq!(
+        report_line(&tables, "high"),
+        "CVE-2024-6387 openssh 2026-11-02 43.2% 1:9.7p1-7"
+    );
+    assert_eq!(
+        report_line(&tables, "openssh"),
+        "1:9.2p1-2 2 findings, held by openssh-client, openssh-server"
+    );
+    assert_eq!(
+        report_line(&tables, "linux"),
+        "6.12.57-1 1 finding, held by linux-image-6.12.57+deb13-amd64"
+    );
+    assert_eq!(
+        report_line(&tables, "golang-1.24"),
+        "1.24.4-1 1 finding, held by caddy"
+    );
+    // The package atomos built, as the upstream release it was built from.
+    assert_eq!(
+        report_line(&tables, "zfs-linux"),
+        "OpenZFS 2.4.5 1 finding, held by atomos-openzfs"
+    );
+    let tracker = std::fs::read(fixtures().join("tracker.json")).expect("the export");
+    let row = report_line(&tables, "debian-security-tracker");
+    assert!(
+        row.len() == 20 && row.ends_with('Z'),
+        "when the tracker's export was fetched: {row}"
+    );
+    assert!(
+        tables.contains(&hex::encode(atomos_cryptography::digest::sha256(&tracker))),
+        "the tracker's export of the fixtures by its digest: {tables}"
+    );
+}
+
+#[test]
+fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_three() {
+    let at = Workspace::new("scan-clean");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    // A bill of zlib alone: its one issue never in trixie.
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let components = bill["components"].as_array_mut().expect("components");
+    components.retain(|component| component["name"] == "zlib1g");
+    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    let (code, tables, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "zlib.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(report_line(&tables, "Assessed"), "1 source package");
+    assert!(!said.contains("warning["), "{said}");
+
+    // A bill of crates alone: nothing of it assessed, no verdict.
+    std::fs::write(
+        at.join("crates.cdx.json"),
+        "{\"bomFormat\": \"CycloneDX\", \"metadata\": {\"component\": {\"type\": \"application\", \
+         \"name\": \"tool\"}}, \"components\": [{\"type\": \"library\", \"name\": \"a-crate\", \
+         \"purl\": \"pkg:cargo/a-crate@1\"}]}",
+    )
+    .expect("a bill");
+    let (code, tables, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "crates.cdx.json",
+            "--bill-of-materials",
+            "crates.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(3), "{said}");
+    assert!(said.contains("Read 2 bills of materials"), "{said}");
+    assert_eq!(tables.matches("Scan of tool").count(), 2, "{tables}");
+    assert!(
+        report_line(&tables, "a-crate")
+            .ends_with("for which a scan has no feed yet (roadmap M4.4)"),
+        "{tables}"
+    );
+    assert!(
+        said.contains(
+            "warning[not-assessed]: tool: 1 component of an ecosystem a scan has no feed for yet"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains("the scan holds no verdict on all it was given: it exits with 3"),
+        "{said}"
+    );
+
+    // A bill written before sources were recorded: no verdict either.
+    let mut old: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    for component in old["components"].as_array_mut().expect("components") {
+        if let Some(object) = component.as_object_mut() {
+            object.remove("pedigree");
+        }
+    }
+    std::fs::write(at.join("old.cdx.json"), old.to_string()).expect("a bill");
+    let (code, answered, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "old.cdx.json",
+            "--json",
+        ],
+    );
+    assert_eq!(code, Some(3), "{said}");
+    let warnings = &serde_json::from_str::<serde_json::Value>(&answered).expect("JSON")["warnings"];
+    assert_eq!(warnings[0]["id"], "not-assessed", "{warnings}");
+    assert!(
+        warnings[0]["text"]
+            .as_str()
+            .expect("text")
+            .starts_with("gw: 7 packages name no source"),
+        "{warnings}"
+    );
+    assert_eq!(warnings[1]["id"], "feeds-reproduced", "{warnings}");
+}
+
+#[test]
+fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
+    let at = Workspace::new("scan-unconfirmed");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    bill["components"]
+        .as_array_mut()
+        .expect("components")
+        .retain(|component| component["name"] == "zlib1g");
+    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    // CISA's catalogue as another machine fetched it, copied here: kept
+    // here, but never fetched here.
+    let published = Published::feeds(&fixtures());
+    published.publish(
+        "/kev.json",
+        atomos_testkit::published::Document {
+            body: b"{\"catalogVersion\": \"1\", \"vulnerabilities\": []}".to_vec(),
+            ..atomos_testkit::published::Document::default()
+        },
+    );
+    let elsewhere = Keeper::open(
+        &at.join("elsewhere/scan"),
+        &atomos_cache::Ceiling::new(1 << 30),
+        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent"),
+        Addresses {
+            kev: published.url("/kev.json"),
+            ..Addresses::default()
+        },
+    )
+    .expect("a keeper")
+    .take(&atomos_scan::feeds::Feed::Kev, &Taking::Live)
+    .expect("the catalogue")
+    .kept;
+    let sha256 = elsewhere.sha256.clone();
+    let document = atomos_cache::Store::open(at.join("elsewhere/scan"))
+        .expect("the store there")
+        .get(&sha256)
+        .expect("read")
+        .expect("kept there");
+    atomos_cache::Store::open(at.join("cache/scan"))
+        .expect("the store")
+        .put(&sha256, &document)
+        .expect("copied");
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(at.join("feeds.json")).expect("the report"))
+            .expect("JSON");
+    let mut feeds: Vec<Kept> =
+        serde_json::from_value(report["result"]["feeds"].clone()).expect("its feeds");
+    let kev = feeds
+        .iter_mut()
+        .find(|kept| kept.feed == "cisa-kev")
+        .expect("the catalogue");
+    *kev = elsewhere;
+    write_report(&at.join("foreign.json"), &feeds);
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "foreign.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "zlib.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        said.contains(&format!(
+            "warning[feeds-out-of-date]: cisa-kev of SHA-256 {sha256} was never fetched here"
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdict() {
+    let at = Workspace::new("scan-built");
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    // zlib, and the package atomos built from OpenZFS 2.4.5: held to Debian's
+    // zfs-linux, its one finding fixed in a later release and holding
+    // nothing back. Built from a release of no upstream a scan knows, or
+    // from none the bill names: not assessed, and no verdict -- as any
+    // package not assessed.
+    let with_zfs = |name: &str, release: Option<&str>| {
+        let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+        let components = bill["components"].as_array_mut().expect("components");
+        components.retain(|component| {
+            component["name"] == "zlib1g" || component["name"] == "atomos-openzfs"
+        });
+        let zfs = components
+            .iter_mut()
+            .find(|component| component["name"] == "atomos-openzfs")
+            .and_then(serde_json::Value::as_object_mut)
+            .expect("atomos-openzfs");
+        match release {
+            Some(url) => {
+                zfs["externalReferences"][0]["url"] = url.into();
+            }
+            None => {
+                zfs.remove("externalReferences");
+            }
+        }
+        std::fs::write(at.join(name), bill.to_string()).expect("a bill");
+    };
+    with_zfs("zfs.cdx.json", Some(&atomos_modules::zfs::release_url()));
+    with_zfs(
+        "other.cdx.json",
+        Some("https://example.org/zfs-2.4.5.tar.gz"),
+    );
+    with_zfs("unsourced.cdx.json", None);
+    let scan = |bill: &str| {
+        scanned(
+            &at,
+            &[
+                "scan",
+                "--feeds",
+                "feeds.json",
+                "--cache",
+                "cache",
+                "--bill-of-materials",
+                bill,
+            ],
+        )
+    };
+    let (code, tables, said) = scan("zfs.cdx.json");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(report_line(&tables, "Assessed"), "2 source packages");
+    assert_eq!(
+        report_line(&tables, "medium"),
+        "CVE-2026-6 zfs-linux no - 2.4.6"
+    );
+    let (code, tables, said) = scan("other.cdx.json");
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        said.contains(
+            "warning[not-assessed]: gw: 1 package atomos built from a release of no upstream a \
+             scan knows: atomos-openzfs"
+        ),
+        "{said}"
+    );
+    assert!(
+        report_line(&tables, "atomos-openzfs").starts_with(
+            "a package atomos built from https://example.org/zfs-2.4.5.tar.gz, a release of no \
+             upstream"
+        ),
+        "{tables}"
+    );
+    let (code, _, said) = scan("unsourced.cdx.json");
+    assert_eq!(code, Some(3), "{said}");
+    assert!(
+        said.contains("warning[not-assessed]: gw: 1 package names no source"),
+        "{said}"
+    );
+}
+
+#[test]
+fn every_package_atomos_builds_is_one_a_scan_holds_to_its_upstream() {
+    // The release the zfs module builds atomos-openzfs from, as the build
+    // records it: a scan knows it as OpenZFS's, at the module's version, and
+    // holds it to Debian's zfs-linux. A module that builds from another
+    // release than a scan knows fails here, not in a scan that exits 3.
+    let (upstream, version) = atomos_scan::upstream::release(&atomos_modules::zfs::release_url())
+        .expect("a release of an upstream a scan knows");
+    assert_eq!(
+        (upstream.project, upstream.debian, version.as_str()),
+        ("OpenZFS", "zfs-linux", atomos_modules::zfs::VERSION)
+    );
+}
+
+#[test]
+fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
+    let at = Workspace::new("scan-refused");
+    let bill = fixtures().join("gw.cdx.json");
+    let bill = bill.to_str().expect("a path");
+    // Feeds named that are not kept here.
+    kept_feeds_in(&at.join("elsewhere"), false, &at.join("feeds.json"));
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            bill,
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("is not kept here (any more)"), "{said}");
+    // A report that names no NVD feed a finding needs.
+    kept_feeds_in(&at.join("cache"), false, &at.join("feeds.json"));
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            bill,
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("names no nvd-2008, which it needs"), "{said}");
+    let (code, _, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "none.json",
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("reading none.json"), "{said}");
+    let (code, _, said) = scanned(&at, &["scan", "--feeds", "feeds.json"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("--bill-of-materials <FILE>"), "{said}");
+    let (code, _, said) = scanned(&at, &["scan", "--offline", "--bill-of-materials", bill]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("unexpected argument '--offline'"), "{said}");
+}

@@ -156,7 +156,8 @@ fn record() -> atomos_engine::manifest::Manifest {
             b"Package: zlib1g\nStatus: install ok installed\nArchitecture: amd64\n\
               Version: 1:1.3.dfsg+really1.3.1-1+b1\n\n\
               Package: libstdc++6\nStatus: install ok installed\nArchitecture: amd64\n\
-              Version: 14.2.0-19\n\n\
+              Source: gcc-14\nVersion: 14.2.0-19\nBuilt-Using: glibc (= 2.41-12)\n\
+              Static-Built-Using: rust-hashbrown (= 0.15.2-1)\n\n\
               Package: atomos-openzfs\nStatus: install ok installed\nArchitecture: amd64\n\
               Version: 2.4.5\n",
             0o644,
@@ -213,6 +214,12 @@ fn record() -> atomos_engine::manifest::Manifest {
                         .to_owned(),
                 ),
                 built_from: None,
+                source: Some(atomos_engine::manifest::Source {
+                    name: "busybox".to_owned(),
+                    version: "1:1.37.0-6+b9".to_owned(),
+                }),
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
             }],
             warnings: Vec::new(),
         }
@@ -457,6 +464,79 @@ fn cyclonedx_schema() -> jsonschema::Validator {
         .should_validate_formats(true)
         .build(&main)
         .expect("CycloneDX's schema compiles")
+}
+
+/// The component of the bill of materials `sbom` named `name`.
+fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    sbom["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .find(|component| component["name"] == name)
+        .expect("listed")
+}
+
+#[test]
+fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors() {
+    let sbom: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
+    let (zlib, other, busybox) = (
+        component(&sbom, "zlib1g"),
+        component(&sbom, "libstdc++6"),
+        component(&sbom, "busybox-static"),
+    );
+    // Each package's ancestors: the source it was built from, and what it
+    // was built using and linked with statically -- what a vulnerability
+    // scan matches (purl's `deb`
+    // type names a source package by `arch=source`).
+    assert_eq!(
+        zlib["pedigree"]["ancestors"],
+        serde_json::json!([{
+            "type": "library",
+            "supplier": {"name": "Debian"},
+            "name": "zlib1g",
+            "version": "1:1.3.dfsg+really1.3.1-1+b1",
+            "purl": "pkg:deb/debian/zlib1g@1%3A1.3.dfsg%2Breally1.3.1-1%2Bb1?arch=source&distro=trixie",
+            "properties": [{"name": "atomos:relation", "value": "source"}]
+        }]),
+        "a package that names no source is its own"
+    );
+    let ancestors = other["pedigree"]["ancestors"].as_array().expect("a list");
+    assert_eq!(
+        ancestors
+            .iter()
+            .map(|ancestor| (
+                ancestor["purl"].as_str().expect("a purl"),
+                ancestor["properties"][0]["value"]
+                    .as_str()
+                    .expect("a relation")
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "pkg:deb/debian/gcc-14@14.2.0-19?arch=source&distro=trixie",
+                "source"
+            ),
+            (
+                "pkg:deb/debian/glibc@2.41-12?arch=source&distro=trixie",
+                "built-using"
+            ),
+            (
+                "pkg:deb/debian/rust-hashbrown@0.15.2-1?arch=source&distro=trixie",
+                "static-built-using"
+            )
+        ]
+    );
+    assert_eq!(
+        busybox["pedigree"]["ancestors"][0]["name"], "busybox",
+        "the rescue shell's source, which its index names"
+    );
+    // A package atomos built names no Debian source package: its pedigree,
+    // the upstream source, is roadmap M15.25's.
+    assert!(
+        component(&sbom, "atomos-openzfs").get("pedigree").is_none(),
+        "{sbom}"
+    );
 }
 
 #[test]

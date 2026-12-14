@@ -12,10 +12,10 @@
 //!
 //! What this crate implements, it reads from here: the parameters are typed
 //! values -- [`SEAL`], [`PASSWORD`], [`KEY_DERIVATION`], [`MAC`],
-//! [`TLS_CLIENT`] -- that the modules take their constants from, so that the
-//! table and the code cannot say two things. A row is [`Status::Held`] only
-//! with the profile the code reads, and its words are held to that
-//! profile's by this crate's tests.
+//! [`TLS_CLIENT`], [`TLS_SERVER`] -- that the modules take their constants
+//! from, so that the table and the code cannot say two things. A row is
+//! [`Status::Held`] only with the profile the code reads, and its words are
+//! held to that profile's by this crate's tests.
 
 use crate::password::Cost;
 
@@ -348,6 +348,17 @@ pub struct TlsClientProfile {
     pub tls12_suites: &'static str,
 }
 
+/// How a TLS server of atomos's speaks, as OpenSSL's lists say it: TLS 1.3
+/// alone, and nothing older.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TlsServerProfile {
+    /// The groups a key is agreed in, in the server's order of preference:
+    /// each its own tuple, as OpenSSL 3.5's list says one.
+    pub groups: &'static str,
+    /// The suites of TLS 1.3, in the server's order of preference.
+    pub tls13_suites: &'static str,
+}
+
 /// How atomos seals under a long-lived key (Q-236): AES-256-GCM-SIV, its
 /// 96-bit nonce random and its tag 128 bits.
 pub const SEAL: SealProfile = SealProfile {
@@ -400,6 +411,25 @@ pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
     oldest: TlsVersion::Tls12,
     groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
     tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
+};
+
+/// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
+/// alone, the key agreed in a hybrid group alone -- `SecP384r1MLKEM1024`
+/// first, the server's preference -- under a 256-bit suite. No server of
+/// the product's reads it yet (phase 2, item 10, so its rows stay
+/// [`Status::Planned`] with nothing today); [`crate::tls::Server`], the
+/// server a test stands up for atomos's clients to be asked by, does, so
+/// that they are tested against what atomos's servers will speak.
+///
+/// The groups are two of OpenSSL's tuples (`/`), not one list (`:`):
+/// within a tuple OpenSSL 3.5 takes the group the client sent a key share
+/// for over the server's order, so the list would agree `X25519MLKEM768` with
+/// every client that shares a key in it first -- OpenSSL's own and
+/// atomos's. Across tuples the server's order holds, at the cost of a
+/// `HelloRetryRequest` where the client shared no key in the first.
+pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
+    groups: "SecP384r1MLKEM1024/X25519MLKEM768",
+    tls13_suites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256",
 };
 
 /// A standing exception: a constraint outside atomos dictates the algorithm

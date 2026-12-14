@@ -526,6 +526,14 @@ mod tests {
             sha256: Some(sha256.repeat(64)),
             url: Some(format!("http://deb.debian.org/debian/pool/main/{name}.deb")),
             built_from: None,
+            // As dpkg's status names it where it names no source: the
+            // package's own, which the image's reading gives it too.
+            source: Some(crate::manifest::Source {
+                name: name.to_owned(),
+                version: "1.0-1".to_owned(),
+            }),
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         }
     }
 
@@ -883,7 +891,7 @@ mod tests {
     fn a_build_from_no_record_is_held_to_nothing() {
         let catalogue = crate::index::Catalogue::of(
             &format!(
-                "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\t\t\tno\t\n",
+                "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\t\t\tno\t\t\t\t\n",
                 "1".repeat(64)
             ),
             "http://deb.debian.org/debian",

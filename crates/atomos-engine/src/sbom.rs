@@ -70,8 +70,17 @@ struct Component {
     purl: Option<String>,
     #[serde(rename = "externalReferences", skip_serializing_if = "Vec::is_empty")]
     external_references: Vec<ExternalReference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pedigree: Option<Pedigree>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     properties: Vec<Property>,
+}
+
+/// What a component was made from: a package's source packages, as
+/// CycloneDX's `ancestors`.
+#[derive(Serialize)]
+struct Pedigree {
+    ancestors: Vec<Component>,
 }
 
 #[derive(Serialize)]
@@ -208,11 +217,19 @@ fn sha256(hex: &str) -> Vec<Hash> {
     }]
 }
 
+/// What a property `atomos:relation` names: which of a package's ancestors
+/// it was built from (`source`), and which it carries the code of --
+/// built in (`built-using`, Debian's `Built-Using`) or linked statically
+/// (`static-built-using`, Debian's `Static-Built-Using`).
+pub const RELATION: &str = "atomos:relation";
+
 /// One installed package, with its package URL and, where it is known, its
 /// checksum and where it came from: one of Debian's, by where the archive's
 /// index names it; or one atomos built (Q-084), supplied by no archive, by
 /// the source it was built from -- under a namespace of atomos's own, for a
-/// Debian package it is not.
+/// Debian package it is not. With a Debian package, the source packages it
+/// was built from and carries, as its ancestors ([`ancestors`]): what a
+/// vulnerability is filed against.
 fn installed(
     reference: &str,
     package: &crate::manifest::Package,
@@ -246,6 +263,7 @@ fn installed(
             encoded(release)
         )),
         external_references: distribution.chain(source).collect(),
+        pedigree: ancestors(package, release),
         properties: part
             .map(|value| Property {
                 name: "atomos:part",
@@ -254,6 +272,47 @@ fn installed(
             .into_iter()
             .collect(),
     }
+}
+
+/// A Debian package's source package and those it was built using, as
+/// CycloneDX's ancestors; none where the record does not know its source,
+/// and none for a package atomos built, which is no Debian source package's
+/// and whose pedigree, the upstream source it was built from, is still to
+/// come (roadmap M15.25).
+fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigree> {
+    if package.built_from.is_some() {
+        return None;
+    }
+    let source = package.source.as_ref()?;
+    let related = std::iter::once((source, "source"))
+        .chain(package.built_using.iter().map(|used| (used, "built-using")))
+        .chain(
+            package
+                .static_built_using
+                .iter()
+                .map(|linked| (linked, "static-built-using")),
+        );
+    Some(Pedigree {
+        ancestors: related
+            .map(|(ancestor, relation)| Component {
+                kind: "library",
+                supplier: Some(Supplier { name: "Debian" }),
+                name: ancestor.name.clone(),
+                version: Some(ancestor.version.clone()),
+                purl: Some(format!(
+                    "pkg:deb/debian/{}@{}?arch=source&distro={}",
+                    encoded(&ancestor.name),
+                    encoded(&ancestor.version),
+                    encoded(release)
+                )),
+                properties: vec![Property {
+                    name: RELATION,
+                    value: relation.to_owned(),
+                }],
+                ..Component::default()
+            })
+            .collect(),
+    })
 }
 
 /// The document's serial number: a UUID made from the image's hash, so that

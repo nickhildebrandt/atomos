@@ -35,9 +35,12 @@ pub enum Category {
     Build,
     /// What a test could not show.
     Test,
-    /// What the build did on its own that a person should know of: a notice,
-    /// information rather than a warning, said as `note[<id>]` and never
-    /// acknowledged (Q-398).
+    /// What a vulnerability scan could not show: a scan that holds no
+    /// verdict on all of an image (decision 0075).
+    Scan,
+    /// What a build or a scan did on its own that a person should know of:
+    /// a notice, information rather than a warning, said as `note[<id>]`
+    /// and never acknowledged (Q-398).
     Notice,
 }
 
@@ -50,6 +53,7 @@ impl std::fmt::Display for Category {
             Self::Unbuilt => "not built yet",
             Self::Build => "the build",
             Self::Test => "the test",
+            Self::Scan => "the scan",
             Self::Notice => "notice",
         })
     }
@@ -294,11 +298,24 @@ entries! {
     /// The prober's claims about itself did not all hold.
     PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false, false,
         "The prober's claims about itself did not all hold";
+    /// A part of an image's bill of materials the scan could not assess:
+    /// a package that names no source, a component of an ecosystem the
+    /// scan has no feed for yet, a package atomos built (decision 0075).
+    NOT_ASSESSED = "not-assessed", Scan, false, false,
+        "Part of an image could not be assessed for vulnerabilities";
+    /// A feed older than a scan takes as today's knowledge: the feeds of an
+    /// earlier report, taken again (decision 0075).
+    FEEDS_OUT_OF_DATE = "feeds-out-of-date", Scan, false, false,
+        "The scan's feeds are older than a day";
     /// A unit a plain package's script enabled, left disabled: a plain
     /// package brings programs, and a service runs only through a module
     /// (Q-398).
     PACKAGE_UNIT_DISABLED = "package-unit-disabled", Notice, false, false,
         "A package's unit is left disabled: a service runs only through a module";
+    /// A scan that took exactly the feeds an earlier report names, and
+    /// fetched none: a reproduction of that report (decision 0075).
+    FEEDS_REPRODUCED = "feeds-reproduced", Notice, false, false,
+        "The scan took the feeds an earlier report names, and fetched none";
 }
 
 /// A warning as a command says it: with the reason the configuration
@@ -542,7 +559,7 @@ mod tests {
         for one in CATALOGUE {
             if matches!(
                 one.category,
-                Category::Build | Category::Test | Category::Notice
+                Category::Build | Category::Test | Category::Scan | Category::Notice
             ) {
                 assert!(!one.acknowledgeable, "{}", one.id);
             }

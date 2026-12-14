@@ -149,6 +149,32 @@ fn the_code_does_what_its_profile_says() {
     assert!(password::Salt::new(&[0; policy::PASSWORD.salt]).is_ok());
     // The client's groups are the profile's, which every client is told.
     assert_eq!(tls::GROUPS, policy::TLS_CLIENT.groups);
+    // The server's profile says the standard's rows, which stay planned:
+    // its groups, in its order, and its suites.
+    let server = policy::TLS_SERVER;
+    assert!(
+        Purpose::TlsServerKeyAgreement
+            .row()
+            .primary
+            .contains(&server.groups.replace('/', ":")),
+        "{server:?}"
+    );
+    assert!(
+        Purpose::TlsVersionsAndSuites
+            .row()
+            .parameters
+            .starts_with(server.tls13_suites),
+        "{server:?}"
+    );
+    for purpose in [
+        Purpose::TlsServerKeyAgreement,
+        Purpose::TlsVersionsAndSuites,
+    ] {
+        assert!(
+            matches!(purpose.row().status, Status::Planned { .. }),
+            "{purpose:?}"
+        );
+    }
     // A digest is its length.
     assert_eq!(digest::sha256(b"").len(), policy::Digest::Sha256.length());
     for (digest, name, length) in [

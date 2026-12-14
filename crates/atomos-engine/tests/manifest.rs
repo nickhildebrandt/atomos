@@ -10,7 +10,7 @@
 use std::time::{Duration, UNIX_EPOCH};
 
 use atomos_engine::index::Catalogue;
-use atomos_engine::manifest::{self, Archive, Package};
+use atomos_engine::manifest::{self, Archive, Package, Source};
 use atomos_engine::upstream::{Asked, Named, ReleaseFile};
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -23,6 +23,7 @@ Status: install ok installed
 Priority: required
 Architecture: amd64
 Multi-Arch: same
+Source: zlib (1:1.3.dfsg+really1.3.1-1)
 Version: 1:1.3.dfsg+really1.3.1-1+b1
 Description: compression library - runtime
  zlib is a library implementing the deflate compression method found
@@ -38,6 +39,20 @@ Status: install ok installed
 Essential: yes
 Architecture: amd64
 Version: 13.8+deb13u1
+
+Package: linux-image-6.12.57+deb13-amd64
+Status: install ok installed
+Architecture: amd64
+Source: linux-signed-amd64 (6.12.57+deb13u1)
+Version: 6.12.57-1
+Built-Using: linux (= 6.12.57-1), dkms, broken (>= 1), (= 2)
+
+Package: caddy
+Status: install ok installed
+Architecture: amd64
+Version: 2.6.2-12
+Static-Built-Using: golang-1.24 (= 1.24.4-1),
+ golang-github-quic-go-quic-go (= 0.48.2-1)
 
 Package: half-written
 Status: install ok installed
@@ -65,6 +80,34 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 sha256: None,
                 url: None,
                 built_from: None,
+                source: Some(source("base-files", "13.8+deb13u1")),
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
+            },
+            Package {
+                name: "caddy".to_owned(),
+                version: "2.6.2-12".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
+                built_from: None,
+                source: Some(source("caddy", "2.6.2-12")),
+                built_using: Vec::new(),
+                static_built_using: vec![
+                    source("golang-1.24", "1.24.4-1"),
+                    source("golang-github-quic-go-quic-go", "0.48.2-1"),
+                ],
+            },
+            Package {
+                name: "linux-image-6.12.57+deb13-amd64".to_owned(),
+                version: "6.12.57-1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: None,
+                url: None,
+                built_from: None,
+                source: Some(source("linux-signed-amd64", "6.12.57+deb13u1")),
+                built_using: vec![source("linux", "6.12.57-1")],
+                static_built_using: Vec::new(),
             },
             Package {
                 name: "zlib1g".to_owned(),
@@ -73,11 +116,25 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 sha256: None,
                 url: None,
                 built_from: None,
+                source: Some(source("zlib", "1:1.3.dfsg+really1.3.1-1")),
+                built_using: Vec::new(),
+                static_built_using: Vec::new(),
             },
         ],
         "installed ones only, by name: not what was removed and left its configuration, and \
-         not a paragraph without a version"
+         not a paragraph without a version; each with its source -- the package itself \
+         where none is named, and a binNMU's at its own version -- and what it was built \
+         using -- and linked statically, over the lines its field is folded on -- at the \
+         one version a part names"
     );
+}
+
+/// A source package, as the record names one.
+fn source(name: &str, version: &str) -> Source {
+    Source {
+        name: name.to_owned(),
+        version: version.to_owned(),
+    }
 }
 
 #[test]
@@ -117,6 +174,12 @@ fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_fr
             sha256: Some("ab".repeat(32)),
             url: None,
             built_from: Some(source.to_owned()),
+            source: Some(manifest::Source {
+                name: "atomos-openzfs".to_owned(),
+                version: "2.4.5".to_owned(),
+            }),
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         })
     );
     assert!(

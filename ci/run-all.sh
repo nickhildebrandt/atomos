@@ -573,13 +573,20 @@ check_dependency_direction() {
         # other way.
         # And what carries a disk `atomos install` writes, read by the check
         # of a pool's members' own reading of sysfs (Q-370).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version atomos-cryptography"
+        # And `atomos scan`'s feeds, matching and report (round 16, M4.3).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-version atomos-cryptography atomos-scan"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build.
         "atomos-config: atomos-vault atomos-cryptography"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography"
         "atomos-modulekit: atomos-config"
+        # The vulnerability scan (round 16): its feeds kept in the store every
+        # build's results are, fetched over the one HTTPS client, and Debian's
+        # order of versions and a moment as a record writes it from the
+        # engine; its digests and encodings atomos-cryptography's (decision
+        # 0074). Build side: nothing on a device reaches it.
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography"
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography"
         "atomos-cache:"
         "atomos-oci: atomos-https atomos-cryptography"
@@ -589,8 +596,9 @@ check_dependency_direction() {
         # connection, waited out as atomos-journal decides it, in what it
         # serves a guest. §5 lets it depend on atomos-init, the other crate
         # it boots, too; it links it not, and the edge is added here when it
-        # does.
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal"
+        # does. And the TLS of the publisher a scan's tests fetch from, as
+        # the policy's server profile says it (decision 0074).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography"
         "atomos-init: atomos-journal atomos-version"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, and nothing from the build side.

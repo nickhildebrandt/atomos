@@ -1,0 +1,782 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The feeds fetched, kept and taken again: from a publisher the test
+//! stands up on the loopback, over TLS, as each feed's publisher publishes
+//! it ([`common::published`]) -- asked again only whether each changed,
+//! taken by the digests an earlier report names, NVD's held to its
+//! `.meta` -- and every way it can go wrong said.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::time::SystemTime;
+
+use atomos_cache::Store;
+use atomos_scan::feeds::{Addresses, Feed, Kept};
+use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
+use atomos_testkit::published::{Document, Heard, Published, YEARS};
+
+use common::{addresses, ceiling, fixture, gzipped, keeper, packages, published, sha256, tagged};
+
+/// What was heard of `path`.
+fn of(heard: &[Heard], path: &str) -> Vec<(bool, u16)> {
+    heard
+        .iter()
+        .filter(|heard| heard.path == path)
+        .map(|heard| (heard.conditional, heard.status))
+        .collect()
+}
+
+/// Every year of the fixtures.
+fn years() -> BTreeSet<u16> {
+    YEARS.into_iter().collect()
+}
+
+/// The CVEs NVD's fixtures assess, and one they do not.
+fn wanted() -> BTreeSet<String> {
+    [
+        "CVE-2008-3844",
+        "CVE-2024-6387",
+        "CVE-2026-2",
+        "CVE-2026-3",
+        "CVE-2026-9",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// Every feed of `feeds` as it was taken: what a report names.
+fn kept(feeds: &Feeds) -> Vec<Kept> {
+    feeds.taken.iter().map(|taken| taken.kept.clone()).collect()
+}
+
+#[test]
+fn every_feed_is_fetched_kept_and_then_asked_only_whether_it_changed() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let before = SystemTime::now() - std::time::Duration::from_secs(1);
+    let feeds = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds");
+    let names: Vec<&str> = feeds
+        .taken
+        .iter()
+        .map(|taken| taken.kept.feed.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "debian-security-tracker",
+            "osv-debian-13",
+            "cisa-kev",
+            "first-epss"
+        ]
+    );
+    assert!(
+        feeds
+            .taken
+            .iter()
+            .all(|taken| !taken.current && taken.confirmed.is_some_and(|at| at >= before)),
+        "each fetched, and confirmed current now"
+    );
+    as_published(&feeds, &published);
+    assert_eq!(
+        feeds.tracker.packages.keys().collect::<Vec<_>>(),
+        ["golang-1.24", "linux", "openssh", "openssl", "zlib"],
+        "the packages wanted that the tracker knows"
+    );
+    let records: Vec<&str> = feeds
+        .records
+        .iter()
+        .map(|record| record.id.as_str())
+        .collect();
+    assert_eq!(
+        records,
+        [
+            "CVE-2024-6387",
+            "CVE-2026-4",
+            "DEBIAN-CVE-2024-6387",
+            "DSA-5724-1"
+        ],
+        "Debian 13's records of the packages wanted alone"
+    );
+    assert_eq!(feeds.catalogue.version, "2026.12.11");
+    assert_eq!(feeds.scores.scores.len(), 3);
+    for feed in [
+        Feed::Tracker,
+        Feed::Osv("Debian:13".to_owned()),
+        Feed::Kev,
+        Feed::Epss,
+    ] {
+        assert!(keeper.latest(&feed).is_some(), "{feed} remembered");
+    }
+
+    let again = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds again");
+    assert!(
+        again.taken.iter().all(|taken| taken.current),
+        "each unchanged"
+    );
+    assert_eq!(again.tracker, feeds.tracker);
+    assert_eq!(again.records, feeds.records);
+    let heard = published.heard();
+    for path in ["/tracker/data/json", "/osv/Debian:13/all.zip", "/kev.json"] {
+        assert_eq!(of(&heard, path), [(false, 200), (true, 304)], "{path}");
+    }
+    assert_eq!(
+        of(&heard, "/epss/current.csv.gz"),
+        [(false, 302), (true, 302)]
+    );
+    assert_eq!(
+        of(&heard, "/epss/epss_scores-2026-12-13.csv.gz"),
+        [(false, 200), (true, 304)]
+    );
+    assert!(
+        again.taken[0].kept.fetched >= feeds.taken[0].kept.fetched,
+        "an unchanged feed is fetched anew"
+    );
+}
+
+/// What `feeds` names of each feed it fetched from `published`: the
+/// document's own digest and size, its tags, where it came from.
+fn as_published(feeds: &Feeds, published: &Published) {
+    let tracker = &feeds.taken[0].kept;
+    assert_eq!(
+        tracker.sha256,
+        sha256(&fixture("tracker.json")),
+        "the document, unpacked"
+    );
+    assert_eq!(tracker.size, fixture("tracker.json").len() as u64);
+    assert_eq!(tracker.entity_tag.as_deref(), Some("\"tracker-1\""));
+    assert_eq!(tracker.url, published.url("/tracker/data/json"));
+    assert!(tracker.fetched.ends_with('Z'), "{}", tracker.fetched);
+    let kev = &feeds.taken[2].kept;
+    assert_eq!(
+        kev.modified.as_deref(),
+        Some("Fri, 11 Dec 2026 20:18:40 GMT")
+    );
+    assert_eq!(kev.entity_tag, None);
+    assert_eq!(
+        feeds.taken[3].kept.sha256,
+        sha256(&fixture("epss.csv.gz")),
+        "the redirect followed"
+    );
+}
+
+#[test]
+fn fewer_packages_wanted_are_less_read() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let one = keeper
+        .feeds(
+            "Debian:13",
+            &BTreeSet::from(["busybox".to_owned()]),
+            &Taking::Live,
+        )
+        .expect("the feeds");
+    assert!(one.tracker.packages.is_empty());
+    assert_eq!(one.records.len(), 1);
+}
+
+#[test]
+fn a_feed_that_changed_is_fetched_whole_and_one_moved_is_not_asked_by_the_old_tags() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let first = keeper(directory.path(), &published)
+        .take(&Feed::Kev, &Taking::Live)
+        .expect("the catalogue");
+    let changed = b"{\"catalogVersion\": \"2026.12.12\", \"vulnerabilities\": []}".to_vec();
+    published.publish(
+        "/kev.json",
+        Document {
+            body: changed.clone(),
+            modified: Some("Sat, 12 Dec 2026 20:00:00 GMT".to_owned()),
+            ..Document::default()
+        },
+    );
+    let second = keeper(directory.path(), &published)
+        .take(&Feed::Kev, &Taking::Live)
+        .expect("the catalogue again");
+    assert!(!second.current);
+    assert_eq!(
+        (second.kept.sha256.as_str(), second.kept.size),
+        (sha256(&changed).as_str(), changed.len() as u64)
+    );
+    assert_ne!(second.kept.sha256, first.kept.sha256);
+
+    published.publish(
+        "/moved.json",
+        Document {
+            body: changed.clone(),
+            ..Document::default()
+        },
+    );
+    let agent =
+        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
+    let moved = Keeper::open(
+        directory.path(),
+        &ceiling(),
+        agent,
+        Addresses {
+            kev: published.url("/moved.json"),
+            ..addresses(&published)
+        },
+    )
+    .expect("a keeper")
+    .take(&Feed::Kev, &Taking::Live)
+    .expect("the catalogue, moved");
+    assert_eq!(moved.kept.sha256, sha256(&changed));
+    assert_eq!(
+        of(&published.heard(), "/moved.json"),
+        [(false, 200)],
+        "asked unconditionally"
+    );
+}
+
+#[test]
+fn a_feed_found_unchanged_and_not_as_it_was_kept_is_fetched_again_whole() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let first = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds");
+    // The tracker's document, damaged where it is kept.
+    let store = Store::open(directory.path()).expect("the store");
+    store
+        .put(&first.taken[0].kept.sha256, &gzipped(b"{}"))
+        .expect("replaced");
+    let again = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds, fetched again");
+    assert_eq!(again.tracker, first.tracker);
+    assert!(!again.taken[0].current);
+    assert_eq!(
+        of(&published.heard(), "/tracker/data/json"),
+        [(false, 200), (true, 304), (false, 200)]
+    );
+}
+
+#[test]
+fn an_archive_not_as_it_was_kept_is_not_read() {
+    // OSV's archive is read where it is kept, after it is held to its
+    // digest.
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let first = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds");
+    let store = Store::open(directory.path()).expect("the store");
+    store
+        .put(&first.taken[1].kept.sha256, b"not the archive")
+        .expect("replaced");
+    let damaged = keeper
+        .feeds("Debian:13", &packages(), &Taking::Pinned(kept(&first)))
+        .expect_err("not as kept");
+    assert!(
+        matches!(damaged, Error::Unkept { ref feed, .. } if feed == "osv-debian-13"),
+        "{damaged:?}"
+    );
+}
+
+#[test]
+fn a_pinned_scan_takes_exactly_the_feeds_named_and_knows_how_old_each_is() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let first = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds");
+    published.publish(
+        "/kev.json",
+        tagged(
+            b"{\"catalogVersion\": \"2\", \"vulnerabilities\": []}".to_vec(),
+            "kev-2",
+        ),
+    );
+    let latest = keeper
+        .feeds("Debian:13", &packages(), &Taking::Live)
+        .expect("the feeds, the catalogue changed");
+    assert_eq!(latest.catalogue.version, "2");
+    let asked = published.heard().len();
+
+    let pinned = keeper
+        .feeds("Debian:13", &packages(), &Taking::Pinned(kept(&first)))
+        .expect("the feeds, pinned");
+    assert_eq!(published.heard().len(), asked, "nothing asked");
+    assert_eq!(
+        pinned.catalogue.version, "2026.12.11",
+        "the one named, not the latest"
+    );
+    assert_eq!(pinned.tracker, first.tracker);
+    assert_eq!(pinned.records, first.records);
+    assert_eq!(
+        kept(&pinned),
+        kept(&first),
+        "named as the report names them"
+    );
+    assert!(pinned.taken.iter().all(|taken| taken.current));
+    // When each was confirmed current is this machine's word: the tracker,
+    // found unchanged by the second fetch, since then.
+    assert_eq!(pinned.taken[0].confirmed, latest.taken[0].confirmed);
+    assert_eq!(pinned.taken[2].confirmed, first.taken[2].confirmed);
+
+    let unpinned = keeper.take(
+        &Feed::Epss,
+        &Taking::Pinned(vec![first.taken[2].kept.clone()]),
+    );
+    assert!(matches!(unpinned, Err(Error::Unpinned { ref feed }) if feed == "first-epss"));
+    let refused = |kev: Kept| {
+        let mut named = kept(&first);
+        named[2] = kev;
+        keeper
+            .feeds("Debian:13", &packages(), &Taking::Pinned(named))
+            .expect_err("not kept")
+    };
+    for digest in ["0".repeat(64), "../x".to_owned(), "AB".repeat(32)] {
+        let mut unknown = first.taken[2].kept.clone();
+        unknown.sha256 = digest;
+        let unkept = refused(unknown);
+        assert!(matches!(unkept, Error::Unkept { .. }), "{unkept:?}");
+        assert!(
+            unkept.to_string().contains("only a scan that fetches anew"),
+            "{unkept}"
+        );
+    }
+
+    // A document that is not what its digest says is not taken.
+    let store = Store::open(directory.path()).expect("the store");
+    let kev = first.taken[2].kept.clone();
+    store.put(&kev.sha256, &gzipped(b"{}")).expect("replaced");
+    assert!(matches!(refused(kev.clone()), Error::Unkept { .. }));
+    store.put(&kev.sha256, b"not gzip").expect("replaced");
+    assert!(matches!(refused(kev.clone()), Error::Unkept { .. }));
+
+    // A document kept here that no fetch here took: how current it is,
+    // nobody here can say.
+    let elsewhere = b"{\"catalogVersion\": \"0\", \"vulnerabilities\": []}";
+    store
+        .put(&sha256(elsewhere), &gzipped(elsewhere))
+        .expect("kept");
+    let mut foreign = kev;
+    foreign.sha256 = sha256(elsewhere);
+    foreign.size = elsewhere.len() as u64;
+    let taken = keeper
+        .take(&Feed::Kev, &Taking::Pinned(vec![foreign]))
+        .expect("named");
+    assert_eq!(taken.confirmed, None);
+}
+
+#[test]
+fn nvd_feeds_are_held_to_their_meta_and_what_they_assess_is_kept_reduced() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let (assessed, taken) = keeper
+        .assessments(&wanted(), &years(), &Taking::Live)
+        .expect("the assessments");
+    let names: Vec<&str> = taken.iter().map(|taken| taken.kept.feed.as_str()).collect();
+    assert_eq!(names, ["nvd-2008", "nvd-2024", "nvd-2026"]);
+    assert_eq!(
+        assessed.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["CVE-2008-3844", "CVE-2024-6387", "CVE-2026-2", "CVE-2026-3"],
+        "what is wanted and assessed"
+    );
+    assert_eq!(assessed["CVE-2026-2"][0].score, 98);
+    assert_eq!(assessed["CVE-2026-3"][0].version, "4.0");
+    assert_eq!(
+        taken[1].kept.sha256,
+        sha256(&fixture("nvdcve-2.0-2024.json.gz"))
+    );
+
+    // A reduction this version cannot read is made again from the feed.
+    let store = Store::open(directory.path()).expect("the store");
+    store
+        .put(&reduced(&taken[2].kept.sha256), b"[{\"unknown\": 1}]")
+        .expect("replaced");
+    let pinned: Vec<Kept> = taken.iter().map(|taken| taken.kept.clone()).collect();
+    let (again, taken_again) = keeper
+        .assessments(&wanted(), &years(), &Taking::Pinned(pinned))
+        .expect("the assessments, kept");
+    assert_eq!(again, assessed);
+    assert!(taken_again.iter().all(|taken| taken.current));
+
+    // A feed kept under its digest that is no gzip is not read as one.
+    store.put(&sha256(b"not gzip"), b"not gzip").expect("kept");
+    let mut unpacked = taken[2].kept.clone();
+    unpacked.sha256 = sha256(b"not gzip");
+    unpacked.size = 8;
+    let refused = keeper
+        .assessments(
+            &wanted(),
+            &BTreeSet::from([2026]),
+            &Taking::Pinned(vec![unpacked]),
+        )
+        .expect_err("no gzip");
+    assert_eq!(
+        refused.to_string(),
+        "nvd-2026 does not read: it does not unpack"
+    );
+}
+
+#[test]
+fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let year = BTreeSet::from([2026]);
+    let meta = |text: &str| Document {
+        body: text.as_bytes().to_vec(),
+        ..Document::default()
+    };
+    let document = fixture("nvdcve-2.0-2026.json.gz");
+    let unpacked_size = {
+        use std::io::Read as _;
+        let mut out = Vec::new();
+        flate2::read::GzDecoder::new(&document[..])
+            .read_to_end(&mut out)
+            .expect("unpacked");
+        out.len()
+    };
+    for (said, expected) in [
+        (
+            format!(
+                "lastModifiedDate:x\r\nsize:{unpacked_size}\r\nsha256:{}\r\n",
+                "A".repeat(64)
+            ),
+            "unpacked, it is not the",
+        ),
+        (
+            format!(
+                "lastModifiedDate:x\r\nsize:1\r\nsha256:{}\r\n",
+                "A".repeat(64)
+            ),
+            "unpacked, it is not the 1 bytes",
+        ),
+        (
+            "sha256:nothing\r\n".to_owned(),
+            "is not what its publisher says it is",
+        ),
+    ] {
+        published.publish("/nvd/nvdcve-2.0-2026.meta", meta(&said));
+        let asked = of(&published.heard(), "/nvd/nvdcve-2.0-2026.json.gz").len();
+        let refused = keeper
+            .assessments(&wanted(), &year, &Taking::Live)
+            .expect_err("unlike its meta");
+        assert!(matches!(refused, Error::Unlike { .. }), "{refused:?}");
+        assert!(refused.to_string().contains(expected), "{refused}");
+        let feed = of(&published.heard(), "/nvd/nvdcve-2.0-2026.json.gz").len() - asked;
+        assert!(feed >= 1, "asked");
+    }
+    // A feed and its .meta that disagree are asked for once more: NVD may
+    // have changed both between the two requests.
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        meta(&format!(
+            "lastModifiedDate:x\r\nsize:{unpacked_size}\r\nsha256:{}\r\n",
+            "A".repeat(64)
+        )),
+    );
+    let asked = of(&published.heard(), "/nvd/nvdcve-2.0-2026.meta").len();
+    keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("unlike its meta");
+    assert_eq!(
+        of(&published.heard(), "/nvd/nvdcve-2.0-2026.meta").len() - asked,
+        2,
+        "the .meta asked twice"
+    );
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            body: vec![0xff, 0xfe],
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("no text");
+    assert!(
+        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
+        "{refused:?}"
+    );
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            status: Some(404),
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("no meta");
+    assert!(
+        matches!(refused, Error::Status { status: 404, .. }),
+        "{refused:?}"
+    );
+    assert!(
+        keeper.latest(&Feed::Nvd(2026)).is_none(),
+        "nothing taken is remembered"
+    );
+}
+
+#[test]
+fn a_feed_that_does_not_read_is_said_to_by_its_name() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    let unread = |path: &str, document: Document, feed: &str| {
+        published.publish(path, document);
+        let refused = keeper
+            .feeds("Debian:13", &packages(), &Taking::Live)
+            .expect_err("unread");
+        assert!(
+            matches!(refused, Error::Unread { feed: ref named, .. } if named == feed),
+            "{refused:?}"
+        );
+        refused.to_string()
+    };
+    let said = unread(
+        "/tracker/data/json",
+        tagged(b"[1]".to_vec(), "tracker-2"),
+        "debian-security-tracker",
+    );
+    assert!(
+        said.starts_with("debian-security-tracker does not read"),
+        "{said}"
+    );
+    published.publish(
+        "/tracker/data/json",
+        tagged(fixture("tracker.json"), "tracker-3"),
+    );
+    unread(
+        "/osv/Debian:13/all.zip",
+        tagged(b"no archive".to_vec(), "osv-2"),
+        "osv-debian-13",
+    );
+    // An archive whose first record, deflated, is not what it says: a byte
+    // of its data changed, after its local header and its name.
+    let mut altered = fixture("osv-debian-13.zip");
+    altered[30 + "CVE-2002-0391.json".len() + 3] ^= 0xff;
+    unread(
+        "/osv/Debian:13/all.zip",
+        tagged(altered, "osv-4"),
+        "osv-debian-13",
+    );
+    // An archive whose record is no record.
+    let archive = zip_of_one("broken.json", b"{\"affected\": []}");
+    let said = unread(
+        "/osv/Debian:13/all.zip",
+        tagged(archive, "osv-5"),
+        "osv-debian-13",
+    );
+    assert!(
+        said.contains("broken.json: the OSV record does not read"),
+        "{said}"
+    );
+    published.publish(
+        "/osv/Debian:13/all.zip",
+        tagged(fixture("osv-debian-13.zip"), "osv-3"),
+    );
+    unread("/kev.json", tagged(b"{}".to_vec(), "kev-2"), "cisa-kev");
+    published.publish("/kev.json", tagged(fixture("kev.json"), "kev-3"));
+    let said = unread(
+        "/epss/epss_scores-2026-12-13.csv.gz",
+        tagged(b"not gzip".to_vec(), "epss-2"),
+        "first-epss",
+    );
+    assert!(said.ends_with("it does not unpack"), "{said}");
+    unread(
+        "/epss/epss_scores-2026-12-13.csv.gz",
+        tagged(gzipped(b"cve,epss\n"), "epss-3"),
+        "first-epss",
+    );
+
+    let year = BTreeSet::from([2026]);
+    let bad_json = gzipped(b"[1]");
+    let meta = format!(
+        "lastModifiedDate:x\r\nsize:3\r\nsha256:{}\r\n",
+        sha256(b"[1]").to_uppercase()
+    );
+    published.publish("/nvd/nvdcve-2.0-2026.json.gz", tagged(bad_json, "nvd-2"));
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            body: meta.into_bytes(),
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &year, &Taking::Live)
+        .expect_err("unread");
+    assert!(
+        matches!(refused, Error::Unread { ref feed, .. } if feed == "nvd-2026"),
+        "{refused:?}"
+    );
+}
+
+/// A ZIP archive of one stored file, `name`, holding `contents`, as
+/// APPNOTE lays one out.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a test's archive is small: every size fits the field ZIP gives it"
+)]
+fn zip_of_one(name: &str, contents: &[u8]) -> Vec<u8> {
+    let mut crc = flate2::Crc::new();
+    crc.update(contents);
+    let mut out = Vec::new();
+    out.extend(0x0403_4b50u32.to_le_bytes());
+    out.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    out.extend(crc.sum().to_le_bytes());
+    out.extend((contents.len() as u32).to_le_bytes());
+    out.extend((contents.len() as u32).to_le_bytes());
+    out.extend((name.len() as u16).to_le_bytes());
+    out.extend(0u16.to_le_bytes());
+    out.extend(name.as_bytes());
+    out.extend(contents);
+    let directory = out.len() as u32;
+    out.extend(0x0201_4b50u32.to_le_bytes());
+    out.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    out.extend(crc.sum().to_le_bytes());
+    out.extend((contents.len() as u32).to_le_bytes());
+    out.extend((contents.len() as u32).to_le_bytes());
+    out.extend((name.len() as u16).to_le_bytes());
+    out.extend([0; 2 + 2 + 2 + 2 + 4 + 4]);
+    out.extend(name.as_bytes());
+    let size = out.len() as u32 - directory;
+    out.extend(0x0605_4b50u32.to_le_bytes());
+    out.extend([0, 0, 0, 0, 1, 0, 1, 0]);
+    out.extend(size.to_le_bytes());
+    out.extend(directory.to_le_bytes());
+    out.extend(0u16.to_le_bytes());
+    out
+}
+
+#[test]
+fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let keeper = keeper(directory.path(), &published);
+    published.publish(
+        "/kev.json",
+        Document {
+            status: Some(503),
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("unavailable");
+    assert_eq!(
+        refused.to_string(),
+        format!("cisa-kev: {} answered 503", published.url("/kev.json"))
+    );
+    published.publish(
+        "/kev.json",
+        Document {
+            cut: true,
+            ..tagged(fixture("kev.json"), "kev-1")
+        },
+    );
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("cut short");
+    assert!(matches!(refused, Error::Fetch { .. }), "{refused:?}");
+    assert!(
+        keeper.latest(&Feed::Kev).is_none(),
+        "nothing cut short is kept"
+    );
+    // A .meta that sends the request away from HTTPS is not followed.
+    published.publish(
+        "/nvd/nvdcve-2.0-2026.meta",
+        Document {
+            status: Some(302),
+            location: Some("http://localhost:1/nvdcve-2.0-2026.meta".to_owned()),
+            ..Document::default()
+        },
+    );
+    let refused = keeper
+        .assessments(&wanted(), &BTreeSet::from([2026]), &Taking::Live)
+        .expect_err("not over HTTPS");
+    assert!(
+        matches!(refused, Error::Fetch { ref url, .. } if url.ends_with("nvdcve-2.0-2026.meta")),
+        "{refused:?}"
+    );
+    published.publish(
+        "/kev.json",
+        Document {
+            gzip: Some(b"not gzip".to_vec()),
+            ..tagged(fixture("kev.json"), "kev-1")
+        },
+    );
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("not gzip");
+    assert!(
+        refused.to_string().contains("its gzip does not unpack"),
+        "{refused}"
+    );
+    // A publisher that says unchanged where it was not asked whether.
+    published.publish(
+        "/kev.json",
+        Document {
+            status: Some(304),
+            ..Document::default()
+        },
+    );
+    let refused = keeper.take(&Feed::Kev, &Taking::Live).expect_err("unasked");
+    assert!(
+        matches!(refused, Error::Status { status: 304, .. }),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_publisher_nobody_answers_for_or_not_over_https_is_never_fetched_from() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let published = published();
+    let gone = common::addresses(&published);
+    drop(published);
+    let unreachable = Keeper::open(directory.path(), &ceiling(), Keeper::agent(), gone)
+        .expect("a keeper")
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("nobody there");
+    assert!(
+        matches!(unreachable, Error::Fetch { .. }),
+        "{unreachable:?}"
+    );
+    assert!(
+        unreachable
+            .to_string()
+            .starts_with("cisa-kev could not be fetched from https://localhost:")
+    );
+    let plain = Keeper::open(
+        directory.path(),
+        &ceiling(),
+        Keeper::agent(),
+        Addresses {
+            kev: "http://localhost:1/kev.json".to_owned(),
+            ..Addresses::default()
+        },
+    )
+    .expect("a keeper")
+    .take(&Feed::Kev, &Taking::Live)
+    .expect_err("HTTPS alone");
+    assert!(matches!(plain, Error::Fetch { .. }), "{plain:?}");
+}
+
+#[test]
+fn a_directory_that_cannot_be_a_store_is_said_to() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("a-file");
+    std::fs::write(&file, b"").expect("written");
+    let refused = Keeper::open(&file, &ceiling(), Keeper::agent(), Addresses::default())
+        .expect_err("no store");
+    assert!(matches!(refused, Error::Store(_)), "{refused:?}");
+    assert_eq!(refused.to_string(), "the store of the feeds");
+}

@@ -168,7 +168,7 @@ fn archive() -> (BTreeMap<String, Vec<u8>>, String) {
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(&deb));
         let _ = writeln!(
             table,
-            "{name}\t1\tamd64\t{sha256}\t{file}\t{}\t1\t\t{depends}\t\t{essential}\t{priority}",
+            "{name}\t1\tamd64\t{sha256}\t{file}\t{}\t1\t\t{depends}\t\t{essential}\t{priority}\t\t\t",
             deb.len()
         );
         files.insert(format!("{ARCHIVE}/{file}"), deb);

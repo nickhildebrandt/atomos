@@ -1234,7 +1234,7 @@ fn handed_over_from_the_pool(work: &Path) {
     const DEB: &[u8] = b"the package's bytes\n";
     let digest = hex::encode(atomos_cryptography::digest::sha256(DEB));
     let catalogue = atomos_engine::index::Catalogue::of(
-        &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\n"),
+        &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\t\t\t\n"),
         "http://archive/debian",
     )
     .expect("a kept table");

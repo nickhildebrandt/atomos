@@ -158,10 +158,8 @@ impl Cache {
         Self::within(root, atomos_cache::CEILING)
     }
 
-    /// The same, keeping at most `ceiling` bytes (Q-213): the steps' results,
-    /// the blobs, and Debian's packages kept beside them in `packages/pool`
-    /// ([`crate::pool`]) -- one number for the lot, what has gone longest
-    /// unused in any of them going first.
+    /// The same, keeping at most `ceiling` bytes (Q-213), under the one
+    /// ceiling of everything a build machine keeps ([`shared_ceiling`]).
     ///
     /// # Errors
     ///
@@ -171,10 +169,7 @@ impl Cache {
         ceiling: u64,
     ) -> Result<Self, atomos_cache::Error> {
         let root = root.into();
-        let ceiling = atomos_cache::Ceiling::new(ceiling).counting(
-            root.join("packages").join(crate::pool::DIRECTORY),
-            crate::pool::ENDING,
-        );
+        let ceiling = shared_ceiling(&root, ceiling);
         Ok(Self {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
@@ -737,6 +732,29 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
 fn cores() -> usize {
     static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
+}
+
+/// Where under a build machine's cache the vulnerability scan keeps its
+/// feeds (`atomos scan`, decision 0075): beside the build's results, under
+/// the same ceiling.
+pub const SCAN: &str = "scan";
+
+/// The one ceiling of everything a build machine keeps under `root` (Q-213):
+/// the steps' results, the blobs, the recipes, Debian's packages in
+/// `packages/pool` ([`crate::pool`]) and the scan's feeds ([`SCAN`]) -- one
+/// number for the lot, whichever command writes, what has gone longest
+/// unused in any of them going first.
+#[must_use]
+pub fn shared_ceiling(root: &std::path::Path, bytes: u64) -> atomos_cache::Ceiling {
+    atomos_cache::Ceiling::new(bytes)
+        .counting(
+            root.join("packages").join(crate::pool::DIRECTORY),
+            crate::pool::ENDING,
+        )
+        .storing(root.join("steps"))
+        .storing(root.join("blobs"))
+        .storing(root.join("recipes"))
+        .storing(root.join(SCAN))
 }
 
 /// Where what was read of a package index is kept: its own domain, the source

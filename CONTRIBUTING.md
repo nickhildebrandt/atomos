@@ -294,9 +294,10 @@ The owner's rule (2026-10-18), and not one to argue with:
 standard as data (`policy`: each purpose's algorithm, parameters and
 sources, where the code stands against it, and the standing exceptions) and
 every digest, randomness, secret, seal, password and key derivation, MAC,
-base64 and TLS client of atomos's own. What it implements it reads from
-that data: the parameters are typed values (`policy::SEAL`, `PASSWORD`,
-`KEY_DERIVATION`, `MAC`, `TLS_CLIENT`) the modules take their constants
+base64 and TLS client of atomos's own, and the TLS server a test stands up
+for those clients to ask. What it implements it reads from that data: the
+parameters are typed values (`policy::SEAL`, `PASSWORD`, `KEY_DERIVATION`,
+`MAC`, `TLS_CLIENT`, `TLS_SERVER`) the modules take their constants
 from, a row is `Held` only with the profile its code reads, and its words
 are held to that profile's by a test. A crate asks it for a digest, a seal,
 a key, a client; a crate that still names an algorithm itself is a row of
@@ -361,13 +362,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All thirty crates are created on day one, even while empty. Cutting a grown
+All thirty-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -389,7 +390,10 @@ which no program may carry, a build dependency of its own), decision
 a program of their own that is never shipped, and [decision
 0074](docs/decisions/0074-the-cryptography-crate.md), which made the one
 place atomos's own code chooses cryptography a leaf every crate but PID 1
-may reach).
+may reach, and [decision
+0075](docs/decisions/0075-the-vulnerability-scan.md), which made the
+vulnerability scan of round 16 -- the feeds, their formats and the matching,
+which the scans of roadmap M4.4 to M4.7 extend -- a crate of its own).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -428,7 +432,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns` and `atomos-scan` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
@@ -437,6 +441,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for |
+| `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -474,8 +479,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   could reach anything through it would reach it through every template.
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, and on `ureq`, and on nothing else. Both sides ask over it --
-  `atomos-oci` on the build machine, `atomos-dyndns` on the machine built --
-  so it carries nothing either side could not.
+  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` on the
+  machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project, and on OpenSSL
   (with `chacha20poly1305` for EX-7's legacy read). Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
@@ -501,6 +506,15 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the build its errors as one line too; the other is the one reader of the
   mount table that `atomos write-image`, the build sandbox and the test
   daemon read.
+- `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
+  under the cache's one ceiling, on `atomos-https`, the one client it
+  fetches them over, on `atomos-config`, whose catalogue names the warnings
+  it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
+  `dpkg --compare-versions` -- and moment as a record writes it it takes
+  rather than a second copy, and on `atomos-cryptography`, whose SHA-256
+  pins each feed (decision 0074). It is the build side's: a scan runs where
+  images are built, never on a device (round 16), and nothing on the target
+  reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -825,8 +839,8 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: config, cryptography, dyndns, engine, image,
-    init, keyring, modulekit, modules, oci, qemu, testkit. A crate with a small
-    surface keeps its modules private behind the root: jinja, output,
+    init, keyring, modulekit, modules, oci, qemu, scan, testkit. A crate with
+    a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame`, revision's `directive` and vault's `authority` are `pub` beside a
     private rest -- and cache, https, tui and version are one file each.
@@ -3144,7 +3158,9 @@ costs readability and debuggability. A stack trace through a synchronous call
 chain is a stack trace; through an executor it is a puzzle.
 
 atomos's own HTTP is encapsulated: container images and the archive's
-signed files in `atomos-oci`, and
+signed files in `atomos-oci`, the scan's feeds in `atomos-scan` -- over the
+one client as decision 0066 sets it, each held to its digest ([decision
+0075](docs/decisions/0075-the-vulnerability-scan.md)) -- and
 nothing else speaks HTTP without the same treatment — no async type crosses the
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is Debian's packages, which the build fetches itself and the sandbox never

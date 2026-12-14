@@ -155,10 +155,12 @@ dependencies = [
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-revision",
+ "atomos-scan",
  "atomos-settings",
  "atomos-template",
  "atomos-testd",
  "atomos-vault",
+ "flate2",
 ]
 
 [[package]]
@@ -265,6 +267,23 @@ dependencies = [
  "gix",
  "rustix",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-scan"
+version = "0.1.0"
+dependencies = [
+ "atomos-cache",
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-engine",
+ "atomos-https",
+ "flate2",
+ "hex",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

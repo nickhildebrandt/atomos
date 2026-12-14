@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos scan`: what each image's bill of materials names, held to what
+//! Debian's security tracker, OSV, NVD, CISA's catalogue of known exploited
+//! vulnerabilities and FIRST's scores of exploitation say
+//! ([the scan](../../../docs/build/scan.md)).
+//!
+//! Run where images are built, never on a device (round 16). The feeds are
+//! fetched where they changed and kept in the cache -- live, always, as
+//! round 16 decided -- and `--feeds <REPORT>` takes exactly those an earlier
+//! report names, by their digests, to reproduce it, and says so. Each image
+//! is a table of its findings, most severe first, or with `--json` one
+//! report of every image in its versioned envelope. A critical finding, or
+//! one known to be exploited that is not negligible, holds the scan to
+//! failing: it exits with [`VULNERABLE`]. A scan that could not assess what
+//! it exists to assess, or took feeds older than a day, holds no verdict:
+//! it exits with [`INCOMPLETE`], never with a pass ([decision
+//! 0075](../../../docs/decisions/0075-the-vulnerability-scan.md)).
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context as _, Result};
+use atomos_cli::arguments::ScanArguments;
+use atomos_config::warnings::{self, Warning};
+use atomos_output::{Output, Summary};
+use atomos_scan::feeds::{Addresses, Kept};
+use atomos_scan::fetch::{Keeper, Taken, Taking};
+use atomos_scan::finding::{Affected, Status, Vulnerability};
+use atomos_scan::report::{self, Image, Report};
+use atomos_scan::scanning::{self, Scanned};
+use atomos_scan::verdict::{self, Verdict};
+
+/// What `atomos scan` exits with when a finding holds an image back: what
+/// is wrong with the subject -- the code roadmap M3.42 gives every command
+/// for it -- distinct from a scan that could not be made (1) and a usage
+/// error (2).
+pub(crate) const VULNERABLE: u8 = 4;
+
+/// What `atomos scan` exits with when it holds no verdict on all it was
+/// given: something it exists to assess was not, or its feeds are older
+/// than a day. Never a pass, and below a finding that holds an image back.
+pub(crate) const INCOMPLETE: u8 = 3;
+
+/// `atomos scan`, with what it is told: what it exits with.
+///
+/// # Errors
+///
+/// A bill of materials that cannot be read or scanned, or a feed that
+/// cannot be fetched, is not kept or does not read.
+pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<ExitCode> {
+    let taking = taking(arguments.feeds.as_deref())?;
+    let root = crate::cache_root(arguments.cache.as_ref())?;
+    let keeper = Keeper::open(
+        &root.join(atomos_engine::store::SCAN),
+        &atomos_engine::store::shared_ceiling(&root, crate::cache_ceiling(arguments.cache_size)?),
+        Keeper::agent(),
+        Addresses::default(),
+    )
+    .context("opening where the feeds are kept")?;
+    let (report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
+    let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
+    let mut said = judged.warnings;
+    said.extend(reproduction(arguments.feeds.as_deref(), &taking));
+    if arguments.json {
+        atomos_output::answer(&report.json(&said));
+    } else {
+        for image in &report.images {
+            output.summary(&table(image));
+        }
+        output.summary(&fed(&report));
+    }
+    for warning in &said {
+        if warning.is_notice() {
+            output.notice(warning.id(), &warning.text);
+        } else {
+            output.warning(warning.id(), &warning.text);
+        }
+    }
+    Ok(match judged.verdict {
+        Verdict::Holds => ExitCode::SUCCESS,
+        Verdict::Incomplete => {
+            output.note("the scan holds no verdict on all it was given: it exits with 3");
+            ExitCode::from(INCOMPLETE)
+        }
+        Verdict::Vulnerable => {
+            output.note(&held_back(report.blocking()));
+            ExitCode::from(VULNERABLE)
+        }
+    })
+}
+
+/// What a scan says of the `blocking` findings that fail it.
+fn held_back(blocking: usize) -> String {
+    let (finding, holds) = if blocking == 1 {
+        ("finding", "holds")
+    } else {
+        ("findings", "hold")
+    };
+    format!("{blocking} {finding} {holds} the scan to failing: critical, or exploited in the wild")
+}
+
+/// The notice a scan that took the feeds the report at `feeds` names
+/// gives, as `taking` says it took them; none for a scan that fetched.
+fn reproduction(feeds: Option<&Path>, taking: &Taking) -> Option<Warning> {
+    match (feeds, taking) {
+        (Some(path), Taking::Pinned(pinned)) => Some(reproduced(path, pinned)),
+        _ => None,
+    }
+}
+
+/// The notice that a scan took exactly the feeds the report at `path`
+/// names, `pinned`, and fetched none.
+fn reproduced(path: &Path, pinned: &[Kept]) -> Warning {
+    let fetched: std::collections::BTreeSet<&str> =
+        pinned.iter().map(|kept| kept.fetched.as_str()).collect();
+    let when = match (fetched.first(), fetched.last()) {
+        (Some(first), Some(last)) if first != last => format!(", fetched {first} to {last}"),
+        (Some(first), _) => format!(", fetched {first}"),
+        _ => String::new(),
+    };
+    Warning::new(
+        &warnings::FEEDS_REPRODUCED,
+        format!(
+            "the feeds of {}{when}: a reproduction of that report, not an assessment of today",
+            path.display()
+        ),
+    )
+}
+
+/// How the feeds are taken: exactly those the report `feeds` names, or
+/// fetched.
+fn taking(feeds: Option<&Path>) -> Result<Taking> {
+    let Some(path) = feeds else {
+        return Ok(Taking::Live);
+    };
+    let text =
+        std::fs::read(path).with_context(|| format!("reading the report {}", path.display()))?;
+    let pinned = report::read(&text)
+        .with_context(|| format!("taking the feeds {} names", path.display()))?;
+    Ok(Taking::Pinned(pinned))
+}
+
+/// The report of the scan of `bills`, the feeds taken from `keeper` as
+/// `taking` says, each step on the route; and every feed as it was taken.
+fn scanned(
+    bills: &[PathBuf],
+    keeper: &Keeper,
+    taking: &Taking,
+    output: &Output,
+) -> Result<(Report, Vec<Taken>)> {
+    let route = output.route("Scan");
+    let scanned = route.step(
+        if bills.len() == 1 {
+            "Read the bill of materials".to_owned()
+        } else {
+            format!("Read {} bills of materials", bills.len())
+        },
+        || -> Result<Vec<Scanned>> {
+            bills
+                .iter()
+                .map(|path| {
+                    let text = std::fs::read(path)
+                        .with_context(|| format!("reading {}", path.display()))?;
+                    Ok(Scanned::read(&path.display().to_string(), &text)?)
+                })
+                .collect()
+        },
+    )?;
+    let verb = verb(taking);
+    let feeds = route.step(
+        format!("{verb} Debian's tracker, OSV, CISA's KEV and FIRST's EPSS"),
+        || {
+            keeper.feeds(
+                &scanning::ecosystem(&scanned),
+                &scanning::packages(&scanned),
+                taking,
+            )
+        },
+    )?;
+    let found = route.step("Match the packages", || -> Result<_> {
+        Ok(scanning::matched(&scanned, &feeds))
+    })?;
+    let (wanted, years) = scanning::wanted(&found);
+    let (assessments, assessing) = route.step(
+        format!(
+            "{verb} NVD's assessments, {} {}",
+            years.len(),
+            plural(years.len(), "year")
+        ),
+        || keeper.assessments(&wanted, &years, taking),
+    )?;
+    let report = scanning::reported(&scanned, found, (&assessments, &assessing), &feeds);
+    Ok((report, feeds.taken.into_iter().chain(assessing).collect()))
+}
+
+/// What a step does with the feeds, taken as `taking` says: fetch them, or
+/// take them as they are kept.
+fn verb(taking: &Taking) -> &'static str {
+    match taking {
+        Taking::Live => "Fetch",
+        Taking::Pinned(_) => "Take",
+    }
+}
+
+/// `word`, as many as `count` are.
+fn plural(count: usize, word: &str) -> String {
+    if count == 1 {
+        word.to_owned()
+    } else {
+        format!("{word}s")
+    }
+}
+
+/// What a scan found of `image`, as a table: the image, its counts, every
+/// finding most severe first, the packages they are of, and what could not
+/// be assessed. The version that fixes a finding is last, where a long one
+/// has the room the rest leave.
+fn table(image: &Image) -> Summary {
+    let name = image
+        .image
+        .as_ref()
+        .map_or(image.bill_of_materials.as_str(), |described| {
+            described.name.as_str()
+        });
+    let mut summary = Summary::new(format!("Scan of {name}"));
+    summary.row(["Bill of materials", image.bill_of_materials.as_str()]);
+    if let Some(release) = &image.release {
+        summary.row(["Debian", release.as_str()]);
+    }
+    summary.row([
+        "Assessed".to_owned(),
+        format!(
+            "{} source {}",
+            image.assessed,
+            plural(image.assessed, "package")
+        ),
+    ]);
+    let counts = image.counts;
+    summary.row([
+        "Found".to_owned(),
+        format!(
+            "{} critical, {} high, {} medium, {} low, {} negligible, {} unknown",
+            counts.critical,
+            counts.high,
+            counts.medium,
+            counts.low,
+            counts.negligible,
+            counts.unknown
+        ),
+    ]);
+    if !image.vulnerabilities.is_empty() {
+        summary.section("Vulnerabilities");
+        summary.row([
+            "SEVERITY",
+            "VULNERABILITY",
+            "PACKAGE",
+            "EXPLOITED",
+            "EPSS",
+            "FIXED IN",
+        ]);
+        for vulnerability in &image.vulnerabilities {
+            summary.row(row(vulnerability));
+        }
+        summary.section("Packages");
+        for (package, found) in packages(&image.vulnerabilities) {
+            let held: Vec<&str> = package
+                .binaries
+                .iter()
+                .chain(&package.carried_by)
+                .map(String::as_str)
+                .collect();
+            // An upstream release atomos built is said as what it is.
+            let version = package.upstream.as_ref().map_or_else(
+                || package.version.clone(),
+                |project| format!("{project} {}", package.version),
+            );
+            summary.row([
+                package.name.clone(),
+                version,
+                format!(
+                    "{found} {}, held by {}",
+                    plural(found, "finding"),
+                    held.join(", ")
+                ),
+            ]);
+        }
+    }
+    if !image.unassessed.is_empty() {
+        summary.section("Not assessed");
+        for unassessed in &image.unassessed {
+            summary.row([unassessed.component.as_str(), unassessed.why.as_str()]);
+        }
+    }
+    summary
+}
+
+/// Each package `vulnerabilities` are of, in the order its first is listed
+/// in, and how many are of it.
+fn packages(vulnerabilities: &[Vulnerability]) -> Vec<(&Affected, usize)> {
+    let mut packages: Vec<(&Affected, usize)> = Vec::new();
+    for vulnerability in vulnerabilities {
+        match packages
+            .iter_mut()
+            .find(|(package, _)| **package == vulnerability.package)
+        {
+            Some((_, found)) => *found += 1,
+            None => packages.push((&vulnerability.package, 1)),
+        }
+    }
+    packages
+}
+
+/// One finding, as a row of the table.
+fn row(vulnerability: &Vulnerability) -> [String; 6] {
+    [
+        vulnerability.severity.word().to_owned(),
+        vulnerability.id.clone(),
+        vulnerability.package.name.clone(),
+        vulnerability
+            .exploited
+            .as_ref()
+            .map_or_else(|| "no".to_owned(), |exploited| exploited.added.clone()),
+        vulnerability.epss.map_or_else(
+            || "-".to_owned(),
+            |likelihood| {
+                let tenths = (u64::from(likelihood.probability) + 50) / 100;
+                format!("{}.{}%", tenths / 10, tenths % 10)
+            },
+        ),
+        match (&vulnerability.fixed, vulnerability.status) {
+            (Some(fixed), _) => fixed.clone(),
+            (None, Status::Undetermined) => "undetermined".to_owned(),
+            (None, _) => "not yet".to_owned(),
+        },
+    ]
+}
+
+/// The feeds a scan took, as a table: each by its name, when it was
+/// fetched and its digest -- what `--feeds` takes again.
+fn fed(report: &Report) -> Summary {
+    let mut summary = Summary::new("Feeds, as fetched, by their SHA-256");
+    for kept in &report.feeds {
+        summary.row([
+            kept.feed.as_str(),
+            kept.fetched.as_str(),
+            kept.sha256.as_str(),
+        ]);
+    }
+    summary
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use atomos_scan::feeds::epss::Likelihood;
+    use atomos_scan::feeds::kev::Exploited;
+    use atomos_scan::fetch::Taking;
+    use atomos_scan::finding::{Affected, Severity, Status, Vulnerability};
+
+    use super::{held_back, plural, reproduced, reproduction, row, taking, verb};
+
+    fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
+        Vulnerability {
+            id: "CVE-2024-6387".to_owned(),
+            aliases: BTreeSet::new(),
+            package: Affected {
+                ecosystem: "Debian:13".to_owned(),
+                name: "openssh".to_owned(),
+                version: "1:9.2p1-2".to_owned(),
+                upstream: None,
+                binaries: BTreeSet::new(),
+                carried_by: BTreeSet::new(),
+            },
+            status,
+            fixed: fixed.map(str::to_owned),
+            severity: Severity::High,
+            cvss: None,
+            exploited: None,
+            epss: None,
+            debian: None,
+            description: String::new(),
+            sources: BTreeSet::new(),
+        }
+    }
+
+    #[test]
+    fn a_finding_is_a_row_of_what_mends_it_and_how_likely_it_is_exploited() {
+        let mut fixable = found(Status::Fixable, Some("1:9.7p1-7"));
+        fixable.exploited = Some(Exploited {
+            added: "2026-11-02".to_owned(),
+            due: None,
+            ransomware: false,
+        });
+        fixable.epss = Some(Likelihood {
+            probability: 43_180,
+            percentile: 97_411,
+        });
+        assert_eq!(
+            row(&fixable),
+            [
+                "high",
+                "CVE-2024-6387",
+                "openssh",
+                "2026-11-02",
+                "43.2%",
+                "1:9.7p1-7"
+            ]
+        );
+        let unfixed = row(&found(Status::Unfixed, None));
+        assert_eq!(unfixed[3..], ["no", "-", "not yet"]);
+        assert_eq!(row(&found(Status::Undetermined, None))[5], "undetermined");
+    }
+
+    #[test]
+    fn a_reproduction_says_whose_feeds_it_took_and_when_they_were_fetched() {
+        let kept = |fetched: &str| atomos_scan::feeds::Kept {
+            feed: "cisa-kev".to_owned(),
+            url: String::new(),
+            sha256: String::new(),
+            size: 0,
+            fetched: fetched.to_owned(),
+            modified: None,
+            entity_tag: None,
+        };
+        let path = std::path::Path::new("gw.scan.json");
+        let said = |pinned: &[atomos_scan::feeds::Kept]| {
+            let notice = reproduced(path, pinned);
+            assert!(notice.is_notice());
+            notice.text
+        };
+        assert_eq!(
+            said(&[kept("2026-12-13T21:00:48Z"), kept("2026-12-13T21:00:00Z")]),
+            "the feeds of gw.scan.json, fetched 2026-12-13T21:00:00Z to 2026-12-13T21:00:48Z: a \
+             reproduction of that report, not an assessment of today"
+        );
+        assert!(said(&[kept("2026-12-13T21:00:00Z")]).contains(", fetched 2026-12-13T21:00:00Z:"));
+        assert_eq!(
+            said(&[]),
+            "the feeds of gw.scan.json: a reproduction of that report, not an assessment of today"
+        );
+        // Said of a reproduction alone, never of a scan that fetched.
+        assert!(reproduction(Some(path), &Taking::Pinned(vec![])).is_some());
+        assert!(reproduction(None, &Taking::Live).is_none());
+    }
+
+    #[test]
+    fn the_feeds_are_taken_as_the_flags_say() {
+        assert_eq!(taking(None).expect("live"), Taking::Live);
+        let directory = tempfile::tempdir().expect("a directory");
+        let report = directory.path().join("report.json");
+        std::fs::write(&report, b"{\"version\": 1, \"result\": {\"feeds\": []}}").expect("written");
+        assert_eq!(
+            taking(Some(&report)).expect("pinned"),
+            Taking::Pinned(Vec::new())
+        );
+        let missing = taking(Some(&directory.path().join("none.json"))).expect_err("none");
+        assert!(
+            format!("{missing:#}").starts_with("reading the report"),
+            "{missing:#}"
+        );
+        std::fs::write(&report, b"[]").expect("written");
+        let unread = taking(Some(&report)).expect_err("no report");
+        assert!(
+            format!("{unread:#}").contains("it is no report of `atomos scan --json`"),
+            "{unread:#}"
+        );
+        assert_eq!(
+            held_back(1),
+            "1 finding holds the scan to failing: critical, or exploited in the wild"
+        );
+        assert_eq!(
+            held_back(505),
+            "505 findings hold the scan to failing: critical, or exploited in the wild"
+        );
+        assert_eq!(verb(&Taking::Live), "Fetch");
+        assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
+        assert_eq!(plural(1, "year"), "year");
+        assert_eq!(plural(0, "year"), "years");
+    }
+}

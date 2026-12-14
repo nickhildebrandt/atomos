@@ -24,12 +24,16 @@ atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
 atomos-revision = { path = "../crates/atomos-revision" }
+atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`):
 # the test daemon's library, which holds that alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 atomos-vault = { path = "../crates/atomos-vault" }
+# The gzip a scan's feed is kept in, which its readers read through: Debian's
+# zlib, as the workspace takes it.
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[bin]]
 name = "read_config"
@@ -188,3 +192,11 @@ debug = true
 [[bin]]
 name = "write_directives"
 path = "targets/write_directives.rs"
+
+[[bin]]
+name = "read_bill_of_materials"
+path = "targets/read_bill_of_materials.rs"
+
+[[bin]]
+name = "read_vulnerability_feeds"
+path = "targets/read_vulnerability_feeds.rs"

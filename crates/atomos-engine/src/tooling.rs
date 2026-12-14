@@ -1123,6 +1123,9 @@ mod tests {
             sha256: None,
             url: None,
             built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         }
     }
 

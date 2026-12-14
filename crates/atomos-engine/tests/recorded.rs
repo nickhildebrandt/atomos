@@ -250,6 +250,9 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
             sha256: Some("e".repeat(64)),
             url: Some("http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()),
             built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         }],
     );
     let (_, origin) = heard(&recorded, "trixie.InRelease").expect("as recorded");

@@ -185,6 +185,17 @@ pub struct Entry {
     pub essential: bool,
     /// Its `Priority`, as the index writes it; empty where it says none.
     pub priority: String,
+    /// The source package it was built from, as its `Source` field writes
+    /// it -- `busybox (1:1.37.0-6)` where a binary-only upload gave the
+    /// package a version of its own -- empty where the index names none
+    /// and the package is its own source (Debian Policy 5.6.1).
+    pub source: String,
+    /// The source packages it carries the code of (`Built-Using`), as the
+    /// index writes it; empty where it names none.
+    pub built_using: String,
+    /// The source packages linked statically into it
+    /// (`Static-Built-Using`), the same way.
+    pub static_built_using: String,
 }
 
 /// What installing some packages takes: fetched, and unpacked.
@@ -485,8 +496,9 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
 
 /// What is kept of an index: a line a package, its name, version,
 /// architecture, checksum, file, size, installed size, pre-dependencies,
-/// dependencies, what it provides, whether it is essential and its priority,
-/// between tabs -- a table [`Catalogue::of`] reads back, whatever the index
+/// dependencies, what it provides, whether it is essential, its priority,
+/// its source and the sources it carries the code of, built in and linked
+/// statically, between tabs -- a table [`Catalogue::of`] reads back, whatever the index
 /// held. A relationship field is kept as the index writes it, its white
 /// space each one space, so that no tab of an index is one in the table.
 ///
@@ -533,10 +545,20 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             })
         };
         let (size, installed) = (number("Size")?, number("Installed-Size")?);
+        // A field with the lines that continue it -- a long relationship
+        // field may be folded -- as one line, each space one.
         let spaced = |name: &str| {
-            field(name).map_or_else(String::new, |value| {
-                value.split_whitespace().collect::<Vec<_>>().join(" ")
-            })
+            let mut lines = stanza.lines();
+            lines
+                .by_ref()
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+                .map_or_else(String::new, |first| {
+                    std::iter::once(first)
+                        .chain(lines.take_while(|line| line.starts_with([' ', '\t'])))
+                        .flat_map(str::split_whitespace)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
         };
         let essential = if field("Essential") == Some("yes") {
             "yes"
@@ -556,6 +578,9 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             &spaced("Provides"),
             essential,
             &spaced("Priority"),
+            &spaced("Source"),
+            &spaced("Built-Using"),
+            &spaced("Static-Built-Using"),
         ] {
             out.push_str(value);
             out.push('\t');
@@ -598,6 +623,9 @@ impl Catalogue {
                 provides,
                 essential,
                 priority,
+                source,
+                built_using,
+                static_built_using,
             ] = fields.as_slice()
             else {
                 return Err(Malformed::KeptNotATable);
@@ -631,6 +659,9 @@ impl Catalogue {
                         provides: (*provides).to_owned(),
                         essential,
                         priority: (*priority).to_owned(),
+                        source: (*source).to_owned(),
+                        built_using: (*built_using).to_owned(),
+                        static_built_using: (*static_built_using).to_owned(),
                     },
                 );
             }
@@ -729,6 +760,8 @@ mod tests {
     #[test]
     fn what_is_kept_of_a_package_is_its_five_facts() {
         let index = b"Package: busybox\nVersion: 1:1.37.0-6+b9\nArchitecture: amd64\n\
+                      Source: busybox  (1:1.37.0-6)\nBuilt-Using: glibc (= 2.41-12)\n\
+                      Static-Built-Using: golang-1.24 (= 1.24.4-1),\n rust-x (= 1)\n\
                       Description: a shell\n and more\nFilename: pool/main/b/busybox/b.deb\n\
                       Size: 400\nSHA256: ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789\n\n\
                       Package: vim\nVersion: 2:9.1\nArchitecture: amd64\n\
@@ -750,6 +783,21 @@ mod tests {
             busybox.url,
             "http://deb.debian.org/debian/pool/main/b/busybox/b.deb"
         );
+        assert_eq!(
+            (
+                busybox.source.as_str(),
+                busybox.built_using.as_str(),
+                busybox.static_built_using.as_str()
+            ),
+            (
+                "busybox (1:1.37.0-6)",
+                "glibc (= 2.41-12)",
+                "golang-1.24 (= 1.24.4-1), rust-x (= 1)"
+            ),
+            "kept as the index writes them, folded lines one, each space one"
+        );
+        let vim = catalogue.entry("vim", "2:9.1", "amd64").expect("named");
+        assert!(vim.source.is_empty() && vim.built_using.is_empty());
         assert!(catalogue.names("vim"));
         assert!(!catalogue.names("emacs"));
         assert!(catalogue.entry("busybox", "1:1.36", "amd64").is_none());
@@ -893,7 +941,7 @@ mod tests {
 
     #[test]
     fn a_package_kept_twice_is_one_and_nothing_is_none() {
-        let line = "a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\n";
+        let line = "a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\t\t\t\n";
         let mut catalogue = Catalogue::default();
         assert!(catalogue.is_empty());
         catalogue
@@ -980,7 +1028,7 @@ mod tests {
         cache
             .keep_index_table(
                 &index.sha256,
-                b"a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\n",
+                b"a\t1\tall\t00\ta.deb\t100\t10\t\t\t\tno\t\t\t\t\n",
             )
             .expect("kept");
         let nowhere = |url: &str| {
@@ -999,7 +1047,7 @@ mod tests {
     #[test]
     fn a_kept_table_whose_numbers_or_essential_field_are_not_its_own_is_not_one() {
         let row = |size: &str, installed: &str, essential: &str| {
-            format!("a\t1\tall\t00\ta.deb\t{size}\t{installed}\t\t\t\t{essential}\t\n")
+            format!("a\t1\tall\t00\ta.deb\t{size}\t{installed}\t\t\t\t{essential}\t\t\t\t\n")
         };
         assert!(Catalogue::of(&row("100", "10", "yes"), "http://archive").is_ok());
         for (table, wrong) in [

@@ -14,8 +14,10 @@ pub(crate) fn readable(moment: SystemTime) -> String {
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC")
 }
 
-/// As a record keeps it: RFC 3339, `2024-02-29T12:00:00Z`.
-pub(crate) fn recorded(moment: SystemTime) -> String {
+/// As a record keeps it: RFC 3339, `2024-02-29T12:00:00Z` -- the build's
+/// record, and what `atomos scan` says it fetched a feed at.
+#[must_use]
+pub fn recorded(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
@@ -94,6 +96,38 @@ pub(crate) fn of_stamp(text: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
 }
 
+/// A moment as [`recorded`] writes one, `2024-02-29T12:00:00Z`: when
+/// `atomos scan` says it fetched a feed, read back to tell how old the feed
+/// is. None for anything else.
+#[must_use]
+pub fn of_recorded(text: &str) -> Option<SystemTime> {
+    let separated = |at: usize, separator: u8| text.as_bytes().get(at) == Some(&separator);
+    if text.len() != 20
+        || !text.is_ascii()
+        || ![
+            (4, b'-'),
+            (7, b'-'),
+            (10, b'T'),
+            (13, b':'),
+            (16, b':'),
+            (19, b'Z'),
+        ]
+        .into_iter()
+        .all(|(at, separator)| separated(at, separator))
+    {
+        return None;
+    }
+    let digits: String = text
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(char::from)
+        .collect();
+    if digits.len() != 14 {
+        return None;
+    }
+    of_stamp(&format!("{}T{}Z", &digits[..8], &digits[8..]))
+}
+
 /// A day as a manifest writes one, `2026-10-15`: its first moment, in UTC.
 /// None for anything else. Asked by the tests of the record alone.
 #[cfg(test)]
@@ -159,7 +193,7 @@ fn civil(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNIX_EPOCH, of_day, of_release, of_stamp, recorded, stamped};
+    use super::{UNIX_EPOCH, of_day, of_recorded, of_release, of_stamp, recorded, stamped};
 
     #[test]
     fn an_import_of_snapshot_debian_org_is_named_by_its_moment_and_read_back() {
@@ -178,6 +212,23 @@ mod tests {
             "",
         ] {
             assert_eq!(of_stamp(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_recorded_moment_reads_back_as_itself_and_no_other_text_does() {
+        let moment = of_recorded("2026-12-13T21:04:05Z").expect("a moment");
+        assert_eq!(recorded(moment), "2026-12-13T21:04:05Z");
+        for wrong in [
+            "2026-12-13 21:04:05Z",
+            "2026-12-13T21:04:05",
+            "2026-12-13T21:04:05+0",
+            "2026-13-13T21:04:05Z",
+            "2026-12-13T25:04:05Z",
+            "2026-12-1xT21:04:05Z",
+            "2026-12-13T21:04:\u{e9}Z",
+        ] {
+            assert_eq!(of_recorded(wrong), None, "{wrong}");
         }
     }
 

@@ -1,0 +1,119 @@
+{
+ "golang-1.24": {
+  "CVE-2026-5": {
+   "description": "A race in database/sql.",
+   "releases": {
+    "trixie": {
+     "fixed_version": "1.24.6-1",
+     "status": "resolved",
+     "urgency": "medium"
+    }
+   },
+   "scope": "remote"
+  }
+ },
+ "linux": {
+  "CVE-2026-3": {
+   "description": "A use after free in netfilter.",
+   "releases": {
+    "trixie": {
+     "fixed_version": "6.12.58-1",
+     "nodsa": "Minor issue",
+     "nodsa_reason": "postponed",
+     "status": "resolved",
+     "urgency": "medium"
+    }
+   },
+   "scope": "local"
+  }
+ },
+ "openssh": {
+  "CVE-2008-3844": {
+   "description": "Certain Red Hat packages of OpenSSH were signed by an intruder.",
+   "releases": {
+    "trixie": {
+     "nodsa": "Not affecting Debian",
+     "nodsa_reason": "ignored",
+     "repositories": {
+      "trixie": "1:10.0p1-7"
+     },
+     "status": "open",
+     "urgency": "unimportant"
+    }
+   },
+   "scope": "remote"
+  },
+  "CVE-2024-6387": {
+   "debianbug": 1074478,
+   "description": "A signal handler race condition in sshd (regreSSHion).",
+   "releases": {
+    "bookworm": {
+     "fixed_version": "1:9.2p1-2+deb12u3",
+     "repositories": {
+      "bookworm": "1:9.2p1-2+deb12u7"
+     },
+     "status": "resolved",
+     "urgency": "high"
+    },
+    "trixie": {
+     "fixed_version": "1:9.7p1-7",
+     "repositories": {
+      "trixie": "1:10.0p1-7"
+     },
+     "status": "resolved",
+     "urgency": "high"
+    }
+   },
+   "scope": "remote"
+  }
+ },
+ "openssl": {
+  "CVE-2025-1": {
+   "description": "A fault fixed in 3.5.1.",
+   "releases": {
+    "trixie": {
+     "fixed_version": "3.5.1-1",
+     "status": "resolved",
+     "urgency": "medium"
+    }
+   },
+   "scope": "remote"
+  },
+  "CVE-2026-2": {
+   "description": "A heap overflow in the QUIC client.",
+   "releases": {
+    "trixie": {
+     "status": "open",
+     "urgency": "not yet assigned"
+    }
+   },
+   "scope": "remote"
+  }
+ },
+ "zfs-linux": {
+  "CVE-2026-6": {
+   "description": "A fault in zfs receive.",
+   "releases": {
+    "trixie": {
+     "fixed_version": "2.4.6-1",
+     "status": "resolved",
+     "urgency": "medium"
+    }
+   },
+   "scope": "local"
+  }
+ },
+ "zlib": {
+  "CVE-2023-45853": {
+   "description": "MiniZip in zlib has an integer overflow.",
+   "releases": {
+    "trixie": {
+     "fixed_version": "0",
+     "status": "resolved",
+     "urgency": "unimportant"
+    }
+   },
+   "scope": "remote"
+  }
+ }
+}

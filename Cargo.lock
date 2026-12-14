@@ -150,6 +150,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
+ "atomos-https",
  "atomos-image",
  "atomos-modulekit",
  "atomos-modules",
@@ -158,6 +159,7 @@ dependencies = [
  "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
+ "atomos-scan",
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
@@ -472,6 +474,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-scan"
+version = "0.1.0"
+dependencies = [
+ "atomos-cache",
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-engine",
+ "atomos-https",
+ "atomos-testkit",
+ "flate2",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
@@ -522,6 +544,7 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-engine",
  "atomos-image",
  "atomos-journal",

@@ -15,7 +15,7 @@
 //! signed: whoever can add `atomos.rescue` could already replace the image.
 
 use crate::index::Catalogue;
-use crate::manifest::Package;
+use crate::manifest::{Package, built_using, source};
 use crate::store::{Cache, Unstored};
 use crate::upstream::{Fetch, Unfetched};
 
@@ -122,6 +122,17 @@ pub fn shell(
         sha256: Some(entry.sha256.clone()),
         url: Some(entry.url.clone()),
         built_from: None,
+        // As the index names them: what a vulnerability of the rescue shell
+        // is filed against -- `busybox` at its own version, which a
+        // binary-only upload's `+b9` is not, and the C library it links
+        // statically.
+        source: Some(source(
+            Some(entry.source.as_str()).filter(|named| !named.is_empty()),
+            PACKAGE,
+            version,
+        )),
+        built_using: built_using(&entry.built_using),
+        static_built_using: built_using(&entry.static_built_using),
     };
     if let Some(program) = cache.rescue_shell(&entry.sha256) {
         return Ok((Shell { program, package }, None));
@@ -279,7 +290,8 @@ mod tests {
     fn catalogue(deb: &[u8]) -> Catalogue {
         Catalogue::of(
             &format!(
-                "busybox-static\t1:1.37.0-6\tamd64\t{}\t{FILE}\t{}\t0\t\t\t\tno\t\n",
+                "busybox-static\t1:1.37.0-6+b9\tamd64\t{}\t{FILE}\t{}\t0\t\t\t\tno\t\t\
+                 busybox (1:1.37.0-6)\tglibc (= 2.41-12)\t\n",
                 hex::encode(atomos_cryptography::digest::sha256(deb)),
                 deb.len()
             ),
@@ -311,8 +323,34 @@ mod tests {
         };
         let (first, unkept) = shell(&catalogue(&deb), &cache, &fetch).expect("a shell");
         assert_eq!(first.program, busybox);
-        assert_eq!(first.package.version, "1:1.37.0-6");
+        assert_eq!(first.package.version, "1:1.37.0-6+b9");
         assert_eq!(first.package.url.as_deref(), Some(url.as_str()));
+        // Its source as the index names it, not the binary-only upload's
+        // version, and the C library linked into it.
+        let named =
+            |source: &crate::manifest::Source| (source.name.clone(), source.version.clone());
+        assert_eq!(
+            first.package.source.as_ref().map(named),
+            Some(("busybox".to_owned(), "1:1.37.0-6".to_owned()))
+        );
+        assert_eq!(
+            first
+                .package
+                .built_using
+                .iter()
+                .map(named)
+                .collect::<Vec<_>>(),
+            [("glibc".to_owned(), "2.41-12".to_owned())]
+        );
+        assert_eq!(
+            first
+                .package
+                .static_built_using
+                .iter()
+                .map(named)
+                .collect::<Vec<_>>(),
+            []
+        );
         assert_eq!(unkept, None);
         assert_eq!(*fetched.borrow(), std::slice::from_ref(&url));
         // The next build: from the store, nothing fetched.
