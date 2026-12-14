@@ -128,6 +128,7 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
     use super::{curl_asking, page_said};
@@ -176,40 +177,46 @@ mod tests {
             .expect("a directory of the test's own");
         let root = temporary.path();
         std::fs::write(root.join("index.html"), "a page of the operator's\n").expect("a page");
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
-        let mut server = std::process::Command::new("busybox")
-            .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
-            .arg(root)
-            .spawn()
-            .expect("busybox's httpd runs");
-        let resolve = format!("wiki.example:{port}:127.0.0.1");
-        let asked = |url: &str| {
-            let until = std::time::Instant::now() + Timeout::Start.duration();
-            loop {
-                let argv = curl_asking(&resolve, "5", None, url);
-                let out = std::process::Command::new(argv[0])
-                    .args(&argv[1..])
-                    .output()
-                    .expect("curl runs");
-                let printed = String::from_utf8_lossy(&out.stdout).into_owned();
-                if out.status.success() || std::time::Instant::now() > until {
-                    return (out.status.success(), printed);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
+        let (mut server, port) = listening::started(
+            Transport::Tcp,
+            |port| {
+                std::process::Command::new("busybox")
+                    .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
+                    .arg(root)
+                    .spawn()
+                    .expect("busybox's httpd runs")
+            },
+            std::process::Child::id,
+        )
+        .expect("busybox's httpd listens on a port of its own");
+        // Asked once each: the server listens before anything is asked.
+        let asked = |port: u16, path: &str| {
+            let resolve = format!("wiki.example:{port}:127.0.0.1");
+            let url = format!("http://wiki.example:{port}{path}");
+            let argv = curl_asking(&resolve, "5", None, &url);
+            let out = std::process::Command::new(argv[0])
+                .args(&argv[1..])
+                .output()
+                .expect("curl runs");
+            (
+                out.status.success(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+            )
         };
-        let (worked, there) = asked(&format!("http://wiki.example:{port}/"));
-        let (_, missing) = asked(&format!("http://wiki.example:{port}/missing"));
+        let (worked, there) = asked(port, "/");
+        let (_, missing) = asked(port, "/missing");
         let _ = server.kill();
         let _ = server.wait();
-        let (nobody, _) = asked(&format!("http://wiki.example:{port}/"));
+        // How curl fails where nothing listens -- what the prober is asked
+        // here, not whether the server ended, which its reaping says -- on a
+        // port held where nothing listens: the server's own, given up, could
+        // be another test's by now, and answer.
+        let (_held, refusing) = listening::refusing();
+        let (nobody, _) = asked(refusing.port(), "/");
         assert!(worked, "{there}");
         assert_eq!(page_said(&there), Some(("a page of the operator's\n", 200)));
         assert_eq!(page_said(&missing).map(|(_, status)| status), Some(404));
-        assert!(!nobody, "nothing answers once the server is gone");
+        assert!(!nobody, "nothing answers where nothing listens");
     }
 
     #[test]

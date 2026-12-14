@@ -51,8 +51,8 @@ use acceptance::building::{
     machine_keys, output, shipped, signed_as_built, signing_keys, started_from, tested, wire,
 };
 use acceptance::kept::{
-    KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
-    vault_secret,
+    KEPT_CLAIMS, host_keys_at, kept_in_its_project, machine_id, said_times, vault_secret,
+    with_ssh_forwarded,
 };
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
@@ -870,20 +870,20 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     let boot = |name: &str| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-        let port = a_free_port();
-        let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-        let mut machine = Machine::boot_disk_credited(
-            &enrolled_firmware(&at.join("keys"), &at),
-            tested(&file, &started_from(&at)),
-            &workspace,
-            2048,
-            &[Card {
-                mac: "52:54:00:00:04:01",
-                netdev: &netdev,
-                slot: Some(0x10),
-            }],
-            &[("atomos.vault", own.as_str())],
-        );
+        let (mut machine, port) = with_ssh_forwarded(|netdev| {
+            Machine::boot_disk_credited(
+                &enrolled_firmware(&at.join("keys"), &at),
+                tested(&file, &started_from(&at)),
+                &workspace,
+                2048,
+                &[Card {
+                    mac: "52:54:00:00:04:01",
+                    netdev,
+                    slot: Some(0x10),
+                }],
+                &[("atomos.vault", own.as_str())],
+            )
+        });
         let said = plain(&machine.until(
             &["TESTD summary", "Reached target multi-user.target"],
             Timeout::Boot.duration(),
@@ -991,20 +991,20 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let boot = |name: &str| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
-        let port = a_free_port();
-        let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-        let mut machine = Machine::boot_disk_credited(
-            &enrolled_firmware(&at.join("keys"), &at),
-            tested(&file, &started_from(&at)),
-            &workspace,
-            2048,
-            &[Card {
-                mac: "52:54:00:00:04:05",
-                netdev: &netdev,
-                slot: Some(0x10),
-            }],
-            &[("atomos.vault", own.as_str())],
-        );
+        let (mut machine, port) = with_ssh_forwarded(|netdev| {
+            Machine::boot_disk_credited(
+                &enrolled_firmware(&at.join("keys"), &at),
+                tested(&file, &started_from(&at)),
+                &workspace,
+                2048,
+                &[Card {
+                    mac: "52:54:00:00:04:05",
+                    netdev,
+                    slot: Some(0x10),
+                }],
+                &[("atomos.vault", own.as_str())],
+            )
+        });
         let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
         it_handed_over(&said);
         let answers = reported(&said);
@@ -1470,20 +1470,20 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
         &[PASSPHRASE],
     );
     let own = vault_secret(&at, "passphrase_pooled");
-    let port = a_free_port();
-    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let machine = Machine::boot_disk_credited(
-        &enrolled_firmware(&at.join("keys"), &at),
-        tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
-        &at,
-        2048,
-        &[Card {
-            mac: "52:54:00:00:04:03",
-            netdev: &netdev,
-            slot: Some(0x10),
-        }],
-        &[("atomos.vault", own.as_str())],
-    );
+    let (machine, port) = with_ssh_forwarded(|netdev| {
+        Machine::boot_disk_credited(
+            &enrolled_firmware(&at.join("keys"), &at),
+            tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
+            &at,
+            2048,
+            &[Card {
+                mac: "52:54:00:00:04:03",
+                netdev,
+                slot: Some(0x10),
+            }],
+            &[("atomos.vault", own.as_str())],
+        )
+    });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
         said.contains("Secure boot enabled"),

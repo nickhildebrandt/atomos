@@ -365,6 +365,7 @@ pub(crate) fn serve(address: Ipv4Addr, zone: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Zone, answer};
@@ -657,7 +658,7 @@ mod tests {
     /// guarding against rebinding -- on `port` of the loopback, forwarding to
     /// the world on `upstream`: root in a user namespace of its own, which
     /// is the user who runs the test, and which dnsmasq keeps to rather than
-    /// giving it up.
+    /// giving it up. What it says goes to the test's own standard error.
     fn validating(port: u16, upstream: u16, anchor: &str) -> std::process::Child {
         std::process::Command::new("unshare")
             .args([
@@ -680,7 +681,6 @@ mod tests {
             .arg(format!("--server=127.0.0.1#{upstream}"))
             .arg(format!("--{}", anchor.trim()))
             .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("unshare and dnsmasq run; the mechanism stage checks that they are installed")
     }
@@ -696,48 +696,17 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
-    /// [`validating`] on a port found free, once it answers. The port can be
-    /// taken between being found and dnsmasq binding it, and dnsmasq then
-    /// ends at once: started again, on another. A dnsmasq that never answers
-    /// is named with what it said and how it ended.
+    /// [`validating`] on a port of its own, once its socket listens there
+    /// (`atomos_testkit::listening`): a port found free can be taken before
+    /// dnsmasq binds it, and an answer from that port is then somebody
+    /// else's.
     fn started(upstream: u16, anchor: &str) -> (std::process::Child, u16) {
-        use std::io::Read as _;
-        let said = |dnsmasq: &mut std::process::Child| {
-            let mut text = String::new();
-            if let Some(mut pipe) = dnsmasq.stderr.take() {
-                let _ = pipe.read_to_string(&mut text);
-            }
-            text
-        };
-        let mut tries = Vec::new();
-        for _ in 0..3 {
-            let port = std::net::UdpSocket::bind("127.0.0.1:0")
-                .and_then(|socket| socket.local_addr())
-                .expect("a free port")
-                .port();
-            let mut dnsmasq = validating(port, upstream, anchor);
-            let until = std::time::Instant::now() + Timeout::Start.duration();
-            loop {
-                if let Ok(Some(status)) = dnsmasq.try_wait() {
-                    tries.push(format!("port {port}, {status}: {}", said(&mut dnsmasq)));
-                    break;
-                }
-                if dig(port, "a.root-servers.net").contains("status:") {
-                    return (dnsmasq, port);
-                }
-                if std::time::Instant::now() > until {
-                    let _ = dnsmasq.kill();
-                    let status = dnsmasq.wait().map(|status| status.to_string());
-                    tries.push(format!(
-                        "port {port}, no answer in 10 s, {status:?}: {}",
-                        said(&mut dnsmasq)
-                    ));
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
-        }
-        panic!("dnsmasq did not start answering: {tries:#?}");
+        listening::started(
+            Transport::Udp,
+            |port| validating(port, upstream, anchor),
+            std::process::Child::id,
+        )
+        .expect("dnsmasq listens on a port of its own")
     }
 
     #[test]

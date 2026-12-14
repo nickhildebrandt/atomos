@@ -49,12 +49,10 @@ atomos-engine = { workspace = true }
 # The agent the provider's tests ask its HTTPS answers with, trusting the
 # world's own root alone.
 atomos-https = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039).
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# a server an oracle starts, on a port proven its own.
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
-# A port held bound and never listening, so that nothing else takes the one
-# a test asks to find closed.
-rustix = { workspace = true, features = ["fs", "net"] }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

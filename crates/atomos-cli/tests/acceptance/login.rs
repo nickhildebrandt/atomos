@@ -11,7 +11,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{build_from, enrolled_firmware, started_from, tested};
-use super::kept::a_free_port;
+use super::kept::with_ssh_forwarded;
 use super::vm::as_a_project;
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
@@ -80,21 +80,21 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     let file = at.join("bounded.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let port = a_free_port();
     // Not restricted: a restricted user network hands out no name server,
     // and the machine claims it was told one.
-    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let machine = Machine::boot_disk_wired(
-        &enrolled_firmware(&at.join("keys"), at),
-        tested(&file, &started_from(at)).asked(at),
-        at,
-        1024,
-        &[Card {
-            mac: "52:54:00:00:04:02",
-            netdev: &netdev,
-            slot: Some(0x10),
-        }],
-    );
+    let (machine, port) = with_ssh_forwarded(|netdev| {
+        Machine::boot_disk_wired(
+            &enrolled_firmware(&at.join("keys"), at),
+            tested(&file, &started_from(at)).asked(at),
+            at,
+            1024,
+            &[Card {
+                mac: "52:54:00:00:04:02",
+                netdev,
+                slot: Some(0x10),
+            }],
+        )
+    });
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     for claim in [

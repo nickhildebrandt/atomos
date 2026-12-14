@@ -897,45 +897,43 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
         "192.168.10.130 desk.lan.office.example.com desk\n",
     )
     .expect("written");
-    let port = std::net::UdpSocket::bind("127.0.0.1:0")
-        .and_then(|socket| socket.local_addr())
-        .expect("a free port")
-        .port();
-    let mut dnsmasq = std::process::Command::new("/usr/sbin/dnsmasq")
-        .args([
-            "--keep-in-foreground",
-            "--no-resolv",
-            "--no-hosts",
-            "--bind-interfaces",
-        ])
-        .args(["--listen-address=127.0.0.1", "--pid-file="])
-        .arg(format!("--port={port}"))
-        .arg(format!(
-            "--addn-hosts={}",
-            directory.join("leases").display()
-        ))
-        .arg(format!(
-            "--conf-file={}",
-            directory.join("told.conf").display()
-        ))
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .expect("dnsmasq is installed; the mechanism stage checks for it");
+    // On a port proven its own before it is asked: one found free can be
+    // taken before dnsmasq binds it, and the answer is then somebody else's.
+    let (mut dnsmasq, port) = atomos_testkit::listening::started(
+        atomos_testkit::listening::Transport::Udp,
+        |port| {
+            std::process::Command::new("/usr/sbin/dnsmasq")
+                .args([
+                    "--keep-in-foreground",
+                    "--no-resolv",
+                    "--no-hosts",
+                    "--bind-interfaces",
+                ])
+                .args(["--listen-address=127.0.0.1", "--pid-file="])
+                .arg(format!("--port={port}"))
+                .arg(format!(
+                    "--addn-hosts={}",
+                    directory.join("leases").display()
+                ))
+                .arg(format!(
+                    "--conf-file={}",
+                    directory.join("told.conf").display()
+                ))
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("dnsmasq is installed; the mechanism stage checks for it")
+        },
+        std::process::Child::id,
+    )
+    .expect("dnsmasq listens on a port of its own");
+    // Asked once each: dnsmasq listens before anything is asked.
     let ask = |name: &str| {
-        // Asked until it answers: it starts beside this test.
-        for _ in 0..50 {
-            let asked = std::process::Command::new("dig")
-                .args(["+short", "+time=1", "+tries=1", "-p", &port.to_string()])
-                .args(["@127.0.0.1", name, "A"])
-                .output()
-                .expect("dig runs");
-            let said = String::from_utf8_lossy(&asked.stdout).trim().to_owned();
-            if asked.status.success() && !said.contains("connection refused") {
-                return said;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        String::new()
+        let asked = std::process::Command::new("dig")
+            .args(["+short", "+time=5", "+tries=1", "-p", &port.to_string()])
+            .args(["@127.0.0.1", name, "A"])
+            .output()
+            .expect("dig runs");
+        String::from_utf8_lossy(&asked.stdout).trim().to_owned()
     };
     let answers: Vec<(String, String)> = [
         "files",

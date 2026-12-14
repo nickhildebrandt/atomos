@@ -543,40 +543,6 @@ mod tests {
         );
     }
 
-    /// A loopback port nothing listens on, which stays so while the socket is
-    /// held: bound and never listening, so the kernel answers a connect with a
-    /// reset, and no other program on the host can take it. A port bound and
-    /// given back can be taken before a test looks (it was, in a commit tier).
-    pub(crate) fn nobody_listens() -> (rustix::fd::OwnedFd, std::net::SocketAddrV4) {
-        use rustix::net::{AddressFamily, SocketType};
-        let held =
-            rustix::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
-        rustix::net::bind(
-            &held,
-            &std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 0),
-        )
-        .expect("a free port");
-        let at =
-            std::net::SocketAddrV4::try_from(rustix::net::getsockname(&held).expect("its port"))
-                .expect("an IPv4 address");
-        (held, at)
-    }
-
-    #[test]
-    fn a_port_nobody_listens_on_refuses_and_stays_taken() {
-        let (held, at) = nobody_listens();
-        let refused = std::net::TcpStream::connect(at).expect_err("nobody listens");
-        assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
-        assert_eq!(
-            std::net::TcpListener::bind(at)
-                .map_err(|error| error.kind())
-                .err(),
-            Some(std::io::ErrorKind::AddrInUse),
-            "no other program takes it"
-        );
-        drop(held);
-    }
-
     #[test]
     fn a_claim_told_failing_is_named_or_begun_by_a_word_ending_its_part() {
         let failing = "dns:validates\nnetworks:aggregated/ boot:machine_id_kept\n";

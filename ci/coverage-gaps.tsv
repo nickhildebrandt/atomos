@@ -114,7 +114,7 @@ crates/atomos-testd/src/main.rs	222
 crates/atomos-testd/src/nft.rs	13
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/backup.rs	82
-crates/atomos-testd/src/probe/crossing.rs	72
+crates/atomos-testd/src/probe/crossing.rs	71
 crates/atomos-testd/src/probe/dhcp.rs	215
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	84
@@ -135,7 +135,7 @@ crates/atomos-testd/src/tls.rs	124
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/project.rs	3
-crates/atomos-testkit/src/qemu.rs	358
+crates/atomos-testkit/src/qemu.rs	328
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-testkit/src/variants.rs	2

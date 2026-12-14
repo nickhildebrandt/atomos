@@ -673,6 +673,7 @@ mod tests {
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
 
+    use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Served, findings, named, strict};
@@ -1010,7 +1011,7 @@ mod tests {
 
     #[test]
     fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
-        let (_held, nobody) = crate::tests::nobody_listens();
+        let (_held, nobody) = listening::refusing();
         let found = findings(nobody, "site.test", None, Served::Page);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");

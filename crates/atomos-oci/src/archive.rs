@@ -228,10 +228,9 @@ mod tests {
             matches!(&long, Err(Error::Unfetched { why, .. }) if why == "longer than the 4 bytes it may be"),
             "{long:?}"
         );
-        // Nobody there: no answer at all.
-        let nobody = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let at = nobody.local_addr().expect("its address");
-        drop(nobody);
+        // Nobody there: no answer at all -- at a port held where nothing
+        // listens, which one given up would not stay.
+        let (_held, at) = atomos_testkit::listening::refusing();
         assert!(matches!(
             fetch(&format!("http://{at}/"), 64),
             Err(Error::Unfetched { .. })

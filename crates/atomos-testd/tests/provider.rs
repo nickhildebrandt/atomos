@@ -13,15 +13,15 @@
 //! Marked `#[ignore]`, and run by the `mechanism` stage where `openssl`,
 //! `nsupdate`, `dig` and `socat` are.
 
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
 
 use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::{address, tsig, update};
+use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::timeout::Timeout;
 
 /// The daemon, as cargo built it for this test.
@@ -56,34 +56,25 @@ impl Drop for Running {
     }
 }
 
-/// `argv` started, once it listens on a port of the loopback's -- one free a
-/// moment ago, and another where something took it in between: the port it
-/// listens on, and what runs.
-fn listening(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
-    for _ in 0..5 {
-        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
-        let argv = argv(port);
-        let mut running = Running(
-            Command::new(&argv[0])
-                .args(&argv[1..])
-                .stdin(Stdio::null())
-                .spawn()
-                .unwrap_or_else(|error| panic!("{} starts: {error}", argv[0])),
-        );
-        for _ in 0..50 {
-            if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
-                return (port, running);
-            }
-            if running.0.try_wait().ok().flatten().is_some() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-    }
-    panic!("nothing listened")
+/// `argv` started on a port of the loopback's, once one of its own sockets
+/// listens there (`atomos_testkit::listening`): the port, and what runs.
+fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
+    let (running, port) = listening::started(
+        Transport::Tcp,
+        |port| {
+            let argv = argv(port);
+            Running(
+                Command::new(&argv[0])
+                    .args(&argv[1..])
+                    .stdin(Stdio::null())
+                    .spawn()
+                    .unwrap_or_else(|error| panic!("{} starts: {error}", argv[0])),
+            )
+        },
+        |running| running.0.id(),
+    )
+    .expect("it listens on a port of its own");
+    (port, running)
 }
 
 /// The terms `atomos test` hands the prober for `keeper`, with `secret`,
@@ -120,7 +111,7 @@ fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
 fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
     let temporary = workspace("rfc2136");
     let at = temporary.path();
-    let (port, _serving) = listening(|port| {
+    let (port, _serving) = serving(|port| {
         terms(
             at,
             &Keeper {
@@ -238,7 +229,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         .expect("a key");
     std::fs::write(at.join("certificate.pem"), &world.clock[..key_at]).expect("written");
     std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
-    let (port, _serving) = listening(|port| {
+    let (port, _serving) = serving(|port| {
         terms(
             at,
             &Keeper {

@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Card, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -58,31 +59,35 @@ impl SftpTarget {
         std::fs::create_dir_all(&directory).expect("a directory for the repositories");
         let authorised = at.join("authorized_keys");
         std::fs::copy(client.with_extension("pub"), &authorised).expect("the client's key");
-        // A port nobody holds, as the kernel gives one: held for a moment,
-        // then given up for sshd to take.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
-        let config = at.join("sshd_config");
-        std::fs::write(
-            &config,
-            format!(
-                "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nAuthorizedKeysFile {}\n\
-                 PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile {}\n\
-                 StrictModes no\nSubsystem sftp /usr/lib/openssh/sftp-server\n",
-                host.display(),
-                authorised.display(),
-                at.join("sshd.pid").display()
-            ),
+        // sshd on a port proven its own before the keeper is pointed at it
+        // (`atomos_testkit::listening`): one found free can be another's by
+        // the time sshd binds it.
+        let (sshd, port) = listening::started(
+            Transport::Tcp,
+            |port| {
+                let config = at.join("sshd_config");
+                std::fs::write(
+                    &config,
+                    format!(
+                        "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nAuthorizedKeysFile {}\n\
+                         PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile {}\n\
+                         StrictModes no\nSubsystem sftp /usr/lib/openssh/sftp-server\n",
+                        host.display(),
+                        authorised.display(),
+                        at.join("sshd.pid").display()
+                    ),
+                )
+                .expect("sshd's configuration");
+                Command::new("/usr/sbin/sshd")
+                    .args(["-D", "-e", "-f"])
+                    .arg(&config)
+                    .stderr(std::fs::File::create(at.join("sshd.log")).expect("a log"))
+                    .spawn()
+                    .expect("sshd starts")
+            },
+            std::process::Child::id,
         )
-        .expect("sshd's configuration");
-        let sshd = Command::new("/usr/sbin/sshd")
-            .args(["-D", "-e", "-f"])
-            .arg(&config)
-            .stderr(std::fs::File::create(at.join("sshd.log")).expect("a log"))
-            .spawn()
-            .expect("sshd starts");
+        .expect("sshd listens on a port of its own");
         let host_key = std::fs::read_to_string(host.with_extension("pub"))
             .expect("the host key")
             .split_whitespace()

@@ -146,10 +146,10 @@ mod tests {
 
     #[test]
     fn a_client_whose_server_is_not_there_is_closed() {
-        // A port nobody listens on any more.
-        let gone = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let upstream = gone.local_addr().expect("its address").port();
-        drop(gone);
+        // A port nobody listens on, held so: one given up could be
+        // another test's by the time the relay connects.
+        let (_held, upstream) = crate::listening::refusing();
+        let upstream = upstream.port();
         let relay = Prefaced::start(upstream, b"first".to_vec());
         let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
         let mut heard = Vec::new();

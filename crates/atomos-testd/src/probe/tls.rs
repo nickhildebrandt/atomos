@@ -254,6 +254,7 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 mod tests {
     use std::path::Path;
 
+    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
@@ -316,44 +317,53 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let free = || {
-            std::net::TcpListener::bind("127.0.0.1:0")
-                .and_then(|listener| listener.local_addr())
-                .expect("a free port")
-                .port()
-        };
-        let (clear, tls, named) = (free(), free(), free());
         // Held for the whole test: nothing listens, and nothing takes it
         // before nmap's look.
-        let (_held, nothing) = crate::tests::nobody_listens();
+        let (_held, nothing) = listening::refusing();
         let nothing = nothing.port();
         let (certificate, key) = self_signed(at);
-        let mut servers = [
-            std::process::Command::new("busybox")
-                .args(["httpd", "-f", "-p", &format!("127.0.0.1:{clear}"), "-h"])
-                .arg(at)
-                .spawn()
-                .expect("busybox's httpd runs"),
-            std::process::Command::new("openssl")
-                .args([
-                    "s_server",
-                    "-www",
-                    "-accept",
-                    &format!("127.0.0.1:{tls}"),
-                    "-cert",
-                ])
+        // Each on a port proven its own before anything is asked there: a
+        // port found free and taken in between had a parallel test's clear
+        // text answer for OpenSSL's server, which had ended (QA,
+        // 2026-12-14).
+        let on = |argv: &dyn Fn(u16) -> std::process::Command| {
+            listening::started(
+                Transport::Tcp,
+                |port| {
+                    argv(port)
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .spawn()
+                        .expect("the server runs")
+                },
+                std::process::Child::id,
+            )
+            .expect("the server listens on a port of its own")
+        };
+        let (busybox, clear) = on(&|port| {
+            let mut httpd = std::process::Command::new("busybox");
+            httpd
+                .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
+                .arg(at);
+            httpd
+        });
+        let (openssl, tls) = on(&|port| {
+            let mut server = std::process::Command::new("openssl");
+            server
+                .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{port}")])
+                .arg("-cert")
                 .arg(&certificate)
                 .arg("-key")
-                .arg(&key)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .expect("openssl's server runs"),
-            // One that serves a site by its name and refuses any other, with
-            // an alert.
-            std::process::Command::new("openssl")
-                .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{named}")])
+                .arg(&key);
+            server
+        });
+        // One that serves a site by its name and refuses any other, with an
+        // alert.
+        let (by_name, named) = on(&|port| {
+            let mut server = std::process::Command::new("openssl");
+            server
+                .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{port}")])
                 .args(["-servername", "site.example", "-servername_fatal", "-cert"])
                 .arg(&certificate)
                 .arg("-key")
@@ -361,14 +371,10 @@ mod tests {
                 .arg("-cert2")
                 .arg(&certificate)
                 .arg("-key2")
-                .arg(&key)
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .expect("openssl's server runs"),
-        ];
-        std::thread::sleep(std::time::Duration::from_millis(500));
+                .arg(&key);
+            server
+        });
+        let mut servers = [busybox, openssl, by_name];
         let spec = format!("T:{clear},{nothing}");
         let argv = nmap_scanning(&["-sT"], &spec, "127.0.0.1");
         let scanned = std::process::Command::new(argv[0])
@@ -544,44 +550,41 @@ mod tests {
         };
         let (certificate, key) = made("wiki.example");
         let (other, _) = made("other.example");
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
-        let mut server = std::process::Command::new("openssl")
-            .args([
-                "s_server",
-                "-www",
-                "-accept",
-                &format!("127.0.0.1:{port}"),
-                "-cert",
-            ])
-            .arg(&certificate)
-            .arg("-key")
-            .arg(&key)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("openssl's server runs");
+        let (mut server, port) = listening::started(
+            Transport::Tcp,
+            |port| {
+                std::process::Command::new("openssl")
+                    .args([
+                        "s_server",
+                        "-www",
+                        "-accept",
+                        &format!("127.0.0.1:{port}"),
+                        "-cert",
+                    ])
+                    .arg(&certificate)
+                    .arg("-key")
+                    .arg(&key)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .expect("openssl's server runs")
+            },
+            std::process::Child::id,
+        )
+        .expect("openssl's server listens on a port of its own");
         let connect = format!("127.0.0.1:{port}");
         let asked = |name: &str, roots: &std::path::Path| {
             let roots = roots.display().to_string();
-            let until = std::time::Instant::now() + Timeout::Start.duration();
-            loop {
-                let argv = s_client_asking(&connect, name, &roots);
-                let out = std::process::Command::new(argv[0])
-                    .args(&argv[1..])
-                    .stdin(std::process::Stdio::null())
-                    .output()
-                    .expect("openssl's client runs");
-                let said = String::from_utf8_lossy(&out.stdout).into_owned()
-                    + &String::from_utf8_lossy(&out.stderr);
-                if !said.contains("Connection refused") || std::time::Instant::now() > until {
-                    return (out.status.success(), said);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
+            let argv = s_client_asking(&connect, name, &roots);
+            let out = std::process::Command::new(argv[0])
+                .args(&argv[1..])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .expect("openssl's client runs");
+            let said = String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr);
+            (out.status.success(), said)
         };
         let trusted = asked("wiki.example", &certificate);
         let by_another = asked("wiki.example", &other);

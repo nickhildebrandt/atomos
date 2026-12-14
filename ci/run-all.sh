@@ -3532,6 +3532,43 @@ print(inspected)
     note "$count source(s) of tests: $written executable(s) written by the test process"
 }
 
+check_released_ports() {
+    # §5d rule 37 (QA, 2026-12-14): a port found free -- a socket bound to
+    # port 0, its port read, and the socket given up -- is free only while
+    # it is read; the kernel may hand it to anybody before a server binds
+    # it, and a client then asks somebody else's server. A server a test
+    # starts binds port 0 itself and says the port it got (openssl
+    # s_server's ACCEPT line), or goes through
+    # atomos_testkit::listening::started, which proves the port the server's
+    # own; that module is the one place a port is given up. ci/released-ports.py reads the three forms the socket is
+    # given up in -- a temporary, dropped before its port is used, or ended
+    # with a block its port leaves -- and asks itself its FIXED cases first.
+    have_python "the released ports" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I "$REPO_ROOT/ci/released-ports.py" "$REPO_ROOT" "${sources[@]}")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "released ports: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the ports tests find free could not be read: ci/released-ports.py failed (§5d rule 37)"
+        action "its FIXED cases say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 where refused=0
+    while IFS= read -r where; do
+        [ -z "$where" ] && continue
+        if [[ "$where" == "inspected "* ]]; then
+            count="${where#inspected }"
+            continue
+        fi
+        refused=$((refused + 1))
+        fail "$where: a port found free and given up, free only while it is read (§5d rule 37)"
+        action "a server another process is: atomos_testkit::listening::started; a port that is to refuse: listening::refusing; code in this process that binds by number: listening::candidate"
+    done <<<"$found"
+    note "$count Rust source(s): $refused port(s) found free and given up outside atomos_testkit::listening"
+}
+
 check_shared_helpers() {
     # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -3832,6 +3869,7 @@ stage_contract() {
     check_property_cases
     check_test_durations
     check_executables_written_apart
+    check_released_ports
     check_text_methods
     check_identifier_words
     check_module_names
@@ -5450,6 +5488,10 @@ oracle_tests() {
         "atomos-testd:nmap openssl busybox:the_ports_are_asked"
         # And a server that closes or resets the hello, which is neither.
         "atomos-testd:openssl:a_server_that_closes_or_resets_the_hello"
+        # A server a test starts, on a port a foreign listener took first:
+        # found ended there and started again on another, the port returned
+        # its own (§5d rule 36).
+        "atomos-testkit:openssl:a_server_whose_port_a_foreign_listener_took"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --

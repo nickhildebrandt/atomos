@@ -22,9 +22,42 @@
 #
 # Each machine is new: nothing is kept between runs but the image.
 
-# A port on the loopback nobody listens on now.
+# A port on the loopback nobody listens on now: a candidate, never a
+# reservation -- the kernel may hand it to anybody before QEMU binds it
+# (CONTRIBUTING §5d rule 37), so QEMU is proven to hold it (holds_port).
 free_port() {
     python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+# Whether process $1 and its children hold TCP port $2 of the loopback, as
+# atomos_testkit::listening proves a test's server's: they are in this
+# script's network namespace, every socket listening on the port there is
+# one of their descriptors, and one of those takes 127.0.0.1 -- bound there,
+# to 0.0.0.0 or to ::ffff:127.0.0.1, as an x86 kernel tables it. `timeout`
+# runs QEMU as its child, so the children are looked at too.
+holds_port() {
+    local hex pid namespace local_address state inode loopback=0 holders=() owned=()
+    hex="$(printf '%04X' "$2")"
+    mapfile -t holders < <(printf '%s\n' "$1"; cat "/proc/$1/task/"*/children 2>/dev/null | tr ' ' '\n')
+    for pid in "${holders[@]}"; do
+        # A process ending shows its namespace to nobody, and holds nothing.
+        namespace="$(readlink "/proc/$pid/ns/net")" || continue
+        [ "$namespace" = "$(readlink /proc/self/ns/net)" ] || return 1
+        mapfile -t -O "${#owned[@]}" owned < <(find "/proc/$pid/fd" -lname 'socket:\[*\]' -printf '%l\n' 2>/dev/null)
+    done
+    while read -r _ local_address _ state _ _ _ _ _ inode _; do
+        if [ "${local_address##*:}" != "$hex" ] || [ "$state" != 0A ]; then
+            continue
+        fi
+        case " ${owned[*]} " in
+            *" socket:[$inode] "*) ;;
+            *) return 1 ;;
+        esac
+        case "${local_address%:*}" in
+            0100007F | 00000000 | 0000000000000000FFFF00000100007F) loopback=1 ;;
+        esac
+    done < <(cat "/proc/$1/net/tcp" "/proc/$1/net/tcp6" 2>/dev/null)
+    [ "$loopback" -eq 1 ]
 }
 
 # A directory of this user's alone, made so: the images and every machine's
@@ -73,18 +106,43 @@ EOF
     xorriso -as mkisofs -quiet -o "$dir/seed.iso" -V cidata -J -r "$dir/seed" 2>/dev/null
     local format
     format="$(qemu-img info --output=json "$base" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["format"])')"
-    qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" 40G
-    local port
-    port="$(free_port)"
+    # Started again on another port where QEMU ends before it holds the one
+    # it was given: taken in between, by another test's server. Each attempt
+    # boots a disk of its own over the image -- one a stopped attempt's
+    # guest began to write is no first boot -- and says what QEMU said after
+    # the attempts before it.
+    local port attempt held=0
+    : >"$dir/qemu.out"
+    for attempt in 1 2 3 4 5; do
+        port="$(free_port)"
+        rm -f -- "$dir/disk.qcow2"
+        qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" 40G
+        printf '%s: attempt %s, port %s\n' "$(basename "$0" .sh)" "$attempt" "$port" >>"$dir/qemu.out"
+        timeout "$within" qemu-system-x86_64 \
+            -machine q35,accel=kvm -cpu host -m 8G -smp 4 \
+            -display none -monitor none -serial "file:$dir/serial.log" \
+            -drive "file=$dir/disk.qcow2,if=virtio" \
+            -drive "file=$dir/seed.iso,media=cdrom,readonly=on" \
+            -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" \
+            -device virtio-net-pci,netdev=net >>"$dir/qemu.out" 2>&1 &
+        CLOUD_QEMU=$!
+        local holding=$((SECONDS + 60))
+        while [ "$SECONDS" -lt "$holding" ] && kill -0 "$CLOUD_QEMU" 2>/dev/null; do
+            if holds_port "$CLOUD_QEMU" "$port"; then
+                held=1
+                break 2
+            fi
+            sleep 0.1
+        done
+        kill "$CLOUD_QEMU" 2>/dev/null || true
+        wait "$CLOUD_QEMU" 2>/dev/null || true
+        printf '%s: attempt %s: QEMU held no port %s of its own\n' \
+            "$(basename "$0" .sh)" "$attempt" "$port" >&2
+    done
+    if [ "$held" -eq 0 ]; then
+        return 1
+    fi
     printf '[127.0.0.1]:%s %s\n' "$port" "$(cut -d' ' -f1-2 "$dir/host.pub")" >"$dir/known_hosts"
-    timeout "$within" qemu-system-x86_64 \
-        -machine q35,accel=kvm -cpu host -m 8G -smp 4 \
-        -display none -monitor none -serial "file:$dir/serial.log" \
-        -drive "file=$dir/disk.qcow2,if=virtio" \
-        -drive "file=$dir/seed.iso,media=cdrom,readonly=on" \
-        -netdev "user,id=net,hostfwd=tcp:127.0.0.1:$port-:22" \
-        -device virtio-net-pci,netdev=net >"$dir/qemu.out" 2>&1 &
-    CLOUD_QEMU=$!
     CLOUD_SSH=(ssh -q -i "$dir/key" -p "$port" -o BatchMode=yes -o ConnectTimeout=5
         -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" t@127.0.0.1)
     CLOUD_SCP=(scp -q -i "$dir/key" -P "$port" -o BatchMode=yes

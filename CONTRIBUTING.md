@@ -1006,6 +1006,30 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     falls short. A program a test needs from the system is read and written
     the same way, not copied. Outside the tests, a process writes a file it
     starts before it has a thread that forks, and a comment says so.
+37. **A server a test starts listens on a port proven its own.** A port
+    found free -- bound to port 0, read, and given up -- is free only while
+    it is read: the kernel may hand it to another test's server before this
+    one binds it, and a client then asks the wrong server (QA, 2026-12-14).
+    A server that binds port 0 itself and says the port it got is told port
+    0 and read: `openssl s_server -accept 127.0.0.1:0` and its `ACCEPT`
+    line, as atomos-cryptography's test server has it. That form is proven
+    by construction -- the kernel picks the port at the server's own bind,
+    and no table is read -- and is preferred wherever a server has it. A
+    server that must be told its port -- `sshd`, dnsmasq, busybox's `httpd`,
+    QEMU's forwarded ports -- is started by
+    `atomos_testkit::listening::started`, which holds for any server: it
+    hands the server a candidate, told `127.0.0.1`, and returns once the
+    kernel says, at one look, that the server is in the test's network
+    namespace, that every socket listening on the port is one of the
+    server's own descriptors, and that one of them takes `127.0.0.1`; a
+    server that ended, or found another's socket there, is stopped with
+    what it started and started again on another. No fixed sleep stands in
+    for "listening", and a client that connects proves nothing. The module says what the proof does not cover: a socket the
+    kernel lets be shared (`SO_REUSEPORT`, a datagram socket's
+    `SO_REUSEADDR`) is proven for the moment of the look. A port that is to
+    refuse is `listening::refusing`, held bound, never listening and closed
+    on `exec`; code under test in the test's own process that binds by
+    number and says when it cannot takes `listening::candidate`.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1027,7 +1051,7 @@ set as the struct's field or without its comment; and `check_test_durations`
 a `Duration` literal in a test outside the testkit's categories,
 `atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
 a duration that is the test's subject rather than its timeout on
-`ci/test-durations.tsv` with why, a list that only shrinks; and
+`ci/test-durations.tsv` with why, a list that only shrinks;
 `check_executables_written_apart`, in test code -- the `tests/` of a crate,
 the testkit, and a file's test module -- a file one function writes and then
 gives a mode with an execute bit (a literal or a constant of the file), under
@@ -1037,7 +1061,13 @@ one of the crate's programs. Whether a file is started is beyond a reading of
 the source, so the check holds every file a test makes executable, started or
 not; a file named by a loop variable, or written and made executable in two
 functions, is beyond it, and so is code outside the tests -- review holds
-those.
+those; and `check_released_ports` a port found free and given up anywhere but
+`atomos_testkit::listening` (rule 37): `ci/released-ports.py` reads a
+socket bound to port 0 whose port outlives it -- a temporary whose port the
+statement reads, a socket dropped before its port is used, or one that ends
+with a block its port leaves -- and asks itself its `FIXED` cases first.
+A server told port 0 and read for the port it got is no socket the test
+binds, and is not a finding: a `FIXED` case holds the check to that.
 
 ### The glossary
 

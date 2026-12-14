@@ -1903,3 +1903,34 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     std::os::unix::fs::FileExt::read_exact_at(&file, &mut now, THEIRS.0 * 512).expect("read");
     assert!(now == theirs, "their filesystem changed");
 }
+
+#[test]
+fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
+    // What every machine reached over ssh rests on, asked of QEMU with no
+    // machine to boot: its user network makes the forwarded port's socket
+    // in QEMU's own process, listening at the address it is told -- which
+    // `listening::started` proves, as `kept::with_ssh_forwarded` has it --
+    // and a client then reaches QEMU there.
+    let (mut qemu, port) = atomos_testkit::listening::started(
+        atomos_testkit::listening::Transport::Tcp,
+        |port| {
+            std::process::Command::new(atomos_qemu::QEMU)
+                .args(["-machine", "none", "-nodefaults", "-S"])
+                .args(["-display", "none", "-monitor", "none", "-netdev"])
+                .arg(format!(
+                    "user,id=net,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22"
+                ))
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("QEMU runs; the effect stage checks that it is installed")
+        },
+        std::process::Child::id,
+    )
+    .expect("QEMU forwards a port of its own");
+    let reached = std::net::TcpStream::connect(("127.0.0.1", port));
+    let _ = qemu.kill();
+    let _ = qemu.wait();
+    assert!(reached.is_ok(), "{reached:?}");
+}

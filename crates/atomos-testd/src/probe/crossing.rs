@@ -213,6 +213,7 @@ fn replied(printed: &str) -> Option<String> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
     use super::{listen, replied, taken};
@@ -239,21 +240,17 @@ mod tests {
         // Ports the loopback has free, given back for the listener to take --
         // and taken by another test meanwhile, now and then, the tests of
         // this binary running side by side. A listener that could not take
-        // its ports says so at once, and is started again on others.
+        // its ports says so at once, and is started again on others; one
+        // that could is proven by its echo before its connection is asked
+        // (`asked`).
         let started = Instant::now();
         let answer = loop {
             assert!(
                 started.elapsed() < Timeout::Start.duration(),
                 "no listener answered"
             );
-            let tcp = std::net::TcpListener::bind("127.0.0.1:0")
-                .and_then(|taken| taken.local_addr())
-                .expect("a free port")
-                .port();
-            let udp = std::net::UdpSocket::bind("127.0.0.1:0")
-                .and_then(|taken| taken.local_addr())
-                .expect("a free port")
-                .port();
+            let tcp = listening::candidate(Transport::Tcp);
+            let udp = listening::candidate(Transport::Udp);
             let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -265,6 +262,20 @@ mod tests {
         };
         assert_eq!(answer, b"atomos");
         assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn a_port_another_holds_is_refused_and_named() {
+        // The error a listener gives where its port is had already: on every
+        // run, not only when another test took the candidate in between.
+        let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let number = holder.local_addr().expect("its address").port();
+        let refused =
+            listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")]).expect_err("the port is held");
+        assert!(
+            refused.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
+            "{refused}"
+        );
     }
 
     #[test]
@@ -293,10 +304,14 @@ mod tests {
         assert_eq!(client.read_to_end(&mut rest).expect("the end"), 0);
     }
 
-    /// A connection taken on `tcp`, and the datagram sent back from `udp` --
-    /// sent again until it is, the datagram port being taken after the
-    /// stream port -- or nothing, once the listener says it could not take
-    /// them or five seconds have passed.
+    /// The datagram sent back from `udp` -- sent again until it is -- and
+    /// then a connection taken on `tcp`; or nothing, once the listener says
+    /// it could not take them or five seconds have passed. In that order,
+    /// because the echo proves whose both ports are: no program but the
+    /// listener echoes here, and the listener binds the stream port before
+    /// the datagram port and answers on neither until it has both. A
+    /// connection asked first could be taken by a foreign listener on a
+    /// stream port taken in between, and would prove nothing.
     fn asked(
         (tcp, udp): (u16, u16),
         heard: &std::sync::mpsc::Receiver<Result<(), String>>,
@@ -312,14 +327,15 @@ mod tests {
             if heard.try_recv().is_ok() {
                 return None;
             }
-            if std::net::TcpStream::connect(("127.0.0.1", tcp)).is_err() {
-                std::thread::sleep(Duration::from_millis(20));
-                continue;
-            }
             asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
             if let Ok((length, _)) = asking.recv_from(&mut answer) {
-                return Some(answer[..length].to_vec());
+                return std::net::TcpStream::connect(("127.0.0.1", tcp))
+                    .ok()
+                    .map(|_| answer[..length].to_vec());
             }
+            // Refused at once where nothing is bound yet: not asked again at
+            // once.
+            std::thread::sleep(Duration::from_millis(20));
         }
         None
     }

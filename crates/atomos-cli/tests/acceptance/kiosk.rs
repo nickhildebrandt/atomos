@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
@@ -211,32 +212,27 @@ impl Secure {
             "a certificate: {}",
             String::from_utf8_lossy(&made.stderr)
         );
-        // A port the loopback has free, given back for the server to take.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a port on the loopback")
-            .port();
-        let server = Command::new("openssl")
-            .args(["s_server", "-quiet", "-WWW", "-accept"])
-            .arg(format!("127.0.0.1:{port}"))
-            .arg("-cert")
-            .arg(&certificate)
-            .arg("-key")
-            .arg(&key)
-            .current_dir(directory)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("openssl runs");
-        // Listening before the page that goes there is shown.
-        let deadline = std::time::Instant::now() + Timeout::Start.duration();
-        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "openssl s_server never listened on {port}"
-            );
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        // On a port proven its own before the page that goes there is
+        // shown (`atomos_testkit::listening`).
+        let (server, port) = listening::started(
+            Transport::Tcp,
+            |port| {
+                Command::new("openssl")
+                    .args(["s_server", "-quiet", "-WWW", "-accept"])
+                    .arg(format!("127.0.0.1:{port}"))
+                    .arg("-cert")
+                    .arg(&certificate)
+                    .arg("-key")
+                    .arg(&key)
+                    .current_dir(directory)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .expect("openssl runs")
+            },
+            std::process::Child::id,
+        )
+        .expect("openssl s_server listens on a port of its own");
         Self { server, port }
     }
 

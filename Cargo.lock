@@ -529,6 +529,7 @@ dependencies = [
  "atomos-oci",
  "atomos-qemu",
  "liblzma",
+ "rustix",
  "tempfile",
  "thiserror",
 ]

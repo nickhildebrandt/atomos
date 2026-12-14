@@ -37,7 +37,8 @@ ureq = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the registry a test stands for.
 atomos-journal = { workspace = true }
-# How long a test waits before it fails: the harness's categories (§7).
+# How long a test waits before it fails: the harness's categories (§7);
+# and a port held where nothing listens.
 atomos-testkit = { workspace = true }
 # The registry a test stands for, over TLS with a certificate of its own.
 openssl = { workspace = true }

@@ -345,8 +345,9 @@ pub struct Machine {
     guest: Child,
     serial: PathBuf,
     /// Its serial line, connected for its life: what a test types goes down
-    /// it.
-    line: std::os::unix::net::UnixStream,
+    /// it. None where QEMU ended before it opened it -- a port it was told
+    /// to forward taken, say -- which [`Self::pid`] then shows ended.
+    line: Option<std::os::unix::net::UnixStream>,
     /// Its QMP socket, which what is on its screen is asked through, and
     /// what is done to its hardware.
     qmp: PathBuf,
@@ -577,7 +578,7 @@ impl Machine {
         // TPM (decision 0063).
         let (tpm, attached) = tpm(workspace);
         // By its absolute path, as `atomos test` starts it: never along PATH.
-        let guest = Command::new(QEMU)
+        let mut guest = Command::new(QEMU)
             .args(MACHINE)
             .args(atomos_qemu::firmware())
             .args(["-m", &megabytes.to_string()])
@@ -604,20 +605,23 @@ impl Machine {
         // that came and went to type a line left the line refusing what the
         // machine said after it, file and all. Read and let go, so that the
         // machine never waits for room on it; the file is what is read.
-        let line = connected(&typed);
-        let mut reading = line
-            .try_clone()
-            .expect("the serial line can be read and written at once");
-        std::thread::spawn(move || {
-            let _ = std::io::copy(&mut reading, &mut std::io::sink());
-        });
+        let line = connected(&typed, &mut guest);
+        if let Some(line) = &line {
+            let mut reading = line
+                .try_clone()
+                .expect("the serial line can be read and written at once");
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut reading, &mut std::io::sink());
+            });
+        }
 
         // Connected for its life as well, where it is asked again: the daemon
         // reads nothing from a port with nobody on the other end.
         let asked = medium
             .iter()
             .any(|argument| argument.ends_with(&format!("name={ASKED_PORT}")))
-            .then(|| connected(&asked));
+            .then(|| connected(&asked, &mut guest))
+            .flatten();
 
         Self {
             guest,
@@ -732,12 +736,22 @@ impl Machine {
     ///
     /// # Panics
     ///
-    /// If the serial line cannot be reached: the machine is not running.
+    /// If the serial line cannot be reached: the machine is not running, or
+    /// QEMU ended before it opened it.
     pub fn type_line(&self, line: &str) {
         use std::io::Write as _;
-        (&self.line)
+        self.line
+            .as_ref()
+            .expect("QEMU opened the serial line before it ended")
             .write_all(format!("{line}\r").as_bytes())
             .expect("the line is typed");
+    }
+
+    /// QEMU's process: whose sockets the ports it forwards to the guest
+    /// are, which `listening::started` proves its own.
+    #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.guest.id()
     }
 
     /// Everything the machine has said so far.
@@ -826,17 +840,21 @@ impl Machine {
     /// the patience runs out -- and then all of it, the line it is in the
     /// middle of included, which is where a machine that hangs stopped: for
     /// what no list of markers says, such as a line said again by a machine
-    /// started more than once.
+    /// started more than once. A machine whose QEMU has ended says no more,
+    /// and is not waited for.
     #[must_use]
     pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
         let deadline = Instant::now() + patience;
         loop {
+            // Asked before it is read: what QEMU said before it ended is all
+            // in the file, and nothing more is coming.
+            let ended = crate::listening::ended(self.pid());
             let said = self.said();
             let whole = whole_lines(&said);
             if enough(whole) {
                 return whole.to_owned();
             }
-            if Instant::now() > deadline {
+            if ended || Instant::now() > deadline {
                 return said;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -1127,12 +1145,13 @@ impl Drop for Workspace {
 }
 
 /// The serial line's socket, once QEMU listens on it: a moment after it
-/// starts.
-fn connected(socket: &Path) -> std::os::unix::net::UnixStream {
+/// starts. None where QEMU ended first.
+fn connected(socket: &Path, guest: &mut Child) -> Option<std::os::unix::net::UnixStream> {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         match std::os::unix::net::UnixStream::connect(socket) {
-            Ok(line) => return line,
+            Ok(line) => return Some(line),
+            Err(_) if matches!(guest.try_wait(), Ok(Some(_))) => return None,
             Err(error) if std::time::Instant::now() > until => {
                 panic!(
                     "QEMU did not open the serial line {}: {error}",
@@ -1194,9 +1213,86 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Card, Disk, Firmware, heard, named_for, plain, socket_opened, stopped, tpm, whole_lines,
-        with_a_screen,
+        Card, Disk, Firmware, Machine, connected, heard, named_for, plain, socket_opened, stopped,
+        tpm, whole_lines, with_a_screen,
     };
+
+    /// A process of the test's own that ends at once -- this test binary,
+    /// asked for its list of tests -- standing for a QEMU that ended before
+    /// it opened anything: ended, and not yet reaped.
+    fn ended_at_once() -> std::process::Child {
+        let child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("this binary runs");
+        let until = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
+        while !crate::listening::ended(child.id()) {
+            assert!(std::time::Instant::now() < until, "it never ended");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child
+    }
+
+    /// A machine whose QEMU ended before it opened its serial line, as
+    /// [`Machine::start`] returns one, that said `said` first.
+    fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
+        let serial = workspace.join("serial.log");
+        std::fs::write(&serial, said).expect("what it said");
+        Machine {
+            guest: ended_at_once(),
+            serial,
+            line: None,
+            qmp: workspace.join("qmp.sock"),
+            asked: None,
+            picture: workspace.join("screen.ppm"),
+            tpm: ended_at_once(),
+        }
+    }
+
+    #[test]
+    fn a_serial_line_is_connected_once_it_listens_and_is_none_once_qemu_has_ended() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = temporary.path().join("serial.sock");
+        let mut running = ended_at_once();
+        assert!(
+            connected(&socket, &mut running).is_none(),
+            "nobody opens it now"
+        );
+        let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+        assert!(connected(&socket, &mut running).is_some());
+        stopped(&mut running);
+    }
+
+    #[test]
+    fn a_machine_whose_qemu_has_ended_is_not_waited_for() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(
+            temporary.path(),
+            "could not set up host forwarding rule\nhalf a line",
+        );
+        assert!(crate::listening::ended(machine.pid()));
+        let started = std::time::Instant::now();
+        assert_eq!(
+            machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot.duration()),
+            "could not set up host forwarding rule\nhalf a line"
+        );
+        assert!(started.elapsed() < crate::timeout::Timeout::Answer.duration());
+        assert_eq!(
+            machine.until(
+                &["host forwarding"],
+                crate::timeout::Timeout::Boot.duration()
+            ),
+            "could not set up host forwarding rule\n"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "QEMU opened the serial line before it ended")]
+    fn a_line_typed_on_a_machine_whose_qemu_ended_first_fails_the_test() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        ended_before_its_line(temporary.path(), "").type_line("root");
+    }
 
     #[test]
     fn a_socket_already_there_is_waited_for_no_longer() {
