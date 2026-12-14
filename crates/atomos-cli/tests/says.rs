@@ -463,6 +463,9 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "postgres", "gw.atomos.yaml", "reporting"],
         &["completions", "bash"],
         &["settings", "check", "machine.yaml"],
+        // Ends at the configuration, a machine of no project, before any
+        // feed is fetched.
+        &["dns", "why", "c2.example.net", "gw.atomos.yaml"],
         // Ends at the settings, which put no pool on a disk, before any is
         // asked for -- a machine whose disks are not there asks nobody.
         &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
@@ -497,7 +500,7 @@ fn every_command_runs_to_its_end_without_a_person() {
             words
                 .iter()
                 .take(
-                    if ["vault", "admin", "settings", "lock"].contains(&words[0]) {
+                    if ["vault", "admin", "settings", "lock", "dns"].contains(&words[0]) {
                         2
                     } else {
                         1

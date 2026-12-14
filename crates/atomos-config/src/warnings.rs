@@ -218,6 +218,11 @@ entries! {
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
+    /// `dns.threat_protection: false` in the project: no machine of it
+    /// refuses what the DNS threat feeds list (decision 0089), a risk
+    /// accepted only by the project's acknowledgement.
+    THREAT_PROTECTION_OFF = "threat-protection-off", Security, true, true,
+        "The resolver refuses nothing the DNS threat feeds list";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,

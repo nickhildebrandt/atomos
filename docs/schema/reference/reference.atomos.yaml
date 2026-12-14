@@ -160,6 +160,25 @@ dns:
   # Whether every answer is checked against the root's keys; false passes
   # them on unchecked, and is acknowledged or refused. Default: true.
   dnssec: true
+  # abuse.ch's key, from the vault, which URLhaus and ThreatFox are fetched
+  # with -- free for a project whose use is not_for_profit or licensed, and
+  # refused where it is commercial. Default: none, Feodo Tracker alone
+  # (decision 0089).
+  feeds_key: vault:feeds-key
+  # Names a threat feed lists that are let through all the same, each with
+  # every name below it, beside the project's. Default: none.
+  allowances:
+    # The name. Required.
+    - name: files.vendor.example.net
+      # Why it is safe, in the operator's words: said wherever it is let
+      # through. Required.
+      because: the printers' firmware, which a feed listed by mistake
+      # The networks this machine serves whose clients it is let through
+      # for. Default: none -- with no client groups either, every client.
+      networks: [lan]
+      # The firewall's client groups whose clients it is let through for.
+      # Default: none.
+      client_groups: [printers]
 
 # Who may reach whom through this machine. Default: nothing is permitted.
 firewall:

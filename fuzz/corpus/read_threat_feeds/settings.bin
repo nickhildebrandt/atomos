@@ -1,0 +1,7 @@
+# Written by atomos.
+feed feodo
+feed urlhaus
+upstream 9.9.9.9
+upstream 2620:fe::fe
+passed deb.debian.org
+passed feodotracker.abuse.ch

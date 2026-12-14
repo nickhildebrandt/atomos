@@ -576,12 +576,16 @@ fn members(leasing: &Leasing<'_>, before: &[&str], domain: &str, instance: &str)
 /// Where the machine asks about names it does not serve, as the step that
 /// says so carries it.
 fn upstream(step: &Step, resolvers: &str) -> Upstream {
+    let resolvers: Vec<String> = resolvers
+        .split(' ')
+        .filter(|resolver| !resolver.is_empty())
+        .map(str::to_owned)
+        .collect();
     Upstream {
-        resolvers: resolvers
-            .split(' ')
-            .filter(|resolver| !resolver.is_empty())
-            .map(str::to_owned)
-            .collect(),
+        // A machine that asks upstream holds answers to the threat feeds'
+        // zones, which the threats module writes (decision 0089).
+        protected: !resolvers.is_empty(),
+        resolvers,
         tls: step.inputs.get("tls").cloned(),
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),

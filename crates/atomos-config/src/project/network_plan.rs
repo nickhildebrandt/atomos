@@ -198,7 +198,7 @@ pub(super) fn subdomains_hide_no_name(
                 })
                 .then(|| format!("{}.{zone}", config.hostname_or_default()));
             let Some(hidden) = config
-                .names_in_use(&domain.value)
+                .names_in_use(Some(&domain.value))
                 .into_iter()
                 .find(|used| used.hidden_by(&zone, answered.as_deref()))
             else {

@@ -61,6 +61,7 @@ use acceptance::kiosk::{
 };
 use acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
 use acceptance::manual::every_page_followed;
+use acceptance::pooled::loads_the_openzfs_its_build_signed;
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
@@ -81,6 +82,7 @@ use acceptance::slots::{
     Update, after_the_last, held_with_the_updater, installed_beside_another_system, read_at,
     updated, with_its_system_spoiled,
 };
+use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
@@ -90,8 +92,8 @@ use acceptance::vaulted::{
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
-    broken_again, changed_in_its_project, common_name, empty_disk, every_pool_claim_holds,
-    filesystem, in_its_project, root_logs_in, smartd_watches_both, the_watchdog_is_kept,
+    broken_again, changed_in_its_project, empty_disk, filesystem, in_its_project, root_logs_in,
+    smartd_watches_both, the_watchdog_is_kept,
 };
 
 #[test]
@@ -1446,10 +1448,6 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     );
 }
 
-/// A virtual machine with a pool, which gets OpenZFS, that root logs in to
-/// by the key its build made, and whose vault its hypervisor opens.
-const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
-
 #[test]
 fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // Decision 0054, M19.2: the module built for the image's kernel and
@@ -1460,105 +1458,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     //
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
-    let at = workspace("built-pooled");
-    let configuration = changed_in_its_project(&at, POOLED_CONFIGURATION, |fixture| fixture);
-    atomos_typed(
-        &[
-            "admin".as_ref(),
-            "init".as_ref(),
-            at.as_os_str(),
-            "tester".as_ref(),
-        ],
-        &[PASSPHRASE, PASSPHRASE],
-    );
-    signing_keys(&at.join("keys"));
-    // Built for a test: the image made from it for one is signed with the
-    // same key, as the signed image's test signs its own.
-    built_answering(
-        &at,
-        &configuration.display().to_string(),
-        (true, None),
-        &[PASSPHRASE],
-    );
-    let own = vault_secret(&at, "passphrase_pooled");
-    let (machine, port) = with_ssh_forwarded(|netdev| {
-        Machine::boot_disk_credited(
-            &enrolled_firmware(&at.join("keys"), &at),
-            Disk::of(&started_from(&at)).asked(&at),
-            &at,
-            2048,
-            &[Card {
-                mac: "52:54:00:00:04:03",
-                netdev,
-                slot: Some(0x10),
-            }],
-            &[("atomos.vault", own.as_str())],
-        )
-    });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("Secure boot enabled"),
-        "the kernel did not find Secure Boot on:\n{}",
-        tail(&said)
-    );
-    every_claim_it_makes_about_itself(&said, &[], 20);
-
-    let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
-    let (loaded, answered) = logged_in_as(
-        "root",
-        port,
-        &root,
-        "set -e; modprobe zfs; echo \"version $(cat /sys/module/zfs/version)\"; \
-         echo \"signer $(modinfo -F signer zfs)\"; echo \"tainted $(cat /proc/sys/kernel/tainted)\"; \
-         echo \"enforced $(cat /sys/module/module/parameters/sig_enforce)\"; zpool version",
-    );
-    assert!(
-        loaded,
-        "zfs did not load:\n{answered}\n{}",
-        tail(&plain(&machine.said()))
-    );
-    let line = |name: &str| {
-        answered
-            .lines()
-            .find_map(|line| line.strip_prefix(&format!("{name} ")))
-            .unwrap_or_else(|| panic!("no {name}:\n{answered}"))
-            .trim()
-            .to_owned()
-    };
-    assert!(line("version").starts_with("2.4.5"), "{answered}");
-    assert_eq!(line("enforced"), "Y", "{answered}");
-    assert_eq!(
-        line("signer"),
-        common_name(&at.join("keys/secure-boot-db.crt").display().to_string()),
-        "signed by the db key"
-    );
-    // TAINT_UNSIGNED_MODULE, `E`: a module that loaded without a signature
-    // the kernel believes. OpenZFS taints as out of tree and by its licence,
-    // which says nothing of its signature.
-    let tainted: u64 = line("tainted").parse().expect("a number");
-    assert_eq!(
-        tainted & (1 << 13),
-        0,
-        "a module loaded unsigned: {tainted}"
-    );
-    assert!(
-        answered.contains("zfs-2.4.5") && answered.contains("zfs-kmod-2.4.5"),
-        "the programs and the module are not of one build:\n{answered}"
-    );
-
-    // M19.4 and Q-370: the pool created at this first start on the
-    // partition the build marked, imported and mounted by the image's own
-    // units under Secure Boot: every claim about it holds, its scrub and its
-    // trim run under their confinement among them.
-    created_on_its_member(&said, "data", &output(&at, "qcow2"), "/dev/vda");
-    let (mounted, answered) = logged_in_as("root", port, &root, "findmnt -n -o SOURCE,FSTYPE /srv");
-    assert!(
-        mounted && answered.contains("data/srv zfs"),
-        "not mounted:\n{answered}"
-    );
-    every_pool_claim_holds(&said);
-    drop(machine);
+    loads_the_openzfs_its_build_signed(&workspace("built-pooled"));
 }
 
 // --- atomos test ------------------------------------------------------------
@@ -1694,6 +1594,12 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         said.contains("1 of "),
         "one claim failed, and only one:\n{said}"
     );
+}
+
+#[test]
+fn a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before() {
+    // Decision 0089: every claim holds, the feed's and the operator's tests.
+    refused_and_let_through(&workspace("threats"));
 }
 
 #[test]

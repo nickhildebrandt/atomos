@@ -1,0 +1,36 @@
+[package]
+name = "atomos-threats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The DNS threat feeds of a machine that serves a network (decision 0089): fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones"
+
+[dependencies]
+# A zone's serial, from the SHA-256 of its entries: the policy's (§4,
+# decision 0074).
+atomos-cryptography = { workspace = true }
+# The feeds fetched over HTTPS, as atomos-update fetches its files: OpenSSL
+# with the machine's own trust store (Q-237).
+atomos-https = { workspace = true }
+atomos-journal = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the publisher of feeds its fetches are held to.
+atomos-testkit = { workspace = true }
+# Its readers held to any input (§7); the afl target is
+# fuzz/targets/read_threat_feeds.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

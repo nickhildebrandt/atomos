@@ -15,12 +15,12 @@ crates/atomos-cli/src/testing/booting.rs	526
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	73
 crates/atomos-cli/src/testing/disturbing.rs	220
-crates/atomos-cli/src/testing/handing.rs	238
+crates/atomos-cli/src/testing/handing.rs	230
 crates/atomos-cli/src/testing/mod.rs	189
 crates/atomos-cli/src/testing/plan.rs	16
 crates/atomos-cli/src/testing/qemu.rs	87
 crates/atomos-cli/src/testing/report.rs	7
-crates/atomos-cli/src/testing/running.rs	197
+crates/atomos-cli/src/testing/running.rs	196
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19

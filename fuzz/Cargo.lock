@@ -75,6 +75,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-journal",
+ "atomos-threats",
  "atomos-vault",
  "serde",
  "serde-saphyr",
@@ -161,6 +162,7 @@ dependencies = [
  "atomos-settings",
  "atomos-template",
  "atomos-testd",
+ "atomos-threats",
  "atomos-update",
  "atomos-vault",
  "flate2",
@@ -324,6 +326,18 @@ dependencies = [
  "openssl",
  "rustix",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-threats"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-version",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

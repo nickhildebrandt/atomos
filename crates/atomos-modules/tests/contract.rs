@@ -116,6 +116,24 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
     },
     Row {
+        id: "threats",
+        claims: Claimed::Ids(&["dns:threats/"]),
+        oracle: Tests(&[
+            "unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed",
+            "systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings",
+        ]),
+        scenario: Tests(&[
+            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+        ]),
+        // The feed's host unreachable for a fetch, and the version before
+        // kept and refusing; a version that does not read, that would
+        // empty a large zone or that is too large, refused by the fetcher's
+        // own tests.
+        faults: Tests(&[
+            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+        ]),
+    },
+    Row {
         id: "drivers",
         claims: Claimed::Ids(&["hardware:"]),
         oracle: Tests(&[

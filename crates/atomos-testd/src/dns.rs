@@ -695,6 +695,7 @@ mod tests {
                 tls: None,
                 refuse_rebinding: true,
                 validate: true,
+                protected: true,
             }),
         )
         .expect("a writable temporary directory");

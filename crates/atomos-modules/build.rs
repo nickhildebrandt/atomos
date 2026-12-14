@@ -44,6 +44,9 @@ const FOUNDATION: &[&str] = &[
     // Renders the ruleset and NetworkManager's settings: a change to how a
     // template is filled is a change to what those modules write.
     "../atomos-template/src",
+    // Writes the response policy zones the resolver reads, and the settings
+    // the threat feeds' fetcher reads (decision 0089).
+    "../atomos-threats/src",
 ];
 
 fn main() {

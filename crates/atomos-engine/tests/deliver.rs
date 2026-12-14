@@ -402,6 +402,37 @@ fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
 }
 
 #[test]
+fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
+    // Decision 0089: the world serves the DNS threat feeds in a test, and
+    // the fetcher is told the authority it is certified by; a machine that
+    // fetches none is told nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let fetching = layer("feed\tfeodo\t-\n");
+    for said in [
+        "etc/systemd/system/atomos-threats.service.d/95-atomos-test-world.conf",
+        "the world that serves the DNS threat feeds",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+    ] {
+        assert!(fetching.contains(said), "{said}");
+    }
+    assert!(!fetching.contains("atomos-testd.service.d"), "no page");
+    let unfetched = layer("clock\tptbtime1.ptb.de\n");
+    assert!(
+        !unfetched.contains("atomos-threats.service.d"),
+        "{unfetched}"
+    );
+}
+
+#[test]
 fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
     // Q-251: where the build set an address aside on a network of the
     // machine's own WireGuard makes, the test's layer lists the test's own

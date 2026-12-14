@@ -66,6 +66,9 @@ atomos-cryptography = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-template = { workspace = true }
+# The response policy zones and the fetcher's settings the threats module
+# writes, each by the writer its program reads them with (decision 0089).
+atomos-threats = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma

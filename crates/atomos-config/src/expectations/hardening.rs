@@ -201,6 +201,21 @@ pub const KEYRING_EXPOSURE: u32 = 12;
 /// systemd update moving a weight needs, as the other ceilings do.
 pub const DYNDNS_EXPOSURE: u32 = 20;
 
+/// The ceiling for `atomos-threats`, the fetcher of the DNS threat feeds
+/// (decision 0089), in tenths: a unit of atomos's own, written through the
+/// unit module and so under its baseline, scoring 1.6 -- its own account,
+/// the internet, its state directory alone. 1.9 leaves the room a systemd
+/// update moving a weight needs, as the other ceilings do.
+pub const THREATS_EXPOSURE: u32 = 19;
+
+/// The ceiling for `atomos-threats-load`, which has the resolver read a feed's
+/// zone again, in tenths: a unit of atomos's own, written through the unit
+/// module and so under its baseline, scoring 1.0 -- a user systemd makes up
+/// for it, in Unbound's group, on local sockets alone. 1.3 leaves the room a
+/// systemd update moving a weight needs, as the lease names' does from the
+/// same score.
+pub const THREATS_LOADER_EXPOSURE: u32 = 13;
+
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
 /// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
@@ -440,8 +455,10 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("hardening"),
             check: confined_under(config, unit, ceiling),
         });
-        // smartd runs on real hardware alone, which its own claim knows.
-        if unit == super::health::UNIT {
+        // smartd runs on real hardware alone, which its own claim knows; a
+        // service that runs once a while and ends is not running between,
+        // and what it did is its own claims' (`dns:threats/`).
+        if unit == super::health::UNIT || ONCE.contains(&unit) {
             continue;
         }
         out.push(Expectation {
@@ -512,6 +529,11 @@ fn running(config: &Config, unit: &str) -> Check {
 /// The keyring's unit, which runs where the vault opens at boot.
 const KEYRING: &str = "atomos-keyring.service";
 
+/// The units held under a ceiling that run once and end: the fetcher of the
+/// DNS threat feeds, started by its timer, and its loader, by the file the
+/// fetcher touches.
+const ONCE: [&str; 2] = ["atomos-threats.service", "atomos-threats-load.service"];
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
 /// network backend where there are networks, the resolver where one is served.
@@ -527,6 +549,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
+    }
+    // And the fetcher of the DNS threat feeds and its loader, where the
+    // resolver asks the internet (decision 0089).
+    if crate::threats::of(config).is_some() {
+        daemons.push((ONCE[0].to_owned(), THREATS_EXPOSURE));
+        daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
     }
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {

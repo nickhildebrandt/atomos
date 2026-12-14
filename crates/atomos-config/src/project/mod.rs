@@ -90,6 +90,18 @@ pub struct Project {
     /// 0067).
     #[serde(default)]
     pub update: Option<crate::schema::update::Update>,
+    /// What the project's machines are used for: `commercial`, the default
+    /// and the safe answer under a feed's terms; `not_for_profit`, a home, a
+    /// club or a charity; or `licensed`, a company that holds a commercial
+    /// licence of abuse.ch's data -- the last two may fetch the DNS threat
+    /// feeds free for such a use alone (decision 0089).
+    #[serde(default, rename = "use")]
+    pub usage: Option<Spanned<crate::schema::dns::Usage>>,
+    /// What holds for the resolver of every machine of the project: the
+    /// names the threat feeds never block, and whether the protection is
+    /// turned off (decision 0089).
+    #[serde(default)]
+    pub dns: Option<crate::schema::dns::ProjectDns>,
 }
 
 /// A place machines are at.
@@ -473,6 +485,14 @@ impl Project {
         crate::coherence::acknowledge::validate(path, &self.acknowledge)?;
         if let Some(update) = &self.update {
             crate::schema::update::validate(path, update, &self.administrators)?;
+        }
+        if let Some(dns) = &self.dns {
+            let networks: Vec<&str> = self
+                .networks
+                .iter()
+                .map(|network| network.name.value.as_str())
+                .collect();
+            crate::schema::dns::validate_project(path, dns, &networks)?;
         }
         self.check_tests(path)
     }
@@ -1060,6 +1080,8 @@ fn assemble_one(
             .update
             .as_ref()
             .map(|update| published(project, project_path, update)),
+        usage: project.usage.clone(),
+        project_dns: project.dns.clone(),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1312,6 +1334,17 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         owned.push(FromTheProject { at, field, written });
     };
     take(at(&config.name), "name", "machines.name");
+    if let Some(protection) = config
+        .project_dns
+        .as_ref()
+        .and_then(|dns| dns.threat_protection.as_ref())
+    {
+        take(
+            at(protection),
+            "dns.threat_protection",
+            "dns.threat_protection",
+        );
+    }
     if let Some(published) = &config.published {
         take(published.at, "update.from", "update.from");
     }

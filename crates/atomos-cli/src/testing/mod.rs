@@ -204,6 +204,9 @@ struct Carried {
     /// The WLANs it joins, whose access points the test stands for inside
     /// the machine, each bridged to a wire of its own.
     radios: Vec<plan::Aerial>,
+    /// The DNS threat feeds it fetches, which the world serves at their
+    /// hosts (decision 0089).
+    feeds: Vec<atomos_config::expectations::wire::Fed>,
     wires: Vec<plan::Wire>,
 }
 
@@ -655,10 +658,10 @@ struct Beside<'a> {
     /// The certificates of the machine's PostgreSQL's clients, which it
     /// connects as (Q-264).
     clients: Option<&'a str>,
-    provider: Option<&'a atomos_engine::world::Provided>,
-    /// The SFTP target the machine backs up to, which the prober stands for
-    /// (V6).
-    backed: Option<&'a atomos_engine::world::Backed>,
+    /// What of the world the prober stands for with the test's copy of the
+    /// vault: the provider, the SFTP target the machine backs up to (V6),
+    /// and the DNS threat feeds it fetches (decision 0089).
+    stood: Option<&'a handing::Stood>,
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
@@ -854,6 +857,7 @@ fn carried(path: &Path) -> Result<Carried> {
             })
             .collect::<Result<_>>()?,
         radios,
+        feeds: stood_in.feeds,
         wires,
     })
 }
@@ -978,6 +982,7 @@ mod tests {
             tunnels: Vec::new(),
             names: Vec::new(),
             radios: Vec::new(),
+            feeds: Vec::new(),
             wires,
         }
     }

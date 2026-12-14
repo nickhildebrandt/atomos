@@ -9,12 +9,32 @@ use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
 
 #[test]
+fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
+    // The fetcher of the DNS threat feeds and its loader (decision 0089).
+    let claims = claims_on(HOME, COHERENT);
+    for unit in ["atomos-threats.service", "atomos-threats-load.service"] {
+        assert!(
+            claims
+                .iter()
+                .any(|claim| claim.id == format!("hardening:confined/{unit}"))
+        );
+        assert!(
+            !claims
+                .iter()
+                .any(|claim| claim.id == format!("hardening:running/{unit}"))
+        );
+    }
+}
+
+#[test]
 fn every_daemon_is_measured_where_it_runs() {
     // chrony and smartd on every machine, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
-    // addresses: each held under its ceiling, and running -- smartd where it
-    // runs, real hardware, which its own claim knows.
+    // addresses, and the fetcher of the DNS threat feeds and its loader where
+    // the resolver asks upstream: each held under its ceiling, and running
+    // -- smartd where it runs, real hardware, which its own claim knows, and
+    // the two that run once and end not at all.
     let confined = |blocks: &str, source: &str| -> Vec<String> {
         claims_on(blocks, source)
             .into_iter()
@@ -36,6 +56,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "chrony.service",
             "smartmontools.service",
             "atomos-keyring.service",
+            "atomos-threats.service",
+            "atomos-threats-load.service",
             "NetworkManager.service",
             "unbound.service"
         ]
@@ -50,6 +72,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "chrony.service",
             "smartmontools.service",
             "atomos-keyring.service",
+            "atomos-threats.service",
+            "atomos-threats-load.service",
             "NetworkManager.service",
             "unbound.service",
             "kea-dhcp4-server.service",

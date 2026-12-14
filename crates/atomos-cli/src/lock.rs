@@ -364,6 +364,7 @@ fn raise(
         dyndns,
         pools,
         update,
+        threats,
         cache,
         cache_size,
     } = what;
@@ -394,6 +395,7 @@ fn raise(
                 dyndns: dyndns.as_ref(),
                 pools: pools.as_ref(),
                 update: update.as_ref(),
+                threats: threats.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -833,6 +835,7 @@ mod tests {
             dyndns: None,
             pools: None,
             update: None,
+            threats: None,
             cache: Some(at.join("cache")),
             cache_size: None,
         };
@@ -875,6 +878,7 @@ mod tests {
             dyndns: None,
             pools: None,
             update: None,
+            threats: None,
             cache: Some(at.join("file")),
             cache_size: None,
         };

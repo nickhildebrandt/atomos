@@ -47,13 +47,27 @@ fn update_program(
         .transpose()
 }
 
+/// `atomos-threats`, for a machine whose resolver asks upstream, which
+/// fetches the DNS threat feeds it refuses names by (decision 0089): nothing
+/// for one that asks nobody.
+fn threats_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>> {
+    atomos_config::threats::of(config)
+        .is_some()
+        .then(|| crate::shipped_program(named, crate::THREATS))
+        .transpose()
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
 struct Ready {
     display: String,
     read: Read,
-    /// The init, and `atomos-update` where the machine takes updates.
+    /// The init, `atomos-update` where the machine takes updates, and
+    /// `atomos-threats` where it fetches DNS threat feeds.
     booted: Booted,
     /// What the machine's pools take (Q-370).
     pools: Pooled,
@@ -90,11 +104,13 @@ struct Signing {
 }
 
 /// The programs a build puts into the image beside the system: the init
-/// that becomes PID 1, and `atomos-update`, for a machine that takes its
-/// updates from an address (decision 0067).
+/// that becomes PID 1, `atomos-update`, for a machine that takes its
+/// updates from an address (decision 0067), and `atomos-threats`, for one
+/// whose resolver asks upstream (decision 0089).
 struct Booted {
     init: Vec<u8>,
     update: Option<Vec<u8>>,
+    threats: Option<Vec<u8>>,
 }
 
 /// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
@@ -434,11 +450,14 @@ fn ready(
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     let members = members_key(config, own.as_ref(), place, route)?;
-    let (init, (pools, update), vaulted, named, servers) =
+    let (booted, pools, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
-            let init = crate::init_binary(asked.init)?;
+            let booted = Booted {
+                init: crate::init_binary(asked.init)?,
+                update: update_program(config, asked.update)?,
+                threats: threats_program(config, asked.threats)?,
+            };
             let pools = pools_program(config, asked.pools)?;
-            let update = update_program(config, asked.update)?;
             testable(wanted)?;
             let vaulted = opens
                 .zip(programs)
@@ -450,7 +469,7 @@ fn ready(
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
             let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((init, (pools, update), vaulted, named, servers))
+            Ok::<_, anyhow::Error>((booted, pools, vaulted, named, servers))
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
@@ -473,7 +492,7 @@ fn ready(
     Ok(Ready {
         display,
         read,
-        booted: Booted { init, update },
+        booted,
         pools: Pooled {
             program: pools,
             members,
@@ -671,6 +690,7 @@ pub(crate) fn build(
             init: &booted.init,
             pools: pools.program.as_deref(),
             update: booted.update.as_deref(),
+            threats: booted.threats.as_deref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
@@ -1460,6 +1480,47 @@ mod tests {
         );
         assert_eq!(
             super::update_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_that_asks_upstream_is_built_with_atomos_threats_and_one_without_is_not() {
+        use atomos_config::project;
+        let bare = project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let read = project::read(
+            project::FILE,
+            "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
+             outbound\nmachines:\n  - name: desk\n    instances: one\n",
+        )
+        .expect("the project reads");
+        let entry = &read.machines[0];
+        let machine = project::machine(
+            &entry.file(),
+            "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
+             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+        )
+        .expect("the machine reads");
+        let asking =
+            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
+                .expect("the machine assembles")
+                .remove(0)
+                .2;
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::threats_program(&asking, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-threats");
+        let said = super::threats_program(&asking, Some(&missing)).expect_err("missing");
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-threats"),
+            "{}",
+            atomos_journal::said(said.as_ref())
+        );
+        assert_eq!(
+            super::threats_program(&bare, Some(&missing)).expect("none"),
             None
         );
     }

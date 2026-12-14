@@ -15,6 +15,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
+use common::oracle::{contained, laid_out, scratch};
 use common::sandboxes::Nothing;
 use common::units::{UNBOUND_HARDENING, confined};
 
@@ -830,7 +831,11 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
         checked.contains("\n    trust-anchor-file: \"/usr/share/dns/root.key\"\n"),
         "{checked}"
     );
-    assert!(!checked.contains("module-config"), "{checked}");
+    // Held to the threat feeds' zones first, then checked (decision 0089).
+    assert!(
+        checked.contains("\n    module-config: \"respip validator iterator\"\n"),
+        "{checked}"
+    );
     let off = text(
         &common::build_on(
             PROJECT,
@@ -843,8 +848,25 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
         RESOLVER,
     );
     assert!(off.contains("answers are passed on unchecked"), "{off}");
-    assert!(off.contains("\n    module-config: \"iterator\"\n"), "{off}");
+    assert!(
+        off.contains("\n    module-config: \"respip iterator\"\n"),
+        "{off}"
+    );
+    assert!(!off.contains("validator"), "{off}");
     assert!(!off.contains("trust-anchor"), "{off}");
+    // A resolver that asks nobody upstream holds nothing to a policy's zone.
+    let alone = atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
+        resolvers: Vec::new(),
+        tls: None,
+        refuse_rebinding: false,
+        validate: false,
+        protected: false,
+    });
+    assert!(
+        alone.contains("unchecked.\n    module-config: \"iterator\"\n"),
+        "{alone}"
+    );
+    assert!(!alone.contains("respip"), "{alone}");
 }
 
 /// The gateway, asking its resolvers over TLS.
@@ -993,6 +1015,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
             tls: None,
             refuse_rebinding: true,
             validate: true,
+            protected: true,
         },
     ) else {
         panic!("a resolver that could not be installed is not a resolver");
@@ -1036,6 +1059,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
                 tls: Some("dns.quad9.net".to_owned()),
                 refuse_rebinding: true,
                 validate: true,
+                protected: true,
             },
         ) else {
             panic!("a directory where {path} goes is not that file");
@@ -1420,80 +1444,6 @@ fn every_served_shape() -> (String, String) {
          - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n"
         + JOINED;
     (project, source)
-}
-
-/// Every file of `image` under each of `prefixes`, written beneath `root`
-/// at its own path with its own mode; how many.
-fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path) -> usize {
-    let mut written = 0;
-    for path in image.entries().keys() {
-        if !prefixes.iter().any(|prefix| path.starts_with(prefix)) {
-            continue;
-        }
-        let Some(contents) = image.read(&format!("/{path}")) else {
-            continue;
-        };
-        let at = root.join(path);
-        std::fs::create_dir_all(at.parent().expect("beneath the root")).expect("a directory");
-        let mode = image.entry(&format!("/{path}")).expect("there").mode & 0o777;
-        // A program the oracle starts is written apart (rule 36).
-        if mode & 0o111 == 0 {
-            std::fs::write(&at, contents).expect("written");
-            std::fs::set_permissions(
-                &at,
-                <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode),
-            )
-            .expect("its mode");
-        } else {
-            atomos_testkit::executable::write(&at, contents, mode);
-        }
-        written += 1;
-    }
-    written
-}
-
-/// `script`, run by `sh` as root of a user, mount, network and process
-/// namespace of its own, `layers` -- the topmost first -- and Debian's
-/// programs the oracles ask laid over the machine's in one overlay a
-/// directory (decision 0077): what it said, and whether it ended well.
-fn contained(layers: &[&std::path::Path], script: &str) -> (bool, String) {
-    let out = std::process::Command::new("unshare")
-        .args([
-            "--user",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "--pid",
-            "--fork",
-            "--kill-child",
-            "--mount-proc",
-            "timeout",
-            "120",
-            "sh",
-            "-c",
-        ])
-        .arg(format!(
-            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {script}",
-            atomos_testkit::oracle::laid_over_with(layers)
-        ))
-        .output()
-        .expect("unshare runs");
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
-}
-
-/// A test's own directory, in the target directory.
-fn scratch(prefix: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(prefix)
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
 }
 
 /// Unbound's own reading of every file this build writes for it.

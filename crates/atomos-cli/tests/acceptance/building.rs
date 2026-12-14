@@ -400,6 +400,17 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     {
         build.arg("--update").arg(shipped("atomos-update"));
     }
+    // A machine whose resolver asks upstream, which fetches the DNS threat
+    // feeds (decision 0089).
+    if [
+        source.clone(),
+        source.with_file_name(atomos_config::project::FILE),
+    ]
+    .iter()
+    .any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains("\n  upstream:")))
+    {
+        build.arg("--threats").arg(shipped("atomos-threats"));
+    }
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);
     }

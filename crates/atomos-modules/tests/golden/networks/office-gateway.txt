@@ -428,6 +428,9 @@ server:
     # A name proven not to exist proves every name under it absent, and a
     # signed denial answers for the names between the two it names (RFC 8198).
     aggressive-nsec: yes
+    # Answers held to the response policy zones of /etc/unbound/atomos.d/20-threats.conf, before
+    # their signatures are checked (decision 0089).
+    module-config: "respip validator iterator"
     # Every answer checked against the root's keys before it is passed on
     # (Q-151): Debian's, which reach a machine with every image.
     trust-anchor-file: "/usr/share/dns/root.key"

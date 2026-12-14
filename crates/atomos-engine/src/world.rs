@@ -1013,7 +1013,8 @@ mod tests {
         // The chain, in canonical order, back to the root.
         for (owner, next) in [
             (".", "bogus.example."),
-            ("bogus.example.", "rebinding.example."),
+            ("bogus.example.", "listed.example."),
+            ("listed.example.", "rebinding.example."),
             ("rebinding.example.", "a.root-servers.net."),
             ("a.root-servers.net.", "."),
         ] {

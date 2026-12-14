@@ -32,7 +32,8 @@ trusted with this one:
   names the property the test asks of (`tests.dhcp`) rather than setting it
   (`networks.dhcp`); and a reference named, by P3, for the list it refers
   to in a block that encloses it (a route's `client_groups`, the names of
-  `firewall.client_groups`).
+  `firewall.client_groups`), or, for a narrowing, anywhere in its file (an
+  allowance's `client_groups`).
 
 The kinds, in short:
 
@@ -75,7 +76,13 @@ row of each.
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
 | `description` | fact | none |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
+| `dns.allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089) |
+| `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `dns.allowances.client_groups` | narrowing | every client of the networks it names, or of the machine |
+| `dns.allowances.name` | identity | Refused: the name let through, with every name below it |
+| `dns.allowances.networks` | narrowing | every network the machine serves |
 | `dns.dnssec` | choice | true |
+| `dns.feeds_key` | fact | none: the feeds that need no key alone, Feodo Tracker |
 | `dns.tls_name` | choice | none, asked in the clear on port 53 |
 | `dns.upstream` | fact | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
 | `dyndns` | feature | none |
@@ -279,6 +286,12 @@ row of each.
 | `backups.name` | identity | Refused: how a machine's `backup.to` names the target |
 | `backups.url` | fact | Refused: where the target is; atomos cannot know it |
 | `description` | fact | none |
+| `dns` | settings | its defaults: no name let through, and every machine that asks upstream refuses what the threat feeds list |
+| `dns.allowances` | list | none |
+| `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `dns.allowances.name` | identity | Refused: the name let through on every machine, with every name below it |
+| `dns.allowances.networks` | narrowing | every client of every machine |
+| `dns.threat_protection` | choice | true: every machine that asks upstream refuses what the threat feeds list |
 | `domain` | fact | none |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
@@ -383,6 +396,7 @@ row of each.
 | `tests.within` | fact | none; beside `latency`, which needs it, refused without |
 | `update` | feature | none, and no machine looks for one |
 | `update.from` | fact | Refused: the block's one field: `update` written says where from |
+| `use` | fact | commercial, the conservative assumption (D5): only the feeds whose terms allow a company's use are fetched |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |

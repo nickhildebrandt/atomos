@@ -21,8 +21,34 @@ pub const REBINDING: (&str, [u8; 4]) = ("rebinding.example", [192, 168, 1, 5]);
 /// (`dns:refuses_forgeries`).
 pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 0, 2, 66]);
 
+/// A name the world answers with an address every DNS threat feed it serves
+/// lists (decision 0089): what a machine that fetches them refuses, by the
+/// name where a feed lists names and by its answer where a feed lists
+/// addresses -- one of the range RFC 7526 retired, which nothing serves and
+/// a feed's reader takes for the internet's.
+pub const LISTED: (&str, [u8; 4]) = ("listed.example", [192, 88, 99, 66]);
+
 /// Every name the world has.
-pub const NAMES: [(&str, [u8; 4]); 3] = [REACHED, REBINDING, FORGED];
+pub const NAMES: [(&str, [u8; 4]); 4] = [REACHED, REBINDING, FORGED, LISTED];
+
+/// What the world serves as `feed`'s list: [`LISTED`], as the feed's format
+/// writes it.
+#[must_use]
+pub fn listed(feed: atomos_threats::feed::Feed) -> String {
+    let (name, address) = LISTED;
+    match feed.format() {
+        atomos_threats::feed::Format::Addresses => {
+            format!(
+                "# The test world's list.\n{}\n",
+                std::net::Ipv4Addr::from(address)
+            )
+        }
+        atomos_threats::feed::Format::Zone => format!(
+            "$TTL 30\n@ SOA rpz.world.example. hostmaster.world.example. 1 300 1800 604800 \
+             30\n NS localhost.\n; The test world's zone.\n{name} CNAME .\n"
+        ),
+    }
+}
 
 /// Where the time servers every machine keeps time from by default stand
 /// (Q-150): at their addresses in the real world, as the world's names do
@@ -37,6 +63,29 @@ pub const CLOCKS: [(&str, [u8; 4]); 4] = [
 
 #[cfg(test)]
 mod tests {
+    use atomos_threats::feed::Feed;
+
+    #[test]
+    fn every_feed_the_world_serves_lists_the_listed_name_as_its_reader_reads_it() {
+        for feed in Feed::ALL {
+            let listed = super::listed(feed);
+            match feed.format() {
+                atomos_threats::feed::Format::Addresses => assert_eq!(
+                    atomos_threats::addresses::read(&listed).expect("a list"),
+                    [std::net::IpAddr::from(super::LISTED.1)]
+                ),
+                atomos_threats::feed::Format::Zone => assert_eq!(
+                    atomos_threats::rpz::read(&listed)
+                        .expect("a list")
+                        .iter()
+                        .map(atomos_threats::name::Name::as_text)
+                        .collect::<Vec<_>>(),
+                    [super::LISTED.0]
+                ),
+            }
+        }
+    }
+
     #[test]
     fn the_world_has_a_place_for_every_server_a_machine_keeps_time_from() {
         let placed: Vec<&str> = super::CLOCKS.iter().map(|(name, _)| *name).collect();

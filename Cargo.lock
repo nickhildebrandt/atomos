@@ -165,6 +165,7 @@ dependencies = [
  "atomos-scan",
  "atomos-settings",
  "atomos-testkit",
+ "atomos-threats",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
@@ -181,6 +182,7 @@ dependencies = [
  "serde_json",
  "snapbox",
  "tempfile",
+ "ureq",
  "zeroize",
 ]
 
@@ -191,6 +193,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-journal",
  "atomos-testkit",
+ "atomos-threats",
  "atomos-vault",
  "indoc",
  "proptest",
@@ -385,6 +388,7 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
+ "atomos-threats",
  "atomos-update",
  "atomos-vault",
  "hex",
@@ -577,6 +581,21 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-threats"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

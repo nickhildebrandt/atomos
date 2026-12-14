@@ -161,6 +161,10 @@ pub struct Upstream {
     /// Whether every answer's signatures are checked before it is passed on:
     /// unless `dns.dnssec: false` says otherwise (Q-151).
     pub validate: bool,
+    /// Whether answers are held to response policy zones -- the threat
+    /// feeds' and the names never refused ([`protect`], decision 0089):
+    /// wherever the machine asks upstream.
+    pub protected: bool,
 }
 
 /// The networks of somebody's own (RFC 1918, RFC 6598, link-local): what the
@@ -306,12 +310,26 @@ const SERVER: &str = "server:\n\
 #[must_use]
 pub fn configuration(upstream: &Upstream) -> String {
     let mut out = String::from(SERVER);
+    if upstream.protected {
+        let _ = writeln!(
+            out,
+            "    # Answers held to the response policy zones of {}, before\n\
+             \x20   # their signatures are checked (decision 0089).\n\
+             \x20   module-config: \"respip {}iterator\"",
+            protected_file(),
+            if upstream.validate { "validator " } else { "" }
+        );
+    }
     if upstream.validate {
         let _ = writeln!(
             out,
             "    # Every answer checked against the root's keys before it is passed on\n\
              \x20   # (Q-151): Debian's, which reach a machine with every image.\n\
              \x20   trust-anchor-file: \"{ROOT_KEYS}\""
+        );
+    } else if upstream.protected {
+        out.push_str(
+            "    # DNSSEC is off, as the configuration says: answers are passed on unchecked.\n",
         );
     } else {
         out.push_str(
@@ -578,6 +596,236 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
             path: served_file(network),
             contents: out,
             because: format!("networks.{network}, which this machine serves"),
+        },
+    )
+}
+
+/// Where the zones that are part of the image are: the names never refused
+/// and the names let through, which the build derives.
+pub const POLICIES: &str = "/etc/unbound/policies";
+
+/// The fragment that holds the answers to the response policy zones, and
+/// says which clients each applies to.
+#[must_use]
+pub fn protected_file() -> String {
+    format!("{FRAGMENTS}/20-threats.conf")
+}
+
+/// What the resolver holds answers to (decision 0089), in the order it asks:
+/// the names never refused, the names let through, and the feeds.
+///
+/// The rich face (§5b): the zones, their files and who each applies to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Protected {
+    /// The names never refused, each with every name below it, and why.
+    pub passed: Vec<(String, String)>,
+    /// The names let through, each for its clients.
+    pub allowed: Vec<Allowed>,
+    /// The feeds' zones, as their fetcher keeps them.
+    pub feeds: Vec<Fed>,
+    /// The clients the zones let through for are told apart by: each
+    /// network or address, and the tags it carries.
+    pub tagged: Vec<Tagged>,
+}
+
+/// A name let through, for whom, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allowed {
+    /// The name, with every name below it.
+    pub name: String,
+    /// Why, as the configuration says.
+    pub because: String,
+    /// The tags of the clients it is let through for: none for every client.
+    pub tags: Vec<String>,
+}
+
+/// A feed's zone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fed {
+    /// The feed's word, which every refusal is logged with.
+    pub word: String,
+    /// The zone's name.
+    pub zone: String,
+    /// The file its fetcher keeps it in.
+    pub file: String,
+}
+
+/// Clients told apart by tags.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tagged {
+    /// A network, `192.168.10.0/24`, or one client's address, `/32`.
+    pub clients: String,
+    /// The network whose view a client's own address is answered from:
+    /// the one it is on. None for a whole network, whose view is said
+    /// with it.
+    pub view: Option<String>,
+    /// Its tags.
+    pub tags: Vec<String>,
+}
+
+/// The zone of the names never refused.
+const PASSED: &str = "passthru.atomos.ts13.de";
+
+/// The zones the image carries itself, each with its file's text and the
+/// tags of the clients it is for: the names never refused, then a zone for
+/// each name let through.
+fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>, Error> {
+    use atomos_threats::zone::{Action, Trigger, written};
+    let below = |name: &str| {
+        atomos_threats::name::read(name)
+            .map(Trigger::Below)
+            .map_err(|error| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a name the check step lets through: {}",
+                    atomos_journal::said(&error)
+                ),
+            })
+    };
+    let mut zones: Vec<(String, String, Vec<String>)> = Vec::new();
+    let mut triggers = Vec::new();
+    let written_by = "Written by atomos; changes here are replaced on the next build: change the \
+                      configuration instead."
+        .to_owned();
+    let mut about = vec![
+        written_by.clone(),
+        "The names never refused, which the build derives (decision 0089):".to_owned(),
+    ];
+    for (name, why) in &protected.passed {
+        triggers.push(below(name)?);
+        about.push(format!("{name}: {why}"));
+    }
+    zones.push((
+        PASSED.to_owned(),
+        written(PASSED, &about, Action::Passed, &triggers),
+        Vec::new(),
+    ));
+    for (index, allowed) in protected.allowed.iter().enumerate() {
+        let origin = format!("allow-{}.{}", index + 1, atomos_threats::zone::ATOMOS);
+        zones.push((
+            origin.clone(),
+            written(
+                &origin,
+                &[
+                    written_by.clone(),
+                    format!(
+                        "Let through by dns.allowances: {}: {}",
+                        allowed.name, allowed.because
+                    ),
+                ],
+                Action::Passed,
+                &[below(&allowed.name)?],
+            ),
+            allowed.tags.clone(),
+        ));
+    }
+    Ok(zones)
+}
+
+/// Hold every answer to response policy zones: the names never refused and
+/// those let through, written here as zones of the image's, and the feeds'
+/// zones, which their fetcher keeps (decision 0089).
+///
+/// The interface the module that derives them calls (§5a).
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the file.
+pub fn protect(build: &mut Build<'_>, protected: &Protected) -> Result<(), Error> {
+    let zones = zones_of(protected)?;
+    let mut out = String::from("server:\n");
+    let mut tags: Vec<&str> = protected
+        .tagged
+        .iter()
+        .flat_map(|tagged| tagged.tags.iter().map(String::as_str))
+        .collect();
+    tags.sort_unstable();
+    tags.dedup();
+    if !tags.is_empty() {
+        let _ = writeln!(
+            out,
+            "    # The clients a name is let through for are told apart by tags.\n\
+             \x20   define-tag: \"{}\"",
+            tags.join(" ")
+        );
+    }
+    for tagged in &protected.tagged {
+        if let Some(view) = &tagged.view {
+            let _ = writeln!(
+                out,
+                "    access-control: {clients} allow\n\
+                 \x20   access-control-view: {clients} {view}",
+                clients = tagged.clients
+            );
+        }
+        let _ = writeln!(
+            out,
+            "    access-control-tag: {} \"{}\"",
+            tagged.clients,
+            tagged.tags.join(" ")
+        );
+    }
+    for (origin, text, tags) in &zones {
+        let file = format!("{POLICIES}/{origin}.rpz");
+        let _ = writeln!(
+            out,
+            "\nrpz:\n    name: \"{origin}.\"\n    zonefile: \"{file}\""
+        );
+        if !tags.is_empty() {
+            let _ = writeln!(out, "    tags: \"{}\"", tags.join(" "));
+        }
+        // A zone file's comments begin with `;`: the header `install` writes
+        // would be a record the resolver cannot read, so the zone says it.
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: file,
+                contents: text.clone(),
+                because: "dns.allow, and the names the machine needs itself (decision 0089)"
+                    .to_owned(),
+            },
+        )?;
+    }
+    // What the fetcher keeps of each feed, as local data: answered, never
+    // logged, and asked of nobody. A protected machine fetches one feed at
+    // the least -- Feodo Tracker, free for any use -- so there is always a
+    // version to say.
+    let (zone, directory, file) = (
+        atomos_threats::zone::VERSIONS,
+        atomos_threats::program::DIRECTORY,
+        atomos_threats::kept::VERSIONS,
+    );
+    let _ = writeln!(
+        out,
+        "\nrpz:\n\
+         \x20   name: \"{zone}.\"\n\
+         \x20   zonefile: \"{directory}/{file}\""
+    );
+    for fed in &protected.feeds {
+        let _ = writeln!(
+            out,
+            "\nrpz:\n\
+             \x20   name: \"{zone}.\"\n\
+             \x20   zonefile: \"{file}\"\n\
+             \x20   # Whatever a zone says, a refusal: NXDOMAIN, logged.\n\
+             \x20   rpz-action-override: nxdomain\n\
+             \x20   # A refusal by the name asked says recursion is unavailable, which\n\
+             \x20   # tells it from a name that does not exist; one by an address in\n\
+             \x20   # the answer cannot (Unbound keeps RA there), and its log line does.\n\
+             \x20   rpz-signal-nxdomain-ra: yes\n\
+             \x20   rpz-log: yes\n\
+             \x20   rpz-log-name: \"{word}\"",
+            zone = fed.zone,
+            file = fed.file,
+            word = fed.word
+        );
+    }
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: protected_file(),
+            contents: out,
+            because: "the DNS threat feeds, and the names never refused (decision 0089)".to_owned(),
         },
     )
 }

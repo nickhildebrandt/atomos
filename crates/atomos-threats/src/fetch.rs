@@ -1,0 +1,435 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A feed's version fetched over HTTPS: the one client atomos has
+//! ([`atomos_https`]), OpenSSL with the machine's own trust store, HTTPS
+//! alone, every wait bounded, and no more than [`HEAVIEST`] bytes read.
+//!
+//! Each fetch asks whether the version changed since the one kept (RFC 9110,
+//! 13.1): with its entity tag (`If-None-Match`), or its date where it has no
+//! tag (`If-Modified-Since`); an unchanged version is answered 304, and not
+//! sent again. A publisher that answers 429 or 503 is left alone until the
+//! moment its `Retry-After` names (RFC 9110, 10.2.3), or an hour where it
+//! names none -- the rate limit §12 asks of every client of a service.
+//!
+//! A keyed feed's address holds abuse.ch's key, which is a secret: what
+//! fails is said with the address as [`Feed::address`] writes it, and the
+//! key taken out of whatever the client says.
+
+use std::time::Duration;
+
+use crate::feed::{Feed, HEAVIEST};
+use crate::kept::{self, Kept};
+
+/// How long a server may take to be reached.
+pub const CONNECTING: Duration = Duration::from_secs(30);
+
+/// How long it may take to begin to answer.
+pub const ANSWERING: Duration = Duration::from_secs(60);
+
+/// How long a whole version may take: abuse.ch's largest arrives in seconds.
+pub const WHOLE: Duration = Duration::from_secs(300);
+
+/// How long a publisher that asks to be left alone, and does not say until
+/// when, is left alone: an hour, in seconds.
+pub const PATIENCE: u64 = 3600;
+
+/// The longest a publisher's `Retry-After` is followed: a day, in seconds --
+/// a longer one is read as a day, after which it is asked again.
+pub const LONGEST_WAIT: u64 = 24 * 3600;
+
+/// What a publisher answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// A version, with what to ask whether it changed with next time.
+    Version {
+        /// Its text.
+        text: String,
+        /// Its entity tag, where the publisher gave a printable one.
+        tag: Option<String>,
+        /// Its date, where the publisher gave a printable one.
+        modified: Option<String>,
+    },
+    /// The version kept, which the publisher says is its own still.
+    Unchanged(Kept),
+    /// The publisher asks to be left alone until this moment, in seconds
+    /// since 1970.
+    Waiting(u64),
+}
+
+/// Why a version could not be fetched.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("fetching {address}: {why}")]
+pub struct Error {
+    /// The address, its key replaced by `<key>`.
+    pub address: String,
+    /// What the client said, the key taken out of it.
+    pub why: String,
+}
+
+/// The client the fetcher asks with: HTTPS alone, over OpenSSL with the
+/// machine's trust store (Q-237).
+#[must_use]
+pub fn agent() -> ureq::Agent {
+    atomos_https::agent(configuration())
+}
+
+/// What every agent the fetcher asks with is configured with: a status is
+/// an answer, read here, not an error of the client's.
+#[must_use]
+pub fn configuration() -> atomos_https::Configuration {
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .http_status_as_error(false)
+        .timeout_connect(Some(CONNECTING))
+        .timeout_recv_response(Some(ANSWERING))
+        .timeout_global(Some(WHOLE))
+}
+
+/// What `feed`'s publisher answers at `url` -- its address with `key` in
+/// it -- asked whether the version `before` changed, at `now`.
+///
+/// # Errors
+///
+/// [`Error`] where the server cannot be asked, answers anything but a
+/// version, 304, 429 or 503, sends more than [`HEAVIEST`] bytes or no text.
+pub fn fetched(
+    agent: &ureq::Agent,
+    feed: Feed,
+    url: &str,
+    key: &str,
+    before: Option<&Kept>,
+    now: u64,
+) -> Result<Answer, Error> {
+    let refused = |why: String| Error {
+        address: feed.address(),
+        why: if key.is_empty() {
+            why
+        } else {
+            why.replace(key, "<key>")
+        },
+    };
+    let failed = |error: ureq::Error| refused(atomos_journal::said(&error));
+    let mut request = agent.get(url);
+    // A version withdrawn holds nothing to compare with: it is fetched whole.
+    if let Some(before) = before.filter(|before| before.entries > 0) {
+        if let Some(tag) = &before.tag {
+            request = request.header("If-None-Match", tag);
+        } else if let Some(modified) = &before.modified {
+            request = request.header("If-Modified-Since", modified);
+        }
+    }
+    let mut answer = request.call().map_err(failed)?;
+    let said = |header: &str| {
+        answer
+            .headers()
+            .get(header)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    match answer.status().as_u16() {
+        200 => {
+            let (tag, modified) = (
+                kept::validator(said("etag").as_deref()),
+                kept::validator(said("last-modified").as_deref()),
+            );
+            let text = answer
+                .body_mut()
+                .with_config()
+                .limit(HEAVIEST)
+                .read_to_string()
+                .map_err(failed)?;
+            Ok(Answer::Version {
+                text,
+                tag,
+                modified,
+            })
+        }
+        304 => match before.filter(|before| before.entries > 0) {
+            Some(before) => Ok(Answer::Unchanged(before.clone())),
+            None => Err(refused(
+                "the publisher answered 304, unchanged, and nothing was kept to compare with"
+                    .to_owned(),
+            )),
+        },
+        429 | 503 => Ok(Answer::Waiting(
+            now + said("retry-after")
+                .and_then(|after| retry_after(&after, now))
+                .unwrap_or(PATIENCE)
+                .min(LONGEST_WAIT),
+        )),
+        status => Err(refused(format!("the publisher answered {status}"))),
+    }
+}
+
+/// The months as an HTTP date names them.
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// How many seconds after `now` a `Retry-After` of `text` names: its
+/// seconds, or the moment of its HTTP date (RFC 9110, 5.6.7, the IMF-fixdate
+/// alone, `Sun, 06 Nov 1994 08:49:37 GMT`), at the least none. None for
+/// anything else.
+#[must_use]
+pub fn retry_after(text: &str, now: u64) -> Option<u64> {
+    let text = text.trim();
+    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return text.parse().ok();
+    }
+    let (_, date) = text.split_once(", ")?;
+    let fields: Vec<&str> = date.split(' ').collect();
+    let [day, month, year, clock, "GMT"] = fields.as_slice() else {
+        return None;
+    };
+    let number = |field: &str| {
+        (!field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| field.parse::<u64>().ok())
+            .flatten()
+    };
+    let (day, year) = (number(day)?, number(year)?);
+    let month = MONTHS.iter().position(|name| name == month)? as u64 + 1;
+    let clock: Vec<u64> = clock.split(':').map(number).collect::<Option<_>>()?;
+    let [hour, minute, second] = clock.as_slice() else {
+        return None;
+    };
+    if *hour > 23 || *minute > 59 || *second > 60 || !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let days = days_since_1970(year, month, day)?;
+    Some((days * 86_400 + hour * 3600 + minute * 60 + second).saturating_sub(now))
+}
+
+/// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm: none
+/// for a day its month does not have.
+fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
+    let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let length =
+        lengths.get(usize::try_from(month).ok()?.checked_sub(1)?)? + u64::from(leap && month == 2);
+    if day == 0 || day > length {
+        return None;
+    }
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted / 400;
+    let year_of_era = shifted - era * 400;
+    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    (era * 146_097 + day_of_era).checked_sub(719_468)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_testkit::published::{Document, Published};
+
+    use super::{Answer, Error, LONGEST_WAIT, PATIENCE, configuration, fetched, retry_after};
+    use crate::feed::Feed;
+    use crate::kept::Kept;
+
+    fn agent(published: &Published) -> ureq::Agent {
+        atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent")
+    }
+
+    fn kept(entries: usize, tag: Option<&str>, modified: Option<&str>) -> Kept {
+        Kept {
+            fetched: 0,
+            since: 0,
+            entries,
+            tag: tag.map(str::to_owned),
+            modified: modified.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_version_is_fetched_with_what_to_ask_with_next_time() {
+        let published = Published::start();
+        published.publish(
+            "/list.txt",
+            Document {
+                body: b"45.33.32.156\n".to_vec(),
+                entity_tag: Some("\"1\"".to_owned()),
+                modified: Some("Tue, 30 Jun 2026 04:53:05 GMT".to_owned()),
+                ..Document::default()
+            },
+        );
+        let url = published.url("/list.txt");
+        assert_eq!(
+            fetched(&agent(&published), Feed::Feodo, &url, "", None, 0),
+            Ok(Answer::Version {
+                text: "45.33.32.156\n".to_owned(),
+                tag: Some("\"1\"".to_owned()),
+                modified: Some("Tue, 30 Jun 2026 04:53:05 GMT".to_owned()),
+            })
+        );
+        // Asked with its tag, it is unchanged; with its date alone too.
+        let before = kept(1, Some("\"1\""), None);
+        assert_eq!(
+            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            Ok(Answer::Unchanged(before.clone()))
+        );
+        let before = kept(1, None, Some("Tue, 30 Jun 2026 04:53:05 GMT"));
+        assert_eq!(
+            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            Ok(Answer::Unchanged(before.clone()))
+        );
+        // A version withdrawn asks for the whole version.
+        let before = kept(0, Some("\"1\""), None);
+        assert!(matches!(
+            fetched(&agent(&published), Feed::Feodo, &url, "", Some(&before), 0),
+            Ok(Answer::Version { .. })
+        ));
+        let heard = published.heard();
+        assert_eq!(
+            heard
+                .iter()
+                .map(|heard| heard.conditional)
+                .collect::<Vec<_>>(),
+            [false, true, true, false]
+        );
+    }
+
+    #[test]
+    fn a_publisher_that_asks_to_be_left_alone_is() {
+        let published = Published::start();
+        let answered = |status, retry: Option<&str>| {
+            published.publish(
+                "/list.txt",
+                Document {
+                    status: Some(status),
+                    retry_after: retry.map(str::to_owned),
+                    ..Document::default()
+                },
+            );
+            fetched(
+                &agent(&published),
+                Feed::Feodo,
+                &published.url("/list.txt"),
+                "",
+                None,
+                1_000,
+            )
+        };
+        assert_eq!(answered(429, Some("120")), Ok(Answer::Waiting(1_120)));
+        assert_eq!(answered(503, None), Ok(Answer::Waiting(1_000 + PATIENCE)));
+        assert_eq!(
+            answered(429, Some("9999999")),
+            Ok(Answer::Waiting(1_000 + LONGEST_WAIT))
+        );
+        assert_eq!(answered(429, Some("soon")), Ok(Answer::Waiting(4_600)));
+        let error = answered(404, None).expect_err("refused");
+        assert_eq!(error.why, "the publisher answered 404");
+        // A 304 nobody asked for is no answer.
+        assert!(
+            answered(304, None)
+                .expect_err("refused")
+                .why
+                .contains("nothing was kept")
+        );
+    }
+
+    #[test]
+    fn a_retry_after_is_its_seconds_or_the_moment_of_its_date() {
+        assert_eq!(retry_after("120", 0), Some(120));
+        assert_eq!(retry_after(" 0 ", 0), Some(0));
+        assert_eq!(
+            retry_after("Tue, 15 Dec 2026 00:00:00 GMT", 1_797_292_800 - 60),
+            Some(60)
+        );
+        assert_eq!(retry_after("Thu, 01 Jan 1970 00:00:00 GMT", 5), Some(0));
+        assert_eq!(
+            retry_after("Sun, 29 Feb 2032 12:00:00 GMT", 0),
+            Some(1_961_668_800)
+        );
+        for text in [
+            "",
+            "-1",
+            "soon",
+            "15 Dec 2026 00:00:00 GMT",
+            "Tue, 15 Dec 2026 00:00:00 UTC",
+            "Tue, 15 Dek 2026 00:00:00 GMT",
+            "Tue, 32 Dec 2026 00:00:00 GMT",
+            "Tue, 29 Feb 2026 00:00:00 GMT",
+            "Tue, 00 Dec 2026 00:00:00 GMT",
+            "Tue, 15 Dec 2026 24:00:00 GMT",
+            "Tue, 15 Dec 2026 00:60:00 GMT",
+            "Tue, 15 Dec 2026 00:00:61 GMT",
+            "Tue, 15 Dec 2026 00:00 GMT",
+            "Tue, 15 Dec 1969 00:00:00 GMT",
+            "Tue, 15 Dec 2026 +0:00:00 GMT",
+            "Tue, x Dec 2026 00:00:00 GMT",
+        ] {
+            assert_eq!(retry_after(text, 0), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_failure_is_said_with_the_address_and_never_the_key() {
+        let published = Published::start();
+        published.publish(
+            "/v2/files/exports/sesame/rpz.txt",
+            Document {
+                status: Some(401),
+                ..Document::default()
+            },
+        );
+        let error = fetched(
+            &agent(&published),
+            Feed::Urlhaus,
+            &published.url("/v2/files/exports/sesame/rpz.txt"),
+            "sesame",
+            None,
+            0,
+        )
+        .expect_err("refused");
+        assert_eq!(
+            error.address,
+            "https://urlhaus-api.abuse.ch/v2/files/exports/<key>/rpz.txt"
+        );
+        assert_eq!(error.why, "the publisher answered 401");
+        let error = fetched(
+            &agent(&published),
+            Feed::Urlhaus,
+            "http://sesame.invalid/",
+            "sesame",
+            None,
+            0,
+        )
+        .expect_err("refused");
+        assert!(
+            !atomos_journal::said(&error).contains("sesame"),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert_eq!(
+            Error {
+                address: "a".to_owned(),
+                why: "b".to_owned()
+            }
+            .to_string(),
+            "fetching a: b"
+        );
+    }
+
+    #[test]
+    fn a_version_that_is_no_text_is_refused() {
+        let published = Published::start();
+        published.publish(
+            "/list.txt",
+            Document {
+                body: vec![0xff, 0xfe, 0x00],
+                ..Document::default()
+            },
+        );
+        assert!(
+            fetched(
+                &agent(&published),
+                Feed::Feodo,
+                &published.url("/list.txt"),
+                "",
+                None,
+                0
+            )
+            .is_err()
+        );
+    }
+}

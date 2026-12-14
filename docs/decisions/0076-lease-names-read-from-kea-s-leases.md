@@ -121,7 +121,9 @@ itself.**
   seconds; and what it forgets when it stops is told again as the service,
   bound to it, starts with it.
 - **The reader is confined**: a user systemd makes up for it, Kea's group to
-  read the file and Unbound's to reach the control socket, `AF_UNIX` alone,
+  read the file and Unbound's to reach the control socket, `AF_UNIX` and
+  `AF_NETLINK` (over which `unbound-control` lists the machine's addresses
+  to resolve Unbound's `control-interface:`, found by stage 3, 2026-12-14),
   no capability, 64 MB and 16 tasks, writing its own state directory alone;
   `systemd-analyze security` scores it 1.0, held under 1.3 by a claim.
 - **Kea follows a re-created interface**: a udev rule restarts it when an

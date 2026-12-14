@@ -579,13 +579,15 @@ check_dependency_direction() {
         # FAT32 code PID 1 repairs it with (§5).
         # And its last word, an error said with every cause under it as
         # every program says one (§5d rule 39).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-threats atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
-        # signatures, a leaf that reaches nothing of the build.
-        # And an error made text, said with every cause under it (§5d rule
-        # 39): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal"
+        # signatures, a leaf that reaches nothing of the build. And an error
+        # made text, said with every cause under it (§5d rule 39): a leaf.
+        # And the DNS threat feeds' catalogue and a name as a feed's reader
+        # reads it, which the configuration derives a machine's protection
+        # from (decision 0089).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-threats"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch atomos-cryptography"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
@@ -597,8 +599,10 @@ check_dependency_direction() {
         # 39).
         "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-journal"
         # And an error made text, said with every cause under it (§5d rule
-        # 39): a leaf.
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal"
+        # 39): a leaf. And the response policy zones and the fetcher's
+        # settings, written by the threats module as the fetcher reads them
+        # (decision 0089).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-threats"
         "atomos-cache:"
         "atomos-oci: atomos-https atomos-cryptography"
         # The ESP read and written in place, its long names and the disk it
@@ -636,6 +640,10 @@ check_dependency_direction() {
         # nothing from the build side.
         "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography"
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography"
+        # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
+        # client it fetches over, and the policy's SHA-256 a zone's serial is
+        # taken from; nothing from the build side.
+        "atomos-threats: atomos-https atomos-journal atomos-version atomos-cryptography"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -959,7 +967,9 @@ check_hardening() {
     # systemd oracle's question, in the mechanism stage.
     local modules="$REPO_ROOT/crates/atomos-modules"
     [ -d "$modules" ] || { note "no modules yet"; return; }
-    local writer="crates/atomos-modules/src/systemd.rs"
+    # The unit module is a directory: its mod.rs holds the baseline, and each
+    # file of it writes units.
+    local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
     # The three others: the keyring's units, which the build writes because
     # the keyring is root and the unit module offers no root service (§12);
     # the test daemon's, in a test image's own layer, which the baseline would
@@ -976,7 +986,7 @@ check_hardening() {
     local file relpath
     while IFS= read -r file; do
         relpath="$(rel "$file")"
-        if [ "$relpath" = "$writer" ] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
+        if [[ "$relpath" == "$writers"* ]] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
             continue
         fi
         fail "$relpath writes a [Unit] or [Service] section itself (§5a, §12)"
@@ -3674,7 +3684,7 @@ check_released_ports() {
         fi
         refused=$((refused + 1))
         fail "$where: a port found free and given up, free only while it is read (§5d rule 37)"
-        action "a server another process is: atomos_testkit::listening::started; a port that is to refuse: listening::refusing; code in this process that binds by number: listening::candidate"
+        action "a server another process is: atomos_testkit::listening::started; a port that is to refuse: listening::refusing (a datagram: listening::refusing_datagrams); code in this process that binds by number: listening::candidate"
     done <<<"$found"
     note "$count Rust source(s): $refused port(s) found free and given up outside atomos_testkit::listening"
 }
@@ -3993,7 +4003,7 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update)/'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|threats)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -5197,10 +5207,10 @@ check_documented_transcripts() {
 # leave the tree elsewhere if the stage were stopped between.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update)
+    local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer atomos-update atomos-threats)
     if ! cargo_step "building the programs that say their version" cargo \
          cargo build --quiet -p atomos-cli -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-installer -p atomos-update; then
+         -p atomos-pools -p atomos-installer -p atomos-update -p atomos-threats; then
         return
     fi
     local commit
@@ -5626,6 +5636,11 @@ oracle_tests() {
         # And a machine's own name asked of it as its claim asks, on the
         # machine, past its hosts file, broken and mended (round 15).
         "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
+        # A name a threat feed lists refused with the answer its zone gives,
+        # an address it lists refused in an answer, an allowance let through
+        # for the clients it names alone, and a zone read again when the
+        # fetcher changed it (decision 0089).
+        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/unbound-checkconf /usr/sbin/ip dig unshare:unbound_refuses_what_a_feed_lists"
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
@@ -6183,7 +6198,8 @@ CORE_PATHS=(
     "crates/atomos-modules/src/account.rs"
     "crates/atomos-modules/src/users.rs"
     "crates/atomos-modules/src/hostname.rs"
-    "crates/atomos-modules/src/systemd.rs"
+    "crates/atomos-modules/src/systemd/mod.rs"
+    "crates/atomos-modules/src/systemd/mounts.rs"
     "crates/atomos-modules/src/hardening.rs"
     "crates/atomos-image/src/fat.rs"
     "crates/atomos-image/src/gpt.rs"
@@ -6785,8 +6801,10 @@ stage_effect() {
     # some time before is a daemon that answers the claims as it did then.
     # And atomos-keyring, which an image whose vault opens at boot carries, and
     # atomos-dyndns, which one that keeps its domain carries beside it, and
-    # atomos-pools, which one with a pool creates it with, and atomos-update,
-    # which one that takes its updates writes them with. And atomos itself,
+    # atomos-pools, which one with a pool creates it with, atomos-update,
+    # which one that takes its updates writes them with, and atomos-threats,
+    # which one whose resolver asks upstream fetches the DNS threat feeds
+    # with. And atomos itself,
     # which a guest runs to write an image onto a disk as root, where a loop
     # device is its own (§5d rule 33). Built as a release ships them, with
     # ci/release-flags.sh: the release step takes these very bytes.
@@ -6794,9 +6812,9 @@ stage_effect() {
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     mapfile -t release_config < <(release_build_config "$REPO_ROOT")
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update and atomos, the way they ship" cargo \
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns, atomos-pools, atomos-update, atomos-threats and atomos, the way they ship" cargo \
          cargo build --quiet "${release_config[@]}" -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         -p atomos-pools -p atomos-update -p atomos-cli --release; then
+         -p atomos-pools -p atomos-update -p atomos-threats -p atomos-cli --release; then
         return
     fi
 

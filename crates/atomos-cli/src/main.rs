@@ -13,8 +13,8 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use atomos_cli::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Secrets, ShellName, TestArguments,
-    a_cache_size,
+    Administrators, Cli, Command, InitArguments, Machine, Refusals, Secrets, ShellName,
+    TestArguments, a_cache_size,
 };
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
@@ -23,6 +23,7 @@ use clap::Parser as _;
 mod admin;
 mod build;
 mod derived;
+mod dns;
 mod git_signing;
 mod init;
 mod install;
@@ -108,79 +109,7 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             destination,
         } => write_image::write_image(source, destination, cli.yes, output),
         asked @ Command::Install { .. } => install::command(asked, cli.yes, output),
-        Command::Build {
-            config,
-            output: named,
-            init,
-            cache,
-            cache_size,
-            keys,
-            settings,
-            fresh,
-            for_a_test,
-            testd,
-            report,
-            leave_out,
-            keyring,
-            dyndns,
-            pools,
-            update,
-            from_record,
-            locked,
-            new_pcr_policy_key,
-        } => {
-            let reading::Located {
-                places, reminders, ..
-            } = reading::located(config.as_deref())?;
-            one_machine_where_asked(
-                places.len(),
-                named.is_some(),
-                (from_record.is_some(), *new_pcr_policy_key),
-            )?;
-            // One asker for the command: the project's vault's passphrase,
-            // asked once for every machine it builds.
-            let asking = vault::Asking::new(cli.yes);
-            // What the project derives, made before the first machine is
-            // built: none is built before the root it trusts is there.
-            if places.len() > 1 {
-                derived::for_the_project(&places, &asking, output)?;
-            }
-            // Said whether the builds went through or not: a key near its day
-            // is the operator's to know either way.
-            let built = places.iter().try_for_each(|place| {
-                build_and_test(
-                    place,
-                    &Where {
-                        output: named.as_ref(),
-                        init: init.as_ref(),
-                        keyring: keyring.as_ref(),
-                        dyndns: dyndns.as_ref(),
-                        pools: pools.as_ref(),
-                        update: update.as_ref(),
-                        cache: cache.as_ref(),
-                        cache_size: *cache_size,
-                        keys: keys.as_ref(),
-                        settings: settings.as_ref(),
-                        new_policy_key: *new_pcr_policy_key,
-                    },
-                    Inputs {
-                        fresh: *fresh,
-                        record: from_record.as_ref(),
-                        lock: lock::Taken::of(*locked),
-                    },
-                    if *for_a_test {
-                        Wanted::ATest(testd.as_ref())
-                    } else {
-                        Wanted::WhatShips
-                    },
-                    (report.as_ref(), leave_out),
-                    &asking,
-                    output,
-                )
-            });
-            reading::remind(output, &reminders);
-            built
-        }
+        asked @ Command::Build { .. } => built(asked, cli.yes, output),
         Command::Test(arguments) => test(arguments, cli.yes, output),
         Command::Completions { shell } => {
             completions(*shell);
@@ -192,6 +121,9 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
         Command::Init(arguments) => founded(arguments, cli.yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
+        },
+        Command::Dns { what } => match what {
+            Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
@@ -461,6 +393,7 @@ fn tested(
         dyndns,
         pools,
         update,
+        threats,
         keys,
         settings,
         peer,
@@ -486,6 +419,7 @@ fn tested(
             dyndns: dyndns.as_ref(),
             pools: pools.as_ref(),
             update: update.as_ref(),
+            threats: threats.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -703,6 +637,89 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> 
     )
 }
 
+/// `atomos build`: every machine `asked` names built, one after the other,
+/// and each tested where it asks for that -- with the reminders reading the
+/// configuration gave said either way.
+fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
+    let Command::Build {
+        config,
+        output: named,
+        init,
+        cache,
+        cache_size,
+        keys,
+        settings,
+        fresh,
+        for_a_test,
+        testd,
+        report,
+        leave_out,
+        keyring,
+        dyndns,
+        pools,
+        update,
+        threats,
+        from_record,
+        locked,
+        new_pcr_policy_key,
+    } = asked
+    else {
+        anyhow::bail!("atomos build was not asked for");
+    };
+    let reading::Located {
+        places, reminders, ..
+    } = reading::located(config.as_deref())?;
+    one_machine_where_asked(
+        places.len(),
+        named.is_some(),
+        (from_record.is_some(), *new_pcr_policy_key),
+    )?;
+    // One asker for the command: the project's vault's passphrase,
+    // asked once for every machine it builds.
+    let asking = vault::Asking::new(yes);
+    // What the project derives, made before the first machine is
+    // built: none is built before the root it trusts is there.
+    if places.len() > 1 {
+        derived::for_the_project(&places, &asking, output)?;
+    }
+    // Said whether the builds went through or not: a key near its day
+    // is the operator's to know either way.
+    let built = places.iter().try_for_each(|place| {
+        build_and_test(
+            place,
+            &Where {
+                output: named.as_ref(),
+                init: init.as_ref(),
+                keyring: keyring.as_ref(),
+                dyndns: dyndns.as_ref(),
+                pools: pools.as_ref(),
+                update: update.as_ref(),
+                threats: threats.as_ref(),
+                cache: cache.as_ref(),
+                cache_size: *cache_size,
+                keys: keys.as_ref(),
+                settings: settings.as_ref(),
+                new_policy_key: *new_pcr_policy_key,
+            },
+            Inputs {
+                fresh: *fresh,
+                record: from_record.as_ref(),
+                lock: lock::Taken::of(*locked),
+            },
+            if *for_a_test {
+                Wanted::ATest(testd.as_ref())
+            } else {
+                Wanted::WhatShips
+            },
+            (report.as_ref(), leave_out),
+            &asking,
+            output,
+        )
+    });
+    reading::remind(output, &reminders);
+    built
+}
+
 /// Where a build reads from and writes to, where the command line said so:
 /// each one absent is the default the build works out.
 #[derive(Clone, Copy, Default)]
@@ -719,6 +736,8 @@ struct Where<'a> {
     pools: Option<&'a PathBuf>,
     /// The program that writes a newer version into the free slot.
     update: Option<&'a PathBuf>,
+    /// The program that fetches the DNS threat feeds.
+    threats: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -833,12 +852,31 @@ const POOLS: &str = "atomos-pools";
 /// (decision 0067).
 const UPDATE: &str = "atomos-update";
 
+/// And the one that fetches the machine's DNS threat feeds (decision 0089).
+const THREATS: &str = "atomos-threats";
+
 #[cfg(test)]
 mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{a_cache_size, cache_ceiling, cache_root, cache_under, ceiling_from};
+    use super::{a_cache_size, built, cache_ceiling, cache_root, cache_under, ceiling_from};
+
+    #[test]
+    fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {
+        let said = format!(
+            "{:#}",
+            built(
+                &atomos_cli::arguments::Command::Manual {
+                    directory: std::path::PathBuf::from("manual"),
+                },
+                false,
+                &atomos_output::Output::new(false),
+            )
+            .expect_err("refused")
+        );
+        assert_eq!(said, "atomos build was not asked for");
+    }
 
     #[test]
     fn a_cache_named_from_here_is_named_from_anywhere() {

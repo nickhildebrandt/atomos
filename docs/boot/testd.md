@@ -234,6 +234,9 @@ device (Q-159, Q-251); for a domain kept by
 key's name, the vault entry the secret is in -- never the secret -- and
 `address_from` or `-`, whose provider the prober stands for (Q-135,
 [the world's provider of the domain](#the-worlds-provider-of-the-domain));
+for each DNS threat feed it fetches (decision 0089), `feed`, the feed's word
+and the vault entry abuse.ch's key is in or `-`, which the world serves
+([the world's threat feeds](#the-worlds-threat-feeds));
 for each name one of the operator's tests asks the machine's resolver for,
 `name`, the name and the address the test names or `-`, which the world's
 zone has -- at that address, or at the next of RFC 2544's -- so that what
@@ -268,6 +271,7 @@ clock	ptbtime1.ptb.de
 clock	ptbtime4.ptb.de
 clock	sth1.nts.netnod.se
 clock	sth2.nts.netnod.se
+feed	feodo	-
 vault	hypervisor
 ```
 
@@ -873,6 +877,21 @@ whose world serves a page is told the world's authority in a drop-in of its
 own over the daemon's unit, `SSL_CERT_DIR`, beside every authority the
 machine trusts, as `atomos-dyndns` is told it for the world's provider; an
 image that ships trusts none of it.
+
+### The world's threat feeds
+
+A machine that asks resolvers upstream fetches DNS threat feeds
+([`threats`](../modules/threats.md), decision 0089) from their publishers'
+hosts over HTTPS, and in a test the world is those hosts: each `feed` line
+becomes a page of the world's, at the feed's host and path -- abuse.ch's key
+in the path where the feed needs one, as the test's copy of the vault holds
+it -- answering the world's list in the feed's format. Every list names one
+thing, `listed.example`, by its name or by the address the world's zone
+answers it with, `192.88.99.66`; the fetcher adds the feed's canary to what
+it keeps. The fetcher is told the world's authority as the daemon is for the
+pages, in a drop-in of the test's own over its unit. A neighbour's feeds
+that need no key are served beside the image's own; one that needs a key is
+not, as its vault is not the test's to open.
 
 ### The world's backup target
 

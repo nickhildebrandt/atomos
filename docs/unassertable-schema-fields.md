@@ -39,6 +39,7 @@ never excused by another one that happens to share its last name.
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a consumer — to serve nothing. |
 | `vault` | A container, not a setting: `unlock` is its one field. |
 | `acknowledge` | A container, not a setting: its entries carry what is said. |
+| `dns.allowances` | A container, not a setting: every claim comes from its entries -- each name let through in its zone (`dns:threats/allows/<name>`, from `dns.allowances.name`), why (from `dns.allowances.because`) and for whom (from `dns.allowances.networks` or `dns.allowances.client_groups`). |
 | `acknowledge.warning` | Build-time alone: which warning a command says as acknowledged rather than as a warning, and the build's record keeps as such. Nothing on the machine changes with it; the configuration's coherence tests and the catalogue's hold it (decision 0042). |
 | `acknowledge.because` | Build-time alone: the reason the command says beside the acknowledged warning, and the record keeps. Documentation for whoever reads the configuration next, refused unless it is a sentence (Q-225). |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |

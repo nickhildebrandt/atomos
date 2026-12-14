@@ -235,6 +235,21 @@ pub enum Error {
     )]
     Update(bool),
 
+    /// `atomos-threats` could not be put where the unit that fetches the
+    /// DNS threat feeds runs it (decision 0089).
+    #[error("putting atomos-threats into the image, which fetches its DNS threat feeds: {0}")]
+    Fetcher(Box<rootfs::Error>),
+
+    /// The configuration fetches DNS threat feeds and the build was handed
+    /// no `atomos-threats` to fetch them with, or the build was handed one
+    /// for a configuration that fetches none.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "fetches DNS threat feeds" } else { "fetches no DNS threat feeds" },
+        if *.0 { "no atomos-threats for it" } else { "an atomos-threats for it" }
+    )]
+    Threats(bool),
+
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
     /// configuration that does not.
@@ -287,6 +302,9 @@ pub struct Delivery<'a> {
     /// `atomos-update`, which writes a newer version into the free slot, for
     /// a machine whose project says where it takes one from (decision 0067).
     pub update: Option<&'a [u8]>,
+    /// `atomos-threats`, which fetches the DNS threat feeds, for a machine
+    /// whose resolver asks upstream (decision 0089).
+    pub threats: Option<&'a [u8]>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -333,6 +351,10 @@ impl std::fmt::Debug for Delivery<'_> {
             .field(
                 "update",
                 &format_args!("{} bytes", self.update.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "threats",
+                &format_args!("{} bytes", self.threats.map_or(0, <[u8]>::len)),
             )
             .field("vault", &self.vault)
             .field("members", &self.members)
@@ -994,8 +1016,9 @@ fn codename(rootfs: &Rootfs) -> String {
 
 /// What goes into the image once its steps have run and its kernel is out:
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one that
-/// takes its updates from an address, and the vault and the keyring, for a
-/// vault that opens at boot.
+/// takes its updates from an address, `atomos-threats`, for one whose
+/// resolver asks upstream, and the vault and the keyring, for a vault that
+/// opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -1004,6 +1027,7 @@ fn fit_out(
 ) -> Result<(), Error> {
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
+    crate::fetcher::written(config, rootfs, delivery.threats)?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

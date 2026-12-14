@@ -189,6 +189,8 @@ pub(crate) fn atomos_test_run(
         .arg(shipped("atomos-testd"))
         .arg("--pools")
         .arg(shipped("atomos-pools"))
+        .arg("--threats")
+        .arg(shipped("atomos-threats"))
         .args(arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

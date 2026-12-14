@@ -33,6 +33,7 @@ pub struct Decision {
 pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = vec![host_name(config), timezone(config)];
     out.extend(resolver_and_forwarding(config));
+    out.extend(threats(config));
     out.push(persistence(config));
     out.extend(filesystem(config));
     out.extend(arc(config));
@@ -191,6 +192,106 @@ fn backup_keys(config: &Config) -> impl Iterator<Item = Decision> + '_ {
         });
         login.into_iter().chain(repository)
     })
+}
+
+/// What the resolver refuses as a threat, and what it never refuses
+/// (decision 0089): the feeds the project's use allows, the names the
+/// machine needs itself, and the names the project lets through on every
+/// machine -- or that the project turned it all off.
+fn threats(config: &Config) -> Vec<Decision> {
+    if let Some(off) = crate::threats::turned_off(config) {
+        return vec![Decision {
+            about: "threats",
+            decided: "nothing is refused as a threat: no feed is fetched".to_owned(),
+            because: format!(
+                "the project turns the protection off (dns.threat_protection, line {} of its \
+                 file), a risk it acknowledges",
+                off.defined.line()
+            ),
+        }];
+    }
+    let Some(protection) = crate::threats::of(config) else {
+        return Vec::new();
+    };
+    let feeds: Vec<String> = protection
+        .feeds
+        .iter()
+        .map(|feed| format!("{} ({})", feed.provider(), feed.terms()))
+        .collect();
+    let keyed = protection.feeds.iter().any(|feed| feed.keyed());
+    let given = config
+        .dns
+        .as_ref()
+        .is_some_and(|dns| dns.value.feeds_key.is_some());
+    let usage = config.usage();
+    let said = config.usage.as_ref().map_or_else(
+        || "the project's file says nothing of its use, which is taken to be commercial".to_owned(),
+        |written| {
+            format!(
+                "the project's use is {usage}, at line {}",
+                written.defined.line()
+            )
+        },
+    );
+    let because = match (usage, keyed) {
+        (atomos_threats::feed::Use::Commercial, _) => format!(
+            "{said}: URLhaus and ThreatFox are free for not-for-profit use, or under Spamhaus's \
+             licence, and fetched where the project's `use` says so and the machine gives \
+             abuse.ch's key (`dns.feeds_key`)"
+        ),
+        (_, true) => format!("{said}, and abuse.ch's key is given"),
+        (_, false) if given => format!(
+            "{said}; abuse.ch's key is given from the vault, which a TPM opens, and the \
+             installer that seals it to the machine is not built: URLhaus and ThreatFox wait \
+             for it"
+        ),
+        (_, false) => format!(
+            "{said}, and URLhaus and ThreatFox need abuse.ch's key, which `dns.feeds_key` does \
+             not give"
+        ),
+    };
+    let names: Vec<&str> = protection
+        .passed
+        .iter()
+        .map(|passed| passed.name.as_str())
+        .collect();
+    let mut out = vec![
+        Decision {
+            about: "threats",
+            decided: format!("refused as the feeds list them: {}", feeds.join(", ")),
+            because,
+        },
+        Decision {
+            about: "exempt",
+            decided: names.join(", "),
+            because: "what the machine and atomos need themselves -- its domain, the names it \
+                      serves and reaches, where it takes its updates and its feeds from, the \
+                      hosts atomos's own tools reach -- whatever a feed lists"
+                .to_owned(),
+        },
+    ];
+    let project: Vec<String> = protection
+        .allowed
+        .iter()
+        .filter(|allowed| allowed.project)
+        .map(|allowed| {
+            if allowed.networks.is_empty() {
+                allowed.name.clone()
+            } else {
+                format!("{} (for {})", allowed.name, allowed.networks.join(", "))
+            }
+        })
+        .collect();
+    if !project.is_empty() {
+        out.push(Decision {
+            about: "allowed",
+            decided: project.join(", "),
+            because: "the project's dns.allowances, which hold on every machine of it whose \
+                      clients they name"
+                .to_owned(),
+        });
+    }
+    out
 }
 
 /// The files atomos writes that a copy replaces, as the configuration says

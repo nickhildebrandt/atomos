@@ -110,6 +110,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).
+- **`atomos-threats`**, as `/usr/lib/atomos/atomos-threats`, where the
+  machine's resolver asks upstream: the fetcher of the DNS threat feeds the
+  resolver refuses names by (decision 0089).
 
 ## What a block brings beyond its fields
 

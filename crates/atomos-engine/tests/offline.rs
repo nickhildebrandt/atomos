@@ -291,6 +291,9 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             init: &program,
             pools: config.is_persistent().then_some(program.as_slice()),
             update: config.published.is_some().then_some(program.as_slice()),
+            threats: atomos_config::threats::of(&config)
+                .is_some()
+                .then_some(program.as_slice()),
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,

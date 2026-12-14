@@ -174,8 +174,10 @@ over can do is write its own lease file, and what that file can make Unbound
 answer is an address record of one label under the network's domain for an
 address of that network -- what any client may already ask to be called.
 `atomos-lease-names` is a unit of atomos's own, under the baseline from the
-start: a user systemd makes up for it, `AF_UNIX` alone, no capability, 64 MB
-and 16 tasks; it scores 1.0, under a ceiling of 1.3
+start: a user systemd makes up for it, `AF_UNIX` and `AF_NETLINK` --
+over which `unbound-control` lists the machine's addresses to resolve
+Unbound's `control-interface:`, and stops where it cannot -- no capability,
+64 MB and 16 tasks; it scores 1.0, under a ceiling of 1.3
 (`hardening:confined/atomos-lease-names.service`).
 
 `kea-common` links Kea's MySQL and PostgreSQL backends, so `libmariadb3` and

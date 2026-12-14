@@ -628,6 +628,18 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("acknowledge", "said beside each level that warns"),
     (
+        "usage",
+        "the project's `use`, taken from it as it is assembled, never written by a machine's \
+         file: a variant is a machine alone, commercial as one that says nothing is (decision \
+         0089)",
+    ),
+    (
+        "project_dns",
+        "the project's `dns` block, taken from it as it is assembled, never written by a \
+         machine's file: its allowances and its off switch are the threats tests' (decision \
+         0089)",
+    ),
+    (
         "project_acknowledge",
         "taken from the project's acknowledgements as it is assembled, never written",
     ),

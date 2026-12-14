@@ -43,6 +43,9 @@ pub struct Document {
     pub status: Option<u16>,
     /// Where a redirect sends the request.
     pub location: Option<String>,
+    /// What an answer of [`Document::status`] says in `Retry-After`: how
+    /// long a publisher asks to be left alone (RFC 9110, 10.2.3).
+    pub retry_after: Option<String>,
     /// Whether the answer is cut short: its whole length said, and the
     /// connection closed halfway through its body, as a connection lost on
     /// the way ends one.
@@ -330,12 +333,18 @@ fn answered(request: &Request, published: Option<&Document>) -> (u16, Vec<u8>) {
         return (404, wire(404, &[], b""));
     };
     if let Some(status) = document.status {
-        let location: Vec<(&str, &str)> = document
+        let headers: Vec<(&str, &str)> = document
             .location
             .iter()
             .map(|location| ("Location", location.as_str()))
+            .chain(
+                document
+                    .retry_after
+                    .iter()
+                    .map(|after| ("Retry-After", after.as_str())),
+            )
             .collect();
-        return (status, wire(status, &location, b""));
+        return (status, wire(status, &headers, b""));
     }
     let mut headers = Vec::new();
     if let Some(tag) = &document.entity_tag {

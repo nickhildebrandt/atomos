@@ -130,6 +130,12 @@ pub enum Command {
         #[arg(long)]
         update: Option<PathBuf>,
 
+        /// The program that fetches the DNS threat feeds, for a machine
+        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// this program.
+        #[arg(long)]
+        threats: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -293,6 +299,12 @@ pub enum Command {
         #[arg(long)]
         update: Option<PathBuf>,
 
+        /// The program that fetches the DNS threat feeds, for a machine
+        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// this program.
+        #[arg(long)]
+        threats: Option<PathBuf>,
+
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
         /// the root's among them, from the cache or from
@@ -402,6 +414,47 @@ pub enum Command {
         /// What to do.
         #[command(subcommand)]
         what: Machine,
+    },
+
+    /// Ask what a machine's resolver refuses as a DNS threat, and why
+    /// (decision 0089).
+    Dns {
+        /// What to ask.
+        #[command(subcommand)]
+        what: Refusals,
+    },
+}
+
+/// What can be asked of a machine's DNS threat protection.
+#[derive(Debug, Subcommand)]
+pub enum Refusals {
+    /// Say why a machine refuses a name, or would, and give the lines that
+    /// let it through.
+    ///
+    /// A name the machine never refuses -- its domain, what it serves or
+    /// reaches -- is said with why; so is one `dns.allowances` lets
+    /// through, the machine's or the project's, with its reason and for
+    /// whom. Otherwise the machine's resolver is asked the name now, at its
+    /// address on a network it serves, with the version of each feed it
+    /// keeps; a resolver it asks upstream is asked the name too, and is
+    /// sent it, for the answer without the feeds; and Feodo Tracker's list
+    /// is fetched, to say which of that answer's addresses it lists. A name
+    /// a feed lists by name is answered NXDOMAIN with authority and without
+    /// recursion; an answer refused for an address in it is NXDOMAIN with
+    /// recursion, as a name that does not exist is, and the upstream answer
+    /// tells them apart. The machine's journal line that shows each refusal
+    /// is always said. Where the machine refuses the name, or might, the
+    /// lines that let it through follow the summary, to go under the
+    /// machine's `dns` block or the project's. The `atomos` command is not
+    /// on the machine: this is asked where its configuration is.
+    Why {
+        /// The name: `files.vendor.example.net`.
+        name: String,
+
+        /// The project, its directory, or one of its machines -- by its file,
+        /// or in the project's directory by its name; the project in the
+        /// working directory where none is named.
+        config: Option<PathBuf>,
     },
 }
 
@@ -826,6 +879,12 @@ pub struct TestArguments {
     #[arg(long)]
     pub update: Option<PathBuf>,
 
+    /// The program that fetches the DNS threat feeds, for a machine whose
+    /// resolver asks upstream. Defaults to `atomos-threats` beside this
+    /// program.
+    #[arg(long)]
+    pub threats: Option<PathBuf>,
+
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
     /// `atomos.project.keys/<machine>/` by default; for an image, the one it
@@ -934,6 +993,12 @@ pub enum Pins {
         /// Defaults to `atomos-update` beside this program.
         #[arg(long)]
         update: Option<PathBuf>,
+
+        /// The program that fetches the DNS threat feeds, for a machine
+        /// whose resolver asks upstream. Defaults to `atomos-threats` beside
+        /// this program.
+        #[arg(long)]
+        threats: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

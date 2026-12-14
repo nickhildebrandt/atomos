@@ -26,19 +26,37 @@ use super::{
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
 /// for answers beside the image's own, `own`: their resolvers, clocks and
-/// pages, and the router a fixed public address leaves through, where the
+/// pages, the DNS threat feeds they fetch without a key, as pages (decision
+/// 0089), and the router a fixed public address leaves through, where the
 /// world stands on it (Q-275) -- a line each, none twice and none the
 /// image's world has -- and the names of their clocks and their pages'
 /// hosts, which the world's certificate is for.
 fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (String, Vec<String>) {
     use std::fmt::Write as _;
     let (mut world, mut certified) = (String::new(), Vec::new());
-    for line in theirs.flat_map(str::lines).filter(|line| {
-        ["resolver\t", "clock\t", "page\t", "gateway\t"]
-            .iter()
-            .any(|kind| line.starts_with(kind))
-            && !own.lines().any(|owned| owned == *line)
-    }) {
+    let theirs: Vec<&str> = theirs.collect();
+    // A neighbour's DNS threat feeds, served as pages: those it fetches
+    // without a key, which the test can serve without its vault.
+    let fed: Vec<String> = theirs
+        .iter()
+        .flat_map(|text| {
+            atomos_config::expectations::wire::world_read(text)
+                .map_or_else(|_| Vec::new(), |read| read.feeds)
+        })
+        .filter(|fed| fed.entry.is_none())
+        .map(|fed| fed.page(""))
+        .collect();
+    for line in fed
+        .iter()
+        .flat_map(|page| page.lines())
+        .chain(theirs.iter().flat_map(|text| text.lines()))
+        .filter(|line| {
+            ["resolver\t", "clock\t", "page\t", "gateway\t"]
+                .iter()
+                .any(|kind| line.starts_with(kind))
+                && !own.lines().any(|owned| owned == *line)
+        })
+    {
         if !world.lines().any(|seen| seen == line) {
             let _ = writeln!(world, "{line}");
         }
@@ -905,5 +923,20 @@ mod tests {
             super::beside_worlds(own, std::iter::empty()),
             (String::new(), Vec::new())
         );
+    }
+
+    #[test]
+    fn a_neighbour_s_threat_feed_without_a_key_is_served_as_a_page_of_the_world() {
+        // Decision 0089: Feodo Tracker needs no key, and the world serves it
+        // for the router behind the image; URLhaus's key is in the
+        // neighbour's vault, which is not the test's to open.
+        let router = "resolver\t9.9.9.9\nfeed\tfeodo\t-\nfeed\turlhaus\tabuse-ch\n";
+        let (world, certified) = super::beside_worlds("", [router].into_iter());
+        assert_eq!(
+            world,
+            "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t\
+             # The test world's list.\\n192.88.99.66\\n\nresolver\t9.9.9.9\n"
+        );
+        assert_eq!(certified, ["feodotracker.abuse.ch"]);
     }
 }

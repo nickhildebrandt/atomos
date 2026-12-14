@@ -242,7 +242,9 @@ narrowing count as one, the two sides of who reaches what (a service's
 one; a test's kind key, which names the property the test asks of
 (`tests.dhcp`) rather than setting it (`networks.dhcp`); and a reference
 named, by P3, for the list it refers to in a block that encloses it (a
-route's `client_groups`, the names of `firewall.client_groups`). An
+route's `client_groups`, the names of `firewall.client_groups`) -- or, for a
+narrowing, anywhere in its file, the entries it narrows to (an allowance's
+`client_groups`, decision 0089). An
 identity is always required; an opening never is, but as its block's one
 field; no field of a settings block is. A choice, a derived field, a
 narrowing or a tuning is never refused where it is absent, anywhere: one

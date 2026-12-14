@@ -51,6 +51,7 @@ pub mod ssh;
 pub mod storage;
 pub mod systemd;
 pub mod systemfile;
+pub mod threats;
 pub mod time;
 pub mod timezone;
 pub mod trust;
@@ -120,6 +121,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(trust::TrustModule))?;
     registry.add(Box::new(zfs::Zfs))?;
     registry.add(Box::new(updates::Updates))?;
+    registry.add(Box::new(threats::Threats))?;
     Ok(registry)
 }
 
@@ -231,7 +233,7 @@ mod tests {
             "unbound",
             "zfs",
         ],
-        &["kea", "kiosk", "storage"],
+        &["kea", "kiosk", "storage", "threats"],
         &["networks"],
     ];
 

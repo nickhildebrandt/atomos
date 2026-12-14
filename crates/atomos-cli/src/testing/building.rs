@@ -829,6 +829,7 @@ mod tests {
             dyndns: Some(&other),
             pools: Some(&other),
             update: Some(&other),
+            threats: Some(&other),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
@@ -850,9 +851,10 @@ mod tests {
                 prober.dyndns,
                 prober.pools,
                 prober.update,
+                prober.threats,
                 prober.settings
             ),
-            (None, None, None, None, None)
+            (None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

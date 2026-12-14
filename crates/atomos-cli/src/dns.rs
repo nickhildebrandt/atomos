@@ -1,0 +1,1726 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos dns why`: why a machine's resolver refuses a name, or would
+//! (decision 0089) -- a name it never refuses, an allowance of the
+//! operator's, or what the machine answers now beside what a resolver it
+//! asks upstream answers -- and the lines of its configuration that let the
+//! name through.
+//!
+//! It runs where the configuration is, not on the machine, which has no
+//! `atomos`. The machine is asked as a client asks it, over DNS, at its
+//! address on a network it serves: the name, and the version of each feed
+//! it keeps, a TXT record of `<feed>.versions.threats.atomos.ts13.de`. A
+//! resolver it asks upstream is asked the name too -- the answer without the
+//! feeds -- and is sent the name to do so. The two answers tell the
+//! refusals apart: a name a feed lists by name (URLhaus, ThreatFox) is
+//! answered NXDOMAIN with authority and recursion said unavailable
+//! (`rpz-signal-nxdomain-ra`); an answer refused for an address in it
+//! (Feodo Tracker) is answered NXDOMAIN with recursion said available, as a
+//! name that does not exist is, and only the upstream answer tells the two
+//! apart. Feodo Tracker's list, which needs no key, is fetched now and held
+//! to the addresses the upstream answer names; the machine's journal says
+//! each refusal, under the feed's word.
+
+use std::fmt::Write as _;
+use std::net::{IpAddr, SocketAddr};
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context as _, Result};
+use atomos_config::error::Location;
+use atomos_config::schema::Config;
+use atomos_config::schema::networks::Role;
+use atomos_config::threats::{Allowed, Passed, Protection};
+use atomos_output::{Output, Route, Summary};
+use atomos_threats::asked::{self, Answer, Code, Kind};
+use atomos_threats::feed::{Feed, Format};
+use atomos_threats::name::{self, Name};
+use atomos_threats::program::Locating;
+use atomos_threats::{addresses, fetch};
+
+use crate::reading::{self, Place, Reading};
+
+/// `atomos dns why <name> [config]`: for each machine `config` names, a
+/// summary of why it refuses `name` or would, and the lines that let it
+/// through where it refuses it or might.
+///
+/// # Errors
+///
+/// A name that is no name a feed could list, and a configuration that does
+/// not read as `atomos validate` reads it.
+pub(crate) fn why(name: &str, config: Option<&Path>, output: &Output) -> Result<()> {
+    why_asking(name, config, output, &Asking::of_the_workstation())
+}
+
+/// [`why`], the machine, its resolvers and Feodo Tracker asked as `asking`
+/// asks them.
+fn why_asking(name: &str, config: Option<&Path>, output: &Output, asking: &Asking) -> Result<()> {
+    let name = name::read(name).context("the name to ask about")?;
+    let reading::Located {
+        places, reminders, ..
+    } = reading::located(config)?;
+    for place in &places {
+        let (summary, lines) = explained(place, &name, asking, output)?;
+        output.summary(&summary);
+        if let Some(lines) = lines {
+            atomos_output::answer(&lines);
+        }
+    }
+    reading::remind(output, &reminders);
+    Ok(())
+}
+
+/// A question of a kind about a name, put to a resolver.
+type Resolver = fn(SocketAddr, &Name, Kind) -> Result<Answer, asked::Error>;
+
+/// How the machine, its resolvers and a feed are asked: each resolver over
+/// atomos-threats' own client of DNS, and Feodo Tracker fetched over the
+/// fetcher's own client of HTTPS.
+pub(crate) struct Asking {
+    /// What Feodo Tracker is fetched with.
+    agent: ureq::Agent,
+    /// A feed's address, as the machine's fetcher locates it.
+    url: Locating,
+    /// What a resolver answers.
+    resolver: Resolver,
+}
+
+impl Asking {
+    /// As the command asks: the fetcher's own client and addresses, and
+    /// each resolver asked over UDP within [`asked::PATIENCE`].
+    fn of_the_workstation() -> Self {
+        Self {
+            agent: fetch::agent(),
+            url: Box::new(Feed::url),
+            resolver: |server, name, kind| asked::asked(server, name, kind, asked::PATIENCE),
+        }
+    }
+
+    /// Feodo Tracker's list now: it needs no key, and so is asked with
+    /// none, and nothing kept.
+    fn feodo(&self) -> Result<fetch::Answer, fetch::Error> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        fetch::fetched(
+            &self.agent,
+            Feed::Feodo,
+            &(self.url)(Feed::Feodo, ""),
+            "",
+            None,
+            now,
+        )
+    }
+
+    /// `kind` of `name`, asked of each of `servers` in turn until one
+    /// answers: who did, and what; or what each said instead.
+    fn first(&self, servers: &[IpAddr], name: &Name, kind: Kind) -> Result<Reply, String> {
+        let mut failed = Vec::new();
+        for &server in servers {
+            match (self.resolver)(SocketAddr::new(server, asked::PORT), name, kind) {
+                Ok(answer) => {
+                    return Ok(Reply {
+                        from: server,
+                        answer,
+                    });
+                }
+                Err(error) => failed.push(error.to_string()),
+            }
+        }
+        Err(failed.join("; "))
+    }
+}
+
+/// What the machine's configuration says of a name before it is asked.
+#[derive(Debug, PartialEq, Eq)]
+enum Standing {
+    /// Its configuration alone settles it: nobody is asked.
+    Settled(Settled),
+    /// The machine's answer decides, but for the clients of the allowances
+    /// it is within, each for some of them.
+    Asked {
+        /// The feeds the machine fetches.
+        feeds: Vec<Feed>,
+        /// The allowances for some clients that hold it.
+        allowed: Vec<Allowed>,
+    },
+}
+
+/// A name the machine never refuses, by its configuration alone.
+#[derive(Debug, PartialEq, Eq)]
+enum Settled {
+    /// The machine asks no resolver upstream, and refuses nothing as a
+    /// threat.
+    Unprotected,
+    /// The project turns the protection off, on this line of its file.
+    TurnedOff(Location),
+    /// It is, or is below, a name the machine never refuses.
+    Passed(Passed),
+    /// It is, or is below, a name `dns.allowances` lets through for every
+    /// client.
+    Allowed(Allowed),
+}
+
+/// Where `name` stands with a machine's `protection`, which the project
+/// turned off on the line `off` where it did.
+fn standing(name: &Name, protection: Option<Protection>, off: Option<Location>) -> Standing {
+    let Some(protection) = protection else {
+        return Standing::Settled(off.map_or(Settled::Unprotected, Settled::TurnedOff));
+    };
+    let holds = |text: &str| name::read(text).is_ok_and(|other| name.is_within(&other));
+    if let Some(passed) = protection
+        .passed
+        .into_iter()
+        .find(|passed| holds(&passed.name))
+    {
+        return Standing::Settled(Settled::Passed(passed));
+    }
+    let (everywhere, scoped): (Vec<Allowed>, Vec<Allowed>) = protection
+        .allowed
+        .into_iter()
+        .filter(|allowed| holds(&allowed.name))
+        .partition(Allowed::everywhere);
+    match everywhere.into_iter().next() {
+        Some(allowed) => Standing::Settled(Settled::Allowed(allowed)),
+        None => Standing::Asked {
+            feeds: protection.feeds,
+            allowed: scoped,
+        },
+    }
+}
+
+/// Who answered a question, and what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Reply {
+    /// The resolver's address.
+    from: IpAddr,
+    /// Its answer.
+    answer: Answer,
+}
+
+/// The version of a feed the machine says it keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Version {
+    /// Kept since this moment, in seconds since 1970, with this many
+    /// entries: none where it was withdrawn.
+    Kept {
+        /// Since when it lists what it lists.
+        since: u64,
+        /// How many entries it holds.
+        entries: usize,
+    },
+    /// The machine said none, or something else, for this reason.
+    Unanswered(String),
+    /// The machine could not be asked.
+    Unasked,
+}
+
+/// What the machine said, `answered`, of a feed's version: the text the
+/// versions' zone holds, `since=<seconds> entries=<count>`.
+fn version(answered: Result<Answer, asked::Error>) -> Version {
+    let answer = match answered {
+        Ok(answer) => answer,
+        Err(error) => return Version::Unanswered(error.to_string()),
+    };
+    let kept = answer.texts.iter().find_map(|text| {
+        let (since, entries) = text.split_once(' ')?;
+        Some(Version::Kept {
+            since: since.strip_prefix("since=")?.parse().ok()?,
+            entries: entries.strip_prefix("entries=")?.parse().ok()?,
+        })
+    });
+    kept.unwrap_or_else(|| {
+        Version::Unanswered(match answer.texts.first() {
+            Some(text) => format!("it says {text:?}, which is no version atomos keeps"),
+            None => format!("{}, and no version: it keeps none yet", answer.code),
+        })
+    })
+}
+
+/// Everything asked of a name the machine's answer decides.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Heard {
+    /// The machine's answer, or why it could not be asked.
+    machine: Result<Reply, String>,
+    /// The version of each feed the machine fetches, as it says it.
+    versions: Vec<(Feed, Version)>,
+    /// A resolver's answer it asks upstream, or why none could be asked.
+    upstream: Result<Reply, String>,
+    /// The addresses of the upstream answer Feodo Tracker lists now, or
+    /// why it could not be asked.
+    listed: Result<Vec<IpAddr>, String>,
+}
+
+impl Heard {
+    /// The addresses the upstream answer names: none where there is none.
+    fn upstream_addresses(&self) -> &[IpAddr] {
+        self.upstream
+            .as_ref()
+            .map_or(&[], |reply| reply.answer.addresses.as_slice())
+    }
+}
+
+/// What the machine does with a name, from its answer and the upstream
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Verdict {
+    /// It answers it, with these addresses.
+    Answered(Vec<IpAddr>),
+    /// It refuses it by name: NXDOMAIN, with authority, recursion said
+    /// unavailable.
+    ByName,
+    /// It refuses an answer for an address in it: NXDOMAIN, recursion said
+    /// available, while upstream the name is answered.
+    ByAddress,
+    /// The name does not exist: NXDOMAIN here and upstream.
+    Nonexistent,
+    /// NXDOMAIN, recursion said available, and no resolver upstream could
+    /// say whether the name exists.
+    Unsure,
+    /// It answered another code, which no feed answers with.
+    Failed(Code),
+    /// It could not be asked, for this reason.
+    Unasked(String),
+}
+
+/// What `heard` says the machine does with the name.
+fn verdict(heard: &Heard) -> Verdict {
+    let answer = match &heard.machine {
+        Ok(reply) => &reply.answer,
+        Err(why) => return Verdict::Unasked(why.clone()),
+    };
+    match answer.code {
+        Code::Answered => Verdict::Answered(answer.addresses.clone()),
+        Code::Nonexistent if answer.authoritative && !answer.recursion => Verdict::ByName,
+        Code::Nonexistent => match heard.upstream.as_ref().map(|reply| reply.answer.code) {
+            Ok(Code::Answered) => Verdict::ByAddress,
+            Ok(Code::Nonexistent) => Verdict::Nonexistent,
+            _ => Verdict::Unsure,
+        },
+        Code::Refused => Verdict::Unasked(format!(
+            "{} answered REFUSED: it answers the clients of the networks it serves alone, and \
+             this workstation is none of them",
+            answer_from(&heard.machine)
+        )),
+        code => Verdict::Failed(code),
+    }
+}
+
+/// The address a reply came from, where one came.
+fn answer_from(reply: &Result<Reply, String>) -> String {
+    reply
+        .as_ref()
+        .map_or_else(|_| "nobody".to_owned(), |reply| reply.from.to_string())
+}
+
+/// The summary of what `place` says of `name`, and the lines that let it
+/// through where the machine refuses it or might -- the machine, a resolver
+/// it asks upstream and Feodo Tracker asked now, as steps on the route.
+fn explained(
+    place: &Place,
+    name: &Name,
+    asking: &Asking,
+    output: &Output,
+) -> Result<(Summary, Option<String>)> {
+    let route = output.route(format!(
+        "Ask why {name} is refused, on {}",
+        place.file().display()
+    ));
+    let reading = Reading::on(&route);
+    let (display, read) = reading::checked(place, &route, &reading)?;
+    let config = &read.config;
+    let machine = config.name.value.as_str();
+    let project = place.home().display().to_string();
+    let mut summary = Summary::new(format!("{name} on {machine}"));
+    summary.row(["File", display.as_str()]);
+    let off = atomos_config::threats::turned_off(config).map(atomos_config::schema::at);
+    let (feeds, allowed) = match standing(name, atomos_config::threats::of(config), off) {
+        Standing::Asked { feeds, allowed } => (feeds, allowed),
+        Standing::Settled(settled) => {
+            route.plan();
+            settled_rows(&mut summary, &settled, &display, &project);
+            return Ok((summary, None));
+        }
+    };
+    let heard = heard(name, config, &feeds, asking, &route);
+    let verdict = verdict(&heard);
+    let (refused, wanted) = refused(name, machine, &feeds, &heard, &verdict);
+    summary.row(["Refused".to_owned(), refused]);
+    summary.row(["Machine".to_owned(), said(&heard.machine)]);
+    summary.row(["Upstream".to_owned(), said(&heard.upstream)]);
+    if wanted {
+        summary.row([
+            "Let it through".to_owned(),
+            format!(
+                "with the lines below, under the dns block of {display}, its reason in your \
+                 own words; under the project's, in {project}, they let it through on every \
+                 machine of it"
+            ),
+        ]);
+    }
+    summary.row([
+        "Its journal".to_owned(),
+        format!(
+            "on {machine}, `journalctl --unit=unbound.service --grep '{name}'` shows each \
+             refusal of it, under the feed's word: `rpz: applied [<feed>] ...`"
+        ),
+    ]);
+    if !allowed.is_empty() {
+        summary.section("Let through for some clients all the same");
+        for allowance in &allowed {
+            let written = if allowance.project {
+                &project
+            } else {
+                &display
+            };
+            summary.row([allowance.name.clone(), scoped(allowance, written)]);
+        }
+    }
+    summary.section(format!("Each feed, as {machine} keeps it"));
+    for (feed, version) in &heard.versions {
+        summary.row([
+            feed.provider().to_owned(),
+            feed_said(*feed, version, &heard),
+        ]);
+    }
+    Ok((summary, wanted.then(|| lines(name, &served(config)))))
+}
+
+/// The rows of a name the configuration settles without asking anybody.
+fn settled_rows(summary: &mut Summary, settled: &Settled, display: &str, project: &str) {
+    match settled {
+        Settled::Unprotected => {
+            summary.row([
+                "Refused",
+                "never as a threat: the machine asks no resolver upstream, so it fetches no \
+                 feed and refuses nothing a feed lists",
+            ]);
+        }
+        Settled::TurnedOff(at) => {
+            summary.row([
+                "Refused",
+                "never as a threat: the project turns the protection off, \
+                 `dns.threat_protection: false`, a risk it acknowledges",
+            ]);
+            summary.row(["Written".to_owned(), format!("{project}:{}", at.line)]);
+        }
+        Settled::Passed(passed) => {
+            summary.row([
+                "Refused".to_owned(),
+                format!(
+                    "never: {} is {}, and the machine never refuses it, nor a name below it, \
+                     whatever a feed lists",
+                    passed.name, passed.why
+                ),
+            ]);
+        }
+        Settled::Allowed(allowed) => {
+            let (whose, written) = if allowed.project {
+                ("the project's", project)
+            } else {
+                ("the machine's", display)
+            };
+            summary.row([
+                "Refused".to_owned(),
+                format!(
+                    "never: {whose} dns.allowances lets {} through, with every name below it, \
+                     for every client",
+                    allowed.name
+                ),
+            ]);
+            summary.row(["Because".to_owned(), allowed.reason()]);
+            summary.row([
+                "Written".to_owned(),
+                format!("{written}:{}", allowed.at.line),
+            ]);
+        }
+    }
+}
+
+/// The machine, a resolver it asks upstream and Feodo Tracker, each asked
+/// of `name` as a step on `route`: the machine at its address on each
+/// network it serves until one answers, and then for the version of each
+/// of `feeds`; the upstream resolvers in the order the configuration names
+/// them, until one answers.
+fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &Route) -> Heard {
+    let machine = config.name.value.as_str();
+    let at = served_addresses(config);
+    let upstream: Vec<IpAddr> = config
+        .dns
+        .iter()
+        .flat_map(|dns| &dns.value.upstream)
+        .filter_map(|resolver| resolver.value.parse().ok())
+        .collect();
+    let asking_machine = route.add(format!("Ask {machine}'s resolver, at {}", listed(&at)));
+    let asking_upstream = route.add(format!(
+        "Ask a resolver {machine} asks upstream: {}",
+        listed(&upstream)
+    ));
+    let fetching = route.add(format!("Fetch {} now", Feed::Feodo.provider()));
+    route.plan();
+    let (machine, versions) = match route.run(asking_machine, || asking.first(&at, name, Kind::A)) {
+        Ok(reply) => {
+            let versions = feeds
+                .iter()
+                .map(|&feed| {
+                    let server = SocketAddr::new(reply.from, asked::PORT);
+                    (
+                        feed,
+                        version((asking.resolver)(server, &feed.version(), Kind::Txt)),
+                    )
+                })
+                .collect();
+            (Ok(reply), versions)
+        }
+        Err(why) => (
+            Err(why),
+            feeds.iter().map(|&feed| (feed, Version::Unasked)).collect(),
+        ),
+    };
+    let upstream = route.run(asking_upstream, || asking.first(&upstream, name, Kind::A));
+    let addresses = upstream
+        .as_ref()
+        .map_or_else(|_| Vec::new(), |reply| reply.answer.addresses.clone());
+    let listed = feodo_listed(route.run(fetching, || asking.feodo()), &addresses);
+    Heard {
+        machine,
+        versions,
+        upstream,
+        listed,
+    }
+}
+
+/// The addresses of `fetched`, Feodo Tracker's list, among `addresses`.
+fn feodo_listed(
+    fetched: Result<fetch::Answer, fetch::Error>,
+    addresses: &[IpAddr],
+) -> Result<Vec<IpAddr>, String> {
+    match fetched {
+        Ok(fetch::Answer::Version { text, .. }) => addresses::read(&text)
+            .map(|listed| {
+                addresses
+                    .iter()
+                    .filter(|address| listed.contains(address))
+                    .copied()
+                    .collect()
+            })
+            .map_err(|error| format!("what was fetched is no list of addresses: {}", chain(error))),
+        Ok(fetch::Answer::Unchanged(_) | fetch::Answer::Waiting(_)) => {
+            Err("its publisher sent no list now, and asks to be left alone a while".to_owned())
+        }
+        Err(error) => Err(chain(error)),
+    }
+}
+
+/// An error, with every cause it has, as the command line says one.
+fn chain(error: impl std::error::Error + Send + Sync + 'static) -> String {
+    format!("{:#}", anyhow::Error::new(error))
+}
+
+/// Addresses, as a list says them.
+fn listed(addresses: &[IpAddr]) -> String {
+    addresses
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// What a resolver said, `reply`, in a phrase: who, the code, how it was
+/// said, and the addresses.
+fn said(reply: &Result<Reply, String>) -> String {
+    let reply = match reply {
+        Ok(reply) => reply,
+        Err(why) => return format!("no answer: {why}"),
+    };
+    let answer = &reply.answer;
+    let mut said = format!(
+        "{} answered {}, {} authority, recursion said {}",
+        reply.from,
+        answer.code,
+        if answer.authoritative {
+            "with"
+        } else {
+            "without"
+        },
+        if answer.recursion {
+            "available"
+        } else {
+            "unavailable"
+        }
+    );
+    if !answer.addresses.is_empty() {
+        let _ = write!(said, ": {}", listed(&answer.addresses));
+    }
+    said
+}
+
+/// The row that says whether the machine refuses `name`, and whether the
+/// lines that let it through are wanted.
+fn refused(
+    name: &Name,
+    machine: &str,
+    feeds: &[Feed],
+    heard: &Heard,
+    verdict: &Verdict,
+) -> (String, bool) {
+    let upstream = answer_from(&heard.upstream);
+    match verdict {
+        Verdict::Answered(addresses) if addresses.is_empty() => (
+            format!("no: {machine} answers it, with no IPv4 address"),
+            false,
+        ),
+        Verdict::Answered(addresses) => (
+            format!("no: {machine} answers it, {}", listed(addresses)),
+            false,
+        ),
+        Verdict::ByName => {
+            let named: Vec<&str> = feeds
+                .iter()
+                .filter(|feed| feed.format() == Format::Zone)
+                .map(|feed| feed.provider())
+                .collect();
+            let by = if named.is_empty() {
+                format!("though {machine} fetches no feed of names: its journal says by which zone")
+            } else {
+                format!("{} lists it", named.join(" or "))
+            };
+            (
+                format!(
+                    "yes, by name: NXDOMAIN with authority and recursion said unavailable, as a \
+                     name a feed lists is answered; {by}"
+                ),
+                true,
+            )
+        }
+        Verdict::ByAddress => (
+            format!(
+                "yes, by an address in its answer: NXDOMAIN with recursion said available, while \
+                 {upstream} answers {name} -- {}",
+                match &heard.listed {
+                    Ok(listed) if !listed.is_empty() => format!(
+                        "{} lists {} now",
+                        Feed::Feodo.provider(),
+                        self::listed(listed)
+                    ),
+                    Ok(_) => format!(
+                        "{} lists none of its addresses now: the name changed between the two \
+                         questions, or {machine} keeps an older version",
+                        Feed::Feodo.provider()
+                    ),
+                    Err(_) => format!("{} could not be fetched now", Feed::Feodo.provider()),
+                }
+            ),
+            true,
+        ),
+        Verdict::Nonexistent => (
+            format!("no: {name} does not exist -- {upstream} answers NXDOMAIN too"),
+            false,
+        ),
+        Verdict::Unsure => (
+            format!(
+                "NXDOMAIN: refused for an address in its answer, or no such name -- no resolver \
+                 {machine} asks upstream could be asked to tell"
+            ),
+            true,
+        ),
+        Verdict::Failed(code) => (
+            format!("not by a feed, which answers NXDOMAIN: {machine} answered {code}"),
+            false,
+        ),
+        Verdict::Unasked(why) => match &heard.listed {
+            Ok(listed) if !listed.is_empty() => (
+                format!(
+                    "likely: {} lists {} now, which {upstream} answers {name}; {machine} itself \
+                     could not be asked ({why})",
+                    Feed::Feodo.provider(),
+                    self::listed(listed)
+                ),
+                true,
+            ),
+            _ => (
+                format!("not known: {machine} could not be asked ({why})"),
+                feeds.iter().any(|feed| feed.keyed()),
+            ),
+        },
+    }
+}
+
+/// What the machine says of `feed`'s `version`, and for Feodo Tracker
+/// what it lists now of the upstream answer.
+fn feed_said(feed: Feed, version: &Version, heard: &Heard) -> String {
+    let mut said = match version {
+        Version::Kept { since, entries: 0 } => {
+            format!("withdrawn since {}: it refuses nothing", moment(*since))
+        }
+        Version::Kept { since, entries } => format!(
+            "kept since {}, {entries} {}",
+            moment(*since),
+            if *entries == 1 { "entry" } else { "entries" }
+        ),
+        Version::Unanswered(why) => format!("not answered: {why}"),
+        Version::Unasked => "not asked: the machine could not be asked".to_owned(),
+    };
+    if feed.keyed() {
+        said.push_str("; fetched with abuse.ch's key, which is in the vault, and not here");
+    } else {
+        let upstream = heard.upstream_addresses();
+        let _ = match &heard.listed {
+            Ok(_) if upstream.is_empty() => {
+                write!(said, "; now, no upstream address to look for")
+            }
+            Ok(found) if found.is_empty() => {
+                write!(said, "; now it lists none of {}", listed(upstream))
+            }
+            Ok(found) => write!(said, "; now it lists {}", listed(found)),
+            Err(why) => write!(said, "; could not be fetched now: {why}"),
+        };
+    }
+    said
+}
+
+/// A moment in seconds since 1970, as a record writes it.
+fn moment(seconds: u64) -> String {
+    atomos_engine::moment::recorded(UNIX_EPOCH + Duration::from_secs(seconds))
+}
+
+/// What an allowance for some clients says: for whom, why, and where it is
+/// written, in the file `written`.
+fn scoped(allowed: &Allowed, written: &str) -> String {
+    let mut whom = Vec::new();
+    if !allowed.networks.is_empty() {
+        whom.push(format!(
+            "for the clients of {}",
+            allowed.networks.join(", ")
+        ));
+    }
+    if !allowed.client_groups.is_empty() {
+        whom.push(format!(
+            "for the group {}",
+            allowed.client_groups.join(", ")
+        ));
+    }
+    format!(
+        "{}, because {}; {written}:{}",
+        whom.join(" and "),
+        allowed.reason(),
+        allowed.at.line
+    )
+}
+
+/// The networks `config` serves, whose clients an allowance can be scoped
+/// to.
+fn served(config: &Config) -> Vec<String> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+        .map(|network| network.name.value.clone())
+        .collect()
+}
+
+/// The machine's address on each network it serves, where its resolver
+/// answers.
+fn served_addresses(config: &Config) -> Vec<IpAddr> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+        .filter_map(|network| {
+            let (address, _) = network.address.value.split_once('/')?;
+            address.parse().ok()
+        })
+        .collect()
+}
+
+/// The lines of a configuration that let `name` through, to go under a
+/// machine's `dns` block -- or the project's, for every machine of it --
+/// for every client, and the networks it serves as a comment, to scope it
+/// to their clients alone.
+fn lines(name: &Name, networks: &[String]) -> String {
+    let mut lines =
+        format!("dns:\n  allowances:\n    - name: {name}\n      because: <why it is safe>\n");
+    if !networks.is_empty() {
+        let _ = writeln!(
+            lines,
+            "      # networks: [{}]   -- for their clients alone",
+            networks.join(", ")
+        );
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{IpAddr, SocketAddr};
+    use std::path::{Path, PathBuf};
+
+    use atomos_config::error::Location;
+    use atomos_config::threats::{Allowed, Passed, Protection};
+    use atomos_output::{Output, Summary};
+    use atomos_testkit::published::{Document, Published};
+    use atomos_threats::asked::{self, Answer, Code, Kind};
+    use atomos_threats::feed::Feed;
+    use atomos_threats::fetch;
+    use atomos_threats::name::{self, Name};
+
+    use super::{
+        Asking, Heard, Reply, Settled, Standing, Verdict, Version, explained, feed_said,
+        feodo_listed, lines, refused, said, scoped, served, served_addresses, settled_rows,
+        standing, verdict, version,
+    };
+    use crate::reading::Place;
+
+    /// The office's example project, which the tests read and never write.
+    const OFFICE: &str = "../../examples/office";
+
+    /// The office's router's address on the network it serves.
+    const ROUTER: &str = "192.168.10.1";
+
+    /// A moment a version is kept since: 2026-12-15T00:00:00Z.
+    const SINCE: u64 = 1_797_292_800;
+
+    fn named(text: &str) -> Name {
+        name::read(text).expect("a name")
+    }
+
+    fn address(text: &str) -> IpAddr {
+        text.parse().expect("an address")
+    }
+
+    fn allowed(name: &str, networks: &[&str], groups: &[&str]) -> Allowed {
+        Allowed {
+            name: name.to_owned(),
+            because: "the vendor's  update server".to_owned(),
+            networks: networks
+                .iter()
+                .map(|network| (*network).to_owned())
+                .collect(),
+            client_groups: groups.iter().map(|group| (*group).to_owned()).collect(),
+            at: Location {
+                line: 51,
+                column: 7,
+            },
+            project: false,
+        }
+    }
+
+    /// An answer of `code`, said with authority and recursion as given,
+    /// naming `addresses` and saying `texts`.
+    fn answer(
+        code: Code,
+        authoritative: bool,
+        recursion: bool,
+        addresses: &[&str],
+        texts: &[&str],
+    ) -> Answer {
+        Answer {
+            code,
+            authoritative,
+            recursion,
+            addresses: addresses.iter().map(|text| address(text)).collect(),
+            texts: texts.iter().map(|text| (*text).to_owned()).collect(),
+        }
+    }
+
+    /// A reply from `from`, as [`Heard`] holds one.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "a reply as Heard holds one, which may be why none came"
+    )]
+    fn reply(from: &str, answer: Answer) -> Result<Reply, String> {
+        Ok(Reply {
+            from: address(from),
+            answer,
+        })
+    }
+
+    /// What a resolver that is not there says.
+    fn unanswered(server: SocketAddr) -> asked::Error {
+        asked::Error::Unanswered {
+            server,
+            why: "nothing arrived within 2s".to_owned(),
+        }
+    }
+
+    /// The office's router, read from the project in `directory`.
+    fn router(directory: &Path) -> Place {
+        Place::Machine {
+            project: directory.join("atomos.project.yaml"),
+            name: "gw01".to_owned(),
+            file: directory.join("gw01.atomos.yaml"),
+        }
+    }
+
+    /// An asker that fetches Feodo Tracker from `url` on `published`, and
+    /// asks each resolver through `resolver`.
+    fn asking(published: &Published, url: &str, resolver: super::Resolver) -> Asking {
+        let url = published.url(url);
+        Asking {
+            agent: atomos_https::agent_trusting_only(fetch::configuration(), published.pem())
+                .expect("an agent"),
+            url: Box::new(move |_, _| url.clone()),
+            resolver,
+        }
+    }
+
+    /// A publisher of Feodo Tracker's list as it might be today.
+    fn feodo() -> Published {
+        let published = Published::start();
+        published.publish(
+            "/ipblocklist_recommended.txt",
+            Document {
+                body: b"# Feodo Tracker\n45.33.32.156\n".to_vec(),
+                ..Document::default()
+            },
+        );
+        published
+    }
+
+    /// The router, which refuses an answer naming an address Feodo
+    /// Tracker lists and keeps a version of it, and the resolvers it asks
+    /// upstream: the first not there, the second answering that address.
+    fn refusing_an_address(
+        server: SocketAddr,
+        asked: &Name,
+        kind: Kind,
+    ) -> Result<Answer, asked::Error> {
+        match (server.ip().to_string().as_str(), kind) {
+            (ROUTER, Kind::Txt) if *asked == Feed::Feodo.version() => Ok(answer(
+                Code::Answered,
+                true,
+                true,
+                &[],
+                &[&format!("since={SINCE} entries=312")],
+            )),
+            (ROUTER, _) => Ok(answer(Code::Nonexistent, false, true, &[], &[])),
+            ("149.112.112.112", _) => Ok(answer(
+                Code::Answered,
+                false,
+                true,
+                &["45.33.32.156", "1.1.1.1"],
+                &[],
+            )),
+            _ => Err(unanswered(server)),
+        }
+    }
+
+    /// The router, which refuses a name by name and says its version is
+    /// withdrawn; upstream, the name answered.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "a resolver, as Asking holds one, which may fail"
+    )]
+    fn refusing_a_name(server: SocketAddr, _: &Name, kind: Kind) -> Result<Answer, asked::Error> {
+        match (server.ip().to_string().as_str(), kind) {
+            (ROUTER, Kind::Txt) => Ok(answer(
+                Code::Answered,
+                true,
+                true,
+                &[],
+                &[&format!("since={SINCE} entries=0")],
+            )),
+            (ROUTER, _) => Ok(answer(Code::Nonexistent, true, false, &[], &[])),
+            _ => Ok(answer(Code::Answered, false, true, &["1.1.1.1"], &[])),
+        }
+    }
+
+    /// Nobody there: the router, and every resolver it asks, gone -- but
+    /// the second upstream, which answers an address Feodo Tracker lists.
+    fn router_gone(server: SocketAddr, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+        match server.ip().to_string().as_str() {
+            "149.112.112.112" => Ok(answer(Code::Answered, false, true, &["45.33.32.156"], &[])),
+            _ => Err(unanswered(server)),
+        }
+    }
+
+    /// Everybody answers the name with an address nobody lists.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "a resolver, as Asking holds one, which may fail"
+    )]
+    fn answering(_: SocketAddr, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+        Ok(answer(Code::Answered, false, true, &["1.1.1.1"], &[]))
+    }
+
+    #[test]
+    fn a_name_below_one_never_refused_or_allowed_for_everyone_asks_nobody() {
+        let protection = Protection {
+            feeds: vec![Feed::Feodo, Feed::Urlhaus],
+            passed: vec![Passed {
+                name: "example.org".to_owned(),
+                why: "the instance's domain".to_owned(),
+            }],
+            allowed: vec![
+                allowed("localhost", &[], &[]),
+                allowed("vendor.example.net", &[], &[]),
+                allowed("printers.example.com", &["private"], &[]),
+            ],
+        };
+        let of = |text: &str| standing(&named(text), Some(protection.clone()), None);
+        assert_eq!(
+            standing(&named("c2.example.net"), None, None),
+            Standing::Settled(Settled::Unprotected)
+        );
+        let off = Location {
+            line: 12,
+            column: 3,
+        };
+        assert_eq!(
+            standing(&named("c2.example.net"), None, Some(off)),
+            Standing::Settled(Settled::TurnedOff(off))
+        );
+        assert_eq!(
+            of("www.example.org"),
+            Standing::Settled(Settled::Passed(protection.passed[0].clone()))
+        );
+        assert_eq!(
+            of("files.vendor.example.net"),
+            Standing::Settled(Settled::Allowed(protection.allowed[1].clone()))
+        );
+        // An allowance for some clients is said, and the machine still
+        // asked: every other client is refused what the feeds list.
+        assert_eq!(
+            of("fw.printers.example.com"),
+            Standing::Asked {
+                feeds: vec![Feed::Feodo, Feed::Urlhaus],
+                allowed: vec![protection.allowed[2].clone()],
+            }
+        );
+        assert_eq!(
+            of("c2.example.net"),
+            Standing::Asked {
+                feeds: vec![Feed::Feodo, Feed::Urlhaus],
+                allowed: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_settled_name_is_said_with_why_and_where_it_is_written() {
+        let rows = |settled: &Settled| {
+            let mut summary = Summary::new("t");
+            settled_rows(&mut summary, settled, "gw.yaml", "atomos.project.yaml");
+            summary
+        };
+        let mut expected = Summary::new("t");
+        expected.row([
+            "Refused",
+            "never as a threat: the machine asks no resolver upstream, so it fetches no feed \
+             and refuses nothing a feed lists",
+        ]);
+        assert_eq!(rows(&Settled::Unprotected), expected);
+
+        let mut expected = Summary::new("t");
+        expected.row([
+            "Refused",
+            "never as a threat: the project turns the protection off, \
+             `dns.threat_protection: false`, a risk it acknowledges",
+        ]);
+        expected.row(["Written", "atomos.project.yaml:12"]);
+        assert_eq!(
+            rows(&Settled::TurnedOff(Location {
+                line: 12,
+                column: 3
+            })),
+            expected
+        );
+
+        let mut expected = Summary::new("t");
+        expected.row([
+            "Refused",
+            "never: the machine's dns.allowances lets vendor.example.net through, with every \
+             name below it, for every client",
+        ]);
+        expected.row(["Because", "the vendor's update server"]);
+        expected.row(["Written", "gw.yaml:51"]);
+        assert_eq!(
+            rows(&Settled::Allowed(allowed("vendor.example.net", &[], &[]))),
+            expected
+        );
+        let mut project = allowed("vendor.example.net", &[], &[]);
+        project.project = true;
+        let said = format!("{:?}", rows(&Settled::Allowed(project)));
+        assert!(
+            said.contains("never: the project's dns.allowances lets vendor.example.net"),
+            "{said}"
+        );
+        assert!(said.contains("atomos.project.yaml:51"), "{said}");
+    }
+
+    #[test]
+    fn a_feed_s_version_is_read_from_the_text_the_machine_answers() {
+        let text = |texts: &[&str]| version(Ok(answer(Code::Answered, true, true, &[], texts)));
+        assert_eq!(
+            text(&["other", "since=1797292800 entries=312"]),
+            Version::Kept {
+                since: SINCE,
+                entries: 312
+            }
+        );
+        assert_eq!(
+            text(&["since=soon entries=312"]),
+            Version::Unanswered(
+                "it says \"since=soon entries=312\", which is no version atomos keeps".to_owned()
+            )
+        );
+        assert_eq!(
+            text(&["since=1 count=2"]),
+            Version::Unanswered(
+                "it says \"since=1 count=2\", which is no version atomos keeps".to_owned()
+            )
+        );
+        assert_eq!(
+            version(Ok(answer(Code::Nonexistent, true, true, &[], &[]))),
+            Version::Unanswered("NXDOMAIN, and no version: it keeps none yet".to_owned())
+        );
+        let server = SocketAddr::new(address(ROUTER), 53);
+        assert_eq!(
+            version(Err(unanswered(server))),
+            Version::Unanswered(
+                "192.168.10.1:53 did not answer: nothing arrived within 2s".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn the_two_answers_tell_a_refusal_by_name_from_one_by_address_and_from_no_name() {
+        let heard = |machine: Result<Reply, String>, upstream: Result<Reply, String>| Heard {
+            machine,
+            versions: Vec::new(),
+            upstream,
+            listed: Ok(Vec::new()),
+        };
+        let upstream_answers = reply(
+            "9.9.9.9",
+            answer(Code::Answered, false, true, &["1.1.1.1"], &[]),
+        );
+        let upstream_has_none = reply("9.9.9.9", answer(Code::Nonexistent, false, true, &[], &[]));
+        let refused_here = reply(ROUTER, answer(Code::Nonexistent, false, true, &[], &[]));
+        assert_eq!(
+            verdict(&heard(
+                reply(
+                    ROUTER,
+                    answer(Code::Answered, false, true, &["1.1.1.1"], &[])
+                ),
+                upstream_answers.clone()
+            )),
+            Verdict::Answered(vec![address("1.1.1.1")])
+        );
+        // By name: NXDOMAIN with authority, recursion said unavailable,
+        // whatever upstream says.
+        assert_eq!(
+            verdict(&heard(
+                reply(ROUTER, answer(Code::Nonexistent, true, false, &[], &[])),
+                upstream_has_none.clone()
+            )),
+            Verdict::ByName
+        );
+        // Recursion said available: an address refused, or no such name,
+        // which the upstream answer tells apart.
+        assert_eq!(
+            verdict(&heard(refused_here.clone(), upstream_answers)),
+            Verdict::ByAddress
+        );
+        assert_eq!(
+            verdict(&heard(refused_here.clone(), upstream_has_none)),
+            Verdict::Nonexistent
+        );
+        assert_eq!(
+            verdict(&heard(refused_here, Err("gone".to_owned()))),
+            Verdict::Unsure
+        );
+        assert_eq!(
+            verdict(&heard(
+                reply(ROUTER, answer(Code::Failed, false, true, &[], &[])),
+                Err("gone".to_owned())
+            )),
+            Verdict::Failed(Code::Failed)
+        );
+        assert_eq!(
+            verdict(&heard(
+                reply(ROUTER, answer(Code::Refused, false, true, &[], &[])),
+                Err("gone".to_owned())
+            )),
+            Verdict::Unasked(
+                "192.168.10.1 answered REFUSED: it answers the clients of the networks it serves \
+                 alone, and this workstation is none of them"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            verdict(&heard(Err("gone".to_owned()), Err("gone too".to_owned()))),
+            Verdict::Unasked("gone".to_owned())
+        );
+    }
+
+    #[test]
+    fn feodo_tracker_s_list_is_held_to_the_addresses_answered_upstream() {
+        let answered = [address("1.1.1.1"), address("45.33.32.156")];
+        let version = |text: &str| fetch::Answer::Version {
+            text: text.to_owned(),
+            tag: None,
+            modified: None,
+        };
+        assert_eq!(
+            feodo_listed(Ok(version("45.33.32.156\n")), &answered),
+            Ok(vec![address("45.33.32.156")])
+        );
+        let Err(why) = feodo_listed(Ok(version("c2.example.net\n")), &answered) else {
+            panic!("read");
+        };
+        assert!(
+            why.starts_with("what was fetched is no list of addresses: line 1"),
+            "{why}"
+        );
+        assert_eq!(
+            feodo_listed(Ok(fetch::Answer::Waiting(SINCE)), &answered),
+            Err("its publisher sent no list now, and asks to be left alone a while".to_owned())
+        );
+        let failed = fetch::Error {
+            address: Feed::Feodo.address(),
+            why: "the server is gone".to_owned(),
+        };
+        assert_eq!(
+            feodo_listed(Err(failed), &answered),
+            Err(format!(
+                "fetching {}: the server is gone",
+                Feed::Feodo.address()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_reply_is_said_with_its_code_how_it_was_said_and_its_addresses() {
+        assert_eq!(
+            said(&reply(
+                ROUTER,
+                answer(Code::Nonexistent, true, false, &[], &[])
+            )),
+            "192.168.10.1 answered NXDOMAIN, with authority, recursion said unavailable"
+        );
+        assert_eq!(
+            said(&reply(
+                "9.9.9.9",
+                answer(
+                    Code::Answered,
+                    false,
+                    true,
+                    &["45.33.32.156", "1.1.1.1"],
+                    &[]
+                )
+            )),
+            "9.9.9.9 answered NOERROR, without authority, recursion said available: \
+             45.33.32.156, 1.1.1.1"
+        );
+        assert_eq!(said(&Err("gone".to_owned())), "no answer: gone");
+    }
+
+    #[test]
+    fn a_refusal_is_said_with_by_what_and_wants_the_lines_to_let_the_name_through() {
+        let name = named("c2.example.net");
+        let heard = |listed: Result<Vec<IpAddr>, String>| Heard {
+            machine: Err("gone".to_owned()),
+            versions: Vec::new(),
+            upstream: reply(
+                "9.9.9.9",
+                answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
+            ),
+            listed,
+        };
+        let listing = heard(Ok(vec![address("45.33.32.156")]));
+        let none = heard(Ok(Vec::new()));
+        let unfetched = heard(Err("gone".to_owned()));
+        let all = [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox];
+        let said = |feeds: &[Feed], heard: &Heard, verdict: Verdict| {
+            refused(&name, "gw01", feeds, heard, &verdict)
+        };
+        assert_eq!(
+            said(&all, &none, Verdict::Answered(Vec::new())),
+            (
+                "no: gw01 answers it, with no IPv4 address".to_owned(),
+                false
+            )
+        );
+        assert_eq!(
+            said(&all, &none, Verdict::Answered(vec![address("1.1.1.1")])),
+            ("no: gw01 answers it, 1.1.1.1".to_owned(), false)
+        );
+        assert_eq!(
+            said(&all, &none, Verdict::ByName),
+            (
+                "yes, by name: NXDOMAIN with authority and recursion said unavailable, as a name \
+                 a feed lists is answered; abuse.ch URLhaus or abuse.ch ThreatFox lists it"
+                    .to_owned(),
+                true
+            )
+        );
+        assert_eq!(
+            said(&[Feed::Feodo], &none, Verdict::ByName),
+            (
+                "yes, by name: NXDOMAIN with authority and recursion said unavailable, as a name \
+                 a feed lists is answered; though gw01 fetches no feed of names: its journal \
+                 says by which zone"
+                    .to_owned(),
+                true
+            )
+        );
+        let by_address = "yes, by an address in its answer: NXDOMAIN with recursion said \
+                          available, while 9.9.9.9 answers c2.example.net -- ";
+        assert_eq!(
+            said(&all, &listing, Verdict::ByAddress),
+            (
+                format!("{by_address}abuse.ch Feodo Tracker lists 45.33.32.156 now"),
+                true
+            )
+        );
+        assert_eq!(
+            said(&all, &none, Verdict::ByAddress),
+            (
+                format!(
+                    "{by_address}abuse.ch Feodo Tracker lists none of its addresses now: the \
+                     name changed between the two questions, or gw01 keeps an older version"
+                ),
+                true
+            )
+        );
+        assert_eq!(
+            said(&all, &unfetched, Verdict::ByAddress),
+            (
+                format!("{by_address}abuse.ch Feodo Tracker could not be fetched now"),
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn a_verdict_that_is_no_refusal_or_not_known_is_said_and_wants_the_lines_where_one_may_be() {
+        let name = named("c2.example.net");
+        let heard = |listed: Result<Vec<IpAddr>, String>| Heard {
+            machine: Err("gone".to_owned()),
+            versions: Vec::new(),
+            upstream: reply(
+                "9.9.9.9",
+                answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
+            ),
+            listed,
+        };
+        let listing = heard(Ok(vec![address("45.33.32.156")]));
+        let none = heard(Ok(Vec::new()));
+        let unfetched = heard(Err("gone".to_owned()));
+        let all = [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox];
+        let said = |feeds: &[Feed], heard: &Heard, verdict: Verdict| {
+            refused(&name, "gw01", feeds, heard, &verdict)
+        };
+        assert_eq!(
+            said(&all, &none, Verdict::Nonexistent),
+            (
+                "no: c2.example.net does not exist -- 9.9.9.9 answers NXDOMAIN too".to_owned(),
+                false
+            )
+        );
+        assert_eq!(
+            said(&all, &none, Verdict::Unsure),
+            (
+                "NXDOMAIN: refused for an address in its answer, or no such name -- no resolver \
+                 gw01 asks upstream could be asked to tell"
+                    .to_owned(),
+                true
+            )
+        );
+        assert_eq!(
+            said(&all, &none, Verdict::Failed(Code::Failed)),
+            (
+                "not by a feed, which answers NXDOMAIN: gw01 answered SERVFAIL".to_owned(),
+                false
+            )
+        );
+        assert_eq!(
+            said(&all, &listing, Verdict::Unasked("gone".to_owned())),
+            (
+                "likely: abuse.ch Feodo Tracker lists 45.33.32.156 now, which 9.9.9.9 answers \
+                 c2.example.net; gw01 itself could not be asked (gone)"
+                    .to_owned(),
+                true
+            )
+        );
+        // Not known: the lines are wanted where a feed not asked here could
+        // list it.
+        assert_eq!(
+            said(&all, &none, Verdict::Unasked("gone".to_owned())),
+            ("not known: gw01 could not be asked (gone)".to_owned(), true)
+        );
+        assert_eq!(
+            said(
+                &[Feed::Feodo],
+                &unfetched,
+                Verdict::Unasked("gone".to_owned())
+            ),
+            (
+                "not known: gw01 could not be asked (gone)".to_owned(),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn each_feed_is_said_with_the_version_the_machine_keeps_and_what_feodo_lists_now() {
+        let heard = |upstream: &[&str], listed: Result<Vec<IpAddr>, String>| Heard {
+            machine: Err("gone".to_owned()),
+            versions: Vec::new(),
+            upstream: reply(
+                "9.9.9.9",
+                answer(Code::Answered, false, true, upstream, &[]),
+            ),
+            listed,
+        };
+        let kept = |entries| Version::Kept {
+            since: SINCE,
+            entries,
+        };
+        let listing = heard(&["45.33.32.156"], Ok(vec![address("45.33.32.156")]));
+        assert_eq!(
+            feed_said(Feed::Feodo, &kept(312), &listing),
+            "kept since 2026-12-15T00:00:00Z, 312 entries; now it lists 45.33.32.156"
+        );
+        assert_eq!(
+            feed_said(
+                Feed::Feodo,
+                &kept(1),
+                &heard(&["1.1.1.1", "8.8.8.8"], Ok(Vec::new()))
+            ),
+            "kept since 2026-12-15T00:00:00Z, 1 entry; now it lists none of 1.1.1.1, 8.8.8.8"
+        );
+        assert_eq!(
+            feed_said(Feed::Feodo, &kept(0), &heard(&[], Ok(Vec::new()))),
+            "withdrawn since 2026-12-15T00:00:00Z: it refuses nothing; now, no upstream \
+             address to look for"
+        );
+        assert_eq!(
+            feed_said(
+                Feed::Feodo,
+                &Version::Unasked,
+                &heard(&[], Err("gone".to_owned()))
+            ),
+            "not asked: the machine could not be asked; could not be fetched now: gone"
+        );
+        assert_eq!(
+            feed_said(
+                Feed::Urlhaus,
+                &Version::Unanswered("silent".to_owned()),
+                &listing
+            ),
+            "not answered: silent; fetched with abuse.ch's key, which is in the vault, and not \
+             here"
+        );
+    }
+
+    #[test]
+    fn an_allowance_for_some_clients_says_for_whom_why_and_where() {
+        assert_eq!(
+            scoped(
+                &allowed("example.net", &["private", "guests"], &["printers"]),
+                "gw.yaml"
+            ),
+            "for the clients of private, guests and for the group printers, because the \
+             vendor's update server; gw.yaml:51"
+        );
+        assert_eq!(
+            scoped(&allowed("example.net", &[], &["printers"]), "gw.yaml"),
+            "for the group printers, because the vendor's update server; gw.yaml:51"
+        );
+    }
+
+    #[test]
+    fn the_lines_that_let_a_name_through_offer_the_networks_the_machine_serves() {
+        let name = named("C2.Example.NET.");
+        assert_eq!(
+            lines(&name, &[]),
+            "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is safe>\n"
+        );
+        assert_eq!(
+            lines(&name, &["private".to_owned(), "guests".to_owned()]),
+            "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is \
+             safe>\n      # networks: [private, guests]   -- for their clients alone\n"
+        );
+        let project = Path::new(OFFICE).join("atomos.project.yaml");
+        let (router, _) = crate::reading::assembled(&project, "gw01").expect("the router");
+        assert_eq!(served(&router), ["private"]);
+        assert_eq!(served_addresses(&router), [address(ROUTER)]);
+        let (server, _) = crate::reading::assembled(&project, "files").expect("the server");
+        assert_eq!(served(&server), Vec::<String>::new());
+        assert_eq!(served_addresses(&server), Vec::<IpAddr>::new());
+    }
+
+    #[test]
+    fn the_workstation_asks_feodo_at_its_own_address_and_each_resolver_over_udp() {
+        let asking = Asking::of_the_workstation();
+        assert_eq!((asking.url)(Feed::Feodo, ""), Feed::Feodo.url(""));
+        // A port of the loopback held, that nobody answers on: the kernel
+        // says so at once, and nothing leaves the machine.
+        let (_held, gone) = atomos_testkit::listening::refusing_datagrams();
+        let Err(asked::Error::Unanswered { server, .. }) =
+            (asking.resolver)(gone, &named("c2.example.net"), Kind::A)
+        else {
+            panic!("answered");
+        };
+        assert_eq!(server, gone);
+        // Each in turn, and what each said where none answered.
+        let asking = Asking {
+            resolver: router_gone,
+            ..asking
+        };
+        assert_eq!(
+            asking.first(
+                &[address("9.9.9.9"), address("149.112.112.112")],
+                &named("c2.example.net"),
+                Kind::A
+            ),
+            reply(
+                "149.112.112.112",
+                answer(Code::Answered, false, true, &["45.33.32.156"], &[])
+            )
+        );
+        assert_eq!(
+            asking.first(
+                &[address("9.9.9.9"), address(ROUTER)],
+                &named("c2.example.net"),
+                Kind::A
+            ),
+            Err(
+                "9.9.9.9:53 did not answer: nothing arrived within 2s; 192.168.10.1:53 did not \
+                 answer: nothing arrived within 2s"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn an_answer_refused_for_an_address_is_said_with_the_lines_to_let_it_through() {
+        let published = feodo();
+        let asking = asking(
+            &published,
+            "/ipblocklist_recommended.txt",
+            refusing_an_address,
+        );
+        let (summary, lines) = explained(
+            &router(Path::new(OFFICE)),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        let display = format!("{OFFICE}/gw01.atomos.yaml");
+        let project = format!("{OFFICE}/atomos.project.yaml");
+        let mut expected = Summary::new("c2.example.net on gw01");
+        expected.row(["File", display.as_str()]);
+        expected.row([
+            "Refused",
+            "yes, by an address in its answer: NXDOMAIN with recursion said available, while \
+             149.112.112.112 answers c2.example.net -- abuse.ch Feodo Tracker lists \
+             45.33.32.156 now",
+        ]);
+        expected.row([
+            "Machine",
+            "192.168.10.1 answered NXDOMAIN, without authority, recursion said available",
+        ]);
+        expected.row([
+            "Upstream",
+            "149.112.112.112 answered NOERROR, without authority, recursion said available: \
+             45.33.32.156, 1.1.1.1",
+        ]);
+        expected.row([
+            "Let it through".to_owned(),
+            format!(
+                "with the lines below, under the dns block of {display}, its reason in your own \
+                 words; under the project's, in {project}, they let it through on every machine \
+                 of it"
+            ),
+        ]);
+        expected.row([
+            "Its journal",
+            "on gw01, `journalctl --unit=unbound.service --grep 'c2.example.net'` shows each \
+             refusal of it, under the feed's word: `rpz: applied [<feed>] ...`",
+        ]);
+        expected.section("Each feed, as gw01 keeps it");
+        expected.row([
+            "abuse.ch Feodo Tracker",
+            "kept since 2026-12-15T00:00:00Z, 312 entries; now it lists 45.33.32.156",
+        ]);
+        assert_eq!(summary, expected);
+        assert_eq!(
+            lines.as_deref(),
+            Some(
+                "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is \
+                 safe>\n      # networks: [private]   -- for their clients alone\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_name_refused_is_answered_with_its_summary_and_one_that_is_no_name_is_refused() {
+        let published = feodo();
+        let asking = asking(&published, "/ipblocklist_recommended.txt", refusing_a_name);
+        let gateway = Path::new(OFFICE).join("gw01.atomos.yaml");
+        super::why_asking(
+            "c2.example.net",
+            Some(&gateway),
+            &Output::new(false),
+            &asking,
+        )
+        .expect("answered");
+        let unnamed = super::why_asking("localhost", Some(&gateway), &Output::new(false), &asking)
+            .expect_err("no name a feed lists");
+        assert!(
+            atomos_journal::said(unnamed.as_ref()).starts_with("the name to ask about: "),
+            "{}",
+            atomos_journal::said(unnamed.as_ref())
+        );
+        let (summary, lines) = explained(
+            &router(Path::new(OFFICE)),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        assert!(lines.is_some());
+        let said = format!("{summary:?}");
+        for wanted in [
+            "yes, by name: NXDOMAIN with authority and recursion said unavailable",
+            "though gw01 fetches no feed of names",
+            "withdrawn since 2026-12-15T00:00:00Z: it refuses nothing; now it lists none of \
+             1.1.1.1",
+        ] {
+            assert!(said.contains(wanted), "{wanted}: {said}");
+        }
+    }
+
+    #[test]
+    fn a_name_the_machine_answers_is_said_so_without_lines_and_a_settled_one_asks_nobody() {
+        let published = feodo();
+        let asking = asking(&published, "/ipblocklist_recommended.txt", answering);
+        let (summary, lines) = explained(
+            &router(Path::new(OFFICE)),
+            &named("one.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        assert_eq!(lines, None);
+        let said = format!("{summary:?}");
+        assert!(said.contains("no: gw01 answers it, 1.1.1.1"), "{said}");
+        assert!(!said.contains("Let it through"), "{said}");
+
+        // Settled by the configuration: nobody is asked.
+        let asking = self::asking(&published, "/nothing", |_, _, _| panic!("never asked"));
+        let (summary, lines) = explained(
+            &router(Path::new(OFFICE)),
+            &named("www.office.example.com"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        assert_eq!(lines, None);
+        let mut expected = Summary::new("www.office.example.com on gw01");
+        expected.row(["File", &format!("{OFFICE}/gw01.atomos.yaml")]);
+        expected.row([
+            "Refused",
+            "never: office.example.com is the instance's domain, and the machine never refuses \
+             it, nor a name below it, whatever a feed lists",
+        ]);
+        assert_eq!(summary, expected);
+    }
+
+    #[test]
+    fn a_machine_that_cannot_be_asked_leaves_what_feodo_says_and_each_allowance_for_some() {
+        let directory = tempfile::tempdir().expect("a directory");
+        for file in ["files.atomos.yaml", "motd"] {
+            std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
+                .expect("copied");
+        }
+        let project = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
+            .expect("the project")
+            + "\ndns:\n  allowances:\n    - name: example.net\n      because: the office's \
+               supplier\n      networks: [private]\n";
+        let written: PathBuf = directory.path().join("atomos.project.yaml");
+        std::fs::write(&written, &project).expect("written");
+        let project_line = project
+            .lines()
+            .position(|line| line == "    - name: example.net")
+            .expect("the project's allowance")
+            + 1;
+        let gateway = std::fs::read_to_string(Path::new(OFFICE).join("gw01.atomos.yaml"))
+            .expect("the router")
+            .replace(
+                "  upstream: [9.9.9.9, 149.112.112.112]\n",
+                "  upstream: [9.9.9.9, 149.112.112.112]\n  allowances:\n    - name: \
+                 c2.example.net\n      because: the vendor's update server\n      client_groups: \
+                 [printers]\n",
+            );
+        let line = gateway
+            .lines()
+            .position(|line| line == "    - name: c2.example.net")
+            .expect("the allowance")
+            + 1;
+        let file: PathBuf = directory.path().join("gw01.atomos.yaml");
+        std::fs::write(&file, gateway).expect("written");
+
+        let published = feodo();
+        let asking = asking(&published, "/ipblocklist_recommended.txt", router_gone);
+        let (summary, lines) = explained(
+            &router(directory.path()),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        assert!(lines.is_some());
+        let said = format!("{summary:?}");
+        for wanted in [
+            "likely: abuse.ch Feodo Tracker lists 45.33.32.156 now, which 149.112.112.112 \
+             answers c2.example.net; gw01 itself could not be asked (192.168.10.1:53 did not \
+             answer",
+            "no answer: 192.168.10.1:53 did not answer: nothing arrived within 2s",
+            "Let through for some clients all the same",
+            &format!(
+                "for the group printers, because the vendor's update server; {}:{line}",
+                file.display()
+            ),
+            &format!(
+                "for the clients of private, because the office's supplier; {}:{project_line}",
+                written.display()
+            ),
+            "not asked: the machine could not be asked; now it lists 45.33.32.156",
+        ] {
+            assert!(said.contains(wanted), "{wanted}: {said}");
+        }
+
+        // Feodo Tracker gone too: nothing to go on, and no feed fetched
+        // with a key that could list it.
+        let published = Published::start();
+        published.publish(
+            "/gone.txt",
+            Document {
+                status: Some(404),
+                ..Document::default()
+            },
+        );
+        let asking = self::asking(&published, "/gone.txt", router_gone);
+        let (summary, lines) = explained(
+            &router(directory.path()),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        assert_eq!(lines, None);
+        let said = format!("{summary:?}");
+        for wanted in [
+            "not known: gw01 could not be asked",
+            "could not be fetched now: fetching https://feodotracker.abuse.ch/",
+            "404",
+        ] {
+            assert!(said.contains(wanted), "{wanted}: {said}");
+        }
+    }
+}

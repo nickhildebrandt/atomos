@@ -17,6 +17,7 @@ pub mod deliver;
 mod der;
 pub mod disabled;
 pub mod facility;
+mod fetcher;
 pub mod images;
 pub mod index;
 pub mod integrity;

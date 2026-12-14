@@ -93,7 +93,7 @@
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, TcpListener, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -254,6 +254,31 @@ pub fn refusing() -> (OwnedFd, SocketAddrV4) {
         .expect("the IPv4 address it was bound to");
     (held, at)
 }
+
+/// A port of the loopback that refuses a datagram, held for as long as the
+/// socket returned with it is: bound, and connected to the discard port of
+/// the loopback (RFC 863), from which no client ever sends. The kernel hands
+/// a connected socket only what comes from the address it is connected to,
+/// and answers every other datagram to the port as it answers one to a port
+/// nobody holds -- ICMP's port unreachable, which a client's connected socket
+/// reads as a refusal at once -- while no other program takes the port
+/// meanwhile, as one bound and given back would not keep from it. Closed on
+/// `exec`, as every socket the standard library opens is.
+///
+/// # Panics
+///
+/// If the loopback has no port to bind: the machine is out of them.
+#[must_use]
+pub fn refusing_datagrams() -> (UdpSocket, SocketAddr) {
+    let held = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback");
+    held.connect((Ipv4Addr::LOCALHOST, DISCARD))
+        .expect("connected to the discard port");
+    let at = held.local_addr().expect("the address it was bound to");
+    (held, at)
+}
+
+/// The discard port (RFC 863): no client sends from it.
+const DISCARD: u16 = 9;
 
 /// The loop of [`started`], with what it reads the kernel by and how long
 /// it waits handed in: `candidates` to start on, `server` the starting and
@@ -509,8 +534,9 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Holding, NotListening, Row, Transport, candidate, descendants, ended, holding,
-        listening_on, refusing, started, started_by, stop, takes_loopback, zombie_or_dead,
+        DISCARD, Holding, NotListening, Row, Transport, candidate, descendants, ended, holding,
+        listening_on, refusing, refusing_datagrams, started, started_by, stop, takes_loopback,
+        zombie_or_dead,
     };
     use crate::timeout::Timeout;
 
@@ -1050,6 +1076,35 @@ mod tests {
             "a process started meanwhile does not inherit it"
         );
         drop(held);
+    }
+
+    #[test]
+    fn a_port_that_refuses_datagrams_refuses_them_at_once_and_stays_taken() {
+        let (held, at) = refusing_datagrams();
+        let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
+        client.connect(at).expect("connected");
+        client.send(b"question").expect("sent");
+        let mut client =
+            atomos_cryptography::tls::Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut answer = [0u8; 16];
+        assert_eq!(
+            client
+                .received(|socket| socket.recv(&mut answer))
+                .map_err(|error| error.kind())
+                .err(),
+            Some(std::io::ErrorKind::ConnectionRefused),
+            "the kernel's own refusal, not silence"
+        );
+        assert_eq!(
+            UdpSocket::bind(at).map_err(|error| error.kind()).err(),
+            Some(std::io::ErrorKind::AddrInUse),
+            "no other program takes it"
+        );
+        assert_eq!(
+            held.peer_addr().expect("connected").port(),
+            DISCARD,
+            "connected to the port nobody sends from"
+        );
     }
 
     #[test]

@@ -32,6 +32,10 @@ fn answered((_, address): (&str, [u8; 4])) -> String {
 /// unbound module, with where it forwards and what it checks.
 const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 
+/// The resolver's fragment of the threat protection: the zones it asks, and
+/// whose clients each is for (decision 0089).
+const THREATS: &str = "/etc/unbound/atomos.d/20-threats.conf";
+
 /// The port a resolver is asked on over TLS (RFC 7858).
 const TLS_PORT: u16 = 853;
 
@@ -138,6 +142,205 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.extend(over_tls(dns));
     out.extend(of_the_world(dns, block));
+    out.extend(threats(config));
+    out
+}
+
+/// What the resolver refuses as the threat feeds list it (decision 0089),
+/// asked of the running machine: each feed's canary -- a name of atomos's
+/// own the fetcher writes into every version it keeps -- refused with the
+/// answer a refusal gives, NXDOMAIN with recursion said unavailable, and the
+/// refusal logged under the feed's word; which is only true once the feed
+/// was fetched from the world, checked, kept and read by the resolver. Broken
+/// by an answer of the resolver's own for the canary, which it gives before
+/// any zone of a policy's. Each feed's kept version said in the versions'
+/// zone, which `atomos dns why` asks. And each name `dns.allowances` -- the
+/// machine's or the project's -- lets through, in its zone.
+fn threats(config: &Config) -> Vec<Expectation> {
+    // A machine with a `dns` block is protected unless its project turns
+    // the protection off.
+    let Some(protection) = crate::threats::of(config) else {
+        return crate::threats::turned_off(config)
+            .map(|off| turned_off(off.defined.line()))
+            .into_iter()
+            .collect();
+    };
+    let mut out: Vec<Expectation> = protection
+        .feeds
+        .iter()
+        .flat_map(|feed| [refused(config, *feed), version(*feed)])
+        .collect();
+    // Which feeds the fetcher is told: those the project's use allows, a
+    // keyed one where the project's `use` says it may.
+    for feed in &protection.feeds {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("dns:threats/fetched/{}", feed.word()),
+            level: Level::One,
+            origin: match (&config.usage, feed.keyed()) {
+                (Some(usage), true) => Origin::declared("use", usage.defined.line()),
+                _ => Origin::defaulted("dns"),
+            },
+            check: Check::FileContains {
+                path: atomos_threats::settings::FILE.to_owned(),
+                needle: format!("feed {}\n", feed.word()),
+            },
+        });
+    }
+    for (index, allowed) in protection.allowed.iter().enumerate() {
+        out.extend(let_through(index, allowed));
+    }
+    out
+}
+
+/// That a machine whose project turns the protection off, on `line` of its
+/// file, refuses nothing as a threat: no file of the resolver's
+/// configuration opens a response policy zone. Asked of every file under the
+/// resolver's directory, the fragments it includes with them, by `grep`'s
+/// own answer -- 1, it ran and found none -- so that a directory it could
+/// not read fails the claim. Broken by a zone of a policy's given to the
+/// resolver, which reads it without its file and refuses nothing.
+fn turned_off(line: u64) -> Expectation {
+    Expectation {
+        breaker: told_the_resolver(&[
+            "rpz:",
+            "    name: \"broken.threats.atomos.ts13.de.\"",
+            "    zonefile: \"/run/atomos-broken.rpz\"",
+        ]),
+        id: "dns:threats/off".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("dns.threat_protection", line),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1".to_owned(),
+            ],
+        },
+    }
+}
+
+/// That the resolver refuses `feed`'s canary, and logs it: the feed fetched,
+/// checked, kept and read.
+fn refused(config: &Config, feed: atomos_threats::feed::Feed) -> Expectation {
+    let canary = feed.canary();
+    let word = feed.word();
+    Expectation {
+        breaker: told_the_resolver(&[
+            "server:",
+            &format!("    local-data: \"{canary}. 300 IN A 127.0.0.1\""),
+        ]),
+        id: format!("dns:threats/{word}"),
+        level: Level::Four,
+        origin: if feed.keyed() {
+            Origin::written(
+                "dns.feeds_key",
+                config
+                    .dns
+                    .as_ref()
+                    .and_then(|dns| dns.value.feeds_key.as_ref())
+                    .map(|key| key.defined.line()),
+            )
+        } else {
+            Origin::defaulted("dns")
+        },
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$(dig +time=3 +tries=1 {canary}) && printf '%s\\n' \"$said\" | \
+                     grep -q 'status: NXDOMAIN' && printf '%s\\n' \"$said\" | grep -q \
+                     'flags: qr aa rd;' && journalctl --boot --unit={RESOLVER} --output=cat \
+                     --no-pager | grep -qF 'rpz: applied [{word}] {canary}. rpz-nxdomain'"
+                ),
+            ],
+        },
+    }
+}
+
+/// That the resolver says `feed`'s kept version, since when and how many
+/// entries, as a TXT record of the versions' zone: what `atomos dns why`
+/// shows. Broken by an answer of the resolver's own for the name.
+fn version(feed: atomos_threats::feed::Feed) -> Expectation {
+    let name = feed.version();
+    Expectation {
+        breaker: told_the_resolver(&[
+            "server:",
+            &format!("    local-data: \"{name}. 300 IN TXT nothing\""),
+        ]),
+        id: format!("dns:threats/{}/version", feed.word()),
+        level: Level::Four,
+        origin: Origin::defaulted("dns"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "dig +time=3 +tries=1 +short TXT {name} | grep -qE '^\"since=[0-9]+ \
+                     entries=[0-9]+\"$'"
+                ),
+            ],
+        },
+    }
+}
+
+/// What the build writes for the `index`th allowance, `allowed`: the name let
+/// through, why, and for whom.
+fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    let zone = format!(
+        "/etc/unbound/policies/allow-{}.{}.rpz",
+        index + 1,
+        atomos_threats::zone::ATOMOS
+    );
+    let line = allowed.at.line;
+    let written = |id: String, field: &str, path: &str, needle: String| Expectation {
+        breaker: Breaker::OfItsKind,
+        id,
+        level: Level::One,
+        origin: Origin::declared(field, line),
+        check: Check::FileContains {
+            path: path.to_owned(),
+            needle,
+        },
+    };
+    let id = format!("dns:threats/allows/{}", allowed.name);
+    out.push(written(
+        id.clone(),
+        "dns.allowances.name",
+        &zone,
+        format!("\n{} CNAME rpz-passthru.\n", allowed.name),
+    ));
+    // Why, in the zone the name is let through by, for whoever reads it
+    // -- and in the log of every answer, which names the zone.
+    out.push(written(
+        format!("{id}/because"),
+        "dns.allowances.because",
+        &zone,
+        format!(
+            "; Let through by dns.allowances: {}: {}\n",
+            allowed.name,
+            allowed.reason()
+        ),
+    ));
+    // For whom: the zone held to the tags of the networks and groups
+    // named, and to no client's where none is.
+    if !allowed.everywhere() {
+        out.push(written(
+            format!("{id}/for"),
+            if allowed.networks.is_empty() {
+                "dns.allowances.client_groups"
+            } else {
+                "dns.allowances.networks"
+            },
+            THREATS,
+            format!(
+                "    zonefile: \"{zone}\"\n    tags: \"{}\"\n",
+                allowed.tags().join(" ")
+            ),
+        ));
+    }
     out
 }
 

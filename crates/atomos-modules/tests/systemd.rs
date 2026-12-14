@@ -16,7 +16,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Root, Service, Session, Stopped, SystemCalls, Timer, User,
+    Mount, Network, Restart, Root, Service, Session, Stopped, SystemCalls, Timer, User, Watch,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -2777,6 +2777,101 @@ fn a_timer_that_cannot_be_written_says_which_one() {
     let error = systemd::timer(&mut blocked, &monthly()).expect_err("nothing can be written");
     assert!(
         error.to_string().contains("thing.timer"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+}
+
+/// A path unit that starts a service when its settings are written.
+fn on_settings() -> Watch<'static> {
+    Watch {
+        service: "thing",
+        description: "Do the thing again when its settings change",
+        file: "/etc/thing/settings",
+    }
+}
+
+#[test]
+fn a_path_unit_starts_its_service_when_its_file_is_written() {
+    let mut rootfs = Rootfs::new();
+    systemd::watch(&mut rootfs, &on_settings()).expect("a writable tree");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.path")
+            .expect("the path unit is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let said = directives(&unit);
+    for (directive, value) in [
+        ("Description", "Do the thing again when its settings change"),
+        ("PathChanged", "/etc/thing/settings"),
+        ("Unit", "thing.service"),
+        ("WantedBy", "paths.target"),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{unit}"
+        );
+    }
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/paths.target.wants/thing.path")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../thing.path".to_owned())),
+        "enabled, by a link relative to it"
+    );
+}
+
+#[test]
+fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
+    for watch in [
+        Watch {
+            service: "",
+            ..on_settings()
+        },
+        Watch {
+            description: "Do 100% of the thing",
+            ..on_settings()
+        },
+        Watch {
+            file: "/etc/thing/settings\nPathExists=/",
+            ..on_settings()
+        },
+        Watch {
+            file: "etc/thing/settings",
+            ..on_settings()
+        },
+        Watch {
+            file: "/etc/thing/its settings",
+            ..on_settings()
+        },
+    ] {
+        let mut rootfs = Rootfs::new();
+        let Err(error) = systemd::watch(&mut rootfs, &watch) else {
+            panic!("{watch:?} should be refused");
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("is not one line a unit says as it is"),
+            "{}",
+            atomos_journal::said(&error)
+        );
+        assert!(rootfs.entries().is_empty(), "nothing written for {watch:?}");
+    }
+}
+
+#[test]
+fn a_path_unit_that_cannot_be_written_says_which_one() {
+    let mut blocked = Rootfs::new();
+    blocked
+        .link("/etc/systemd", "../run/systemd")
+        .expect("a link");
+    let error = systemd::watch(&mut blocked, &on_settings()).expect_err("nothing can be written");
+    assert!(
+        error.to_string().contains("thing.path"),
         "{}",
         atomos_journal::said(&error)
     );

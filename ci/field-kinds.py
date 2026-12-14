@@ -26,7 +26,10 @@ means. This holds the table to the schema and to the rules:
   what its absence means as a block, so `list`, `feature` and `settings`
   may differ -- with an opening and its narrowing one kind, the two sides
   of who reaches what (`ports`: a route's narrows, a service's opens).
-  Apart are a record, which no person writes, and a test's kind key -- a
+  Apart are a record, which no person writes; a reference named, by P3,
+  for the list it refers to -- in a block that encloses it, or, for a
+  narrowing, anywhere in its file (`dns.allowances.client_groups`, the
+  names of `firewall.client_groups`); and a test's kind key -- a
   row of `tests` whose absence reads `none: a kind of test, ...` -- which
   names the property the test asks of rather than setting it
   (`tests.dhcp` beside `networks.dhcp`); a test's other fields, `port`,
@@ -116,8 +119,10 @@ def compared(rows):
     record, a test's kind key, and a reference named, by P3, for the list
     it refers to -- a value whose leaf is that of a list declared in a block
     that encloses it, or at the file's top (`firewall.routes.client_groups`,
-    the names of `firewall.client_groups`): one word for one thing, said
-    where it is declared."""
+    the names of `firewall.client_groups`), or a narrowing whose leaf is that
+    of a list its file declares anywhere, the entries it narrows to
+    (`dns.allowances.client_groups`): one word for one thing, said where it
+    is declared."""
     lists = {(file, path) for file, path, kind, _ in rows if kind in CONTAINERS}
     out = {}
     for row in rows:
@@ -132,6 +137,8 @@ def compared(rows):
         if kind in VALUES and any(
             (file, f"{scope}.{leaf}" if scope else leaf) in lists for scope in scopes
         ):
+            continue
+        if kind == "narrowing" and any(f == file and leaf_of(p) == leaf for f, p in lists):
             continue
         out.setdefault(leaf, []).append(row)
     return out
@@ -247,6 +254,21 @@ def breakers(walk, rows):
     if held:
         added = (held[0], "zz." + leaf_of(held[1]))
         yield "a leaf a list in one place and a value in another", (walk + [added + (False,)], rows + [added + ("fact", "none")])
+    # A narrowing named as a list of the other file alone: the exemption of
+    # a reference is its own file's, and this is two words in one.
+    lists = {(r[0], leaf_of(r[1])) for r in rows if r[2] in CONTAINERS}
+    foreign = next(
+        (
+            (file, leaf)
+            for file, leaf in sorted(lists)
+            if ("project" if file == "machine" else "machine", leaf) not in lists
+        ),
+        None,
+    )
+    if foreign:
+        other = "project" if foreign[0] == "machine" else "machine"
+        added = (other, "zz." + foreign[1])
+        yield "a narrowing named as a list of the other file", (walk + [added + (False,)], rows + [added + ("narrowing", "none")])
     # A test's field that is not its kind key, its name given to a value of
     # another kind and to nothing else: compared like any.
     asked = next(

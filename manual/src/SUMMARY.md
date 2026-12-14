@@ -72,6 +72,7 @@
   - [Rate limits and floods](concepts/rate-limits-and-floods.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [Security model and hardening](concepts/security-model.md)
+  - [DNS threat protection](concepts/dns-threat-protection.md)
   - [How atomos compares](concepts/atomos-compared.md)
 
 # Reference

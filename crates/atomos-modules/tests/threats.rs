@@ -1,0 +1,707 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The DNS threat protection (decision 0089): what the build writes for the
+//! fetcher, the loader and the resolver -- and Unbound itself, started on
+//! what the build wrote, refusing what a feed lists, answering what is
+//! allowed for whom it is allowed, and reading a zone again when it changed.
+
+mod common;
+
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::Module as _;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::step::Step;
+use atomos_modulekit::written::Written;
+use atomos_modules::threats::Threats;
+use atomos_threats::feed::Feed;
+use atomos_threats::zone::{Action, Trigger};
+
+use common::files::text;
+use common::oracle::{contained, laid_out, scratch};
+use common::sandboxes::Nothing;
+use common::{build_config, of_a_project, on};
+
+/// The project of [`ROUTER`]: an office, commercial as a project that says
+/// nothing is.
+const OFFICE: &str = "\
+domain: office.example.com
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: external
+    internet: exposed
+";
+
+/// An office's router, which asks upstream and lets nothing through.
+const ROUTER: &str = "\
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+networks:
+  - network: lan
+    role: provider
+  - network: external
+    role: consumer
+    address: dhcp
+vault:
+  unlock: passphrase
+";
+
+/// The project of a club: not commercial, and a name every machine of it
+/// lets through.
+const CLUB: &str = "\
+name: club
+domain: club.example.org
+use: not_for_profit
+dns:
+  allowances:
+    - name: partner.example.net
+      because: the partner club's results, on every machine
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+  - name: uplink
+    internet: exposed
+machines:
+  - name: gw
+    instances: one
+";
+
+/// Its router, which fetches with abuse.ch's key and lets three names
+/// through: one for a group's clients, one for a network's, one for every
+/// client.
+const CLUB_ROUTER: &str = "\
+networks:
+  - network: lan
+    role: provider
+  - network: guests
+    role: provider
+  - network: uplink
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+  feeds_key: vault:feeds-key
+  allowances:
+    - name: files.example.net
+      because: the printers' firmware is fetched from there
+      client_groups: [printers]
+    - name: tools.example.net
+      because: the lab's tools, which a feed listed once by mistake
+      networks: [lan]
+    - name: shared.example.net
+      because: the club's calendar
+    - name: c2.example.net
+      because: the printers' vendor, whose address a feed lists
+      client_groups: [printers]
+firewall:
+  client_groups:
+    - name: printers
+      network: lan
+      clients:
+        - address: 192.168.10.50
+vault:
+  unlock: passphrase
+";
+
+const SETTINGS: &str = "/etc/atomos/threats";
+const FRAGMENT: &str = "/etc/unbound/atomos.d/20-threats.conf";
+const PASSED: &str = "/etc/unbound/policies/passthru.atomos.ts13.de.rpz";
+
+#[test]
+fn a_machine_that_asks_upstream_refuses_what_the_feeds_its_use_allows_list() {
+    // Taken to be commercial: Feodo Tracker alone, free for any use.
+    let image = build_config(&on(OFFICE, ROUTER), &Nothing);
+    let settings = text(&image, SETTINGS);
+    let said: Vec<&str> = settings
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.starts_with("passed "))
+        .collect();
+    assert_eq!(
+        said,
+        ["feed feodo", "upstream 9.9.9.9", "upstream 149.112.112.112"]
+    );
+    // Each name never refused, whose addresses Feodo Tracker may not list.
+    for name in ["office.example.com", "deb.debian.org", "ptbtime1.ptb.de"] {
+        assert!(
+            settings.contains(&format!("\npassed {name}\n")),
+            "{name} in:\n{settings}"
+        );
+    }
+    let fragment = text(&image, FRAGMENT);
+    assert!(
+        fragment.contains(
+            "\nrpz:\n    name: \"feodo.threats.atomos.ts13.de.\"\n    zonefile: \
+             \"/var/lib/atomos-threats/feodo.rpz\"\n    # Whatever a zone says, a refusal: \
+             NXDOMAIN, logged.\n    rpz-action-override: nxdomain\n"
+        ),
+        "{fragment}"
+    );
+    assert!(
+        fragment.contains("    rpz-log-name: \"feodo\"\n"),
+        "{fragment}"
+    );
+    // The versions' zone, local data the fetcher writes, before the feeds.
+    assert!(
+        fragment.contains(
+            "\nrpz:\n    name: \"versions.threats.atomos.ts13.de.\"\n    zonefile: \
+             \"/var/lib/atomos-threats/versions.rpz\"\n\nrpz:\n    name: \"feodo."
+        ),
+        "{fragment}"
+    );
+    // The names never refused come first, and pass every name below them.
+    assert!(
+        fragment.find("passthru.atomos.ts13.de").expect("passed")
+            < fragment.find("feodo.threats").expect("the feed")
+    );
+    let passed = text(&image, PASSED);
+    for name in [
+        "office.example.com",
+        "feodotracker.abuse.ch",
+        "ptbtime1.ptb.de",
+        "sth2.nts.netnod.se",
+    ] {
+        assert!(
+            passed.contains(&format!(
+                "\n{name} CNAME rpz-passthru.\n*.{name} CNAME rpz-passthru.\n"
+            )),
+            "{name} in:\n{passed}"
+        );
+    }
+    assert!(!passed.contains("urlhaus"), "{passed}");
+    // Answers are held to the zones before their signatures are checked.
+    assert!(
+        text(&image, atomos_modules::unbound::CONFIGURATION)
+            .contains("\n    module-config: \"respip validator iterator\"\n"),
+    );
+    assert!(!fragment.contains("define-tag"), "{fragment}");
+}
+
+#[test]
+fn threats_writes_its_goldens() {
+    // A company's router, Feodo Tracker alone; and a club's, abuse.ch's key
+    // given and three names let through, for a group, a network and every
+    // client.
+    common::built_on(OFFICE, ROUTER).golden("threats", "threats/commercial");
+    common::built_assembled(of_a_project(CLUB, CLUB_ROUTER)).golden("threats", "threats/club");
+}
+
+#[test]
+fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
+    let image = build_config(&on(OFFICE, ROUTER), &Nothing);
+    let fetcher = text(&image, "/etc/systemd/system/atomos-threats.service");
+    for line in [
+        "\nExecStart=/usr/lib/atomos/atomos-threats fetch\n",
+        "\nUser=atomos-threats\n",
+        "\nStateDirectory=atomos-threats\n",
+        "\nType=oneshot\n",
+    ] {
+        assert!(fetcher.contains(line), "{line:?} in:\n{fetcher}");
+    }
+    assert!(!fetcher.contains("unbound\n"), "{fetcher}");
+    assert!(!fetcher.contains("LoadCredential"), "{fetcher}");
+    let timer = text(&image, "/etc/systemd/system/atomos-threats.timer");
+    assert!(timer.contains("\nOnCalendar=*:0/15\n"), "{timer}");
+    let loader = text(&image, "/etc/systemd/system/atomos-threats-load.service");
+    for (line, zone) in [
+        ("ExecStartPre", "feodo.threats.atomos.ts13.de"),
+        ("ExecStart", "versions.threats.atomos.ts13.de"),
+    ] {
+        assert!(
+            loader.contains(&format!(
+                "\n{line}=/usr/sbin/unbound-control auth_zone_reload {zone}\n"
+            )),
+            "{loader}"
+        );
+    }
+    assert!(
+        loader.contains("\nSupplementaryGroups=unbound\n"),
+        "{loader}"
+    );
+    assert!(loader.contains("\nDynamicUser=yes\n"), "{loader}");
+    // No network of its own; netlink, over which unbound-control lists the
+    // machine's addresses to resolve Unbound's control-interface:, and
+    // refuses to ask where it cannot.
+    for line in [
+        "\nPrivateNetwork=yes\n",
+        "\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+    ] {
+        assert!(loader.contains(line), "{line:?} in:\n{loader}");
+    }
+    let watching = text(&image, "/etc/systemd/system/atomos-threats-load.path");
+    assert!(
+        watching.contains("\nPathChanged=/var/lib/atomos-threats/changed\n"),
+        "{watching}"
+    );
+    assert!(image.exists("/etc/systemd/system/paths.target.wants/atomos-threats-load.path"));
+    assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-threats.timer"));
+    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-threats.service"));
+    assert!(text(&image, "/etc/passwd").contains("\natomos-threats:x:"));
+}
+
+#[test]
+fn a_machine_with_no_way_out_refuses_nothing_as_a_threat() {
+    // Q-268: it asks nobody, and its resolver refuses every name it does
+    // not serve already.
+    let built = common::built_assembled(common::router_of(false));
+    assert!(!built.image.exists(SETTINGS));
+    assert!(!built.image.exists(FRAGMENT));
+    assert!(
+        !built
+            .text(atomos_modules::unbound::CONFIGURATION)
+            .contains("respip")
+    );
+}
+
+#[test]
+fn a_project_that_is_not_commercial_fetches_with_abuse_ch_s_key() {
+    let config = of_a_project(CLUB, CLUB_ROUTER);
+    let image = build_config(&config, &Nothing);
+    assert_eq!(
+        text(&image, SETTINGS)
+            .lines()
+            .filter(|line| line.starts_with("feed "))
+            .collect::<Vec<_>>(),
+        ["feed feodo", "feed urlhaus", "feed threatfox"]
+    );
+    let table = text(&image, "/etc/atomos/credentials.d/threats");
+    assert!(
+        table.contains("\ngive\tatomos-threats.service\tfeeds_key\tfeeds-key\n"),
+        "{table}"
+    );
+    let fetcher = text(&image, "/etc/systemd/system/atomos-threats.service");
+    assert!(
+        fetcher.contains("\nLoadCredential=feeds_key:/run/atomos-keyring/give\n"),
+        "{fetcher}"
+    );
+    assert!(fetcher.contains("atomos-keyring.service"), "{fetcher}");
+    let passed = text(&image, PASSED);
+    for name in [
+        "club.example.org",
+        "urlhaus-api.abuse.ch",
+        "threatfox-api.abuse.ch",
+    ] {
+        assert!(
+            passed.contains(&format!("\n{name} CNAME")),
+            "{name} in:\n{passed}"
+        );
+    }
+}
+
+#[test]
+fn an_allowance_is_let_through_for_the_clients_it_names() {
+    let image = build_config(&of_a_project(CLUB, CLUB_ROUTER), &Nothing);
+    let fragment = text(&image, FRAGMENT);
+    for line in [
+        "    define-tag: \"group-printers network-lan\"\n",
+        "    access-control-tag: 192.168.10.0/24 \"network-lan\"\n",
+        "    access-control: 192.168.10.50/32 allow\n",
+        "    access-control-view: 192.168.10.50/32 lan\n",
+        "    access-control-tag: 192.168.10.50/32 \"group-printers network-lan\"\n",
+        "    name: \"allow-1.atomos.ts13.de.\"\n    zonefile: \
+         \"/etc/unbound/policies/allow-1.atomos.ts13.de.rpz\"\n    tags: \"group-printers\"\n",
+        "    name: \"allow-2.atomos.ts13.de.\"\n    zonefile: \
+         \"/etc/unbound/policies/allow-2.atomos.ts13.de.rpz\"\n    tags: \"network-lan\"\n",
+    ] {
+        assert!(fragment.contains(line), "{line:?} in:\n{fragment}");
+    }
+    assert!(
+        fragment.contains(
+            "    name: \"allow-3.atomos.ts13.de.\"\n    zonefile: \
+             \"/etc/unbound/policies/allow-3.atomos.ts13.de.rpz\"\n\nrpz:"
+        ),
+        "every client's, untagged:\n{fragment}"
+    );
+    let allowed = text(&image, "/etc/unbound/policies/allow-2.atomos.ts13.de.rpz");
+    assert!(
+        allowed.contains(
+            "; Let through by dns.allowances: tools.example.net: the lab's tools, which a \
+             feed listed once by mistake\n"
+        ),
+        "{allowed}"
+    );
+    assert!(
+        allowed.ends_with("*.tools.example.net CNAME rpz-passthru.\n"),
+        "{allowed}"
+    );
+}
+
+/// The module's one step for `config`, as the planner writes it.
+fn step_of(config: &atomos_config::schema::Config) -> Step {
+    let mut steps = Threats
+        .steps(config, &Generated::default())
+        .expect("its steps");
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    steps.remove(0)
+}
+
+/// `step` run into `image`, or what refused it, as the journal says it.
+fn threats_ran(step: &Step, image: &mut Rootfs) -> Result<(), String> {
+    Threats
+        .run(
+            step,
+            &mut Build {
+                image,
+                sources: &common::nothing_to_read(),
+                sandbox: &Nothing,
+                written: &Written::default(),
+            },
+        )
+        .map_err(|error| atomos_journal::said(&error))
+}
+
+#[test]
+fn the_clients_are_tagged_for_the_allowances_that_name_them_alone() {
+    // The printers are on lan, which no allowance names here: they carry
+    // their group's tag alone, and guests, which one names, its own.
+    let config = of_a_project(
+        CLUB,
+        &CLUB_ROUTER.replace("networks: [lan]", "networks: [guests]"),
+    );
+    let step = step_of(&config);
+    assert_eq!(
+        step.inputs.get("tagged").map(String::as_str),
+        Some("192.168.20.0/24\t-\tnetwork-guests\n192.168.10.50/32\tlan\tgroup-printers"),
+        "{step:?}"
+    );
+    // A network with no subnet of its own has no clients to name: its
+    // allowance tags nobody, and the feeds refuse for them as for anybody.
+    let mut unaddressed = config;
+    for network in &mut unaddressed.networks {
+        if network.name.value == "guests" {
+            network.address.value = "dhcp".to_owned();
+        }
+    }
+    let step = step_of(&unaddressed);
+    assert_eq!(
+        step.inputs.get("tagged").map(String::as_str),
+        Some("192.168.10.50/32\tlan\tgroup-printers"),
+        "{step:?}"
+    );
+}
+
+#[test]
+fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
+    let step = step_of(&of_a_project(CLUB, CLUB_ROUTER));
+    for missing in ["feeds", "upstream", "passed", "allowed", "tagged"] {
+        let mut without = step.clone();
+        without.inputs.remove(missing);
+        let why = threats_ran(&without, &mut common::image()).expect_err("refused");
+        assert!(
+            why.contains(&format!(
+                "a step with no {missing} in it, which the planner does not produce"
+            )),
+            "{why}"
+        );
+    }
+    let unknown = step.clone().with("feeds", "feodo spamhaus");
+    let why = threats_ran(&unknown, &mut common::image()).expect_err("refused");
+    assert!(why.contains("spamhaus"), "{why}");
+    let unaddressed = step.clone().with("upstream", "9.9.9.9 resolver");
+    let why = threats_ran(&unaddressed, &mut common::image()).expect_err("refused");
+    assert!(
+        why.contains("\"resolver\" is no resolver's address"),
+        "{why}"
+    );
+    let unnamed = step.clone().with("passed", "com\tno name of a feed's");
+    let why = threats_ran(&unnamed, &mut common::image()).expect_err("refused");
+    assert!(why.contains("a name never refused: "), "{why}");
+    let unreadable = step.with("allowed", "-files-.example.net\tno reason\t");
+    let why = threats_ran(&unreadable, &mut common::image()).expect_err("refused");
+    assert!(why.contains("a name the check step lets through"), "{why}");
+}
+
+#[test]
+fn a_keyring_table_that_cannot_be_written_says_which_part() {
+    // The table's directory a link, refused rather than followed.
+    let step = step_of(&of_a_project(CLUB, CLUB_ROUTER));
+    let mut image = common::image();
+    image
+        .link("/etc/atomos/credentials.d", "../../run/credentials")
+        .expect("a link");
+    let why = threats_ran(&step, &mut image).expect_err("refused");
+    assert!(why.contains("its part of the keyring's table"), "{why}");
+}
+
+/// The zone the fetcher keeps of `feed` listing `triggers`, as it writes it.
+fn kept(feed: Feed, triggers: &[Trigger]) -> String {
+    let mut triggers = triggers.to_vec();
+    triggers.push(Trigger::Name(feed.canary()));
+    atomos_threats::zone::written(
+        &feed.zone(),
+        &atomos_threats::program::about(feed),
+        Action::Blocked,
+        &triggers,
+    )
+}
+
+/// A zone as URLhaus publishes one, listing `names`, each exactly.
+fn published(names: &[&str]) -> String {
+    let mut text = "$TTL 30\n@ SOA rpz.urlhaus.abuse.ch. hostmaster.urlhaus.abuse.ch. 1 300 \
+                    1800 604800 30\n NS localhost.\n; abuse.ch URLhaus\n"
+        .to_owned();
+    for name in names {
+        text.push_str(name);
+        text.push_str(" CNAME . ; Malware download\n");
+    }
+    text
+}
+
+/// What the resolver of the club's router answers: a server standing for
+/// the internet on 127.0.0.2, which answers every test name, and the
+/// router's own Unbound on what the build wrote, the feeds' zones as the
+/// fetcher keeps them; asked from a client of `lan`, a printer of the group,
+/// and a client of `guests`.
+const ASKED: &str = "\
+ip link set lo up && ip link add lan type dummy && ip link set lan up
+ip address add 192.168.10.1/24 dev lan && ip address add 192.168.10.5/24 dev lan
+ip address add 192.168.10.50/24 dev lan
+ip link add guests type dummy && ip link set guests up
+ip address add 192.168.20.1/24 dev guests && ip address add 192.168.20.5/24 dev guests
+mount -t tmpfs tmpfs /run && mkdir -p /run/unbound
+unbound -d -c /etc/unbound/internet.conf >/run/internet.log 2>&1 &
+unbound -d >/run/unbound.log 2>&1 &
+i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done
+asked() { r=$(dig +time=1 +tries=1 -b $2 @$3 $1); s=$(echo \"$r\" | sed -n 's/.*status: \\([A-Z]*\\).*/\\1/p'); \
+f=$(echo \"$r\" | sed -n 's/.*flags: \\([a-z ]*\\);.*/\\1/p'); a=$(echo \"$r\" | awk '/^[a-z].*IN.A/ {print $5}'); \
+echo \"$4=$s $f $a\"; }
+";
+
+/// What the oracle's Unbound reads beside what the build wrote, beneath
+/// `at`: root of the namespace already, which the kernel refuses the user it
+/// would become; and the internet, as a server of the test's own on the
+/// loopback, which answers the names unsigned, with addresses on the
+/// internet -- the router refuses an answer naming a private one.
+fn stood_in(at: &std::path::Path) {
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n    use-syslog: no\n    do-not-query-localhost: no\n    \
+         domain-insecure: \"example.net\"\n    domain-insecure: \"abuse.ch\"\n\n\
+         forward-zone:\n    name: \"example.net.\"\n    forward-addr: 127.0.0.2@5353\n\n\
+         forward-zone:\n    name: \"abuse.ch.\"\n    forward-addr: 127.0.0.2@5353\n",
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("etc/unbound/internet.conf"),
+        "server:\n    interface: 127.0.0.2@5353\n    access-control: 127.0.0.0/8 allow\n    \
+         username: \"\"\n    chroot: \"\"\n    pidfile: \"\"\n    do-ip6: no\n    \
+         local-zone: \"example.net.\" static\n    \
+         local-zone: \"abuse.ch.\" static\n    \
+         local-data: \"feodotracker.abuse.ch. 300 IN A 45.33.32.157\"\n    \
+         local-data: \"neighbour.example.net. 300 IN A 45.33.32.157\"\n    \
+         local-data: \"evil.example.net. 300 IN A 45.33.32.66\"\n    \
+         local-data: \"c2.example.net. 300 IN A 45.33.32.156\"\n    \
+         local-data: \"fine.example.net. 300 IN A 45.33.32.7\"\n    \
+         local-data: \"files.example.net. 300 IN A 45.33.32.8\"\n    \
+         local-data: \"tools.example.net. 300 IN A 45.33.32.9\"\n    \
+         local-data: \"www.shared.example.net. 300 IN A 45.33.32.10\"\n\
+         local-data: \"rebinding.example.net. 300 IN A 192.168.1.5\"\n\
+         remote-control:\n    control-enable: no\n",
+    )
+    .expect("written");
+}
+
+/// The feeds' zones beneath `at`, as the fetcher keeps them: Feodo's
+/// addresses, one of them the address of the host Feodo Tracker is fetched
+/// from, a name never refused; URLhaus's own zone, included unchanged, which
+/// lists the instance's domain exactly; ThreatFox's never fetched, which the
+/// resolver starts without; and the versions' zone.
+fn kept_zones(at: &std::path::Path) {
+    let zones = at.join("var/lib/atomos-threats");
+    std::fs::create_dir_all(&zones).expect("a directory");
+    std::fs::write(
+        zones.join("feodo.rpz"),
+        kept(
+            Feed::Feodo,
+            &["45.33.32.156", "45.33.32.157"]
+                .map(|address| Trigger::Address(address.parse().expect("an address"))),
+        ),
+    )
+    .expect("written");
+    let listed = [
+        "evil.example.net",
+        "files.example.net",
+        "tools.example.net",
+        "www.shared.example.net",
+        "club.example.org",
+    ];
+    std::fs::write(zones.join("urlhaus.published"), published(&listed)).expect("written");
+    std::fs::write(
+        zones.join("urlhaus.rpz"),
+        atomos_threats::zone::including(
+            &atomos_threats::program::about(Feed::Urlhaus),
+            &atomos_threats::kept::published_file(
+                std::path::Path::new(atomos_threats::program::DIRECTORY),
+                Feed::Urlhaus,
+            ),
+            &Feed::Urlhaus.canary(),
+        ),
+    )
+    .expect("written");
+    // The versions' zone, as the fetcher says what it keeps.
+    std::fs::write(
+        zones.join(atomos_threats::kept::VERSIONS),
+        atomos_threats::zone::stated(
+            atomos_threats::zone::VERSIONS,
+            &[],
+            &[(Feed::Feodo.version(), "since=5 entries=2".to_owned())],
+        ),
+    )
+    .expect("written");
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, unbound-checkconf, ip and dig, and unshare, and the mechanism stage runs it"]
+fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
+    let config = of_a_project(CLUB, CLUB_ROUTER);
+    let image = build_config(&config, &Nothing);
+    let temporary = scratch("atomos-threats-");
+    let at = temporary.path();
+    laid_out(&image, &["etc/unbound/"], at);
+    stood_in(at);
+    kept_zones(at);
+    let script = format!(
+        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
+         echo checked=$(unbound-checkconf 2>&1 | grep -c ' error: ')\n{ASKED}\
+         asked evil.example.net 192.168.10.5 192.168.10.1 evil\n\
+         asked c2.example.net 192.168.10.5 192.168.10.1 command\n\
+         asked fine.example.net 192.168.10.5 192.168.10.1 fine\n\
+         asked c2.example.net 192.168.10.50 192.168.10.1 command-printer\n\
+         asked canary.urlhaus.threats.atomos.ts13.de 192.168.10.5 192.168.10.1 canary\n\
+         asked files.example.net 192.168.10.5 192.168.10.1 files-lan\n\
+         asked files.example.net 192.168.10.50 192.168.10.1 files-printer\n\
+         asked tools.example.net 192.168.10.5 192.168.10.1 tools-lan\n\
+         asked tools.example.net 192.168.20.5 192.168.20.1 tools-guests\n\
+         asked www.shared.example.net 192.168.20.5 192.168.20.1 shared\n\
+         asked club.example.org 192.168.10.5 192.168.10.1 own\n\
+         asked rebinding.example.net 192.168.10.5 192.168.10.1 rebinding\n\
+         asked feodotracker.abuse.ch 192.168.10.5 192.168.10.1 feed-host\n\
+         asked neighbour.example.net 192.168.10.5 192.168.10.1 neighbour\n\
+         echo version=$(dig +short +time=1 +tries=1 -b 192.168.10.5 @192.168.10.1 TXT \
+         feodo.versions.threats.atomos.ts13.de)\n\
+         sed -i 's/^evil.example.net CNAME .*$/fine.example.net CNAME ./' \
+         /var/lib/atomos-threats/urlhaus.published\n\
+         unbound-control auth_zone_reload urlhaus.threats.atomos.ts13.de >/dev/null\n\
+         r=0; unbound-control auth_zone_reload threatfox.threats.atomos.ts13.de || r=$?\n\
+         echo unfetched-reloaded=$r\n\
+         asked fine.example.net 192.168.10.5 192.168.10.1 reloaded\n\
+         echo logged=$(grep -c 'rpz: applied \\[urlhaus\\] evil.example.net. rpz-nxdomain \
+         192.168.10.5@' /run/unbound.log)\n\
+         echo logged-address=$(grep -c 'rpz: applied \\[feodo\\] 45.33.32.156/32 rpz-nxdomain' \
+         /run/unbound.log)\n\
+         echo allowed-unlogged=$(grep -c 'rpz: applied \\[allow' /run/unbound.log)\n\
+         unbound-control stop >/dev/null",
+        at = at.display()
+    );
+    let (ran, said) = contained(&[], &script);
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
+    assert_eq!(
+        answers,
+        [
+            // Unbound's own checker reads every zone the build wrote; it says
+            // what it cannot read, and ends well all the same.
+            "checked=0",
+            // A listed name: refused, with authority and recursion said
+            // unavailable, which tells a refusal by name from a name that
+            // does not exist.
+            "evil=NXDOMAIN qr aa rd ",
+            // An answer naming a listed address: refused -- recursion said
+            // available, as for a name that does not exist: the log tells.
+            "command=NXDOMAIN qr rd ra ",
+            "fine=NOERROR qr rd ra 45.33.32.7",
+            // A name let through ends the search: an address a later zone
+            // lists does not refuse its answer.
+            "command-printer=NOERROR qr rd ra 45.33.32.156",
+            "canary=NXDOMAIN qr aa rd ",
+            // Let through for the printers alone.
+            "files-lan=NXDOMAIN qr aa rd ",
+            "files-printer=NOERROR qr rd ra 45.33.32.8",
+            // For the network `lan`, and not `guests`.
+            "tools-lan=NOERROR qr rd ra 45.33.32.9",
+            "tools-guests=NXDOMAIN qr aa rd ",
+            // For every client, the name and every name below it.
+            "shared=NOERROR qr rd ra 45.33.32.10",
+            // The instance's own domain, which URLhaus lists exactly, is
+            // never refused: answered as it would be, without authority,
+            // from the internet the namespace has not.
+            "own=SERVFAIL qr rd ra ",
+            // A private address in an answer from the internet, which the
+            // response policy's module before the validator leaves Unbound
+            // to strip all the same: answered, without it.
+            "rebinding=NOERROR qr rd ra ",
+            // The host Feodo Tracker is fetched from, at an address Feodo
+            // lists, is answered all the same; a name of no account at that
+            // address is refused.
+            "feed-host=NOERROR qr rd ra 45.33.32.157",
+            "neighbour=NXDOMAIN qr rd ra ",
+            // What the machine keeps, answered as local data.
+            "version=\"since=5 entries=2\"",
+            // A feed never fetched read again with the rest: the loader
+            // ends well, and the boot is not held back by it.
+            "unfetched-reloaded=0",
+            // The zone read again: what it lists now is refused.
+            "reloaded=NXDOMAIN qr aa rd ",
+            "logged=1",
+            "logged-address=1",
+            // A name let through is answered, and nobody's question logged.
+            "allowed-unlogged=0",
+        ],
+        "{said}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
+    // The ceilings the booted machine is held to
+    // (`hardening:confined/atomos-threats.service` and its loader's), asked
+    // of the units as the build writes them, with abuse.ch's key and without.
+    use atomos_config::expectations::{THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE};
+    for (name, config) in [
+        ("keyless", on(OFFICE, ROUTER)),
+        ("keyed", of_a_project(CLUB, CLUB_ROUTER)),
+    ] {
+        let image = build_config(&config, &Nothing);
+        let temporary = scratch(&format!("atomos-threats-units-{name}-"));
+        let root = temporary.path();
+        laid_out(&image, &["etc/systemd/system/"], root);
+        for program in ["usr/lib/atomos/atomos-threats", "usr/sbin/unbound-control"] {
+            let at = root.join(program);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(&at, b"").expect("the program");
+        }
+        for (unit, ceiling) in [
+            ("atomos-threats.service", THREATS_EXPOSURE),
+            ("atomos-threats-load.service", THREATS_LOADER_EXPOSURE),
+        ] {
+            let out = std::process::Command::new("systemd-analyze")
+                .arg("security")
+                .arg("--offline=true")
+                .arg(format!("--root={}", root.display()))
+                .arg(format!("--threshold={ceiling}"))
+                .arg(unit)
+                .env("LANG", "C")
+                .output()
+                .expect("systemd-analyze runs");
+            let said = String::from_utf8_lossy(&out.stdout);
+            let score = said
+                .lines()
+                .find(|line| line.contains("Overall exposure level"))
+                .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+            assert!(
+                out.status.success(),
+                "{name} {unit}: over {ceiling}: {score}\n{said}"
+            );
+            eprintln!("{name} {unit}: {score}");
+        }
+    }
+}

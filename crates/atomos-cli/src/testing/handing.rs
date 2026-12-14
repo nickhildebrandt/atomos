@@ -134,28 +134,72 @@ fn provided(
     )?)
 }
 
+/// The DNS threat feeds `carried` fetches, as the world serves them
+/// (decision 0089): a `page` line each, at the feed's host and path -- with
+/// abuse.ch's key in it where the feed needs one, as the test's copy of the
+/// vault holds it -- answering the world's list in the feed's format. None
+/// where it fetches none.
+fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Option<String>> {
+    if carried.feeds.is_empty() {
+        return Ok(None);
+    }
+    let mut lines = String::new();
+    for fed in &carried.feeds {
+        let Some(entry) = &fed.entry else {
+            lines.push_str(&fed.page(""));
+            continue;
+        };
+        let Some(shadow) = shadow else {
+            bail!(
+                "{display} fetches {} with abuse.ch's key from a vault the test does not open: \
+                 one a TPM opens, or an image fitted for a test already",
+                fed.feed.word()
+            );
+        };
+        let key = shadow.vault.get(entry).with_context(|| {
+            format!(
+                "abuse.ch's key {display} fetches {} with, {entry:?} in the vault",
+                fed.feed.word()
+            )
+        })?;
+        let key = std::str::from_utf8(key.expose_secret())
+            .map_err(|_| anyhow!("abuse.ch's key, {entry:?} in the vault, is not text"))?;
+        lines.push_str(&fed.page(key.trim()));
+    }
+    Ok(Some(lines))
+}
+
 /// What of the world the prober stands for with a secret of the test's copy
-/// of the vault's: the provider the domain is kept with, and the SFTP target
-/// the machine backs up to.
+/// of the vault's.
+#[derive(Debug)]
+pub(super) struct Stood {
+    /// The provider the domain is kept with.
+    pub(super) provided: Option<atomos_engine::world::Provided>,
+    /// The SFTP target the machine backs up to (V6).
+    pub(super) backed: Option<atomos_engine::world::Backed>,
+    /// The DNS threat feeds it fetches, a `page` line each ([`fed`]).
+    pub(super) fed: Option<String>,
+}
+
+/// What the prober stands for of `carried`'s world ([`Stood`]).
 pub(super) fn stood_for(
     carried: &Carried,
     shadow: Option<&Shadow>,
     display: &str,
-) -> Result<(
-    Option<atomos_engine::world::Provided>,
-    Option<atomos_engine::world::Backed>,
-)> {
-    let provided = carried
-        .keeper
-        .as_ref()
-        .map(|keeper| provided(keeper, shadow, display))
-        .transpose()?;
-    let backed = carried
-        .backup
-        .as_ref()
-        .map(|backup| backed(backup, shadow, display))
-        .transpose()?;
-    Ok((provided, backed))
+) -> Result<Stood> {
+    Ok(Stood {
+        provided: carried
+            .keeper
+            .as_ref()
+            .map(|keeper| provided(keeper, shadow, display))
+            .transpose()?,
+        backed: carried
+            .backup
+            .as_ref()
+            .map(|backup| backed(backup, shadow, display))
+            .transpose()?,
+        fed: fed(carried, shadow, display)?,
+    })
 }
 
 /// The target `backup` names, as the prober stands for it, with the key the
@@ -492,16 +536,23 @@ pub(super) fn handed(
     asking: &str,
     keys: Beside<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
+    let (provider, backed, fed) = keys.stood.map_or((None, None, None), |stood| {
+        (
+            stood.provided.as_ref(),
+            stood.backed.as_ref(),
+            stood.fed.as_deref(),
+        )
+    });
     // The provider's hosts and the pages' named and certified as the time
     // servers are.
     let served: Vec<String> = carried
         .clocks
         .iter()
-        .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
+        .chain(provider.iter().flat_map(|provided| &provided.hosts))
         // A target by its name stands where the zone puts it; one by its
         // address, there.
         .chain(
-            keys.backed
+            backed
                 .iter()
                 .map(|backed| &backed.host)
                 .filter(|host| host.parse::<std::net::Ipv4Addr>().is_err()),
@@ -509,6 +560,7 @@ pub(super) fn handed(
         .chain(&carried.pages)
         .chain(keys.besides.iter().flat_map(|besides| &besides.certified))
         .cloned()
+        .chain(carried.feeds.iter().map(|fed| fed.feed.host().to_owned()))
         .collect();
     let beside = |own: &str, theirs: fn(&Besides) -> &str| {
         format!("{own}{}", keys.besides.map_or_default(theirs))
@@ -522,7 +574,10 @@ pub(super) fn handed(
             "networks",
             beside(&carried.networks, |besides| &besides.world_networks),
         ),
-        ("world", beside(&carried.world, |besides| &besides.world)),
+        (
+            "world",
+            beside(&carried.world, |besides| &besides.world) + fed.unwrap_or_default(),
+        ),
         (
             "wires",
             beside(&plan::for_the_prober(&carried.wires), |besides| {
@@ -537,11 +592,8 @@ pub(super) fn handed(
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
     .chain(keys.clients.map(|clients| ("postgres", clients.to_owned())))
-    .chain(
-        keys.provider
-            .map(|provided| ("provider", provided.terms.clone())),
-    )
-    .chain(keys.backed.into_iter().flat_map(|backed| {
+    .chain(provider.map(|provided| ("provider", provided.terms.clone())))
+    .chain(backed.into_iter().flat_map(|backed| {
         [
             ("backup", backed.terms.clone()),
             ("backup-host-key", backed.host_key.clone()),
@@ -595,7 +647,95 @@ mod tests {
 
     use atomos_cli::arguments::Borrowed;
 
-    use super::{devices, hand, instance_root, logins, postgres_clients};
+    use super::{devices, fed, hand, instance_root, logins, postgres_clients};
+
+    #[test]
+    fn the_threat_feeds_are_handed_as_pages_with_the_key_the_test_s_vault_holds() {
+        // Decision 0089: a feed without a key at its address; URLhaus at the
+        // path its key is in, as the test's copy of the vault holds it; and
+        // a keyed feed with no copy of the vault to read it from refused.
+        use atomos_config::expectations::wire::Fed;
+        use atomos_threats::feed::Feed;
+        use secrecy::SecretBox;
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        assert_eq!(fed(&carried, None, "gw").expect("none"), None);
+        carried.feeds = vec![
+            Fed {
+                feed: Feed::Feodo,
+                entry: None,
+            },
+            Fed {
+                feed: Feed::Urlhaus,
+                entry: Some("abuse-ch".to_owned()),
+            },
+        ];
+        let refused = fed(&carried, None, "gw").expect_err("no vault");
+        assert!(
+            atomos_journal::said(refused.as_ref()).contains("a vault the test does not open"),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+        let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
+        let mut vault =
+            atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+                .expect("a vault");
+        let shadow = super::Shadow {
+            written: String::new(),
+            passphrase,
+            way: atomos_config::schema::vault::Unlock::Hypervisor,
+            vault: atomos_vault::Vault::create(
+                &SecretBox::from(String::from("another")),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
+            .expect("a vault"),
+        };
+        let missing = fed(&carried, Some(&shadow), "gw").expect_err("no key in it");
+        assert!(
+            atomos_journal::said(missing.as_ref()).contains("\"abuse-ch\" in the vault"),
+            "{}",
+            atomos_journal::said(missing.as_ref())
+        );
+        vault
+            .put("abuse-ch", &SecretBox::new(Box::new(b"sesame\n".to_vec())))
+            .expect("kept");
+        let shadow = super::Shadow { vault, ..shadow };
+        let pages = fed(&carried, Some(&shadow), "gw")
+            .expect("handed")
+            .expect("pages");
+        assert!(
+            pages.starts_with(
+                "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t"
+            ),
+            "{pages}"
+        );
+        assert!(
+            pages.contains(
+                "\npage\turlhaus-api.abuse.ch\t443\t/v2/files/exports/sesame/rpz.txt\t200\t"
+            ),
+            "{pages}"
+        );
+        // And as the run is handed them: beside no keeper and no backup.
+        let stood = super::stood_for(&carried, Some(&shadow), "gw").expect("stood for");
+        assert!(stood.provided.is_none(), "no keeper");
+        assert!(stood.backed.is_none(), "no backup");
+        assert_eq!(stood.fed, Some(pages));
+        vault_with_bytes(&carried, shadow);
+    }
+
+    /// A key that is not text is said as such.
+    fn vault_with_bytes(carried: &super::Carried, mut shadow: super::Shadow) {
+        use secrecy::SecretBox;
+        shadow
+            .vault
+            .put("abuse-ch", &SecretBox::new(Box::new(vec![0xff, 0xfe])))
+            .expect("kept");
+        let said = fed(carried, Some(&shadow), "gw").expect_err("bytes");
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("is not text"),
+            "{}",
+            atomos_journal::said(said.as_ref())
+        );
+    }
 
     #[test]
     fn what_is_handed_to_the_prober_is_readable_by_this_user_alone() {

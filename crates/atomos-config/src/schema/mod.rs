@@ -253,6 +253,30 @@ pub struct Config {
     /// file, taken from the project's `update` and `administrators` as it is
     /// assembled.
     pub published: Option<update::Published>,
+
+    /// What the project's file says of its use (`use`), taken from the
+    /// project as the machine is assembled. Absent, the use is taken to be
+    /// commercial (decision 0089), and a feed whose terms forbid that is
+    /// never fetched.
+    pub usage: Option<Spanned<dns::Usage>>,
+
+    /// The project's `dns` block -- its allowances, and whether it turned
+    /// the threat protection off -- taken from the project as the machine
+    /// is assembled (decision 0089).
+    pub project_dns: Option<dns::ProjectDns>,
+}
+
+impl Config {
+    /// The project's use, as the feeds' terms are held to it: commercial
+    /// unless its file says otherwise (decision 0089).
+    #[must_use]
+    pub fn usage(&self) -> atomos_threats::feed::Use {
+        self.usage
+            .as_ref()
+            .map_or(atomos_threats::feed::Use::Commercial, |usage| {
+                usage.value.of_the_feeds()
+            })
+    }
 }
 
 impl Config {
@@ -835,6 +859,19 @@ impl Config {
             }
         }
         out.extend(self.secrets_of_dyndns_and_backup());
+        // abuse.ch's key, which the keyring gives the threat feeds' fetcher
+        // (decision 0089).
+        if let Some(key) = self
+            .dns
+            .as_ref()
+            .and_then(|dns| dns.value.feeds_key.as_ref())
+        {
+            out.push(Reference {
+                field: "dns.feeds_key",
+                at: at(key),
+                entry: key.value.entry().into(),
+            });
+        }
         // Each access's server key, which the build puts in the vault under
         // its network's name where the vault lacks it (Q-132 3a, M3.5).
         for access in &self.wireguard {
@@ -901,9 +938,9 @@ impl Config {
     /// collected is a name a network can hide unnoticed, so a field added
     /// that does is added here.
     ///
-    /// - This machine's own name under `domain`, the instance's: every name
-    ///   the internal CA certifies for it is that name, or the same under a
-    ///   subdomain it runs.
+    /// - This machine's own name under `domain`, the instance's, where there
+    ///   is one: every name the internal CA certifies for it is that name,
+    ///   or the same under a subdomain it runs.
     /// - What its own tests say it serves: a certificate (`tls`, `audit`)
     ///   and a page (`http`).
     /// - What it reaches by name: a name its tests ask its resolver for, any
@@ -913,18 +950,21 @@ impl Config {
     ///
     /// A test that holds where it does not answer names nothing in use.
     #[must_use]
-    pub fn names_in_use(&self, domain: &str) -> Vec<NameInUse> {
+    pub fn names_in_use(&self, domain: Option<&str>) -> Vec<NameInUse> {
         let (field, line) = match self.hostname.as_ref() {
             Some(hostname) => ("hostname", at(hostname)),
             None => ("name", at(&self.name)),
         };
-        let mut out = vec![NameInUse {
-            name: format!("{}.{domain}", self.hostname_or_default()),
-            what: "this machine's name",
-            field,
-            at: line,
-            served: true,
-        }];
+        let mut out: Vec<NameInUse> = domain
+            .map(|domain| NameInUse {
+                name: format!("{}.{domain}", self.hostname_or_default()),
+                what: "this machine's name",
+                field,
+                at: line,
+                served: true,
+            })
+            .into_iter()
+            .collect();
         let tests = self.tests.iter().map(|test| (test, true));
         let asked = self.asks.iter().map(|test| (test, false));
         for (test, own) in tests.chain(asked).filter(|(test, _)| !test.negated()) {
@@ -1077,7 +1117,7 @@ fn reached(
 
 /// The host of an `http` or `https` address, without its port: an address
 /// with an account in it is one no field that names a page lets through.
-fn url_host(url: &str) -> Option<&str> {
+pub(crate) fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     rest.split(['/', '?', '#', ':']).next()
 }

@@ -43,7 +43,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 # The programs of a release, as the effect stage builds them.
-PROGRAMS=(atomos-cli atomos-init atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-update)
+PROGRAMS=(atomos-cli atomos-init atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-update atomos-threats)
 # cargo-deb: maintained, reproducible with SOURCE_DATE_EPOCH, and the
 # version the package is held to (decision 0069).
 CARGO_DEB_VERSION="3.8.0"

@@ -1,0 +1,284 @@
+== /etc/atomos/threats  file, 0644, 0:0
+# Written by atomos: the feeds atomos-threats fetches (decision 0089).
+# Changes here are replaced on the next build; change the configuration instead.
+feed feodo
+upstream 9.9.9.9
+upstream 149.112.112.112
+passed deb.debian.org
+passed digicert.com
+passed epss.empiricalsecurity.com
+passed feodotracker.abuse.ch
+passed github.com
+passed globalsign.com
+passed lencr.org
+passed letsencrypt.org
+passed nvd.nist.gov
+passed objects.githubusercontent.com
+passed office.example.com
+passed osv-vulnerabilities.storage.googleapis.com
+passed pki.goog
+passed ptbtime1.ptb.de
+passed ptbtime4.ptb.de
+passed release-assets.githubusercontent.com
+passed sectigo.com
+passed security-tracker.debian.org
+passed snapshot.debian.org
+passed sth1.nts.netnod.se
+passed sth2.nts.netnod.se
+passed usertrust.com
+passed www.cisa.gov
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:nick
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-threats:x:271:
+nick:x:40907:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::nick
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-threats:!::
+nick:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-threats:x:271:271:atomos-threats:/nonexistent:/usr/sbin/nologin
+nick:x:40907:40907:nick:/home/nick:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-threats:!:::::::
+nick:!:::::::
+== /etc/systemd/system/atomos-threats-load.path  file, 0644, 0:0
+# Written by atomos: what starts atomos-threats-load.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Tell the resolver of each DNS threat feed the fetcher changed
+
+[Path]
+PathChanged=/var/lib/atomos-threats/changed
+Unit=atomos-threats-load.service
+
+[Install]
+WantedBy=paths.target
+== /etc/systemd/system/atomos-threats-load.service  file, 0644, 0:0
+# Written by atomos: the atomos-threats-load service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Tell the resolver to read the DNS threat feeds again
+After=unbound.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de
+ExecStart=/usr/sbin/unbound-control auth_zone_reload versions.threats.atomos.ts13.de
+Restart=on-failure
+DynamicUser=yes
+SupplementaryGroups=unbound
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-threats.service  file, 0644, 0:0
+# Written by atomos: the atomos-threats service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Fetch the DNS threat feeds the resolver refuses names by
+Wants=network-online.target
+After=network-online.target nss-lookup.target unbound.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/atomos-threats fetch
+Restart=on-failure
+User=atomos-threats
+Group=atomos-threats
+StateDirectory=atomos-threats
+MemoryMax=512M
+TasksMax=16
+TimeoutStartSec=10min
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-threats.timer  file, 0644, 0:0
+# Written by atomos: when atomos-threats runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Fetch the DNS threat feeds every quarter of an hour
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=2min
+Persistent=yes
+Unit=atomos-threats.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/multi-user.target.wants/atomos-threats.service  link to ../atomos-threats.service, 0777, 0:0
+== /etc/systemd/system/paths.target.wants/atomos-threats-load.path  link to ../atomos-threats-load.path, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-threats.timer  link to ../atomos-threats.timer, 0777, 0:0
+== /etc/unbound/atomos.d/20-threats.conf  file, 0644, 0:0
+# Written by atomos: the DNS threat feeds, and the names never refused (decision 0089).
+# Changes here are replaced on the next build; change the configuration instead.
+server:
+
+rpz:
+    name: "passthru.atomos.ts13.de."
+    zonefile: "/etc/unbound/policies/passthru.atomos.ts13.de.rpz"
+
+rpz:
+    name: "versions.threats.atomos.ts13.de."
+    zonefile: "/var/lib/atomos-threats/versions.rpz"
+
+rpz:
+    name: "feodo.threats.atomos.ts13.de."
+    zonefile: "/var/lib/atomos-threats/feodo.rpz"
+    # Whatever a zone says, a refusal: NXDOMAIN, logged.
+    rpz-action-override: nxdomain
+    # A refusal by the name asked says recursion is unavailable, which
+    # tells it from a name that does not exist; one by an address in
+    # the answer cannot (Unbound keeps RA there), and its log line does.
+    rpz-signal-nxdomain-ra: yes
+    rpz-log: yes
+    rpz-log-name: "feodo"
+== /etc/unbound/policies/passthru.atomos.ts13.de.rpz  file, 0644, 0:0
+$ORIGIN passthru.atomos.ts13.de.
+$TTL 300
+; Written by atomos; changes here are replaced on the next build: change the configuration instead.
+; The names never refused, which the build derives (decision 0089):
+; deb.debian.org: Debian's archive, which atomos builds from
+; digicert.com: DigiCert's revocation lists and OCSP
+; epss.empiricalsecurity.com: FIRST's exploit prediction scores, which atomos scan reads
+; feodotracker.abuse.ch: where abuse.ch Feodo Tracker is fetched from
+; github.com: where OpenZFS publishes the releases atomos builds
+; globalsign.com: GlobalSign's revocation lists and OCSP
+; lencr.org: Let's Encrypt's revocation lists and OCSP
+; letsencrypt.org: Let's Encrypt, the ACME certificate authority, its issuance
+; nvd.nist.gov: NIST's vulnerability database, which atomos scan reads
+; objects.githubusercontent.com: where GitHub serves a release's files
+; office.example.com: the instance's domain
+; osv-vulnerabilities.storage.googleapis.com: OSV's vulnerability database, which atomos scan reads
+; pki.goog: Google Trust Services' revocation lists and OCSP
+; ptbtime1.ptb.de: a server the clock is kept from
+; ptbtime4.ptb.de: a server the clock is kept from
+; release-assets.githubusercontent.com: where GitHub serves a release's files
+; sectigo.com: Sectigo's revocation lists and OCSP
+; security-tracker.debian.org: Debian's security tracker, which atomos scan reads
+; snapshot.debian.org: Debian's archive as it was, which a lock list pins
+; sth1.nts.netnod.se: a server the clock is kept from
+; sth2.nts.netnod.se: a server the clock is kept from
+; usertrust.com: Sectigo's revocation lists and OCSP
+; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
+@ SOA localhost. nobody.invalid. 1451813772 3600 600 86400 300
+@ NS localhost.
+deb.debian.org CNAME rpz-passthru.
+*.deb.debian.org CNAME rpz-passthru.
+digicert.com CNAME rpz-passthru.
+*.digicert.com CNAME rpz-passthru.
+epss.empiricalsecurity.com CNAME rpz-passthru.
+*.epss.empiricalsecurity.com CNAME rpz-passthru.
+feodotracker.abuse.ch CNAME rpz-passthru.
+*.feodotracker.abuse.ch CNAME rpz-passthru.
+github.com CNAME rpz-passthru.
+*.github.com CNAME rpz-passthru.
+globalsign.com CNAME rpz-passthru.
+*.globalsign.com CNAME rpz-passthru.
+lencr.org CNAME rpz-passthru.
+*.lencr.org CNAME rpz-passthru.
+letsencrypt.org CNAME rpz-passthru.
+*.letsencrypt.org CNAME rpz-passthru.
+nvd.nist.gov CNAME rpz-passthru.
+*.nvd.nist.gov CNAME rpz-passthru.
+objects.githubusercontent.com CNAME rpz-passthru.
+*.objects.githubusercontent.com CNAME rpz-passthru.
+office.example.com CNAME rpz-passthru.
+*.office.example.com CNAME rpz-passthru.
+osv-vulnerabilities.storage.googleapis.com CNAME rpz-passthru.
+*.osv-vulnerabilities.storage.googleapis.com CNAME rpz-passthru.
+pki.goog CNAME rpz-passthru.
+*.pki.goog CNAME rpz-passthru.
+ptbtime1.ptb.de CNAME rpz-passthru.
+*.ptbtime1.ptb.de CNAME rpz-passthru.
+ptbtime4.ptb.de CNAME rpz-passthru.
+*.ptbtime4.ptb.de CNAME rpz-passthru.
+release-assets.githubusercontent.com CNAME rpz-passthru.
+*.release-assets.githubusercontent.com CNAME rpz-passthru.
+sectigo.com CNAME rpz-passthru.
+*.sectigo.com CNAME rpz-passthru.
+security-tracker.debian.org CNAME rpz-passthru.
+*.security-tracker.debian.org CNAME rpz-passthru.
+snapshot.debian.org CNAME rpz-passthru.
+*.snapshot.debian.org CNAME rpz-passthru.
+sth1.nts.netnod.se CNAME rpz-passthru.
+*.sth1.nts.netnod.se CNAME rpz-passthru.
+sth2.nts.netnod.se CNAME rpz-passthru.
+*.sth2.nts.netnod.se CNAME rpz-passthru.
+usertrust.com CNAME rpz-passthru.
+*.usertrust.com CNAME rpz-passthru.
+www.cisa.gov CNAME rpz-passthru.
+*.www.cisa.gov CNAME rpz-passthru.

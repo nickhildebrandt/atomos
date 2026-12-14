@@ -96,7 +96,7 @@ pub(super) fn tested(
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let clients = postgres_clients(&carried.claims, shadow.as_ref(), &display)?;
-    let (provided, backed) = stood_for(carried, shadow.as_ref(), &display)?;
+    let stood = stood_for(carried, shadow.as_ref(), &display)?;
     let boot = Boot {
         path,
         display: &display,
@@ -110,8 +110,7 @@ pub(super) fn tested(
             devices: devices.as_deref(),
             logins: logins.as_deref(),
             clients: clients.as_deref(),
-            provider: provided.as_ref(),
-            backed: backed.as_ref(),
+            stood: Some(&stood),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
             unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
             ..Beside::default()

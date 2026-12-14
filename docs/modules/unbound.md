@@ -94,6 +94,48 @@ One name for all the resolvers, because a public resolver's addresses all prove
 the same one (`dns.quad9.net`, `cloudflare-dns.com`); a list of resolvers of
 different operators over TLS is not a shape the schema has yet.
 
+### Response policy zones
+
+Wherever it asks upstream, every answer is held to response policy zones
+(RPZ) before its signatures are checked -- `module-config: "respip validator
+iterator"`, or `"respip iterator"` where `dns.dnssec: false` says so -- and
+the [`threats`](threats.md) module calls this one's `protect` with what it
+derived ([decision 0089](../decisions/0089-dns-threat-feeds.md)). The
+fragment `atomos.d/20-threats.conf` names the zones in the order Unbound asks
+them, and the first that matches decides:
+
+```text
+  question / answer
+        |
+        v
+  passthru.atomos.ts13.de      the names never refused   -> answered, search ends
+        |
+  allow-<n>.atomos.ts13.de     dns.allowances, by client tag  -> answered, search ends
+        |
+  versions.threats.atomos.ts13.de  each feed's kept version -> TXT, local data
+        |
+  <feed>.threats.atomos.ts13.de  each feed's zone        -> NXDOMAIN, logged
+        |
+        v
+  answered as it was
+```
+
+The names the machine answers from its own data -- its name, its leases,
+the project's machines -- are answered before any zone. A feed's zone is a
+file the fetcher keeps under `/var/lib/atomos-threats`; until its first
+version is there, Unbound says once that it has no file for it and refuses
+nothing by it; a provider's own zone (URLhaus, ThreatFox) is kept unchanged
+beside it and included by it (`$INCLUDE`). Every refusal is answered
+NXDOMAIN whatever a zone says (`rpz-action-override`) and logged with the
+feed's word (`rpz-log-name`). A name a feed lists by name is answered with
+authority and recursion said unavailable (`rpz-signal-nxdomain-ra`), which
+tells it from a name that does not exist; an answer refused for an address a
+feed lists keeps recursion available, as Unbound answers response-IP
+refusals, and only the log tells it from a name that does not exist. A client of an allowance scoped to networks or groups is told
+apart by a tag: a network by its range, a group's client by its address --
+with the view of the network it is on, so that it is answered its network's
+own names as before.
+
 ## Parameters
 
 Unbound has no block of its own. What it writes follows from these fields,
@@ -166,8 +208,11 @@ and refuses every other source, beneath the ruleset.
 baseline every unit of atomos's carries over it. It keeps what answering
 needs: binding port 53 as root, making its control socket in `/run/unbound`
 (`RuntimeDirectory=unbound`) and giving it to its group (`CAP_CHOWN`), and then
-becoming the `unbound` user (`CAP_SETUID`, `CAP_SETGID`); `AF_UNIX` and
-`AF_INET` alone; it writes nothing. That scores 2.4, and the ceiling is 2.7:
+becoming the `unbound` user (`CAP_SETUID`, `CAP_SETGID`); `AF_UNIX`,
+`AF_INET`, and `AF_NETLINK`, over which it lists the machine's addresses
+(`getifaddrs`) before it binds the ones its configuration names -- without
+it, Unbound refuses to start; it writes nothing. That scores 2.4, and the
+ceiling is 2.7:
 an oracle holds Debian's unit with the drop-in under it offline, and the claims
 `hardening:confined/unbound.service` and `hardening:running/unbound.service`
 ask the running machine.
@@ -214,8 +259,9 @@ use at run time, beside Q-402's rule that such things leave an image.
 
 **AppArmor.** Debian ships a profile for Unbound, which images do not load
 yet ([M4.9](../planning/roadmap.md)); when they do, it has to let
-`unbound-control`, run by the service that names the leases, reach the
-socket.
+`unbound-control`, run by the service that names the leases and by the loader
+of the DNS threat feeds, reach the socket, and Unbound read the feeds' zones,
+`/var/lib/atomos-threats/*.rpz`.
 
 ## Cut to atomos
 

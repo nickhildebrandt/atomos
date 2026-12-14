@@ -38,6 +38,7 @@ members = [
     "crates/atomos-cryptography",
     "crates/atomos-scan",
     "crates/atomos-update",
+    "crates/atomos-threats",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -130,6 +131,7 @@ atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-settings = { path = "crates/atomos-settings", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
+atomos-threats = { path = "crates/atomos-threats", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }

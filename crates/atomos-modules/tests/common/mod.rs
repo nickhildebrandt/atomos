@@ -23,6 +23,7 @@
 
 pub(crate) mod debian;
 pub(crate) mod files;
+pub(crate) mod oracle;
 pub(crate) mod projects;
 pub(crate) mod sandboxes;
 pub(crate) mod units;

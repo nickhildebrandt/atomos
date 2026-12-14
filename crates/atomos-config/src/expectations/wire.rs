@@ -180,6 +180,14 @@ pub enum Error {
         /// What it says.
         protocol: String,
     },
+    /// A DNS threat feed there is none of.
+    #[error("line {line}: {word:?} is no DNS threat feed")]
+    Feed {
+        /// The line.
+        line: usize,
+        /// What it says.
+        word: String,
+    },
     /// A vault that opens in no way a test can hand it.
     #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
     Vault {
@@ -308,6 +316,44 @@ pub struct World {
     /// router it leaves through (Q-275): where the world stands
     /// on it.
     pub gateways: Vec<(String, String)>,
+    /// The DNS threat feeds it fetches (decision 0089), each with the vault
+    /// entry abuse.ch's key is in where the feed needs it: the world serves
+    /// each at its address, its list naming [`super::world::LISTED`].
+    pub feeds: Vec<Fed>,
+}
+
+/// A DNS threat feed the machine fetches, as the world serves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fed {
+    /// The feed.
+    pub feed: atomos_threats::feed::Feed,
+    /// The vault entry its key is in, where it needs one -- never the key.
+    pub entry: Option<String>,
+}
+
+impl Fed {
+    /// Its page as the world serves it, a `page` line: at the feed's host
+    /// and path -- `key` in it where the feed needs one -- answering the
+    /// world's list in the feed's format ([`super::world::listed`]).
+    #[must_use]
+    pub fn page(&self, key: &str) -> String {
+        let host = self.feed.host();
+        let url = self.feed.url(key);
+        let path = url.strip_prefix(&format!("https://{host}")).unwrap_or(&url);
+        let mut out = String::new();
+        line(
+            &mut out,
+            &[
+                "page",
+                host,
+                "443",
+                path,
+                "200",
+                &super::world::listed(self.feed),
+            ],
+        );
+        out
+    }
 }
 
 /// The members of a pool of a machine that is not virtual, as the world
@@ -509,6 +555,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     address_from: (from != "-").then(|| from.clone()),
                 });
             }
+            [kind, word, entry] if kind == "feed" => {
+                read.feeds.push(fed_read(index + 1, word, entry)?);
+            }
             [kind, to, key] if kind == "backup" => {
                 read.backup = Some(BackedUp {
                     to: to.clone(),
@@ -594,7 +643,9 @@ fn page_read(
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
 /// the key's name, the vault entry the secret is in, and `address_from` or
 /// `-`, which the prober stands for the provider of (Q-135) -- where the
-/// program is built, which needs a vault opened at boot; for each name
+/// program is built, which needs a vault opened at boot; for each DNS
+/// threat feed it fetches, `feed`, its word and the vault entry abuse.ch's
+/// key is in or `-`, which the world serves (decision 0089); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
 /// address the test names or `-`, which the world has (Q-186); for each
 /// page a test of the project asks it for over HTTPS, `page`, the host, the
@@ -651,6 +702,7 @@ pub fn world(config: &Config) -> String {
         );
     }
     kept_with(&mut out, config);
+    fetched_by(&mut out, config);
     // The target the machine backs up to, where it backs up: its vault opens
     // at boot to give it its keys.
     let opens = config
@@ -688,24 +740,7 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["mount", by, name, subvolume, &mount.path.value]);
     }
     pools_on_disks(&mut out, config);
-    for test in config.asks.iter().filter(|test| !test.negated()) {
-        let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
-            continue;
-        };
-        if let Some((host, port, path)) = super::asks::page(&url.value) {
-            line(
-                &mut out,
-                &[
-                    "page",
-                    host,
-                    port,
-                    &path,
-                    &test.status_or_default().to_string(),
-                    contains.map_or("", |text| text.value.as_str()),
-                ],
-            );
-        }
-    }
+    pages_asked(&mut out, config);
     if let Some(way) = config
         .vault
         .as_ref()
@@ -771,6 +806,61 @@ fn kept_with(out: &mut String, config: &Config) {
             );
         }
     }
+}
+
+/// The pages the project's tests ask the machine for over HTTPS, not turned
+/// round, a `page` line each, which the world serves as they are to be
+/// answered (M1.7).
+fn pages_asked(out: &mut String, config: &Config) {
+    for test in config.asks.iter().filter(|test| !test.negated()) {
+        let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
+            continue;
+        };
+        if let Some((host, port, path)) = super::asks::page(&url.value) {
+            line(
+                out,
+                &[
+                    "page",
+                    host,
+                    port,
+                    &path,
+                    &test.status_or_default().to_string(),
+                    contains.map_or("", |text| text.value.as_str()),
+                ],
+            );
+        }
+    }
+}
+
+/// The DNS threat feeds `config` fetches, a `feed` line each, which the
+/// world serves where the feeds are (decision 0089).
+fn fetched_by(out: &mut String, config: &Config) {
+    let Some(protection) = crate::threats::of(config) else {
+        return;
+    };
+    let entry = config
+        .dns
+        .as_ref()
+        .and_then(|dns| dns.value.feeds_key.as_ref())
+        .map_or("-", |key| key.value.entry());
+    for feed in protection.feeds {
+        line(
+            out,
+            &["feed", feed.word(), if feed.keyed() { entry } else { "-" }],
+        );
+    }
+}
+
+/// A `feed` line's fields, at `line`: the feed its word names, and the vault
+/// entry or `-`.
+fn fed_read(line: usize, word: &str, entry: &str) -> Result<Fed, Error> {
+    Ok(Fed {
+        feed: word.parse().map_err(|_| Error::Feed {
+            line,
+            word: word.to_owned(),
+        })?,
+        entry: (entry != "-").then(|| entry.to_owned()),
+    })
 }
 
 /// What of the world is in front of `network`: the router its fixed
@@ -1748,6 +1838,10 @@ mod tests {
                 pools: Vec::new(),
                 radios: Vec::new(),
                 gateways: Vec::new(),
+                feeds: vec![super::Fed {
+                    feed: atomos_threats::feed::Feed::Feodo,
+                    entry: None,
+                }],
             })
         );
         // A fixed public address's router, where the world stands on its
@@ -1774,6 +1868,20 @@ mod tests {
         assert!(super::world_read("vault\ttpm").is_err());
         assert!(super::world_read("clock").is_err());
         assert!(super::world_read("time\tnow").is_err());
+        assert_eq!(
+            super::world_read("feed\turlhaus\tabuse-ch").map(|read| read.feeds),
+            Ok(vec![super::Fed {
+                feed: atomos_threats::feed::Feed::Urlhaus,
+                entry: Some("abuse-ch".to_owned()),
+            }])
+        );
+        assert_eq!(
+            super::world_read("feed\tspamhaus\t-"),
+            Err(super::Error::Feed {
+                line: 1,
+                word: "spamhaus".to_owned(),
+            })
+        );
     }
 
     #[test]

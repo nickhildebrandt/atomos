@@ -42,6 +42,32 @@ variables:
 # machine serves a network (Q-278). Default: none.
 domain: reference.example.com
 
+# What the project's machines are used for, which decides the DNS threat
+# feeds whose terms allow it: commercial, a company's; not_for_profit, a
+# home's, a club's or a charity's; licensed, a company's that holds
+# Spamhaus's commercial licence of abuse.ch's data (decision 0089).
+# Default: commercial -- the safe reading of a licence.
+use: not_for_profit
+
+# What holds for the resolver of every machine of the project (decision
+# 0089). Default: none.
+dns:
+  # Names a threat feed lists that every machine of the project lets
+  # through all the same, each with every name below it, said among each
+  # machine's decisions. Default: none.
+  allowances:
+    # The name. Required.
+    - name: calendar.partner.example.net
+      # Why it is safe, in the operator's words. Required.
+      because: the partner's shared calendar, which a feed listed by mistake
+      # The project's networks whose clients it is let through for.
+      # Default: none -- every client of every machine.
+      networks: [lan]
+  # Whether every machine that asks upstream refuses what the threat feeds
+  # list; false turns it off, and is a build error until the project
+  # acknowledges threat-protection-off. Default: true.
+  threat_protection: true
+
 # The places the machines are. Default: none, and every machine on UTC in
 # no country (the world's regulatory domain).
 sites:

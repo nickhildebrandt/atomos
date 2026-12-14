@@ -404,8 +404,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  258                                                                                │
-│ Build steps   31                                                                                 │
+│ Expectations  263                                                                                │
+│ Build steps   32                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -416,6 +416,23 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ forwarding   on                              because it serves private                           │
 │ dnssec       every answer checked against    because it serves private, and its clients ask it   │
 │              the root's keys                                                                     │
+│ threats      refused as the feeds list       because the project's file says nothing of its use, │
+│              them: abuse.ch Feodo Tracker    which is taken to be commercial: URLhaus and        │
+│              (CC0 1.0, for any use)          ThreatFox are free for not-for-profit use, or under │
+│                                              Spamhaus's licence, and fetched where the project's │
+│                                              `use` says so and the machine gives abuse.ch's key  │
+│                                              (`dns.feeds_key`)                                   │
+│ exempt                                                                                           │
+│ deb.debian.org, digicert.com, epss.empiricalsecurity.com, feodotracker.abuse.ch, github.com,     │
+│ globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov, objects.githubusercontent.com,         │
+│ office.example.com, osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de,       │
+│ ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org, │
+│ snapshot.debian.org, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov         │
+│                                              because what the machine and atomos need themselves │
+│                                              -- its domain, the names it serves and reaches,     │
+│                                              where it takes its updates and its feeds from, the  │
+│                                              hosts atomos's own tools reach -- whatever a feed   │
+│                                              lists                                               │
 │ persistence  on the pool system              because an installation, which is the default       │
 │                                              target, has a pool, so what it keeps there -- its   │
 │                                              journal, its runtime vault, the datasets it mounts  │
@@ -703,6 +720,109 @@ This exists before the installer does for one reason: a settings file written by
 hand is how a PXE-booted machine gets its bindings, and a file nobody can check
 is a machine that does not come up. What it refuses is in
 [the settings file](settings.md).
+
+## `atomos dns why <name> [config]`
+
+Says why a machine's resolver refuses a name as a DNS threat, or would, and
+gives the lines that let it through ([decision
+0089](decisions/0089-dns-threat-feeds.md), [the threats
+module](modules/threats.md)). It is run where the configuration is: the
+`atomos` command is not on the machine. The configuration is read as
+`atomos validate` reads it, every machine it names in turn; the name as a
+feed's reader reads one -- in lower case, its final dot taken off -- and a
+text that is no such name, `localhost` for one, is refused with why.
+
+What it says, in this order, and where it stops:
+
+1. **A machine that asks no resolver upstream** refuses nothing as a threat:
+   it fetches no feed. Nor does one whose project turns the protection off
+   (`dns.threat_protection: false`), which is said with the line.
+2. **A name the machine never refuses** -- its domain, what it serves or
+   reaches, where it takes its updates and its time from, each feed's own
+   host -- is said with what it is; so is every name below one.
+3. **A name `dns.allowances` lets through for every client**, the
+   machine's or the project's, or one below it, is said with its reason and
+   the line it is written on. An allowance for some clients alone --
+   networks, client groups -- is said too, and the machine still asked, for
+   everyone else.
+4. **The machine's resolver** is asked the name, as a client asks it: over
+   DNS, at its address on each network it serves until one answers, and
+   then for the version of each feed it keeps -- since when, how many
+   entries -- a TXT record of `<feed>.versions.threats.atomos.ts13.de`. A
+   workstation that is no client of the machine is answered REFUSED, and
+   is said to be.
+5. **A resolver the machine asks upstream** is asked the name too, in the
+   order the configuration names them, for the answer without the feeds;
+   it is sent the name to do so, in the clear, as every DNS question is.
+6. **Feodo Tracker's list** is fetched now, over the fetcher's own client
+   and held to its own reader, and the addresses of the upstream answer it
+   lists are said. A feed fetched with abuse.ch's key is not fetched here:
+   the key is in the vault.
+
+The two answers tell the refusals apart. A name a feed lists by name
+(URLhaus, ThreatFox) is answered NXDOMAIN with authority and recursion said
+unavailable. An answer refused for an address in it (Feodo Tracker) is
+NXDOMAIN with recursion said available -- as a name that does not exist is
+-- and only the upstream answer, which names the address, tells the two
+apart. The journal line that shows each refusal on the machine is always
+said: it names the feed, and is the only word on a refusal where the
+machine cannot be asked.
+
+Where the machine refuses the name, or might, the lines that let it through
+follow the summary, on standard output as they are, to go under the
+machine's `dns` block with the reason in your words -- or the project's, for
+every machine of it -- and, as a comment, the networks the machine serves,
+to let it through for their clients alone. Exits with 0 wherever it could
+answer, and 1 where the name or the configuration does not read.
+
+```text
+$ atomos dns why c2.example.net examples/office/gw01.atomos.yaml
+Ask why c2.example.net is refused, on examples/office/gw01.atomos.yaml · 7 steps
+ ✓ [1/7] Read configuration and resolve variables                                              0.0 s
+ ✓ [2/7] Check schema and coherence                                                            0.0 s
+ ✓ [3/7] Check build inputs on this machine                                                    0.0 s
+ ✓ [4/7] Check secret references against the vault                                             0.0 s
+ ✓ [5/7] Ask gw01's resolver, at 192.168.10.1                                                  0.0 s
+ ✓ [6/7] Ask a resolver gw01 asks upstream: 9.9.9.9, 149.112.112.112                           0.0 s
+ ✓ [7/7] Fetch abuse.ch Feodo Tracker now                                                      0.0 s
+┌─ c2.example.net on gw01 ─────────────────────────────────────────────────────────────────────────┐
+│ File            examples/office/gw01.atomos.yaml                                                 │
+│ Refused         yes, by an address in its answer: NXDOMAIN with recursion said available, while  │
+│                 149.112.112.112 answers c2.example.net -- abuse.ch Feodo Tracker lists           │
+│                 45.33.32.156 now                                                                 │
+│ Machine         192.168.10.1 answered NXDOMAIN, without authority, recursion said available      │
+│ Upstream        149.112.112.112 answered NOERROR, without authority, recursion said available:   │
+│                 45.33.32.156, 1.1.1.1                                                            │
+│ Let it through  with the lines below, under the dns block of                                     │
+│                 examples/office/gw01.atomos.yaml, its reason in your own words; under the        │
+│                 project's, in examples/office/atomos.project.yaml, they let it through on every  │
+│                 machine of it                                                                    │
+│ Its journal     on gw01, `journalctl --unit=unbound.service --grep 'c2.example.net'` shows each  │
+│                 refusal of it, under the feed's word: `rpz: applied [<feed>] ...`                │
+├─ Each feed, as gw01 keeps it ────────────────────────────────────────────────────────────────────┤
+│ abuse.ch Feodo Tracker  kept since 2026-12-15T00:00:00Z, 312 entries; now it lists 45.33.32.156  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+dns:
+  allowances:
+    - name: c2.example.net
+      because: <why it is safe>
+      # networks: [private]   -- for their clients alone
+```
+
+(The command's own test: a publisher of its own standing in for Feodo
+Tracker, and resolvers of its own for the machine and upstream -- no real
+name is listed for long.) A name the configuration settles is answered
+without asking anybody:
+
+```text
+$ atomos dns why www.office.example.com examples/office/gw01.atomos.yaml
+...
+┌─ www.office.example.com on gw01 ─────────────────────────────────────────────────────────────────┐
+│ File     examples/office/gw01.atomos.yaml                                                        │
+│ Refused  never: office.example.com is the instance's domain, and the machine never refuses it,   │
+│          nor a name below it, whatever a feed lists                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## `atomos render [config]`
 

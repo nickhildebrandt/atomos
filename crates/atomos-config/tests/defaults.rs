@@ -446,6 +446,11 @@ fn of_the_project(out: &mut Defaults) {
         "networks.wireguard.peers.tunnel",
         if peer.whole_tunnel() { "full" } else { "split" }.to_owned(),
     );
+    let dns: schema::dns::ProjectDns = block("{}\n");
+    default_of(out, p, "dns.threat_protection", dns.protects().to_string());
+    let alone =
+        atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("a machine of nothing");
+    default_of(out, p, "use", alone.usage().word().to_owned());
 }
 
 #[test]

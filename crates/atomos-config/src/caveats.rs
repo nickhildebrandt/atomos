@@ -132,6 +132,23 @@ fn unproved(config: &Config) -> Vec<Warning> {
             .weighed(&crate::risk::without_dnssec(config)),
         );
     }
+    // The threat protection turned off for the whole project: a risk
+    // accepted, never weighed away (decision 0089, MAB's form in 0085).
+    if let Some(off) = crate::threats::turned_off(config) {
+        out.push(
+            Warning::new(
+                &warnings::THREAT_PROTECTION_OFF,
+                format!(
+                    "the project turns the DNS threat protection off (dns.threat_protection, \
+                     line {} of its file): this machine passes on every answer the feeds \
+                     would refuse -- a botnet's server, a host that serves malware -- to every \
+                     client it serves",
+                    off.defined.line()
+                ),
+            )
+            .at("dns.threat_protection", crate::schema::at(off)),
+        );
+    }
     out
 }
 

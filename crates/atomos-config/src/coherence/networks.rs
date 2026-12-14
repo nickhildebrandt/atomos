@@ -454,7 +454,7 @@ fn subdomains_hide_no_name(path: &str, config: &Config) -> Result<(), Error> {
     let Some(domain) = &config.domain else {
         return Ok(());
     };
-    let used = config.names_in_use(&domain.value);
+    let used = config.names_in_use(Some(&domain.value));
     let host = config.hostname_or_default();
     for network in config
         .networks

@@ -1081,6 +1081,12 @@ const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atom
 /// is certified by (M1.7): a drop-in of the test's over its unit.
 const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
 
+/// Where `atomos-threats`, fetching the DNS threat feeds over HTTPS from
+/// the world that serves them in a test, is told the authority that world
+/// is certified by (decision 0089): a drop-in of the test's over its unit.
+const THREATS_TRUSTS: &str =
+    "/etc/systemd/system/atomos-threats.service.d/95-atomos-test-world.conf";
+
 /// Where the resolver a machine that serves a network runs reads a fragment
 /// of the test's own, after what atomos wrote: Unbound's.
 const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
@@ -1089,7 +1095,8 @@ const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 /// asks the world for something it certifies: chrony, for the world's clock
 /// (Q-150), beside every authority the machine trusts; `atomos-dyndns`,
 /// where it asks its domain's provider over HTTPS, for the provider the world
-/// stands for (Q-135); and the daemon, where a claim asks a page the
+/// stands for (Q-135); `atomos-threats`, for the DNS threat feeds the world
+/// serves (decision 0089); and the daemon, where a claim asks a page the
 /// project's tests name, which the world serves (M1.7). OpenSSL, which the
 /// program's HTTPS is (Q-237) and the page's client, looks a certificate up
 /// there by the hash of its subject, and so finds the authority under that
@@ -1134,6 +1141,12 @@ fn trusting_the_world(world: &str, update: bool) -> Result<Vec<(String, String)>
             trusting("the world that serves the pages the claims ask"),
         ));
     }
+    if !read.feeds.is_empty() {
+        out.push((
+            THREATS_TRUSTS.to_owned(),
+            trusting("the world that serves the DNS threat feeds"),
+        ));
+    }
     if update {
         out.push((
             UPDATE_TRUSTS.to_owned(),
@@ -1149,7 +1162,7 @@ fn trusting_the_world(world: &str, update: bool) -> Result<Vec<(String, String)>
             ));
         }
     }
-    if keeps || !read.pages.is_empty() || update {
+    if keeps || !read.pages.is_empty() || !read.feeds.is_empty() || update {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
