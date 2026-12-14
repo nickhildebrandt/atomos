@@ -666,10 +666,19 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     let asking = said
         .lines()
         .position(|line| line.contains("Starting atomos-testd.service"));
+    let (Some(started), Some(asking)) = (started, asking) else {
+        panic!(
+            "the machine never started {}:\n{}",
+            if asking.is_none() {
+                "its daemon"
+            } else {
+                "its backup"
+            },
+            tail(&said)
+        );
+    };
     assert!(
-        started
-            .zip(asking)
-            .is_some_and(|(started, asking)| started > asking),
+        started > asking,
         "the backup started before anything asked for it, at boot:\n{}",
         tail(&said)
     );
