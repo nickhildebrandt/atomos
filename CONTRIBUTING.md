@@ -67,7 +67,12 @@ A Debian 13 machine, with what `ci/host-setup.sh` installs on top of it, run
 once as root: the `-dev` packages §3 links against, the programs the oracles
 and the measurements ask, and the access a virtual machine's fast network
 needs. A tool a test or a measurement comes to need goes into that script in
-the same change.
+the same change -- but for a program an image installs whose package would
+start a daemon on the machine, or whose version has to be the image's: that
+one is named in `ci/oracles/packages`, pinned in its lock list, and laid over
+the machine's own in a namespace of the test's (`cargo xtask oracles`,
+[decision 0077](docs/decisions/0077-oracles-from-pinned-debian-packages.md)),
+and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
@@ -192,7 +197,7 @@ sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
 Two things are unaffected. This governs our own code, not the software in the
-image: dnsmasq, PostgreSQL, systemd and the kernel are C and that is
+image: Unbound, PostgreSQL, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
@@ -439,7 +444,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
-| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
+| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
@@ -535,8 +540,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `[build-dependencies]`.
 - `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
   reference is written from and whose manual pages it holds to that grammar
-  (decision 0071), and on `atomos-output`, and nothing depends on it. It runs in the repository,
-  never on a machine atomos builds, and nothing it links is shipped.
+  (decision 0071), on `atomos-output`, and on `atomos-engine`,
+  `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
+  archive and extractor pin and lay out the oracles' packages (decision
+  0077), and on `atomos-cryptography`, whose digest names a laid-out
+  environment (decision 0074); nothing depends on it. It runs in the repository, never on a
+  machine atomos builds, and nothing it links is shipped.
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -1029,19 +1038,27 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     0 and read: `openssl s_server -accept 127.0.0.1:0` and its `ACCEPT`
     line, as atomos-cryptography's test server has it. That form is proven
     by construction -- the kernel picks the port at the server's own bind,
-    and no table is read -- and is preferred wherever a server has it. A
-    server that must be told its port -- `sshd`, dnsmasq, busybox's `httpd`,
-    QEMU's forwarded ports -- is started by
+    and no table is read -- and is preferred wherever a server has it. So is
+    a server in a network namespace of its own (`unshare --net`), which no
+    other test shares and the test's client enters: nothing else binds a
+    port there, so a fixed one is the server's -- the Kea and Unbound
+    oracles of `atomos-modules/tests/networks.rs`. A server in the test's
+    own namespace that must be told its port -- `sshd`, Unbound, busybox's
+    `httpd`, QEMU's forwarded ports -- is started by
     `atomos_testkit::listening::started`, which holds for any server: it
     hands the server a candidate, told `127.0.0.1`, and returns once the
     kernel says, at one look, that the server is in the test's network
     namespace, that every socket listening on the port is one of the
     server's own descriptors, and that one of them takes `127.0.0.1`; a
     server that ended, or found another's socket there, is stopped with
-    what it started and started again on another. No fixed sleep stands in
-    for "listening", and a client that connects proves nothing. The module says what the proof does not cover: a socket the
-    kernel lets be shared (`SO_REUSEPORT`, a datagram socket's
-    `SO_REUSEADDR`) is proven for the moment of the look. A port that is to
+    what it started and started again on another. The process it is named
+    is the server itself, never an `unshare` or a shell before it: without
+    `--fork` and with `exec` the server keeps the process the test started;
+    behind `--fork` it is that process's child. No fixed sleep stands in
+    for "listening", and a client that connects proves nothing. The module
+    says what the proof does not cover: a socket the kernel lets be shared
+    (`SO_REUSEPORT`, a datagram socket's `SO_REUSEADDR`) is proven for the
+    moment of the look. A port that is to
     refuse is `listening::refusing`, held bound, never listening and closed
     on `exec`; code under test in the test's own process that binds by
     number and says when it cannot takes `listening::candidate`.
@@ -1115,7 +1132,8 @@ socket bound to port 0 whose port outlives it -- a temporary whose port the
 statement reads, a socket dropped before its port is used, or one that ends
 with a block its port leaves -- and asks itself its `FIXED` cases first.
 A server told port 0 and read for the port it got is no socket the test
-binds, and is not a finding: a `FIXED` case holds the check to that. And
+binds, and is not a finding, and neither is a fixed port in a network
+namespace of the server's own: a `FIXED` case holds the check to each. And
 `check_uninterrupted_streams` (rule 38): `ci/uninterrupted-streams.py`
 reads every Rust file of a crate -- product, tests, harness, a test module
 of any form -- for a call that sets a socket's timeout
@@ -1411,7 +1429,7 @@ is documented in the module's own `Tests()` source with the reason.
 ### Generated configuration is validated by the tool that reads it
 
 Wherever this project writes a configuration file in **somebody else's
-grammar** — nftables' ruleset, dnsmasq's fragments, a systemd unit, a
+grammar** — nftables' ruleset, Unbound's and Kea's configurations, a systemd unit, a
 NetworkManager keyfile — it is not enough to assert that we rendered the text we
 meant to render. That tests our own intention against itself. **The tool that
 reads the file has to say the file is valid**, and where it offers a way to ask,
@@ -1422,7 +1440,9 @@ asking is mandatory:
 | The squashfs image | `unsquashfs`, and a differential run against `mksquashfs` |
 | `/etc/nftables.conf` | `nft --check -f`, and the ruleset actually loading on a booted machine |
 | A systemd unit | `systemd --test`, which loads it unprivileged and prints how it split every command line, and `systemd-analyze verify` — and the unit actually starting |
-| dnsmasq's fragments | `dnsmasq --test` |
+| Unbound's configuration and fragments | `unbound-checkconf`, in a mount namespace that puts them where they are read, and a running Unbound asked with `dig` -- over TLS against an upstream of the test's own, refused where the TLS is weaker than the build says |
+| Kea's configuration and its parts | `kea-dhcp4 -t`, with the interfaces it serves made in a network namespace |
+| The names of the leases ([decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md)) | Kea, the service that reads its leases and Unbound running, a DHCP client on a wire to them, and `dig` -- and the service fed a lease file written by an adversary |
 | chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
 | The file a generated `WireGuard` peer is handed | `wg-quick strip`, and `wg setconf` on a `WireGuard` interface in a namespace of its own, whose `wg show` says back the keys, the endpoint and the network |
@@ -1451,7 +1471,8 @@ firewall not loaded.
 
 These are **test-environment oracles** (§3): they run on our machines, never on
 a build path, and a machine without one reports a named skip rather than a
-silent pass.
+silent pass. An oracle on Debian's pinned packages never skips: its stage
+lays them out, and fails where it cannot.
 
 ### What the installer binds, it proves
 

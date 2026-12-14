@@ -4,22 +4,26 @@
 //! as the alias in `.cargo/config.toml` says, so that no script of another
 //! language and no tool beyond the toolchain is needed for them.
 //!
-//! One task so far, the atomos Manual (decision 0070): built from
-//! `manual/` and checked, its command reference rendered from the command
-//! line's own grammar. Nothing here is shipped, and nothing here runs
-//! another program (§3): the manual is built by mdBook as a library. Its
-//! output goes into the target directory cargo built this program into,
-//! where it is not told otherwise, and a build empties nothing outside it
+//! Two tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! checked, its command reference rendered from the command line's own
+//! grammar; and the Debian programs the oracle tests ask, pinned and laid
+//! out (decision 0077). Nothing here is shipped, and nothing here runs
+//! another program (§3): the manual is built by mdBook as a library, and
+//! the packages are fetched, checked and unpacked by atomos's own engine.
+//! Output goes into the target directory cargo built this program into,
+//! where it is not told otherwise, and a task empties nothing outside it
 //! that it did not make.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 mod manual;
+mod oracles;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
 use clap::{Parser, Subcommand};
 
@@ -45,6 +49,44 @@ enum Task {
         #[command(subcommand)]
         what: ManualTask,
     },
+    /// The Debian programs the oracle tests ask, pinned in
+    /// `ci/oracles/packages.lock`.
+    Oracles {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: OraclesTask,
+    },
+}
+
+/// What can be done with the oracles' packages.
+#[derive(Debug, Subcommand)]
+enum OraclesTask {
+    /// Pin the packages `ci/oracles/packages` names, and what they need,
+    /// from Debian's archive as it is now: written to
+    /// `ci/oracles/packages.lock`.
+    Pin,
+    /// Lay the packages the lock list pins out, each held to its SHA-256,
+    /// and say where on standard output.
+    Lay {
+        /// The lock list. Defaults to `ci/oracles/packages.lock`.
+        #[arg(long)]
+        lock: Option<PathBuf>,
+        /// The directory they are laid out beneath. Defaults to
+        /// `target/oracles`.
+        #[arg(long)]
+        into: Option<PathBuf>,
+    },
+}
+
+/// Why a task failed.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// The manual's, or the target directory's.
+    #[error(transparent)]
+    Manual(#[from] manual::Error),
+    /// The oracles'.
+    #[error(transparent)]
+    Oracles(#[from] oracles::Error),
 }
 
 /// What can be done with the manual.
@@ -72,12 +114,19 @@ fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
     output.listen();
-    match located().and_then(|target| {
+    let archive = atomos_oci::archive::Archive::default();
+    let download = |url: &str, most: u64| {
+        archive
+            .fetch_package(url, most)
+            .map_err(atomos_engine::upstream::Unfetched::from)
+    };
+    match located().map_err(Error::from).and_then(|target| {
+        let registry = atomos_modules::registry().map_err(oracles::Error::Registry)?;
         run(
             &tasks.task,
-            &plain(Path::new(manual::SOURCE)),
-            &target,
+            (&plain(Path::new(manual::SOURCE)), &target),
             &output,
+            (&registry, &download),
         )
     }) {
         Ok(()) => ExitCode::SUCCESS,
@@ -143,19 +192,55 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
     }
 }
 
-/// A task, on the manual in `source`, its output under `target` where it
-/// is not told where.
-fn run(task: &Task, source: &Path, target: &Path, output: &Output) -> Result<(), manual::Error> {
-    let Task::Manual { what } = task;
-    match what {
-        ManualTask::Build { into } => manual::build(
-            source,
-            &into.clone().unwrap_or_else(|| target.join("manual/html")),
-            target,
-            output,
-        ),
-        ManualTask::Check => manual::check(source, &target.join("manual/check"), target, output),
-        ManualTask::Vocabulary => manual::vocabulary(source, output),
+/// A task, on the manual in `source` and the workspace above it, its output
+/// under `target` where it is not told where; what it pins pinned from the
+/// archive the modules of `registry` describe, and what it fetches fetched
+/// with `download`.
+fn run(
+    task: &Task,
+    (source, target): (&Path, &Path),
+    output: &Output,
+    (registry, download): (&Registry, oracles::Download<'_>),
+) -> Result<(), Error> {
+    match task {
+        Task::Manual { what } => match what {
+            ManualTask::Build { into } => manual::build(
+                source,
+                &into.clone().unwrap_or_else(|| target.join("manual/html")),
+                target,
+                output,
+            ),
+            ManualTask::Check => {
+                manual::check(source, &target.join("manual/check"), target, output)
+            }
+            ManualTask::Vocabulary => manual::vocabulary(source, output),
+        }
+        .map_err(Error::from),
+        Task::Oracles { what } => {
+            let workspace = plain(&source.join(".."));
+            match what {
+                OraclesTask::Pin => {
+                    let lock =
+                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
+                    output.note(&format!(
+                        "{} pins {} packages",
+                        oracles::LOCK,
+                        lock.packages().len()
+                    ));
+                }
+                OraclesTask::Lay { lock, into } => {
+                    let laid = oracles::lay(
+                        &lock
+                            .clone()
+                            .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                        &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                        download,
+                    )?;
+                    atomos_output::say!("{}", laid.display());
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -192,8 +277,13 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{LOCK, ManualTask, Task, plain, run, said, target_of};
-    use crate::manual;
+    use super::{Error, LOCK, ManualTask, OraclesTask, Task, plain, run, said, target_of};
+    use crate::{manual, oracles};
+
+    /// What a task fetches where it is to fetch nothing.
+    fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        Err(oracles::tests::refused(url))
+    }
 
     #[test]
     fn a_path_is_said_without_its_climbs() {
@@ -209,16 +299,23 @@ mod tests {
         let target = tempfile::tempdir().expect("a directory of the test's own");
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
+        let registry = oracles::tests::registry(false);
         let task = |what| Task::Manual { what };
         run(
             &task(ManualTask::Build { into: None }),
-            &source,
-            target.path(),
+            (&source, target.path()),
             &output,
+            (&registry, &nothing),
         )
         .expect("built");
         assert!(target.path().join("manual/html/index.html").is_file());
-        run(&task(ManualTask::Check), &source, target.path(), &output).expect("checked");
+        run(
+            &task(ManualTask::Check),
+            (&source, target.path()),
+            &output,
+            (&registry, &nothing),
+        )
+        .expect("checked");
 
         let terms = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::copy(
@@ -228,9 +325,9 @@ mod tests {
         .expect("copied");
         run(
             &task(ManualTask::Vocabulary),
-            terms.path(),
-            target.path(),
+            (terms.path(), target.path()),
             &output,
+            (&registry, &nothing),
         )
         .expect("written");
         assert_eq!(
@@ -238,6 +335,70 @@ mod tests {
                 .expect("written"),
             std::fs::read_to_string(source.join(manual::terminology::ACCEPTED)).expect("committed"),
         );
+    }
+
+    #[test]
+    fn the_oracles_are_pinned_in_the_workspace_and_laid_out_where_told_or_in_the_target() {
+        // The workspace above the manual's directory, as `manual/` is in
+        // the repository.
+        let workspace = oracles::tests::workspace("greeting\n");
+        let source = workspace.path().join("manual");
+        let target = oracles::tests::directory();
+        let output = Output::new(false);
+        let task = |what| Task::Oracles { what };
+        let places = (source.as_path(), target.path());
+        let installing = oracles::tests::registry(true);
+        let archive = oracles::tests::archive;
+        run(
+            &task(OraclesTask::Pin),
+            places,
+            &output,
+            (&installing, &archive),
+        )
+        .expect("pinned");
+        let lock = workspace.path().join(oracles::LOCK);
+        assert!(
+            std::fs::read_to_string(&lock)
+                .expect("written")
+                .contains("\npackage greeting "),
+            "pinned into the workspace's lock list"
+        );
+        // Unanswered: said as the archive's.
+        assert!(matches!(
+            run(
+                &task(OraclesTask::Pin),
+                places,
+                &output,
+                (&installing, &nothing)
+            ),
+            Err(Error::Oracles(oracles::Error::Unasked(_)))
+        ));
+
+        // By default, the workspace's list into the target directory.
+        let lay = |lock, into| Task::Oracles {
+            what: OraclesTask::Lay { lock, into },
+        };
+        run(&lay(None, None), places, &output, (&installing, &archive)).expect("laid out");
+        let laid: Vec<_> = std::fs::read_dir(target.path().join(oracles::LAID))
+            .expect("laid out in the target directory")
+            .collect();
+        assert_eq!(laid.len(), 1);
+        // Told where: the list named, into the directory named.
+        let elsewhere = workspace.path().join("elsewhere.lock");
+        std::fs::rename(&lock, &elsewhere).expect("moved");
+        let into = workspace.path().join("laid");
+        run(
+            &lay(Some(elsewhere), Some(into.clone())),
+            places,
+            &output,
+            (&installing, &archive),
+        )
+        .expect("laid out");
+        assert_eq!(std::fs::read_dir(&into).expect("laid out there").count(), 1);
+        assert!(matches!(
+            run(&lay(None, None), places, &output, (&installing, &archive)),
+            Err(Error::Oracles(oracles::Error::File { .. }))
+        ));
     }
 
     /// A program as cargo leaves it at `path`: the program and cargo's lock

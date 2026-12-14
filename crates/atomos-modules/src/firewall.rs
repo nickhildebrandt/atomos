@@ -611,6 +611,7 @@ impl Module for Firewall {
                 then: &[],
                 credentials: &[],
                 environment: &[],
+                groups: &[],
             },
         )
     }

@@ -393,8 +393,8 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  244                                                                                │
-│ Build steps   30                                                                                 │
+│ Expectations  251                                                                                │
+│ Build steps   31                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        8ff101ae4449  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        f9988e152d8e  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        d6a302d9192f  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   99f84866ae35  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     02dffb111767  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        bdd38e32518f  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   382fa8b7469c  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     3d5516d878a6  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -683,72 +683,75 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gateway.atomos.yaml --output gw.efi
-Build examples/office/gateway.atomos.yaml · 50 steps
- ✓ [ 1/50] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/50] Check schema and coherence                                                          0.0 s
- ✓ [ 3/50] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/50] Check secret references against the vault                                           0.0 s
- ✓ [ 5/50] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/50] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/50] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 8/50] Derive build plan                                                                   0.0 s
- ✓ [ 9/50] Check build sandbox                                                                 0.0 s
- ✓ [10/50] Verify signed Debian archive release                                                0.2 s
- ✓ [11/50] Read package indexes                                                                0.1 s
- ✓ [12/50] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/50] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/50] Install the system bus (dbus)                                                      cached
- ✓ [15/50] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/50] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/50] Install Linux kernel and microcode                                                 cached
- ✓ [18/50] Install manual page viewer (man-db)                                                cached
- ✓ [19/50] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/50] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/50] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [22/50] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [23/50] Set keyboard layout: de                                                            cached
- ✓ [24/50] Install the libraries atomos-keyring links                                         cached
- ✓ [25/50] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [26/50] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [27/50] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
- ✓ [28/50] Install packages: tcpdump, vim                                                     cached
- ✓ [29/50] Install OpenSSH server                                                             cached
- ✓ [30/50] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [31/50] Set hostname: gw01                                                                 cached
- ✓ [32/50] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [33/50] Write OS identification: gw01                                                      cached
- ✓ [34/50] Configure DHCP and DNS for network private                                         cached
- ✓ [35/50] Allow SSH login: nick                                                              cached
- ✓ [36/50] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
- ✓ [37/50] Set timezone: Europe/Berlin                                                        cached
- ✓ [38/50] Create user account: nick                                                          cached
- ✓ [39/50] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [40/50] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [41/50] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [42/50] Extract kernel for boot image                                                       0.0 s
- ✓ [43/50] Audit root filesystem for shipping                                                  0.0 s
- ✓ [44/50] Record installed packages                                                           0.0 s
- ✓ [45/50] Compress root filesystem (squashfs, zstd)                                           0.6 s
- ✓ [46/50] Assemble initramfs and unified kernel image                                         0.2 s
- ✓ [47/50] Write unified kernel image                                                          0.1 s
- ✓ [48/50] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [49/50] Write build record and SBOM                                                         0.1 s
- ✓ [50/50] Move outputs into place                                                             0.4 s
+Build examples/office/gateway.atomos.yaml · 53 steps
+ ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/53] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/53] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/53] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/53] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/53] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/53] Derive build plan                                                                   0.0 s
+ ✓ [ 9/53] Check build sandbox                                                                 0.0 s
+ ✓ [10/53] Verify signed Debian archive release                                                1.5 s
+ ✓ [11/53] Read package indexes                                                                0.7 s
+ ✓ [12/53] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [13/53] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [14/53] Install the system bus (dbus)                                                      cached
+ ✓ [15/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [16/53] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [17/53] Install Linux kernel and microcode                                                 cached
+ ✓ [18/53] Install manual page viewer (man-db)                                                cached
+ ✓ [19/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [20/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [21/53] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [22/53] Update into the other slot, and count a new version's boots                        cached
+ ✓ [23/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [24/53] Set keyboard layout: de                                                            cached
+ ✓ [25/53] Install the libraries atomos-keyring links                                         cached
+ ✓ [26/53] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [27/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [28/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [29/53] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [30/53] Install packages: tcpdump, vim                                                     cached
+ ✓ [31/53] Install OpenSSH server                                                             cached
+ ✓ [32/53] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [33/53] Set hostname: gw01                                                                 cached
+ ✓ [34/53] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [35/53] Write OS identification: gw01                                                      cached
+ ✓ [36/53] Configure DHCP and DNS for network private                                         cached
+ ✓ [37/53] Allow SSH login: nick                                                              cached
+ ✓ [38/53] Create and import the pools system and mount /var/lib/postgresql, /srv, /var/log/journal cached
+ ✓ [39/53] Set timezone: Europe/Berlin                                                        cached
+ ✓ [40/53] Create user account: nick                                                          cached
+ ✓ [41/53] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [42/53] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [43/53] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [44/53] Extract kernel for boot image                                                       0.0 s
+ ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [46/53] Record installed packages                                                           0.2 s
+ ✓ [47/53] Remove package tooling                                                              2.0 s
+ ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
+ ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [50/53] Write unified kernel image                                                          0.0 s
+ ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [52/53] Write build record and SBOM                                                         0.2 s
+ ✓ [53/53] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 29 from the cache                                                        │
-│ Packages         224 installed by dpkg, the root's among them; each in the record by version and │
+│ Steps            0 run, 31 from the cache                                                        │
+│ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
-│ Root filesystem  21319 paths, 244.0 MiB (255856640 bytes)                                        │
-│ Boot image       38.2 MiB (40099328 bytes)                                                       │
-│ Memory           1280 MiB to boot and run: the boot image three times -- the firmware's          │
-│                  copy, the initrd, the archive unpacked -- and a gibibyte to run in; the         │
-│                  system is read from its slot                                                    │
+│ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
+│ Boot image       46.6 MiB (48822936 bytes)                                                       │
+│ Memory           1280 MiB to boot and run: the boot image three times -- the firmware's copy,    │
+│                  the initrd, the archive unpacked -- and a gibibyte to run in; the system is     │
+│                  read from its slot                                                              │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
-│ Took             2.4 s                                                                           │
+│ Took             15.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -779,9 +782,10 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     38.2 MiB (40099328 bytes)    gw.efi                                                      │
-│ system  244.0 MiB (255856640 bytes)  gw.root.raw                                                 │
-│ verity  3.9 MiB (4067328 bytes)      gw.root-verity.raw                                          │
+│ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
+│ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
+│ verity  4.0 MiB (4239360 bytes)      gw.root-verity.raw                                          │
+│ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

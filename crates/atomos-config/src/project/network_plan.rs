@@ -5,7 +5,8 @@
 //! wrong, because the other half is in another machine's file or in the
 //! project's.
 //!
-//! - Each network's range is its own, and each subdomain one network's.
+//! - Each network's range is its own, and each subdomain one network's,
+//!   and hides no name of the project's.
 //! - Each fixed address is one host's on its network -- a machine's, its
 //!   provider's, a `WireGuard` peer's -- and none is in the run its provider
 //!   hands out.
@@ -30,7 +31,7 @@ use serde_saphyr::Spanned;
 use super::{Attachment, Entry, Instances, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
-use crate::schema::{Config, at};
+use crate::schema::{Config, NameInUse, at};
 
 /// Two of the project's networks whose ranges share an address: one holds
 /// the other, or they are one.
@@ -86,20 +87,20 @@ pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), Error> {
 }
 
 /// Two of the project's networks under one subdomain: a name below the
-/// domain is one network's.
+/// domain is one network's. A network whose provider hands addresses out
+/// and that declares no subdomain is under its name (decision 0076).
 ///
 /// # Errors
 ///
 /// [`Error::Contradiction`] naming both subdomains' lines.
 pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Error> {
     for (index, network) in project.networks.iter().enumerate() {
-        let Some(subdomain) = &network.subdomain else {
+        let Some(subdomain) = network.own_subdomain() else {
             continue;
         };
         let Some((other, theirs)) = project.networks[..index].iter().find_map(|other| {
             let theirs = other
-                .subdomain
-                .as_ref()
+                .own_subdomain()
                 .filter(|theirs| theirs.value == subdomain.value)?;
             Some((other, theirs))
         }) else {
@@ -113,20 +114,116 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Erro
             ),
             primary: Anchor {
                 location: at(subdomain),
-                field: "networks.subdomain".to_owned(),
+                field: network.own_subdomain_field().to_owned(),
                 note: format!("on {:?}", network.name.value),
             },
             related: vec![Anchor {
                 location: at(theirs),
-                field: "networks.subdomain".to_owned(),
+                field: other.own_subdomain_field().to_owned(),
                 note: format!("and on {:?}", other.name.value),
             }],
             remedy: "a name below the domain resolves to one network; under two, it resolves to \
-                     whichever provider answered first -- give each network a subdomain of its \
-                     own"
-            .to_owned(),
+                     whichever provider answered first -- a network that hands addresses out \
+                     and declares no subdomain answers under its name: give each network a \
+                     subdomain of its own"
+                .to_owned(),
         }
         .at());
+    }
+    Ok(())
+}
+
+/// No network's own subdomain hides a name of the project's (decision 0076):
+/// a single machine's name under the domain, or a name any machine serves or
+/// reaches ([`Config::names_in_use`]) -- whichever machine runs the network,
+/// as a name hidden by one network's resolver is hidden from every client
+/// of it. A machine's own name there is the zone's to answer on a network
+/// it is named on: one it provides, or takes its address on by DHCP.
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] at the subdomain's line, naming the name's, each
+/// in its file.
+pub(super) fn subdomains_hide_no_name(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&Entry, String, Config)],
+) -> Result<(), Error> {
+    let Some(domain) = &project.domain else {
+        return Ok(());
+    };
+    let named: Vec<NameInUse> = machines
+        .iter()
+        .filter(|(entry, ..)| entry.instances.value == Instances::One)
+        .map(|(entry, ..)| NameInUse {
+            name: format!("{}.{}", entry.name.value, domain.value),
+            what: "the name of a machine of the project",
+            field: "machines.name",
+            at: at(&entry.name),
+            served: true,
+        })
+        .collect();
+    for network in &project.networks {
+        let on = network.name.value.as_str();
+        let Some(own) = network.own_subdomain() else {
+            continue;
+        };
+        if !machines.iter().any(|(.., config)| {
+            config
+                .networks
+                .iter()
+                .any(|attached| attached.name.value == on && attached.role.value == Role::Provider)
+        }) {
+            continue;
+        }
+        let zone = format!("{}.{}", own.value, domain.value);
+        let subdomain = (on, own, network.own_subdomain_field());
+        if let Some(hidden) = named.iter().find(|named| named.hidden_by(&zone, None)) {
+            return Err(crate::coherence::a_subdomain_hides(
+                project_path,
+                subdomain,
+                &zone,
+                hidden,
+                hidden.field.to_owned(),
+            ));
+        }
+        for (_, path, config) in machines {
+            let answered = config
+                .networks
+                .iter()
+                .any(|attached| {
+                    attached.name.value == on
+                        && (attached.role.value == Role::Provider
+                            || attached.address.value == "dhcp")
+                })
+                .then(|| format!("{}.{zone}", config.hostname_or_default()));
+            let Some(hidden) = config
+                .names_in_use(&domain.value)
+                .into_iter()
+                .find(|used| used.hidden_by(&zone, answered.as_deref()))
+            else {
+                continue;
+            };
+            // A line the project gave the machine is the project file's,
+            // under the field written there.
+            let (file, field) = config
+                .from_the_project
+                .iter()
+                .find(|owned| owned.at == hidden.at && hidden.field.starts_with(owned.field))
+                .map_or((path.as_str(), hidden.field.to_owned()), |owned| {
+                    (
+                        project_path,
+                        format!("{}{}", owned.written, &hidden.field[owned.field.len()..]),
+                    )
+                });
+            return Err(crate::coherence::a_subdomain_hides(
+                project_path,
+                subdomain,
+                &zone,
+                &hidden,
+                of_its_file(file, project_path, &field),
+            ));
+        }
     }
     Ok(())
 }

@@ -38,7 +38,7 @@ from ([the command line](../cli.md)).
 The root's — `root` and those `base-passwd` fixes — and the ones a
 package's script makes for itself, by name: `_chrony` and `messagebus`
 (D-Bus) on every image, and with the block that installs their package `sshd`,
-`dnsmasq`, the groups `netdev` and `pipewire`. atomos writes
+`unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
 ([the accounts Debian makes](accounts.md), [decision
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
@@ -116,7 +116,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | Block | Also brings | Argued in |
 | --- | --- | --- |
 | `networks` | `network-manager` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
-| a `provider` network | `dnsmasq` answering DNS on it and DHCP where a range is written, `chrony` serving it the time — the openings for UDP and TCP 53, UDP 123 and UDP 67 with a range, each with a rate per client; the `clients` forwarding (Q-199) | [`dnsmasq`](../modules/dnsmasq.md), [`firewall`](../modules/firewall.md) |
+| a `provider` network | Unbound answering DNS on it and Kea DHCP where a range is written, `chrony` serving it the time — the openings for UDP and TCP 53, UDP 123 and UDP 67 with a range, each with a rate per client; the `clients` forwarding (Q-199) | [`unbound`](../modules/unbound.md), [`kea`](../modules/kea.md), [`firewall`](../modules/firewall.md) |
 | `ssh` | `openssh-server`, its units and drop-ins, TCP 22 opened where `reachable_from` says; the host key made at the first boot and kept in the runtime vault where there is a pool | [`ssh`](../modules/ssh.md) |
 | `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |
 | an end of a project's link between sites | `wireguard-tools` and `iputils-ping`; the link's tunnel and its port on the public network, as an access's; what its networks and the other site's send each other let through, and the other end's echo to this one | [`wireguard`](../modules/wireguard.md), [`firewall`](../modules/firewall.md) |

@@ -22,6 +22,10 @@ pub struct Neighbour {
     /// Its address on the network, without its prefix length; none where it
     /// takes one by DHCP, and its name is then the lease's.
     pub address: Option<String>,
+    /// The hardware address it is on the network by, where its file names
+    /// its socket so (Q-119): the one client a lease asking its name is
+    /// given it for. None, and no client is (decision 0076).
+    pub hardware: Option<String>,
     /// Where it is entered in the project file: what the names it is
     /// answered by are derived from.
     pub entered: Location,
@@ -55,9 +59,9 @@ pub struct NamedBy {
     /// from.
     pub entered: Location,
     /// The other networks it runs that this machine is on: told on the first
-    /// of them alone, as dnsmasq gives a name to one lease -- the last
-    /// asked for -- and answers it with that lease's address, on whichever
-    /// of them.
+    /// of them alone, as the service that reads Kea's leases gives a name to
+    /// one lease -- the first to ask for it while that lease lasts -- and the
+    /// resolver answers it with that lease's address, on whichever of them.
     pub also: Vec<String>,
     /// Its name on the network, where it serves the network NTS (Q-263) and
     /// keeps its own clock from somewhere: the clock this machine asks first
@@ -343,6 +347,7 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
         Neighbour {
             name: machine.hostname_or_default().to_owned(),
             address,
+            hardware: attachment.hardware_address().map(str::to_owned),
             entered: at(&entry.name),
         },
     ))

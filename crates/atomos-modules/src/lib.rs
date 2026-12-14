@@ -20,7 +20,6 @@ pub mod apt;
 pub mod backup;
 pub mod bus;
 pub mod deb;
-pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;
 pub mod files;
@@ -30,6 +29,7 @@ pub mod health;
 pub mod hostname;
 pub mod identity;
 pub mod journal;
+pub mod kea;
 pub mod kernel;
 pub mod keyboard;
 pub mod keyring;
@@ -54,6 +54,7 @@ pub mod systemfile;
 pub mod time;
 pub mod timezone;
 pub mod trust;
+pub mod unbound;
 pub mod updates;
 pub mod users;
 pub mod wireguard;
@@ -82,7 +83,8 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(systemfile::SystemFileModule))?;
     registry.add(Box::new(account::AccountModule))?;
     registry.add(Box::new(apt::Apt))?;
-    registry.add(Box::new(dnsmasq::Dnsmasq))?;
+    registry.add(Box::new(unbound::Unbound))?;
+    registry.add(Box::new(kea::Kea))?;
     registry.add(Box::new(drivers::Drivers))?;
     registry.add(Box::new(systemd::SystemdUnit))?;
     registry.add(Box::new(hostname::Hostname))?;
@@ -215,7 +217,6 @@ mod tests {
         ],
         &[
             "backup",
-            "dnsmasq",
             "drivers",
             "dyndns",
             "firewall",
@@ -227,9 +228,11 @@ mod tests {
             "services",
             "ssh",
             "time",
+            "unbound",
             "zfs",
         ],
-        &["kiosk", "networks", "storage"],
+        &["kea", "kiosk", "storage"],
+        &["networks"],
     ];
 
     /// Which modules a module's source reaches: the build script's own

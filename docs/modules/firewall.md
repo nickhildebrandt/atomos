@@ -397,7 +397,7 @@ prober asks a pair it stands on both of.
 | `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
 | `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
 | `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware — asked as a yes or no, with the bound set there first |
-| `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine serves has its `dhcp-host` reservation in that network's dnsmasq file |
+| `firewall:reserved/<name>/<ip>` | L1 | A bound client on a network this machine hands addresses out on has its reservation in that network's part of Kea's configuration, `/etc/kea/subnets/<network>.json` |
 | `firewall:only/<pair>/<group>` | L2 | The pair's rule matches on the group's set |
 | `firewall:narrowed/<pair>/<port>` | L2 | Of the rules that accept the port across the pair, every one matches the sets of the entries that grant it, and one does — asked of what `nft -j list ruleset` answers, rule by rule, not of how its text is laid out (Q-095). One claim per port a narrowed entry names; tried against the same port opened to everyone, where it says no |
 | `firewall:narrowed/<pair>/any` | L2 | For a narrowed entry with no ports: every port the open entry does not carry and no other entry names goes through its groups' sets only |
@@ -681,7 +681,7 @@ firewall:
 
 - [networks](networks.md) — the roles and names every rule is built from
 - [ssh](ssh.md) — the other opening a configuration asks for
-- [dnsmasq](dnsmasq.md) and [time](time.md) — what a provider network is served
+- [unbound](unbound.md), [kea](kea.md) and [time](time.md) — what a provider network is served
 - [hardening](hardening.md) — the kernel's half of the network hardening
 - [apt](apt.md) — installs `nftables`
 - [systemd-unit](systemd-unit.md) — enables the unit that loads the ruleset

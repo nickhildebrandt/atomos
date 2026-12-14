@@ -5,7 +5,7 @@
 //! Every machine keeps time, and a machine that serves a network serves time
 //! on it. Neither is a field: the master prompt says time is configured
 //! without the user having to do anything for it, and a network told where its
-//! clock comes from by DHCP ([`crate::dnsmasq`]) has to find something there.
+//! clock comes from by DHCP ([`crate::kea`]) has to find something there.
 //!
 //! ## Why it matters more than it sounds
 //!
@@ -414,6 +414,7 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
             then: &[],
             credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
             environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
+            groups: &[],
         },
     )
 }

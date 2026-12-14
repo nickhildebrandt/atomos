@@ -101,7 +101,7 @@ crates/atomos-output/src/route.rs	12
 crates/atomos-output/src/summary.rs	2
 crates/atomos-pppoe/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
-crates/atomos-testd/src/answer.rs	97
+crates/atomos-testd/src/answer.rs	94
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	58
 crates/atomos-testd/src/claim.rs	3
@@ -118,7 +118,7 @@ crates/atomos-testd/src/probe/crossing.rs	71
 crates/atomos-testd/src/probe/dhcp.rs	215
 crates/atomos-testd/src/probe/layout.rs	3
 crates/atomos-testd/src/probe/lookup.rs	84
-crates/atomos-testd/src/probe/mod.rs	193
+crates/atomos-testd/src/probe/mod.rs	188
 crates/atomos-testd/src/probe/pages.rs	54
 crates/atomos-testd/src/probe/ports.rs	113
 crates/atomos-testd/src/probe/postgres.rs	111

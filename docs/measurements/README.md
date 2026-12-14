@@ -118,4 +118,6 @@ committed because of its size, say precisely how to regenerate it.
 | [0091](0091-a-root-from-debians-packages.md) | With no base image, which installer lays a root: dpkg made fast, an unpacker of our own, or dpkg replaced? And what did `debian:trixie-slim` give without saying so? |
 | [0092](0092-erofs-or-squashfs.md) | EROFS or squashfs for the system image in its slot -- size per compressor, build time, sequential and random reads through dm-verity, memory, maturity, the writer -- and how large the ESP, the slot, the verity partition and a boot disk must be? |
 | [0093](0093-the-package-free-image.md) | What does taking the package tooling out of a finished image save on `examples/ci`, what goes, and what is said? |
+| [0094](0094-unbound-and-kea.md) | What do Unbound and Kea cost in memory where dnsmasq did both, does Unbound's cache keep a network's names, and how long does Kea's program take to name a lease? |
+| [0095](0095-what-a-packet-socket-sees-before-the-filters.md) | Can a drop at a device's ingress, by `tc` or nftables, keep a frame from Kea's packet socket, and can its replies be stopped on the way out? |
 | [0096](0096-the-build-directory-in-cargo-s-new-layout.md) | Cargo 1.100's build directory: what tells a unit still used from one superseded, what does a sweep on that free, and how does it keep away from the builds and runs beside it? |

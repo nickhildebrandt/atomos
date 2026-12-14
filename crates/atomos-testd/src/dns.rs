@@ -654,43 +654,68 @@ mod tests {
         assert!(!printed.contains("fully validated"), "{printed}");
     }
 
-    /// dnsmasq as every machine runs it -- validating, trusting `anchor`, and
-    /// guarding against rebinding -- on `port` of the loopback, forwarding to
-    /// the world on `upstream`: root in a user namespace of its own, which
-    /// is the user who runs the test, and which dnsmasq keeps to rather than
-    /// giving it up. What it says goes to the test's own standard error.
-    fn validating(port: u16, upstream: u16, anchor: &str) -> std::process::Child {
+    /// Unbound as every machine runs it -- on the configuration the unbound
+    /// module writes, validating, and refusing an answer that rebinds a name
+    /// to a private network -- trusting `anchor` beside the root's keys, on
+    /// `port` of the loopback, forwarding to the world on `upstream`. As the
+    /// image's Unbound, laid over this machine's (decision 0077), as root of
+    /// a user and mount namespace of its own, which is the user who runs the
+    /// test, and which Unbound keeps to rather than becoming one it is
+    /// refused. What the namespace needs beside the module's configuration
+    /// is a fragment of its own, beside it where a test image's test world
+    /// is: its port, its user, and the world on the loopback, which a
+    /// machine's resolver asks nowhere else -- and a port it shares with no
+    /// later socket (`so-reuseport: no`), so that the proof of whose the port
+    /// is holds for as long as it listens. Its files written in `at`.
+    fn validating(
+        at: &std::path::Path,
+        port: u16,
+        upstream: u16,
+        anchor: &str,
+    ) -> std::process::Child {
+        let configuration = at.join(format!("unbound-{port}"));
+        std::fs::create_dir_all(configuration.join("atomos.d"))
+            .expect("a writable temporary directory");
+        std::fs::write(
+            configuration.join("unbound.conf"),
+            atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
+                resolvers: vec![format!("127.0.0.1@{upstream}")],
+                tls: None,
+                refuse_rebinding: true,
+                validate: true,
+            }),
+        )
+        .expect("a writable temporary directory");
+        std::fs::write(
+            configuration.join("atomos.d/90-contained.conf"),
+            format!(
+                "{anchor}server:\n    port: {port}\n    username: \"\"\n    pidfile: \"\"\n    \
+                 use-syslog: no\n    do-not-query-localhost: no\n    so-reuseport: no\n"
+            ),
+        )
+        .expect("a writable temporary directory");
         std::process::Command::new("unshare")
-            .args([
-                "--map-root-user",
-                // By its full path: /usr/sbin need not be on a user's PATH.
-                "/usr/sbin/dnsmasq",
-                "--no-daemon",
-                "--conf-file=/dev/null",
-                "--no-resolv",
-                "--no-hosts",
-                "--bind-interfaces",
-                "--listen-address=127.0.0.1",
-                "--user=root",
-                "--group=root",
-                "--pid-file=",
-                "--dnssec",
-                "--stop-dns-rebind",
-            ])
-            .arg(format!("--port={port}"))
-            .arg(format!("--server=127.0.0.1#{upstream}"))
-            .arg(format!("--{}", anchor.trim()))
+            .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
+            .arg(format!(
+                "{}; mount --bind {} /etc/unbound && mount -t tmpfs tmpfs /run && mkdir \
+                 /run/unbound && exec /usr/sbin/unbound -d",
+                atomos_testkit::oracle::laid_over(),
+                configuration.display()
+            ))
             .stdout(std::process::Stdio::null())
             .spawn()
-            .expect("unshare and dnsmasq run; the mechanism stage checks that they are installed")
+            .expect("unshare runs; the mechanism stage checks that it is installed")
     }
 
-    /// What `dig` says when it asks dnsmasq on `port` for `name`, once.
+    /// What `dig` says when it asks the resolver on `port` for `name`, once:
+    /// the image's, laid over this machine's.
     fn dig(port: u16, name: &str) -> String {
-        let out = std::process::Command::new("dig")
-            .args(["@127.0.0.1", "-p", &port.to_string(), "+dnssec", "+tries=1"])
-            .arg("+time=2")
-            .arg(name)
+        let out = std::process::Command::new("unshare")
+            .args(["--user", "--map-root-user", "--mount", "sh", "-c"])
+            .arg(format!(
+                "{}; exec dig @127.0.0.1 -p {port} +dnssec +tries=1 +time=2 {name}",
+                atomos_testkit::oracle::laid_over()
+            ))
             .output()
             .expect("dig runs");
         String::from_utf8_lossy(&out.stdout).into_owned()
@@ -698,28 +723,30 @@ mod tests {
 
     /// [`validating`] on a port of its own, once its socket listens there
     /// (`atomos_testkit::listening`): a port found free can be taken before
-    /// dnsmasq binds it, and an answer from that port is then somebody
-    /// else's.
-    fn started(upstream: u16, anchor: &str) -> (std::process::Child, u16) {
+    /// Unbound binds it, and an answer from that port is then somebody
+    /// else's. `unshare` without `--fork` and the shell's `exec` leave
+    /// Unbound in the process `unshare` started, so the process proven to
+    /// hold the port is Unbound itself, never one before it.
+    fn started(at: &std::path::Path, upstream: u16, anchor: &str) -> (std::process::Child, u16) {
         listening::started(
             Transport::Udp,
-            |port| validating(port, upstream, anchor),
+            |port| validating(at, port, upstream, anchor),
             std::process::Child::id,
         )
-        .expect("dnsmasq listens on a port of its own")
+        .expect("Unbound listens on a port of its own")
     }
 
     #[test]
-    #[ignore = "an oracle: needs dnsmasq, dig and a user namespace, and the mechanism stage runs it"]
-    fn dnsmasq_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
-        // The validator every machine runs (Q-151, Q-191), forwarding to the
-        // world and trusting the run's key: what it passes on it marks
+    #[ignore = "an oracle: needs the pinned unbound and dig, and unshare, and the mechanism stage runs it"]
+    fn unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
+        // The validator every machine runs (Q-151, Q-191), on the files the
+        // build writes for it, forwarding to the world and trusting the run's
+        // key beside the root's: what it passes on it marks
         // authenticated -- an address, and a name that is not there -- and
         // trusting another key it passes on nothing. With the guard against
         // rebinding every machine's has: a server the world places where it
         // has no address of its own -- a time server's, a provider's -- is
-        // somewhere the guard lets through, which the documentation's
-        // TEST-NETs are not. And the names an operator's tests ask for
+        // somewhere the guard lets through. And the names an operator's tests ask for
         // (Q-186): one the world places, one at a private network's
         // address, which the guard refuses -- each read as the prober reads
         // what `dig` says.
@@ -738,8 +765,12 @@ mod tests {
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-unbound-")
+            .tempdir()
+            .expect("a directory of the test's own");
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
-            let (mut dnsmasq, port) = started(upstream, anchor);
+            let (mut unbound, port) = started(temporary.path(), upstream, anchor);
             let asked = |name: &str| -> String {
                 let until = std::time::Instant::now() + Timeout::Start.duration();
                 loop {
@@ -752,12 +783,14 @@ mod tests {
             };
             let address = asked("a.root-servers.net");
             let placed = asked("clock.example.net");
-            let nowhere = asked("nowhere.invalid");
+            // A name the world has not: not under `invalid.`, which Unbound
+            // answers itself (RFC 6761) and so authenticates nothing of.
+            let nowhere = asked("nowhere.example");
             let bogus = asked(atomos_engine::world::BOGUS);
             let named = asked("wiki.example.org");
             let rebound = asked("intranet.example.org");
-            let _ = dnsmasq.kill();
-            let _ = dnsmasq.wait();
+            let _ = unbound.kill();
+            let _ = unbound.wait();
             let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
             assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
             assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");

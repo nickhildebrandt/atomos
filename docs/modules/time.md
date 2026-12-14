@@ -7,7 +7,7 @@ servers that prove who they are: over NTS (RFC 8915), which proves with TLS who
 answered, from two servers each of PTB's, which keeps Germany's legal time,
 and Netnod's, which keeps Sweden's ([Q-150](../QUESTIONS.md#settled)). A
 machine that runs a network also serves time on it, because the DHCP option
-[`dnsmasq`](dnsmasq.md) hands out says "the clock is here", and something has to
+[`kea`](kea.md) hands out says "the clock is here", and something has to
 be there.
 
 It matters more than it sounds. A network of machines that disagree about the
@@ -373,7 +373,7 @@ clients about it needs a pool.
 every machine, but a network nothing bound is brought up nowhere (see
 [`networks`](networks.md#pitfalls)), and a machine with no network up reaches
 no server. Where its networks are bound, chrony asks its servers through them
-— on a machine that provides a network, by names its own dnsmasq resolves.
+— on a machine that provides a network, by names its own Unbound resolves.
 
 **A network that keeps its clients from the internet keeps them from the
 clock.** A machine on it asks PTB and Netnod and is answered by nobody: name the
@@ -440,8 +440,7 @@ time:
 
 ## See also
 
-- [`dnsmasq`](dnsmasq.md) — the DHCP option that tells clients the clock is
-  here
+- [`kea`](kea.md) — the DHCP option that tells clients the clock is here
 - [`networks`](networks.md) — the roles that decide where time is served
 - [`firewall`](firewall.md) — the opening for 123 and its limit
 - [`timezone`](timezone.md) — which zone the clock is shown in, which is a

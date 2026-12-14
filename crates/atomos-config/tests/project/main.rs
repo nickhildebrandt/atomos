@@ -158,6 +158,11 @@ networks:
 
 const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n";
 
+/// [`DESK`], its socket named by its hardware address -- which the router
+/// binds its name to (decision 0076).
+const BOUND_DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    \
+                          port: \"52:54:00:00:32:01\"\n    tagged: false\n";
+
 const KIOSK: &str = "networks:\n  - network: lan\n    role: consumer\n";
 
 /// A project whose `vpn` devices reach through a tunnel to `gw`, a router

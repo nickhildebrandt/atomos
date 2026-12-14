@@ -634,8 +634,12 @@ check_dependency_direction() {
         "atomos-installer: atomos-output atomos-version"
         # The workspace's own tasks, never shipped (decision 0070): the
         # manual built from atomos-cli's grammar (decision 0071), shown as
-        # every tool shows what it does. Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output"
+        # every tool shows what it does; the oracles' Debian packages pinned
+        # and laid out by the engine's resolver, archive and extractor, from
+        # the archive the modules describe (decision 0077), a laid-out
+        # environment named by the policy's digest (decision 0074). Nothing
+        # depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -3571,9 +3575,10 @@ check_released_ports() {
     # it is read; the kernel may hand it to anybody before a server binds
     # it, and a client then asks somebody else's server. A server a test
     # starts binds port 0 itself and says the port it got (openssl
-    # s_server's ACCEPT line), or goes through
-    # atomos_testkit::listening::started, which proves the port the server's
-    # own; that module is the one place a port is given up. ci/released-ports.py reads the three forms the socket is
+    # s_server's ACCEPT line), runs in a network namespace of its own on a
+    # port of its own, or goes through atomos_testkit::listening::started,
+    # which proves the port the server's own; that module is the one place
+    # a port is given up. ci/released-ports.py reads the three forms the socket is
     # given up in -- a temporary, dropped before its port is used, or ended
     # with a block its port leaves -- and asks itself its FIXED cases first.
     have_python "the released ports" || return
@@ -5459,6 +5464,15 @@ oracle_tests() {
     # feature, as its suites over the network are -- so the group is built with
     # that feature, and a build without it leaves them out rather than failing
     # on a machine that has no way out.
+    #
+    # Nor does the word `pinned`: it says the group's programs are Debian's
+    # as an image installs them, pinned in ci/oracles/packages.lock and laid
+    # out by `cargo xtask oracles lay` (decision 0077), which the group's
+    # tests lay over the machine's /usr and /etc in a namespace of their own
+    # -- named to them in ATOMOS_ORACLES. Its tools are looked for there, and
+    # one that is not there fails the group rather than skipping it: nothing
+    # of it is the machine's to install, and a machine without it is every
+    # machine.
     local oracle_crates=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
@@ -5488,19 +5502,30 @@ oracle_tests() {
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.
-        "atomos-modules:/usr/sbin/dnsmasq:dnsmasq_reads"
-        # And running, asked with dig the names a router is told of its
-        # project's other machines (round 15).
-        "atomos-modules:/usr/sbin/dnsmasq dig:dnsmasq_answers_the_project"
+        # The resolver's and the DHCP server's, each in a mount namespace that
+        # puts the files where they are read (M5.4).
+        "atomos-modules:pinned /usr/sbin/unbound-checkconf unshare:unbound_reads"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip unshare:kea_reads"
+        # And running: a client handed an address by Kea and its name
+        # answered by Unbound through the program between them, every one
+        # started as the router starts it (round 15, M5.4).
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig nsenter unshare:a_client_s_lease_is_named"
+        # And what that program tells the resolver of a file of leases
+        # anybody wrote, Unbound's control program stood in for (M5.4).
+        "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"
+        # The resolvers asked over TLS as the router asks them, refused
+        # where TLS 1.3, the certificate or the groups are not what the
+        # build says (M5.4).
+        "atomos-modules:pinned /usr/sbin/unbound openssl dig /usr/sbin/ip unshare:unbound_asks_over_tls"
         # And a machine's own name asked of it as its claim asks, on the
         # machine, past its hosts file, broken and mended (round 15).
-        "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
+        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
         # And the project's tests a machine asks of another -- a port, a
         # server's certificate and page, names -- each broken and mended.
-        "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
+        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
         # And a link between sites, its claims asked of two tunnels as its
         # ends set them up, the internet between them, broken and mended.
         "atomos-modules:wg ip ping /usr/sbin/nft nsenter unshare:a_link_s_claims_hold"
@@ -5583,11 +5608,11 @@ oracle_tests() {
         "atomos-testkit:openssl:a_server_whose_port_a_foreign_listener_took"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
-        # answers from it, and dnsmasq -- the validator every machine runs --
+        # answers from it, and Unbound -- the validator every machine runs --
         # forwarding to it.
         "atomos-engine:dnssec-verify:dnssec_verify_finds"
         "atomos-testd:delv:delv_validates"
-        "atomos-testd:/usr/sbin/dnsmasq dig unshare:dnsmasq_validates"
+        "atomos-testd:pinned /usr/sbin/unbound dig unshare:unbound_validates"
         # The Btrfs a test stands in for a file system mounted by its label,
         # held to the filesystem mkfs.btrfs makes, but for what the
         # configuration decides (Q-118, M3.24).
@@ -5661,10 +5686,28 @@ oracle_tests() {
         [ $# -eq 0 ] || in_list "$crate" "$@" || continue
         local needs="${rest%%:*}" only=""
         [ "$rest" != "$needs" ] && only="${rest#*:}"
-        local missing=() tool features=()
+        local missing=() tool features=() pinned=()
+        case " $needs " in
+            *" pinned "*)
+                if ! oracle_environment; then
+                    fail "$crate oracle tests${only:+ ($only)}: the packages ci/oracles/packages.lock pins could not be laid out"
+                    action "run \`cargo xtask oracles lay\` and read what it says"
+                    continue
+                fi
+                pinned=(env "ATOMOS_ORACLES=$ORACLE_ENVIRONMENT") ;;
+        esac
         for tool in $needs; do
+            # In the pinned environment, where the group's tests run it.
+            if [ ${#pinned[@]} -gt 0 ] && [ "$tool" != pinned ]; then
+                case "$tool" in
+                    /*) [ -e "$ORACLE_ENVIRONMENT$tool" ] ;;
+                    *) [ -e "$ORACLE_ENVIRONMENT/usr/bin/$tool" ] \
+                           || [ -e "$ORACLE_ENVIRONMENT/usr/sbin/$tool" ] ;;
+                esac && continue
+            fi
             case "$tool" in
                 network) features=(--features network) ;;
+                pinned) ;;
                 # python3/<module>: a Python module, which `command -v`
                 # cannot see, asked of python3 itself.
                 python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
@@ -5675,6 +5718,11 @@ oracle_tests() {
                 *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
             esac
         done
+        if [ ${#missing[@]} -gt 0 ] && [ ${#pinned[@]} -gt 0 ]; then
+            fail "$crate oracle tests${only:+ ($only)}: ${missing[*]} neither in the pinned environment nor installed"
+            action "name its package in ci/oracles/packages, and run \`cargo xtask oracles pin\`"
+            continue
+        fi
         if [ ${#missing[@]} -gt 0 ]; then
             skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"
             continue
@@ -5718,8 +5766,25 @@ oracle_tests() {
         fi
         cargo_test_step "${named[@]}" "$crate oracle tests${only:+ ($only)}" \
             "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
-            cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
+            "${pinned[@]}" cargo test -p "$crate" "${features[@]}" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
+}
+
+# The environment of Debian's programs the pinned oracle groups ask
+# (decision 0077): laid out once a run by `cargo xtask oracles lay`, into the
+# target directory as cargo states it, and its directory kept in
+# ORACLE_ENVIRONMENT. Fails where it cannot be laid out -- the archive and
+# snapshot.debian.org both out of reach, a package not the one pinned.
+ORACLE_ENVIRONMENT=""
+oracle_environment() {
+    [ -n "$ORACLE_ENVIRONMENT" ] && return 0
+    local target laid
+    target="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
+        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')" \
+        || return 1
+    laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask oracles lay)" \
+        && [ -d "$laid" ] || return 1
+    ORACLE_ENVIRONMENT="$laid"
 }
 
 # The tests of a crate ignored as measurements (§5d rule 33): the function
@@ -5995,7 +6060,8 @@ CORE_PATHS=(
     "crates/atomos-modules/src/apt.rs"
     "crates/atomos-modules/src/packages.rs"
     "crates/atomos-modules/src/drivers.rs"
-    "crates/atomos-modules/src/dnsmasq.rs"
+    "crates/atomos-modules/src/unbound.rs"
+    "crates/atomos-modules/src/kea.rs"
     "crates/atomos-modules/src/networks.rs"
     "crates/atomos-modules/src/firewall.rs"
     "crates/atomos-modules/src/time.rs"

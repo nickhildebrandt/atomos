@@ -92,7 +92,7 @@ leads here:
 | every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, both microcode packages, and on real hardware the general firmware |
 | every image | [firewall](firewall.md) | `nftables` |
 | every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony` and `ca-certificates`, `console-setup` |
-| `networks` | [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) | `network-manager`; `dnsmasq` and `bind9-dnsutils` on a machine that runs a network |
+| `networks` | [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) | `network-manager`; `unbound`, `dns-root-data` and `bind9-dnsutils` on a machine that runs a network, `kea-dhcp4-server` where one has a pool |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
 | a site of the internal CA in the project | [trust](trust.md) | `ca-certificates` |
 | `system.locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |
@@ -222,7 +222,7 @@ A socket, a timer and a path unit count as a service does. What stays:
 A module that runs a unit a package ships enables it itself, after its
 install, and says which units it decides (`Module::package_units`):
 `keyboard` the two of `console-setup`, `networks` NetworkManager's three --
-the dispatcher by its bus name -- and dnsmasq's, `drivers` the Wi-Fi
+the dispatcher by its bus name -- Unbound's two and Kea's, `drivers` the Wi-Fi
 supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `postgres`
 and `manuals` decide that Debian's `postgresql.service` and `man-db.timer` do
 not run. The units themselves stay as they were shipped (§12a), and so does

@@ -1,0 +1,445 @@
+# unbound
+
+## Summary
+
+The one place a network this machine runs is answered names: NLnet Labs'
+Unbound, Debian 13's 1.26, validating every answer it passes on
+([decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), which put it
+where dnsmasq was, and [M5.4](../planning/roadmap.md)). It is a base module
+([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)): it
+contributes no steps of its own and the configuration cannot name it. The
+[`networks`](networks.md) module calls it for the `dns` block and for every
+network with `role: provider`, so that what a served network is answered is
+decided once, here. Addresses are [`kea`](kea.md)'s.
+
+| File | Written when | What it says |
+| --- | --- | --- |
+| `/etc/unbound/unbound.conf` | A `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, its own user and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
+| `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
+| `/etc/default/unbound` | With `unbound.conf` | `ROOT_TRUST_ANCHOR_UPDATE=false` and `RESOLVCONF=false`: Debian's helper neither copies the root's keys into a file Unbound would track by RFC 5011 nor hands the resolver to resolvconf |
+| `/etc/unbound/openssl.cnf` and the drop-in `20-atomos-tls.conf` | `dns.tls` is set | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
+
+The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
+and `bind9-dnsutils` through [`apt`](apt.md) and enables `unbound.service` in
+`multi-user.target`. `bind9-dnsutils` is there because the derived claims ask
+with `dig` -- whether a resolver answers is a question only a query settles --
+and because `dig` is the first thing anybody reaches for when a name does not
+resolve.
+
+### Why the configuration is written whole
+
+Debian's `unbound.conf` reads `/etc/unbound/unbound.conf.d/`, whose
+`root-auto-trust-anchor-file.conf` tracks the root's keys by RFC 5011 in a file
+the helper copies at every start. Unbound refuses a static anchor beside an
+automatic one for the same zone ("anchor cannot be with and without
+autotrust"), and a fragment cannot take a line of another back -- so the file
+is configuration, and §12a makes it atomos's to rewrite, as chrony's is.
+Debian's two fragments stay on disk, and nothing reads them. The root's keys
+are `dns-root-data`'s, static: a new root key reaches a machine as every other
+update of Debian's does, with the next image -- as dnsmasq's anchors did.
+
+### The machine's own name, per network
+
+`/etc/hosts` gives this machine's name as `127.0.1.1`, which is right for the
+machine and, answered to a client, is the client. Each served network has a
+view of its own -- `access-control-view: <subnet> <network>`, `view-first:
+yes` -- holding the machine's names as its address on that network: a client
+is answered from its network's view first, and from the global records after.
+The machine itself, asking on the loopback, is answered from the global ones.
+
+### The project's other machines
+
+On a machine of a project, the machine that runs a network is told of the
+project's other machines on it (round 15). Each is answered by its name, its
+whole name under the instance's domain, and the name of each site it serves to
+the network:
+
+- one with an address of its own, by records in the network's file:
+  `local-data: "files.office.example.com. 300 IN A 192.168.10.5"`, and its
+  address in reverse;
+- one that takes its address by DHCP, by the name its lease answers: the
+  service that reads Kea's leases tells Unbound the lease's name and, from
+  `/etc/atomos/lease-names/<network>.conf`, its whole name and its sites,
+  each as an address record ([`kea`](kea.md#the-names-of-the-leases)). Unbound does not follow a
+  `CNAME` in its own data to a name it was told later, so an alias is an
+  address of its own, and it goes when the lease does.
+
+A class (`instances: many`) is not among them: a name that is any number of
+machines is no name to answer. A name one network would answer for two things
+is refused when the project is read, naming both lines.
+
+### Over TLS
+
+`dns.tls: <name>` asks every resolver over TLS on port 853, each proving
+`<name>` against the machine's trust store (`tls-cert-bundle`,
+[`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
+<address>@853#<name>`. The cryptography standard's outbound default (O10)
+applies as to every client of atomos's: `tls-protocols: "TLSv1.3"` and the two
+256-bit suites, `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`. The key
+groups -- the hybrid `X25519MLKEM768` first
+([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- Unbound has no option for, so
+`/etc/unbound/openssl.cnf` says them, and `MinProtocol` and the suites once
+more, to OpenSSL, which reads it for every context Unbound makes through
+`OPENSSL_CONF` in the drop-in. The groups are
+`atomos_cryptography::tls::GROUPS`, the policy's one list.
+
+An oracle proves it against a resolver of its own over TLS
+(`unbound_asks_over_tls_as_the_build_says_or_not_at_all`): answered by one
+offering TLS 1.3 and the hybrid group with a certificate for the name; refused
+by one offering TLS 1.2 alone, finite-field groups alone, a 128-bit suite
+alone, a certificate for another name, or one of an authority the trust store
+does not hold, and by one answering in plain text on the port.
+
+One name for all the resolvers, because a public resolver's addresses all prove
+the same one (`dns.quad9.net`, `cloudflare-dns.com`); a list of resolvers of
+different operators over TLS is not a shape the schema has yet.
+
+## Parameters
+
+Unbound has no block of its own. What it writes follows from these fields,
+documented in full on the [`networks`](networks.md#parameters) page and in
+[the schema](../schema/README.md#where-this-machine-asks-about-everything-else):
+
+| Field | What it becomes here |
+| --- | --- |
+| `networks.network` of a `provider` network | The file name `10-<name>.conf` and the view's name |
+| `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
+| `networks.address` | This machine's address **without** its prefix length, which Unbound binds, and the subnet, which it answers |
+| `networks.subdomain`, with `domain` -- or `networks.name` for a network with a pool and no subdomain | `local-zone: "<subdomain>.<domain>." static`, and the machine's name under it |
+| `system.hostname`, or the build's name | The machine's names in each network's file and view |
+| `dns.upstream` | One `forward-addr` each. Unbound asks a zone's forwarders by their measured round trip, not in the order written: none is a fallback for another |
+| `dns.tls` | Asked over TLS 1.3, as [above](#over-tls) |
+| `dns.dnssec` | `false`: `module-config: "iterator"`, no anchor, every answer passed on unchecked; the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md) (Q-151, Q-220). `true` or absent, every answer is checked |
+
+Decided here, and not fields, because none has an answer a person would look
+up:
+
+- **A network is answered on its own address, bound before it is there.**
+  `ip-freebind` binds the address the network will have: the network phase can
+  give it after Unbound starts, and a socket bound to an address that went and
+  came back is still bound when it is back -- the fault dnsmasq's
+  `bind-dynamic` had ([measurement 0058](../measurements/0058-a-cable-pulled-out.md)).
+- **The names we serve are ours.** A served subdomain is a `static` zone: a
+  name under it is answered here or refused here, never asked of the internet.
+  A network with a pool has one whether it declares it or not -- its name --
+  so that a lease's name is never directly under the project's domain, where
+  a client calling itself `mail` would shadow the public name
+  ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)).
+- **These resolvers and nothing else.** `forward-first: no`: when the named
+  resolvers do not answer, Unbound does not resolve from the root by itself,
+  which would be servers nobody named.
+- **A record lives five minutes** (`300`): a lease that moved is answered
+  anew within that.
+
+## Prerequisites
+
+- **Runs after** [`system-file`](system-file.md),
+  [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md).
+- **Reached only through [`networks`](networks.md).** A machine with no
+  `provider` network has no Unbound at all. The check step refuses a
+  `provider` network without a `dns` block on a machine with a way out.
+- **No device needed.** Unbound binds addresses, not interfaces, and binds
+  them before they exist: it starts on a machine built without its wiring and
+  answers on the loopback at once.
+
+## Declared ports
+
+Unbound declares nothing itself; [`firewall`](firewall.md) derives these from
+`role: provider` and writes them into `/etc/nftables.conf`
+([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)):
+
+| Port | For | Opened on | Limit, per client |
+| --- | --- | --- | --- |
+| 53/udp | The resolver | The interface of each `provider` network | 200 a second, by source address, every packet counted |
+| 53/tcp | The resolver, for an answer too long for one packet | The same | 200 a second, by source address |
+
+The machine reaching its own resolver on `127.0.0.1` needs no opening. None of
+these faces outward: the check step refuses a `provider` network the internet
+is behind. Unbound's own `access-control` answers each network's subnet alone
+and refuses every other source, beneath the ruleset.
+
+## Hardening
+
+**The daemon runs confined** (Q-091). Debian's unit hardens nothing --
+`systemd-analyze security` scores it 9.4 -- so the drop-in
+`/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf` lays the
+baseline every unit of atomos's carries over it. It keeps what answering
+needs: binding port 53 as root, making its control socket in `/run/unbound`
+(`RuntimeDirectory=unbound`) and giving it to its group (`CAP_CHOWN`), and then
+becoming the `unbound` user (`CAP_SETUID`, `CAP_SETGID`); `AF_UNIX` and
+`AF_INET` alone; it writes nothing. That scores 2.4, and the ceiling is 2.7:
+an oracle holds Debian's unit with the drop-in under it offline, and the claims
+`hardening:confined/unbound.service` and `hardening:running/unbound.service`
+ask the running machine.
+
+What the files apply:
+
+- **Each network answered on its address, to its subnet.** What a client is
+  not on, it is not answered from.
+- **No rebinding**, where every resolver is on the internet: `private-address`
+  for nineteen networks -- RFC 1918's three, RFC 6598's and link-local, and
+  those no answer from the internet names honestly either: "this network"
+  and the loopback, at which a browser reaches the machine itself, IANA's
+  block of special purposes (RFC 6890), the documentation's three (RFC 5737)
+  and the broadcast address; and IPv6's in an AAAA answer -- the unspecified
+  address, the loopback, every IPv4-mapped address (which a dual-stack
+  socket reaches over IPv4), link-local, site-local, unique local and the
+  documentation's -- as dnsmasq's guard refused them -- strips an answer from upstream
+  that names one -- which is how a page in a browser on a served
+  network is pointed at something behind the firewall. An office's own
+  resolver answers with its private addresses as a matter of course; with one
+  in the list, the file says why it is not refused instead.
+- **A reverse question about a private address is answered here.** Unbound's
+  own default zones (RFC 6303) answer them without asking anybody, and serve
+  the reverse of the networks it runs from their records.
+- **Nothing said about itself**: `hide-identity`, `hide-version`.
+- **Every hardening option said, not left to a default** -- as the EDNS size
+  is, so that no default moves it: `harden-glue`, `harden-dnssec-stripped`,
+  `harden-below-nxdomain`, `harden-unknown-additional`, `harden-short-bufsize`
+  and `harden-large-queries` (a query over 512 bytes, which no client of a
+  served network sends, dropped); `unwanted-reply-threshold: 10000000`, which
+  clears the caches under a flood of forged replies; `aggressive-nsec`, which
+  answers from a signed denial without asking again.
+
+What it does not do: change `unbound.service`, which is Debian's unit
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). The rate
+limit is the firewall's. A name without a dot is forwarded like any other
+(dnsmasq's `domain-needed` kept it): the root answers it `NXDOMAIN`, and the
+resolver the operator named sees it.
+
+Debian builds Unbound with its Python module, so `libpython3.13` and Python's
+standard library come with it on every machine that serves a network --
+loaded, and never given a script: an interpreter's library a router does not
+use at run time, beside Q-402's rule that such things leave an image.
+
+**AppArmor.** Debian ships a profile for Unbound, which images do not load
+yet ([M4.9](../planning/roadmap.md)); when they do, it has to let
+`unbound-control`, run by the service that names the leases, reach the
+socket.
+
+## Cut to atomos
+
+**Checked:** 2026-12-14
+
+What was read:
+
+- Unbound's [unbound.conf(5)](https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound.conf.html)
+  and [unbound-control(8)](https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound-control.html)
+  for 1.26, the version Debian 13 ships, and Debian's unit and helper;
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, whose word on a DNS server is to run it where it is needed (2.2.x);
+- [DNS Flag Day 2020](https://www.dnsflagday.net/2020/), for the size of an
+  answer; RFC 6303 and RFC 6761, for the zones Unbound answers itself;
+- the cryptography standard's outbound default (O10) and
+  [decision 0066](../decisions/0066-post-quantum-key-exchange.md), for TLS.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | Validating, against `dns-root-data`'s static keys (Q-151, Q-191) | A forged answer is refused, for the machine and for every client it serves. Unbound refuses an unsigned answer where the zone above says it is signed, as dnsmasq's `dnssec-check-unsigned` did (Q-234) |
+| Security | `private-address` where every resolver is on the internet | As dnsmasq's `stop-dns-rebind` |
+| Security | TLS 1.3 alone, the 256-bit suites, the hybrid group first | The cryptography standard's outbound default (O10), as for every client of atomos's |
+| Stability | `ip-freebind` | Bound before the network's address is there, and still bound when it comes back (measurement 0058) |
+| Stability | `edns-buffer-size: 1232` | Unbound's default since 1.12, written so that no default moves it: an answer that would be fragmented is one a firewall may drop |
+| Speed | Unbound's own caches, 4 MiB of messages and 4 MiB of records | They kept every one of 2,000 names, as dnsmasq's 10,000 did; Unbound takes 17.5 MB at rest and 18.7 MB after them, against dnsmasq's 4.4 ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
+
+**No clock gate yet.** A machine whose clock is far behind -- a dead clock
+battery, an image weeks old -- refuses signed answers until the clock is set,
+and with them a time server named under a signed zone. dnsmasq was no
+different: its `dnssec-timestamp` file began at 2015, behind every clock an
+image starts from (Q-244), so it checked times from the start too. Unbound can
+be told to ignore signatures' times (`val-override-date: -1`) until chrony is
+synchronised and then read its configuration again; that is not built.
+
+## Tests
+
+**Mechanism (L1).** `crates/atomos-modules/tests/networks.rs` runs the planner
+and the modules against an in-memory image:
+
+| Assertion | Why it is there |
+| --- | --- |
+| `10-private.conf` says `interface: 192.168.10.1` and `access-control: 192.168.10.0/24 allow`, and does not mention `external` | Answered on the network it serves, to it, and no other |
+| A network an access joins is served by the same file as without: its peers hold its addresses | Unbound answers an address, not an interface |
+| `local-zone: "lan.office.example.com." static` | Our names are answered here |
+| A second network's file binds its own address and says nothing of the first | Each network's own |
+| The view holds `<host>.`, `<host>.lan.office.example.com.` and `<host>.office.example.com.` as `192.168.10.1`, `view-first: yes`, `access-control-view`, and the reverse | The machine's name is its address on the network that asks |
+| A `consumer` network gets no file; one `10-` file for one `provider` | Not served |
+| `forward-first: no` and a `forward-addr` per resolver, no `strict-order`; Debian's helper told to do nothing | These resolvers, and nothing else |
+| Its configuration reads `atomos.d` alone, with a pool or without | What atomos writes, and nothing Debian left beside it nor anything another service writes |
+| `private-address` for the nineteen networks; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
+| Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
+| The anchor file, or `module-config: "iterator"` and no anchor | Checked unless the configuration says not |
+| `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; `openssl.cnf` with the groups, named by the unit; none of it in the clear | DoT, as the cryptography standard has it; the groups are `atomos_cryptography::tls::GROUPS` |
+| When the sandbox refuses to install anything, `unbound.conf` is not written; a tree that will not take a file names it | A configuration for a program that is not there is a file nothing reads |
+| A step that reaches this module is refused, naming `unbound::serve` | It contributes no steps |
+
+**Oracles.**
+
+Each runs Debian's own programs at the versions an image installs, from the
+pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
+([decision 0077](../decisions/0077-oracles-from-pinned-debian-packages.md)).
+
+- `unbound_reads_every_file_this_build_writes_for_it`: `unbound-checkconf`
+  reads six shapes -- pools, a network without one, a reservation, an access,
+  over TLS, unchecked, a router with no way out and one with neighbours on two
+  networks -- each with the test world's key beside the root's, in a mount
+  namespace that puts the files where the configuration says.
+- `a_client_s_lease_is_named_as_kea_hands_it_out`: Unbound, Kea and the
+  service that names the leases running as the router's, a DHCP client on a
+  wire to them, `dig` asking: a lease's name, its whole name and its address
+  in reverse; a lease asking for the router's name, `com` or
+  `www.example.org` named nothing; the name answered again after a reload and
+  after a restart; and gone with the lease ([`kea`](kea.md#tests)).
+- `unbound_asks_over_tls_as_the_build_says_or_not_at_all`: the
+  [TLS](#over-tls) the build writes, against an upstream of the test's own in
+  eight shapes.
+- `a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks`: the
+  `networks:named` claim, asked across a pair of cards of a router running
+  Unbound, broken and mended.
+- `unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key`
+  (`atomos-testd`): an Unbound as every machine runs it, forwarding to the
+  world the prober serves -- authenticated answers and denials, the forged
+  name refused, rebinding refused, and nothing passed on under another key.
+
+**Derived claims.** Asked on the running machine
+([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)):
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `networks:served/<network>` | L1 | `10-<network>.conf` says `interface: <address>` |
+| `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `local-zone: "<subdomain>.<domain>." static`, the subdomain the declared one or the network's name where it has a pool |
+| `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS |
+| `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
+| `dns:over_tls`, `dns:tls_protocol` | L1 | With `dns.tls`: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
+| `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
+| `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
+| `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
+| `dns:refuses_the_world_at_once` | L3 | With no way out: `a.root-servers.net` answered `REFUSED` at once. Broken by telling Unbound, for a moment, to forward that name to a port of the loopback -- an address it never asks (`do-not-query-localhost`), so the name is answered `SERVFAIL` at once instead |
+| `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf`: `status: NOERROR`. Broken by stopping Unbound |
+| `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 2.7, and active |
+| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, with `dns.tls` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
+| `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
+| `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; `SERVFAIL` for `bogus.example`. Broken by leaving the validator out, for a moment |
+| `dns:refuses_rebinding` | L4 | `rebinding.example` answered with nothing of `192.168.1.5`. Broken by declaring it a private domain, for a moment |
+| `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |
+| `services:resolver/<network>`, `services:resolver_closed/…` | L4 | Port 53 reachable from the network served, and not from another |
+
+Breakers that tell the resolver something write
+`/etc/unbound/atomos.d/zz-atomos-broken.conf`, readable by all, and reload
+Unbound; the mend removes it and reloads again. A reload forgets the leases'
+names Unbound was told, and the service that reads Kea's leases tells them
+again within ten seconds.
+
+**Where they stand today.** The QEMU acceptance test boots the office gateway
+with no network card: Unbound starts, bound to its addresses before they
+exist, and `dns:resolves_through_itself` passes; the claims that ask the world
+are listed as not built there, and hold where `atomos test` boots the machine
+beside the prober.
+
+## Pitfalls
+
+**A served network needs somewhere to forward to, where there is a way out.**
+A `provider` network with no `dns` block, on a machine with a way out, is
+refused: its clients are told to ask this machine, and this machine would know
+only its own names.
+
+```yaml refused networks.role
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+  - network: external
+    role: consumer
+    address: dhcp
+```
+
+**A machine with no way out needs none** (Q-268). It answers its own names --
+the machine, its services, the devices DHCP knows -- and refuses every other at
+once.
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+vault:
+  unlock: passphrase
+```
+
+**A resolver nothing reaches is refused** (Q-268): one on no network of the
+machine's, from a machine with no way out.
+
+```yaml refused dns.upstream
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+```
+
+**And two different resolvers, never one.** One is a single point of failure
+whose failure looks like the internet being down.
+
+```yaml refused dns.upstream
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+  - network: external
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9]
+```
+
+**The name over TLS is a name.** Not an address and not one label: what the
+resolver's certificate proves.
+
+```yaml refused dns.tls
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+  - network: external
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+  tls: 9.9.9.9
+```
+
+## Example
+
+A gateway asking Quad9 over TLS:
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - network: private
+    role: provider
+  - network: external
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+  tls: dns.quad9.net
+vault:
+  unlock: passphrase
+```
+
+`unbound.conf` then forwards `.` to `9.9.9.9@853#dns.quad9.net` and
+`149.112.112.112@853#dns.quad9.net` over TLS 1.3, and `10-private.conf`
+answers the private network on the gateway's address there.
+
+## See also
+
+- [`networks`](networks.md) -- the module that calls this one
+- [`kea`](kea.md) -- the addresses, and the names of the leases
+- [`networkmanager`](networkmanager.md) -- who writes `/etc/resolv.conf`, and
+  why it is not NetworkManager on a machine like this
+- [`firewall`](firewall.md) -- the openings and the limits
+- [The schema: where this machine asks about everything else](../schema/README.md#where-this-machine-asks-about-everything-else)

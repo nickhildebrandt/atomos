@@ -15,8 +15,7 @@
 //! (docs/boot/testd.md).
 
 use super::{
-    BROKEN_DNSMASQ, Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom,
-    PathKind, Why,
+    Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind, Why,
 };
 use crate::Spanned;
 use crate::schema::Config;
@@ -616,18 +615,14 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
 /// `address`, that it is there, at that address or at one of TEST-NET-1's.
 pub(super) fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
     let told = if not {
-        format!("address=/{name}/{}", address.unwrap_or("192.0.2.53"))
+        format!(
+            "    local-data: \"{name}. A {}\"",
+            address.unwrap_or("192.0.2.53")
+        )
     } else {
-        format!("address=/{name}/")
+        format!("    local-zone: \"{name}.\" always_nxdomain")
     };
-    let restarted = "systemctl reset-failed dnsmasq.service && systemctl restart dnsmasq.service";
-    Breaker::Commands {
-        breaks: format!(
-            "printf '%s\\n' {} > {BROKEN_DNSMASQ} && {restarted}",
-            super::quoted(&told)
-        ),
-        mends: format!("rm {BROKEN_DNSMASQ} && {restarted}"),
-    }
+    super::told_the_resolver(&["server:", &told])
 }
 
 /// A file there -- holding `contains`, where it says -- or not.

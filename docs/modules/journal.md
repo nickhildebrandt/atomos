@@ -135,7 +135,8 @@ atomos installs, and what it does with what it has to say:
 | The kernel, systemd, every unit | The journal | journald reads the kernel's ring buffer and every unit's standard output and error |
 | `sshd`, `login`, `systemd-logind` | The journal | syslog, which on a machine without a syslog daemon is journald's |
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
-| `dnsmasq` | The journal | syslog: what it starts with, every lease it hands out |
+| Unbound | The journal | syslog: what it starts with, and what it refuses |
+| Kea | The journal | its standard output, which the journal takes: every lease, and the names its program gives them |
 | `chrony` | The journal | syslog; the file atomos writes for it has no `logdir` and no `log` line, so nothing is written into `/var/log/chrony` — the directory its unit makes stays empty |
 | `atomos-keyring` | The journal, and the console | its standard error, each line with its priority — `<2>` the reason the machine stops, `<3>` an error, `<4>` a warning, `<6>` what it gave or kept — which journald takes as the line's level; the unit hands it to the console as well, where a vault that does not open says why |
 | `atomos-dyndns` | The journal | its standard error, each line with its priority — `<3>` an error, `<4>` a warning, `<6>` what it did — which journald takes as the line's level ([dyndns](dyndns.md)) |

@@ -417,10 +417,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // wires to it, which binds its own networks in its configuration, to the
     // PCI slots of its cards. Each bundles its two cards into a bond and the
     // two bonds agree on LACP over the wires, which carry both networks --
-    // one untagged, one in VLAN 20. The router's dnsmasq starts under the
-    // drop-in that confines it and answers on each: the client is handed an
-    // address on both by it, and its way out on the one it says the internet
-    // reaches in by, and the router resolves through itself.
+    // one untagged, one in VLAN 20. The router's Kea and Unbound start under
+    // the drop-ins that confine them and answer on each: the client is handed
+    // an address on both by Kea, and its way out on the one it says the
+    // internet reaches in by, and the router resolves through itself.
     let router_at = workspace("built-router");
     let client_at = workspace("built-client");
     // What its hypervisor hands the router to open its vault by.
@@ -2521,8 +2521,6 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("firewall:answers/lan", 2),
         // The router's DHCP, which served the desk.
         ("networks:served/lan", 1),
-        // The desk's address, which the router handed it.
-        ("networks:serves_nothing/lan", 1),
         // And its name, which the router answers with that address, asked
         // on the desk of the router alone.
         ("networks:named/lan", 1),

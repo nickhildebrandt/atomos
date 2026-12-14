@@ -13,12 +13,12 @@
 //! client that connects is no proof either -- it proves that somebody
 //! listens, not who.
 //!
-//! **The methods, and when each is the one.** Three were weighed:
+//! **The methods, and when each is the one.** Four were weighed:
 //!
 //! - *An inherited listening socket* (systemd's `LISTEN_FDS`, or a plain
 //!   inherited descriptor): race-free by construction, but none of the
 //!   servers the tests start takes one -- `openssl s_server`, busybox's
-//!   `httpd`, `sshd -D`, dnsmasq, QEMU's forwarded ports -- each binds its
+//!   `httpd`, `sshd -D`, Unbound, QEMU's forwarded ports -- each binds its
 //!   port by its number itself.
 //! - *Port 0 handed to the server, the port it got read from what it says*:
 //!   race-free by construction, as the kernel picks the port at the server's
@@ -26,10 +26,18 @@
 //!   the port it got -- `openssl s_server -accept 127.0.0.1:0` and its
 //!   `ACCEPT 127.0.0.1:<port>` line, which atomos-cryptography's test server
 //!   reads -- this form is preferred, and needs nothing of this module. The
-//!   rest cannot take it: `sshd` refuses `Port 0`, dnsmasq reads `--port=0`
-//!   as "no DNS at all", busybox's `httpd` binds port 0 but never says which
-//!   it got, and QEMU names a forwarded port only in its human monitor's
-//!   `info usernet`, a table of text for a person and no interface.
+//!   rest cannot take it: `sshd` refuses `Port 0`, Unbound and busybox's
+//!   `httpd` say no port they were not told, and QEMU names a forwarded port
+//!   only in its human monitor's `info usernet`, a table of text for a person
+//!   and no interface.
+//! - *A network namespace of the server's own* (`unshare --net`), which no
+//!   other test shares and the test's client enters: race-free by
+//!   construction, as nothing but what the test starts there binds a port
+//!   there, so a fixed port is the server's -- and the only form for a
+//!   server that must sit on an address the test's namespace has not, as
+//!   the Kea and Unbound oracles of atomos-modules' `tests/networks.rs` do,
+//!   on a network of dummy and paired cards. It needs nothing of this
+//!   module.
 //! - *Proof of ownership by the kernel's own tables*, which holds for every
 //!   server: [`started`] hands the server a candidate port, then waits until
 //!   the kernel says the port is the server's (below). A server that could
@@ -37,12 +45,17 @@
 //!   `Z`) -- read from the kernel too, so that nothing here needs the
 //!   process handle -- and it is started again on another candidate.
 //!
-//! The third is [`started`], for a server that must be told its port: the
-//! one method correct for all of them, with no fixed sleep standing in for
-//! "listening". The candidates are still numbers found free -- in this
-//! module alone, where the contract stage permits a port bound and given
-//! back (§5d rule 37) -- because a number is all they are: nothing trusts
-//! one until the kernel says whose it is.
+//! The third is [`started`], for a server that must be told its port in the
+//! test's own network namespace: the one method correct for all of them,
+//! with no fixed sleep standing in for "listening". The process it is named
+//! is the server's own, never one that started it: `unshare` without
+//! `--fork`, and a shell that `exec`s the server, leave the server in the
+//! process the test started (atomos-testd's Unbound); behind `--fork` the
+//! server is a child of that process (`/proc/<pid>/task/<tid>/children`),
+//! and that child is the process to name. The candidates are still numbers
+//! found free -- in this module alone, where the contract stage permits a port
+//! bound and given back (§5d rule 37) -- because a number is all they are:
+//! nothing trusts one until the kernel says whose it is.
 //!
 //! **What the proof is.** Three things the kernel says, all at one look:
 //!
@@ -64,13 +77,14 @@
 //! long as it listens: the kernel binds no second socket to a port a
 //! listener holds, `SO_REUSEADDR` or not. Two kinds of socket it lets be
 //! shared by a later one of the same user that sets the same option: a TCP
-//! listener with `SO_REUSEPORT`, and a datagram socket with `SO_REUSEADDR`
-//! (dnsmasq's). For those the proof is of the moment. A sharer would have to
+//! listener with `SO_REUSEPORT`, and a datagram socket with `SO_REUSEADDR`.
+//! For those the proof is of the moment. A sharer would have to
 //! bind this very port, which no candidate drawn while the server holds it
 //! is -- the kernel hands out no port in use -- so it is a server started on
 //! a candidate drawn before, and so through [`started`] too, whose own
 //! proof finds this server's socket and stops it. None of the servers the
-//! tests start sets `SO_REUSEPORT`.
+//! tests start sets `SO_REUSEPORT`: Unbound, which does by default, is told
+//! `so-reuseport: no`.
 //!
 //! Nothing here starts a process. The caller starts the server and names
 //! its process; this module reads the kernel's tables and, for a server that

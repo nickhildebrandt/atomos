@@ -970,4 +970,197 @@ impl Config {
         }
         out
     }
+
+    /// Every name this configuration serves or reaches by name, each with
+    /// the field it is written in: what a network's own subdomain may hide
+    /// none of (decision 0076).
+    ///
+    /// Collected here rather than by each check walking the schema, as
+    /// [`Config::references`] is: a field that names a host and is not
+    /// collected is a name a network can hide unnoticed, so a field added
+    /// that does is added here.
+    ///
+    /// - This machine's own name under `domain`, the instance's: every name
+    ///   the internal CA certifies for it is that name, or the same under a
+    ///   subdomain it runs.
+    /// - What its own tests say it serves: a certificate (`tls`, `audit`)
+    ///   and a page (`http`).
+    /// - What it reaches by name: a name its tests ask its resolver for, any
+    ///   name the tests it asks of another machine name, the page its kiosk
+    ///   shows, its time servers, the server that keeps its domain, and the
+    ///   target it backs up to.
+    ///
+    /// A test that holds where it does not answer names nothing in use.
+    #[must_use]
+    pub fn names_in_use(&self, domain: &str) -> Vec<NameInUse> {
+        let (field, line) = match self
+            .system
+            .as_ref()
+            .and_then(|system| system.hostname.as_ref())
+        {
+            Some(hostname) => ("system.hostname", at(hostname)),
+            None => ("name", at(&self.name)),
+        };
+        let mut out = vec![NameInUse {
+            name: format!("{}.{domain}", self.hostname_or_default()),
+            what: "this machine's name",
+            field,
+            at: line,
+            served: true,
+        }];
+        let tests = self.tests.iter().map(|test| (test, true));
+        let asked = self.asks.iter().map(|test| (test, false));
+        for (test, own) in tests.chain(asked).filter(|(test, _)| !test.negated()) {
+            out.extend(named_by_a_test(test, own));
+        }
+        if let Some(url) = self
+            .kiosk
+            .as_ref()
+            .and_then(|kiosk| kiosk.value.url.as_ref())
+        {
+            out.extend(reached(
+                url_host(&url.value),
+                url,
+                "kiosk.url",
+                "the page the kiosk shows",
+            ));
+        }
+        for server in self.time.iter().flat_map(|time| &time.value.servers) {
+            out.extend(reached(
+                Some(server.value.as_str()),
+                server,
+                "time.servers",
+                "a server the clock is kept from",
+            ));
+        }
+        if let Some(dyndns) = &self.dyndns {
+            let (host, field) = match dyndns.protocol.value {
+                dyndns::Protocol::Dyndns2 => (
+                    dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host),
+                    "dyndns.dyndns2",
+                ),
+                dyndns::Protocol::Rfc2136 => (
+                    dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host),
+                    "dyndns.rfc2136",
+                ),
+            };
+            out.extend(reached(
+                host.as_deref(),
+                &dyndns.server,
+                field,
+                "the server that keeps the instance's domain",
+            ));
+        }
+        if let Some(target) = self
+            .backup
+            .as_ref()
+            .and_then(|backup| backup.target.as_ref())
+        {
+            out.extend(reached(
+                backup::sftp_parts(&target.to.value).map(|(_, host, ..)| host),
+                &target.to,
+                "backup.target",
+                "the server the machine backs up to",
+            ));
+        }
+        out
+    }
+}
+
+/// A name a configuration serves or reaches ([`Config::names_in_use`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameInUse {
+    /// The name, in lower case, without a final dot.
+    pub name: String,
+    /// What it is, in a phrase: `the page the kiosk shows`.
+    pub what: &'static str,
+    /// The field it is written in, as the file writes it: `kiosk.url`.
+    pub field: &'static str,
+    /// Where.
+    pub at: Location,
+    /// Whether the machine serves it, rather than reaches it: a name it
+    /// serves is hidden under a network's subdomain too, where no client
+    /// is answered with it -- a name it reaches there is a client's lease.
+    pub served: bool,
+}
+
+impl NameInUse {
+    /// Whether a network whose names are under `zone` hides it from its
+    /// clients: it is the zone itself, or a name the machine serves under
+    /// it other than `answered`, the one name of the machine's the zone
+    /// answers -- its own there, on a network it is named on.
+    #[must_use]
+    pub fn hidden_by(&self, zone: &str, answered: Option<&str>) -> bool {
+        self.name == zone
+            || (self.served
+                && self
+                    .name
+                    .strip_suffix(zone)
+                    .is_some_and(|above| above.ends_with('.'))
+                && answered != Some(self.name.as_str()))
+    }
+}
+
+/// What a test names: a certificate, a page or an auditor's target its
+/// machine serves where the test is its `own`, and a name its resolver is
+/// asked for; every name a test asked of another machine names is reached.
+fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> {
+    let (host, written, field, what, served) = match test.kind()? {
+        operator_tests::Kind::Tls(site) => (
+            site.value.split(':').next(),
+            site,
+            "tests.tls",
+            "a name a test says is served a certificate",
+            own,
+        ),
+        operator_tests::Kind::Audit(target) => (
+            target.value.split(':').next().filter(|name| *name != "ssh"),
+            target,
+            "tests.audit",
+            "a name a test has audited",
+            own,
+        ),
+        operator_tests::Kind::Http(url, _) => (
+            url_host(&url.value),
+            url,
+            "tests.http",
+            "a page a test asks for",
+            own,
+        ),
+        operator_tests::Kind::Resolves(name) => (
+            Some(name.value.as_str()),
+            name,
+            "tests.resolves",
+            "a name a test asks the resolver for",
+            false,
+        ),
+        _ => return None,
+    };
+    let mut named = reached(host, written, field, what)?;
+    named.served = served;
+    Some(named)
+}
+
+/// A name reached by name, where `host` is one -- an address is none.
+fn reached(
+    host: Option<&str>,
+    written: &Spanned<String>,
+    field: &'static str,
+    what: &'static str,
+) -> Option<NameInUse> {
+    let name = host?.trim_end_matches('.').to_ascii_lowercase();
+    (name.parse::<std::net::Ipv4Addr>().is_err() && dns_name(&name)).then(|| NameInUse {
+        name,
+        what,
+        field,
+        at: at(written),
+        served: false,
+    })
+}
+
+/// The host of an `http` or `https` address, without its port: an address
+/// with an account in it is one no field that names a page lets through.
+fn url_host(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    rest.split(['/', '?', '#', ':']).next()
 }

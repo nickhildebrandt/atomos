@@ -11,8 +11,9 @@ use super::{COHERENT, config};
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
     // chrony and smartd on every machine, the keyring where the vault opens
-    // at boot, NetworkManager where there are networks, and dnsmasq where one
-    // is served: each held under its ceiling, and running -- smartd where it
+    // at boot, NetworkManager where there are networks, Unbound where one is
+    // served, and Kea and the service naming its leases where one is handed
+    // addresses: each held under its ceiling, and running -- smartd where it
     // runs, real hardware, which its own claim knows.
     let confined = |source: &str| -> Vec<String> {
         derive(&config(source))
@@ -36,8 +37,30 @@ fn every_daemon_is_measured_where_it_runs() {
             "smartmontools.service",
             "atomos-keyring.service",
             "NetworkManager.service",
-            "dnsmasq.service"
+            "unbound.service"
         ]
+    );
+    let pooled = COHERENT.replace(
+        "    address: 192.168.10.1/24\n",
+        "    address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+    );
+    assert_eq!(
+        confined(&pooled),
+        [
+            "chrony.service",
+            "smartmontools.service",
+            "atomos-keyring.service",
+            "NetworkManager.service",
+            "unbound.service",
+            "kea-dhcp4-server.service",
+            "atomos-lease-names.service"
+        ]
+    );
+    assert!(
+        derive(&config(&pooled))
+            .iter()
+            .any(|expectation| expectation.id == "hardening:running/kea-dhcp4-server.service"),
+        "and running"
     );
     let joins = indoc! {"
         name: client
@@ -78,7 +101,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(
         gateway
             .iter()
-            .any(|expectation| expectation.id == "hardening:running/dnsmasq.service"),
+            .any(|expectation| expectation.id == "hardening:running/unbound.service"),
         "and running"
     );
 }
@@ -209,10 +232,10 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
         breaker("atomos-keyring.service")
     );
     assert_eq!(
-        breaker("dnsmasq.service"),
+        breaker("unbound.service"),
         Breaker::Commands {
-            breaks: "systemctl stop 'dnsmasq.service'".to_owned(),
-            mends: "systemctl start 'dnsmasq.service'".to_owned(),
+            breaks: "systemctl stop 'unbound.service'".to_owned(),
+            mends: "systemctl start 'unbound.service'".to_owned(),
         }
     );
 }

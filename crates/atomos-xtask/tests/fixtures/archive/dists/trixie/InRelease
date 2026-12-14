@@ -1,0 +1,22 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: atomos
+Label: atomos oracle test archive
+Suite: trixie
+Codename: trixie
+Date: Thu, 01 Oct 2026 00:00:00 UTC
+Acquire-By-Hash: yes
+Architectures: amd64
+Components: main
+Description: a Debian archive of a test of its own
+SHA256:
+ 76dd29bd51ddc8e36bd75a63ed85cf357ba58609a64ef3d0e61cf1ac7d6d19ac             1143 main/binary-amd64/Packages
+ 88f60a22537531a32c6d566ea02f1766bc95a1eb222525913da9f9f6f55ac0ea              560 main/binary-amd64/Packages.xz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYIAB0WIQRozoCMEKT8Uj4F0WYYD6e9iObUJwUCar2igAAKCRAYD6e9iObU
+J0PpAP45oKlkQmXw49/PhuxpSaTauTEIETCPZtvRc/OJXxgnywD+Ly+M9EOOY3J3
+4neVMZaiN40Wo2/ZCjPGDrHyfKPNIgw=
+=/2s3
+-----END PGP SIGNATURE-----

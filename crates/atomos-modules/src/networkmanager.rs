@@ -83,8 +83,8 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 /// `NetworkManager` has brought up the networks it was given. Debian's preset
 /// enables it with the package; an image built rather than installed says so
 /// here. Without it the target is reached at once, and a daemon ordered after
-/// it -- dnsmasq, whose unit requires it -- starts before the socket it serves
-/// has its network's name.
+/// it -- Kea, whose unit asks for it -- starts before the socket it serves has
+/// its network's name.
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
 /// What runs the scripts packages put in NetworkManager's directory as a
@@ -300,9 +300,9 @@ enabled=false
 # A network whose address is written here keeps it while its cable is out,
 # and comes up with it before a cable is in. Otherwise NetworkManager takes
 # the address away seconds after the carrier goes, and every server bound to
-# it loses its socket: dnsmasq was seen not to bind again once the cable was
-# back. A network that asks for its address asks again: the cable may now be
-# in another network.
+# it loses its socket: a resolver was seen not to bind again once the cable
+# was back. A network that asks for its address asks again: the cable may now
+# be in another network.
 match-device={{ written }}
 ignore-carrier=yes
 {%- endif %}

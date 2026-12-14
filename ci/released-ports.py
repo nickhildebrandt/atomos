@@ -34,7 +34,12 @@ A server told port 0 that says the port it got -- `openssl s_server -accept
 127.0.0.1:0` and its `ACCEPT` line -- binds it itself and keeps it: the form
 rule 37 prefers, race-free by construction, and no finding. The address is
 an argument to a program, never handed to a `bind` here, and a FIXED case
-holds it so.
+holds it so. So is a server in a network namespace of its own (`unshare
+--net`), which no other test shares: nothing else binds a port there, and a
+fixed one -- `interface: 10.0.0.53@853`, `dig -p 853` -- is the server's,
+race-free by construction (the Kea and Unbound oracles of
+crates/atomos-modules/tests/networks.rs). Its port is written in a script,
+never bound here, and a FIXED case holds that so too.
 
 This is a reading of the source, not of its types: a socket passed to a
 function by value, put in a struct or captured by a `move` closure is kept,
@@ -319,6 +324,13 @@ FIXED = [
      "        .stdout(Stdio::piped())\n        .spawn()\n        .expect(\"openssl s_server\");\n"
      "    let port = accepted(child.stdout.take().expect(\"its output\"));\n    Server { child, port }\n}",
      []),
+    # A server in a network namespace of its own, on a fixed port, asked
+    # from that namespace (crates/atomos-modules/tests/networks.rs): nothing
+    # else binds there, and nothing is bound here.
+    ("fn contained(script: &str) -> Output {\n    Command::new(\"unshare\")\n"
+     "        .args([\"--user\", \"--map-root-user\", \"--net\", \"--fork\", \"sh\", \"-c\"])\n"
+     "        .arg(format!(\"ip link set lo up && unbound -d -c up.conf & dig -p 853 @10.0.0.53 {script}\"))\n"
+     "        .output()\n        .expect(\"unshare runs\")\n}", []),
     # Shown in a comment or a literal: not code.
     ("// TcpListener::bind(\"127.0.0.1:0\")?.local_addr()\nlet s = \"UdpSocket::bind(x).and_then(|s| s.local_addr())\";",
      []),

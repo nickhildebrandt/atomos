@@ -1,6 +1,6 @@
 # 0047 -- k3s, and one tool per job in a cluster
 
-**Date:** 2026-12-05 · **Status:** accepted, not built ·
+**Date:** 2026-12-05 · **Status:** accepted; Kea and Unbound built (M5.4), the rest not ·
 **Paragraphs:** §3, §12 · [round 16](../planning/round-16.md#clusters-and-high-availability)
 
 ## Context

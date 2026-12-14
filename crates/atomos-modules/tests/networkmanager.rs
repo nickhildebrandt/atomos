@@ -91,7 +91,7 @@ fn a_machine_with_a_resolver_gets_something_to_ask_it_with() {
     let sandbox = Recording::default();
     let _ = build(MACHINE, &sandbox);
     let asked = sandbox.installed();
-    assert!(asked.iter().any(|word| word == "dnsmasq"), "{asked:?}");
+    assert!(asked.iter().any(|word| word == "unbound"), "{asked:?}");
     assert!(
         asked.iter().any(|word| word == "bind9-dnsutils"),
         "{asked:?}"
@@ -171,7 +171,8 @@ fn no_radio_is_its_own_where_no_network_is_a_wlan() {
 #[test]
 fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_again() {
     // The disturbed world (Q-187) pulled the cables: NetworkManager took the
-    // address away, and dnsmasq did not bind to it again once it was back --
+    // address away, and dnsmasq, the resolver then, did not bind to it again
+    // once it was back --
     // the network's resolver was gone until something else woke it. A wired
     // network whose address is written keeps it; one that asks for it asks
     // again, as the cable may be in another network now, and a WLAN's carrier

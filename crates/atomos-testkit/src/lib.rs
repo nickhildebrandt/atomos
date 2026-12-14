@@ -9,7 +9,9 @@
 //! word, [`prefaced`]. And an [`executable`] a test puts in place, written
 //! so that starting it is never refused as busy. And a server a test starts,
 //! proven to be [`listening`] on a port of its own. And documents
-//! [`published`] over HTTPS, as a feed's publisher publishes them.
+//! [`published`] over HTTPS, as a feed's publisher publishes them. And
+//! Debian's programs an oracle test asks, laid over the machine's own:
+//! [`oracle`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -20,6 +22,7 @@
 pub mod executable;
 pub mod linked;
 pub mod listening;
+pub mod oracle;
 pub mod pairwise;
 pub mod prefaced;
 pub mod project;

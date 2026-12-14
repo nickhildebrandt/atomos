@@ -1,0 +1,20 @@
+# The Debian packages the oracle tests ask (CONTRIBUTING 7, decision 0077):
+# pinned with what they need in packages.lock by `cargo xtask oracles pin`,
+# laid out by `cargo xtask oracles lay`, and laid over the machine's own
+# /usr and /etc in a namespace of each test's own. Nothing of it is
+# installed on the machine the tests run on.
+
+# The resolver and the DHCP server of a router (M5.4), and the root's keys
+# the resolver checks answers against.
+unbound
+dns-root-data
+kea-dhcp4-server
+# What asks them, as an image asks: dig, as the derived claims do, and a
+# DHCP client, busybox's udhcpc.
+bind9-dnsutils
+busybox
+# What a test makes their world with: addresses and links, a ruleset, and
+# the certificates of a resolver asked over TLS.
+iproute2
+nftables
+openssl

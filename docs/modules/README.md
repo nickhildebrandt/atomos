@@ -50,7 +50,8 @@ them.
 | [`apt`](apt.md) | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
 | [`packages`](packages.md) | What a system needs, written down as a list of names | `packages` |
 | [`drivers`](drivers.md) | The hardware a machine has, in five coarse categories: the packages a category needs, for graphics the video path without a display server, and for a radio the country it may transmit in and its supplicant confined | `drivers` |
-| [`dnsmasq`](dnsmasq.md) | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
+| [`unbound`](unbound.md) | The one place a network this machine runs is answered names, validated, and where the machine asks about everything else, over TLS where it says | `networks`, and whatever serves a network later |
+| [`kea`](kea.md) | The addresses a network this machine runs hands out, with its router, resolver and clock, and the names of the leases told to Unbound | `networks`, and whatever serves a network later |
 | [`backup`](backup.md) | The pools backed up with restic over SFTP, from read-only snapshots, nothing stopped; its keys given by the keyring, the target checked by its host key (V6) | `backup`, and the project's `backups` |
 | [`health`](health.md) | The machine watches its own hardware: `smartd` over every disk that answers SMART, on real hardware, confined to reading the disks (V5) | Nothing — a machine that does not say its disk is failing is not one this project builds |
 | [`manuals`](manuals.md) | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |

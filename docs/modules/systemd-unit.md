@@ -90,9 +90,9 @@ absolute.
 The [kiosk](kiosk.md), [dyndns](dyndns.md) and [postgres](postgres.md) are
 the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
-[networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) and
+[networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) and
 [health](health.md) for the units their packages ship; `harden` by [time](time.md),
-[networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md), [ssh](ssh.md),
+[networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md), [ssh](ssh.md),
 [drivers](drivers.md) and [health](health.md) for the daemons Debian ships; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, on its calendar, spread at random

@@ -96,7 +96,7 @@ exclude_re = [
     # The modules that contribute no step of their own -- accounts, packages,
     # the resolver's files, units and system files are asked for by the
     # modules that know why -- so no steps is what each says already.
-    'replace <impl Module for (AccountModule|Apt|Dnsmasq|SystemdUnit|SystemFileModule)>::steps -> Result<Vec<Step>, Error> with Ok\(vec!\[\]\)$',
+    'replace <impl Module for (AccountModule|Apt|Kea|SystemdUnit|SystemFileModule|Unbound)>::steps -> Result<Vec<Step>, Error> with Ok\(vec!\[\]\)$',
     # A digest's two hexadecimal digits put together: the high one shifted
     # past the low one's four bits.
     'replace \| with \^ in Digest::read',
@@ -114,7 +114,7 @@ exclude_re = [
     # Whether a module installs packages, as the table generated from its
     # source says -- the one answer of the two that is the table's own; the
     # other is caught by the test that holds every module to the table.
-    'replace <impl Module for (Apt|Dnsmasq|Drivers|Firewall|Networks|Packages|Time)>::installs_packages -> bool with true$',
+    'replace <impl Module for (Apt|Drivers|Firewall|Kea|Networks|Packages|Time|Unbound)>::installs_packages -> bool with true$',
     'replace <impl Module for (AccountModule|Hardening|Hostname|SystemdUnit|SystemFileModule|Users)>::installs_packages -> bool with false$',
     # A qcow2 file's first guess at its refcount blocks, which the second
     # round settles from the guess and the table: two clusters more or less

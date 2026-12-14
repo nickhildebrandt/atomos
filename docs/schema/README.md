@@ -70,7 +70,7 @@ accident — which is how ports get left open.
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer` or `provider`), `address` (`dhcp`, `pppoe` or an address; unwritten, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
@@ -1298,7 +1298,21 @@ machine that serves nothing are a field that does nothing (§11b).
 
 The machine asks **these and nothing else**. Without that, a resolver learned
 from the uplink's DHCP joins the list, and the machine ends up talking to a
-resolver nobody chose.
+resolver nobody chose. It asks them by how fast they answer, as Unbound
+measures it, not in the order they are written: neither is a fallback for the
+other.
+
+**Over TLS, where the resolvers prove a name.** `tls` names it, and every
+resolver is asked on port 853 and has to prove it against the machine's trust
+store, over TLS 1.3 alone (M5.4). One name for the list, as a public
+resolver's addresses all prove the same one; written in lower case, never an
+address:
+
+```yaml
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+  tls: dns.quad9.net
+```
 
 Whether a resolver actually answers is checked twice, in two different places
 and for two different reasons. `atomos validate` asks it from the build machine
@@ -1312,7 +1326,7 @@ checked on the machine itself, where the answer means something.
 Not a field either, because it follows from the roles (Q-053):
 
 - A machine that **provides** a network runs the resolver, so it asks **itself**:
-  `/etc/resolv.conf` says `nameserver 127.0.0.1`, dnsmasq listens on the loopback
+  `/etc/resolv.conf` says `nameserver 127.0.0.1`, Unbound listens on the loopback
   as well as on each network it serves, and `NetworkManager` is told the file is
   not its to write. It is the one machine that should not have to ask somebody
   else's resolver — its own knows the names of the networks it serves, and the
@@ -1450,8 +1464,8 @@ Two consequences fall out rather than being ruled:
 - **A port number is just a number.** Nothing stops you routing to 53; you may
   well be running your own service there. What is protected is atomos's *own*
   resolver, DHCP server and time service — and their reachability follows from
-  the network role and this matrix, not from a rule about numbers. dnsmasq is
-  one process on several interfaces, so a client on `A` reaches the resolver
+  the network role and this matrix, not from a rule about numbers. Unbound is
+  one process on several addresses, so a client on `A` reaches the resolver
   serving `B` exactly when `A` to `B` is permitted. Both halves of that are
   derived as claims: where the matrix permits, the service answers; where it
   does not, it must not.
@@ -1683,7 +1697,7 @@ names, or at one of its own -- so what the machine answers is its own
 doing: a name the world gives a private network's address is one its
 resolver refuses, as it refuses it from the internet, and so is one at an
 address of the documentation's networks (192.0.2.0/24, 198.51.100.0/24,
-203.0.113.0/24), which dnsmasq counts among them.
+203.0.113.0/24), which the resolver counts among them.
 
 `holds: false` turns any kind round: the file not there, the unit not active, the
 command failing -- but not running out of time, which is no answer. Each test

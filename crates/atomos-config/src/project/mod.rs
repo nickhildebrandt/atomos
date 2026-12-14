@@ -144,6 +144,29 @@ pub struct ProjectNetwork {
     pub wireguard: Option<Spanned<Tunnelled>>,
 }
 
+impl ProjectNetwork {
+    /// The subdomain its own names are under: the one it declares, or, where
+    /// its provider hands addresses out and it declares none, its name -- as
+    /// [`crate::schema::networks::Network::own_subdomain`] says of a machine's
+    /// network (decision 0076).
+    #[must_use]
+    pub fn own_subdomain(&self) -> Option<&Spanned<String>> {
+        self.subdomain
+            .as_ref()
+            .or_else(|| self.dhcp.as_ref().map(|_| &self.name))
+    }
+
+    /// The field [`ProjectNetwork::own_subdomain`] is written in.
+    #[must_use]
+    pub fn own_subdomain_field(&self) -> &'static str {
+        if self.subdomain.is_some() {
+            "networks.subdomain"
+        } else {
+            "networks.name"
+        }
+    }
+}
+
 /// A network devices reach through a tunnel: the port its provider answers
 /// on, and who may join (round 15, projects' `WireGuard`).
 #[derive(Debug, Deserialize)]
@@ -1255,6 +1278,14 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             );
         }
     }
+    // The target a backup names is the project's.
+    if let Some(target) = config
+        .backup
+        .as_ref()
+        .and_then(|backup| backup.target.as_ref())
+    {
+        take(at(&target.to), "backup.target", "backups.to");
+    }
     // A tunnel is its network's, every line of it.
     for access in &config.wireguard {
         // The network it is on is the network's own line.
@@ -1604,8 +1635,8 @@ fn address(
 /// provides, a machine that does not assemble,
 /// a fixed address two hosts hold or one in the run its provider hands out,
 /// a network with no host left for an address derived from a name, one VLAN
-/// id on two networks of one site, or a name a network would answer for two
-/// things.
+/// id on two networks of one site, a subdomain that hides a name of the
+/// project's, or a name a network would answer for two things.
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
@@ -1630,6 +1661,7 @@ pub fn assemble_every<'p>(
         .collect::<Result<Vec<_>, _>>()?;
     network_plan::addresses_held_once(project, project_path, &assembled)?;
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
+    network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     for (_, path, config) in &assembled {

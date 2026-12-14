@@ -88,9 +88,28 @@ const ROWS: &[Row] = &[
         faults: Not(BASE),
     },
     Row {
-        id: "dnsmasq",
-        claims: Claimed::Ids(&["dns:", "services:dhcp", "services:resolver/"]),
-        oracle: Tests(&["dnsmasq_reads_every_file_this_build_writes_for_it"]),
+        id: "unbound",
+        claims: Claimed::Ids(&["dns:", "services:resolver/"]),
+        oracle: Tests(&[
+            "unbound_reads_every_file_this_build_writes_for_it",
+            "a_client_s_lease_is_named_as_kea_hands_it_out",
+            "unbound_asks_over_tls_as_the_build_says_or_not_at_all",
+            "a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks",
+            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+        ]),
+        scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+        faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+    },
+    Row {
+        id: "kea",
+        claims: Claimed::Ids(&["services:dhcp"]),
+        oracle: Tests(&[
+            "kea_reads_every_file_this_build_writes_for_it",
+            "a_client_s_lease_is_named_as_kea_hands_it_out",
+            "the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named",
+            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+            "systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling",
+        ]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
     },
@@ -255,7 +274,8 @@ const ROWS: &[Row] = &[
         id: "networks",
         claims: Claimed::Ids(&["networks:"]),
         oracle: Tests(&[
-            "dnsmasq_reads_every_file_this_build_writes_for_it",
+            "unbound_reads_every_file_this_build_writes_for_it",
+            "kea_reads_every_file_this_build_writes_for_it",
             "nmcli_reads_every_profile_as_written",
         ]),
         scenario: Tests(&[

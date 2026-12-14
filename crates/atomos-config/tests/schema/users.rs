@@ -254,8 +254,8 @@ fn a_shell_that_would_end_its_field_or_its_account_is_rejected() {
 
 #[test]
 fn an_address_with_a_sign_in_front_is_not_an_address() {
-    // Read as numbers, `+9` is 9 -- but what goes into dnsmasq and nftables
-    // is the text, and both refuse it there.
+    // Read as numbers, `+9` is 9 -- but what goes into Kea, Unbound and
+    // nftables is the text, and each refuses it there.
     for address in ["+192.168.10.1/24", "192.168.10.1/+24", "192.+168.10.1/24"] {
         let invalid = expect_invalid_body(&format!(
             "networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: \"{address}\"\n"

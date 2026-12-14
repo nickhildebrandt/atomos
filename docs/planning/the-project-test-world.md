@@ -98,10 +98,13 @@ with what each machine says, until a segment can be told its ports' modes.
    machine on a network another machine of the project runs -- its name
    asked of that network's resolver alone, the router's address there, and
    answered with an address the machine has there: written, or the lease
-   only the machine knows ([dnsmasq](../modules/dnsmasq.md#tests)). Once
-   per router: dnsmasq gives a name to one lease, the last asked for, and a
-   machine on two of its networks is answered on whichever that is -- which
-   the wired client showed, its two leases coming in either order. The clock followed waits for
+   only the machine knows ([unbound](../modules/unbound.md#tests)). Once
+   per router: the router gives a name to one lease, the first to ask for
+   it while it lasts, and a machine on two of its networks is answered on
+   whichever that is. A machine on DHCP asks only where its file names its
+   socket by its card, which the router binds its name to (decision 0076):
+   the wired client's bond of slots has a name no client is given, and asks
+   none. The clock followed waits for
    the network's own time server over NTS (round 15's V3, Q-243): until a
    router serves NTS, a desk keeps its time from the servers its file
    names, through the router, which the `behind` project holds.
@@ -111,10 +114,10 @@ with what each machine says, until a segment can be told its ports' modes.
    booted before it, on every segment it is on, and claims to be told
    apart from it (`networks:apart`): the prober finds both by their cards
    and asks the router each address's name -- two names, neither missing.
-   Asked from outside and of both, because dnsmasq gives a name to the
-   lease that asked for it last: two devices of one name leave the first
-   nameless, and the second's own name claim holds -- the first run of
-   two dnsmasq clients showed it. Each device's name is made at boot from
+   Asked from outside and of both, because a name is one lease's: two
+   devices of one name leave the second nameless, and the first's own name
+   claim holds -- the first run of two dnsmasq clients showed it, the other
+   way round, as dnsmasq gave a name to the lease that asked for it last. Each device's name is made at boot from
    its machine ID ([Q-273](../QUESTIONS.md)); the prober finds the device
    under test by its card, its name being its own. Only where a
    machine of the project runs every network the device is on: the prober

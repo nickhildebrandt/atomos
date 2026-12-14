@@ -8,8 +8,9 @@
 //! [Q-034](../../../docs/QUESTIONS.md). The first half needs no device, so it
 //! is built; the second waits for the installer.
 //!
-//! What is built: a network this machine **provides** is served — DHCP with a
-//! pool, a router, a resolver and a clock, and its subdomain answered
+//! What is built: a network this machine **provides** is served — names by
+//! [`crate::unbound`], and where it has a pool, addresses by [`crate::kea`],
+//! with a router, a resolver and a clock, and its subdomain answered
 //! authoritatively. A network it merely **joins** gets nothing, and that is
 //! the claim worth making: a DHCP server on somebody else's uplink breaks
 //! their network and is invisible from ours.
@@ -26,20 +27,25 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
-use crate::dnsmasq::{self, Neighbour, Reservation, Served, Upstream};
+use crate::kea::{self, Member, Pooled, Reservation};
 use crate::systemfile::{self, SystemFile, SystemLink};
+use crate::unbound::{self, Neighbour, Served, Upstream};
 use crate::{apt, networkmanager};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "networks";
 
 /// The units of the packages its steps install that start, as its steps run
-/// them (Q-398): NetworkManager's three, and the resolver's.
-const UNITS: [&str; 4] = [
+/// them (Q-398): NetworkManager's three, the resolver's and the DHCP server's
+/// -- and the one Debian ships beside the resolver, which hands it to a
+/// `resolvconf` this machine has not, kept from running.
+const UNITS: [&str; 6] = [
     networkmanager::UNIT,
     networkmanager::ONLINE,
     networkmanager::DISPATCHER,
-    dnsmasq::UNIT,
+    unbound::UNIT,
+    unbound::RESOLVCONF,
+    kea::UNIT,
 ];
 
 /// Where every program on the machine looks to resolve a name.
@@ -48,9 +54,9 @@ const RESOLVER: &str = "/etc/resolv.conf";
 /// What it says on a machine that runs its own resolver.
 ///
 /// `127.0.0.1` rather than one of the upstream resolvers: the machine's own
-/// dnsmasq knows the names of the networks it serves, and a machine that asked
-/// the upstream directly would be the one machine on its network that cannot
-/// resolve its own.
+/// Unbound knows the names of the networks it serves, and a machine that
+/// asked the upstream directly would be the one machine on its network that
+/// cannot resolve its own.
 const ASKS_ITSELF: &str = "\
 # This machine provides a network, so it runs the resolver -- and it asks it.
 # Where the resolver forwards to is the `dns` block of the configuration, and
@@ -195,6 +201,15 @@ fn serves_a_network(config: &Config) -> bool {
         .any(|network| network.role.value == Role::Provider)
 }
 
+/// The networks this machine serves with a pool, in the order written.
+fn pooled(config: &Config) -> Vec<&Network> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .collect()
+}
+
 /// The step that says where this machine asks about names it does not
 /// serve, and what it checks of the answers before it passes them on.
 fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -> Step {
@@ -204,19 +219,27 @@ fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -
         .iter()
         .map(|resolver| resolver.value.as_str())
         .collect();
-    apt::installing(
+    let mut step = apt::installing(
         Step::new(
             ID,
             format!(
-                "Configure DNS forwarding (dnsmasq): {}",
+                "Configure DNS forwarding (Unbound){}: {}",
+                if block.value.tls.is_some() {
+                    " over TLS"
+                } else {
+                    ""
+                },
                 resolvers.join(", ")
             ),
             crate::limits::INSTALLS,
         ),
-        dnsmasq::PACKAGES.iter().copied(),
+        unbound::PACKAGES.iter().copied(),
     )
-    .with("upstream", resolvers.join(" "))
-    .with(
+    .with("upstream", resolvers.join(" "));
+    if let Some(name) = &block.value.tls {
+        step = step.with("tls", &name.value);
+    }
+    step.with(
         "rebinding",
         if block.value.asks_only_the_internet() {
             "refused"
@@ -243,14 +266,160 @@ fn alone() -> Step {
     apt::installing(
         Step::new(
             ID,
-            "Configure DNS for this machine's own names alone (dnsmasq): it has no way out",
+            "Configure DNS for this machine's own names alone (Unbound): it has no way out",
             crate::limits::INSTALLS,
         ),
-        dnsmasq::PACKAGES.iter().copied(),
+        unbound::PACKAGES.iter().copied(),
     )
     .with("upstream", String::new())
     .with("rebinding", "allowed")
     .with("dnssec", "checked")
+}
+
+/// The input of the step that hands addresses out: the networks, by name,
+/// apart by spaces.
+const POOLED: &str = "pooled";
+
+/// The step that hands addresses out on every network this machine serves
+/// with a pool: one for the machine, since Kea is one server for all of
+/// them, which each network's own step adds its part to.
+fn handing_out(networks: &[&Network]) -> Step {
+    let names: Vec<&str> = networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    apt::installing(
+        Step::new(
+            ID,
+            format!("Configure DHCP (Kea) on: {}", names.join(", ")),
+            crate::limits::INSTALLS,
+        ),
+        kea::PACKAGES.iter().copied(),
+    )
+    .declared(
+        "networks",
+        networks
+            .first()
+            .and_then(|network| network.dhcp.as_ref())
+            .map(|dhcp| at(&dhcp.range)),
+    )
+    .with(POOLED, names.join(" "))
+}
+
+/// One served network's step, so that adding a second one does not redo the
+/// first. `aliased` holds the neighbours whose whole name a network before
+/// this one answers already.
+fn serving<'a>(
+    config: &'a Config,
+    network: &'a Network,
+    domain: &str,
+    aliased: &mut std::collections::BTreeSet<&'a str>,
+) -> Step {
+    // One step per served network, so that adding a second one
+    // does not redo the first.
+    let mut step = Step::new(
+        ID,
+        format!(
+            "Configure {} for network {}",
+            if network.dhcp.is_some() {
+                "DHCP and DNS"
+            } else {
+                "DNS"
+            },
+            network.name.value
+        ),
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .writes(Place::path(unbound::served_file(&network.name.value)))
+    .declared("networks", at(&network.name))
+    .with("network", &network.name.value)
+    .with("address", &network.address.value)
+    .with("host", config.hostname_or_default());
+
+    if let Some(dhcp) = &network.dhcp {
+        step = step
+            .with("pool", &dhcp.range.value)
+            .writes(Place::path(kea::subnet_file(&network.name.value)));
+    }
+    // A client whose address was written down in a firewall
+    // rule keeps that address: a rule naming an address DHCP
+    // might hand to somebody else protects a machine nobody
+    // meant.
+    let reserved = reservations(config, &network.name.value);
+    if !reserved.is_empty() {
+        step = step.with("reserved", reserved.join(" "));
+    }
+    // The subdomain is a name under the instance's domain, and it
+    // is one name: neither half means anything alone. A network that hands
+    // addresses out has one whether it declares it or not -- its name -- so
+    // that no client's name is directly under the instance's domain, where
+    // it could be a public one (decision 0076).
+    let own = network
+        .own_subdomain()
+        .map(|own| format!("{}.{domain}", own.value));
+    if let Some(own) = &own {
+        step = step.with("domain", own);
+    }
+    // And the machine's whole name, answered with the address
+    // it has here as its short name is.
+    step = step.with("instance", domain);
+    step = step.with(
+        "full_name",
+        format!("{}.{}", config.hostname_or_default(), domain),
+    );
+    // The other machines of the project on it.
+    if !network.neighbours.is_empty() {
+        step = step.with("neighbours", told(network));
+    }
+    // A name is one address's: the whole name of one that
+    // leases on two of them is its lease's on the first.
+    let before: Vec<&str> = network
+        .neighbours
+        .iter()
+        .filter(|neighbour| neighbour.address().is_none())
+        .map(|neighbour| neighbour.name.as_str())
+        .filter(|name| !aliased.insert(*name))
+        .collect();
+    if !before.is_empty() {
+        step = step.with("aliased_before", before.join(" "));
+    }
+    // And with a pool, the file of what its leases may be named and are
+    // answered by besides, which the service that names them reads -- and
+    // the names the network publishes already, under its subdomain: of the
+    // machines the configuration gives, on any network this machine serves.
+    // No lease's.
+    if let (Some(_), Some(leased)) = (&network.dhcp, &own) {
+        let taken: Vec<String> = given(config)
+            .into_iter()
+            .map(|name| format!("{name}.{leased}"))
+            .collect();
+        step = step.with("taken", taken.join(" "));
+        step = step.writes(Place::path(atomos_config::expectations::lease_names_file(
+            &network.name.value,
+        )));
+    }
+    step
+}
+
+/// Every machine's name the configuration gives on the networks this one
+/// serves: its own, and each of the project's other machines with an address
+/// of its own there -- in order, each once. A client asking for one is asking
+/// for a name the network's search domain finds first.
+fn given(config: &Config) -> std::collections::BTreeSet<&str> {
+    let mut names = std::collections::BTreeSet::from([config.hostname_or_default()]);
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        for neighbour in &network.neighbours {
+            if neighbour.address().is_some() {
+                names.insert(neighbour.name.as_str());
+            }
+        }
+    }
+    names
 }
 
 /// Where the kernel is told to leave a way out whose cable is out aside
@@ -324,27 +493,84 @@ fn linkdown<'a>(ways: impl Iterator<Item = &'a str>) -> String {
 pub struct Networks;
 
 /// The project's other machines on a served network, as its step holds
-/// them: a line each, its name and its address, or `-` for one it takes by
-/// DHCP.
+/// them: a line each, its name, its address or `-` for one it takes by
+/// DHCP, and its hardware address there or `-` where its file does not
+/// name its socket by one.
 fn told(network: &Network) -> String {
     network
         .neighbours
         .iter()
-        .map(|neighbour| format!("{} {}", neighbour.name, neighbour.address().unwrap_or("-")))
+        .map(|neighbour| {
+            format!(
+                "{} {} {}",
+                neighbour.name,
+                neighbour.address().unwrap_or("-"),
+                neighbour.hardware.as_deref().unwrap_or("-")
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// One neighbour as the serving step holds it: its name, and its address or
-/// `-` -- its whole name aliased here unless it is one of `before`, whose
-/// whole name a network served before this one points at its lease.
-fn neighbour(line: &str, before: &[&str]) -> Option<Neighbour> {
-    let (name, address) = line.split_once(' ')?;
-    Some(Neighbour {
-        name: name.to_owned(),
-        address: (address != "-").then(|| address.to_owned()),
-        aliased: !before.contains(&name),
-    })
+/// The project's other machines that take their address on a served
+/// network by DHCP, by name and hardware address where known.
+type Leasing<'a> = Vec<(&'a str, Option<&'a str>)>;
+
+/// The project's other machines on a served network as its step holds them:
+/// those with an address of their own, which the resolver answers, and
+/// those that take one by DHCP.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a line that is not three words, which the
+/// planner does not write: a machine's name bound to nothing it was meant
+/// for is refused, not guessed at.
+fn neighbours(told: &str) -> Result<(Vec<Neighbour>, Leasing<'_>), Error> {
+    let mut addressed = Vec::new();
+    let mut leasing = Vec::new();
+    for line in told.lines() {
+        let [name, address, hardware] = line.split(' ').collect::<Vec<_>>()[..] else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{line:?} is no neighbour as a step holds one -- a name, an address or `-`, \
+                     and a hardware address or `-` -- which the planner does not produce"
+                ),
+            });
+        };
+        if address == "-" {
+            leasing.push((name, Some(hardware).filter(|hardware| *hardware != "-")));
+        } else {
+            addressed.push(Neighbour {
+                name: name.to_owned(),
+                address: address.to_owned(),
+            });
+        }
+    }
+    Ok((addressed, leasing))
+}
+
+/// The project's machines that take their address on a network by DHCP:
+/// each one's name under `domain` -- the network's own subdomain -- bound to
+/// its hardware address, and its whole name under `instance` besides, where
+/// no network served before this one answers it already (`before`).
+fn members(leasing: &Leasing<'_>, before: &[&str], domain: &str, instance: &str) -> Vec<Member> {
+    leasing
+        .iter()
+        .map(|(name, hardware)| {
+            let leased = format!("{name}.{domain}");
+            let whole = format!("{name}.{instance}");
+            Member {
+                aliases: if before.contains(name) {
+                    Vec::new()
+                } else {
+                    vec![whole]
+                },
+                name: leased,
+                hardware: hardware.map(str::to_owned),
+            }
+        })
+        .collect()
 }
 
 /// Where the machine asks about names it does not serve, as the step that
@@ -356,6 +582,7 @@ fn upstream(step: &Step, resolvers: &str) -> Upstream {
             .filter(|resolver| !resolver.is_empty())
             .map(str::to_owned)
             .collect(),
+        tls: step.inputs.get("tls").cloned(),
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
     }
@@ -378,7 +605,7 @@ impl Module for Networks {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[dnsmasq::ID, networkmanager::ID, apt::ID]
+        &[unbound::ID, kea::ID, networkmanager::ID, apt::ID]
     }
 
     /// NetworkManager's units, and the resolver's, which its steps run
@@ -411,79 +638,21 @@ impl Module for Networks {
         // Every network it serves is under the instance's domain, which a
         // machine that serves one has (Q-278): one without serves none.
         if let Some(domain) = &config.domain {
+            // Addresses, where a network has a pool: one server for all of
+            // them, which each network's step adds its part to.
+            let pooled = pooled(config);
+            if !pooled.is_empty() {
+                steps.push(handing_out(&pooled));
+            }
             // The neighbours whose whole name a served network before the
-            // next one points at its lease already.
+            // next one answers already.
             let mut aliased = std::collections::BTreeSet::new();
             steps.extend(
                 config
                     .networks
                     .iter()
                     .filter(|network| network.role.value == Role::Provider)
-                    .map(|network| {
-                        // One step per served network, so that adding a second one
-                        // does not redo the first.
-                        let mut step = Step::new(
-                            ID,
-                            format!("Configure DHCP and DNS for network {}", network.name.value),
-                            crate::limits::WRITES,
-                        )
-                        .reads_nothing()
-                        .writes(Place::path(dnsmasq::served_file(&network.name.value)))
-                        .declared("networks", at(&network.name))
-                        .with("network", &network.name.value)
-                        .with("address", &network.address.value)
-                        .with("host", config.hostname_or_default());
-
-                        if let Some(dhcp) = &network.dhcp {
-                            step = step.with("pool", &dhcp.range.value);
-                        }
-                        // Its peers, where a WireGuard access joins it beside
-                        // the wire, ask the same resolver.
-                        if let Some(tunnel) = config.beside(network) {
-                            step = step.with("tunnel", tunnel);
-                        }
-                        // A client whose address was written down in a firewall
-                        // rule keeps that address: a rule naming an address DHCP
-                        // might hand to somebody else protects a machine nobody
-                        // meant.
-                        let reserved = reservations(config, &network.name.value);
-                        if !reserved.is_empty() {
-                            step = step.with("reserved", reserved.join(" "));
-                        }
-                        // The subdomain is a name under the instance's domain, and it
-                        // is one name: neither half means anything alone.
-                        if let Some(subdomain) = &network.subdomain {
-                            step = step
-                                .with("domain", format!("{}.{}", subdomain.value, domain.value));
-                        }
-                        // And the machine's whole name, answered with the address
-                        // it has here as its short name is.
-                        step = step.with("instance", &domain.value);
-                        step = step.with(
-                            "full_name",
-                            format!("{}.{}", config.hostname_or_default(), domain.value),
-                        );
-                        // The other machines of the project on it.
-                        if !network.neighbours.is_empty() {
-                            step = step.with("neighbours", told(network));
-                        }
-                        // An alias is one name's for every network dnsmasq
-                        // serves, and a second one for the same name is a
-                        // resolver that does not start: the whole name of one
-                        // that leases on two of them is pointed at its lease
-                        // on the first.
-                        let before: Vec<&str> = network
-                            .neighbours
-                            .iter()
-                            .filter(|neighbour| neighbour.address().is_none())
-                            .map(|neighbour| neighbour.name.as_str())
-                            .filter(|name| !aliased.insert(*name))
-                            .collect();
-                        if !before.is_empty() {
-                            step = step.with("aliased_before", before.join(" "));
-                        }
-                        step
-                    }),
+                    .map(|network| serving(config, network, &domain.value, &mut aliased)),
             );
         }
 
@@ -538,10 +707,9 @@ impl Module for Networks {
             networkmanager::own_the_interfaces(build, &backend)?;
 
             // And the other half of the same decision. A machine that runs the
-            // resolver asks it on the loopback, which means dnsmasq has to be
-            // listening there and the file has to say so.
+            // resolver asks it on the loopback, where Unbound answers, and the
+            // file has to say so.
             if resolution == networkmanager::Resolution::ThisMachine {
-                dnsmasq::answer_on_the_loopback(build)?;
                 return systemfile::install(
                     build.image,
                     &SystemFile {
@@ -579,71 +747,106 @@ impl Module for Networks {
 
         // The step that says where to ask, which names no network.
         if let Some(resolvers) = step.inputs.get("upstream") {
-            return dnsmasq::ask(build, &upstream(step, resolvers));
+            return unbound::resolve(build, &upstream(step, resolvers));
         }
 
-        let network = step
-            .inputs
-            .get("network")
-            .ok_or_else(|| missing("network"))?;
-        let address = step
-            .inputs
-            .get("address")
-            .ok_or_else(|| missing("address"))?;
-        let host = step.inputs.get("host").ok_or_else(|| missing("host"))?;
-        let instance = step
-            .inputs
-            .get("instance")
-            .ok_or_else(|| missing("instance"))?;
-        let full_name = step
-            .inputs
-            .get("full_name")
-            .ok_or_else(|| missing("full_name"))?;
-        // The check step refused a served network whose address is not one.
-        let subnet = atomos_config::schema::networks::subnet(address).unwrap_or_default();
+        // The step that hands addresses out, on every network with a pool.
+        if let Some(pooled) = step.inputs.get(POOLED) {
+            let networks: Vec<String> = pooled.split(' ').map(str::to_owned).collect();
+            return kea::hand_out(build, &networks);
+        }
 
-        dnsmasq::serve(
-            build,
-            &Served {
-                subnet,
-                host: host.clone(),
-                network: network.clone(),
-                // The address the configuration gave, without its prefix
-                // length: what a client is told is where to send packets, not
-                // how large the network is.
-                address: address.split('/').next().unwrap_or(address).to_owned(),
-                pool: step.inputs.get("pool").and_then(|range| {
-                    let (first, last) = range.split_once('-')?;
-                    Some((first.to_owned(), last.to_owned()))
-                }),
-                domain: step.inputs.get("domain").cloned(),
-                instance: instance.clone(),
-                full_name: full_name.clone(),
-                tunnel: step.inputs.get("tunnel").cloned(),
-                neighbours: step.inputs.get("neighbours").map_or_default(|told| {
-                    let before: Vec<&str> = step
-                        .inputs
-                        .get("aliased_before")
-                        .map_or_default(|before| before.split(' ').collect());
-                    told.lines()
-                        .filter_map(|line| neighbour(line, &before))
-                        .collect()
-                }),
-                reserved: step.inputs.get("reserved").map_or_default(|written| {
-                    written
-                        .split(' ')
-                        .filter_map(|pair| {
-                            let (mac, address) = pair.split_once('=')?;
-                            Some(Reservation {
-                                mac: mac.to_owned(),
-                                address: address.to_owned(),
-                            })
-                        })
-                        .collect()
-                }),
-            },
-        )
+        serve(step, build)
     }
+}
+
+/// A served network's step: its names, and its addresses where it has a pool.
+fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let network = step
+        .inputs
+        .get("network")
+        .ok_or_else(|| missing("network"))?;
+    let address = step
+        .inputs
+        .get("address")
+        .ok_or_else(|| missing("address"))?;
+    let host = step.inputs.get("host").ok_or_else(|| missing("host"))?;
+    let instance = step
+        .inputs
+        .get("instance")
+        .ok_or_else(|| missing("instance"))?;
+    let full_name = step
+        .inputs
+        .get("full_name")
+        .ok_or_else(|| missing("full_name"))?;
+    // The check step refused a served network whose address is not one.
+    let subnet = atomos_config::schema::networks::subnet(address).unwrap_or_default();
+    // The address the configuration gave, without its prefix length:
+    // what a client is told is where to send packets, not how large the
+    // network is.
+    let address = address.split('/').next().unwrap_or(address).to_owned();
+    let domain = step.inputs.get("domain").cloned();
+    let (addressed, leasing) = match step.inputs.get("neighbours") {
+        Some(told) => neighbours(told)?,
+        None => (Vec::new(), Vec::new()),
+    };
+
+    unbound::serve(
+        build,
+        &Served {
+            network: network.clone(),
+            address: address.clone(),
+            subnet: subnet.clone(),
+            host: host.clone(),
+            full_name: full_name.clone(),
+            domain: domain.clone(),
+            instance: instance.clone(),
+            neighbours: addressed,
+        },
+    )?;
+    let Some((first, last)) = step
+        .inputs
+        .get("pool")
+        .and_then(|range| range.split_once('-'))
+    else {
+        return Ok(());
+    };
+    let before: Vec<&str> = step
+        .inputs
+        .get("aliased_before")
+        .map_or_default(|before| before.split(' ').collect());
+    // A lease's name is under the network's own subdomain, which a network
+    // with a pool always has: never directly under the instance's domain,
+    // where it could be a public name, and never a name alone, which would
+    // be a name at the top of the tree.
+    let leased = domain.ok_or_else(|| missing("domain"))?;
+    kea::pool(
+        build,
+        &Pooled {
+            network: network.clone(),
+            address,
+            subnet,
+            pool: (first.to_owned(), last.to_owned()),
+            members: members(&leasing, &before, &leased, instance),
+            domain: leased,
+            taken: step
+                .inputs
+                .get("taken")
+                .map_or_default(|taken| taken.split(' ').map(str::to_owned).collect()),
+            reserved: step.inputs.get("reserved").map_or_default(|written| {
+                written
+                    .split(' ')
+                    .filter_map(|pair| {
+                        let (mac, address) = pair.split_once('=')?;
+                        Some(Reservation {
+                            mac: mac.to_owned(),
+                            address: address.to_owned(),
+                        })
+                    })
+                    .collect()
+            }),
+        },
+    )
 }
 
 /// The clients on one network whose address was written down, as
@@ -652,8 +855,8 @@ impl Module for Networks {
 /// From the firewall's groups, because that is where a client's address is
 /// written: this module does not invent a second place to say it (§11c).
 fn reservations(config: &Config, network: &str) -> Vec<String> {
-    // Once each: a machine in two groups is one reservation, which dnsmasq
-    // would refuse to start on twice.
+    // Once each: a machine in two groups is one reservation, which Kea would
+    // refuse to start on twice.
     config
         .firewall
         .groups

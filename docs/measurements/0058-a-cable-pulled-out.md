@@ -110,7 +110,7 @@ After the change, the same three runs at once, three times:
   and a WLAN is left as it was: the cable may now be in another network, and
   a WLAN's carrier is its radio's.
 - **`dnsmasq` keeps `bind-dynamic`**: it binds a network's socket when the
-  network appears, after it starts ([`dnsmasq`](../modules/dnsmasq.md)), which
+  network appears, after it starts (dnsmasq, which [`unbound`](../modules/unbound.md) has replaced), which
   is still needed at boot. What it does when an address goes and comes back
   is no longer asked of it by a cable.
 

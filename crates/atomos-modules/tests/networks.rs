@@ -42,14 +42,60 @@ vault:
 
 // --- a network we run --------------------------------------------------
 
+/// The file Unbound reads for the gateway's private network.
+const SERVED: &str = "/etc/unbound/atomos.d/10-private.conf";
+
+/// Kea's part for it.
+const POOL: &str = "/etc/kea/subnets/private.json";
+
 #[test]
 fn a_network_we_run_is_served_on_that_network_and_no_other() {
-    // `bind-dynamic` with one interface: what a server is not on, it cannot
-    // answer on.
-    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
-    assert!(served.contains("interface=private"), "{served}");
-    assert!(served.contains("bind-dynamic"), "{served}");
+    // Unbound on the address this machine has there, to the network's own
+    // clients; Kea on its interface, by name, and on no other.
+    let image = build(GATEWAY, &Nothing);
+    let served = text(&image, SERVED);
+    assert!(
+        served.contains("\n    interface: 192.168.10.1\n"),
+        "{served}"
+    );
+    assert!(
+        served.contains("\n    access-control: 192.168.10.0/24 allow\n"),
+        "{served}"
+    );
     assert!(!served.contains("external"), "{served}");
+    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    assert!(
+        kea.contains("\"interfaces\": [\n            \"private\"\n        ]"),
+        "{kea}"
+    );
+    assert!(!kea.contains("external"), "{kea}");
+}
+
+#[test]
+fn a_server_starts_once_every_interface_it_serves_is_there() {
+    // Kea refuses a configuration that names an interface it cannot find:
+    // skipped while one is missing, and started as the last appears.
+    let image = build(GATEWAY, &Nothing);
+    let conditions = text(
+        &image,
+        "/etc/systemd/system/kea-dhcp4-server.service.d/10-atomos.conf",
+    );
+    assert!(
+        conditions.contains("\nConditionPathExists=\nConditionPathExists=/sys/class/net/private\n"),
+        "{conditions}"
+    );
+    assert!(
+        image.exists(
+            "/etc/systemd/system/sys-subsystem-net-devices-private.device.wants/\
+             kea-dhcp4-server.service"
+        ),
+        "started by its interface's device"
+    );
+    assert_eq!(
+        atomos_modules::kea::device("lan-ber"),
+        "sys-subsystem-net-devices-lan\\x2dber.device",
+        "a hyphen, as systemd escapes a path"
+    );
 }
 
 #[test]
@@ -85,31 +131,52 @@ const JOINED: &str = "users:\n  - name: nick\nwireguard:\n  - \
 
 #[test]
 fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
-    // The peers are the network's clients and ask its resolver over the
-    // tunnel; nothing there is handed an address.
-    let served = text(
-        &build(&format!("{GATEWAY}{JOINED}"), &Nothing),
-        "/etc/dnsmasq.d/10-private.conf",
-    );
-    for line in [
-        "interface=private\n",
-        "interface=private-wg\n",
-        "no-dhcp-interface=private-wg\n",
-    ] {
-        assert!(served.contains(line), "{line:?} in:\n{served}");
-    }
-    let alone = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
-    assert!(!alone.contains("-wg"), "{alone}");
+    // The peers hold addresses of the network and ask its resolver at the
+    // network's address over the tunnel: Unbound answers an address, not an
+    // interface, so the network's own file serves them as it is. Nothing on
+    // the tunnel is handed an address.
+    let joined = build(&format!("{GATEWAY}{JOINED}"), &Nothing);
+    let alone = build(GATEWAY, &Nothing);
+    assert_eq!(text(&joined, SERVED), text(&alone, SERVED));
+    let kea = text(&joined, "/etc/kea/kea-dhcp4.conf");
+    assert!(!kea.contains("-wg"), "{kea}");
 }
 
 #[test]
 fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
-    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
+    let image = build(GATEWAY, &Nothing);
+    let pooled = text(&image, POOL);
     assert!(
-        served.contains("dhcp-range=set:private,192.168.10.100,192.168.10.200,12h"),
-        "{served}"
+        pooled.contains("\"pools\": [ { \"pool\": \"192.168.10.100 - 192.168.10.200\" } ]"),
+        "{pooled}"
     );
-    assert!(served.contains("dhcp-authoritative"), "{served}");
+    assert!(
+        pooled.contains("\"subnet\": \"192.168.10.0/24\""),
+        "{pooled}"
+    );
+    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    assert!(kea.contains("\"authoritative\": true"), "{kea}");
+    // An interface whose address comes after Kea started is served once it
+    // has: Kea opens no socket where there is none, and tries again.
+    assert!(
+        kea.contains(
+            "\"service-sockets-max-retries\": 4294967295,\n        \
+             \"service-sockets-retry-wait-time\": 5000\n"
+        ),
+        "{kea}"
+    );
+    assert!(kea.contains("\"valid-lifetime\": 43200,"), "{kea}");
+    assert!(
+        kea.contains("<?include \"/etc/kea/subnets/private.json\"?>"),
+        "{kea}"
+    );
+}
+
+#[test]
+fn a_network_s_number_is_its_first_address() {
+    // The same at every build, which a lease is kept against.
+    let pooled = text(&build(GATEWAY, &Nothing), POOL);
+    assert!(pooled.contains("\"id\": 3232238080,"), "{pooled}");
 }
 
 #[test]
@@ -117,85 +184,106 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
     // The time is the one nobody asked for: a network of machines with
     // different ideas of the clock is one where every certificate and every
     // log is arguable.
-    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
+    let pooled = text(&build(GATEWAY, &Nothing), POOL);
     for option in [
-        "dhcp-option=tag:private,option:router,192.168.10.1",
-        "dhcp-option=tag:private,option:dns-server,192.168.10.1",
-        "dhcp-option=tag:private,option:ntp-server,192.168.10.1",
+        "{ \"name\": \"routers\", \"data\": \"192.168.10.1\" }",
+        "{ \"name\": \"domain-name-servers\", \"data\": \"192.168.10.1\" }",
+        "{ \"name\": \"ntp-servers\", \"data\": \"192.168.10.1\" }",
     ] {
-        assert!(served.contains(option), "{option} is missing:\n{served}");
+        assert!(pooled.contains(option), "{option} is missing:\n{pooled}");
     }
     assert!(
-        !served.contains("192.168.10.1/24"),
-        "a client is told where to send packets, not how large the network is:\n{served}"
+        !pooled.contains("192.168.10.1/24"),
+        "a client is told where to send packets, not how large the network is:\n{pooled}"
     );
 }
 
 #[test]
 fn the_names_on_a_network_we_run_are_answered_here() {
     // A query that leaves for a name under our own domain is a name somebody
-    // else gets to see.
-    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
+    // else gets to see: the subdomain is a zone of its own, answered here or
+    // refused here, and the name a client asks for is qualified with it.
+    let image = build(GATEWAY, &Nothing);
+    let served = text(&image, SERVED);
     assert!(
-        served.contains("domain=lan.office.example.com,192.168.10.0/24"),
+        served.contains("\n    local-zone: \"lan.office.example.com.\" static\n"),
         "{served}"
     );
-    assert!(
-        served.contains("local=/lan.office.example.com/"),
-        "{served}"
-    );
+    let pooled = text(&image, POOL);
+    for line in [
+        "{ \"name\": \"domain-name\", \"data\": \"lan.office.example.com\" }",
+        "\"ddns-qualifying-suffix\": \"lan.office.example.com\"",
+    ] {
+        assert!(pooled.contains(line), "{line} is missing:\n{pooled}");
+    }
 }
 
 #[test]
 fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
-    // Every file in /etc/dnsmasq.d is one configuration: what is not tied to
-    // its network is everybody's, and dnsmasq keeps the first of each and
-    // ignores the rest -- the guests would be told to route through the
-    // private network's address.
+    // Each network's part is its own subnet's, and each resolver file its
+    // own address's: the guests are told to route through theirs.
     let source = GATEWAY.replace(
         "  - name: external\n",
         "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n    \
          subdomain: guest\n    dhcp:\n      range: 10.20.30.50-10.20.30.150\n  - name: external\n",
     );
     let image = build(&source, &Nothing);
-    let guest = text(&image, "/etc/dnsmasq.d/10-guest.conf");
+    let guest = text(&image, "/etc/kea/subnets/guest.json");
     for line in [
-        "dhcp-range=set:guest,10.20.30.50,10.20.30.150,12h",
-        "dhcp-option=tag:guest,option:router,10.20.30.1",
-        "domain=guest.office.example.com,10.20.30.0/24",
+        "\"pool\": \"10.20.30.50 - 10.20.30.150\"",
+        "{ \"name\": \"routers\", \"data\": \"10.20.30.1\" }",
+        "\"ddns-qualifying-suffix\": \"guest.office.example.com\"",
     ] {
         assert!(guest.contains(line), "{line} is missing:\n{guest}");
     }
     assert!(!guest.contains("192.168.10"), "{guest}");
+    let served = text(&image, "/etc/unbound/atomos.d/10-guest.conf");
+    assert!(served.contains("\n    interface: 10.20.30.1\n"), "{served}");
+    assert!(!served.contains("192.168.10"), "{served}");
+    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    assert!(
+        kea.contains("            \"private\",\n            \"guest\"\n"),
+        "both, in the configuration's order:\n{kea}"
+    );
 }
 
 #[test]
 fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
     // /etc/hosts says 127.0.1.1, which on a client is the client: each
-    // network answers the name with the address this machine has there.
+    // network answers the name with the address this machine has there, from
+    // a view of its own that the network's clients are answered from first.
     let image = build(GATEWAY, &Nothing);
-    let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
+    let served = text(&image, SERVED);
     let host = text(&image, "/etc/hostname");
     let host = host.trim();
+    let view = served
+        .split_once("\nview:\n")
+        .map(|(_, view)| view)
+        .expect("a view");
+    for name in [
+        format!("{host}."),
+        format!("{host}.lan.office.example.com."),
+        // And its whole name, which /etc/hosts gives the loopback address too.
+        format!("{host}.office.example.com."),
+    ] {
+        let line = format!("    local-data: \"{name} 300 IN A 192.168.10.1\"\n");
+        assert!(view.contains(&line), "{line:?} in:\n{view}");
+    }
     assert!(
-        served.contains(&format!("interface-name={host},private\n")),
-        "{served}"
+        view.starts_with("    name: \"private\"\n    view-first: yes\n"),
+        "{view}"
     );
     assert!(
+        served.contains("\n    access-control-view: 192.168.10.0/24 private\n"),
+        "{served}"
+    );
+    // Its address answers its whole name, in reverse.
+    assert!(
         served.contains(&format!(
-            "interface-name={host}.lan.office.example.com,private\n"
+            "\n    local-data-ptr: \"192.168.10.1 300 {host}.office.example.com.\"\n"
         )),
         "{served}"
     );
-    // And its whole name, which /etc/hosts gives the loopback address too.
-    assert!(
-        served.contains(&format!(
-            "interface-name={host}.office.example.com,private\n"
-        )),
-        "{served}"
-    );
-    let itself = text(&image, "/etc/dnsmasq.d/01-the-machine-itself.conf");
-    assert!(itself.contains("localise-queries"), "{itself}");
 }
 
 // --- a network we joined -----------------------------------------------
@@ -204,14 +292,18 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
 fn a_network_we_only_joined_is_not_served() {
     let image = build(GATEWAY, &Nothing);
     assert!(
-        !image.exists("/etc/dnsmasq.d/10-external.conf"),
+        !image.exists("/etc/unbound/atomos.d/10-external.conf"),
+        "a resolver on somebody else's uplink answers their network"
+    );
+    assert!(
+        !image.exists("/etc/kea/subnets/external.json"),
         "a DHCP server on somebody else's uplink breaks their network"
     );
     assert_eq!(
         image
             .entries()
             .keys()
-            .filter(|path| path.starts_with("etc/dnsmasq.d/10-"))
+            .filter(|path| path.starts_with("etc/unbound/atomos.d/10-"))
             .count(),
         1,
         "one served-network file, for the one network this machine runs"
@@ -224,7 +316,24 @@ fn a_machine_that_runs_no_network_serves_nothing() {
         "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
         &Nothing,
     );
-    assert!(!image.exists("/etc/dnsmasq.d"));
+    assert!(!image.exists("/etc/unbound"));
+    assert!(!image.exists("/etc/kea"));
+}
+
+#[test]
+fn a_network_served_without_a_pool_hands_nothing_out() {
+    // Its names answered, and no DHCP server anywhere: Kea is installed for
+    // a pool, and there is none.
+    let image = build(
+        &GATEWAY.replace(
+            "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+            "",
+        ),
+        &Nothing,
+    );
+    assert!(image.exists(SERVED));
+    assert!(!image.exists("/etc/kea"));
+    assert!(!image.exists("/etc/systemd/system/kea-dhcp4-server.service.d"));
 }
 
 // --- what a step is ----------------------------------------------------
@@ -235,7 +344,8 @@ fn every_served_network_is_a_step_of_its_own() {
     let config = read(
         "gw.yaml",
         "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  \
-         - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
+         - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n    \
+         dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: guest\n    \
          role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
     )
     .expect("the fixture parses");
@@ -254,9 +364,12 @@ fn every_served_network_is_a_step_of_its_own() {
             "Install NetworkManager to manage the interfaces",
             // Then where to ask: a served network whose resolver has nowhere to
             // forward to answers only for the names it knows.
-            "Configure DNS for this machine's own names alone (dnsmasq): it has no way out",
+            "Configure DNS for this machine's own names alone (Unbound): it has no way out",
+            // Then the one DHCP server, which each network with a pool adds
+            // its part to.
+            "Configure DHCP (Kea) on: private",
             "Configure DHCP and DNS for network private",
-            "Configure DHCP and DNS for network guest"
+            "Configure DNS for network guest"
         ]
     );
 }
@@ -296,6 +409,78 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_under_the_domain() {
+    // Decision 0076: a lease's name is under its network's own subdomain,
+    // which a network with a pool always has -- never the instance's domain,
+    // where a client's name could be a public one.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &common::sandboxes::Nothing,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    let step = Step::new(
+        "networks",
+        "serve something",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("network", "lan")
+    .with("address", "192.168.10.1/24")
+    .with("host", "gw")
+    .with("instance", "office.example.com")
+    .with("full_name", "gw.office.example.com")
+    .with("pool", "192.168.10.100-192.168.10.200");
+    let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
+        panic!("a pooled step with no domain in it should be refused");
+    };
+    assert!(error.to_string().contains("no domain in it"), "{error}");
+}
+
+#[test]
+fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &common::sandboxes::Nothing,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    // A neighbour as a step held one before its card was said: refused, as a
+    // name bound to nothing would be a name anybody takes (decision 0076).
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new(
+            "networks",
+            "serve something",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("network", "lan")
+        .with("address", "192.168.10.1/24")
+        .with("host", "gw")
+        .with("instance", "office.example.com")
+        .with("full_name", "gw.office.example.com")
+        .with("neighbours", "desk -"),
+        &mut build,
+    ) else {
+        panic!("a neighbour without its card's field should be refused");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("\"desk -\" is no neighbour as a step holds one"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -406,7 +591,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 #[test]
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -417,74 +601,168 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    let Err(error) = atomos_modules::dnsmasq::Dnsmasq.run(
-        &Step::new(
-            "dnsmasq",
-            "serve something",
-            atomos_modulekit::limit::Limit::minutes(1),
+    for (module, id, named) in [
+        (
+            &atomos_modules::unbound::Unbound as &dyn atomos_modulekit::module::Module,
+            "unbound",
+            "unbound::serve",
         ),
-        &mut build,
-    ) else {
-        panic!("a step for a module with no steps should be refused");
-    };
-    assert!(error.to_string().contains("contributes none"), "{error}");
-    assert!(error.to_string().contains("dnsmasq::serve"), "{error}");
+        (&atomos_modules::kea::Kea, "kea", "kea::pool"),
+    ] {
+        let Err(error) = module.run(
+            &Step::new(
+                id,
+                "serve something",
+                atomos_modulekit::limit::Limit::minutes(1),
+            ),
+            &mut build,
+        ) else {
+            panic!("a step for {id}, a module with no steps, should be refused");
+        };
+        assert!(error.to_string().contains("contributes none"), "{error}");
+        assert!(error.to_string().contains(named), "{error}");
+    }
 }
 
 // --- where it asks about the rest --------------------------------------
+
+/// The file Unbound reads for the machine.
+const RESOLVER: &str = "/etc/unbound/unbound.conf";
 
 #[test]
 fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
     // Their network, their contract, their decision -- this module writes it
     // down and does not second-guess it.
-    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
-    assert!(upstream.contains("server=9.9.9.9"), "{upstream}");
-    assert!(upstream.contains("server=149.112.112.112"), "{upstream}");
+    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    assert!(
+        upstream.contains(
+            "\nforward-zone:\n    name: \".\"\n    # These resolvers and nothing else: never \
+             the root's servers, when they\n    # do not answer.\n    forward-first: no\n    \
+             forward-addr: 9.9.9.9\n    forward-addr: 149.112.112.112\n"
+        ),
+        "{upstream}"
+    );
 }
 
 #[test]
 fn nothing_else_is_asked() {
-    // Without `no-resolv`, dnsmasq adds whatever /etc/resolv.conf says -- and
-    // on a machine with a DHCP uplink that is a resolver nobody chose.
-    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
-    assert!(upstream.contains("no-resolv"), "{upstream}");
+    // `forward-first: no`: a forwarder that does not answer is not a reason to
+    // ask the root's servers, which the operator did not name. And Debian's
+    // helper neither tracks the root's keys nor hands the resolver to
+    // resolvconf.
+    let image = build(GATEWAY, &Nothing);
+    let upstream = text(&image, RESOLVER);
+    assert!(upstream.contains("\n    forward-first: no\n"), "{upstream}");
+    assert!(!upstream.contains("auto-trust-anchor-file"), "{upstream}");
+    let defaults = text(&image, "/etc/default/unbound");
     assert!(
-        !upstream.contains("resolv-file"),
-        "and it does not learn them from a file either: {upstream}"
+        defaults.contains("\nROOT_TRUST_ANCHOR_UPDATE=false\n"),
+        "{defaults}"
     );
+    assert!(defaults.contains("\nRESOLVCONF=false\n"), "{defaults}");
 }
 
 #[test]
-fn they_are_asked_in_the_order_they_were_written() {
-    // So that "the first one" means something, and a slow second resolver is a
-    // fallback rather than half the queries.
-    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
-    assert!(upstream.contains("strict-order"), "{upstream}");
+fn the_resolver_reads_what_atomos_writes_and_nothing_debian_left_beside_it() {
+    // Debian's fragments track the root's keys by RFC 5011, which a static
+    // anchor cannot sit beside: the configuration is ours, whole, and reads
+    // our directory alone -- root's, with a pool or without: the names of
+    // the leases are told it, never read from a file anybody else writes
+    // (decision 0076).
+    for shape in [
+        GATEWAY.to_owned(),
+        GATEWAY.replace(
+            "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+            "",
+        ),
+    ] {
+        let read: Vec<String> = text(&build(&shape, &Nothing), RESOLVER)
+            .lines()
+            .filter(|line| line.starts_with("include"))
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(read, ["include-toplevel: \"/etc/unbound/atomos.d/*.conf\""]);
+    }
+}
 
+#[test]
+fn the_resolvers_are_asked_by_how_fast_they_answer() {
+    // Unbound picks among a zone's forwarders by their measured round trip,
+    // not by the order they were written in: each is written, in the order
+    // the configuration gives, and none is a fallback for another.
+    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
     let first = upstream.find("9.9.9.9").expect("the first resolver");
     let second = upstream.find("149.112.112.112").expect("the second");
-    assert!(
-        first < second,
-        "in the order the file wrote them:\n{upstream}"
-    );
+    assert!(first < second, "{upstream}");
+    assert!(!upstream.contains("strict-order"), "{upstream}");
 }
 
 #[test]
-fn the_resolver_is_cut_to_atomos_with_a_cache_and_answers_that_cross_any_network() {
-    // §12e, the module's page: a cache for a day's names rather than
-    // Debian's 150, and EDNS answers no larger than DNS Flag Day 2020's 1232.
-    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
-    assert!(upstream.contains("\ncache-size=10000\n"), "{upstream}");
-    assert!(upstream.contains("\nedns-packet-max=1232\n"), "{upstream}");
+fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
+    // §12e, the module's page: EDNS answers no larger than DNS Flag Day
+    // 2020's 1232, on the loopback and bound before an address is there,
+    // with nothing said about itself, and no IPv6 while the stack is off.
+    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    for line in [
+        "\n    interface: 127.0.0.1\n",
+        "\n    ip-freebind: yes\n",
+        "\n    do-ip6: no\n",
+        "\n    username: \"unbound\"\n",
+        "\n    hide-identity: yes\n",
+        "\n    hide-version: yes\n",
+        "\n    edns-buffer-size: 1232\n",
+        "\n    control-interface: /run/unbound/control\n",
+        // And what it refuses of an answer, said rather than defaulted
+        // (the module's page).
+        "\n    harden-glue: yes\n",
+        "\n    harden-unknown-additional: yes\n",
+        "\n    harden-dnssec-stripped: yes\n",
+        "\n    harden-below-nxdomain: yes\n",
+        "\n    harden-large-queries: yes\n",
+        "\n    harden-short-bufsize: yes\n",
+        "\n    unwanted-reply-threshold: 10000000\n",
+        "\n    aggressive-nsec: yes\n",
+    ] {
+        assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
+    }
 }
 
 #[test]
 fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     // Every resolver on the internet, which never honestly answers with an
-    // address of a private network: rebinding is refused, the loopback not.
-    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
-    assert!(upstream.contains("\nstop-dns-rebind\n"), "{upstream}");
-    assert!(upstream.contains("\nrebind-localhost-ok\n"), "{upstream}");
+    // address of a private network: such an answer is refused.
+    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    for network in [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "169.254.0.0/16",
+        // And what nobody's network is, which no answer names honestly:
+        // dnsmasq's guard refused them too -- "this network" and the
+        // loopback among them, at which a browser reaches the machine itself.
+        "0.0.0.0/8",
+        "127.0.0.0/8",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+        "255.255.255.255/32",
+        // IPv6's in an AAAA answer: every IPv4-mapped address above all,
+        // which a dual-stack socket reaches over IPv4.
+        "::/128",
+        "::1/128",
+        "::ffff:0:0/96",
+        "fe80::/10",
+        "fec0::/10",
+        "fc00::/7",
+        "2001:db8::/32",
+    ] {
+        assert!(
+            upstream.contains(&format!("\n    private-address: {network}\n")),
+            "{network}:\n{upstream}"
+        );
+    }
 
     // An office's own resolver answers with the office's addresses, and is
     // not doubted -- one such resolver among the two is enough.
@@ -493,10 +771,13 @@ fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
             &GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
             &Nothing,
         ),
-        "/etc/dnsmasq.d/00-upstream.conf",
+        RESOLVER,
     );
-    assert!(office.contains("server=10.0.0.53"), "{office}");
-    assert!(!office.contains("stop-dns-rebind"), "{office}");
+    assert!(
+        office.contains("\n    forward-addr: 10.0.0.53\n"),
+        "{office}"
+    );
+    assert!(!office.contains("private-address"), "{office}");
     assert!(office.contains("are not refused"), "and says why: {office}");
 }
 
@@ -505,11 +786,12 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     // Q-151: against the root's keys, before it is passed on; and where
     // `dns.dnssec: false` says otherwise, the file says that, and nothing of
     // the checking is left in it.
-    let checked = text(
-        &build(GATEWAY, &Nothing),
-        "/etc/dnsmasq.d/02-validating.conf",
+    let checked = text(&build(GATEWAY, &Nothing), RESOLVER);
+    assert!(
+        checked.contains("\n    trust-anchor-file: \"/usr/share/dns/root.key\"\n"),
+        "{checked}"
     );
-    assert!(checked.contains("\ndnssec\n"), "{checked}");
+    assert!(!checked.contains("module-config"), "{checked}");
     let off = text(
         &build(
             &GATEWAY.replace(
@@ -518,13 +800,67 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
             ),
             &Nothing,
         ),
-        "/etc/dnsmasq.d/02-validating.conf",
+        RESOLVER,
     );
     assert!(off.contains("answers are passed on unchecked"), "{off}");
+    assert!(off.contains("\n    module-config: \"iterator\"\n"), "{off}");
+    assert!(!off.contains("trust-anchor"), "{off}");
+}
+
+/// The gateway, asking its resolvers over TLS.
+fn over_tls() -> Rootfs {
+    build(
+        &GATEWAY.replace(
+            "upstream: [9.9.9.9, 149.112.112.112]\n",
+            "upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+        ),
+        &Nothing,
+    )
+}
+
+#[test]
+fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
+    // `dns.tls` (M5.4): port 853, each resolver proving the one name against
+    // the machine's trust store -- and TLS 1.3 with its 256-bit suites alone,
+    // as the crypto policy has every client of atomos's.
+    let upstream = text(&over_tls(), RESOLVER);
+    for line in [
+        "\n    forward-tls-upstream: yes\n",
+        "\n    forward-addr: 9.9.9.9@853#dns.quad9.net\n",
+        "\n    forward-addr: 149.112.112.112@853#dns.quad9.net\n",
+        "\n    tls-cert-bundle: \"/etc/ssl/certs/ca-certificates.crt\"\n",
+        "\n    tls-protocols: \"TLSv1.3\"\n",
+        "\n    tls-ciphersuites: \"TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\"\n",
+    ] {
+        assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
+    }
+    let plain = text(&build(GATEWAY, &Nothing), RESOLVER);
+    assert!(!plain.contains("tls"), "{plain}");
+    assert!(!build(GATEWAY, &Nothing).exists("/etc/unbound/openssl.cnf"));
+}
+
+#[test]
+fn the_groups_unbound_s_tls_offers_are_said_through_openssl() {
+    // Unbound has no option for them: OpenSSL reads its configuration, which
+    // the unit names, for every context it makes. The hybrid first, as every
+    // client of atomos's offers them.
+    let image = over_tls();
+    let policy = text(&image, "/etc/unbound/openssl.cnf");
+    for line in [
+        "\nMinProtocol = TLSv1.3\n",
+        "\nCiphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\n",
+        &format!("\nGroups = {}\n", atomos_cryptography::tls::GROUPS),
+    ] {
+        assert!(policy.contains(line), "{line:?} in:\n{policy}");
+    }
+    assert!(policy.starts_with("# Written by atomos"), "{policy}");
+    let unit = text(
+        &image,
+        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
+    );
     assert!(
-        off.lines()
-            .all(|line| line.is_empty() || line.starts_with('#')),
-        "{off}"
+        unit.contains("\nEnvironment=OPENSSL_CONF=/etc/unbound/openssl.cnf\n"),
+        "{unit}"
     );
 }
 
@@ -537,7 +873,7 @@ fn a_machine_that_serves_nothing_asks_nothing() {
          address: dhcp\n",
         &Nothing,
     );
-    assert!(!image.exists("/etc/dnsmasq.d/00-upstream.conf"));
+    assert!(!image.exists(RESOLVER));
 }
 
 // --- an address that was written down ----------------------------------
@@ -583,19 +919,17 @@ firewall:
         &Nothing,
     );
 
-    let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
+    let pooled = text(&image, POOL);
     assert!(
-        served.contains("dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50"),
-        "{served}"
-    );
-    assert_eq!(
-        served.matches("dhcp-host=").count(),
-        1,
-        "the printer in two groups is one reservation, which dnsmasq takes once:\n{served}"
+        pooled.contains(
+            "    \"reservations\": [\n        \
+             { \"hw-address\": \"aa:bb:cc:dd:ee:ff\", \"ip-address\": \"192.168.10.50\" }\n    ]"
+        ),
+        "the printer in two groups is one reservation, which Kea refuses twice:\n{pooled}"
     );
     assert!(
-        !served.contains("192.168.10.51"),
-        "a client with no hardware address is not something DHCP can recognise:\n{served}"
+        !pooled.contains("192.168.10.51"),
+        "a client with no hardware address is not something DHCP can recognise:\n{pooled}"
     );
 }
 
@@ -615,10 +949,11 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         written: &atomos_modulekit::written::Written::default(),
     };
 
-    let Err(error) = atomos_modules::dnsmasq::ask(
+    let Err(error) = atomos_modules::unbound::resolve(
         &mut build,
-        &atomos_modules::dnsmasq::Upstream {
+        &atomos_modules::unbound::Upstream {
             resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
+            tls: None,
             refuse_rebinding: true,
             validate: true,
         },
@@ -629,10 +964,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         atomos_journal::said(&error).contains("verified no index of the archive"),
         "{error}"
     );
-    assert!(
-        !image.exists("/etc/dnsmasq.d/00-upstream.conf"),
-        "and nothing was written for it"
-    );
+    assert!(!image.exists(RESOLVER), "and nothing was written for it");
 }
 
 #[test]
@@ -643,9 +975,10 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::rootfs::Owner;
 
     for path in [
-        "/etc/dnsmasq.d/00-upstream.conf",
-        "/etc/tmpfiles.d/atomos-dnsmasq.conf",
-        "/etc/dnsmasq.d/02-validating.conf",
+        "/etc/default/unbound",
+        "/etc/unbound/openssl.cnf",
+        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
+        RESOLVER,
     ] {
         let mut image = common::image();
         image
@@ -658,10 +991,11 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             sandbox: &sandbox,
             written: &atomos_modulekit::written::Written::default(),
         };
-        let Err(error) = atomos_modules::dnsmasq::ask(
+        let Err(error) = atomos_modules::unbound::resolve(
             &mut build,
-            &atomos_modules::dnsmasq::Upstream {
+            &atomos_modules::unbound::Upstream {
                 resolvers: vec!["9.9.9.9".to_owned()],
+                tls: Some("dns.quad9.net".to_owned()),
                 refuse_rebinding: true,
                 validate: true,
             },
@@ -675,23 +1009,94 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     }
 }
 
+#[test]
+fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
+    // The check step refuses both before a build; a call that reaches Kea
+    // anyway is refused by Kea too, rather than written into a configuration
+    // it would not read: a network that is no interface's name, and a subnet
+    // that is no network.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::rootfs::Owner;
+
+    let mut image = common::image();
+    let sandbox = common::sandboxes::Recording::default();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()]) else {
+        panic!("a network that is no interface's name should be refused");
+    };
+    assert!(
+        error.to_string().contains("is not an interface's name"),
+        "{error}"
+    );
+    let Err(error) = atomos_modules::kea::pool(
+        &mut build,
+        &atomos_modules::kea::Pooled {
+            network: "lan".to_owned(),
+            address: "192.168.10.1".to_owned(),
+            subnet: "no network".to_owned(),
+            pool: ("192.168.10.100".to_owned(), "192.168.10.200".to_owned()),
+            domain: "lan.office.example.com".to_owned(),
+            reserved: Vec::new(),
+            members: Vec::new(),
+            taken: Vec::new(),
+        },
+    ) else {
+        panic!("a subnet that is no network should be refused");
+    };
+    assert!(error.to_string().contains("which is no network"), "{error}");
+    assert!(
+        !image.exists(&atomos_modules::kea::subnet_file("lan")),
+        "and nothing was written for it"
+    );
+
+    // And the program that names the leases, refused where something else
+    // stands, says which file: a server whose leases are named by nothing is
+    // one whose names nobody answers.
+    let mut image = common::image();
+    image
+        .directory(atomos_modules::kea::PROGRAM, 0o755, Owner::ROOT)
+        .expect("something else is there");
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()]) else {
+        panic!("a directory where the program goes is not that program");
+    };
+    assert!(
+        atomos_journal::said(&error).contains(atomos_modules::kea::PROGRAM),
+        "{error}"
+    );
+}
+
 // --- the machine's own name resolution ---------------------------------
 
 #[test]
 fn a_machine_that_serves_a_network_asks_its_own_resolver() {
     // Q-053, and it is the one machine that should not have to ask somebody
-    // else's: its dnsmasq knows the names of the networks it serves and the
+    // else's: its Unbound knows the names of the networks it serves and the
     // upstream knows none of them.
     let image = build(GATEWAY, &Nothing);
 
     let resolver = text(&image, "/etc/resolv.conf");
     assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
 
-    let loopback = text(&image, "/etc/dnsmasq.d/01-the-machine-itself.conf");
-    assert!(loopback.contains("interface=lo"), "{loopback}");
+    let loopback = text(&image, RESOLVER);
     assert!(
-        loopback.contains("no-dhcp-interface=lo"),
-        "and no DHCP there, which would be a server nobody can use:\n{loopback}"
+        loopback.contains("\n    interface: 127.0.0.1\n"),
+        "{loopback}"
+    );
+    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    assert!(
+        !kea.contains("\"lo\""),
+        "and no DHCP there, which would be a server nobody can use:\n{kea}"
     );
 
     let backend = text(&image, "/etc/NetworkManager/conf.d/90-atomos.conf");
@@ -726,265 +1131,881 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
     assert!(backend.contains("dns=default"), "{backend}");
     assert!(backend.contains("rc-manager=symlink"), "{backend}");
     assert!(
-        !image.exists("/etc/dnsmasq.d/01-the-machine-itself.conf"),
+        !image.exists(RESOLVER),
         "and there is no resolver here to listen on the loopback"
     );
 }
 
-// --- what dnsmasq itself says (§7) ---------------------------------------
+// --- the names of the leases --------------------------------------------
 
-/// dnsmasq's own reading of every file this build writes for it.
-///
-/// `--test` parses every line and starts nothing, as any user. It does not ask
-/// whether the interfaces exist -- that is the machine's to say, and the
-/// network phase's (Q-052) -- only whether dnsmasq understands what it was
-/// told: a misspelt option is a resolver that does not start, and the first
-/// to find out would be every client of the network.
+/// The unit of the service that names the leases.
+const NAMING: &str = "/etc/systemd/system/atomos-lease-names.service";
+
 #[test]
-#[ignore = "an oracle: needs dnsmasq, and the mechanism stage runs it"]
-fn dnsmasq_reads_every_file_this_build_writes_for_it() {
-    // Every shape a served network takes: a pool with a subdomain, a network
-    // served without a pool, two pools side by side, and a client whose
-    // address is reserved.
-    let source = GATEWAY.replace(
-        "  - name: external\n",
-        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n    \
-         subdomain: guest\n    dhcp:\n      range: 192.168.20.50-192.168.20.150\n  \
-         - name: lab\n    role: provider\n    vlan: 30\n    address: 192.168.30.1/24\n  \
-         - name: external\n",
-    ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
-         - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
-    // And the private network joined by WireGuard peers beside the wire.
-    let image = build(&format!("{source}{JOINED}"), &Nothing);
+fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
+    // Decision 0076: Kea runs no program and reaches nothing of Unbound's;
+    // what its leases are named is read from its file by a service of its
+    // own, as a user of its own, in Kea's group to read the file and in
+    // Unbound's to reach its control socket, and nothing else.
+    let image = build(GATEWAY, &Nothing);
+    let program = text(&image, atomos_modules::kea::PROGRAM);
+    assert!(program.starts_with("#!/bin/sh\n"), "{program}");
+    for place in ["@LEASES@", "@NAMES@", "@TTL@"] {
+        assert!(
+            !program.contains(place),
+            "{place} left unfilled:\n{program}"
+        );
+    }
+    for line in [
+        "\nleases=/var/lib/kea/kea-leases4.csv\n",
+        "\nnames=/etc/atomos/lease-names\n",
+        "\nttl=300\n",
+    ] {
+        assert!(program.contains(line), "{line:?} in:\n{program}");
+    }
+    assert_eq!(
+        image
+            .entry(atomos_modules::kea::PROGRAM)
+            .expect("there")
+            .mode
+            & 0o777,
+        0o755
+    );
+    let kea = text(&image, "/etc/kea/kea-dhcp4.conf");
+    assert!(!kea.contains("hooks-libraries"), "{kea}");
+    assert!(kea.contains("\"ddns-send-updates\": false,"), "{kea}");
+    assert!(
+        !image.exists("/etc/systemd/system/kea-dhcp4-server.service.d/20-atomos-names.conf"),
+        "Kea is in no group of Unbound's"
+    );
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dnsmasq-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let directory = temporary.path();
-    let mut written = 0;
-    for path in image.entries().keys() {
-        let Some(name) = path.strip_prefix("etc/dnsmasq.d/") else {
-            continue;
-        };
-        let contents = image.read(&format!("/{path}")).expect("a file");
-        std::fs::write(directory.join(name), contents).expect("written");
-        written += 1;
+    let unit = text(&image, NAMING);
+    for line in [
+        "\nBindsTo=unbound.service\n",
+        "\nAfter=unbound.service\n",
+        "\nExecStart=/usr/lib/atomos/lease-names\n",
+        "\nDynamicUser=yes\n",
+        "\nSupplementaryGroups=_kea unbound\n",
+        "\nStateDirectory=atomos-lease-names\n",
+        "\nPrivateNetwork=yes\n",
+        "\nRestrictAddressFamilies=AF_UNIX\n",
+        "\nMemoryMax=64M\n",
+        "\nWantedBy=unbound.service\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
     assert!(
-        written >= 5,
-        "the upstream, the machine and three networks: {written}"
+        image.exists("/etc/systemd/system/unbound.service.wants/atomos-lease-names.service"),
+        "started with the resolver"
     );
-    dnsmasq_reads(directory);
-    // And a router whose neighbour leases on both networks it runs, the
-    // neighbour's whole name an alias once (Q-278).
-    for named in [false, true] {
-        let built = common::built_assembled(common::router_of_two(named));
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-dnsmasq-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        for path in built.image.entries().keys() {
-            if let Some(name) = path.strip_prefix("etc/dnsmasq.d/") {
-                let contents = built.image.read(&format!("/{path}")).expect("a file");
-                std::fs::write(temporary.path().join(name), contents).expect("written");
-            }
-        }
-        dnsmasq_reads(temporary.path());
-    }
 }
 
-/// dnsmasq's `--test` of every file in `directory`, which passes.
-fn dnsmasq_reads(directory: &std::path::Path) {
-    let main = directory.join("dnsmasq.conf");
-    std::fs::write(&main, format!("conf-dir={},*.conf\n", directory.display())).expect("written");
-
-    let asked = std::process::Command::new("/usr/sbin/dnsmasq")
-        .arg("--test")
-        .arg(format!("--conf-file={}", main.display()))
-        .output()
-        .expect("dnsmasq is installed; the mechanism stage checks for it");
+#[test]
+fn a_lease_is_named_under_its_network_s_subdomain_and_never_alone() {
+    // A client names itself, so what it may be called is written down per
+    // network: one label under the network's subdomain -- or, without one,
+    // under its name below the instance's domain, which its clients are
+    // told: never directly under the instance's domain, where a public name
+    // is, and never a label alone, which would be a name at the top of the
+    // tree (decision 0076). And never a name the configuration gives
+    // already.
+    let image = build(GATEWAY, &Nothing);
+    let names = text(
+        &image,
+        &atomos_config::expectations::lease_names_file("private"),
+    );
     assert!(
-        asked.status.success(),
-        "dnsmasq refused what this build wrote for it:\n{}",
-        String::from_utf8_lossy(&asked.stderr)
+        names.contains("\nnetwork 3232238080 192.168.10.0 24 lan.office.example.com\n"),
+        "{names}"
+    );
+    assert!(
+        names.contains("\ntaken gw.lan.office.example.com\n"),
+        "{names}"
+    );
+    assert!(!names.contains("alias"), "{names}");
+
+    let bare = build(&GATEWAY.replace("    subdomain: lan\n", ""), &Nothing);
+    let names = text(
+        &bare,
+        &atomos_config::expectations::lease_names_file("private"),
+    );
+    assert!(
+        names.contains("\nnetwork 3232238080 192.168.10.0 24 private.office.example.com\n"),
+        "{names}"
+    );
+    assert!(
+        names.contains("\ntaken gw.private.office.example.com\n"),
+        "{names}"
+    );
+    let pooled = text(&bare, POOL);
+    for line in [
+        "{ \"name\": \"domain-name\", \"data\": \"private.office.example.com\" }",
+        "\"ddns-qualifying-suffix\": \"private.office.example.com\"",
+    ] {
+        assert!(pooled.contains(line), "{line:?} in:\n{pooled}");
+    }
+    // And the subdomain of its name is a zone of its own, answered here.
+    let served = text(&bare, "/etc/unbound/atomos.d/10-private.conf");
+    assert!(
+        served.contains("    local-zone: \"private.office.example.com.\" static\n"),
+        "{served}"
     );
 }
 
 #[test]
 fn a_router_of_a_network_without_a_subdomain_answers_its_neighbours_under_the_domain() {
     // No subdomain: the whole names are under the domain alone, and the
-    // lease of one on DHCP answers its short name, which its whole name
-    // points at.
+    // lease of one on DHCP is under the network's name -- its whole name
+    // answered besides, and the names of the machines with addresses of
+    // their own taken there.
     let built = common::built_assembled(common::router_of(false));
-    let served = built
-        .image
-        .read("/etc/dnsmasq.d/10-lan.conf")
-        .expect("the network's file");
-    let told: Vec<String> = String::from_utf8_lossy(served)
+    let served = String::from_utf8_lossy(
+        built
+            .image
+            .read("/etc/unbound/atomos.d/10-lan.conf")
+            .expect("the network's file"),
+    )
+    .into_owned();
+    for line in [
+        "    local-data: \"files. 300 IN A 192.168.10.5\"\n",
+        "    local-data: \"files.office.example.com. 300 IN A 192.168.10.5\"\n",
+        "    local-data-ptr: \"192.168.10.5 300 files.office.example.com.\"\n",
+    ] {
+        assert!(served.contains(line), "{line:?} in:\n{served}");
+    }
+    assert!(
+        !served.contains("desk"),
+        "a lease's, not the file's:\n{served}"
+    );
+    let names = String::from_utf8_lossy(
+        built
+            .image
+            .read(&atomos_config::expectations::lease_names_file("lan"))
+            .expect("the network's names"),
+    )
+    .into_owned();
+    // No label never given, no name published and no machine of the
+    // project's but by its card -- the desk's.
+    let lines: Vec<&str> = names
         .lines()
-        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
-        .map(str::to_owned)
+        .filter(|line| !line.starts_with('#'))
         .collect();
     assert_eq!(
-        told,
+        lines,
         [
-            "host-record=files,files.office.example.com,192.168.10.5",
-            "cname=desk.office.example.com,desk"
-        ]
+            "network 3232238080 192.168.10.0 24 lan.office.example.com",
+            "refused wpad",
+            "refused isatap",
+            "refused localhost",
+            "taken files.lan.office.example.com",
+            "taken gw.lan.office.example.com",
+            "reserved desk.lan.office.example.com 02:00:00:00:00:0a",
+            "alias desk.lan.office.example.com desk.office.example.com",
+        ],
+        "{names}"
     );
 }
 
 #[test]
 fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_once() {
-    // An alias is one name's for every network dnsmasq serves: the desk's
-    // whole name is pointed at its lease on the first network alone, as a
-    // second alias of the same name is a resolver that refuses to start.
+    // A name is one address's: the desk's whole name is pointed at its lease
+    // on the first network alone -- with subdomains declared or of the
+    // networks' names alike. Its card is not known, so its name is no
+    // client's on either (decision 0076).
     for named in [false, true] {
         let built = common::built_assembled(common::router_of_two(named));
-        let aliases = |network: &str| -> Vec<String> {
-            let served = built
+        let names = |network: &str| -> Vec<String> {
+            let names = built
                 .image
-                .read(&format!("/etc/dnsmasq.d/10-{network}.conf"))
-                .expect("the network's file");
-            String::from_utf8_lossy(served)
+                .read(&atomos_config::expectations::lease_names_file(network))
+                .expect("the network's names");
+            String::from_utf8_lossy(names)
                 .lines()
-                .filter(|line| line.starts_with("cname="))
+                .filter(|line| line.starts_with("alias ") || line.starts_with("reserved "))
                 .map(str::to_owned)
                 .collect()
         };
-        let leased = if named {
-            "desk.lan.office.example.com"
-        } else {
-            "desk"
-        };
         assert_eq!(
-            aliases("lan"),
-            [format!("cname=desk.office.example.com,{leased}")],
-            "named: {named}"
+            names("lan"),
+            [
+                "reserved desk.lan.office.example.com -",
+                "alias desk.lan.office.example.com desk.office.example.com"
+            ]
         );
-        assert!(aliases("guests").is_empty(), "named: {named}");
+        assert_eq!(
+            names("guests"),
+            ["reserved desk.guests.office.example.com -"]
+        );
     }
 }
 
-/// dnsmasq itself, running, asked the names a router is told of its
-/// project's other machines: one at an address of its own by its record, and
-/// one that takes its address by DHCP by the name its lease answers -- which a hosts file stands for here, as a lease is a name
-/// dnsmasq knows by the same table.
 #[test]
-#[ignore = "an oracle: needs dnsmasq and dig, and the mechanism stage runs it"]
-fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
-    let built = common::built_assembled(common::neighbouring_router());
-    let served = built
-        .image
-        .read("/etc/dnsmasq.d/10-lan.conf")
-        .expect("the network's file");
-    let told: String = String::from_utf8_lossy(served)
-        .lines()
-        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
-        .flat_map(|line| [line, "\n"])
-        .collect();
-    assert_eq!(told.lines().count(), 2, "{told}");
+fn kea_is_restarted_when_an_interface_it_serves_is_made_again() {
+    // Measured (kea.md): a socket bound to an interface made again answers
+    // nobody until Kea starts again.
+    let image = build(&every_served_shape(), &Nothing);
+    let rule = text(&image, atomos_modules::kea::FOLLOWING);
+    for network in ["private", "guests"] {
+        for key in ["NAME", "KERNEL"] {
+            let line = format!(
+                "\nACTION==\"add\", SUBSYSTEM==\"net\", {key}==\"{network}\", \
+                 RUN+=\"/usr/bin/systemctl --no-block try-restart kea-dhcp4-server.service\"\n"
+            );
+            assert!(rule.contains(&line), "{line:?} in:\n{rule}");
+        }
+    }
+    assert!(!rule.contains("\"lab\""), "served without a pool:\n{rule}");
+}
 
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-dnsmasq-told-")
+// --- what Unbound and Kea themselves say (§7) ---------------------------
+
+/// The gateway in every shape a served network takes: a pool with a
+/// subdomain, a network served without a pool, two pools side by side, a
+/// client whose address is reserved, and the private network joined by
+/// `WireGuard` peers beside the wire.
+fn every_served_shape() -> String {
+    GATEWAY.replace(
+        "  - name: external\n",
+        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n    \
+         subdomain: guest\n    dhcp:\n      range: 192.168.20.50-192.168.20.150\n  \
+         - name: lab\n    role: provider\n    vlan: 30\n    address: 192.168.30.1/24\n  \
+         - name: external\n",
+    ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+         - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n"
+        + JOINED
+}
+
+/// Every file of `image` under each of `prefixes`, written beneath `root`
+/// at its own path with its own mode; how many.
+fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path) -> usize {
+    let mut written = 0;
+    for path in image.entries().keys() {
+        if !prefixes.iter().any(|prefix| path.starts_with(prefix)) {
+            continue;
+        }
+        let Some(contents) = image.read(&format!("/{path}")) else {
+            continue;
+        };
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().expect("beneath the root")).expect("a directory");
+        let mode = image.entry(&format!("/{path}")).expect("there").mode & 0o777;
+        // A program the oracle starts is written apart (rule 36).
+        if mode & 0o111 == 0 {
+            std::fs::write(&at, contents).expect("written");
+            std::fs::set_permissions(
+                &at,
+                <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode),
+            )
+            .expect("its mode");
+        } else {
+            atomos_testkit::executable::write(&at, contents, mode);
+        }
+        written += 1;
+    }
+    written
+}
+
+/// `script`, run by `sh` as root of a user, mount, network and process
+/// namespace of its own, Debian's programs the oracles ask laid over the
+/// machine's (decision 0077): what it said, and whether it ended well.
+fn contained(script: &str) -> (bool, String) {
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            "120",
+            "sh",
+            "-c",
+        ])
+        .arg(format!(
+            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {script}",
+            atomos_testkit::oracle::laid_over()
+        ))
+        .output()
+        .expect("unshare runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// A test's own directory, in the target directory.
+fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let directory = temporary.path();
-    std::fs::write(directory.join("told.conf"), &told).expect("written");
+        .expect("a directory of the test's own")
+}
+
+/// Unbound's own reading of every file this build writes for it.
+///
+/// `unbound-checkconf` parses the configuration and every file it includes,
+/// and starts nothing: a misspelt option is a resolver that does not start,
+/// and the first to find out would be every client of the network. Read
+/// where the files are -- the paths are absolute -- in a mount namespace
+/// that puts them there, and on a test image the world's key beside the
+/// root's.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound-checkconf and unshare, and the mechanism stage runs it"]
+fn unbound_reads_every_file_this_build_writes_for_it() {
+    let shape = every_served_shape();
+    let images = [
+        build(&shape, &Nothing),
+        build(
+            &shape.replace(
+                "upstream: [9.9.9.9, 149.112.112.112]\n",
+                "upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+            ),
+            &Nothing,
+        ),
+        build(
+            &shape.replace(
+                "upstream: [9.9.9.9, 149.112.112.112]\n",
+                "upstream: [10.0.0.53, 10.0.0.54]\n  dnssec: false\n",
+            ),
+            &Nothing,
+        ),
+        // A router with no way out, and one whose neighbour leases on both
+        // networks it runs, the neighbour's whole name an alias once.
+        common::built_assembled(common::router_of(true)).image,
+        common::built_assembled(common::router_of_two(false)).image,
+        common::built_assembled(common::router_of_two(true)).image,
+    ];
+    for (shape, image) in images.iter().enumerate() {
+        let temporary = scratch("atomos-unbound-");
+        let at = temporary.path();
+        assert!(laid_out(image, &["etc/unbound/"], at) >= 2, "shape {shape}");
+        std::fs::write(
+            at.join("etc/unbound/atomos.d/90-atomos-test-world.conf"),
+            atomos_engine::world::ANCHOR,
+        )
+        .expect("written");
+        // The user it becomes, which Debian's package makes as it is
+        // installed -- on the machine, and not where the tests run.
+        let (read, said) = contained(&format!(
+            "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
+             (cat /etc/passwd; echo 'unbound:x:998:998::/var/lib/unbound:/usr/sbin/nologin') > \
+             /run/passwd && mount --bind /run/passwd /etc/passwd && unbound-checkconf",
+            at = at.display()
+        ));
+        assert!(
+            read && said.contains("no errors in /etc/unbound/unbound.conf"),
+            "shape {shape}: Unbound refused what this build wrote for it:\n{said}"
+        );
+    }
+}
+
+/// Kea's own reading of every file this build writes for it.
+///
+/// `kea-dhcp4 -t` parses the configuration and every part it includes, and
+/// starts nothing; Kea running on it is [`a_client_s_lease_is_named_as_kea_hands_it_out`]'s
+/// to run. Kea refuses an interface it cannot find, so each is made in a
+/// network namespace of the check's own, as the machine's would be there.
+#[test]
+#[ignore = "an oracle: needs the pinned kea-dhcp4 and ip, and unshare, and the mechanism stage runs it"]
+fn kea_reads_every_file_this_build_writes_for_it() {
+    let images = [
+        build(&every_served_shape(), &Nothing),
+        common::built_assembled(common::router_of_two(false)).image,
+        common::built_assembled(common::router_of_two(true)).image,
+    ];
+    for (shape, image) in images.iter().enumerate() {
+        let temporary = scratch("atomos-kea-");
+        let at = temporary.path();
+        laid_out(image, &["etc/kea/"], at);
+        std::fs::create_dir(at.join("run")).expect("a directory");
+        let interfaces: Vec<String> = image
+            .entries()
+            .keys()
+            .filter_map(|path| path.strip_prefix("etc/kea/subnets/")?.strip_suffix(".json"))
+            .map(|network| format!("ip link add {network} type dummy && ip link set {network} up"))
+            .collect();
+        assert!(!interfaces.is_empty(), "shape {shape}");
+        let (read, said) = contained(&format!(
+            "mount --bind {at}/etc/kea /etc/kea && {} && KEA_LOCKFILE_DIR={at}/run \
+             KEA_PIDFILE_DIR={at}/run kea-dhcp4 -t /etc/kea/kea-dhcp4.conf",
+            interfaces.join(" && "),
+            at = at.display(),
+        ));
+        assert!(
+            read,
+            "shape {shape}: Kea refused what this build wrote for it:\n{said}"
+        );
+    }
+}
+
+/// The router's resolver, DHCP server and the service between them, each
+/// started on what this build wrote for it, as the machine starts them --
+/// laid over the environment in a mount namespace, the resolver as root of
+/// the namespace rather than its own user, which the namespace has not --
+/// and a client of the network asking Kea for an address and a name with
+/// busybox's DHCP client, over a pair of cards from a network namespace of
+/// its own.
+const ROUTER: &str = "\
+start() { unbound -d >/run/unbound.log 2>&1 & i=0; until unbound-control status >/dev/null \
+2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done; }
+name() { setsid env STATE_DIRECTORY=/var/lib/names /usr/lib/atomos/lease-names >>/run/names.log \
+2>&1 & naming=$!; }
+unname() { kill -s TERM -- -$naming; }
+client() { nsenter -t $client -n \"$@\"; }
+lease() { client ip address flush dev client && client ip link set client address $1 && client \
+busybox udhcpc -i client -q -n -t 5 -T 1 -x hostname:$2 -s /run/bound >/dev/null 2>&1; }
+release() { client ip address flush dev client && client ip link set client address $1 && { \
+nsenter -t $client -n busybox udhcpc -i client -f -R -n -t 5 -T 1 -x hostname:$2 -s /run/bound \
+>/dev/null 2>&1 & } && releasing=$! && i=0 && until client ip -br address show client | grep -q \
+192.168; do i=$((i + 1)); [ $i -lt 100 ] || break; sleep 0.1; done; kill $releasing; wait \
+$releasing || :; }
+asked() { dig +short +time=1 +tries=1 -b 192.168.10.1 @192.168.10.1 $* | tr '\\n' ' '; }
+until_said() { i=0; until grep -q \"$2\" /run/names.log || [ $i -ge 200 ]; do i=$((i + 1)); \
+sleep 0.1; done; if grep -q \"$2\" /run/names.log; then echo \"$1=said\"; else echo \"$1=unsaid\"; fi; }
+until_asked() { i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do i=$((i + 1)); \
+sleep 0.1; done; echo \"$1=$(asked $2)\"; }
+held() { if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
+\"$1=none\"; fi; }
+mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea /run/lock/kea
+printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
+> /run/bound && chmod 755 /run/bound
+mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea /var/lib/names
+ip link set lo up && ip link add lan type veth peer name client
+unshare --net sleep 600 & client=$!
+sleep 0.3 && ip link set client netns $client
+ip address add 192.168.10.1/24 dev lan && ip link set lan up
+nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
+start
+KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea kea-dhcp4 -c /etc/kea/kea-dhcp4.conf \
+>/run/kea.log 2>&1 &
+sleep 1 && name";
+
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, kea-dhcp4, ip, busybox and dig, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_client_s_lease_is_named_as_kea_hands_it_out() {
+    // Decision 0076, end to end: a lease's name answered as Kea hands it out
+    // -- the project's machine that leases by its whole name too, and its
+    // address by its name -- through nothing but Kea's file; a name the
+    // configuration gives, a name of somebody else's domain and a name at
+    // the top of the tree answered as nobody's; the project's machine's
+    // name asked for from another card, wpad, and a name another lease
+    // holds, each refused, and said in the journal with the card that asked
+    // for it; a name answered again after a reload of the resolver, which
+    // forgets what it was told, and every name once the resolver and the
+    // service are started again; and a name taken back as its lease is
+    // released, though the service was not running when it was. And a
+    // client calling itself `mail` named under its network's subdomain --
+    // of its name, `lan`, as the network declares none -- and the public
+    // `mail` under the instance's domain held by no lease (decision 0076).
+    let built = common::built_assembled(common::router_of(false));
+    let temporary = scratch("atomos-leases-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/", "usr/lib/atomos/"], at);
+    // Root of the namespace already, which the kernel refuses the user it
+    // would become.
     std::fs::write(
-        directory.join("leases"),
-        "192.168.10.130 desk.lan.office.example.com desk\n",
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n",
     )
     .expect("written");
-    // On a port proven its own before it is asked: one found free can be
-    // taken before dnsmasq binds it, and the answer is then somebody else's.
-    let (mut dnsmasq, port) = atomos_testkit::listening::started(
-        atomos_testkit::listening::Transport::Udp,
-        |port| {
-            std::process::Command::new("/usr/sbin/dnsmasq")
-                .args([
-                    "--keep-in-foreground",
-                    "--no-resolv",
-                    "--no-hosts",
-                    "--bind-interfaces",
-                ])
-                .args(["--listen-address=127.0.0.1", "--pid-file="])
-                .arg(format!("--port={port}"))
-                .arg(format!(
-                    "--addn-hosts={}",
-                    directory.join("leases").display()
-                ))
-                .arg(format!(
-                    "--conf-file={}",
-                    directory.join("told.conf").display()
-                ))
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .expect("dnsmasq is installed; the mechanism stage checks for it")
-        },
-        std::process::Child::id,
-    )
-    .expect("dnsmasq listens on a port of its own");
-    // Asked once each: dnsmasq listens before anything is asked.
-    let ask = |name: &str| {
-        let asked = std::process::Command::new("dig")
-            .args(["+short", "+time=5", "+tries=1", "-p", &port.to_string()])
-            .args(["@127.0.0.1", name, "A"])
-            .output()
-            .expect("dig runs");
-        String::from_utf8_lossy(&asked.stdout).trim().to_owned()
-    };
-    let answers: Vec<(String, String)> = [
-        "files",
-        "files.office.example.com",
-        "desk.office.example.com",
-    ]
-    .iter()
-    .map(|name| ((*name).to_owned(), ask(name)))
-    .collect();
-    let _ = dnsmasq.kill();
-    let _ = dnsmasq.wait();
-    let lease = "desk.lan.office.example.com.\n192.168.10.130";
+    let script = format!(
+        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t overlay overlay -o \
+         lowerdir={at}/usr/lib:/usr/lib /usr/lib\n{ROUTER}\n\
+         lease 02:00:00:00:00:0a desk\n\
+         until_asked desk desk.lan.office.example.com '192.168.10.100 '\n\
+         until_asked whole desk.office.example.com '192.168.10.100 '\n\
+         until_asked reverse '-x 192.168.10.100' 'desk.lan.office.example.com. '\n\
+         lease 02:00:00:00:00:0b gw && lease 02:00:00:00:00:0c Com. && lease 02:00:00:00:00:0d \
+         www.example.org && lease 02:00:00:00:00:0e LAPTOP.lan.office.example.com.\n\
+         until_asked laptop laptop.lan.office.example.com '192.168.10.104 '\n\
+         until_asked com com.lan.office.example.com '192.168.10.102 '\n\
+         echo \"router=$(asked gw.lan.office.example.com)\"\n\
+         held top '^com\\.[[:space:]]' && held elsewhere 'example\\.org'\n\
+         lease 02:00:00:00:00:0f desk && lease 02:00:00:00:00:10 wpad && lease 02:00:00:00:00:11 \
+         laptop\n\
+         until_said impostor 'refused desk.lan.office.example.com to 02:00:00:00:00:0f at \
+         192.168.10.105: the name of a machine of the project'\n\
+         until_said wpad 'refused wpad.lan.office.example.com to 02:00:00:00:00:10 at \
+         192.168.10.106: a name no client is given'\n\
+         until_said second 'refused laptop.lan.office.example.com to 02:00:00:00:00:11 at \
+         192.168.10.107: held by another lease while it lasts'\n\
+         until_asked kept desk.lan.office.example.com '192.168.10.100 '\n\
+         until_asked unnamed wpad.lan.office.example.com ''\n\
+         until_asked first laptop.lan.office.example.com '192.168.10.104 '\n\
+         lease 02:00:00:00:00:12 mail\n\
+         until_asked mail mail.lan.office.example.com '192.168.10.108 '\n\
+         held public '^mail\\.office\\.example\\.com\\.[[:space:]]'\n\
+         unbound-control reload >/dev/null\n\
+         until_asked reloaded desk.lan.office.example.com '192.168.10.100 '\n\
+         unbound-control stop >/dev/null && unname && sleep 0.5 && start && name\n\
+         until_asked restarted desk.lan.office.example.com '192.168.10.100 '\n\
+         unname && sleep 0.2 && release 02:00:00:00:00:0a desk && sleep 1 && name\n\
+         until_asked released desk.lan.office.example.com ''\n\
+         until_asked unaliased desk.office.example.com ''\n\
+         echo \"refusals=$(grep -c '^<4>refused' /run/names.log)\"\n\
+         unbound-control stop >/dev/null; unname; kill $client",
+        at = at.display()
+    );
+    let (ran, said) = contained(&script);
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
     assert_eq!(
         answers,
         [
-            ("files".to_owned(), "192.168.10.5".to_owned()),
-            (
-                "files.office.example.com".to_owned(),
-                "192.168.10.5".to_owned()
+            "desk=192.168.10.100 ",
+            "whole=192.168.10.100 ",
+            "reverse=desk.lan.office.example.com. ",
+            "laptop=192.168.10.104 ",
+            "com=192.168.10.102 ",
+            "router=192.168.10.1 ",
+            "top=none",
+            "elsewhere=none",
+            "impostor=said",
+            "wpad=said",
+            "second=said",
+            "kept=192.168.10.100 ",
+            "unnamed=",
+            "first=192.168.10.104 ",
+            "mail=192.168.10.108 ",
+            "public=none",
+            "reloaded=192.168.10.100 ",
+            "restarted=192.168.10.100 ",
+            "released=",
+            "unaliased=",
+            // Each refusal said once -- the router's own name, asked for at
+            // the start, and the three after -- though the service read the
+            // leases again and again, and was started again.
+            "refusals=4",
+        ],
+        "{said}"
+    );
+}
+
+/// A file of leases of `lan` as an adversary writes it, every lease's card
+/// `card` but where it says otherwise: for
+/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
+fn hostile_leases(card: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let later = now + 3600;
+    let id = 0xC0A8_0A00_u32;
+    let lease = |(address, card): (&str, &str), name: &str, expire: u64, subnet: u32, state: u8| {
+        format!("{address},{card},,43200,{expire},{subnet},0,0,{name},{state},,0\n")
+    };
+    let desk = "02:00:00:00:00:0a";
+    let mut leases = String::from(
+        "address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,hostname,\
+         state,user_context,pool_id\n",
+    );
+    for ((address, card), name, expire, subnet, state) in [
+        // Answered: a label, the project's machine's from its card, a whole
+        // name in any case, a trailing dot.
+        (("192.168.10.100", desk), "desk", later, id, 0),
+        (
+            ("192.168.10.101", card),
+            "Laptop.LAN.office.example.com.",
+            later,
+            id,
+            0,
+        ),
+        // The same name given twice: the first keeps it -- and where one
+        // held it before, that one, though it was given later.
+        (("192.168.10.102", card), "printer", later - 60, id, 0),
+        (("192.168.10.103", card), "printer", later, id, 0),
+        (("192.168.10.104", card), "scanner", later - 60, id, 0),
+        (("192.168.10.105", card), "scanner", later, id, 0),
+        // Refused and said: never given, in any case; published; the
+        // project's machine's from another card, or from no card at all.
+        (("192.168.10.106", card), "wpad", later, id, 0),
+        (
+            ("192.168.10.107", card),
+            "ISATAP.lan.office.example.com",
+            later,
+            id,
+            0,
+        ),
+        (("192.168.10.108", card), "localhost", later, id, 0),
+        (("192.168.10.109", card), "desk", later, id, 0),
+        (("192.168.10.126", "&#x2c;"), "desk", later, id, 0),
+        // Refused, each for one reason.
+        (("192.168.10.110", card), "gw", later, id, 0),
+        (("192.168.10.111", card), "files", later, id, 0),
+        (("192.168.10.112", card), "www.example.org", later, id, 0),
+        (
+            ("192.168.10.113", card),
+            "a.b.lan.office.example.com",
+            later,
+            id,
+            0,
+        ),
+        (("192.168.10.114", card), "-x", later, id, 0),
+        (("192.168.10.115", card), "x-", later, id, 0),
+        (("192.168.10.116", card), "a_b", later, id, 0),
+        (("192.168.10.117", card), &"a".repeat(64), later, id, 0),
+        (
+            ("192.168.10.118", card),
+            "evil&#x2c 300 IN A 1.2.3.4",
+            later,
+            id,
+            0,
+        ),
+        (("192.168.10.119", card), "\"quoted\"", later, id, 0),
+        (("192.168.10.120", card), "old", now - 1, id, 0),
+        (("192.168.10.121", card), "declined", later, id, 1),
+        (("192.168.10.122", card), "reclaimed", later, id, 2),
+        (("192.168.10.123", card), "elsewhere", later, 7, 0),
+        (("10.0.0.1", card), "outside", later, id, 0),
+        (("192.168.10.300", card), "nonsense", later, id, 0),
+        (("192.168.10", card), "short", later, id, 0),
+        (("", card), "empty", later, id, 0),
+    ] {
+        leases.push_str(&lease((address, card), name, expire, subnet, state));
+    }
+    // A line of another length than the header's, and a lease of the
+    // address the next line takes back.
+    leases.push_str("192.168.10.124,02:00:00:00:00:01,,43200\n");
+    leases.push_str(&lease(("192.168.10.125", card), "gone", later, id, 0));
+    leases.push_str(&lease(("192.168.10.125", card), "", later, id, 2));
+    leases
+}
+
+/// What the service that names the leases tells Unbound of a file of
+/// leases written by anybody -- Kea, or what took Kea over -- read by the
+/// program as the image has it with Unbound's control program stood in for
+/// by one that writes down what it is told: everything but a lease Kea
+/// still holds, under its network's domain, at an address of its network,
+/// and named by one label, refused; a name never given, a name published, a
+/// machine of the project's name from another card, and a name another
+/// lease holds, refused and said once, with the card; the first given, or
+/// the one that held it before, keeping a name; and what is told, said in
+/// nothing but the grammar of a record.
+#[test]
+#[ignore = "an oracle: needs the pinned awk, sort, comm and tail, and unshare, and the mechanism stage runs it"]
+fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named() {
+    let built = common::built_assembled(common::neighbouring_router());
+    let temporary = scratch("atomos-hostile-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
+    let card = "02:00:00:00:00:01";
+    std::fs::write(at.join("leases.csv"), hostile_leases(card)).expect("written");
+    // Unbound's control program, standing in: what it is told, written down.
+    atomos_testkit::executable::write(
+        at.join("unbound-control"),
+        "#!/bin/sh\necho \"$1\" >> /run/told; cat >> /run/told; echo end >> /run/told\n",
+        0o755,
+    );
+    let script = format!(
+        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t overlay overlay -o \
+         lowerdir={at}/usr/lib:/usr/lib /usr/lib && mount -t tmpfs tmpfs /run && mount --bind \
+         {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
+         mkdir -p /var/lib/kea /var/lib/names && cp {at}/leases.csv /var/lib/kea/kea-leases4.csv \
+         && echo 'scanner.lan.office.example.com. 300 IN A 192.168.10.105' > \
+         /var/lib/names/answered && (STATE_DIRECTORY=/var/lib/names timeout 3 \
+         /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \
+         /run/refused",
+        at = at.display()
+    );
+    let (ran, said) = contained(&script);
+    assert!(ran, "{said}");
+    let told: Vec<&str> = said
+        .split("local_datas\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\nend").next())
+        .expect("told the names once at least")
+        .lines()
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "100.10.168.192.in-addr.arpa. 300 IN PTR desk.lan.office.example.com.",
+            "101.10.168.192.in-addr.arpa. 300 IN PTR laptop.lan.office.example.com.",
+            "102.10.168.192.in-addr.arpa. 300 IN PTR printer.lan.office.example.com.",
+            "105.10.168.192.in-addr.arpa. 300 IN PTR scanner.lan.office.example.com.",
+            "desk.lan.office.example.com. 300 IN A 192.168.10.100",
+            "desk.office.example.com. 300 IN A 192.168.10.100",
+            "laptop.lan.office.example.com. 300 IN A 192.168.10.101",
+            "printer.lan.office.example.com. 300 IN A 192.168.10.102",
+            "scanner.lan.office.example.com. 300 IN A 192.168.10.105",
+        ],
+        "{said}"
+    );
+    // Each refusal said once at the journal's warning, though the leases
+    // were read twice: what was validated, the card as `-` where it is none.
+    let machine = "the name of a machine of the project, bound to another hardware address or \
+                   to none";
+    let refused: Vec<&str> = said
+        .split("\nsaid\n")
+        .nth(1)
+        .expect("the refusals")
+        .lines()
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            format!("<4>refused desk.lan.office.example.com to - at 192.168.10.126: {machine}"),
+            format!(
+                "<4>refused desk.lan.office.example.com to {card} at 192.168.10.109: {machine}"
             ),
-            ("desk.office.example.com".to_owned(), lease.to_owned()),
-        ]
+            format!(
+                "<4>refused files.lan.office.example.com to {card} at 192.168.10.111: a name the \
+                 network publishes already"
+            ),
+            format!(
+                "<4>refused gw.lan.office.example.com to {card} at 192.168.10.110: a name the \
+                 network publishes already"
+            ),
+            format!(
+                "<4>refused isatap.lan.office.example.com to {card} at 192.168.10.107: a name no \
+                 client is given"
+            ),
+            format!(
+                "<4>refused localhost.lan.office.example.com to {card} at 192.168.10.108: a name \
+                 no client is given"
+            ),
+            format!(
+                "<4>refused printer.lan.office.example.com to {card} at 192.168.10.103: held by \
+                 another lease while it lasts"
+            ),
+            format!(
+                "<4>refused scanner.lan.office.example.com to {card} at 192.168.10.104: held by \
+                 another lease while it lasts"
+            ),
+            format!(
+                "<4>refused wpad.lan.office.example.com to {card} at 192.168.10.106: a name no \
+                 client is given"
+            ),
+        ],
+        "{said}"
+    );
+}
+
+/// The resolvers asked over TLS (`dns.tls`, M5.4), by Unbound itself on what
+/// this build wrote for it -- its configuration, the TLS policy, and the
+/// variable its unit names the policy by -- of a resolver of the test's own,
+/// another Unbound, serving over TLS what it is told to: answered where it
+/// proves the name with a certificate of the authority the machine trusts
+/// and agrees TLS 1.3 in the hybrid group alone; and nothing answered where
+/// it offers TLS 1.2 alone, a group or a suite the policy leaves out though
+/// OpenSSL's defaults take it, a certificate for another name or of an
+/// authority nobody trusts -- or no TLS at all. What it answers is read for
+/// an address alone: nothing, said, is a failure as much as a time out.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, openssl, dig and ip, and unshare, and the mechanism stage runs it"]
+fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
+    let image = build(
+        &GATEWAY.replace(
+            "upstream: [9.9.9.9, 149.112.112.112]\n",
+            "upstream: [10.0.0.53, 10.0.0.54]\n  tls: dns.test.example\n",
+        ),
+        &Nothing,
+    );
+    let temporary = scratch("atomos-tls-");
+    let at = temporary.path();
+    laid_out(&image, &["etc/"], at);
+    let unit = text(
+        &image,
+        "/etc/systemd/system/unbound.service.d/20-atomos-tls.conf",
+    );
+    let policy = unit
+        .lines()
+        .find_map(|line| line.strip_prefix("Environment="))
+        .expect("the unit names the policy");
+    // Root of the namespace already, and the world's name under no
+    // signature: a name of the test's own, which nothing above it proves
+    // absent or present.
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n    domain-insecure: \"example.net\"\n",
+    )
+    .expect("written");
+    let script = format!(
+        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t tmpfs tmpfs /run \
+         && mkdir /run/unbound /run/up && cd /run/up\n\
+         ip link set lo up && ip link add world type dummy && ip address add 10.0.0.53/24 dev world && \
+         ip address add 10.0.0.54/24 dev world && ip link set world up\n\
+         authority() {{ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+         -keyout $1.key -out $1.pem -subj /CN=$1 -days 1 -addext \
+         basicConstraints=critical,CA:TRUE 2>/dev/null; }}\n\
+         certified() {{ openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout \
+         $2.key -out $2.csr -subj /CN=$1 2>/dev/null && printf 'subjectAltName=DNS:%s\\n' $1 > \
+         $2.ext && openssl x509 -req -in $2.csr -CA $3.pem -CAkey $3.key -CAcreateserial -out \
+         $2.pem -days 1 -extfile $2.ext 2>/dev/null; }}\n\
+         authority trusted && authority stranger && certified dns.test.example right trusted && \
+         certified other.test.example other trusted && certified dns.test.example forged \
+         stranger\n\
+         mount --bind /run/up/trusted.pem /etc/ssl/certs/ca-certificates.crt\n\
+         serve() {{ printf 'server:\\n  interface: 10.0.0.53@853\\n  interface: \
+         10.0.0.54@853\\n  tls-port: %s\\n  \
+         tls-service-key: /run/up/%s.key\\n  tls-service-pem: /run/up/%s.pem\\n  \
+         access-control: 0.0.0.0/0 allow\\n  username: \"\"\\n  chroot: \"\"\\n  pidfile: \"\"\\n  \
+         use-syslog: no\\n  module-config: iterator\\n  local-zone: \"example.net.\" static\\n  \
+         local-data: \"dot.example.net. 300 IN A 198.18.0.7\"\\nremote-control:\\n  \
+         control-enable: no\\n' $1 $2 $2 > up.conf && printf \
+         'openssl_conf = up\\n[up]\\nssl_conf = tls\\n[tls]\\nsystem_default = defaults\\n[defaults]\\n%s\\n' \
+         \"$3\" > up.cnf && {{ OPENSSL_CONF=/run/up/up.cnf unbound -d -c up.conf > up.log 2>&1 & \
+         }} && upstream=$! && sleep 0.5; }}\n\
+         asked() {{ env {policy} unbound -d > /run/router.log 2>&1 & router=$!; i=0; until \
+         unbound-control status > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; \
+         sleep 0.1; done; echo \"$1=$(dig +short +time=3 +tries=1 @127.0.0.1 dot.example.net | \
+         grep -E '^[0-9.]+$' | tr '\\n' ' ')\"; kill $router $upstream; wait $router $upstream 2> /dev/null; \
+         sleep 0.3; }}\n\
+         serve 853 right 'MinProtocol = TLSv1.2' && asked proven\n\
+         serve 853 right 'Groups = X25519MLKEM768' && asked hybrid\n\
+         serve 853 right 'MaxProtocol = TLSv1.2' && asked older\n\
+         serve 853 right 'Groups = ffdhe2048' && asked weaker\n\
+         serve 853 right 'Ciphersuites = TLS_AES_128_GCM_SHA256' && asked shorter\n\
+         serve 853 other 'MinProtocol = TLSv1.2' && asked misnamed\n\
+         serve 853 forged 'MinProtocol = TLSv1.2' && asked forged\n\
+         serve 8853 right 'MinProtocol = TLSv1.2' && asked plain",
+        at = at.display()
+    );
+    let (ran, said) = contained(&script);
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
+    assert_eq!(
+        answers,
+        [
+            "proven=198.18.0.7 ",
+            "hybrid=198.18.0.7 ",
+            "older=",
+            "weaker=",
+            "shorter=",
+            "misnamed=",
+            "forged=",
+            "plain=",
+        ],
+        "{said}"
     );
 }
 
 /// A machine's own name, as its claim asks it on the machine (round 15, the
-/// project's test world, step 4): the router's dnsmasq, told what the build
+/// project's test world, step 4): the router's Unbound, told what the build
 /// tells it, in a network namespace of its own across a pair of cards from
 /// the machine's -- which asks it past its hosts file, breaks the claim by
 /// dropping what it asks on the way out, and mends it.
 #[test]
-#[ignore = "an oracle: needs dnsmasq, nft, nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control and nft, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     use atomos_config::expectations::{Breaker, Check, derive};
 
     let built = common::built_assembled(common::neighbouring_router());
-    let served = built
-        .image
-        .read("/etc/dnsmasq.d/10-lan.conf")
-        .expect("the network's file");
-    let told: String = String::from_utf8_lossy(served)
-        .lines()
-        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
-        .flat_map(|line| [line, "\n"])
-        .collect();
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-named-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = scratch("atomos-named-");
     let at = temporary.path();
-    std::fs::write(at.join("told.conf"), told).expect("written");
+    laid_out(&built.image, &["etc/unbound/"], at);
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n",
+    )
+    .expect("written");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     // The machine's resolvers, which are some other network's: the claim
     // asks the network's own, the router's address on it, past them.
@@ -1009,51 +2030,31 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     let held = |status: &str| {
         format!("if {asked}; then echo {status}=held; else echo {status}=failed; fi")
     };
-    // The router across the pair, in a namespace a process of its own
-    // holds; dnsmasq told no user and no group to become, as it is root
-    // there already and the kernel refuses it the groups it would drop to.
-    let router = format!(
-        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router \
-         up && (/usr/sbin/dnsmasq --keep-in-foreground --conf-file={at}/told.conf --no-resolv \
-         --no-hosts --listen-address=192.168.10.1 --bind-interfaces --pid-file= --user= \
-         --group= >/dev/null 2>&1 &)",
-        at = at.display()
-    );
+    // The router across the pair, in a network namespace a process of its
+    // own holds, sharing this one's mounts.
+    let router = "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set \
+                  router up && (unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control \
+                  status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; \
+                  done";
     let script = format!(
-        "mount --bind {at}/hosts /etc/hosts && mount --bind {at}/resolv.conf /etc/resolv.conf && \
-         mount -t tmpfs tmpfs /run && ip link set lo up && ip link add lan type veth peer name router && \
-         {{ unshare --net sleep 600 & }} && sleep 0.5 && ip link set router netns $! && \
+        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/hosts /etc/hosts && \
+         mount --bind {at}/resolv.conf /etc/resolv.conf && mount -t tmpfs tmpfs /run && \
+         mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
+         && {{ unshare --net sleep 600 & }} && sleep 0.5 && ip link set router netns $! && \
          nsenter -t $! -n sh -c '{router}' && \
-         ip address add 192.168.10.5/24 dev lan && ip link set lan up && sleep 2 && \
+         ip address add 192.168.10.5/24 dev lan && ip link set lan up && sleep 1 && \
          {} && {breaks} && {} ; {mends} && {}",
         held("before"),
         held("broken"),
         held("mended"),
         at = at.display(),
     );
-    let out = std::process::Command::new("unshare")
-        .args([
-            "--user",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "--pid",
-            "--fork",
-            "--kill-child",
-            "--mount-proc",
-            "sh",
-            "-c",
-        ])
-        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
-        .output()
-        .expect("unshare runs");
-    let said = String::from_utf8_lossy(&out.stdout);
+    let (_, said) = contained(&script);
     assert!(
         said.contains("before=held")
             && said.contains("broken=failed")
             && said.contains("mended=held"),
-        "{said}{}",
-        String::from_utf8_lossy(&out.stderr)
+        "{said}"
     );
 }
 

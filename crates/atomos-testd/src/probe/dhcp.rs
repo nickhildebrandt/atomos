@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::lookup::reversed;
+use super::lookup::{dug, reversed};
 use super::world::zone;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
 use crate::answer::{Answer, Ran, output_within};
@@ -123,7 +123,320 @@ pub(super) fn scripts(directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// How long the router takes at most to give a lease its name, or to
+/// refuse it: the service that names the leases reads Kea's file at every
+/// line Kea adds and every ten seconds besides -- and five more.
+const NAMED_WITHIN: Duration = Duration::from_secs(15);
+
+/// How often the router's resolver is asked whether a name is given yet.
+const ASKED_EVERY: Duration = Duration::from_secs(1);
+
+/// What runs a command and hears what it printed, or why it failed: [`run`],
+/// or a test's stand-in.
+type Runner<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
+
+/// What waits: [`std::thread::sleep`], or a test's stand-in.
+type Waiter<'a> = &'a dyn Fn(Duration);
+
+/// A client of the prober's own beside its wire: a card of a hardware
+/// address the claim names, on the wire's network, in a network namespace
+/// of its own -- where the address it is handed, and the route that comes
+/// with it, are its alone.
+struct Client {
+    /// Its namespace.
+    namespace: String,
+    /// Its card there.
+    card: String,
+}
+
+/// The `index`th client, asking from `hardware`, beside the wire in
+/// `namespace`, made afresh: whatever a run before left of it taken away
+/// first.
+fn client(
+    namespace: &str,
+    (index, hardware): (usize, &str),
+    runner: Runner<'_>,
+) -> (Client, Result<(), String>) {
+    let client = Client {
+        namespace: format!("{namespace}-ask{index}"),
+        card: format!("ask{index}"),
+    };
+    left_nothing(namespace, &client, runner);
+    let made = runner(&["ip", "netns", "add", &client.namespace])
+        .and_then(|_| {
+            runner(&[
+                "ip",
+                "-n",
+                namespace,
+                "link",
+                "add",
+                "link",
+                "wire",
+                "name",
+                &client.card,
+                "address",
+                hardware,
+                "type",
+                "macvlan",
+                "mode",
+                "bridge",
+            ])
+        })
+        .and_then(|_| {
+            runner(&[
+                "ip",
+                "-n",
+                namespace,
+                "link",
+                "set",
+                &client.card,
+                "netns",
+                &client.namespace,
+            ])
+        })
+        .and_then(|_| {
+            runner(&[
+                "ip",
+                "-n",
+                &client.namespace,
+                "link",
+                "set",
+                &client.card,
+                "up",
+            ])
+        })
+        .map(|_| ());
+    (client, made)
+}
+
+/// Nothing left of `client`: its namespace, and its card where it was not
+/// moved there yet -- what is not there to take away, not taken.
+fn left_nothing(namespace: &str, client: &Client, runner: Runner<'_>) {
+    let _ = runner(&["ip", "netns", "del", &client.namespace]);
+    let _ = runner(&["ip", "-n", namespace, "link", "del", &client.card]);
+}
+
+/// The address `client` is handed asking for the name `label`, which it
+/// then holds.
+fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
+    let bound = Path::new(RUN).join("bound").display().to_string();
+    runner(&[
+        "ip",
+        "netns",
+        "exec",
+        &client.namespace,
+        "busybox",
+        "udhcpc",
+        "-i",
+        &client.card,
+        "-n",
+        "-q",
+        "-f",
+        "-t",
+        "3",
+        "-T",
+        "2",
+        "-x",
+        &format!("hostname:{label}"),
+        "-s",
+        &bound,
+    ])?;
+    let shown = runner(&[
+        "ip",
+        "-n",
+        &client.namespace,
+        "-4",
+        "-o",
+        "address",
+        "show",
+        "dev",
+        &client.card,
+    ])?;
+    shown
+        .split_whitespace()
+        .skip_while(|word| *word != "inet")
+        .nth(1)
+        .and_then(|address| address.split('/').next())
+        .and_then(|address| address.parse().ok())
+        .ok_or_else(|| format!("{} was handed no address", client.card))
+}
+
+/// The lease of `client` given back, asked for again first as a client
+/// gives back what it holds -- and the client taken away.
+fn given_back(namespace: &str, client: &Client, label: &str, runner: Runner<'_>) {
+    let bound = Path::new(RUN).join("bound").display().to_string();
+    let _ = runner(&[
+        "ip",
+        "netns",
+        "exec",
+        &client.namespace,
+        "busybox",
+        "udhcpc",
+        "-i",
+        &client.card,
+        "-n",
+        "-q",
+        "-f",
+        "-R",
+        "-t",
+        "3",
+        "-T",
+        "2",
+        "-x",
+        &format!("hostname:{label}"),
+        "-s",
+        &bound,
+    ]);
+    left_nothing(namespace, client, runner);
+}
+
+/// The addresses the resolver at `resolver` answers `name` with, asked from
+/// `namespace`: none, where it says the name is nobody's.
+fn answered_with(
+    namespace: &str,
+    resolver: Ipv4Addr,
+    name: &str,
+    runner: Runner<'_>,
+) -> Result<Vec<Ipv4Addr>, String> {
+    let at = format!("@{resolver}");
+    let said = runner(&[
+        "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", &at, name, "A",
+    ])?;
+    dug(&said)
+        .map(|answer| answer.addresses)
+        .ok_or_else(|| format!("the resolver at {resolver} did not answer {name}"))
+}
+
+/// Addresses, as a person reads them.
+fn listed(addresses: &[Ipv4Addr]) -> String {
+    if addresses.is_empty() {
+        return "nothing".to_owned();
+    }
+    let listed: Vec<String> = addresses.iter().map(ToString::to_string).collect();
+    listed.join(", ")
+}
+
+/// Whether a client asking DHCP for `name` -- its first label -- on the
+/// network in `namespace`, whose resolver is at `resolver`, from the last
+/// of `asking`'s hardware addresses, is not given it; where there are two,
+/// after a client of the first asked for it first, which keeps it. Every
+/// client of the prober's that asked gives its lease back after, whatever
+/// was answered.
+pub(super) fn name_refused(
+    (namespace, resolver): (&str, Ipv4Addr),
+    name: &str,
+    asking: &[&str],
+    (runner, wait): (Runner<'_>, Waiter<'_>),
+) -> Answer {
+    let label = name.split('.').next().unwrap_or(name);
+    let mut asked = Vec::new();
+    let answer = refused_to(
+        (namespace, resolver),
+        (name, label),
+        asking,
+        (runner, wait),
+        &mut asked,
+    );
+    for client in &asked {
+        given_back(namespace, client, label, runner);
+    }
+    answer
+}
+
+/// [`name_refused`]'s asking, each client it made put in `asked`.
+fn refused_to(
+    (namespace, resolver): (&str, Ipv4Addr),
+    (name, label): (&str, &str),
+    asking: &[&str],
+    (runner, wait): (Runner<'_>, Waiter<'_>),
+    asked: &mut Vec<Client>,
+) -> Answer {
+    let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+    let mut ask = |index: usize, hardware: &str| {
+        let (client, made) = client(namespace, (index, hardware), runner);
+        let leased = made.and_then(|()| leased(&client, label, runner));
+        asked.push(client);
+        leased
+    };
+    let (holding, [last]) = asking.split_at(asking.len().saturating_sub(1)) else {
+        return unasked(format!("{asking:?} is no hardware address to ask from"));
+    };
+    // The first client, where the name is to be held, given it.
+    let mut first = None;
+    if let [holding] = holding {
+        let own = match ask(0, holding) {
+            Ok(own) => own,
+            Err(why) => return unasked(why),
+        };
+        let mut tries = NAMED_WITHIN.as_secs() / ASKED_EVERY.as_secs();
+        loop {
+            let addresses = match answered_with(namespace, resolver, name, runner) {
+                Ok(addresses) => addresses,
+                Err(why) => return unasked(why),
+            };
+            if addresses.contains(&own) {
+                break;
+            }
+            if tries == 0 {
+                return Answer::Failed(format!(
+                    "{name} is not given to the first client to ask for it, at {own}, within \
+                     {} s: {resolver} answers {}",
+                    NAMED_WITHIN.as_secs(),
+                    listed(&addresses)
+                ));
+            }
+            tries -= 1;
+            wait(ASKED_EVERY);
+        }
+        first = Some(own);
+    }
+    // The client that asks for it then.
+    let own = match ask(1, last) {
+        Ok(own) => own,
+        Err(why) => return unasked(why),
+    };
+    wait(NAMED_WITHIN);
+    let addresses = match answered_with(namespace, resolver, name, runner) {
+        Ok(addresses) => addresses,
+        Err(why) => return unasked(why),
+    };
+    match first {
+        Some(first) if addresses == [first] => Answer::Ok,
+        Some(first) => Answer::Failed(format!(
+            "{name} is answered with {}, and not with {first} alone: the client that asked \
+             for it first keeps it while its lease lasts, and {own} asked second",
+            listed(&addresses)
+        )),
+        None if !addresses.contains(&own) => Answer::Ok,
+        None => Answer::Failed(format!(
+            "{name} is given to a client that asked for it, at {own}: {resolver} answers {}",
+            listed(&addresses)
+        )),
+    }
+}
+
 impl Prober {
+    /// Whether a client on `network` asking for `name` from the last of
+    /// `asking`'s hardware addresses is not given it -- where there are
+    /// two, after a client of the first asked for it first -- asked by
+    /// `runner`, waiting by `wait`.
+    pub(super) fn refused_name(
+        &self,
+        (network, name): (&str, &str),
+        asking: &[&str],
+        doing: (Runner<'_>, Waiter<'_>),
+    ) -> Answer {
+        match self.approach(network, network) {
+            Ok((side, resolver)) if side.stand == Stand::Client => {
+                name_refused((&side.namespace, resolver), name, asking, doing)
+            }
+            Ok(_) => Answer::Failed(format!(
+                "not asked: the machine hands the prober no address on {network}"
+            )),
+            Err(why) => Answer::Failed(format!("not asked: {why}")),
+        }
+    }
+
     /// The network a machine is handed an address on, served on
     /// `namespace`'s wire: the prober `own` on it, the DHCP server handing
     /// `target` out, of a network of `prefix`, and the resolver the network
@@ -294,7 +607,7 @@ impl Prober {
             )),
             (one, another) => Answer::Failed(format!(
                 "{router} answers {target} as {} and {other} as {}: a name is one lease's, and \
-                 the device that asked for it last took it",
+                 the device that asked for it second is given none",
                 one.as_deref().unwrap_or("nothing"),
                 another.as_deref().unwrap_or("nothing")
             )),
@@ -358,12 +671,345 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{BOUND, HANDED_TO, heard, range_of, scripts};
-    use crate::answer::output_within;
+    use super::{
+        ASKED_EVERY, BOUND, HANDED_TO, NAMED_WITHIN, heard, name_refused, range_of, scripts,
+    };
+    use crate::answer::{Answer, output_within};
+
+    /// What `dig` prints of an answer of `addresses` for `name` -- none,
+    /// and the name is nobody's.
+    fn dug_out(name: &str, addresses: &[&str]) -> String {
+        let status = if addresses.is_empty() {
+            "NXDOMAIN"
+        } else {
+            "NOERROR"
+        };
+        let mut out = format!(
+            ";; ->>HEADER<<- opcode: QUERY, status: {status}, id: 1\n;; flags: qr rd ra;\n"
+        );
+        if !addresses.is_empty() {
+            out.push_str(";; ANSWER SECTION:\n");
+            for address in addresses {
+                let _ = writeln!(out, "{name}.\t300\tIN\tA\t{address}");
+            }
+        }
+        out
+    }
+
+    /// A stand-in for what the prober runs, as the router of `192.0.2.0/24`
+    /// answers it: each client of the prober's handed `.150` and on, the
+    /// resolver answering by `answers` -- each time asked, what it
+    /// answers -- and nothing there to take away before a client is made.
+    /// What it was asked, in order.
+    struct World {
+        asked: std::cell::RefCell<Vec<String>>,
+        answers: Vec<Vec<&'static str>>,
+        refusing: Option<&'static str>,
+    }
+
+    impl World {
+        fn new(answers: Vec<Vec<&'static str>>) -> Self {
+            Self {
+                asked: std::cell::RefCell::new(Vec::new()),
+                answers,
+                refusing: None,
+            }
+        }
+
+        fn run(&self, argv: &[&str]) -> Result<String, String> {
+            let line = argv.join(" ");
+            self.asked.borrow_mut().push(line.clone());
+            if self.refusing.is_some_and(|refused| line.contains(refused)) {
+                return Err(format!("{line}: refused"));
+            }
+            match argv {
+                ["ip", "netns", "del", ..] | ["ip", "-n", _, "link", "del", ..] => {
+                    Err("Cannot find device".to_owned())
+                }
+                [.., "address", "show", "dev", card] => {
+                    let at = 150 + card.trim_start_matches("ask").parse::<u8>().unwrap_or(0);
+                    Ok(format!(
+                        "5: {card}    inet 192.0.2.{at}/24 brd 192.0.2.255 scope global {card}\n"
+                    ))
+                }
+                [.., "dig", _, _, _, name, "A"] => {
+                    let asked = self
+                        .asked
+                        .borrow()
+                        .iter()
+                        .filter(|line| line.contains(" dig "))
+                        .count();
+                    let answered = self
+                        .answers
+                        .get(asked - 1)
+                        .or(self.answers.last())
+                        .cloned()
+                        .unwrap_or_default();
+                    Ok(dug_out(name, &answered))
+                }
+                _ => Ok(String::new()),
+            }
+        }
+
+        fn asked(&self) -> Vec<String> {
+            self.asked.borrow().clone()
+        }
+    }
+
+    const FIRST: &str = "02:00:00:00:4e:01";
+    const SECOND: &str = "02:00:00:00:4e:02";
+
+    fn asked_of(world: &World, name: &str, asking: &[&str]) -> (Answer, Vec<std::time::Duration>) {
+        let waited = std::cell::RefCell::new(Vec::new());
+        let answer = name_refused(
+            ("probe1", "192.0.2.1".parse().expect("an address")),
+            name,
+            asking,
+            (&|argv: &[&str]| world.run(argv), &|pause| {
+                waited.borrow_mut().push(pause);
+            }),
+        );
+        (answer, waited.into_inner())
+    }
+
+    #[test]
+    fn a_client_asking_for_a_name_nobody_may_take_is_not_given_it_and_gives_its_lease_back() {
+        // Asked from a card of the second address, in a namespace of its
+        // own beside the wire, after whatever a run before left is taken
+        // away; the name asked of the router after the service that names
+        // leases has had its time; the lease given back, the client taken
+        // away.
+        let world = World::new(vec![vec!["192.0.2.80"]]);
+        let (answer, waited) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
+        assert_eq!(answer, Answer::Ok);
+        assert_eq!(waited, [NAMED_WITHIN]);
+        let bound = format!("{}/bound", super::RUN);
+        assert_eq!(
+            world.asked(),
+            [
+                "ip netns del probe1-ask1".to_owned(),
+                "ip -n probe1 link del ask1".to_owned(),
+                "ip netns add probe1-ask1".to_owned(),
+                format!(
+                    "ip -n probe1 link add link wire name ask1 address {SECOND} type macvlan mode bridge"
+                ),
+                "ip -n probe1 link set ask1 netns probe1-ask1".to_owned(),
+                "ip -n probe1-ask1 link set ask1 up".to_owned(),
+                format!(
+                    "ip netns exec probe1-ask1 busybox udhcpc -i ask1 -n -q -f -t 3 -T 2 -x hostname:wpad -s {bound}"
+                ),
+                "ip -n probe1-ask1 -4 -o address show dev ask1".to_owned(),
+                "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 wpad.lan.example.org A"
+                    .to_owned(),
+                format!(
+                    "ip netns exec probe1-ask1 busybox udhcpc -i ask1 -n -q -f -R -t 3 -T 2 -x hostname:wpad -s {bound}"
+                ),
+                "ip netns del probe1-ask1".to_owned(),
+                "ip -n probe1 link del ask1".to_owned(),
+            ]
+        );
+        // Given it after all: said, with the address it was given at.
+        let world = World::new(vec![vec!["192.0.2.80", "192.0.2.151"]]);
+        let (answer, _) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "wpad.lan.example.org is given to a client that asked for it, at 192.0.2.151: \
+                 192.0.2.1 answers 192.0.2.80, 192.0.2.151"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_name_held_is_kept_by_the_first_client_to_ask_and_not_given_to_the_second() {
+        // The first client given the name, asked again each second until it
+        // is -- then the second asking, and the first keeping it.
+        let world = World::new(vec![vec![], vec!["192.0.2.150"], vec!["192.0.2.150"]]);
+        let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
+        assert_eq!(answer, Answer::Ok);
+        assert_eq!(waited, [ASKED_EVERY, NAMED_WITHIN]);
+        let asked = world.asked();
+        let given_back: Vec<&String> = asked.iter().filter(|line| line.contains(" -R ")).collect();
+        assert_eq!(given_back.len(), 2, "both leases given back: {asked:?}");
+        assert!(
+            asked
+                .iter()
+                .any(|line| line.contains(&format!("name ask0 address {FIRST} ")))
+        );
+
+        // Taken by the second: said.
+        let world = World::new(vec![vec!["192.0.2.150"], vec!["192.0.2.151"]]);
+        let (answer, _) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "atomos-prober.example.org is answered with 192.0.2.151, and not with \
+                 192.0.2.150 alone: the client that asked for it first keeps it while its lease \
+                 lasts, and 192.0.2.151 asked second"
+                    .to_owned()
+            )
+        );
+
+        // Never given to the first: said once its time is out.
+        let world = World::new(vec![vec![]]);
+        let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "atomos-prober.example.org is not given to the first client to ask for it, at \
+                 192.0.2.150, within 15 s: 192.0.2.1 answers nothing"
+                    .to_owned()
+            )
+        );
+        assert_eq!(waited.len(), 15);
+    }
+
+    #[test]
+    fn a_client_not_made_or_a_resolver_not_answering_is_not_the_router_s_answer() {
+        // A namespace not made: not asked, and what was made taken away.
+        let mut world = World::new(vec![vec![]]);
+        world.refusing = Some("netns add");
+        let (answer, _) = asked_of(&world, "wpad.example.org", &[SECOND]);
+        assert_eq!(
+            answer,
+            Answer::Failed("not asked: ip netns add probe1-ask1: refused".to_owned())
+        );
+        assert_eq!(
+            world.asked().last().map(String::as_str),
+            Some("ip -n probe1 link del ask1")
+        );
+        // Handed no address, for the first or the second.
+        for asking in [&[FIRST, SECOND][..], &[SECOND][..]] {
+            let mut world = World::new(vec![vec![]]);
+            world.refusing = Some("udhcpc -i ask");
+            let (answer, _) = asked_of(&world, "wpad.example.org", asking);
+            assert!(
+                matches!(&answer, Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask")),
+                "{answer:?}"
+            );
+        }
+        // A card that shows no address.
+        let mut world = World::new(vec![vec![]]);
+        world.refusing = None;
+        let shown = |argv: &[&str]| {
+            if argv.ends_with(&["dev", "ask1"]) && argv.contains(&"show") {
+                return Ok(String::new());
+            }
+            world.run(argv)
+        };
+        let answer = name_refused(
+            ("probe1", "192.0.2.1".parse().expect("an address")),
+            "wpad.example.org",
+            &[SECOND],
+            (&shown, &|_| {}),
+        );
+        assert_eq!(
+            answer,
+            Answer::Failed("not asked: ask1 was handed no address".to_owned())
+        );
+        // The resolver not answering, at first or at last.
+        for (asking, after) in [
+            (&[FIRST, SECOND][..], 0),
+            (&[FIRST, SECOND][..], 1),
+            (&[SECOND][..], 0),
+        ] {
+            let calls = std::cell::Cell::new(0);
+            let silent = |argv: &[&str]| {
+                if argv.contains(&"dig") {
+                    calls.set(calls.get() + 1);
+                    if calls.get() > after {
+                        return Ok(
+                            ";; connection timed out; no servers could be reached\n".to_owned()
+                        );
+                    }
+                    return Ok(dug_out("wpad.example.org", &["192.0.2.150"]));
+                }
+                world.run(argv)
+            };
+            let answer = name_refused(
+                ("probe1", "192.0.2.1".parse().expect("an address")),
+                "wpad.example.org",
+                asking,
+                (&silent, &|_| {}),
+            );
+            assert_eq!(
+                answer,
+                Answer::Failed(
+                    "not asked: the resolver at 192.0.2.1 did not answer wpad.example.org"
+                        .to_owned()
+                ),
+                "{asking:?} {after}"
+            );
+        }
+        // Nothing to ask from.
+        let world = World::new(vec![vec![]]);
+        let (answer, _) = asked_of(&world, "wpad.example.org", &[]);
+        assert_eq!(
+            answer,
+            Answer::Failed("not asked: [] is no hardware address to ask from".to_owned())
+        );
+        assert_eq!(world.asked(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_name_is_asked_for_only_where_the_machine_hands_the_prober_its_address() {
+        use super::super::Wire;
+        use super::super::layout::{networks, plan};
+        use super::super::tests::{ROUTER, standing};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let networks = networks(ROUTER).expect("read");
+        let sides = plan(&networks, &[wire("private"), wire("uplink")], &[]).expect("planned");
+        let mut prober = standing(sides);
+        let world = World::new(vec![vec![]]);
+        let run = |argv: &[&str]| world.run(argv);
+        let wait = |_: std::time::Duration| {};
+        let ask = |prober: &super::Prober, network: &str| {
+            prober.refused_name((network, "wpad.example.org"), &[SECOND], (&run, &wait))
+        };
+        assert_eq!(
+            ask(&prober, "dmz"),
+            Answer::Failed("not asked: no wire is on dmz".to_owned())
+        );
+        assert_eq!(
+            ask(&prober, "private"),
+            Answer::Failed("not asked: the machine's address on private is not known".to_owned())
+        );
+        prober.targets.insert(
+            "private".to_owned(),
+            "192.168.10.1".parse().expect("an address"),
+        );
+        prober.targets.insert(
+            "uplink".to_owned(),
+            "198.18.0.10".parse().expect("an address"),
+        );
+        assert_eq!(
+            ask(&prober, "uplink"),
+            Answer::Failed(
+                "not asked: the machine hands the prober no address on uplink".to_owned()
+            )
+        );
+        assert_eq!(world.asked(), Vec::<String>::new());
+        assert_eq!(ask(&prober, "private"), Answer::Ok);
+        assert!(
+            world.asked().contains(
+                &"ip netns exec probe0 dig +time=2 +tries=2 @192.168.10.1 wpad.example.org A"
+                    .to_owned()
+            ),
+            "{:?}",
+            world.asked()
+        );
+    }
 
     #[test]
     fn an_address_handed_out_is_within_any_or_a_run() {

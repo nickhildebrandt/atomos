@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped"
+description = "The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped"
 
 [[bin]]
 name = "atomos-xtask"
@@ -16,9 +16,21 @@ path = "src/main.rs"
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
+# The digest a laid-out environment is named by: the policy's (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# The oracles' packages (decision 0077): resolved, pinned in a lock list,
+# fetched and checked by the engine as a build's are, from the archive the
+# package module describes, and unpacked by its reader of Debian packages.
+atomos-engine = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-modules = { workspace = true }
+atomos-oci = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
+# The digest a laid-out environment is named by, written in hexadecimal.
+hex = { workspace = true }
 # The built manual's links and anchors, read by the HTML tokenizer mdBook
 # itself writes the pages with (decision 0070).
 html5ever = { workspace = true }
@@ -35,6 +47,12 @@ serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration a module of the tests' own is given, which describes the
+# engine's test archive to pin the oracles' packages from.
+atomos-config = { workspace = true }
+# The packages laid out by the program as a person runs it, served on the
+# loopback.
+atomos-testkit = { workspace = true }
 # Every front matter, page and terminology the reader is given, arbitrary.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

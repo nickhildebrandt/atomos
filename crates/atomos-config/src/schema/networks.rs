@@ -87,7 +87,9 @@ pub struct Network {
     pub range: Option<Spanned<String>>,
 
     /// The subdomain this network answers under, below the instance's domain.
-    /// Only a network we serve has one, because only there do we run the DNS.
+    /// Only a network we serve has one, because only there do we run the DNS;
+    /// one that hands addresses out and declares none answers under its name
+    /// ([`Network::own_subdomain`]).
     #[serde(default)]
     pub subdomain: Option<Spanned<String>>,
 
@@ -211,11 +213,33 @@ impl Network {
             .map_or(Clients::Together, |clients| clients.value)
     }
 
+    /// The subdomain its own names are under, and where it has none: the one
+    /// it declares, or, where it hands addresses out and declares none, its
+    /// name (decision 0076). A client names itself, so its name is never
+    /// directly under the instance's domain, where it could be a public one.
+    #[must_use]
+    pub fn own_subdomain(&self) -> Option<&Spanned<String>> {
+        self.subdomain
+            .as_ref()
+            .or_else(|| self.dhcp.as_ref().map(|_| &self.name))
+    }
+
     /// Whether this network is a `PPPoE` session, whose own device is the
     /// session's and runs over a port of a derived name (Q-112).
     #[must_use]
     pub fn dials(&self) -> bool {
         self.address.value == "pppoe"
+    }
+
+    /// The hardware address its socket is named by, where `port` names it
+    /// so (Q-119): what the machine is on it as, and what a server of the
+    /// network recognises its lease by.
+    #[must_use]
+    pub fn hardware_address(&self) -> Option<&str> {
+        self.port
+            .as_ref()
+            .map(|port| port.value.as_str())
+            .filter(|port| super::bonds::is_hardware_address(port))
     }
 
     /// Whether its address is written here, rather than handed to it by DHCP

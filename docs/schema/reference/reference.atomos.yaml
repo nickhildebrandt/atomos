@@ -152,8 +152,13 @@ drivers: [intel_graphics, audio]
 # Where the machine asks about names it does not serve. Default: none;
 # required on a machine that serves a network and has a way out.
 dns:
-  # Two resolvers at least, different ones. Required.
+  # Two resolvers at least, different ones, asked by how fast they answer,
+  # not in this order. Required.
   upstream: [9.9.9.9, 149.112.112.112]
+  # The name every resolver proves over TLS, where they are asked over TLS:
+  # port 853, TLS 1.3 alone, checked against the machine's trust store.
+  # Default: none, asked in the clear on port 53.
+  tls: dns.quad9.net
   # Whether every answer is checked against the root's keys; false passes
   # them on unchecked, and is acknowledged or refused. Default: true.
   dnssec: true

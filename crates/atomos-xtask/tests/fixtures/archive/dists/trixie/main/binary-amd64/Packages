@@ -1,0 +1,39 @@
+Package: base
+Version: 1.0
+Architecture: amd64
+Essential: yes
+Priority: required
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: base, for the oracle tasks' tests
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/b/base/base_1.0_amd64.deb
+Size: 832
+SHA256: 5a615a3aa28b87f5fcffb9d26cebc1de7bae88044db148671180567eabdfa94b
+
+Package: greeting
+Version: 2.0-1
+Architecture: amd64
+Priority: optional
+Depends: helpers
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: greeting, for the oracle tasks' tests
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/g/greeting/greeting_2.0-1_amd64.deb
+Size: 840
+SHA256: f4369832798d7172f0734e12117d3d6e30f311d701b900a742d175e710b1a7db
+
+Package: helpers
+Version: 1.0
+Architecture: amd64
+Priority: required
+Depends: base
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: helpers, for the oracle tasks' tests
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/h/helpers/helpers_1.0_amd64.deb
+Size: 824
+SHA256: 1ac5df9f895a08e81c645fbc1138efa12f84e0e77bb981a8ba2420425f6cfe8a
+

@@ -146,3 +146,61 @@ fn answers_are_checked_unless_the_file_says_otherwise() {
     assert!(validates("  dnssec: true\n"));
     assert!(!validates("  dnssec: false\n"));
 }
+
+#[test]
+fn the_resolvers_are_asked_over_tls_by_the_name_they_prove() {
+    // `dns.tls` (M5.4): one name every resolver proves over TLS, as a public
+    // resolver's addresses all prove theirs.
+    let tls = |name: &str| {
+        let source = with_preamble(&format!(
+            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls: {name}\n"
+        ));
+        read("test.yaml", &source)
+    };
+    let config = tls("dns.quad9.net").expect("accepted");
+    let dns = config.dns.expect("a block").value;
+    assert_eq!(
+        dns.tls.map(|name| name.value).as_deref(),
+        Some("dns.quad9.net")
+    );
+    let plain = read(
+        "test.yaml",
+        &with_preamble(&format!(
+            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )),
+    )
+    .expect("accepted");
+    assert!(plain.dns.expect("a block").value.tls.is_none());
+
+    // A name a certificate proves: not one label, not an address, nothing a
+    // DNS name cannot be, and in the case certificates are compared in.
+    for bad in [
+        "quad9",
+        "9.9.9.9",
+        "Dns.Quad9.Net",
+        "dns..quad9.net",
+        "-dns.quad9.net",
+        "\"dns quad9.net\"",
+    ] {
+        let invalid = match tls(bad) {
+            Err(Error::Invalid(invalid)) => *invalid,
+            other => panic!("expected {bad} to be refused, got {other:?}"),
+        };
+        assert_eq!(invalid.field, "dns.tls", "{bad}");
+        assert!(
+            invalid.problem.contains("certificate proves"),
+            "{bad}: {invalid}"
+        );
+        assert_eq!(
+            usize::try_from(invalid.location.line).expect("a line"),
+            with_preamble(&format!(
+                "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls: {bad}\n"
+            ))
+            .lines()
+            .position(|line| line.starts_with("  tls: "))
+            .expect("the line")
+                + 1,
+            "{bad}: the line it is on"
+        );
+    }
+}

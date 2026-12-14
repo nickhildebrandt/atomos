@@ -18,8 +18,8 @@ use common::build;
 use common::files::text;
 use common::sandboxes::Nothing;
 
-/// A machine that runs a network, and so a resolver -- with a radio, and so
-/// a supplicant.
+/// A machine that runs a network, and so a resolver and a DHCP server --
+/// with a radio, and so a supplicant.
 const GATEWAY: &str = "\
 name: gw
 domain: home.arpa
@@ -35,7 +35,11 @@ networks:
 drivers: [wifi]
 ";
 
-const DROP_IN: &str = "/etc/systemd/system/dnsmasq.service.d/90-atomos-hardening.conf";
+const DROP_IN: &str = "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
+
+/// The drop-in over Kea's unit.
+const DHCP_DROP_IN: &str =
+    "/etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf";
 
 #[test]
 fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
@@ -47,16 +51,37 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
         "MemoryDenyWriteExecute=yes\n",
         "SystemCallFilter=@system-service\n",
         "PrivateDevices=yes\n",
-        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n",
-        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN \
-         CAP_SETUID CAP_SETGID\n",
-        "ReadWritePaths=/var/lib/misc /run/dnsmasq-dnssec\n",
-        "RuntimeDirectory=dnsmasq\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET\n",
+        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID\n",
+        "RuntimeDirectory=unbound\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
+    // It writes nothing that outlives its start.
+    assert!(!written.contains("ReadWritePaths=/"), "{written}");
     assert!(
-        written.contains("# dnsmasq answers DNS and DHCP"),
+        written.contains("# Unbound answers DNS"),
+        "why, in the drop-in:\n{written}"
+    );
+}
+
+#[test]
+fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs() {
+    let written = text(&build(GATEWAY, &Nothing), DHCP_DROP_IN);
+    for line in [
+        "NoNewPrivileges=yes\n",
+        "ProtectSystem=strict\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK\n",
+        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    // Its leases, in the state directory Debian's unit gives it, and
+    // nothing else: what they are named is another service's to read
+    // (decision 0076).
+    assert!(!written.contains("ReadWritePaths=/"), "{written}");
+    assert!(
+        written.contains("# Kea hands addresses out"),
         "why, in the drop-in:\n{written}"
     );
 }
@@ -77,6 +102,7 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     assert!(image.read(DROP_IN).is_none());
+    assert!(image.read(DHCP_DROP_IN).is_none());
 }
 
 /// Debian's unit and the drop-in the build wrote, in a tree of their own, the
@@ -129,8 +155,8 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
-        BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
-        ZED_EXPOSURE,
+        BACKEND_EXPOSURE, CLOCK_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
+        SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
     };
     // And a pool, for ZFS's event daemon.
     let image = build(
@@ -152,7 +178,8 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         .expect("text")
     };
     for (unit, ceiling) in [
-        ("dnsmasq.service", RESOLVER_EXPOSURE),
+        ("unbound.service", RESOLVER_EXPOSURE),
+        ("kea-dhcp4-server.service", DHCP_EXPOSURE),
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("chrony.service", CLOCK_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
@@ -335,4 +362,41 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         let said = atomos_journal::said(&harden(&mut common::image(), &refused).expect_err(why));
         assert!(said.contains(why), "{said}");
     }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() {
+    // A unit of atomos's own, written through the unit module and so under
+    // its baseline from the start: the ceiling the booted machine is held to
+    // (`hardening:confined/atomos-lease-names.service`).
+    use atomos_config::expectations::NAMING_EXPOSURE;
+    use atomos_modules::kea::{NAMING, PROGRAM};
+    let image = build(GATEWAY, &Nothing);
+    let unit = format!("{NAMING}.service");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-hardened-naming-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("made");
+    std::fs::write(
+        units.join(&unit),
+        text(&image, &format!("/etc/systemd/system/{unit}")),
+    )
+    .expect("the unit");
+    let program = root.join(&PROGRAM[1..]);
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+    std::fs::write(&program, b"").expect("the program");
+    let (passes, score, said) = analysed(root, &unit, NAMING_EXPOSURE);
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(
+        passes,
+        "{unit} is over its ceiling of {NAMING_EXPOSURE}: {score}"
+    );
+    eprintln!("{unit}: {score}");
 }

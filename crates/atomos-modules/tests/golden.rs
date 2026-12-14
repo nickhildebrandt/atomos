@@ -239,7 +239,8 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "apt",
         "a base module: what it writes is its caller's, and the packages'",
     ),
-    ("dnsmasq", "a base module: what it writes is the networks'"),
+    ("unbound", "a base module: what it writes is the networks'"),
+    ("kea", "a base module: what it writes is the networks'"),
     (
         "networkmanager",
         "a base module: what it writes is the networks'",

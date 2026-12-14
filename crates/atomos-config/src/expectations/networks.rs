@@ -10,10 +10,13 @@
 //! The WLAN passphrase gets a negative of its own: that the plaintext is
 //! nowhere in the image. The configuration cannot hold a secret, and this is
 //! the check that the vault reference stayed a reference all the way through.
+//!
+//! And a client of a network this machine hands addresses out on is never
+//! given a name nobody may take (decision 0076): one never given, a project
+//! machine's but by its card, or one another lease holds.
 
 use super::{
-    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints,
-    quoted, unreachable,
+    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
 use crate::schema::Config;
 use crate::schema::networks::{
@@ -89,6 +92,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
     }
+    out.extend(lease_names(config));
     out
 }
 
@@ -365,13 +369,34 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
     }]
 }
 
+/// Where Kea reads the machine's DHCP: the interfaces it serves.
+const DHCP_CONFIGURATION: &str = "/etc/kea/kea-dhcp4.conf";
+
+/// Where a breaker keeps Kea's configuration for the moment it is changed.
+const DHCP_KEPT: &str = "/run/atomos-broken-kea.conf";
+
+/// Kea's unit.
+const DHCP_SERVER: &str = "kea-dhcp4-server.service";
+
+/// Whether this machine hands addresses out: a network it serves with a
+/// pool, which Kea serves.
+fn hands_out(config: &Config) -> bool {
+    config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+}
+
 /// What the role promises, from the side it promises it.
 fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.role", network.role.defined.line());
-    // The file dnsmasq reads for this network. Reading it back is level one;
-    // whether anything answers there is the services: claims' to ask.
-    let served = format!("/etc/dnsmasq.d/10-{name}.conf");
+    // The files the resolver and the DHCP server read for this network.
+    // Reading them back is level one; whether anything answers there is the
+    // services: claims' to ask.
+    let served = format!("/etc/unbound/atomos.d/10-{name}.conf");
+    let pooled = format!("/etc/kea/subnets/{name}.json");
+    let own = network.address.value.split('/').next().unwrap_or_default();
 
     let mut out = match network.role.value {
         // Served: names, the clock, and addresses where there is a pool.
@@ -382,37 +407,44 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             origin,
             check: Check::FileContains {
                 path: served.clone(),
-                needle: format!("interface={name}\n"),
+                needle: format!("interface: {own}\n"),
             },
         }],
         // Serving DHCP on a network we only joined breaks somebody else's
-        // network, and nothing on ours would notice.
-        Role::Consumer => vec![Expectation {
-            // A fragment of dnsmasq's for the network after all -- in a
-            // directory of its own on a machine that runs no dnsmasq, which
-            // goes with it: where dnsmasq runs, atomos's fragments are there.
+        // network, and nothing on ours would notice. Asked of the server
+        // itself, where this machine runs one: no packet socket of Kea's on
+        // the network's interface -- whatever its configuration says, and
+        // however it says it.
+        Role::Consumer if hands_out(config) => vec![Expectation {
+            // The network among the interfaces Kea serves after all, and Kea
+            // started again on it; its configuration kept, and put back.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "mkdir -p /etc/dnsmasq.d && echo {} > {BROKEN_DNSMASQ}",
-                    super::quoted(&format!("interface={name}"))
+                    "cp {DHCP_CONFIGURATION} {DHCP_KEPT} && sed -i 's/\"interfaces\": \\[/&\"{name}\", /' \
+                     {DHCP_CONFIGURATION} && systemctl restart {DHCP_SERVER}"
                 ),
                 mends: format!(
-                    "rm {BROKEN_DNSMASQ} && rmdir --ignore-fail-on-non-empty /etc/dnsmasq.d"
+                    "mv {DHCP_KEPT} {DHCP_CONFIGURATION} && systemctl restart {DHCP_SERVER}"
                 ),
             },
             id: format!("networks:serves_nothing/{name}"),
-            level: Level::One,
+            level: Level::Three,
             origin,
-            // The exact line, in no file there: a yes or no, which a pipeline
-            // that ends in a failing grep cannot give as an output.
+            // A yes or no, which a pipeline that ends in a failing grep
+            // cannot give as an output: awk's exit says whether the socket
+            // was found.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    format!("! grep -qsx 'interface={name}' /etc/dnsmasq.d/*.conf"),
+                    format!(
+                        "ss -H -0 -p | awk '/\"kea-dhcp4\"/ {{ for (i = 1; i <= NF; i++) if ($i \
+                         == \"*:{name}\") found = 1 }} END {{ exit found }}'"
+                    ),
                 ],
             },
         }],
+        Role::Consumer => Vec::new(),
     };
 
     if let Some((dhcp, (first, last))) = network.dhcp.as_ref().and_then(|dhcp| {
@@ -425,27 +457,36 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             level: Level::One,
             origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
             check: Check::FileContains {
-                path: served.clone(),
-                needle: format!("dhcp-range=set:{name},{first},{last},"),
+                path: pooled,
+                needle: format!("\"pool\": \"{first} - {last}\""),
             },
         });
     }
 
     // A subdomain without a domain to sit under is rejected by the coherence
     // check, so pairing them here rather than inventing a fallback keeps the
-    // claim honest: there is no name to claim without both halves.
-    if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
+    // claim honest: there is no name to claim without both halves. A network
+    // that hands addresses out has one whether it declares it or not: its
+    // name (decision 0076).
+    if let (Some(subdomain), Some(domain)) = (network.own_subdomain(), &config.domain) {
         let fqdn = format!("{}.{}", subdomain.value, domain.value);
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("networks:subdomain/{name}"),
             level: Level::One,
-            origin: Origin::declared("networks.subdomain", subdomain.defined.line()),
+            origin: Origin::declared(
+                if network.subdomain.is_some() {
+                    "networks.subdomain"
+                } else {
+                    "networks.name"
+                },
+                subdomain.defined.line(),
+            ),
             check: Check::FileContains {
                 path: served,
-                // The subnet follows it: a domain is given to the clients of
-                // one network, not to every client this machine serves.
-                needle: format!("domain={fqdn},"),
+                // A zone of its own, answered here and never asked of the
+                // internet.
+                needle: format!("local-zone: \"{fqdn}.\" static\n"),
             },
         });
     }
@@ -1131,4 +1172,167 @@ fn nmcli(args: &[&str]) -> Vec<String> {
     let mut command = vec!["nmcli".to_owned()];
     command.extend(args.iter().map(|a| (*a).to_owned()));
     command
+}
+
+/// Where what a network's leases may be named is kept, a file per network,
+/// which the service that names the leases reads.
+pub const LEASE_NAMES: &str = "/etc/atomos/lease-names";
+
+/// The labels no lease is named by, on any network: the names a client
+/// looks a proxy's configuration up by unasked -- WPAD, and ISATAP's router,
+/// which Microsoft's own DNS server blocks for the same reason -- and the
+/// loopback's, which every name under `localhost` is (RFC 6761).
+pub const NEVER_GIVEN: &[&str] = &["wpad", "isatap", "localhost"];
+
+/// The hardware addresses the prober asks for a name from: locally
+/// administered and unicast, of no card -- the first holds a name, the
+/// second asks for it after.
+pub const ASKING: [&str; 2] = ["02:00:00:00:4e:01", "02:00:00:00:4e:02"];
+
+/// The label the prober asks for from both of its addresses, the first
+/// first.
+pub const HELD: &str = "atomos-prober";
+
+/// A label the instance's domain commonly publishes a service under, which
+/// the prober asks for to be named under its network's subdomain instead.
+pub const PUBLISHED: &str = "mail";
+
+/// Where a breaker keeps a network's file of names while it is changed.
+const KEPT_NAMES: &str = "/run/atomos-broken-lease-names.conf";
+
+/// The file of what a served network's leases may be named.
+#[must_use]
+pub fn lease_names_file(network: &str) -> String {
+    format!("{LEASE_NAMES}/{network}.conf")
+}
+
+/// The domain a network's leases are named under: its own subdomain under
+/// the instance's domain -- the one it declares, or its name -- and never the
+/// instance's domain itself, where a client's name could be a public one
+/// (decision 0076). None for a network that hands no address out.
+#[must_use]
+fn lease_domain(network: &Network, domain: &str) -> Option<String> {
+    network
+        .dhcp
+        .as_ref()
+        .and(network.own_subdomain())
+        .map(|own| format!("{}.{domain}", own.value))
+}
+
+/// What a client of a network this machine hands addresses out on is
+/// named there (decision 0076): asked by the prober as a client asks, from a
+/// hardware address of its own ([`ASKING`]), and then of the network's
+/// resolver; broken through the file the service that names the leases
+/// reads, as nothing else breaks it.
+///
+/// Every network this machine hands addresses out on: a name never given,
+/// the name of a machine of the project that takes its address there, and
+/// a name held by another lease, each asked for by a client that is not
+/// given it.
+fn lease_names(config: &Config) -> Vec<Expectation> {
+    let Some(domain) = &config.domain else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        let (Some(dhcp), Some(leased)) = (&network.dhcp, lease_domain(network, &domain.value))
+        else {
+            continue;
+        };
+        let on = &network.name.value;
+        let origin = Origin::declared("networks.dhcp.range", dhcp.range.defined.line());
+        // A client asking for a name the instance's domain may publish is
+        // named under its network's subdomain, and the public name stays the
+        // public one's.
+        out.push(Expectation {
+            id: format!("networks:lease_name_in_its_subdomain/{on}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::NameRefused {
+                network: on.clone(),
+                name: format!("{PUBLISHED}.{}", domain.value),
+                held: false,
+            },
+            // The network's leases named under the instance's domain.
+            breaker: names_edited(
+                on,
+                &format!(
+                    "sed -i 's/^\\(network .*\\) {} *$/\\1 {}/'",
+                    leased.replace('.', "\\."),
+                    domain.value
+                ),
+            ),
+        });
+        out.push(Expectation {
+            id: format!("networks:lease_name_never_given/{on}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::NameRefused {
+                network: on.clone(),
+                name: format!("{}.{leased}", NEVER_GIVEN[0]),
+                held: false,
+            },
+            // The label taken off the network's list.
+            breaker: names_edited(on, &format!("sed -i '/^refused {}$/d'", NEVER_GIVEN[0])),
+        });
+        // The first of the project's machines that takes its address there,
+        // as the prober can stand in for one.
+        if let Some(member) = network
+            .neighbours
+            .iter()
+            .find(|neighbour| neighbour.address().is_none())
+        {
+            let name = format!("{}.{leased}", member.name);
+            out.push(Expectation {
+                id: format!("networks:lease_name_reserved/{on}/{}", member.name),
+                level: Level::Three,
+                origin: Origin::in_the_project("machines.name", Some(member.entered.line)),
+                check: Check::NameRefused {
+                    network: on.clone(),
+                    name: name.clone(),
+                    held: false,
+                },
+                // The name bound to the prober's second address instead.
+                breaker: names_edited(
+                    on,
+                    &format!(
+                        "sed -i 's/^reserved {} .*$/reserved {name} {}/'",
+                        name.replace('.', "\\."),
+                        ASKING[1]
+                    ),
+                ),
+            });
+        }
+        out.push(Expectation {
+            id: format!("networks:lease_name_held/{on}"),
+            level: Level::Three,
+            origin,
+            check: Check::NameRefused {
+                network: on.clone(),
+                name: format!("{HELD}.{leased}"),
+                held: true,
+            },
+            // The name bound to the second address, which the first is then
+            // refused.
+            breaker: names_edited(
+                on,
+                &format!("echo 'reserved {HELD}.{leased} {}' >>", ASKING[1]),
+            ),
+        });
+    }
+    out
+}
+
+/// `network`'s file of lease names changed by `command`, the file's path after
+/// it -- and put back as it was.
+fn names_edited(network: &str, command: &str) -> Breaker {
+    let file = quoted(&lease_names_file(network));
+    Breaker::Commands {
+        breaks: format!("cp -p {file} {KEPT_NAMES} && {command} {file}"),
+        mends: format!("mv {KEPT_NAMES} {file}"),
+    }
 }

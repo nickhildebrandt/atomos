@@ -229,8 +229,9 @@ stays one; the tunnel and the wire are let through to each other both ways
 where the network's clients are `together`, and not at all where they are
 `isolated`.
 A firewall group's client bound to its hardware is on the wire alone, and no
-rule about one is written for the tunnel. [`dnsmasq`](dnsmasq.md) answers on
-the tunnel too, and hands nothing out there.
+rule about one is written for the tunnel. [`unbound`](unbound.md) answers the
+peers too, which hold the network's addresses and ask at its address, and
+[`kea`](kea.md) hands nothing out on the tunnel.
 
 ## Hardening
 
@@ -283,7 +284,7 @@ The profiles are tested where they are made (`crates/atomos-settings/tests/profi
 and held to `nmcli --offline`, which reads them as NetworkManager does; the port
 and the rules beside a wire in `crates/atomos-modules/tests/firewall.rs`, whose
 rulesets `nft --check` accepts; the resolver on the tunnel in
-`crates/atomos-modules/tests/networks.rs`, held to `dnsmasq --test`.
+`crates/atomos-modules/tests/networks.rs`, held to `unbound-checkconf`.
 
 **Derived claims**, asked of the kernel with `wg` and `ip`, on the tunnel's
 interface — the network's, or `<network>-wg` beside a wire:
@@ -470,5 +471,5 @@ vault:
 
 ## See also
 
-[`networks`](networks.md), [`firewall`](firewall.md), [`dnsmasq`](dnsmasq.md),
+[`networks`](networks.md), [`firewall`](firewall.md), [`unbound`](unbound.md),
 [`hardening`](hardening.md), [the plan](../planning/wireguard.md).

@@ -28,7 +28,7 @@ None: the configuration cannot address this module. Three facts about the
 | What decides | What follows |
 | --- | --- |
 | `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
-| At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`dnsmasq`](dnsmasq.md) listens on the loopback |
+| At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`unbound`](unbound.md) listens on the loopback |
 | Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
 | A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, `dhcp` or `pppoe`, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |
 
@@ -230,7 +230,7 @@ networks:
 **On a machine that provides a network, `/etc/resolv.conf` is ours and fixed.**
 It says `nameserver 127.0.0.1`, and NetworkManager does not change it, whatever
 the uplink's DHCP server suggests. Where the machine's own resolver forwards to
-is the `dns` block; see [`dnsmasq`](dnsmasq.md).
+is the `dns` block; see [`unbound`](unbound.md).
 
 **`/etc/network/interfaces` is not read** by NetworkManager here: the keyfile
 plugin is the only one.
@@ -281,7 +281,7 @@ vault:
 
 - [`networks`](networks.md) — the module that calls this one, and the block
   that decides it
-- [`dnsmasq`](dnsmasq.md) — the resolver a providing machine asks instead
+- [`unbound`](unbound.md) — the resolver a providing machine asks instead
 - [The network phase](../planning/the-network-phase.md) — the keyfiles, who
   writes them, and the oracle that will check them
 - [The schema: and where the machine itself asks](../schema/README.md#and-where-the-machine-itself-asks)

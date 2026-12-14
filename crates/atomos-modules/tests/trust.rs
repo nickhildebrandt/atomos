@@ -124,8 +124,23 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     assert!(mended, "not mended: {said}");
 }
 
+/// The router's resolver, as `unbound.conf` in `at`: its own name and its
+/// site's, `site`, on the loopback, and nobody else's.
+fn the_router_s_resolver(at: &std::path::Path, site: &str) {
+    std::fs::write(
+        at.join("unbound.conf"),
+        format!(
+            "server:\n    interface: 127.0.0.1\n    do-ip6: no\n    username: \"\"\n    \
+             chroot: \"\"\n    use-syslog: no\n    local-zone: \".\" refuse\n    \
+             local-data: \"{site}. A 127.0.0.1\"\n    \
+             local-data: \"gw.office.example.com. A 127.0.0.1\"\n"
+        ),
+    )
+    .expect("written");
+}
+
 #[test]
-#[ignore = "an oracle: needs openssl, dnsmasq, nft, getent and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound and nft, and openssl, getent and unshare, and the mechanism stage runs it"]
 fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     use std::fmt::Write as _;
 
@@ -137,6 +152,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     std::fs::write(at.join("resolv.conf"), "nameserver 127.0.0.1\n").expect("written");
+    the_router_s_resolver(at, site);
 
     // The desk of the office, asking the router's port by its whole name,
     // the wiki's certificate and page, and two names -- one the router
@@ -198,12 +214,10 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
          mount -t tmpfs tmpfs /run && ip link set lo up && \
          ip link add lan type dummy && ip address add 192.168.10.100/24 dev lan && \
          ip link set lan up && \
-         (/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --no-resolv --no-hosts \
-         --listen-address=127.0.0.1 --bind-interfaces --pid-file= --user= --group= \
-         --address=/{site}/127.0.0.1 --address=/gw.office.example.com/127.0.0.1 \
-         >/dev/null 2>&1 &) && \
+         (unbound -d -c {at}/unbound.conf >/dev/null 2>&1 &) && \
          (openssl s_server -accept 443 -cert {at}/site.crt -key {at}/site.key -www -quiet \
-         >/dev/null 2>&1 &) && sleep 1\n{asked}",
+         >/dev/null 2>&1 &) && i=0 && until getent ahostsv4 gw.office.example.com >/dev/null; \
+         do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done && sleep 0.5\n{asked}",
         at = at.display(),
     );
     let out = std::process::Command::new("unshare")
@@ -219,7 +233,12 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
             "sh",
             "-c",
         ])
-        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
+        // Unbound as an image installs it, laid over the machine's
+        // (decision 0077).
+        .arg(format!(
+            "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; {script}",
+            atomos_testkit::oracle::laid_over()
+        ))
         .output()
         .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout);

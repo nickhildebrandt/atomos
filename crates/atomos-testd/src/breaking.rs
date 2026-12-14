@@ -360,6 +360,10 @@ const ANSWERING: u16 = 47_391;
 /// everything back.
 const OWN_TABLE: &str = "inet atomos_broken";
 
+/// A breaker's own table at a device, where what leaves it is dropped after
+/// every other hook: the last a packet socket's frame passes.
+const ANSWERS_TABLE: &str = "netdev atomos_broken";
+
 /// A network's name, which is its device's: a word of the characters a
 /// device's name has.
 fn named(network: &str) -> Result<String, String> {
@@ -426,6 +430,24 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
             "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft \
              flush ruleset && nft -f {SAVED_RULESET}"
         ),
+    })
+}
+
+/// Kea's answers on `network` dropped as they leave the network's device,
+/// from 67, at nftables' `egress` hook in a table of the breaker's own. Kea
+/// hears a client on a packet socket, which a frame reaches before `tc` and
+/// nftables' ingress and input do (measurement 0095): what it is asked
+/// cannot be dropped on its way in, and what it answers leaves by the
+/// device's egress.
+fn answers_dropped(network: &str) -> Result<ByItsKind, String> {
+    let name = named(network)?;
+    Ok(ByItsKind::Scripted {
+        breaks: format!(
+            "nft add table {ANSWERS_TABLE} && nft add chain {ANSWERS_TABLE} egress '{{ type \
+             filter hook egress device \"{name}\" priority 0; }}' && nft add rule \
+             {ANSWERS_TABLE} egress udp sport 67 drop"
+        ),
+        mends: format!("nft delete table {ANSWERS_TABLE}"),
     })
 }
 
@@ -496,10 +518,8 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "input",
             format!("iifname {} udp dport 123", device(network)?),
         ),
-        ("leased", [network, _]) => dropped(
-            "input",
-            format!("iifname {} udp dport 67", device(network)?),
-        ),
+        // An address: what the server answers dropped as it leaves.
+        ("leased", [network, _]) => answers_dropped(network)?,
         ("echoed", [from, to]) => dropped(
             "forward",
             format!(
@@ -1221,11 +1241,6 @@ mod tests {
                 "tcp dport 4460 reject with tcp reset",
             ),
             ("clocked", &["office", "office"][..], "udp dport 123 drop"),
-            (
-                "leased",
-                &["office", "192.168.10.0/24"][..],
-                "udp dport 67 drop",
-            ),
         ] {
             let (breaks, _) = planned(kind, fields);
             assert!(
@@ -1233,6 +1248,19 @@ mod tests {
                 "{kind}: {breaks}"
             );
         }
+        // An address, by the server's answers at the device they leave by:
+        // Kea hears its clients before any rule does (measurement 0095).
+        assert_eq!(
+            planned("leased", &["office", "192.168.10.0/24"]),
+            (
+                "nft add table netdev atomos_broken && nft add chain netdev atomos_broken egress \
+                 '{ type filter hook egress device \"office\" priority 0; }' && nft add rule \
+                 netdev atomos_broken egress udp sport 67 drop"
+                    .to_owned(),
+                "nft delete table netdev atomos_broken".to_owned()
+            )
+        );
+        assert!(by_its_kind("leased", &["a b", "any"]).is_err());
         // What answers: an answer where none is to be, and one in the clear.
         for (kind, fields, answered) in [
             (

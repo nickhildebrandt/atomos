@@ -80,6 +80,13 @@ pub(crate) const NOT_BUILT_YET: &[(&str, &str)] = &[
         "networks:pppoe_",
         "the PPPoE session is part of the profile as well",
     ),
+    // Kea starts once every interface it hands addresses out on is there,
+    // and with no profile none is: skipped by its condition rather than
+    // failed, and started on the router, whose interfaces are bound.
+    (
+        "hardening:running/kea-dhcp4-server.service",
+        "the interface Kea serves comes with its keyfile, and there is none",
+    ),
     // The clock answers on its address on the network it serves, and with no
     // profile that address is on no interface: asked on the router, built with
     // its settings, it answers.
@@ -193,10 +200,11 @@ pub(crate) fn every_claim_it_makes_about_itself(
     );
 }
 
-/// Nothing the machine starts fails to: dnsmasq included, which serves a
+/// Nothing the machine starts fails to: Unbound included, which serves a
 /// network whose socket nothing names here -- the gateway is built without
 /// settings, as an installation is, whose wiring is the installer's -- and
-/// binds the interface when it appears rather than refusing to start (Q-091).
+/// binds the network's address before it is there rather than refusing to
+/// start (Q-091); and Kea, which is not started until its interfaces are.
 pub(crate) fn nothing_failed_to_start(said: &str) {
     let failures: Vec<&str> = said
         .lines()

@@ -22,6 +22,13 @@
 //! and to every client it serves. `dnssec: false` is the one way to pass
 //! answers on unchecked -- a field, never a mode -- and every build that has
 //! it warns ([`crate::warnings::DNS_WITHOUT_DNSSEC`]).
+//!
+//! **Asked over TLS, where the resolvers prove a name** (M5.4): `tls` names
+//! the name the resolvers prove with their certificates -- one provider's
+//! pair answers as one name -- and every question then goes to port 853 over
+//! TLS 1.3 alone, which nobody on the way reads or changes. Absent, the
+//! resolvers are asked as DNS always was, in the clear, and DNSSEC is what
+//! holds the answers.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -48,6 +55,12 @@ pub struct Dns {
     /// against the root's keys before this machine passes it on.
     #[serde(default)]
     pub dnssec: Option<Spanned<bool>>,
+
+    /// The name the resolvers prove with their certificates, where they are
+    /// asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net`. Absent, they
+    /// are asked in the clear.
+    #[serde(default)]
+    pub tls: Option<Spanned<String>>,
 }
 
 impl Dns {
@@ -61,7 +74,7 @@ impl Dns {
     /// somebody's own. Then no answer that comes back may name an address of
     /// a private network -- which is how a page in a browser on a served
     /// network is pointed at something behind the firewall, DNS rebinding --
-    /// and dnsmasq refuses one that does. An office's own resolver answers
+    /// and the resolver refuses one that does. An office's own resolver answers
     /// with its private addresses as a matter of course, and is not doubted.
     #[must_use]
     pub fn asks_only_the_internet(&self) -> bool {
@@ -136,7 +149,36 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     for resolver in &dns.upstream {
         validate_one(path, resolver)?;
     }
+    if let Some(name) = &dns.tls {
+        validate_tls(path, name)?;
+    }
     Ok(())
+}
+
+/// The name a resolver over TLS proves: a DNS name of two labels at least,
+/// which its certificate names -- never an address, which a certificate of
+/// the web's names rarely and the field's purpose never does.
+fn validate_tls(path: &str, name: &Spanned<String>) -> Result<(), Error> {
+    let value = &name.value;
+    if value.contains('.')
+        && super::dns_name(value)
+        && super::networks::parse_octets(value).is_none()
+        && !value.bytes().any(|byte| byte.is_ascii_uppercase())
+    {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "dns.tls".to_owned(),
+        problem: "not the name a resolver's certificate proves".to_owned(),
+        expected: "a DNS name in lower case, such as dns.quad9.net".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "the resolvers are asked by their addresses in `upstream`, and prove over TLS \
+                 that they are the name written here"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// An address, and one a query could actually go to.

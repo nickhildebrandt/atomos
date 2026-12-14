@@ -112,6 +112,10 @@ pub struct Service {
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
+    /// Groups it is in besides its own (`SupplementaryGroups=`): what it may
+    /// read or reach of another service's, by that service's group -- a
+    /// positive act, as a capability is.
+    pub groups: Vec<String>,
     /// Devices it may reach, which is the same kind of act (§12).
     pub devices: Vec<Device>,
     /// Groups of system calls it is refused by name, beside the baseline's
@@ -148,6 +152,10 @@ pub struct Service {
     pub wants: Vec<String>,
     /// Units it cannot run without.
     pub requires: Vec<String>,
+    /// Units it runs while they run, and no longer (`BindsTo=`): stopped
+    /// when one stops for whatever reason -- a crash among them -- where
+    /// [`Service::requires`] follows a stop that was asked for alone.
+    pub bound_to: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a subvolume is the case (Q-093).
@@ -536,6 +544,7 @@ impl Service {
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),
+            groups: Vec::new(),
             devices: Vec::new(),
             refused_calls: Vec::new(),
             private_devices: false,
@@ -547,6 +556,7 @@ impl Service {
             before: Vec::new(),
             wants: Vec::new(),
             requires: Vec::new(),
+            bound_to: Vec::new(),
             mounts: Vec::new(),
             conditions: Vec::new(),
             wanted_by: Vec::new(),
@@ -751,6 +761,7 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     for (directive, units) in [
         ("Requires", &service.requires),
+        ("BindsTo", &service.bound_to),
         ("Wants", &service.wants),
         ("After", &service.after),
         ("Before", &service.before),
@@ -807,6 +818,9 @@ fn what_it_does(out: &mut String, service: &Service) {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
         }
+    }
+    if !service.groups.is_empty() {
+        let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }
     if let Some(session) = &service.session {
         session_on_its_console(out, session);
@@ -1777,7 +1791,7 @@ pub const OWN: &[&str] = &[
 /// like §15.6's exceptions: all of it written into the drop-in, a line each.
 #[derive(Debug, Clone, Copy)]
 pub struct Daemon<'a> {
-    /// The unit, as its package named it: `dnsmasq.service`.
+    /// The unit, as its package named it: `unbound.service`.
     pub unit: &'a str,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
@@ -2150,6 +2164,10 @@ pub struct Changed<'a> {
     /// for them: a variable's name, and its value -- one word, never a
     /// secret, which a credential is for.
     pub environment: &'a [(&'a str, &'a str)],
+    /// The groups its processes are in beside their account's own, by name:
+    /// a socket another daemon opens to its group alone, which this one
+    /// speaks to -- Kea's names to Unbound's control socket.
+    pub groups: &'a [&'a str],
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -2230,7 +2248,23 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
              and underscores, and a value of one word without quotes, a backslash, `$` or `%`"
         ));
     }
+    if let Some(group) = changed.groups.iter().find(|group| !group_name(group)) {
+        return Some(format!(
+            "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
+             lower-case letters, digits, `_` and `-`"
+        ));
+    }
     unloadable(changed.credentials.iter().copied())
+}
+
+/// Whether `name` is a group's name as Debian's `adduser` makes one.
+fn group_name(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
 }
 
 /// Whether `name` is a variable's name a unit's `Environment=` can set.
@@ -2310,6 +2344,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.then.is_empty()
         || !changed.credentials.is_empty()
         || !changed.environment.is_empty()
+        || !changed.groups.is_empty()
     {
         out.push_str("[Service]\n");
         if !changed.start.is_empty() {
@@ -2324,6 +2359,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         for (name, value) in changed.environment {
             let _ = writeln!(out, "Environment={name}={value}");
+        }
+        if !changed.groups.is_empty() {
+            let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
         }
     }
 

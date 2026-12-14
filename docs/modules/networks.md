@@ -17,13 +17,14 @@ project says of each network and of the domain:
   [`networkmanager`](networkmanager.md) is installed and settled.
 - **Who the machine itself asks about names** ([Q-053](../QUESTIONS.md#settled)).
   A machine that provides a network runs the resolver, so `/etc/resolv.conf`
-  says `nameserver 127.0.0.1` and [`dnsmasq`](dnsmasq.md) also listens on the
+  says `nameserver 127.0.0.1` and [`unbound`](unbound.md) also listens on the
   loopback. A machine that only joins networks takes what DHCP or PPPoE names:
   its `/etc/resolv.conf` is a link to the file NetworkManager writes under
   `/run`, so that NetworkManager, confined, never writes into `/etc`.
-- **Where the resolver forwards to** — the `dns` block, written by `dnsmasq`.
-- **Every `provider` network served**: a DHCP pool with a router, a resolver and
-  a clock, and the subdomain answered here. A `consumer` network gets nothing,
+- **Where the resolver forwards to** — the `dns` block, written by `unbound`.
+- **Every `provider` network served**: its names by [`unbound`](unbound.md),
+  its subdomain answered here, and where it has a pool, addresses by
+  [`kea`](kea.md), with a router, a resolver and a clock. A `consumer` network gets nothing,
   and that is the claim worth making: a DHCP server on somebody else's uplink
   breaks their network and is invisible from ours.
 
@@ -32,8 +33,10 @@ The build log shows it as these steps, in this order:
 | Step | When | Why it is a step of its own |
 | --- | --- | --- |
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
-| `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
-| `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+| `Configure DNS forwarding (Unbound): <a>, <b>`, or `… over TLS: …` | A `dns` block exists | Where the machine asks is one fact about the machine |
+| `Configure DNS for this machine's own names alone (Unbound): it has no way out` | The machine provides a network and has no way out (Q-268) | The same fact, with nobody to ask |
+| `Configure DHCP (Kea) on: <a>, <b>` | A `provider` network has `dhcp` | Kea is one server for every network it hands addresses out on |
+| `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
 | `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
 | `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
@@ -50,11 +53,11 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 
 | Field | Type | Default | Required | Meaning | Read here |
 | --- | --- | --- | --- | --- | --- |
-| `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique among the project's networks and links | Yes |
+| `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the resolver's and the DHCP server's files, which is why it is short; names are unique among the project's networks and links | Yes |
 | `range` | IPv4 network, `192.168.10.0/24` | none | for a network a machine of the project provides | Its addresses. A provider's address is its first host unless the provider writes another, and an address a machine writes on it is the address alone, the prefix being the range's. Absent for a network somebody else runs and hands an address on. No two of the project's networks' ranges share an address: a route, or a link between two sites, would carry it to one of them | Yes |
 | `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own. It belongs to the network, not to a machine's wiring; whether a machine's port carries it tagged or untagged is the settings' question. Unique among the networks the machines of one site are on -- a site's switches carry one id as one broadcast domain; two sites' wires are apart, and each may use an id the other does, as two lines of a provider that asks for VLAN 7 | Bound |
 | `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there. A machine on two that are `exposed` says which it goes out by first, each's `priority` (Q-272): which one an opening, a certificate or a peer's endpoint means is never the order of the file. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272). `public: true` is read as `exposed` and `public: false` as `none`, its old spelling; both on one network is refused | Bound |
-| `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's | Yes |
+| `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's. A network with a pool and no `subdomain` answers under its `name`: its clients name themselves, and a client's name is never directly under the `domain`, where it could shadow a public name ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
 | `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
@@ -76,12 +79,14 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused. Left out, the three are negotiated. MS-CHAPv1 and EAP are refused always, chosen or negotiated, and `ms_chap`, `ms_chap_v1`, `eap` and `eap_md5` are refused at their line, saying why (the cryptography standard of 2026-12-13) | Bound |
-| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond | Bound |
+| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond. A hardware address on a network a machine of the project provides, where this one takes its address by DHCP, is also what its name is bound to there: the provider gives the name to that card's lease alone, and with a slot or a bond -- no card the project knows -- to no client ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Bound |
 | `networks.tagged` | boolean | — | with `port`, but on a WLAN | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged. A radio joins one network and carries it untagged, so a WLAN leaves it out — `tagged: true` there is refused | Bound |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
 
 The project's `domain` is the one name the instance answers to; a subdomain
-sits under it.
+sits under it. Every network with a pool has one: the `subdomain` it
+declares, or its `name` -- `office.example.com` for a network `office` under
+`example.com` -- and no two networks share one.
 
 One more input is not in this block, on purpose
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)): a client a
@@ -91,20 +96,20 @@ and the DHCP reservation follows from it.
 
 What this module derives and does not let anybody set: who writes
 `/etc/resolv.conf` (from the roles), that a `consumer` network is never served,
-and everything [`dnsmasq`](dnsmasq.md#parameters) decides about a served
-network. The schema's own account is in
+and everything [`unbound`](unbound.md#parameters) and
+[`kea`](kea.md#parameters) decide about a served network. The schema's own account is in
 [networks say what this machine is, not which socket](../schema/README.md#networks-say-what-this-machine-is-not-which-socket).
 
 ## Prerequisites
 
-- **Runs after** [`dnsmasq`](dnsmasq.md), [`networkmanager`](networkmanager.md),
+- **Runs after** [`unbound`](unbound.md), [`kea`](kea.md), [`networkmanager`](networkmanager.md),
   [`apt`](apt.md) and [`packages`](packages.md) — after the packages the
   configuration asked for, because serving a network means installing the thing
   that serves it.
-- **Calls** `networkmanager` for the backend, `dnsmasq` for the loopback, the
-  upstream and each served network, and [`system-file`](system-file.md) for
-  `/etc/resolv.conf`. It does not write a configuration file of either program
-  itself ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
+- **Calls** `networkmanager` for the backend, `unbound` for the loopback, the
+  upstream and each served network's names, `kea` for the networks with a pool,
+  and [`system-file`](system-file.md) for `/etc/resolv.conf`. It does not write
+  a configuration file of any of them itself ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
 - **The device**, where the network is bound: a `.link` file,
   `/etc/systemd/network/10-atomos-<name>.link`, gives the socket the network's
   name before anything looks. Where it is not bound, nothing does. See
@@ -114,8 +119,9 @@ network. The schema's own account is in
 
 This module opens nothing itself. [`firewall`](firewall.md) reads the same
 block and opens, on the interface of each `provider` network and nowhere else:
-53/udp and 53/tcp for the resolver and 67/udp for DHCP
-(see [`dnsmasq`](dnsmasq.md#declared-ports)), and 123/udp for the clock
+53/udp and 53/tcp for the resolver (see [`unbound`](unbound.md#declared-ports)),
+67/udp for DHCP (see [`kea`](kea.md#declared-ports), which Kea's packet socket
+does not pass through), and 123/udp for the clock
 (see [`time`](time.md#declared-ports)). A `consumer` network gets no opening.
 Each is rate limited per client without anybody asking.
 
@@ -124,7 +130,7 @@ that only joins does not ([`hardening`](hardening.md)).
 
 ## Hardening
 
-- **A network we only joined is never served.** No dnsmasq file, no opening,
+- **A network we only joined is never served.** No resolver's file, no DHCP, no opening,
   and a claim that nothing listens there.
 - **A network we run says which VLAN it is** — but a WireGuard network of its
   own, which is on no wire and whose profile is a tunnel
@@ -182,11 +188,11 @@ that only joins does not ([`hardening`](hardening.md)).
 **Mechanism (L1).** `crates/atomos-modules/tests/networks.rs` runs the planner
 and the modules against an in-memory image, with a stand-in for the build
 sandbox. Besides the served-network assertions listed on the
-[`dnsmasq`](dnsmasq.md#tests) page:
+[`unbound`](unbound.md#tests) and [`kea`](kea.md#tests) pages:
 
 | Assertion | Why it is there |
 | --- | --- |
-| Two `provider` networks plan as the backend step, the upstream step and one step per network, in that order | Something owns the interfaces before anything is served, and a second network does not redo the first |
+| Two `provider` networks, one with a pool, plan as the backend step, the upstream step, the DHCP step and one step per network, in that order | Something owns the interfaces before anything is served, and a second network does not redo the first |
 | A step with no network, and a backend step with no resolution, are refused | A machine whose resolver file was picked by a default asks somewhere nobody chose |
 | A providing machine gets `nameserver 127.0.0.1`, the loopback file, and `dns=none` with `rc-manager=unmanaged` | It asks itself, and NetworkManager keeps its hands off |
 | A machine that only joins gets `dns=default` with `rc-manager=symlink`, `/etc/resolv.conf` as a link to `../run/NetworkManager/resolv.conf`, and no loopback file | The other right answer — written where NetworkManager's confinement lets it write |
@@ -207,11 +213,12 @@ level is the one the code assigns:
 | `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |
 | `networks:on_port/<network>` | L3 | A network whose socket the configuration names, untagged — a WLAN's radio among them, which says nothing of tags: `/sys/class/net/<network>/address` is that hardware address, or `readlink -f /sys/class/net/<network>/device` ends in that PCI slot — the device of the network's name is the socket the file says (Q-119) |
 | `networks:tagged/<network>` | L3 | The same, tagged: `/proc/net/vlan/config` lists a VLAN device of the network's name with its id — the kernel's own table, the name padded as it pads it so that 2 cannot pass on 20 |
-| `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |
-| `networks:serves_nothing/<network>` | L1 | A `consumer` network has none in any of dnsmasq's files — the negative that matters |
-| `networks:dhcp_range/<network>` | L1 | The range is in that file |
+| `networks:served/<network>` | L1 | A `provider` network's address is bound in `/etc/unbound/atomos.d/10-<network>.conf`: `interface: <address>` |
+| `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on a `consumer` network's interface (`ss -0 -p`) — the negative that matters, asked of the server and not of its configuration. Broken by adding the network to Kea's interfaces and restarting it |
+| `networks:dhcp_range/<network>` | L1 | The pool is in `/etc/kea/subnets/<network>.json` |
+| `networks:lease_name_in_its_subdomain/<network>`, `networks:lease_name_never_given/<network>`, `networks:lease_name_reserved/<network>/<machine>`, `networks:lease_name_held/<network>` | L3 | A `provider` network with a pool under the instance's domain: a client of the prober's own asks DHCP for `mail`, whose name under the instance's domain stays the public one's, for `wpad`, for the first project machine's name on DHCP there, and for a name another of its clients asked for first -- none given, each broken through the network's names file ([`kea`](kea.md#tests)) |
 | `networks:clients/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where its clients are `together`, and holds none where they are `isolated` |
-| `networks:subdomain/<network>` | L1 | So is `domain=<the full subdomain>` |
+| `networks:subdomain/<network>` | L1 | The resolver's file says `local-zone: "<the full subdomain>." static` -- the declared one, or the network's name where it has a pool and declares none |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
@@ -232,7 +239,7 @@ level is the one the code assigns:
 | `networks:pppoe_runs_over/<network>` | L3 | Where the binding is known: the socket (`<network>_port`) or the VLAN device (`<network>_vlan`) the session runs over is up, and has no address at all |
 
 The claims from the `dns` block and from the machine's own resolution are on
-the [`dnsmasq`](dnsmasq.md#tests) page; the port claims for what a `provider`
+the [`unbound`](unbound.md#tests) page; the port claims for what a `provider`
 network serves are the [`firewall`](firewall.md)'s. `networks` itself is a
 container and is listed in
 [the unassertable fields](../unassertable-schema-fields.md): every claim comes
@@ -285,12 +292,34 @@ by `nmcli --offline`.
 
 ## Pitfalls
 
+**A machine on DHCP is found by its name only by its card.** Its provider
+binds the name to the hardware address its file names its socket by, on that
+network, so that no other client can take it -- nor `wpad`, nor a name a lease
+holds ([`kea`](kea.md#the-names-of-the-leases)). A socket named by its slot or
+a bond, or left to the settings, names no card: the name is no client's, the
+machine's own included, and `networks:named` is not asked of it. Name its
+socket by its card, or give it an address of its own, where it is to be found
+by name.
+
+**A network's name is a name under the domain.** A network with a pool and
+no `subdomain` answers under its name, and its resolver holds that zone as
+its own: a network named `www` under `example.com` hides the public
+`www.example.com` from its clients. The check refuses a subdomain, declared
+or derived, that is a name the configuration uses -- a machine's name, a
+name its tests serve, audit, fetch or resolve, the kiosk's page, a time
+server, the dynamic DNS server, a backup target -- or that sits above a name
+a machine serves other than its own name there, on the machine and across
+the project ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)).
+A public name the configuration never names it cannot see: name the network
+by what it is -- `private`, `guests`, `office` -- or give it a `subdomain`
+that is no public name.
+
 **A declared network is a working network only on a machine it is bound to.**
 An image built without its wiring — no `--settings`, and no network naming its
 `port:` — carries no profile: nothing gives a device
-the network's name, the `consumer` networks get no address, and dnsmasq serves
-nobody, waiting for an interface of that name — the installer, which would bind
-them, is not built. Built with `--settings`, every network comes up; a PPPoE session
+the network's name, the `consumer` networks get no address, Unbound answers on
+the loopback alone, and Kea is not started, waiting for an interface of that
+name — the installer, which would bind them, is not built. Built with `--settings`, every network comes up; a PPPoE session
 and a wireless network are given their secrets by the keyring, where the
 vault opens at boot ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 which a table beside the profiles points at the vault's entries.
@@ -536,17 +565,17 @@ acknowledge:
     because: the switch keeps every port of the visitors' VLAN apart
 ```
 
-The plan for it has four `networks` steps: the backend with the resolver on
-this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
-`Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
-network visitors`. `uplink` and
+The plan for it has five `networks` steps: the backend with the resolver on
+this machine, `Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112`,
+`Configure DHCP (Kea) on: private, visitors`, `Configure DHCP and DNS for
+network private` and `Configure DHCP and DNS for network visitors`. `uplink` and
 `fallback` are not served; `vlan`, `internet`, `pppoe` and `wifi` become claims,
 and keyfiles where the machine's wiring is known — built with `--settings`, or
 installed.
 
 ## See also
 
-- [`dnsmasq`](dnsmasq.md) — what a served network gets
+- [`unbound`](unbound.md) and [`kea`](kea.md) — what a served network gets
 - [`networkmanager`](networkmanager.md) — the backend, and who writes
   `/etc/resolv.conf`
 - [`time`](time.md) — the clock a served network is told about

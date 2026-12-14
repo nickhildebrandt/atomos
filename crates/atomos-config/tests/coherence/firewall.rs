@@ -643,7 +643,7 @@ fn a_firewall_route_with_no_networks_at_all_says_so() {
 #[test]
 fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
     // A machine in two groups is one reservation; two machines on one
-    // address, or one machine on two, are a contradiction dnsmasq would not
+    // address, or one machine on two, are a contradiction Kea would not
     // start with.
     let groups = |first: (&str, &str), second: (&str, &str)| {
         format!(

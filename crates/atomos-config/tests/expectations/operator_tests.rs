@@ -241,10 +241,15 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
     let Breaker::Commands { breaks, mends } = &found.breaker else {
         panic!("{found:?}");
     };
-    assert!(
-        breaks.starts_with("printf '%s\\n' 'address=/wiki.example.org/' > ")
-            && mends.starts_with("rm "),
-        "{breaks}"
+    assert_eq!(
+        breaks,
+        "printf '%s\\n' 'server:' '    local-zone: \"wiki.example.org.\" always_nxdomain' > \
+         /etc/unbound/atomos.d/zz-atomos-broken.conf && chmod 0644 \
+         /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload unbound.service"
+    );
+    assert_eq!(
+        mends,
+        "rm /etc/unbound/atomos.d/zz-atomos-broken.conf && systemctl reload unbound.service"
     );
     let refused = outside_claim(
         "  - name: n\n    resolves: intranet.example.org\n    address: 192.168.50.5\n    \
@@ -260,7 +265,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         panic!("{refused:?}");
     };
     assert!(
-        breaks.contains("'address=/intranet.example.org/192.168.50.5'"),
+        breaks.contains("'    local-data: \"intranet.example.org. A 192.168.50.5\"'"),
         "{breaks}"
     );
 }

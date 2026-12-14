@@ -105,21 +105,86 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
 }
 
 #[test]
-fn a_consumer_network_is_claimed_to_serve_nothing() {
-    let expectations = derive(&config(COHERENT));
+fn a_consumer_network_is_claimed_to_serve_nothing_where_this_machine_hands_addresses_out() {
+    // No pool, no DHCP server, and nothing to claim of one.
+    assert!(
+        !derive(&config(COHERENT))
+            .iter()
+            .any(|expectation| expectation.id.starts_with("networks:serves_nothing/"))
+    );
+    let pooled = COHERENT.replace(
+        "    address: 192.168.10.1/24\n",
+        "    address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+    );
+    let expectations = derive(&config(&pooled));
+    let Check::CommandSucceeds { argv } =
+        check_of(&expectations, "networks:serves_nothing/external")
+    else {
+        panic!("a yes or no")
+    };
+    // Asked of the server's sockets as `ss` shows them: one of Kea's on the
+    // network's interface fails it, and none -- one of Kea's on another, one
+    // whose name only begins like it, one of another program's on it --
+    // holds it.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ss-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
+    let socket = |at: &str, program: &str| {
+        format!("p_raw 0      0      *:{at} * users:((\"{program}\",pid=14,fd=12))")
+    };
+    for (sockets, holds) in [
+        (vec![socket("private", "kea-dhcp4")], true),
+        (vec![socket("external2", "kea-dhcp4")], true),
+        (vec![socket("external", "tcpdump")], true),
+        (Vec::new(), true),
+        (
+            vec![
+                socket("private", "kea-dhcp4"),
+                socket("external", "kea-dhcp4"),
+            ],
+            false,
+        ),
+    ] {
+        let program = stand_in.join("ss");
+        atomos_testkit::executable::write(
+            &program,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' {}\n",
+                sockets
+                    .iter()
+                    .map(|line| format!("'{line}'"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            0o755,
+        );
+        let ran = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs");
+        assert_eq!(ran.success(), holds, "{sockets:?}");
+    }
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "networks:serves_nothing/external")
-        .expect("the consumer negative");
-    // The exact line, as a yes or no: a substring would find `external` in
-    // `interface=external2`, and a failing grep has no output to look in.
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("a yes or no: {:?}", claim.check);
+        .expect("claimed");
+    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
     };
     assert!(
-        argv.last()
-            .is_some_and(|script| script.contains("grep -qsx 'interface=external'")),
-        "{argv:?}"
+        breaks.ends_with(
+            "sed -i 's/\"interfaces\": \\[/&\"external\", /' /etc/kea/kea-dhcp4.conf && \
+             systemctl restart kea-dhcp4-server.service"
+        ),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with("systemctl restart kea-dhcp4-server.service"),
+        "{mends}"
     );
 }
 
@@ -803,31 +868,105 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
 }
 
 #[test]
-fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
+fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     // The claim that nothing answers DHCP on a network without a pool is
-    // broken by a pool after all: at most ten host addresses, the highest
-    // the network has, never its own address or its broadcast address.
-    let pool = |address: &str| -> String {
+    // broken by a server after all, for a moment: the test daemon's, offering
+    // the address after the machine's -- or, where that is the broadcast
+    // address, the network's first -- with the firewall letting it be asked.
+    let breaker = |address: &str, pooled: bool| -> (String, String) {
+        let pool = if pooled {
+            "  - name: guest\n    role: provider\n    vlan: 20\n    address: 10.9.9.1/24\n    \
+             dhcp:\n      range: 10.9.9.100-10.9.9.200\n"
+        } else {
+            ""
+        };
         let source = format!(
             "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
              networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+             address: {address}\n{pool}  - name: wan\n    role: consumer\n    address: dhcp\n    \
+             internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         );
         let claim = derive(&config(&source))
             .into_iter()
             .find(|expectation| expectation.id == "services:dhcp_closed/lan")
             .expect("no pool, claimed");
-        let Breaker::Commands { breaks, .. } = claim.breaker else {
+        let Breaker::Commands { breaks, mends } = claim.breaker else {
             panic!("{:?}", claim.breaker);
         };
-        let range = breaks
-            .split("dhcp-range=")
-            .nth(1)
-            .and_then(|rest| rest.split(",1h").next())
-            .unwrap_or_else(|| panic!("{breaks}"));
-        range.to_owned()
+        (breaks, mends)
     };
-    assert_eq!(pool("192.168.10.1/24"), "192.168.10.245,192.168.10.254");
-    assert_eq!(pool("192.168.20.1/28"), "192.168.20.5,192.168.20.14");
-    assert_eq!(pool("192.168.30.1/29"), "192.168.30.2,192.168.30.6");
+    let offered = |address: &str| -> String {
+        let (breaks, _) = breaker(address, false);
+        breaks
+            .split("serve-dhcp ")
+            .nth(1)
+            .unwrap_or_else(|| panic!("{breaks}"))
+            .to_owned()
+    };
+    assert_eq!(
+        offered("192.168.10.1/24"),
+        "192.168.10.1 192.168.10.2 24 /run/atomos-broken-dhcp.lease"
+    );
+    assert_eq!(
+        offered("192.168.40.2/30"),
+        "192.168.40.2 192.168.40.1 30 /run/atomos-broken-dhcp.lease"
+    );
+    let (breaks, mends) = breaker("192.168.10.1/24", false);
+    assert!(
+        breaks.contains("nft insert rule inet atomos input iifname '\"lan\"' udp dport 67 accept"),
+        "{breaks}"
+    );
+    assert!(!breaks.contains("kea"), "no Kea to stop: {breaks}");
+    assert!(
+        mends.starts_with("{ systemctl stop atomos-broken-dhcp.service || :; }"),
+        "{mends}"
+    );
+    // Where Kea runs for another network, it is stopped for the moment: the
+    // daemon's server takes port 67 on every interface.
+    let (breaks, mends) = breaker("192.168.10.1/24", true);
+    assert!(
+        breaks.contains(" && systemctl stop kea-dhcp4-server.service && systemd-run "),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains(" && systemctl start kea-dhcp4-server.service && nft flush ruleset"),
+        "{mends}"
+    );
+}
+
+#[test]
+fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_name() {
+    // Decision 0076: its clients are named under its subdomain -- the one it
+    // declares, or its name -- never directly under the instance's domain.
+    let zone = |networks: &str| {
+        let expectations = derive(&config(&COHERENT.replace(
+            "    address: 192.168.10.1/24\n",
+            &format!("    address: 192.168.10.1/24\n{networks}"),
+        )));
+        expectations
+            .iter()
+            .find(|claim| claim.id == "networks:subdomain/private")
+            .map(|claim| {
+                let Check::FileContains { needle, .. } = &claim.check else {
+                    panic!("a file's line: {:?}", claim.check);
+                };
+                (needle.clone(), claim.origin.field.clone())
+            })
+    };
+    let pool = "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n";
+    assert_eq!(
+        zone(pool),
+        Some((
+            "local-zone: \"private.home.arpa.\" static\n".to_owned(),
+            "networks.name".to_owned()
+        ))
+    );
+    assert_eq!(
+        zone(&format!("{pool}    subdomain: lan\n")),
+        Some((
+            "local-zone: \"lan.home.arpa.\" static\n".to_owned(),
+            "networks.subdomain".to_owned()
+        ))
+    );
+    assert_eq!(zone(""), None, "no pool, no zone of its name");
 }

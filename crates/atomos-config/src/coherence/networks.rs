@@ -8,11 +8,11 @@ use serde_saphyr::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
-use crate::schema::Config;
 use crate::schema::drivers::Driver;
 use crate::schema::networks::{
     Internet, Network, Role, mask, parse_cidr, parse_range, pppoe_port, pppoe_vlan,
 };
+use crate::schema::{Config, NameInUse};
 
 /// Every network check, in the order a reader would ask the questions.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
@@ -33,6 +33,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     subdomains_are_unique(path, config)?;
     a_subdomain_needs_a_domain(path, config)?;
     a_served_network_needs_a_domain(path, config)?;
+    subdomains_hide_no_name(path, config)?;
     dhcp_belongs_to_networks_we_serve(path, config)?;
     clients_belong_to_networks_we_serve(path, config)?;
     dhcp_ranges_sit_inside_their_network(path, config)?;
@@ -541,29 +542,139 @@ fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result
     Ok(())
 }
 
+/// Each served network's own subdomain is its alone: the one it declares, or
+/// the name of one that hands addresses out and declares none (decision
+/// 0076), whose clients' names are under it.
 fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), Error> {
-    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-    for network in &config.networks {
-        let Some(subdomain) = &network.subdomain else {
+    let mut seen: BTreeMap<&str, (Location, &'static str)> = BTreeMap::new();
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        let Some(own) = network.own_subdomain() else {
             continue;
         };
-        let value = subdomain.value.as_str();
-        if let Some(there) = seen.get(value) {
+        let field = subdomain_field(network);
+        let value = own.value.as_str();
+        if let Some((there, its)) = seen.get(value) {
             return Err(two_of_a_kind(
                 path,
                 format!("two networks answer under {value:?}"),
-                (
-                    location(subdomain),
-                    "networks.subdomain",
-                    format!("on {:?}", network.name.value),
-                ),
-                (*there, "networks.subdomain", "already used here".to_owned()),
-                "a name that resolves to two networks resolves to whichever answered first",
+                (location(own), field, format!("on {:?}", network.name.value)),
+                (*there, its, "already used here".to_owned()),
+                "a name that resolves to two networks resolves to whichever answered first; a \
+                 network that hands addresses out and declares no subdomain answers under its \
+                 name -- give one of them a subdomain of its own",
             ));
         }
-        seen.insert(value, location(subdomain));
+        seen.insert(value, (location(own), field));
     }
     Ok(())
+}
+
+/// No served network's own subdomain hides a name this machine serves or
+/// reaches (decision 0076): the subdomain is a zone its resolver holds as
+/// its own, whose names are its clients' leases or none, so a name at it --
+/// `www`, under `example.com`, where the public `www.example.com` is -- is
+/// hidden from the network's clients, and one the machine serves below it is
+/// unanswered, or a client's to take. Only the machine's own name there is
+/// the zone's to answer. Below the subdomain it sits only under the
+/// instance's domain, which every subdomain is under by design.
+fn subdomains_hide_no_name(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(domain) = &config.domain else {
+        return Ok(());
+    };
+    let used = config.names_in_use(&domain.value);
+    let host = config.hostname_or_default();
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+    {
+        let Some(own) = network.own_subdomain() else {
+            continue;
+        };
+        let zone = format!("{}.{}", own.value, domain.value);
+        let answered = format!("{host}.{zone}");
+        let Some(hidden) = used
+            .iter()
+            .find(|used| used.hidden_by(&zone, Some(&answered)))
+        else {
+            continue;
+        };
+        return Err(a_subdomain_hides(
+            path,
+            (&network.name.value, own, subdomain_field(network)),
+            &zone,
+            hidden,
+            hidden.field.to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// A network whose own subdomain, `own` in `field`, hides `hidden`, said of
+/// both lines and of the fix -- at a machine's file and across a project's,
+/// where `hidden_field` is said with the file it is in.
+pub(crate) fn a_subdomain_hides(
+    path: &str,
+    (network, own, field): (&str, &Spanned<String>, &'static str),
+    zone: &str,
+    hidden: &NameInUse,
+    hidden_field: String,
+) -> Error {
+    // The zone is the name, or holds it: the name is under the zone.
+    let (holds, relation) = if hidden.name == zone {
+        ("is", "is")
+    } else {
+        ("holds", "is under")
+    };
+    // The subdomain suggested: `lan`, or `private` where `lan` is the one
+    // refused.
+    let instead = if own.value == "lan" { "private" } else { "lan" };
+    let fix = if field == "networks.subdomain" {
+        format!("give the network another `subdomain`, such as `subdomain: {instead}`")
+    } else {
+        format!(
+            "give the network a `subdomain` that is no name in use, such as `subdomain: \
+             {instead}`, or another name"
+        )
+    };
+    Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{network:?} names its clients under {zone}, which {holds} {}: {}",
+            hidden.what, hidden.name
+        ),
+        primary: Anchor {
+            location: location(own),
+            field: field.to_owned(),
+            note: format!("its clients' names are under {zone}"),
+        },
+        related: vec![Anchor {
+            location: hidden.at,
+            field: hidden_field,
+            note: format!("{} {relation} {zone}", hidden.name),
+        }],
+        remedy: format!(
+            "the network's resolver holds {zone} as its own, answering in it its clients' \
+             leases and nothing else: {} is hidden from the network's clients, or a client's \
+             to take -- {fix}",
+            hidden.name
+        ),
+    }
+    .at()
+}
+
+/// Where a served network's own subdomain is written: its `subdomain`, or its
+/// name where that is the subdomain.
+fn subdomain_field(network: &Network) -> &'static str {
+    if network.subdomain.is_some() {
+        "networks.subdomain"
+    } else {
+        "networks.name"
+    }
 }
 
 fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), Error> {

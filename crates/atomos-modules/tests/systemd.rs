@@ -1644,6 +1644,7 @@ fn keygen_changed() -> Changed<'static> {
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
         environment: &[("HOME", "/run/k")],
+        groups: &["unbound", "_kea"],
     }
 }
 
@@ -1688,6 +1689,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "ExecStartPost=/usr/lib/atomos/atomos-keyring keep k \"/etc/ssh/a b\"",
             "LoadCredential=k:/run/atomos-keyring/give",
             "Environment=HOME=/run/k",
+            "SupplementaryGroups=unbound _kea",
         ],
         "{written}"
     );
@@ -1701,9 +1703,11 @@ fn a_change_of_one_part_writes_that_part_alone() {
         after: &[],
         start: &[],
         then: &[],
+        groups: &[],
         ..keygen_changed()
     });
     assert!(!written.contains("[Unit]"), "{written}");
+    assert!(!written.contains("SupplementaryGroups"), "{written}");
     assert!(!written.contains("ExecStart"), "{written}");
     assert!(
         written.contains("[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"),
@@ -1717,6 +1721,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         then: &[],
         credentials: &[],
         environment: &[],
+        groups: &[],
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1729,6 +1734,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         then: &[],
         credentials: &[],
         environment: &[],
+        groups: &[],
         ..keygen_changed()
     });
     assert!(
@@ -1736,6 +1742,47 @@ fn a_change_of_one_part_writes_that_part_alone() {
         "{written}"
     );
     assert!(!written.contains("After="), "{written}");
+}
+
+#[test]
+fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
+    // Kea speaks to Unbound's control socket, which Unbound gives its group:
+    // the group is the whole of the change, and a service part says it.
+    let written = changed(&Changed {
+        description: None,
+        requires: &[],
+        after: &[],
+        start: &[],
+        then: &[],
+        credentials: &[],
+        environment: &[],
+        groups: &["unbound"],
+        ..keygen_changed()
+    });
+    assert!(
+        written.ends_with("[Service]\nSupplementaryGroups=unbound\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_group_a_drop_in_cannot_name_is_refused() {
+    // Upper case, a first digit, a space and nothing at all: none is a
+    // group's name, and nothing is written.
+    for group in ["Unbound", "1kea", "un bound", ""] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::change(
+            &mut rootfs,
+            &Changed {
+                groups: &[group],
+                ..keygen_changed()
+            },
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(said.contains("is not a group's name"), "{group:?}: {said}");
+        assert!(rootfs.entries().is_empty(), "{group:?}");
+    }
 }
 
 #[test]

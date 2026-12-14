@@ -1185,6 +1185,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             then: &[],
             credentials: &[],
             environment: &[],
+            groups: &[],
         },
     )?;
     systemd::harden(

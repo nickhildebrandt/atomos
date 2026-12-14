@@ -56,9 +56,10 @@ use crate::schema::firewall::Port;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
-    DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
-    SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
+    DHCP_EXPOSURE, DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
+    RESOLVER_EXPOSURE, SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
 };
+pub use networks::{ASKING, HELD, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, lease_names_file};
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
@@ -453,12 +454,32 @@ pub enum Check {
     /// sample of two).
     ///
     /// Asked from the network, of both devices' addresses, as the router
-    /// answers them: a name is one lease's, and a second device of the same
-    /// name takes it from the first, which is then answered by none -- in
-    /// whichever order they asked.
+    /// answers them: a name is one lease's, the first to ask for it while
+    /// that lease lasts, and a second device of the same name is answered
+    /// by none -- in whichever order they asked.
     Apart {
         /// The network the two are on.
         network: String,
+    },
+    /// A client on `network` asking DHCP for the name `name` -- its first
+    /// label, which the network qualifies -- is not given it: the
+    /// network's resolver answers `name` with none of that client's
+    /// addresses, whether `name` is the one the network qualifies the label
+    /// to or another, such as a public name under the instance's domain.
+    /// Where `held`, another client asked for it first, and keeps it while
+    /// its lease lasts.
+    ///
+    /// Asked as a client asks, from a hardware address of the prober's own
+    /// ([`ASKING`]), its lease given back after: what a client is named is
+    /// what the router does, and nothing its files say.
+    NameRefused {
+        /// The network the client is on.
+        network: String,
+        /// The whole name asked of the resolver, whose first label the
+        /// client asks DHCP for.
+        name: String,
+        /// Whether another client holds it first.
+        held: bool,
     },
     /// A client on `network` is handed an address there by this machine,
     /// within `within` -- `any`, or a run of addresses `first-last` -- or,
@@ -1023,9 +1044,31 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
     }
 }
 
-/// Where a breaker tells dnsmasq something for a moment: read after what
-/// atomos wrote.
-const BROKEN_DNSMASQ: &str = "/etc/dnsmasq.d/zz-atomos-broken.conf";
+/// Where a breaker tells the resolver something for a moment: read after
+/// what atomos wrote, from the directory Unbound's configuration reads last.
+const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
+
+/// The resolver of a machine that serves a network: Unbound's unit.
+const RESOLVER: &str = "unbound.service";
+
+/// A breaker that tells the resolver `lines` for a moment -- a fragment of
+/// Unbound's configuration, read after what atomos wrote -- and takes them
+/// back: read again each time (`systemctl reload`), which forgets what it
+/// remembered and what it was told of the leases' names, told it again
+/// within seconds by the service that reads Kea's leases. Readable by
+/// all, whatever the breaker's mask: Unbound reads its configuration again as
+/// its own user, and one it cannot read is a resolver that stops.
+fn told_the_resolver(lines: &[&str]) -> Breaker {
+    let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
+    Breaker::Commands {
+        breaks: format!(
+            "printf '%s\\n' {} > {BROKEN_RESOLVER} && chmod 0644 {BROKEN_RESOLVER} && systemctl \
+             reload {RESOLVER}",
+            words.join(" ")
+        ),
+        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER}"),
+    }
+}
 
 /// A breaker that makes `address` one the machine has no way to, by a rule
 /// asked before every table of routes, and takes the rule away again

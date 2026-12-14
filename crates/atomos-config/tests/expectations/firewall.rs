@@ -267,7 +267,7 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     );
     assert_eq!(
         needle("firewall:reserved/printers/192.168.10.50"),
-        "dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50\n"
+        "{ \"hw-address\": \"aa:bb:cc:dd:ee:ff\", \"ip-address\": \"192.168.10.50\" }"
     );
 }
 

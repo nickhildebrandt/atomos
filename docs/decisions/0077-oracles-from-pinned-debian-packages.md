@@ -1,0 +1,79 @@
+# 0077 -- Oracles from pinned Debian packages, laid over the machine's own
+
+**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
+the answer to the review of roadmap M5.4 · **Paragraphs:** §3, §7, §12a,
+§13
+
+## Context
+
+An oracle test asks a real program about what atomos writes for it:
+`unbound-checkconf` about Unbound's configuration, `kea-dhcp4 -t` about
+Kea's, a running Unbound about its answers. The first build of M5.4 had
+`ci/host-setup.sh` install `unbound`, `kea-dhcp4-server` and
+`bind9-dnsutils` on the machine that runs the tests, and the stage skipped
+where they were missing.
+
+That is wrong three ways. Debian's packages start their daemons at once, so
+the developer's machine would run a resolver and a DHCP server it never
+asked for. The program asked is whatever version that machine has, not the
+one an image installs, so an oracle can pass against a program no image
+runs. And a stage that skips where a tool is missing proves nothing on that
+machine.
+
+## Decision
+
+**The programs an oracle asks are Debian's packages, pinned in a lock list
+of their own, fetched and held to their SHA-256, unpacked into the target
+directory, and laid over `/usr` and `/etc` in a user and mount namespace of
+the test's own. Nothing is installed on the machine, and the stage fails
+where they cannot be had.**
+
+- **Pinned** (`cargo xtask oracles pin`): the packages
+  `ci/oracles/packages` names are resolved as the build facility resolves
+  an environment (`atomos_engine::resolve::environment`): Debian's
+  essential and required packages with the named ones and what they need,
+  from indexes the archive's signature holds. The result is
+  `ci/oracles/packages.lock`, in the lock-list format of every project:
+  the archive's state, and each package by version, SHA-256, size and
+  address.
+- **Laid out** (`cargo xtask oracles lay`): each package fetched from the
+  archive, or from snapshot.debian.org at the list's state once the archive
+  has moved on, held to its size and SHA-256, and unpacked by the engine's
+  own extractor into `target/oracles/<digest of the list>`. No maintainer
+  script runs, nothing is set-user-ID, and an unchanged list is laid out
+  once. Everything is the engine's -- the upstream signature check, the
+  resolver, the snapshot lookup, the extractor -- so no program is run for
+  it (§3).
+- **Laid over** (`atomos_testkit::oracle::laid_over`): a test runs its
+  script in `unshare --user --map-root-user --mount`, with the pinned `usr`
+  and `etc` as overlay lower layers above the machine's. The program a test
+  starts is the image's version; the kernel, the test's own files and the
+  machine's other programs are as they were.
+- **Stage 2** (`ci/run-all.sh`): an oracle group marked `pinned` lays the
+  list out first, fails where that fails, checks each tool in the pinned
+  root, and hands the root to the tests as `ATOMOS_ORACLES`. A test whose
+  variable is missing fails, naming the task that lays it out.
+- **Reusable**: another oracle names its packages in `ci/oracles/packages`,
+  pins again, and marks its group `pinned`.
+
+## Alternatives
+
+- **Installed on the host** (the first build): see Context.
+- **A container image of Debian** with the packages installed: a second
+  source of truth for versions, podman on every machine that tests, and the
+  image's own maintainer scripts and daemons.
+- **The build facility's sandbox**: builds a whole root with dpkg for each
+  run, slower by minutes, for programs that need no configuration of
+  Debian's.
+- **Downloading with apt**: apt on the host, its own state and keyring, and
+  a second resolver whose choices could differ from the engine's.
+
+## Consequences
+
+- About 200 MB in the target directory per lock list, laid out in seconds
+  from a warm cache of the archive's files.
+- The lock list moves with Debian's point releases only when `pin` is run;
+  a moved archive falls back to snapshot.debian.org, so an old list stays
+  reproducible.
+- Unprivileged user namespaces are required, as stage 2 already needs them
+  for the sandbox.

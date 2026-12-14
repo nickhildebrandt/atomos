@@ -1,8 +1,8 @@
 # A virtual machine that joins the router's two networks and nothing else:
 # what it is handed there -- an address on each, a way out, a resolver -- is
-# what the router's dnsmasq serves. The router routes both out, so the client
-# says which is its way out (Q-272): `private`; `guests` arrives tagged on the
-# same bond and gives it an address and no route.
+# what the router's Kea and Unbound serve. The router routes both out, so the
+# client says which is its way out (Q-272): `private`; `guests` arrives tagged
+# on the same bond and gives it an address and no route.
 #
 # It names its sockets itself, by the PCI slots its two cards are in, and is
 # built with no settings file (Q-119): every client of this kind has them in

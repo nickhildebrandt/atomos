@@ -12,7 +12,7 @@
 //! hole.
 //!
 //! atomos's own resolver, DHCP server and time service get claims of their
-//! own, and they follow the matrix rather than overriding it. dnsmasq is one
+//! own, and they follow the matrix rather than overriding it. Unbound is one
 //! process on several interfaces, not a resolver per network, so a client on
 //! `A` reaches the resolver serving `B` exactly when `A` to `B` is permitted.
 //!
@@ -24,7 +24,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
-use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Member, Origin, Why};
 use crate::schema::Config;
 use crate::schema::firewall::{
     Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit, group_limit, group_set,
@@ -600,8 +600,11 @@ fn groups(config: &Config) -> Vec<Expectation> {
                             group.network.defined.line(),
                         ),
                         check: Check::FileContains {
-                            path: format!("/etc/dnsmasq.d/10-{network}.conf"),
-                            needle: format!("dhcp-host={},{ip}\n", mac.value),
+                            path: format!("/etc/kea/subnets/{network}.json"),
+                            needle: format!(
+                                "{{ \"hw-address\": \"{}\", \"ip-address\": \"{ip}\" }}",
+                                mac.value
+                            ),
                         },
                     });
                 }
@@ -656,28 +659,44 @@ fn matched(group: &Group) -> String {
     }
 }
 
-/// A breaker that gives the network `target`, at `address`, a pool after
-/// all, for a moment: ten addresses at the top of its range, which dnsmasq
-/// reads after what atomos wrote and hands out, and the firewall lets asked
-/// for -- an offer is what the claim asks about, and nothing else is one. A
-/// network served is one with an address, which the check step saw to.
-fn pooled(target: &str, address: &str) -> Breaker {
+/// Kea's unit, where the machine hands addresses out.
+const DHCP_SERVER: &str = "kea-dhcp4-server.service";
+
+/// The unit a breaker's DHCP server runs as for its moment.
+const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
+
+/// A breaker that gives the network `target`, at `address`, a DHCP server
+/// after all, for a moment: the test daemon's own (`serve-dhcp`), handing out
+/// the address after the machine's -- an offer is what the claim asks
+/// about, and nothing else is one -- with the firewall letting it be asked.
+/// Where Kea runs (`kea`), it is stopped for the moment, as the daemon's
+/// server takes port 67 on every interface. A network served is one with an
+/// address, which the check step saw to.
+fn pooled(target: &str, address: &str, kea: bool) -> Breaker {
     let (octets, prefix) = crate::schema::networks::parse_cidr(address).unwrap_or_default();
-    let mask = crate::schema::networks::mask(prefix);
-    let last = (u32::from_be_bytes(octets) | !mask) - 1;
-    let first = last
-        .saturating_sub(9)
-        .max((u32::from_be_bytes(octets) & mask) + 2);
-    let (first, last) = (Ipv4Addr::from(first), Ipv4Addr::from(last));
+    let own = Ipv4Addr::from(octets);
+    let network = u32::from(own) & crate::schema::networks::mask(prefix);
+    let broadcast = network | !crate::schema::networks::mask(prefix);
+    let next = u32::from(own).wrapping_add(1);
+    let offered = Ipv4Addr::from(if next < broadcast { next } else { network + 1 });
+    let (stopped, started) = if kea {
+        (
+            format!(" && systemctl stop {DHCP_SERVER}"),
+            format!(" && systemctl start {DHCP_SERVER}"),
+        )
+    } else {
+        (String::new(), String::new())
+    };
     Breaker::Commands {
         breaks: format!(
             "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
-             udp dport {DHCP} accept && printf 'dhcp-range={first},{last},1h\\n' > \
-             {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service"
+             udp dport {DHCP} accept{stopped} && systemd-run --quiet --unit={BROKEN_DHCP} \
+             /usr/lib/atomos/atomos-testd serve-dhcp {own} {offered} {prefix} \
+             /run/atomos-broken-dhcp.lease"
         ),
         mends: format!(
-            "rm {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service && nft flush ruleset && nft \
-             -f {SAVED}"
+            "{{ systemctl stop {BROKEN_DHCP} || :; }}{started} && nft flush ruleset && nft -f \
+             {SAVED}"
         ),
     }
 }
@@ -771,6 +790,11 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
 /// answer where something does.
 fn core_services(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
+    // Whether Kea runs here: on a machine that hands addresses out anywhere.
+    let kea = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider && network.dhcp.is_some());
     for served in &config.networks {
         if served.role.value != Role::Provider {
             continue;
@@ -795,7 +819,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
             None => Expectation {
-                breaker: pooled(target, &served.address.value),
+                breaker: pooled(target, &served.address.value, kea),
                 id: format!("services:dhcp_closed/{target}"),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),

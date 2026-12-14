@@ -1099,12 +1099,9 @@ const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atom
 /// is certified by (M1.7): a drop-in of the test's over its unit.
 const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
 
-/// Where each dnsmasq a machine may run reads a file of its own: the one
-/// atomos writes for the networks it serves, and NetworkManager's.
-const RESOLVERS: [&str; 2] = [
-    "/etc/dnsmasq.d/90-atomos-test-world.conf",
-    "/etc/NetworkManager/dnsmasq.d/90-atomos-test-world.conf",
-];
+/// Where the resolver a machine that serves a network runs reads a fragment
+/// of the test's own, after what atomos wrote: Unbound's.
+const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 
 /// What a test image is told of the world's authority, by each program that
 /// asks the world for something it certifies: chrony, for the world's clock
@@ -1240,11 +1237,12 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// checker confined to what the hardening lets it see would be answering a
 /// different question from the one it was asked.
 ///
-/// And the test world's trust anchor, for each dnsmasq the machine may run:
-/// what it validates in a test is the world the prober serves, signed by
-/// the test world's key, which only a test image trusts (Q-151, Q-169). Beside
-/// the root's own anchors, which the world the prober stands for does not
-/// sign with. And the authority the world's clock is certified by, for
+/// And the test world's trust anchor, for the resolver the machine runs where
+/// it serves a network: what it validates in a test is the world the prober
+/// serves, signed by the test world's key, which only a test image trusts
+/// (Q-151, Q-169). Beside the root's own anchors, which the world the prober
+/// stands for does not sign with; a machine that runs no resolver reads no
+/// such file, and carries it unread. And the authority the world's clock is certified by, for
 /// chrony, beside every authority the machine trusts (Q-150); and the test's
 /// own devices, which the daemon keeps in the machine's tunnels (Q-251).
 ///
@@ -1312,13 +1310,11 @@ fn test_layer(
         "# Written by atomos for a test: the key of the world the prober serves.\n{}",
         crate::world::ANCHOR
     );
-    for path in RESOLVERS {
-        layer.add(
-            &format!("{TEST_LAYER}{path}"),
-            0o644,
-            Content::File(anchor.as_bytes().to_vec()),
-        )?;
-    }
+    layer.add(
+        &format!("{TEST_LAYER}{RESOLVER}"),
+        0o644,
+        Content::File(anchor.as_bytes().to_vec()),
+    )?;
     if let Some(devices) = the_tests_devices(testable.world)? {
         layer.add(
             &format!("{TEST_LAYER}{TEST_DEVICES}"),

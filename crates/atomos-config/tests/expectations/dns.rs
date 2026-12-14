@@ -154,7 +154,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
 
 #[test]
 fn the_resolver_follows_the_matrix_in_both_directions() {
-    // dnsmasq is one process on several interfaces, and Linux answers for all
+    // Unbound is one process on several addresses, and Linux answers for all
     // its addresses on every interface -- so the ruleset drops a packet for
     // this machine's address on one network arriving on another network's
     // interface. A route forwards between two networks; it does not open the
@@ -254,4 +254,81 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     for id in asks_itself.iter().chain(&told) {
         assert!(!alone.contains(*id), "{id}: {alone:?}");
     }
+}
+
+#[test]
+fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
+    // `dns.tls`: written with the port and the name each proves, asked over
+    // TLS 1.3 alone, and reached the way the resolver asks them -- on port
+    // 853, the certificate checked for the name -- broken by dropping that.
+    use atomos_config::expectations::Breaker;
+    let tls = COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+    );
+    let claims = derive(&config(&tls));
+    assert_eq!(
+        check_of(&claims, "dns:upstream/9.9.9.9"),
+        Check::FileContains {
+            path: "/etc/unbound/unbound.conf".to_owned(),
+            needle: "forward-addr: 9.9.9.9@853#dns.quad9.net\n".to_owned(),
+        }
+    );
+    for (id, needle) in [
+        ("dns:over_tls", "forward-tls-upstream: yes\n"),
+        ("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
+    ] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(
+            claim.check,
+            Check::FileContains {
+                path: "/etc/unbound/unbound.conf".to_owned(),
+                needle: needle.to_owned(),
+            }
+        );
+        assert_eq!(claim.origin.field, "dns.tls");
+    }
+    let reached = claims
+        .iter()
+        .find(|claim| claim.id == "dns:reaches/149.112.112.112")
+        .expect("reached");
+    let Check::CommandOutputContains { argv, .. } = &reached.check else {
+        panic!("{:?}", reached.check);
+    };
+    assert_eq!(
+        argv[4..],
+        [
+            "+tls",
+            "+tls-ca",
+            "+tls-hostname=dns.quad9.net",
+            "@149.112.112.112",
+            "a.root-servers.net"
+        ]
+        .map(str::to_owned)
+    );
+    let Breaker::Commands { breaks, .. } = &reached.breaker else {
+        panic!("{:?}", reached.breaker);
+    };
+    assert!(
+        breaks.contains("ip daddr 149.112.112.112 tcp dport 853 drop"),
+        "{breaks}"
+    );
+
+    // In the clear: none of it.
+    let plain = derive(&config(COHERENT));
+    assert!(
+        !plain
+            .iter()
+            .any(|claim| claim.id == "dns:over_tls" || claim.id == "dns:tls_protocol")
+    );
+    assert_eq!(
+        check_of(&plain, "dns:upstream/9.9.9.9"),
+        Check::FileContains {
+            path: "/etc/unbound/unbound.conf".to_owned(),
+            needle: "forward-addr: 9.9.9.9\n".to_owned(),
+        }
+    );
 }

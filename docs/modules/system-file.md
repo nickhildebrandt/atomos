@@ -55,7 +55,7 @@ each field:
 | `system.keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |
 | `system.locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
 | `drivers: [wifi]`, `system.country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
-| `networks`, `dns` | [networks](networks.md), [dnsmasq](dnsmasq.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/dnsmasq.d/*.conf`, `/etc/NetworkManager/conf.d/90-atomos.conf` |
+| `networks`, `dns` | [networks](networks.md), [unbound](unbound.md), [kea](kea.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/unbound/unbound.conf` and `/etc/unbound/atomos.d/*.conf`, `/etc/kea/kea-dhcp4.conf` and its parts, `/etc/NetworkManager/conf.d/90-atomos.conf` |
 | `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
 | `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
 | every image, at each package install | [apt](apt.md) | `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf` |
@@ -66,7 +66,7 @@ each field:
 None. It declares no predecessor, and it contributes no step, so nothing waits
 for it: the modules that write through it — `systemd-unit`, `hostname`,
 `locale`, `timezone`, `keyboard`, `identity`, `hardening`, `drivers`, `ssh`,
-`time`, `dnsmasq`, `networkmanager`, `kiosk`, `storage` — name it in their
+`time`, `unbound`, `kea`, `networkmanager`, `kiosk`, `storage` — name it in their
 `after` list, the
 fallback that says a module whose code another calls is registered. Where their
 steps run is worked out from what each reads and writes
@@ -97,7 +97,7 @@ What it deliberately does not do:
 - **It does not look up which package owns a path.** The convention that a
   configuration file is not written on top of a file a package owns is kept by
   the callers, which write fragments into the directories programs read
-  (`sshd_config.d`, `dnsmasq.d`, `sysctl.d`, `conf.d`), and by the package
+  (`sshd_config.d`, `unbound/atomos.d`, `sysctl.d`, `conf.d`), and by the package
   module, which stops the build when a package replaces a file this project
   wrote ([§12](../../CONTRIBUTING.md#the-build-notices-when-foreign-software-takes-one-of-our-files)).
 

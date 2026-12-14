@@ -147,6 +147,18 @@ served, and a file that says `role: provider` without it is refused at that
 `role`. A home takes `home.arpa` (RFC 8375), an office a subdomain of the
 company's own; a machine that only joins networks needs none.
 
+**A network's subdomain hides no name in use** (decision 0076). Its
+resolver holds the subdomain -- the one it declares, or its name where it
+hands addresses out -- as a zone of its own, answering in it its clients'
+leases and nothing else. So a subdomain is refused where it is a name the
+configuration uses -- a machine's, or one a machine serves or reaches by
+name: its tests' sites, pages, audits and asked names, the kiosk's page, a
+time server, the dynamic DNS server, a backup target -- and where it sits
+above a name a machine serves other than its own name there. Every field
+that names a host is collected in one place, `Config::names_in_use`, as
+every secret is in `Config::references`: a field added that names one is
+added there.
+
 ## Values
 
 | A value that is | Is written | Refused |
@@ -391,6 +403,7 @@ involves.
 | One type per field, a source per field | The schema's types |
 | References resolved | The check, before anything is built |
 | A domain wherever a network is served | The check, at the network's `role` |
+| A network's subdomain hides no name in use | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |
 | Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |
 | Every example follows them | Every whole configuration in the documentation is checked |
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |

@@ -122,8 +122,14 @@ const ASKED: &str = "/run/atomos-named-$$.conf";
 
 /// This machine's own name, asked of each machine of its project that runs
 /// a network it is on: answered with its address on one of them -- on a
-/// machine on several, that of the lease it asked for last, as dnsmasq gives
-/// a name to one lease.
+/// machine on several, that of the lease that asked for it first, as the
+/// service that reads Kea's leases gives a name to one lease while it
+/// lasts.
+///
+/// A single machine that takes its address by DHCP is answered by its lease
+/// only where its socket there is named by its hardware address, which the
+/// name is bound to (decision 0076): elsewhere the router gives its name to
+/// no client, and there is nothing to ask.
 fn named(config: &Config) -> Vec<Expectation> {
     // A class's device by the name it made itself at boot, which its lease
     // carries (Q-273); a single machine by its whole name, which the router
@@ -137,6 +143,11 @@ fn named(config: &Config) -> Vec<Expectation> {
         .networks
         .iter()
         .filter(|network| network.address.value != "pppoe")
+        .filter(|network| {
+            network.written_address()
+                || config.device_of().is_some()
+                || network.hardware_address().is_some()
+        })
         .filter_map(|network| Some((network, network.named_by.as_ref()?)))
         .map(|(network, runs)| {
             let on = &network.name.value;

@@ -203,7 +203,7 @@ What else every module ships (Q-230, [CONTRIBUTING](../../CONTRIBUTING.md)) is
 held by one table, `crates/atomos-modules/tests/contract.rs`, a row a module:
 
 - **its oracle** — the tests in which the program that reads what the module
-  writes is asked: `sshd -t`, `nft --check`, `dnsmasq --test`, `chronyd -p`,
+  writes is asked: `sshd -t`, `nft --check`, `unbound-checkconf`, `kea-dhcp4 -t`, `chronyd -p`,
   `systemd-analyze verify`;
 - **its virtual-machine scenario** — the acceptance tests that boot a machine
   it is part of;

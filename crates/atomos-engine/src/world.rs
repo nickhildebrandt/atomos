@@ -50,8 +50,8 @@ const TARGET_SEED: &[u8; 32] = b"atomos test world: backed up to?";
 /// Where a server the world serves by a name it has no address for stands:
 /// the upper half of the range RFC 2544 sets aside for testing networks,
 /// from its first address on -- which nothing on the internet routes, and
-/// which a validating dnsmasq does not refuse as a rebinding, as it refuses
-/// the documentation's TEST-NETs (RFC 5737) with `stop-dns-rebind`. The lower
+/// which a validating resolver does not refuse as a rebinding: no network of
+/// somebody's own, which is all Unbound's `private-address` names. The lower
 /// half's first network is the one the prober hands an exposed network by
 /// DHCP.
 const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 19, 0, 1);
@@ -88,8 +88,8 @@ pub struct World {
     /// <type> <ttl> <rdata in hex>`, the owner with its final dot and the
     /// signatures among them.
     pub zone: String,
-    /// What a validating dnsmasq is told to trust: `trust-anchor=` and the
-    /// key's DS (RFC 4034, 5), SHA-256.
+    /// What a validating Unbound is told to trust: a `trust-anchor:` of the
+    /// key's DS (RFC 4034, 5), SHA-256, in a fragment of its configuration.
     pub anchor: String,
     /// The zone as an RFC 1035 master file, for the programs that check it.
     pub master: String,
@@ -153,12 +153,13 @@ pub fn signed_naming(
     Ok(world)
 }
 
-/// What a validating dnsmasq in a test image is told to trust: the test
-/// world's key, as `trust-anchor=` writes it -- its tag, its algorithm and
-/// its SHA-256. Written out, as the key is: what its seed makes, which a test
-/// holds it to.
-pub const ANCHOR: &str =
-    "trust-anchor=.,24709,15,2,1440729e762bed55c164d0b2409230dd90c1efc1ab269fa085a423fe35979a45\n";
+/// What a validating Unbound in a test image is told to trust: the test
+/// world's key, as a DS record of the root -- its tag, its algorithm and its
+/// SHA-256 -- beside the root's own keys, which validation takes either of.
+/// Written out, as the key is: what its seed makes, which a test holds it
+/// to.
+pub const ANCHOR: &str = "server:\n    trust-anchor: \". DS 24709 15 2 \
+                          1440729e762bed55c164d0b2409230dd90c1efc1ab269fa085a423fe35979a45\"\n";
 
 /// The world, signed with the key `seed` makes: another world than the
 /// test's, for showing that a validator trusts one key and not another.
@@ -435,12 +436,13 @@ fn key_of(seed: &[u8; 32]) -> Result<openssl::pkey::PKey<openssl::pkey::Private>
         .map_err(failed("making the world's key"))
 }
 
-/// A trust anchor for the root, as dnsmasq's `trust-anchor=` writes one: the
-/// key's tag, its algorithm and the SHA-256 of the key (RFC 4034, 5).
+/// A trust anchor for the root, as a fragment of Unbound's configuration
+/// says one: a DS record of the key's tag, its algorithm and the SHA-256 of
+/// the key (RFC 4034, 5).
 fn anchored(dnskey: &[u8]) -> String {
     let digest = atomos_cryptography::digest::sha256(&[&wire(".")[..], dnskey].concat());
     format!(
-        "trust-anchor=.,{},{ALGORITHM},2,{}\n",
+        "server:\n    trust-anchor: \". DS {} {ALGORITHM} 2 {}\"\n",
         key_tag(dnskey),
         hex::encode(digest)
     )
@@ -1025,7 +1027,9 @@ mod tests {
             );
         }
         assert!(
-            world.anchor.starts_with("trust-anchor=.,"),
+            world
+                .anchor
+                .starts_with("server:\n    trust-anchor: \". DS "),
             "{}",
             world.anchor
         );
@@ -1038,7 +1042,7 @@ mod tests {
                 .anchor,
             world.anchor
         );
-        assert!(world.anchor.contains(",15,2,"), "{}", world.anchor);
+        assert!(world.anchor.contains(" 15 2 "), "{}", world.anchor);
         // What the prober is handed is the same records, a line each.
         assert_eq!(world.zone.lines().count(), world.master.lines().count());
         assert!(

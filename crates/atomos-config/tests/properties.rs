@@ -322,3 +322,41 @@ fn router_beside(address: &str) -> Option<String> {
     let router = if first == own { first + 1 } else { first };
     Some(std::net::Ipv4Addr::from(router).to_string())
 }
+
+// --- a network's subdomain ----------------------------------------------
+
+/// A router under `office.example.com` that hands addresses out on a network
+/// named `network`, with one test of its own asked from it.
+fn router_testing(network: &str, test: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+         consumer\n    address: dhcp\n    internet: exposed\n  - name: {network}\n    role: \
+         provider\n    vlan: 10\n    address: 192.168.10.1/24\n    dhcp:\n      range: \
+         192.168.10.100-192.168.10.200\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+         unlock: passphrase\ntests:\n  - name: named\n    {test}\n    from: {network}\n"
+    )
+}
+
+proptest! {
+    /// Decision 0076: a name the router reaches is refused exactly where it
+    /// is the network's own subdomain -- one below it is a client's lease --
+    /// and a name it serves below it is refused unless it is its own there.
+    #[test]
+    fn a_subdomain_hides_exactly_the_names_at_it_and_those_served_below_it(
+        network in "[a-z][a-z0-9]{0,5}",
+        label in "[a-z][a-z0-9]{0,5}",
+    ) {
+        prop_assume!(network != "uplink" && network != "gw" && label != "gw");
+        let asked = read(
+            "gw.yaml",
+            &router_testing(&network, &format!("resolves: {label}.office.example.com")),
+        );
+        prop_assert_eq!(asked.is_err(), label == network, "{:?}", asked.err());
+        let below = format!("resolves: {label}.{network}.office.example.com");
+        prop_assert!(read("gw.yaml", &router_testing(&network, &below)).is_ok());
+        let served = format!("tls: {label}.{network}.office.example.com");
+        prop_assert!(read("gw.yaml", &router_testing(&network, &served)).is_err());
+        let own = format!("tls: gw.{network}.office.example.com");
+        prop_assert!(read("gw.yaml", &router_testing(&network, &own)).is_ok());
+    }
+}

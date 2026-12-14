@@ -572,7 +572,7 @@ derived from it is said of the line in the project file it follows from.
 Built so far, of [the derivation](#derivation): **names.** The machine that
 runs a network is told of the project's other single machines on it, each
 with its address there or, on DHCP, its lease, and the sites it serves to the
-network; its resolver answers them (the [dnsmasq](../modules/dnsmasq.md#the-projects-other-machines)
+network; its resolver answers them (the [unbound](../modules/unbound.md#the-projects-other-machines)
 page has the records), its build says so under `names`, and each name of a
 machine with an address of its own is claimed, asked from the network. A name
 a network would answer for two things is refused, naming both lines. The

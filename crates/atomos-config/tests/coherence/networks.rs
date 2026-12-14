@@ -516,6 +516,45 @@ fn two_networks_cannot_answer_under_one_subdomain() {
 }
 
 #[test]
+fn a_network_that_hands_addresses_out_answers_under_its_name() {
+    // Decision 0076: private declares no subdomain and hands addresses out,
+    // so its clients are named under private -- which guest declares too,
+    // before it or after it.
+    let private = "  - name: private\n    role: provider\n    vlan: 200\n    \
+                   address: 192.168.10.1/24\n    dhcp:\n      \
+                   range: 192.168.10.100-192.168.10.200\n";
+    let guest = "  - name: guest\n    role: provider\n    vlan: 210\n    \
+                 address: 192.168.20.1/24\n    subdomain: private\n";
+    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
+    let with = |networks: &str| {
+        format!(
+            "name: gw\ndomain: office.example.com\nnetworks:\n{networks}{wan}dns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\n"
+        )
+    };
+    let after = expect_contradiction(&with(&format!("{private}{guest}")));
+    assert_eq!(after.problem, "two networks answer under \"private\"");
+    assert_eq!(
+        (after.primary.field.as_str(), after.primary.location.line),
+        ("networks.subdomain", 14)
+    );
+    assert_eq!(
+        (
+            after.related[0].field.as_str(),
+            after.related[0].location.line
+        ),
+        ("networks.name", 4)
+    );
+    assert!(after.remedy.contains("answers under its name"), "{after}");
+    let before = expect_contradiction(&with(&format!("{guest}{private}")));
+    assert_eq!(
+        (before.primary.field.as_str(), before.primary.location.line),
+        ("networks.name", 9)
+    );
+    assert_eq!(before.related[0].field, "networks.subdomain");
+}
+
+#[test]
 fn we_do_not_hand_out_addresses_on_somebody_elses_network() {
     let c = expect_contradiction(&nets(indoc! {"
         networks:
@@ -860,5 +899,176 @@ fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network(
              networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    clients: {clients}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ));
+    }
+}
+
+/// A router under `office.example.com` that hands addresses out on `lan`,
+/// a network named so and declaring `subdomain` where that is written, with
+/// `rest` after its blocks.
+fn naming(lan: &str, subdomain: &str, rest: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+         consumer\n    address: dhcp\n    internet: exposed\n  - name: {lan}\n    role: \
+         provider\n    vlan: 10\n    address: 192.168.10.1/24\n{subdomain}    dhcp:\n      \
+         range: 192.168.10.100-192.168.10.200\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: passphrase\n{rest}"
+    )
+}
+
+/// One test of the router's, asked from `lan`.
+fn testing(lan: &str, kind: &str) -> String {
+    naming(
+        lan,
+        "",
+        &format!("tests:\n  - name: named\n    {kind}\n    from: {lan}\n"),
+    )
+}
+
+#[test]
+fn a_network_named_as_a_public_page_is_refused_naming_both() {
+    // Decision 0076: www's clients are named under www.office.example.com,
+    // which the router's own test says it serves a certificate for.
+    let refused = expect_contradiction(&testing("www", "tls: www.office.example.com"));
+    assert_eq!(
+        refused.problem,
+        "\"www\" names its clients under www.office.example.com, which is a name a test says \
+         is served a certificate: www.office.example.com"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.name", 8)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("tests.tls", 20)
+    );
+    assert!(
+        refused.remedy.contains("hidden from the network's clients")
+            && refused.remedy.contains("`subdomain: lan`, or another name"),
+        "{refused}"
+    );
+    // A network named lan is told of another subdomain than its own name.
+    let lan = expect_contradiction(&testing("lan", "tls: lan.office.example.com"));
+    assert!(lan.remedy.contains("`subdomain: private`"), "{lan}");
+    // A declared subdomain is the line, and the fix another one.
+    let declared = expect_contradiction(&naming(
+        "private",
+        "    subdomain: www\n",
+        "tests:\n  - name: named\n    tls: www.office.example.com\n    from: private\n",
+    ));
+    assert_eq!(declared.primary.field, "networks.subdomain");
+    assert!(
+        declared
+            .remedy
+            .contains("another `subdomain`, such as `subdomain: lan`"),
+        "{declared}"
+    );
+    // Next to it, a network named by what it is.
+    accepts(&testing("private", "tls: www.office.example.com"));
+}
+
+#[test]
+fn a_name_the_machine_serves_under_a_network_s_subdomain_is_refused() {
+    // Under lan.office.example.com only the clients' leases are answered:
+    // a site the router serves there is hidden, or a client's to take.
+    for (kind, field) in [
+        ("tls: wiki.lan.office.example.com:8443", "tests.tls"),
+        ("audit: wiki.lan.office.example.com", "tests.audit"),
+        (
+            "http: https://wiki.lan.office.example.com/health",
+            "tests.http",
+        ),
+    ] {
+        let refused = expect_contradiction(&testing("lan", kind));
+        assert_eq!(
+            refused.problem,
+            "\"lan\" names its clients under lan.office.example.com, which holds {what}: \
+             wiki.lan.office.example.com"
+                .replace(
+                    "{what}",
+                    match field {
+                        "tests.tls" => "a name a test says is served a certificate",
+                        "tests.audit" => "a name a test has audited",
+                        _ => "a page a test asks for",
+                    }
+                ),
+            "{kind}"
+        );
+        assert_eq!(refused.related[0].field, field, "{kind}");
+        assert_eq!(
+            refused.related[0].note,
+            "wiki.lan.office.example.com is under lan.office.example.com"
+        );
+    }
+    // Its own name there is the zone's to answer, and an audit of its SSH
+    // server names nothing.
+    accepts(&testing("lan", "tls: gw.lan.office.example.com"));
+    accepts(&testing("lan", "audit: ssh"));
+}
+
+#[test]
+fn a_name_the_machine_reaches_is_refused_at_a_subdomain_and_free_below_it() {
+    // A name asked of the resolver is hidden where it is the zone ...
+    let refused = expect_contradiction(&testing("www", "resolves: WWW.office.example.com."));
+    assert_eq!(refused.related[0].field, "tests.resolves");
+    assert!(
+        refused
+            .problem
+            .ends_with("which is a name a test asks the resolver for: www.office.example.com"),
+        "{refused}"
+    );
+    // ... and a client's lease below it, which is what the zone answers.
+    accepts(&testing("www", "resolves: laptop.www.office.example.com"));
+    // A test that holds where the name is not answered names none in use.
+    accepts(&testing(
+        "www",
+        "resolves: www.office.example.com\n    holds: false",
+    ));
+}
+
+#[test]
+fn a_network_named_as_the_machine_is_refused() {
+    let named = expect_contradiction(&naming("gw", "", ""));
+    assert_eq!(
+        (
+            named.related[0].field.as_str(),
+            named.related[0].location.line
+        ),
+        ("name", 1)
+    );
+    assert!(
+        named
+            .problem
+            .ends_with("which is this machine's name: gw.office.example.com"),
+        "{named}"
+    );
+    let hostname = expect_contradiction(&naming("www", "", "system:\n  hostname: www\n"));
+    assert_eq!(hostname.related[0].field, "system.hostname");
+}
+
+#[test]
+fn a_network_named_as_a_server_the_machine_reaches_is_refused() {
+    let kiosk = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+                 https://www.office.example.com:8443/welcome\n";
+    let time = "time:\n  servers: [192.0.2.1, www.office.example.com]\n";
+    let dyndns2 = "dyndns:\n  dyndns2: https://www.office.example.com/nic/update\n  username: \
+                   office\n  password: vault:dyndns\n";
+    let rfc2136 = "dyndns:\n  rfc2136: www.office.example.com:5353\n  key_name: office-update\n  \
+                   key: vault:tsig\n";
+    for (rest, field) in [
+        (kiosk, "kiosk.url"),
+        (time, "time.servers"),
+        (dyndns2, "dyndns.dyndns2"),
+        (rfc2136, "dyndns.rfc2136"),
+    ] {
+        let refused = expect_contradiction(&naming("www", "", rest));
+        assert_eq!(refused.related[0].field, field, "{refused}");
+        accepts(&naming("private", "", rest));
     }
 }

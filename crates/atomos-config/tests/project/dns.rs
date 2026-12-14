@@ -2,15 +2,17 @@
 
 //! The name a machine asks of the network another machine runs.
 
-use super::{DESK, KIOSK, ROUTER, SERVER, office, routed};
+use super::{BOUND_DESK, DESK, KIOSK, ROUTER, SERVER, office, routed};
 
 #[test]
 fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
-    // dnsmasq gives a name to one lease, the last asked for: the desk's name
-    // is answered with its address on whichever of the two that is.
+    // The service that reads Kea's leases gives a name to one lease, the
+    // first to ask for it while it lasts: the desk's name is answered with
+    // its address on whichever of the two that is.
     let machines = routed(
-        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n  \
-         - network: guests\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n    \
+         port: \"52:54:00:00:32:01\"\n    tagged: false\n  - network: guests\n    role: \
+         consumer\n    address: dhcp\n    port: \"52:54:00:00:32:01\"\n    tagged: true\n",
     )
     .expect("assembles");
     let named: Vec<(String, String)> = atomos_config::expectations::derive(&machines[1])
@@ -33,7 +35,10 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
 }
 
 #[test]
-fn a_machine_asks_its_own_name_of_the_network_another_runs() {
+fn a_machine_by_dhcp_whose_card_is_not_known_asks_no_name_the_router_gives_nobody() {
+    // The router binds a machine's name to the hardware address its file
+    // names its socket by (decision 0076): a desk whose socket the
+    // installer names has a name no client is given, itself included.
     let machines = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
@@ -41,6 +46,34 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
+    assert!(
+        atomos_config::expectations::derive(&machines[2])
+            .iter()
+            .all(|claim| !claim.id.starts_with("networks:named/")),
+        "the desk asks nothing"
+    );
+    let desk = &machines[0].networks[0].neighbours[1];
+    assert_eq!(
+        (desk.name.as_str(), desk.hardware.as_deref()),
+        ("desk", None)
+    );
+}
+
+#[test]
+fn a_machine_asks_its_own_name_of_the_network_another_runs() {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    // The router knows the desk by its card.
+    let desk = &machines[0].networks[0].neighbours[1];
+    assert_eq!(
+        (desk.name.as_str(), desk.hardware.as_deref()),
+        ("desk", Some("52:54:00:00:32:01"))
+    );
     // Every machine on `lan` but the router, which answers it -- a class's
     // device by the lease its own name is on -- and `uplink` is nobody's in
     // the project.
@@ -106,5 +139,152 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         argv.last()
             .is_some_and(|asked| asked.contains("ahostsv4 \"$(hostname)\" |")),
         "{argv:?}"
+    );
+}
+
+/// The office's machines, the router's on `lan` with a pool, and the
+/// router's claims of what its leases are named (decision 0076).
+fn lease_name_claims() -> (
+    Vec<atomos_config::schema::Config>,
+    Vec<atomos_config::expectations::Expectation>,
+) {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let claims = atomos_config::expectations::derive(&machines[0])
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("networks:lease_name"))
+        .collect();
+    (machines, claims)
+}
+
+#[test]
+fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
+    use atomos_config::expectations::{ASKING, Check, HELD, PUBLISHED, wire};
+
+    // Decision 0076: a client on `lan` is named under its subdomain, never
+    // under the instance's domain where a public name is; and is never
+    // given wpad, the desk's name -- bound to its card -- or a name another
+    // lease holds; each asked for by the prober as a client.
+    let (machines, claims) = lease_name_claims();
+    let asked: Vec<(&str, &Check)> = claims
+        .iter()
+        .map(|claim| (claim.id.as_str(), &claim.check))
+        .collect();
+    let refused = |name: &str, held: bool| Check::NameRefused {
+        network: "lan".to_owned(),
+        name: name.to_owned(),
+        held,
+    };
+    assert_eq!(
+        asked,
+        [
+            (
+                "networks:lease_name_in_its_subdomain/lan",
+                &refused(&format!("{PUBLISHED}.office.example.com"), false)
+            ),
+            (
+                "networks:lease_name_never_given/lan",
+                &refused("wpad.lan.office.example.com", false)
+            ),
+            (
+                "networks:lease_name_reserved/lan/desk",
+                &refused("desk.lan.office.example.com", false)
+            ),
+            (
+                "networks:lease_name_held/lan",
+                &refused(&format!("{HELD}.lan.office.example.com"), true)
+            ),
+        ]
+    );
+    // From the network's pool, and the desk's entry in the project.
+    let origins: Vec<(&str, Option<u64>)> = claims
+        .iter()
+        .map(|claim| (claim.origin.field.as_str(), claim.origin.line))
+        .collect();
+    assert_eq!(origins[0].0, "networks.dhcp");
+    assert_eq!(origins[1].0, "networks.dhcp");
+    assert_eq!(origins[2], ("machines.name", Some(19)));
+    assert_eq!(origins[3].0, "networks.dhcp");
+    // The prober is told which of its addresses asks: the second, after the
+    // first where the name is to be held.
+    let line = wire::write(&claims);
+    assert!(
+        line.contains(&format!(
+            "\tname-refused\tlan\t{PUBLISHED}.office.example.com\t{}\n",
+            ASKING[1]
+        )) && line.contains(&format!(
+            "\tname-refused\tlan\twpad.lan.office.example.com\t{}\n",
+            ASKING[1]
+        )) && line.contains(&format!(
+            "\tname-held\tlan\t{HELD}.lan.office.example.com\t{}\t{}\n",
+            ASKING[0], ASKING[1]
+        )),
+        "{line}"
+    );
+    // A network without a pool hands out no name, and a machine that runs
+    // none asks nothing.
+    assert!(
+        atomos_config::expectations::derive(&machines[1])
+            .iter()
+            .all(|claim| !claim.id.starts_with("networks:lease_name")),
+    );
+}
+
+#[test]
+fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
+    use atomos_config::expectations::{ASKING, Breaker, HELD};
+
+    let (_, claims) = lease_name_claims();
+    // Broken through the network's file, kept aside and put back.
+    let file = "'/etc/atomos/lease-names/lan.conf'";
+    let breakers: Vec<(&str, &str)> = claims
+        .iter()
+        .map(|claim| {
+            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+                panic!("commands: {:?}", claim.breaker);
+            };
+            (breaks.as_str(), mends.as_str())
+        })
+        .collect();
+    let kept = "/run/atomos-broken-lease-names.conf";
+    assert_eq!(
+        breakers,
+        [
+            (
+                format!(
+                    "cp -p {file} {kept} && sed -i 's/^\\(network .*\\) \
+                     lan\\.office\\.example\\.com *$/\\1 office.example.com/' {file}"
+                )
+                .as_str(),
+                format!("mv {kept} {file}").as_str()
+            ),
+            (
+                format!("cp -p {file} {kept} && sed -i '/^refused wpad$/d' {file}").as_str(),
+                format!("mv {kept} {file}").as_str()
+            ),
+            (
+                format!(
+                    "cp -p {file} {kept} && sed -i 's/^reserved desk\\.lan\\.office\\.example\\.com \
+                     .*$/reserved desk.lan.office.example.com {}/' {file}",
+                    ASKING[1]
+                )
+                .as_str(),
+                format!("mv {kept} {file}").as_str()
+            ),
+            (
+                format!(
+                    "cp -p {file} {kept} && echo 'reserved {HELD}.lan.office.example.com {}' >> \
+                     {file}",
+                    ASKING[1]
+                )
+                .as_str(),
+                format!("mv {kept} {file}").as_str()
+            ),
+        ]
     );
 }

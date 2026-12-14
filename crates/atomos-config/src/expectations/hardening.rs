@@ -154,11 +154,33 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 \\005\\000\\000\\000\\000\\020\\000\\000\\270\\001\\000\\000\\000\\061\\333\\315\\200";
 
 /// The most `systemd-analyze security` may score the resolver at, in tenths:
-/// what the drop-in this project lays over Debian's dnsmasq unit has to keep
-/// it under (Q-091). Debian's unit alone scores 9.4; the drop-in brings it to
-/// 2.6, and 3.0 leaves the room a systemd update moving a weight needs without
-/// letting a lost directive through.
-pub const RESOLVER_EXPOSURE: u32 = 30;
+/// what the drop-in this project lays over Debian's Unbound unit has to keep
+/// it under (Q-091). Debian's unit alone scores 9.4, root with everything
+/// root has; the drop-in brings it to 2.4 -- root until it has bound its
+/// ports and given its control socket to its group, then its own user. 2.7
+/// leaves the room a systemd update moving a weight needs without letting a
+/// lost directive through.
+pub const RESOLVER_EXPOSURE: u32 = 27;
+
+/// The ceiling for the DHCP server, Kea, in tenths: Debian's unit, which
+/// starts it as its own user and confines nothing else, scores 9.1; the
+/// drop-in brings it to 1.9 -- its own user still, with port 67 and the raw
+/// socket a client without an address is answered on (Q-091). 2.2 leaves the
+/// room a systemd update moving a weight needs.
+pub const DHCP_EXPOSURE: u32 = 22;
+
+/// The service that tells the resolver the names of the leases, where a
+/// network this machine serves has a pool: the name its unit is written
+/// under, by the `kea` module.
+pub const NAMING: &str = "atomos-lease-names";
+
+/// The ceiling for `atomos-lease-names`, the service that tells the resolver
+/// the names of the leases, in tenths: a unit of atomos's own, written
+/// through the unit module and so under its baseline, as a user systemd makes
+/// up for it on local sockets alone, in Kea's group and Unbound's, scoring
+/// 1.0. 1.3 leaves the room a systemd update moving a weight needs, as the
+/// other ceilings do.
+pub const NAMING_EXPOSURE: u32 = 13;
 
 /// The ceiling for the network backend, NetworkManager: Debian's unit scores
 /// 7.8, the drop-in brings it to 3.1 (Q-091).
@@ -485,7 +507,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .iter()
         .any(|network| network.role.value == crate::schema::networks::Role::Provider)
     {
-        daemons.push(("dnsmasq.service".to_owned(), RESOLVER_EXPOSURE));
+        daemons.push(("unbound.service".to_owned(), RESOLVER_EXPOSURE));
+    }
+    // And the DHCP server, where a network it serves has a pool.
+    if config.networks.iter().any(|network| {
+        network.role.value == crate::schema::networks::Role::Provider && network.dhcp.is_some()
+    }) {
+        daemons.push(("kea-dhcp4-server.service".to_owned(), DHCP_EXPOSURE));
+        daemons.push((format!("{NAMING}.service"), NAMING_EXPOSURE));
     }
     // And ZFS's event daemon, where there is a pool (decision 0054).
     if config.is_persistent() {

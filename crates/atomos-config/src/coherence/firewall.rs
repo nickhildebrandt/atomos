@@ -13,7 +13,7 @@
 //! that is not a property of a user's route.
 //!
 //! Their reachability follows from the network role and from this matrix
-//! together: dnsmasq is one process on several interfaces, not a resolver per
+//! together: Unbound is one process on several addresses, not a resolver per
 //! network, so a client on A reaches the resolver serving B exactly when A to
 //! B is permitted. That is derived as an expectation
 //! ([`crate::expectations`]) rather than forbidden here, because it is a
@@ -203,11 +203,11 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), E
     Ok(())
 }
 
-/// A client bound to its hardware is a reservation dnsmasq hands it: one
+/// A client bound to its hardware is a reservation Kea hands it: one
 /// address for one machine on a network. The same client in two groups is the
 /// same reservation, written once; an address with two hardware addresses, or
 /// a machine with two addresses, is two answers to one question -- and
-/// dnsmasq refuses to start on it.
+/// Kea refuses to start on it.
 fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<(), Error> {
     let mut by_address: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
     let mut by_hardware: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
@@ -268,7 +268,7 @@ fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<()
 /// An address the pool may hand out is not one a rule can be about — unless it
 /// is reserved.
 ///
-/// A client written with its `mac` gets a reservation, and dnsmasq hands a
+/// A client written with its `mac` gets a reservation, and Kea hands a
 /// reserved address to nobody else. One written with only its address does
 /// not: inside the pool, DHCP may give that address to another machine, and
 /// the rule written for the first one then applies to the second.

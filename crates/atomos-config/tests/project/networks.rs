@@ -113,6 +113,52 @@ fn one_subdomain_on_two_networks_is_refused_across_the_project() {
 }
 
 #[test]
+fn a_network_that_hands_addresses_out_answers_under_its_name_across_the_project() {
+    // Decision 0076: guests declares no subdomain and hands addresses out, so
+    // its clients are named under guests -- which visitors declares too.
+    let refused = contradicted(with_a_network(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    \
+         dhcp: 192.168.20.100-192.168.20.200\n  - name: visitors\n    \
+         range: 192.168.30.0/24\n    vlan: 30\n    subdomain: guests\n",
+    ));
+    assert_eq!(
+        refused.problem,
+        "two networks answer under \"guests\": \"guests\" and \"visitors\""
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.subdomain", 21)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("networks.name", 14)
+    );
+    assert!(
+        refused.remedy.contains("answers under its name"),
+        "{refused}"
+    );
+    // Next to it, a network that hands nothing out has no subdomain of its
+    // name, and one that declares its own is under that alone.
+    with_a_network(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n  - name: visitors\n    \
+         range: 192.168.30.0/24\n    vlan: 30\n    subdomain: guests\n",
+    )
+    .expect("no pool, no subdomain of its name");
+    with_a_network(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    \
+         dhcp: 192.168.20.100-192.168.20.200\n    subdomain: visitors\n  - name: visitors\n    \
+         range: 192.168.30.0/24\n    vlan: 30\n    subdomain: guests\n",
+    )
+    .expect("each under the subdomain it declares");
+}
+
+#[test]
 fn two_machines_at_one_fixed_address_are_refused_naming_both_files() {
     let desk_at = |address: &str| {
         office(&[
@@ -675,4 +721,183 @@ fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
         ),
         (("machines.name", 20), ("networks.name", 9))
     );
+}
+
+#[test]
+fn a_subdomain_that_is_a_machine_s_name_is_refused_across_the_project() {
+    // Decision 0076: lan's clients would be named under
+    // files.office.example.com, the server's own name.
+    let refused = contradicted(assembled(
+        &PROJECT.replace("subdomain: lan", "subdomain: files"),
+        &[ROUTER, SERVER, DESK],
+    ));
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(
+        refused.problem,
+        "\"lan\" names its clients under files.office.example.com, which is the name of a \
+         machine of the project: files.office.example.com"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.subdomain", 12)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("machines.name", 17)
+    );
+    // A subdomain no machine provides is no zone, and hides nothing.
+    assembled(
+        &PROJECT.replacen(
+            "machines:\n",
+            "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    subdomain: \
+             files\nmachines:\n",
+            1,
+        ),
+        &[ROUTER, SERVER, DESK],
+    )
+    .expect("a subdomain nobody serves");
+}
+
+#[test]
+fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
+    let office = |tests: &str, files: &str, desk: &str| {
+        office_testing(
+            tests,
+            &[
+                ("gw", ROUTER),
+                ("files", files),
+                ("desk", desk),
+                ("kiosk", KIOSK),
+            ],
+        )
+    };
+    let serving = |name: &str| format!("tests:\n  - name: site\n    tls: {name}\n    from: lan\n");
+    // A site the server serves under lan's subdomain, which only leases
+    // are answered in: said of the server's own file.
+    let refused = contradicted(office(
+        "",
+        &format!("{SERVER}{}", serving("wiki.lan.office.example.com")),
+        DESK,
+    ));
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(refused.primary.field, "networks.subdomain");
+    assert_eq!(
+        refused.related[0].field, "files.atomos.yaml: tests.tls",
+        "{refused}"
+    );
+    // The router's own check says it of the project's subdomain line and
+    // its own file's test.
+    let routed = contradicted(office_testing(
+        "",
+        &[
+            (
+                "gw",
+                &format!("{ROUTER}{}", serving("wiki.lan.office.example.com")),
+            ),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    ));
+    assert_eq!(
+        (
+            routed.path.as_str(),
+            routed.primary.field.as_str(),
+            routed.primary.location.line,
+            routed.related[0].field.as_str()
+        ),
+        (
+            "atomos.project.yaml",
+            "networks.subdomain",
+            12,
+            "gw.atomos.yaml: tests.tls"
+        ),
+        "{routed}"
+    );
+    // The server's own name there is no lease's either: it has an address
+    // of its own, and its name is not answered under the subdomain.
+    contradicted(office(
+        "",
+        &format!("{SERVER}{}", serving("files.lan.office.example.com")),
+        DESK,
+    ));
+    // A desk on DHCP is named there by its lease, and a site it serves
+    // under its own name is answered.
+    office(
+        "",
+        SERVER,
+        &format!("{DESK}{}", serving("desk.lan.office.example.com")),
+    )
+    .expect("a desk's own name under its network's subdomain");
+    // A name a test of the project's asks another machine's resolver for
+    // is at the subdomain: said of the project's line.
+    let asked = contradicted(office(
+        "tests:\n  - name: lan-named\n    resolves: lan.office.example.com\n    address: \
+         192.168.10.1\n    machine: desk\n",
+        SERVER,
+        DESK,
+    ));
+    assert_eq!(
+        (
+            asked.related[0].field.as_str(),
+            asked.related[0].location.line
+        ),
+        ("tests.resolves", 25)
+    );
+    // A site one machine asks of another, below the subdomain, is reached
+    // by a lease's name, which is what the zone answers.
+    office(
+        "tests:\n  - name: wiki-trusted\n    tls: wiki.lan.office.example.com\n    machine: \
+         desk\n",
+        SERVER,
+        DESK,
+    )
+    .expect("a lease's name, reached");
+}
+
+#[test]
+fn a_backup_target_at_a_subdomain_is_refused_naming_the_project_s_line() {
+    let project = |host: &str| {
+        format!(
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+             192.168.10.100-192.168.10.200\nbackups:\n  - name: nas\n    to: \
+             sftp://restic@{host}/srv/restic\n    host_key: ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\nmachines:\n  - name: gw\n    \
+             instances: one\n  - name: files\n    instances: one\n"
+        )
+    };
+    let files = format!(
+        "{SERVER}vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
+         disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
+         path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+         vault:backup-repository\n"
+    );
+    let refused = contradicted(assembled(
+        &project("lan.office.example.com"),
+        &[ROUTER, &files],
+    ));
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("backups.to", 15),
+        "{refused}"
+    );
+    assert!(
+        refused
+            .problem
+            .ends_with("which is the server the machine backs up to: lan.office.example.com"),
+        "{refused}"
+    );
+    assembled(&project("nas.office.example.com"), &[ROUTER, &files])
+        .expect("a target beside the subdomain");
 }

@@ -106,7 +106,8 @@ a carriage return is part of the field it is in.
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: chrony's key exchange closes at once, without close_notify, on a client that offers no `ntske/1`. A port that serves no certificate fails either |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
-| `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, and the device that asked for it last takes it from the other, which is answered by none |
+| `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
+| `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
 | `latency`, `latency-not` | network, the network whose address of this machine is asked, `tcp/<port>`, milliseconds; the claim is that a TCP connection there, made from that network, is made within that many milliseconds -- the middle of five, each closed before the next, timed as `time-connections <address> <port>` inside the network's namespace -- or, `latency-not`, takes longer. A connection not made at all fails either |
@@ -385,7 +386,8 @@ about something not built yet as the claim inside it:
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
 | `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` |
-| `clocked`, `leased` | Dropped on its way in from the network it is asked from, at 123 or 67, in a table of the breaker's own |
+| `clocked` | Dropped on its way in from the network it is asked from, at 123, in a table of the breaker's own |
+| `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules |
@@ -674,7 +676,7 @@ come up: the tests that daemon said are asked elsewhere, one at a time.
 `atomos test` signs the names the claims ask about with the test world's
 Ed25519 key — a key from a seed in atomos's source, which everybody has,
 whose anchor only a test image carries (Q-169): every
-dnsmasq a test image may run is told it, in a file of the test's layer —
+Unbound a test image may run is told it, in a file of the test's layer —
 their addresses, the zone's own SOA, NS and key, and an NSEC chain over every
 name — and hands the prober the records, a line each (`<owner> <type> <ttl>
 <data in hex>`), signatures among them. The daemon holds no key and signs
@@ -684,7 +686,7 @@ that is not there the SOA and the NSEC records that prove it. BIND's
 `dnssec-verify` finds the zone fully signed, BIND's `delv` validates what the
 daemon answers from it — an address, a name that is not there, a type a name
 lacks, a name with nothing of its own above one that has — and refuses it
-under another key, and dnsmasq, the validator every machine runs, marks what
+under another key, and Unbound, the validator every machine runs, marks what
 it forwards authenticated and refuses it under another key. One name,
 `bogus.example`, is served with the signature over its address broken, and
 both refuse it: what a validating machine refuses and one that does not
@@ -743,7 +745,7 @@ where the zone puts it: atomos's four where they stand in the real world
 `194.94.95.123`, `sth1.nts.netnod.se` at `194.58.207.69`,
 `sth2.nts.netnod.se` at `194.58.207.74`), any other in the upper half of
 RFC 2544's range for testing networks, from `198.19.0.1` on -- not in a
-TEST-NET of the documentation's, whose addresses a validating dnsmasq
+TEST-NET of the documentation's, whose addresses a machine's resolver
 refuses as a rebinding; one named by its address at that address. The prober adds
 each to the loopback of the namespace, and one chronyd there — Debian's, the
 program on the machine's end too — answers for all of them with `local

@@ -466,7 +466,7 @@ pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
     for octet in &mut octets {
         let part = parts.next()?;
         // Two digits each, as written: Rust's reading takes `+a` for `0a`,
-        // and the address goes into dnsmasq's file and the ruleset verbatim.
+        // and the address goes into Kea's file and the ruleset verbatim.
         if part.len() != 2
             || !part
                 .bytes()

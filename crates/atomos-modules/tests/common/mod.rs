@@ -300,7 +300,7 @@ pub(crate) fn built_example(example: &str) -> Built {
 
 /// The router of a project of three, `lan`'s provider, told of the other
 /// two: `files` at an address of its own, and `desk`, which takes its
-/// address by DHCP.
+/// address by DHCP on a card of `02:00:00:00:00:0a`.
 pub(crate) fn neighbouring_router() -> atomos_config::schema::Config {
     router_of(true)
 }
@@ -371,7 +371,8 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
 
 /// The router of a project whose `desk` leases an address on both networks
 /// the router runs, `lan` and `guests` -- each under a subdomain of its own
-/// where `named`, or both under the domain alone.
+/// where `named`, or both under the domain alone -- on a socket the router
+/// does not know the card of.
 pub(crate) fn router_of_two(named: bool) -> atomos_config::schema::Config {
     use atomos_config::project;
     let subdomain = |name: &str| {
@@ -438,7 +439,9 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config
         "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
             .to_owned(),
         on("192.168.10.5"),
-        on("dhcp"),
+        // Its socket named by its card, which the router binds its name to
+        // (decision 0076).
+        on("dhcp\n    port: \"02:00:00:00:00:0a\"\n    tagged: false"),
     ];
     let office = project::read("atomos.project.yaml", &source).expect("the project");
     let read = office

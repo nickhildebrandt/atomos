@@ -224,6 +224,7 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             then: &[],
             credentials: &[],
             environment: &[],
+            groups: &[],
         },
     )
 }

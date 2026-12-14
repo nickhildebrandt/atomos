@@ -688,6 +688,12 @@ impl Prober {
                 self.handed(network, within, kind == "leased")
             }
             ("apart", [network]) => self.apart(network),
+            ("name-refused", [network, name, asking]) => {
+                self.refused_name((network, name), &[asking], (&run, &std::thread::sleep))
+            }
+            ("name-held", [network, name, first, then]) => {
+                self.refused_name((network, name), &[first, then], (&run, &std::thread::sleep))
+            }
             ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should),
             ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
             ("latency", [network, on, port, within]) => {
@@ -1136,7 +1142,7 @@ mod tests {
     }
 
     /// A prober on `sides` that has started nothing.
-    fn standing(sides: Vec<super::Side>) -> super::Prober {
+    pub(super) fn standing(sides: Vec<super::Side>) -> super::Prober {
         super::Prober {
             sides,
             targets: std::collections::BTreeMap::new(),
@@ -1152,6 +1158,42 @@ mod tests {
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
             clients: std::collections::BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_name_asked_for_is_asked_on_the_network_the_claim_names_from_its_addresses() {
+        // Both kinds read as the prober's: the name refused from the one
+        // address it names, the name held from the first of two -- asked on
+        // the network named, where no wire is, and so not asked.
+        let prober = standing(Vec::new());
+        for (kind, fields) in [
+            (
+                "name-refused",
+                &["lan", "wpad.example.org", "02:00:00:00:4e:02"][..],
+            ),
+            (
+                "name-held",
+                &[
+                    "lan",
+                    "atomos-prober.example.org",
+                    "02:00:00:00:4e:01",
+                    "02:00:00:00:4e:02",
+                ][..],
+            ),
+        ] {
+            let claim = crate::claim::Claim {
+                id: kind.to_owned(),
+                live: true,
+                origin: "-".to_owned(),
+                kind: kind.to_owned(),
+                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+            };
+            assert_eq!(
+                prober.answer(&claim),
+                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                "{kind}"
+            );
         }
     }
 

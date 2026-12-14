@@ -133,3 +133,69 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
         "nothing was built"
     );
 }
+
+/// The test archive's package of a file, laid out alone.
+const GREETING: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/archive/pool/main/g/greeting/greeting_2.0-1_amd64.deb"
+);
+
+#[test]
+fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let pool = directory.path().join("pool");
+    std::fs::create_dir(&pool).expect("made");
+    let deb = std::fs::read(GREETING).expect("the test archive's package");
+    std::fs::write(pool.join("greeting.deb"), &deb).expect("written");
+    let server = atomos_testkit::served::Served::start(&pool);
+    let at = |name: &str| format!("http://{}/{name}", server.address());
+    let pinned = |url: String| atomos_engine::lock::Pinned {
+        name: "greeting".to_owned(),
+        version: "2.0-1".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(&deb)),
+        size: u64::try_from(deb.len()).expect("a size"),
+        url,
+        images: ["oracles".to_owned()].into(),
+    };
+    let listed = |name: &str, url: String| {
+        let lock = directory.path().join(name);
+        let text = atomos_engine::lock::Lock::of(Vec::new(), vec![pinned(url)]).text();
+        std::fs::write(&lock, text).expect("written");
+        lock
+    };
+    let lay = |lock: &Path| {
+        Command::new(XTASK)
+            .args(["oracles", "lay", "--lock"])
+            .arg(lock)
+            .arg("--into")
+            .arg(directory.path().join("laid"))
+            .output()
+            .expect("it runs")
+    };
+
+    let ran = lay(&listed("served.lock", at("greeting.deb")));
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let laid = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+    assert!(
+        Path::new(&laid).join("usr/share/greeting/hello").is_file(),
+        "{laid}"
+    );
+    assert_eq!(server.fetched("greeting.deb"), 1);
+
+    // A package the network does not have, nor snapshot.debian.org for a
+    // list that names no state of Debian's archive.
+    let ran = lay(&listed("gone.lock", at("gone.deb")));
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        said.contains("greeting 2.0-1, at ") && said.contains("snapshot.debian.org"),
+        "{said}"
+    );
+}
