@@ -39,8 +39,8 @@ use atomos_config::project;
 use atomos_testkit::timeout::Timeout;
 
 use common::manual::{
-    Block, LANGUAGES, MANUAL, STAGE_3, Shown, Status, blocks, blocks_of, held, listing_fault,
-    pages, prepared, reader, shown,
+    Block, LANGUAGES, MANUAL, SAID_LINES, STAGE_3, Shown, Status, blocks, blocks_of, held,
+    listing_fault, pages, prepared, reader, said_on, shown,
 };
 
 /// The programs a transcript run in stage 3 may run: atomos, and how its
@@ -431,24 +431,73 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
     ));
     assert_eq!(found.len(), 2, "{found:#?}");
     assert_eq!(
-        found[0],
-        "test/page.md:6: `atomos validate` exits with Some(0), and the page says 3"
+        found[0].lines().next(),
+        Some("test/page.md:6: `atomos validate` exits with Some(0), and the page says 3")
+    );
+    // What it said comes with it, below the line.
+    assert!(
+        found[0].contains("\n  on its output:\n    "),
+        "{}",
+        found[0]
     );
     assert!(found[1].starts_with("test/page.md:6: `atomos validate` says something else"));
+    let refused = run(&page(
+        "refused/first-image-mistake",
+        "$ atomos validate\n...\nerror: [..]\n",
+    ));
+    assert_eq!(refused.len(), 1, "{refused:#?}");
     assert_eq!(
-        run(&page(
-            "refused/first-image-mistake",
-            "$ atomos validate\n...\nerror: [..]\n"
-        )),
-        ["test/page.md:6: `atomos validate` exits with Some(1), and the page says it succeeds"]
+        refused[0].lines().next(),
+        Some("test/page.md:6: `atomos validate` exits with Some(1), and the page says it succeeds")
     );
+    // Why it failed is there to read: the error it said.
+    assert!(
+        refused[0]
+            .lines()
+            .any(|line| line.starts_with("    error: ")),
+        "{}",
+        refused[0]
+    );
+    let passed = run(&page(
+        "get-started/first-image",
+        "$ atomos validate\n? failed\n...\n",
+    ));
+    assert_eq!(passed.len(), 1, "{passed:#?}");
     assert_eq!(
-        run(&page(
-            "get-started/first-image",
-            "$ atomos validate\n? failed\n...\n"
-        )),
-        ["test/page.md:6: `atomos validate` exits with Some(0), and the page says it fails"]
+        passed[0].lines().next(),
+        Some("test/page.md:6: `atomos validate` exits with Some(0), and the page says it fails")
     );
+}
+
+#[test]
+fn what_a_command_said_is_shown_by_its_last_lines() {
+    assert_eq!(said_on("its output", b""), "");
+    assert_eq!(
+        said_on("its output", b"one\ntwo\n"),
+        "\n  on its output:\n    one\n    two"
+    );
+    let many = (1..=SAID_LINES + 5)
+        .map(|n| format!("line {n}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let said = said_on("standard error", many.as_bytes());
+    let mut lines = said.lines().skip(1);
+    assert_eq!(
+        lines.next(),
+        Some(
+            format!(
+                "  on standard error, its last {SAID_LINES} lines of {}:",
+                SAID_LINES + 5
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(lines.next(), Some("    line 6"));
+    assert_eq!(
+        lines.last(),
+        Some(format!("    line {}", SAID_LINES + 5).as_str())
+    );
+    assert_eq!(said.lines().count(), SAID_LINES + 2);
 }
 
 #[test]

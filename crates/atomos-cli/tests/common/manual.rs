@@ -405,8 +405,38 @@ pub(crate) fn reader(
         .stderr_to_stdout()
 }
 
+/// The last lines `stream` held, indented under its name, for a message
+/// that says why a command's exit was not the page's: the last
+/// [`SAID_LINES`] of them where there are more, and nothing where it printed
+/// nothing.
+pub(crate) fn said_on(stream: &str, bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        return String::new();
+    }
+    let skipped = lines.len().saturating_sub(SAID_LINES);
+    let mut said = if skipped == 0 {
+        format!("\n  on {stream}:")
+    } else {
+        format!(
+            "\n  on {stream}, its last {SAID_LINES} lines of {}:",
+            lines.len()
+        )
+    };
+    for line in &lines[skipped..] {
+        said.push_str("\n    ");
+        said.push_str(line);
+    }
+    said
+}
+
+/// How many of a stream's last lines [`said_on`] shows.
+pub(crate) const SAID_LINES: usize = 40;
+
 /// What is wrong with what a command did, held to what the page shows: its
-/// status and its output, `[..]` and `...` as snapbox reads them.
+/// status and its output, `[..]` and `...` as snapbox reads them. Where its
+/// status is not the page's, what it said comes below, as [`said_on`] shows it.
 #[must_use]
 pub(crate) fn held(at: &str, shown: &Shown, ran: &std::process::Output) -> Vec<String> {
     let mut wrong = Vec::new();
@@ -417,14 +447,20 @@ pub(crate) fn held(at: &str, shown: &Shown, ran: &std::process::Output) -> Vec<S
         Status::Exits(wanted) => code == Some(wanted),
     };
     if !status_holds {
+        // What it said, below the line: an exit alone does not say why, and
+        // stage 3's workspace keeps no record of a command a page runs.
+        // reader() sends standard error to its output, so the second is
+        // there only for a caller that keeps them apart.
         wrong.push(format!(
-            "{at}: `{}` exits with {code:?}, and the page says {}",
+            "{at}: `{}` exits with {code:?}, and the page says {}{}{}",
             shown.command.join(" "),
             match shown.status {
                 Status::Succeeds => "it succeeds".to_owned(),
                 Status::Fails => "it fails".to_owned(),
                 Status::Exits(wanted) => format!("{wanted}"),
-            }
+            },
+            said_on("its output", &ran.stdout),
+            said_on("standard error", &ran.stderr),
         ));
     }
     let said = String::from_utf8_lossy(&ran.stdout).into_owned();
