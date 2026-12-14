@@ -92,6 +92,8 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     writes: &[],
     runtime: Some("wpa_supplicant"),
     state: None,
+    configuration_mode: None,
+    umask: None,
     devices: &["/dev/rfkill rw"],
     system_calls: &[],
     lifted: &[],

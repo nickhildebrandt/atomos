@@ -459,6 +459,8 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             writes: &["/etc/ssh"],
             runtime: None,
             state: None,
+            configuration_mode: None,
+            umask: None,
             devices: &[],
             system_calls: &[],
             lifted: &[],

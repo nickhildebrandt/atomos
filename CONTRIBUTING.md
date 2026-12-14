@@ -1565,7 +1565,16 @@ firewall not loaded.
 These are **test-environment oracles** (§3): they run on our machines, never on
 a build path, and a machine without one reports a named skip rather than a
 silent pass. An oracle on Debian's pinned packages never skips: its stage
-lays them out, and fails where it cannot.
+lays them out, and fails where it cannot. What a test lays above them goes
+into the same overlay, one a directory (`atomos_testkit::oracle::laid_over_with`):
+an overlay over theirs is refused past the kernel's stacking depth, which a
+machine whose root is an overlay reaches at once. **A daemon an oracle starts
+runs in its unit's sandbox as far as a kernel's filter can say it**: the
+address families its unit's `RestrictAddressFamilies=` allows, read from the
+unit the build wrote and installed as the seccomp filter systemd installs
+(`atomos_testkit::oracle::confined`) -- a family a unit leaves out otherwise
+fails the first machine booted, as it failed Unbound's `getifaddrs` on every
+router at stage 3.
 
 ### What the installer binds, it proves
 

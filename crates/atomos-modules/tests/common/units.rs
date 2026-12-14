@@ -30,3 +30,24 @@ pub(crate) fn unit_of(service: &Service) -> String {
 pub(crate) fn plain() -> Service {
     Service::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
+
+/// Unbound's hardening drop-in, as the build writes it.
+pub(crate) const UNBOUND_HARDENING: &str =
+    "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
+
+/// The words that start a daemon an oracle starts in the sandbox of `unit`
+/// as far as the address families it may open: the last
+/// `RestrictAddressFamilies=` of the unit `image` holds at `unit`, installed
+/// as the seccomp filter systemd installs for it, written to `filter`
+/// (CONTRIBUTING §7, `atomos_testkit::oracle::confined`).
+pub(crate) fn confined(image: &Rootfs, unit: &str, filter: &std::path::Path) -> String {
+    let written = crate::common::files::text(image, unit);
+    let families: Vec<&str> = written
+        .lines()
+        .filter_map(|line| line.strip_prefix("RestrictAddressFamilies="))
+        .next_back()
+        .unwrap_or_else(|| panic!("{unit} restricts the families its daemon opens"))
+        .split(' ')
+        .collect();
+    atomos_testkit::oracle::confined(&families, filter)
+}

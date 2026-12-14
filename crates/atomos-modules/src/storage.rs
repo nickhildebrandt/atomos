@@ -1215,6 +1215,8 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             writes: &[],
             runtime: Some(ZED_RUNTIME),
             state: None,
+            configuration_mode: None,
+            umask: None,
             devices: &[
                 "/dev/zfs rw",
                 "block-sd rw",

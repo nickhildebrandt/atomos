@@ -5613,8 +5613,9 @@ oracle_tests() {
         "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip unshare:kea_reads"
         # And running: a client handed an address by Kea and its name
         # answered by Unbound through the program between them, every one
-        # started as the router starts it (round 15, M5.4).
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig nsenter unshare:a_client_s_lease_is_named"
+        # started as the router starts it (round 15, M5.4) -- in the address
+        # families its unit allows, a seccomp filter bwrap loads.
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig bwrap nsenter unshare:a_client_s_lease_is_named"
         # And what that program tells the resolver of a file of leases
         # anybody wrote, Unbound's control program stood in for (M5.4).
         "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"

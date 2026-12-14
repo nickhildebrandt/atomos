@@ -110,6 +110,8 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     writes: &[],
     runtime: None,
     state: None,
+    configuration_mode: None,
+    umask: None,
     devices: &["char-rtc rw"],
     system_calls: &["@clock"],
     lifted: &[("ProtectClock", "setting the clock is what chrony is for")],

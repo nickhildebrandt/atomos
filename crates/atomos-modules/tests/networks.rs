@@ -16,6 +16,7 @@ use atomos_modulekit::sources::Sources;
 
 use common::files::text;
 use common::sandboxes::Nothing;
+use common::units::{UNBOUND_HARDENING, confined};
 
 /// The gateway's project: the private network it runs, with a pool, under
 /// a subdomain of its own, and the uplink the internet reaches into.
@@ -1228,7 +1229,7 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         "\nSupplementaryGroups=_kea unbound\n",
         "\nStateDirectory=atomos-lease-names\n",
         "\nPrivateNetwork=yes\n",
-        "\nRestrictAddressFamilies=AF_UNIX\n",
+        "\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
         "\nMemoryMax=64M\n",
         "\nWantedBy=unbound.service\n",
     ] {
@@ -1452,9 +1453,10 @@ fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path) -> usize 
 }
 
 /// `script`, run by `sh` as root of a user, mount, network and process
-/// namespace of its own, Debian's programs the oracles ask laid over the
-/// machine's (decision 0077): what it said, and whether it ended well.
-fn contained(script: &str) -> (bool, String) {
+/// namespace of its own, `layers` -- the topmost first -- and Debian's
+/// programs the oracles ask laid over the machine's in one overlay a
+/// directory (decision 0077): what it said, and whether it ended well.
+fn contained(layers: &[&std::path::Path], script: &str) -> (bool, String) {
     let out = std::process::Command::new("unshare")
         .args([
             "--user",
@@ -1472,7 +1474,7 @@ fn contained(script: &str) -> (bool, String) {
         ])
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; {script}",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit::oracle::laid_over_with(layers)
         ))
         .output()
         .expect("unshare runs");
@@ -1539,12 +1541,15 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         .expect("written");
         // The user it becomes, which Debian's package makes as it is
         // installed -- on the machine, and not where the tests run.
-        let (read, said) = contained(&format!(
-            "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
+        let (read, said) = contained(
+            &[],
+            &format!(
+                "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
              (cat /etc/passwd; echo 'unbound:x:998:998::/var/lib/unbound:/usr/sbin/nologin') > \
              /run/passwd && mount --bind /run/passwd /etc/passwd && unbound-checkconf",
-            at = at.display()
-        ));
+                at = at.display()
+            ),
+        );
         assert!(
             read && said.contains("no errors in /etc/unbound/unbound.conf"),
             "shape {shape}: Unbound refused what this build wrote for it:\n{said}"
@@ -1579,12 +1584,15 @@ fn kea_reads_every_file_this_build_writes_for_it() {
             .map(|network| format!("ip link add {network} type dummy && ip link set {network} up"))
             .collect();
         assert!(!interfaces.is_empty(), "shape {shape}");
-        let (read, said) = contained(&format!(
-            "mount --bind {at}/etc/kea /etc/kea && {} && KEA_LOCKFILE_DIR={at}/run \
+        let (read, said) = contained(
+            &[],
+            &format!(
+                "mount --bind {at}/etc/kea /etc/kea && {} && KEA_LOCKFILE_DIR={at}/run \
              KEA_PIDFILE_DIR={at}/run kea-dhcp4 -t /etc/kea/kea-dhcp4.conf",
-            interfaces.join(" && "),
-            at = at.display(),
-        ));
+                interfaces.join(" && "),
+                at = at.display(),
+            ),
+        );
         assert!(
             read,
             "shape {shape}: Kea refused what this build wrote for it:\n{said}"
@@ -1598,28 +1606,41 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// the namespace rather than its own user, which the namespace has not --
 /// and a client of the network asking Kea for an address and a name with
 /// busybox's DHCP client, over a pair of cards from a network namespace of
-/// its own.
-const ROUTER: &str = "\
-start() { unbound -d >/run/unbound.log 2>&1 & i=0; until unbound-control status >/dev/null \
-2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done; }
-name() { setsid env STATE_DIRECTORY=/var/lib/names /usr/lib/atomos/lease-names >>/run/names.log \
-2>&1 & naming=$!; }
-unname() { kill -s TERM -- -$naming; }
-client() { nsenter -t $client -n \"$@\"; }
-lease() { client ip address flush dev client && client ip link set client address $1 && client \
-busybox udhcpc -i client -q -n -t 5 -T 1 -x hostname:$2 -s /run/bound >/dev/null 2>&1; }
-release() { client ip address flush dev client && client ip link set client address $1 && { \
+/// its own. Each daemon is started in its unit's sandbox as far as the
+/// address families it may open (`RestrictAddressFamilies=`, as the seccomp
+/// filter systemd installs for it, written into `at`): a family its unit
+/// leaves out fails it here, as it failed Unbound on the first router booted
+/// (stage 3 at 0637d332).
+fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
+    let unbound = confined(image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let kea = confined(
+        image,
+        "/etc/systemd/system/kea-dhcp4-server.service.d/90-atomos-hardening.conf",
+        &at.join("kea.bpf"),
+    );
+    let naming = confined(image, NAMING, &at.join("naming.bpf"));
+    format!(
+        "\
+start() {{ {unbound} unbound -d >/run/unbound.log 2>&1 & i=0; until unbound-control status >/dev/null \
+2>&1; do i=$((i + 1)); [ $i -lt 100 ] || {{ cat /run/unbound.log; exit 1; }}; sleep 0.1; done; }}
+name() {{ setsid {naming} env STATE_DIRECTORY=/var/lib/names /usr/lib/atomos/lease-names >>/run/names.log \
+2>&1 & naming=$!; }}
+unname() {{ kill -s TERM -- -$naming; }}
+client() {{ nsenter -t $client -n \"$@\"; }}
+lease() {{ client ip address flush dev client && client ip link set client address $1 && client \
+busybox udhcpc -i client -q -n -t 5 -T 1 -x hostname:$2 -s /run/bound >/dev/null 2>&1; }}
+release() {{ client ip address flush dev client && client ip link set client address $1 && {{ \
 nsenter -t $client -n busybox udhcpc -i client -f -R -n -t 5 -T 1 -x hostname:$2 -s /run/bound \
->/dev/null 2>&1 & } && releasing=$! && i=0 && until client ip -br address show client | grep -q \
+>/dev/null 2>&1 & }} && releasing=$! && i=0 && until client ip -br address show client | grep -q \
 192.168; do i=$((i + 1)); [ $i -lt 100 ] || break; sleep 0.1; done; kill $releasing; wait \
-$releasing || :; }
-asked() { dig +short +time=1 +tries=1 -b 192.168.10.1 @192.168.10.1 $* | tr '\\n' ' '; }
-until_said() { i=0; until grep -q \"$2\" /run/names.log || [ $i -ge 200 ]; do i=$((i + 1)); \
-sleep 0.1; done; if grep -q \"$2\" /run/names.log; then echo \"$1=said\"; else echo \"$1=unsaid\"; fi; }
-until_asked() { i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do i=$((i + 1)); \
-sleep 0.1; done; echo \"$1=$(asked $2)\"; }
-held() { if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
-\"$1=none\"; fi; }
+$releasing || :; }}
+asked() {{ dig +short +time=1 +tries=1 -b 192.168.10.1 @192.168.10.1 $* | tr '\\n' ' '; }}
+until_said() {{ i=0; until grep -q \"$2\" /run/names.log || [ $i -ge 200 ]; do i=$((i + 1)); \
+sleep 0.1; done; if grep -q \"$2\" /run/names.log; then echo \"$1=said\"; else echo \"$1=unsaid\"; fi; }}
+until_asked() {{ i=0; while [ \"$(asked $2)\" != \"$3\" ] && [ $i -lt 200 ]; do i=$((i + 1)); \
+sleep 0.1; done; echo \"$1=$(asked $2)\"; }}
+held() {{ if unbound-control list_local_data | grep -q \"$2\"; then echo \"$1=held\"; else echo \
+\"$1=none\"; fi; }}
 mount -t tmpfs tmpfs /run && mkdir -p /run/unbound /run/kea /run/lock/kea
 printf '#!/bin/sh\\n[ \"$1\" = bound ] && ip address replace \"$ip/$mask\" dev \"$interface\"\\nexit 0\\n' \
 > /run/bound && chmod 755 /run/bound
@@ -1630,12 +1651,15 @@ sleep 0.3 && ip link set client netns $client
 ip address add 192.168.10.1/24 dev lan && ip link set lan up
 nsenter -t $client -n ip link set lo up && nsenter -t $client -n ip link set client up
 start
-KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea kea-dhcp4 -c /etc/kea/kea-dhcp4.conf \
+{kea} env KEA_LOCKFILE_DIR=/run/lock/kea KEA_PIDFILE_DIR=/run/kea \
+kea-dhcp4 -c /etc/kea/kea-dhcp4.conf \
 >/run/kea.log 2>&1 &
-sleep 1 && name";
+sleep 1 && name"
+    )
+}
 
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, unbound-control, kea-dhcp4, ip, busybox and dig, and nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, kea-dhcp4, ip, busybox, dig and bwrap, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     // Decision 0076, end to end: a lease's name answered as Kea hands it out
     // -- the project's machine that leases by its whole name too, and its
@@ -1663,8 +1687,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     )
     .expect("written");
     let script = format!(
-        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t overlay overlay -o \
-         lowerdir={at}/usr/lib:/usr/lib /usr/lib\n{ROUTER}\n\
+        "{}\n\
          lease 02:00:00:00:00:0a desk\n\
          until_asked desk desk.lan.office.example.com '192.168.10.100 '\n\
          until_asked whole desk.office.example.com '192.168.10.100 '\n\
@@ -1698,9 +1721,9 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
          until_asked unaliased desk.office.example.com ''\n\
          echo \"refusals=$(grep -c '^<4>refused' /run/names.log)\"\n\
          unbound-control stop >/dev/null; unname; kill $client",
-        at = at.display()
+        serving_router_script(&built.image, at)
     );
-    let (ran, said) = contained(&script);
+    let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
@@ -1836,7 +1859,7 @@ fn hostile_leases(card: &str) -> String {
 /// the one that held it before, keeping a name; and what is told, said in
 /// nothing but the grammar of a record.
 #[test]
-#[ignore = "an oracle: needs the pinned awk, sort, comm and tail, and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned awk, sort, comm, tail and bwrap, and unshare, and the mechanism stage runs it"]
 fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named() {
     let built = common::built_assembled(common::neighbouring_router());
     let temporary = scratch("atomos-hostile-");
@@ -1850,18 +1873,17 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
         "#!/bin/sh\necho \"$1\" >> /run/told; cat >> /run/told; echo end >> /run/told\n",
         0o755,
     );
+    let naming = confined(&built.image, NAMING, &at.join("naming.bpf"));
     let script = format!(
-        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t overlay overlay -o \
-         lowerdir={at}/usr/lib:/usr/lib /usr/lib && mount -t tmpfs tmpfs /run && mount --bind \
-         {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
+        "mount -t tmpfs tmpfs /run && mount --bind {at}/unbound-control /usr/sbin/unbound-control && mount -t tmpfs tmpfs /var/lib && \
          mkdir -p /var/lib/kea /var/lib/names && cp {at}/leases.csv /var/lib/kea/kea-leases4.csv \
          && echo 'scanner.lan.office.example.com. 300 IN A 192.168.10.105' > \
-         /var/lib/names/answered && (STATE_DIRECTORY=/var/lib/names timeout 3 \
+         /var/lib/names/answered && ({naming} env STATE_DIRECTORY=/var/lib/names timeout 3 \
          /usr/lib/atomos/lease-names 2> /run/refused || true) && cat /run/told && echo said && cat \
          /run/refused",
         at = at.display()
     );
-    let (ran, said) = contained(&script);
+    let (ran, said) = contained(&[at], &script);
     assert!(ran, "{said}");
     let told: Vec<&str> = said
         .split("local_datas\n")
@@ -1946,7 +1968,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
 /// authority nobody trusts -- or no TLS at all. What it answers is read for
 /// an address alone: nothing, said, is a failure as much as a time out.
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, openssl, dig and ip, and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound, openssl, dig, ip and bwrap, and unshare, and the mechanism stage runs it"]
 fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
     let image = common::build_on(
         PROJECT,
@@ -1967,6 +1989,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
         .lines()
         .find_map(|line| line.strip_prefix("Environment="))
         .expect("the unit names the policy");
+    let unbound = confined(&image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
     // Root of the namespace already, and the world's name under no
     // signature: a name of the test's own, which nothing above it proves
     // absent or present.
@@ -1976,8 +1999,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
     )
     .expect("written");
     let script = format!(
-        "mount -t overlay overlay -o lowerdir={at}/etc:/etc /etc && mount -t tmpfs tmpfs /run \
-         && mkdir /run/unbound /run/up && cd /run/up\n\
+        "mount -t tmpfs tmpfs /run && mkdir /run/unbound /run/up && cd /run/up\n\
          ip link set lo up && ip link add world type dummy && ip address add 10.0.0.53/24 dev world && \
          ip address add 10.0.0.54/24 dev world && ip link set world up\n\
          authority() {{ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
@@ -2001,7 +2023,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          'openssl_conf = up\\n[up]\\nssl_conf = tls\\n[tls]\\nsystem_default = defaults\\n[defaults]\\n%s\\n' \
          \"$3\" > up.cnf && {{ OPENSSL_CONF=/run/up/up.cnf unbound -d -c up.conf > up.log 2>&1 & \
          }} && upstream=$! && sleep 0.5; }}\n\
-         asked() {{ env {policy} unbound -d > /run/router.log 2>&1 & router=$!; i=0; until \
+         asked() {{ {unbound} env {policy} unbound -d > /run/router.log 2>&1 & router=$!; i=0; until \
          unbound-control status > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; \
          sleep 0.1; done; echo \"$1=$(dig +short +time=3 +tries=1 @127.0.0.1 dot.example.net | \
          grep -E '^[0-9.]+$' | tr '\\n' ' ')\"; kill $router $upstream; wait $router $upstream 2> /dev/null; \
@@ -2013,10 +2035,9 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          serve 853 right 'Ciphersuites = TLS_AES_128_GCM_SHA256' && asked shorter\n\
          serve 853 other 'MinProtocol = TLSv1.2' && asked misnamed\n\
          serve 853 forged 'MinProtocol = TLSv1.2' && asked forged\n\
-         serve 8853 right 'MinProtocol = TLSv1.2' && asked plain",
-        at = at.display()
+         serve 8853 right 'MinProtocol = TLSv1.2' && asked plain"
     );
-    let (ran, said) = contained(&script);
+    let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
@@ -2041,7 +2062,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
 /// the machine's -- which asks it past its hosts file, breaks the claim by
 /// dropping what it asks on the way out, and mends it.
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, unbound-control and nft, and nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, nft and bwrap, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     use atomos_config::expectations::{Breaker, Check, derive};
 
@@ -2080,10 +2101,12 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     };
     // The router across the pair, in a network namespace a process of its
     // own holds, sharing this one's mounts.
-    let router = "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set \
-                  router up && (unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control \
-                  status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; \
-                  done";
+    let unbound = confined(&built.image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let router = format!(
+        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
+         && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \
+         >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done"
+    );
     let script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/hosts /etc/hosts && \
          mount --bind {at}/resolv.conf /etc/resolv.conf && mount -t tmpfs tmpfs /run && \
@@ -2097,7 +2120,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
         held("mended"),
         at = at.display(),
     );
-    let (_, said) = contained(&script);
+    let (_, said) = contained(&[], &script);
     assert!(
         said.contains("before=held")
             && said.contains("broken=failed")

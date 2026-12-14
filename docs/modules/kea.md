@@ -34,7 +34,8 @@ resolver for as long as its lease lasts
 **Kea tells nobody anything**: it runs no hook, is in no group of Unbound's,
 and writes nothing but its own lease file, `/var/lib/kea/kea-leases4.csv`. A
 service of its own, `atomos-lease-names`, reads that file -- as a user
-systemd makes up for it, in Kea's group to read it and in Unbound's to reach
+systemd makes up for it, in Kea's group to read it (Kea writes it under
+`UMask=0027`: its group reads it, nobody else does) and in Unbound's to reach
 Unbound's control socket, on local sockets alone and writing nothing but its
 own state directory -- every time Kea adds a line, and every ten seconds
 besides. It reads the files Kea reads at its start, in Kea's order, keeps

@@ -116,6 +116,9 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "DHCP server answers a client with no address on; packet sockets, and netlink to",
         "find the interfaces it serves. It writes its leases in its state directory and",
         "nothing else: what they are named is read from there by another service.",
+        "Its configuration directory is root's and its group's alone (0750), as its",
+        "package makes it, and what it writes is readable by its group, which",
+        "atomos-lease-names reads its leases as a member of, and nobody else (0027).",
     ],
     families: &["AF_UNIX", "AF_INET", "AF_PACKET", "AF_NETLINK"],
     capabilities: &[
@@ -125,6 +128,13 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     writes: &[],
     runtime: None,
     state: None,
+    // As Debian's package makes /etc/kea; its unit says systemd's 0755.
+    configuration_mode: Some(0o750),
+    // Under the baseline's 0077 Kea writes its lease file 0600, and
+    // atomos-lease-names, which reads it as a member of _kea, is refused
+    // (stage 3, 2026-12-14): read by its group, and by nobody else, whether
+    // or not its state directory (0750, Debian's unit) keeps them out too.
+    umask: Some(0o027),
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -209,7 +219,10 @@ pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error>
 /// The service that tells the resolver the names of the leases: as a user
 /// of its own, in Kea's group to read its leases and in Unbound's to reach
 /// its control socket, and nothing else -- no network, no address family but
-/// the local one, nothing written but what it told the resolver. Bound to
+/// the local one and netlink, over which `unbound-control` lists the
+/// machine's addresses (`getifaddrs`) to resolve the `control-interface:` of
+/// Unbound's configuration, and refuses to run where it cannot; nothing
+/// written but what it told the resolver. Bound to
 /// the resolver, which forgets every name it was told when it stops: started
 /// with it, and stopped with it, to tell it every name again. What a reload
 /// makes it forget it is told again within [`RETOLD`] seconds.
@@ -217,6 +230,7 @@ fn naming() -> systemd::Service {
     systemd::Service {
         start: vec![PROGRAM.to_owned()],
         network: systemd::Network::Unix,
+        netlink: true,
         groups: vec!["_kea".to_owned(), "unbound".to_owned()],
         directories: systemd::Directories {
             state: vec![NAMING.to_owned()],

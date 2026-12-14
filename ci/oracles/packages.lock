@@ -9,7 +9,7 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797192773
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797258058
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -28,6 +28,7 @@ package bind9-dnsutils 1:9.20.30-1~deb13u1 amd64 4748611a32351e9300f11d63cb1d1f5
 package bind9-host 1:9.20.30-1~deb13u1 amd64 12ccd8cb02d44d588f9f90066caf9943686487e4ab57b16dcecf5824f8b25530 56596 http://deb.debian.org/debian/pool/main/b/bind9/bind9-host_9.20.30-1~deb13u1_amd64.deb oracles
 package bind9-libs 1:9.20.30-1~deb13u1 amd64 a119e1495ee0499e04fb893a19252c1e6e36c2b19f0a1818d3b7175776433679 1250200 http://deb.debian.org/debian/pool/main/b/bind9/bind9-libs_9.20.30-1~deb13u1_amd64.deb oracles
 package bsdutils 1:2.41.5-0+deb13u1 amd64 d935a5102752a1108bdf1e815c89a84ac88d1949bf049a784178f946a09b14da 110208 http://deb.debian.org/debian/pool/main/u/util-linux/bsdutils_2.41.5-0+deb13u1_amd64.deb oracles
+package bubblewrap 0.12.0-1~deb13u1 amd64 70aca4fa8daeacb677ec00e8063eb586f08ae3d94b1f11e684370b5524c43431 56876 http://deb.debian.org/debian/pool/main/b/bubblewrap/bubblewrap_0.12.0-1~deb13u1_amd64.deb oracles
 package busybox 1:1.37.0-6+b9 amd64 b88c3b899e16bf64347d63235128df9efbcf1f964e4841bc9b37d7856bed35bf 484988 http://deb.debian.org/debian/pool/main/b/busybox/busybox_1.37.0-6+b9_amd64.deb oracles
 package coreutils 9.7-3 amd64 1299ab6f9389a288eb2f5f3dd222c26cc777b9a2d5ecb6ee4cbd340cebcdada2 3023556 http://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_amd64.deb oracles
 package dash 0.5.12-12 amd64 a8902cb6d8650134764a25fb80aec8589d858ef71ece1680a62e84816c37bb04 98504 http://deb.debian.org/debian/pool/main/d/dash/dash_0.5.12-12_amd64.deb oracles

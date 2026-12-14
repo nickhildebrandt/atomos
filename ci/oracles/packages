@@ -18,3 +18,6 @@ busybox
 iproute2
 nftables
 openssl
+# And the sandbox a daemon's unit puts it in, where the oracle starts it:
+# the address families it may open, as a seccomp filter bwrap loads.
+bubblewrap

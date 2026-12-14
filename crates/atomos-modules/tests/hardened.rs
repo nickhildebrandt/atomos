@@ -53,7 +53,7 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
         "MemoryDenyWriteExecute=yes\n",
         "SystemCallFilter=@system-service\n",
         "PrivateDevices=yes\n",
-        "RestrictAddressFamilies=AF_UNIX AF_INET\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK\n",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID\n",
         "RuntimeDirectory=unbound\n",
     ] {
@@ -65,6 +65,57 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
         written.contains("# Unbound answers DNS"),
         "why, in the drop-in:\n{written}"
     );
+}
+
+#[test]
+fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their_sockets_are_named()
+{
+    // Unbound resolves the `interface:` lines of its configuration, and
+    // `unbound-control` its `control-interface:`, through getifaddrs(3) --
+    // netlink -- and refuses to start where it cannot (stage 3 at 0637d332:
+    // "getifaddrs: Address family not supported by protocol"). Wherever a
+    // file of the resolver's names one, the units that read it may open
+    // netlink.
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
+    let said: Vec<String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("etc/unbound/"))
+        .filter_map(|path| image.read(&format!("/{path}")))
+        .flat_map(|content| {
+            String::from_utf8_lossy(content)
+                .lines()
+                .map(|line| line.trim().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let families = |path: &str| {
+        text(&image, path)
+            .lines()
+            .filter_map(|line| line.strip_prefix("RestrictAddressFamilies="))
+            .next_back()
+            .expect("a list of families")
+            .split(' ')
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for (directive, unit) in [
+        ("interface:", DROP_IN),
+        (
+            "control-interface:",
+            "/etc/systemd/system/atomos-lease-names.service",
+        ),
+    ] {
+        assert!(
+            said.iter().any(|line| line.starts_with(directive)),
+            "a served network's resolver names its sockets by {directive}"
+        );
+        let families = families(unit);
+        assert!(
+            families.iter().any(|family| family == "AF_NETLINK"),
+            "{unit} reads {directive} but may not open netlink: {families:?}"
+        );
+    }
 }
 
 #[test]
@@ -82,6 +133,18 @@ fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs
     // nothing else: what they are named is another service's to read
     // (decision 0076).
     assert!(!written.contains("ReadWritePaths=/"), "{written}");
+    // And written so that its group reads them: the reader of their names
+    // is a member of it (stage 3 found the baseline's 0077 refusing it).
+    // Its group, and nobody else, whatever the state directory's mode.
+    assert!(written.contains("\nUMask=0027\n"), "{written}");
+    assert_eq!(written.matches("UMask=").count(), 1, "{written}");
+    assert!(!written.contains("Lifted from the baseline"), "{written}");
+    // Its configuration directory as its package makes it, which systemd
+    // otherwise says differs from its unit's at every start.
+    assert!(
+        written.contains("\nConfigurationDirectoryMode=0750\n"),
+        "{written}"
+    );
     assert!(
         written.contains("# Kea hands addresses out"),
         "why, in the drop-in:\n{written}"
@@ -216,6 +279,8 @@ const QUIET: Daemon = Daemon {
     writes: &[],
     runtime: None,
     state: None,
+    configuration_mode: None,
+    umask: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -253,6 +318,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
+    assert!(!written.contains("ConfigurationDirectoryMode"), "{written}");
 
     let mut image = common::image();
     harden(
@@ -264,6 +330,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             capabilities: &[Capability::SetClock],
             runtime: Some("quiet"),
             state: Some("quiet"),
+            configuration_mode: Some(0o2750),
             ..QUIET
         },
     )
@@ -279,6 +346,9 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
         // And one that outlives it, its account's.
         "StateDirectory=quiet\n",
+        // Its configuration directory's mode as its package has it, in the
+        // four digits systemd reads.
+        "ConfigurationDirectoryMode=2750\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
@@ -353,6 +423,28 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 ..QUIET
             },
             "is not a directory's name",
+        ),
+        (
+            Daemon {
+                configuration_mode: Some(0o10_000),
+                ..QUIET
+            },
+            "10000 is not a directory's mode",
+        ),
+        (
+            Daemon {
+                umask: Some(0o1000),
+                ..QUIET
+            },
+            "1000 is not a mask of a file's mode",
+        ),
+        (
+            Daemon {
+                umask: Some(0o027),
+                lifted: &[("UMask", "it wants to")],
+                ..QUIET
+            },
+            "UMask is both lifted and given",
         ),
         (
             Daemon {

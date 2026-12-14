@@ -212,7 +212,7 @@ TasksMax=16
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -262,6 +262,9 @@ ConditionPathExists=/sys/class/net/private
 # DHCP server answers a client with no address on; packet sockets, and netlink to
 # find the interfaces it serves. It writes its leases in its state directory and
 # nothing else: what they are named is read from there by another service.
+# Its configuration directory is root's and its group's alone (0750), as its
+# package makes it, and what it writes is readable by its group, which
+# atomos-lease-names reads its leases as a member of, and nobody else (0027).
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
@@ -289,7 +292,7 @@ SystemCallFilter=
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
-UMask=0077
+UMask=0027
 DevicePolicy=closed
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK
@@ -298,6 +301,7 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW
 ReadWritePaths=
 DeviceAllow=
 PrivateDevices=yes
+ConfigurationDirectoryMode=0750
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
@@ -312,6 +316,8 @@ PrivateDevices=yes
 # to its group -- the names of DHCP's leases reach it there, from a service of
 # their own -- and then becomes the unbound user.
 # It writes nothing: what it keeps across a start is read from its configuration.
+# It lists the machine's addresses over netlink (getifaddrs) before it binds the
+# ones its configuration names, and refuses to start where it cannot.
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
@@ -342,7 +348,7 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
 CapabilityBoundingSet=
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID
 ReadWritePaths=

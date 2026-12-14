@@ -52,6 +52,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
@@ -905,6 +906,7 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
              StandardOutput=journal+console\n\
              StandardError=journal+console\n\
              ExecStart={DAEMON} air {TEST_RADIOS}\n\
+             {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
              \n\
              [Install]\n\
              WantedBy=multi-user.target\n"
@@ -1265,6 +1267,8 @@ fn test_layer(
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          ExecStart={DAEMON} {CLAIMS}\n\
+         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
+         against them\n\
          \n\
          [Install]\n\
          WantedBy=multi-user.target\n"

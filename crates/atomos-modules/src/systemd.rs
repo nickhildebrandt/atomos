@@ -2022,6 +2022,15 @@ pub struct Daemon<'a> {
     /// account, if it has one: where it keeps what outlives a restart -- and,
     /// where a pool's dataset is mounted there, a boot.
     pub state: Option<&'a str>,
+    /// The mode its package gives the directory its unit names in
+    /// `ConfigurationDirectory=`, where that is not systemd's 0755: told to
+    /// systemd, which otherwise says at every start that the two differ, and
+    /// leaves the package's as it is.
+    pub configuration_mode: Option<u32>,
+    /// The mask the files it makes are made under, in place of the
+    /// baseline's 0077, where that keeps them from a reader it has: the
+    /// reader named in [`Daemon::because`].
+    pub umask: Option<u32>,
     /// The devices it opens, as `DeviceAllow=` takes them; none at all is
     /// `PrivateDevices`, which is the usual answer.
     pub devices: &'a [&'a str],
@@ -2079,6 +2088,15 @@ fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     }) {
         return Some(format!("{name:?} is not a directory's name"));
     }
+    if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
+        return Some(format!("{mode:o} is not a directory's mode"));
+    }
+    if let Some(mask) = daemon.umask.filter(|mask| *mask > 0o777) {
+        return Some(format!("{mask:o} is not a mask of a file's mode"));
+    }
+    if daemon.umask.is_some() && daemon.lifted.iter().any(|(lifted, _)| *lifted == "UMask") {
+        return Some("UMask is both lifted and given".to_owned());
+    }
     None
 }
 
@@ -2091,8 +2109,10 @@ fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a unit name that is not one, a reason that is
-/// not one line, a path or a device a unit cannot list, or a lift of a
-/// directive the baseline does not have; [`Error::Tree`], naming the drop-in.
+/// not one line, a path or a device a unit cannot list, a mode no directory
+/// has, a mask no mode has or one `UMask` also lifted, or a lift of a
+/// directive the baseline does not have; [`Error::Tree`],
+/// naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable_daemon(daemon) {
         return Err(Error::Unsupported {
@@ -2112,6 +2132,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     );
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
+            continue;
+        }
+        if let (&"UMask", Some(mask)) = (directive, daemon.umask) {
+            let _ = writeln!(out, "UMask={mask:04o}");
             continue;
         }
         // The baseline's lists, reset like every other: the first system
@@ -2153,6 +2177,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     }
     if let Some(state) = daemon.state {
         let _ = writeln!(out, "StateDirectory={state}");
+    }
+    if let Some(mode) = daemon.configuration_mode {
+        let _ = writeln!(out, "ConfigurationDirectoryMode={mode:04o}");
     }
     for (directive, why) in daemon.lifted {
         let _ = writeln!(

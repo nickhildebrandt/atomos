@@ -627,6 +627,47 @@ fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanage
 }
 
 #[test]
+fn every_service_of_root_s_the_test_lays_runs_in_a_pid_namespace_of_its_own_or_says_why_not() {
+    // The claim `hardening:root_in_its_own_pids` walks /etc/systemd/system
+    // on the running machine, where the test's layer is laid too: every
+    // unit there that runs as root is the first of a PID namespace of its
+    // own (§12b), or says why it needs the machine's -- as the claim reads
+    // it, here, before a machine is booted to find out.
+    let laid = aired_layer(&AIRED);
+    let units = format!("{}/etc/systemd/system/", deliver::TEST_LAYER);
+    let mut held = Vec::new();
+    for (name, content) in entries_of(&laid) {
+        let Some(unit) = name.strip_prefix(&units) else {
+            continue;
+        };
+        // A unit of its own, not a link that starts one or a drop-in.
+        if unit.contains('/') || !unit.ends_with(".service") {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&content).into_owned();
+        let said = |directive: &str| {
+            text.lines()
+                .filter_map(|line| line.strip_prefix(directive)?.strip_prefix('='))
+                .next_back()
+                .map(str::trim)
+        };
+        if said("DynamicUser") == Some("yes")
+            || !matches!(said("User"), None | Some("" | "root" | "0"))
+        {
+            continue;
+        }
+        assert!(
+            said("PrivatePIDs") == Some("yes")
+                || said(atomos_config::accounts::MACHINE_PIDS).is_some_and(|why| !why.is_empty()),
+            "{unit} runs as root in the machine's PID namespace and says not why:\n{text}"
+        );
+        held.push(unit.to_owned());
+    }
+    held.sort();
+    assert_eq!(held, ["atomos-test-radios.service", "atomos-testd.service"]);
+}
+
+#[test]
 fn the_test_s_radios_are_told_apart_as_the_kernel_numbers_them() {
     assert_eq!(deliver::simulated_radio(0), "02:00:00:00:00:00");
     assert_eq!(deliver::simulated_radio(1), "02:00:00:00:01:00");

@@ -25,7 +25,7 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
@@ -402,8 +402,13 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
 fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over() {
     /// How many fetches are made at once.
     const FETCHES: usize = 32;
-    /// How often the process is stopped before the fetches are asked for.
-    const STOPS: u32 = 8;
+    /// How often the process is stopped while every fetch waits in its
+    /// read, and for each request the publisher answers after: paced by the
+    /// work, so that the time it is stopped grows with the fetches made
+    /// rather than with how much of the machine the storm is given (stage 3
+    /// at 0637d332 stopped it 10723 times on four loaded cores, unpaced,
+    /// and ran out of time at fetch 18).
+    const STOPS: usize = 8;
     let _alone = alone();
     let published = Published::start();
     for page in 0..FETCHES {
@@ -415,54 +420,92 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
             },
         );
     }
-    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()));
+    // A server of the test's own working through every request in turn,
+    // stopped over and over: the wait of a start, not of one answer.
+    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Start.duration()));
     let agent = atomos_https::agent_trusting_only(config, published.pem()).expect("an agent");
-    let stopping = Arc::new(AtomicBool::new(true));
-    let stops = Arc::new(AtomicU32::new(0));
-    let storm = std::thread::spawn({
-        let (stopping, stops) = (Arc::clone(&stopping), Arc::clone(&stops));
-        move || {
-            let mut stopper = Stopper::start();
-            while stopping.load(Ordering::SeqCst) {
-                stopper.stop_and_continue();
-                stops.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-    });
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while stops.load(Ordering::SeqCst) < STOPS {
-        assert!(Instant::now() < deadline, "the process is stopped");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let before = stops.load(Ordering::SeqCst);
-    // Each fetch waits its turn of the publisher's, which answers one
-    // connection at a time: in a read, while the process is stopped over
-    // and over.
-    let fetches: Vec<_> = (0..FETCHES)
-        .map(|page| {
-            let (agent, url) = (agent.clone(), published.url(&format!("/{page}")));
-            std::thread::spawn(move || {
-                agent
-                    .get(&url)
-                    .call()
-                    .and_then(|mut answer| answer.body_mut().read_to_string())
-                    .map_err(|error| format!("{url}: {}", atomos_journal::said(&error)))
+    // The publisher, which answers one connection at a time, held by one
+    // that says nothing: it is accepted first, and every fetch after it
+    // waits in its read for the server's hello until it is let go.
+    let port = published
+        .url("")
+        .rsplit(':')
+        .next()
+        .and_then(|port| port.parse::<u16>().ok())
+        .expect("the publisher's port");
+    let holding = TcpStream::connect(("127.0.0.1", port)).expect("the publisher is reached");
+    let fetching = AtomicBool::new(true);
+    let stops = AtomicUsize::new(0);
+    let answers = std::thread::scope(|scope| {
+        let (said, waiting) = mpsc::channel();
+        let fetches: Vec<_> = (0..FETCHES)
+            .map(|page| {
+                let (agent, url, said) = (
+                    agent.clone(),
+                    published.url(&format!("/{page}")),
+                    said.clone(),
+                );
+                scope.spawn(move || {
+                    said.send(Thread::current()).expect("the test listens");
+                    agent
+                        .get(&url)
+                        .call()
+                        .and_then(|mut answer| answer.body_mut().read_to_string())
+                        .map_err(|error| format!("{url}: {}", atomos_journal::said(&error)))
+                })
             })
-        })
-        .collect();
-    let answers: Vec<_> = fetches
-        .into_iter()
-        .map(|fetch| fetch.join().expect("a fetch's thread ends"))
-        .collect();
-    stopping.store(false, Ordering::SeqCst);
-    storm.join().expect("the stops");
+            .collect();
+        let threads: Vec<Thread> = waiting.iter().take(FETCHES).collect();
+        // Every fetch stopped in its read, STOPS times: none can leave it
+        // while the publisher is held.
+        for thread in &threads {
+            thread.awaited();
+        }
+        let mut stopper = Stopper::start();
+        for _ in 0..STOPS {
+            stopper.stop_and_continue();
+        }
+        drop(stopper);
+        // Each back in its read, the interruption taken for none: a fetch
+        // that took it for a failure has ended.
+        for thread in &threads {
+            thread.awaited();
+            assert!(thread.task.exists(), "{thread:?} ended while held");
+        }
+        // And stopped again for each request answered once it is let go,
+        // to the last: whether every fetch has ended is read before the
+        // requests heard, so that the quota read after it is the whole.
+        let storm = scope.spawn(|| {
+            let mut stopper = Stopper::start();
+            loop {
+                let ended = !fetching.load(Ordering::SeqCst);
+                if stops.load(Ordering::SeqCst) < STOPS * published.heard().len() {
+                    stopper.stop_and_continue();
+                    stops.fetch_add(1, Ordering::SeqCst);
+                } else if ended {
+                    break;
+                } else {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        });
+        drop(holding);
+        let answers: Vec<_> = fetches
+            .into_iter()
+            .map(|fetch| fetch.join().expect("a fetch's thread ends"))
+            .collect();
+        fetching.store(false, Ordering::SeqCst);
+        storm.join().expect("the stops");
+        answers
+    });
     let made = stops.load(Ordering::SeqCst);
     for (page, fetched) in answers.into_iter().enumerate() {
-        assert_eq!(fetched, Ok(format!("page {page}")), "after {made} stops");
+        assert_eq!(
+            fetched,
+            Ok(format!("page {page}")),
+            "after {made} stops more"
+        );
     }
-    assert!(
-        made > before,
-        "stopped while fetching: {before}, then {made}"
-    );
     assert_eq!(published.heard().len(), FETCHES);
+    assert_eq!(made, STOPS * FETCHES, "paced by the requests answered");
 }
