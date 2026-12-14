@@ -13,7 +13,10 @@
 //! - a **subkey** counts when its primary does, the primary's newest binding
 //!   of it holds and says it signs, the subkey has signed the binding back --
 //!   without that, anybody could claim somebody else's signing key as their
-//!   own -- and nothing has revoked or expired it.
+//!   own -- and nothing has revoked or expired it;
+//! - a primary key atomos **pins** by the SHA-256 of its key packet
+//!   ([`Keyring::anchor`]) counts on that pin alone, its self-signatures
+//!   believed for nothing -- until it revokes itself.
 //!
 //! A revocation by another key, which a certificate may name, is not read:
 //! that key is not in the file, and a revocation nobody can check is no
@@ -43,8 +46,12 @@ pub(super) struct Key {
     /// When it was made.
     pub(super) created: u32,
     pub(super) public: PublicKey,
-    /// SHA-1 over the key, as version 4 names a key.
+    /// SHA-1 over the key, as version 4 names a key: a name, which a
+    /// signature says its key by, and never what atomos trusts a key by.
     pub(super) fingerprint: [u8; 20],
+    /// SHA-256 over the same bytes: what atomos pins a key by
+    /// ([`Keyring::anchor`]).
+    pub(super) pin: [u8; 32],
     /// The packet's body, which every signature over the key hashes.
     body: Vec<u8>,
 }
@@ -91,13 +98,16 @@ impl Key {
         framed.extend_from_slice(&length.to_be_bytes());
         framed.extend_from_slice(body);
         // A version-4 key's fingerprint is SHA-1 of it, by definition (RFC
-        // 9580, 5.5.4.2): a name, not a signature, so SHA-1's collisions do not
-        // reach it.
+        // 9580, 5.5.4.2): a name, not a signature. What atomos trusts a key
+        // by is SHA-256 of the same bytes, which no collision reaches (the
+        // cryptography standard of 2026-12-13).
         let fingerprint = openssl::sha::sha1(&framed);
+        let pin = openssl::sha::sha256(&framed);
         Ok(Self {
             created,
             public,
             fingerprint,
+            pin,
             body: framed,
         })
     }
@@ -133,23 +143,26 @@ pub(super) struct Certificate {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keyring {
     certificates: Vec<Certificate>,
-    /// The primary keys that sign on their fingerprint alone (Q-283).
-    anchored: Vec<[u8; 20]>,
+    /// The primary keys, by their pins, that sign on their pin alone (Q-283).
+    anchored: Vec<[u8; 32]>,
 }
 
 impl Keyring {
-    /// Have the primary key of `fingerprint` -- forty hexadecimal digits --
-    /// sign on that fingerprint alone, whatever its self-signatures say
-    /// (Q-283): for a key atomos carries and pins by its fingerprint, whose
-    /// own signatures are over a digest that no longer counts. The key
-    /// material is what the fingerprint names, and no collision changes it.
-    /// Whether it was in the keyring to anchor.
-    pub fn anchor(&mut self, fingerprint: &str) -> bool {
+    /// Have the primary key whose pin is `pin` -- the SHA-256 of its key
+    /// packet as a version-4 fingerprint frames it, sixty-four hexadecimal
+    /// digits -- sign on that pin alone, whatever its self-signatures say
+    /// (Q-283): for a key atomos carries and pins, whose own signatures may
+    /// be over a digest that no longer counts. The key material is what the
+    /// pin names, and no collision changes it -- where the fingerprint, SHA-1,
+    /// is a name and not a pin (the cryptography standard of 2026-12-13).
+    /// A revocation the key made of itself still ends it, even over SHA-1,
+    /// as old as the key's other signatures: honouring one can only refuse. Whether it was in the keyring to anchor.
+    pub fn anchor(&mut self, pin: &str) -> bool {
         let held = self
             .certificates
             .iter()
-            .map(|certificate| certificate.primary.fingerprint)
-            .find(|held| hex::encode_upper(held).eq_ignore_ascii_case(fingerprint));
+            .map(|certificate| certificate.primary.pin)
+            .find(|held| hex::encode(held).eq_ignore_ascii_case(pin));
         if let Some(held) = held {
             self.anchored.push(held);
         }
@@ -163,6 +176,16 @@ impl Keyring {
         self.certificates
             .iter()
             .map(|certificate| hex::encode_upper(certificate.primary.fingerprint))
+            .collect()
+    }
+
+    /// The pin of each primary key it holds, in lower-case hex, as
+    /// [`Keyring::anchor`] takes one.
+    #[must_use]
+    pub fn pins(&self) -> Vec<String> {
+        self.certificates
+            .iter()
+            .map(|certificate| hex::encode(certificate.primary.pin))
             .collect()
     }
 
@@ -209,10 +232,13 @@ impl Keyring {
     pub(super) fn signers(&self, now: u32) -> Vec<&Key> {
         let mut out = Vec::new();
         for certificate in &self.certificates {
-            // A primary anchored by its fingerprint signs whatever its own
-            // signatures say: none of them is believed for it either way.
-            if self.anchored.contains(&certificate.primary.fingerprint) {
-                out.push(&certificate.primary);
+            // A primary anchored by its pin signs whatever its own
+            // signatures say -- none of them is believed for it -- but for
+            // a revocation of itself, which ends it as it ends any key.
+            if self.anchored.contains(&certificate.primary.pin) {
+                if !certificate.revoked(now) {
+                    out.push(&certificate.primary);
+                }
                 continue;
             }
             let Some(signs) = certificate.primary_holds(now) else {
@@ -337,13 +363,7 @@ impl Certificate {
     /// could; with them, it has to say so.
     fn primary_holds(&self, now: u32) -> Option<bool> {
         let primary = &self.primary;
-        let revoked = self.direct.iter().any(|signature| {
-            signature.kind == Kind::KeyRevocation
-                && primary.named_by(signature)
-                && signature.created <= now.saturating_add(super::SKEW)
-                && signature.made_by(&primary.public, &[primary.hashed()])
-        });
-        if revoked {
+        if self.revoked(now) {
             return None;
         }
         // Its own, held when made, before anything is checked by a key.
@@ -379,6 +399,19 @@ impl Certificate {
         Some(newest.key_flags.is_none_or(|flags| flags & SIGNS != 0))
     }
 
+    /// Whether the primary key has revoked itself by `now`, over a digest
+    /// that counts for a revocation -- SHA-1 and SHA-224 among them, which
+    /// count for nothing else.
+    fn revoked(&self, now: u32) -> bool {
+        let primary = &self.primary;
+        self.direct.iter().any(|signature| {
+            signature.kind == Kind::KeyRevocation
+                && primary.named_by(signature)
+                && signature.created <= now.saturating_add(super::SKEW)
+                && signature.revocation_made_by(&primary.public, &[primary.hashed()])
+        })
+    }
+
     /// Whether a subkey may sign at `now`.
     fn subkey_signs(&self, subkey: &Key, signatures: &[Signature], now: u32) -> bool {
         let primary = &self.primary;
@@ -387,7 +420,7 @@ impl Certificate {
             signature.kind == Kind::SubkeyRevocation
                 && primary.named_by(signature)
                 && signature.created <= now.saturating_add(super::SKEW)
-                && signature.made_by(&primary.public, &data)
+                && signature.revocation_made_by(&primary.public, &data)
         });
         if revoked {
             return false;

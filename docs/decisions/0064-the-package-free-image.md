@@ -71,8 +71,10 @@ do as dpkg would, it refuses, naming why, rather than working around:
    `confmodule` -- the owner's "whatever is really needed stays" applied to
    what the machine runs. Found by stage 3 (2026-12-13): the snakeoil unit
    ran `make-ssl-cert`, which stopped at its first line once debconf was
-   gone; the unit now makes the pair with OpenSSL, and runs nothing of the
-   tooling.
+   gone; the unit then made the pair with OpenSSL. *(Amended 2026-12-14,
+   the cryptography standard of 2026-12-13: the unit is gone, and no
+   machine makes a snakeoil pair at all -- see
+   [apt](../modules/apt.md#what-a-package-makes-for-one-machine).)*
 
 **The keymap is compiled once, at build time** (M15.31). The `keyboard`
 module's drop-in has `console-setup.service` run the cached script the

@@ -437,6 +437,57 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
 }
 
 #[test]
+fn a_pppoe_method_is_one_of_three_and_the_two_never_admitted_are_refused_saying_why() {
+    use atomos_config::schema::networks::Authentication;
+    let written = |method: &str| {
+        with_preamble(&format!(
+            "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+             pppoe:\n      username: ISP-user\n      password: vault:isp\n      \
+             authentication: {method}\nvault:\n  unlock: passphrase\n"
+        ))
+    };
+    for (method, read_as) in [
+        ("pap", Authentication::Pap),
+        ("chap", Authentication::Chap),
+        ("ms_chap_v2", Authentication::MsChapV2),
+    ] {
+        let config =
+            read("t.yaml", &written(method)).unwrap_or_else(|error| panic!("{method}: {error}"));
+        let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
+        assert_eq!(
+            pppoe.authentication.as_ref().map(|m| m.value),
+            Some(read_as)
+        );
+    }
+    // MS-CHAPv1 and EAP-MD5, by each word a provider's documentation may
+    // write: refused at their line, saying why and what to write instead.
+    for method in ["ms_chap", "ms_chap_v1", "eap", "eap_md5"] {
+        let refused = read("t.yaml", &written(method))
+            .expect_err(method)
+            .to_string();
+        for said in [
+            "t.yaml:9:",
+            method,
+            "never offered",
+            "single DES",
+            "offline dictionary attack",
+            "cryptography standard of 2026-12-13",
+            "`ms_chap_v2`",
+        ] {
+            assert!(refused.contains(said), "{method}, {said}: {refused}");
+        }
+    }
+    // Anything else is no method, and the three are listed.
+    let unknown = read("t.yaml", &written("kerberos"))
+        .expect_err("no such method")
+        .to_string();
+    for said in ["kerberos", "pap", "chap", "ms_chap_v2"] {
+        assert!(unknown.contains(said), "{said}: {unknown}");
+    }
+    assert!(!unknown.contains("never offered"), "{unknown}");
+}
+
+#[test]
 fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let source = with_preamble(
         "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \

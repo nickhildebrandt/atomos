@@ -18,13 +18,17 @@
 //!
 //! - **version 4** keys and signatures, the only ones the archive's keyring
 //!   holds;
-//! - **RSA of 2048 to 8192 bits, and Ed25519** -- the archive's keys are RSA
-//!   4096, its release keys Ed25519;
+//! - **RSA of 3072 to 8192 bits, and Ed25519** -- the archive's keys are RSA
+//!   4096, its release keys Ed25519 (the cryptography standard of
+//!   2026-12-13);
 //! - **SHA-256, -384 and -512**: a signature over SHA-1 or MD5 counts for
 //!   nothing;
 //! - a **signing subkey only with its primary's binding and its own signature
 //!   back** -- the cross-certification, without which anybody could claim
-//!   somebody else's subkey -- and only while neither is revoked or expired.
+//!   somebody else's subkey -- and only while neither is revoked or expired;
+//! - a key atomos **pins** by the SHA-256 of its key packet, never by its
+//!   version-4 fingerprint, which is SHA-1 and names a key without vouching
+//!   for it -- and a pinned key's own revocation honoured all the same.
 //!
 //! Security-relevant parsing has a long history of holes, so this is fuzzed
 //! in the `fuzz` stage, and its verdicts are held to `gpgv`'s and `sqv`'s --

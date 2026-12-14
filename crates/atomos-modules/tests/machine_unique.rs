@@ -7,9 +7,9 @@
 //! installed, in the sandbox, and a build that carried them would carry the
 //! same key to every machine -- which the build's audit refuses. The package
 //! facility's catalogue (`atomos_modules::machine_unique`) takes them out
-//! after the install, and writes the unit that makes the machine's own at
-//! its start: the build succeeds, the audit finds nothing, the key is not in
-//! the image, and the unit is.
+//! after the install, and nothing makes them again (the cryptography
+//! standard of 2026-12-13): the build succeeds, the audit finds nothing, and
+//! neither the pair nor a unit that would make it is in the image.
 //!
 //! The whole configuration is built, on a root of Debian's packages, in the real
 //! sandbox, from the real archive: what the catalogue answers is what Debian's
@@ -32,10 +32,6 @@ const PLAIN: &str = "name: db\ntarget: vm\npackages:\n  - postgresql-17\n";
 /// The snakeoil pair, where ssl-cert's script makes it.
 const KEY: &str = "/etc/ssl/private/ssl-cert-snakeoil.key";
 const CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
-
-/// The unit that makes the machine's own at its start, and its link.
-const UNIT: &str = "/etc/systemd/system/atomos-snakeoil.service";
-const ENABLED: &str = "/etc/systemd/system/multi-user.target.wants/atomos-snakeoil.service";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
@@ -115,7 +111,6 @@ fn the_plain_package_builds() -> ExitCode {
 fn what_the_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<(String, bool)> {
     let status = String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
         .into_owned();
-    let unit = String::from_utf8_lossy(image.read(UNIT).unwrap_or_default()).into_owned();
     let audited = atomos_engine::audit::fit_to_ship(image);
     vec![
         (
@@ -152,19 +147,19 @@ fn what_the_image_carries(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<(Stri
                 }),
         ),
         (
-            // Where ssl-cert's users read it, the machine makes its own.
-            "the unit that makes the machine's own pair at its start is there, and enabled"
-                .to_owned(),
-            unit.contains("ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key\n")
-                && unit.contains("ExecStartPre=/bin/sh -c ")
-                && image.entry(ENABLED).is_some(),
-        ),
-        (
-            // make-ssl-cert sources debconf, which no finished image
-            // carries (Q-402): what the unit runs is in the image, and needs
-            // none of it.
-            "and what it runs is OpenSSL, in the image, and not make-ssl-cert".to_owned(),
-            image.exists("/usr/bin/openssl") && !unit.contains("make-ssl-cert"),
+            // And nothing makes it on the machine: no unit of any name that
+            // runs make-ssl-cert or names the pair.
+            "nor a unit that would make the pair on the machine".to_owned(),
+            !image.entries().iter().any(|(path, entry)| {
+                path.starts_with("etc/systemd/system/")
+                    && match &entry.content {
+                        atomos_modulekit::rootfs::Content::File(bytes) => {
+                            let unit = String::from_utf8_lossy(bytes);
+                            unit.contains("snakeoil") || unit.contains("make-ssl-cert")
+                        }
+                        _ => path.contains("snakeoil"),
+                    }
+            }),
         ),
     ]
 }

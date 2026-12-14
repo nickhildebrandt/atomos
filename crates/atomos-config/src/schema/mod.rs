@@ -27,6 +27,7 @@ pub mod operator_tests;
 mod packages;
 pub mod postgres;
 pub mod recovery;
+pub mod secret_floor;
 pub mod services;
 mod ssh;
 pub mod storage;
@@ -850,6 +851,15 @@ pub struct Reference<'a> {
     pub entry: std::borrow::Cow<'a, str>,
 }
 
+impl Reference<'_> {
+    /// The least the secret it names must be, by the role its field gives
+    /// it: checked where the vault is read ([`secret_floor`]).
+    #[must_use]
+    pub fn floor(&self) -> Option<&'static secret_floor::Floor> {
+        secret_floor::Floor::of(self.field)
+    }
+}
+
 impl Config {
     /// The secrets the program that keeps the domain and the backup are
     /// given: their vault references, each with the field it is written in.
@@ -890,7 +900,7 @@ impl Config {
         for network in &self.networks {
             if let Some(wifi) = &network.wifi {
                 out.push(Reference {
-                    field: "networks.wifi.passphrase",
+                    field: secret_floor::WIFI_PASSPHRASE,
                     at: at(&wifi.passphrase),
                     entry: wifi.passphrase.value.entry().into(),
                 });

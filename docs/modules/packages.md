@@ -124,8 +124,8 @@ a real install is proved to resolve dependencies nobody named.
 - **What a package's script makes for one machine is not in the image.**
   `postgresql-17`, or any package that brings ssl-cert, makes the snakeoil key
   and certificate as it is installed; so does `openssh-server` its host keys.
-  The package facility takes them out after the install and, where the
-  package's programs expect them, the machine makes its own at its start
+  The package facility takes them out after the install; the machine makes
+  its own host keys at its start, and no snakeoil pair at all
   ([apt](apt.md#what-a-package-makes-for-one-machine)) -- nothing for the list
   to say. A build refused for a private key a package made is one whose
   package that catalogue does not know yet: report it.

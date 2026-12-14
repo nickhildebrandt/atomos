@@ -387,17 +387,19 @@ pub struct Pppoe {
 
     /// How the two ends agree on how to prove it.
     ///
-    /// Left out means **negotiate**: try the stronger method first and fall
-    /// back the way the other end asks. A method is written down only where a
-    /// provider insists on one, and writing one down is therefore a statement
-    /// that somebody found out rather than a default nobody chose.
+    /// Left out means **negotiate** among the three methods there are: try
+    /// the stronger method first and fall back the way the other end asks. A
+    /// method is written down only where a provider insists on one, and
+    /// writing one down is therefore a statement that somebody found out
+    /// rather than a default nobody chose. MS-CHAPv1 and EAP are refused
+    /// either way, and cannot be written (the cryptography standard of
+    /// 2026-12-13).
     #[serde(default)]
     pub authentication: Option<Spanned<Authentication>>,
 }
 
 /// How a `PPPoE` session proves who it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authentication {
     /// The password in the clear, on a link somebody else owns. Only where a
     /// provider allows nothing else.
@@ -407,6 +409,33 @@ pub enum Authentication {
     /// Microsoft's second version of the same idea, which is what most
     /// providers that ask for anything ask for.
     MsChapV2,
+}
+
+/// What a method the cryptography standard never admits is refused with,
+/// by the words a provider's documentation writes it in: refused, not
+/// translated, as no method of the three stands in for it.
+const NEVER_ADMITTED: &str = "is never offered: MS-CHAPv1's response falls to single DES \
+     keys, and EAP-MD5 authenticates nobody to the machine and hands an eavesdropper what an \
+     offline dictionary attack needs, so every session refuses both (the cryptography \
+     standard of 2026-12-13). Leave `authentication` out to negotiate among `pap`, `chap` and \
+     `ms_chap_v2`, or write the one the provider takes";
+
+impl<'de> Deserialize<'de> for Authentication {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        match word.as_str() {
+            "pap" => Ok(Self::Pap),
+            "chap" => Ok(Self::Chap),
+            "ms_chap_v2" => Ok(Self::MsChapV2),
+            "ms_chap" | "ms_chap_v1" | "eap" | "eap_md5" => {
+                Err(serde::de::Error::custom(format!("{word} {NEVER_ADMITTED}")))
+            }
+            _ => Err(serde::de::Error::unknown_variant(
+                &word,
+                &["pap", "chap", "ms_chap_v2"],
+            )),
+        }
+    }
 }
 
 /// The name of the port a `PPPoE` network's session runs over (Q-112): the

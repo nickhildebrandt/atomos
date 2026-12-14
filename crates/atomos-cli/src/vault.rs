@@ -638,20 +638,33 @@ pub(crate) fn passphrase_of(machine: &str) -> String {
 /// What a machine's vault is called in its key directory.
 pub(crate) const MACHINE_VAULT: &str = "vault";
 
+/// Why a machine's vault holds an entry: where its configuration refers to
+/// it, and the floor that field holds the secret to, where it has one
+/// ([`atomos_config::schema::secret_floor`]).
+pub(crate) struct Reason {
+    /// The field, and its line: `networks.wifi.passphrase, line 9`.
+    pub(crate) place: String,
+    /// The least the secret must be there.
+    pub(crate) floor: Option<&'static atomos_config::schema::secret_floor::Floor>,
+}
+
 /// [`MachineVault`], made or brought up to date from the vault of the
 /// project whose file is `project`, opened with the administrator's key, for
 /// the machine `name` whose configuration refers to `wanted` -- each entry
-/// with the fields that refer to it -- kept in `keys`.
+/// with the fields that refer to it -- kept in `keys`. Each secret is held
+/// to the floor of every field that refers to it as it is read: here is
+/// where a build reads the vault.
 ///
 /// # Errors
 ///
 /// A project vault that does not open, an entry the machine refers to that
-/// it does not hold, or a file that cannot be written.
+/// it does not hold, a secret short of a floor, or a file that cannot be
+/// written.
 pub(crate) fn of_the_machine(
     project: &Path,
     asking: &Asking,
     name: &str,
-    wanted: &BTreeMap<String, Vec<String>>,
+    wanted: &BTreeMap<String, Vec<Reason>>,
     keys: &Path,
 ) -> Result<MachineVault> {
     let vault_path = beside(project);
@@ -716,10 +729,18 @@ pub(crate) fn of_the_machine(
         vault.remove(gone);
         changed = true;
     }
-    for wanted in wanted.keys() {
+    for (wanted, reasons) in wanted {
         let secret = theirs.get(wanted).with_context(|| {
             format!("{} holds no entry called {wanted:?}", vault_path.display())
         })?;
+        for reason in reasons {
+            if let Some(why) = reason
+                .floor
+                .and_then(|floor| floor.refused(wanted, &reason.place, secret.expose_secret()))
+            {
+                anyhow::bail!(why);
+            }
+        }
         let same = vault
             .get(wanted)
             .is_ok_and(|held| held.expose_secret() == secret.expose_secret());
@@ -745,7 +766,12 @@ pub(crate) fn of_the_machine(
         passphrase: own,
         holds: wanted
             .iter()
-            .map(|(entry, reasons)| (entry.clone(), reasons.clone()))
+            .map(|(entry, reasons)| {
+                (
+                    entry.clone(),
+                    reasons.iter().map(|reason| reason.place.clone()).collect(),
+                )
+            })
             .collect(),
         made,
     })
@@ -1639,8 +1665,8 @@ mod tests {
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{
-        Asking, MACHINE_VAULT, beside, held_alike, held_to, is_before, key_file_from, locked,
-        moved, moved_to, names, of_the_machine, opened, passphrase_of, shadow, write,
+        Asking, MACHINE_VAULT, Reason, beside, held_alike, held_to, is_before, key_file_from,
+        locked, moved, moved_to, names, of_the_machine, opened, passphrase_of, shadow, write,
         write_project,
     };
 
@@ -1648,10 +1674,18 @@ mod tests {
         SecretBox::new(Box::new(text.as_bytes().to_vec()))
     }
 
-    fn wanted(names: &[&str]) -> BTreeMap<String, Vec<String>> {
+    fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
         names
             .iter()
-            .map(|name| ((*name).to_owned(), vec![format!("{name}'s field, line 1")]))
+            .map(|name| {
+                (
+                    (*name).to_owned(),
+                    vec![Reason {
+                        place: format!("{name}'s field, line 1"),
+                        floor: None,
+                    }],
+                )
+            })
             .collect()
     }
 
@@ -1852,6 +1886,57 @@ mod tests {
             !the_project_s(&project, &key).holds(&passphrase_of("gw")),
             "no new passphrase was kept for it"
         );
+    }
+
+    #[test]
+    fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
+        // The SAE floor (the cryptography standard of 2026-12-13): eleven
+        // characters refused, naming the entry and the field and never the
+        // secret, nothing kept; twelve taken. The same entry under a field
+        // without a floor is taken as it is.
+        use atomos_config::schema::secret_floor::{Floor, WIFI_PASSPHRASE};
+        let (at, project, theirs, key) = a_project_s_vault();
+        let keys = at.path().join("atomos.project.keys/gw");
+        let as_a_passphrase = |floor| {
+            BTreeMap::from([(
+                "home-wifi".to_owned(),
+                vec![Reason {
+                    place: "networks.wifi.passphrase, line 9".to_owned(),
+                    floor,
+                }],
+            )])
+        };
+        let floor = Floor::of(WIFI_PASSPHRASE);
+        assert!(floor.is_some(), "the SAE floor");
+        let mut project_s = the_project_s(&project, &key);
+        project_s
+            .put("home-wifi", &secret("eleven char"))
+            .expect("put");
+        write_project(&beside(&project), &project_s).expect("written");
+        let said = of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor), &keys)
+            .map(|_| ())
+            .expect_err("refused");
+        let said = format!("{said:#}");
+        assert!(
+            said.contains("\"home-wifi\", which networks.wifi.passphrase, line 9 refers to")
+                && said.contains("shorter than the 12 characters"),
+            "{said}"
+        );
+        assert!(
+            !said.contains("eleven char"),
+            "the secret is never said: {said}"
+        );
+        assert!(!keys.join(MACHINE_VAULT).exists(), "nothing kept");
+        of_the_machine(&project, &theirs, "gw", &as_a_passphrase(None), &keys)
+            .expect("no floor where the field has none");
+
+        let mut project_s = the_project_s(&project, &key);
+        project_s
+            .put("home-wifi", &secret("twelve chars"))
+            .expect("put");
+        write_project(&beside(&project), &project_s).expect("written");
+        of_the_machine(&project, &theirs, "gw", &as_a_passphrase(floor), &keys)
+            .expect("twelve characters reach it");
     }
 
     #[test]

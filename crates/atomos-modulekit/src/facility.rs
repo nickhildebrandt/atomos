@@ -78,9 +78,12 @@ pub struct Pinned<'a> {
     /// The key that signs that list, as its project publishes it: an
     /// OpenPGP public key, armoured or not.
     pub key: &'a [u8],
-    /// That key's fingerprint, forty hexadecimal digits: what atomos trusts,
-    /// rather than whatever key arrives in the file.
-    pub fingerprint: &'a str,
+    /// That key's pin, sixty-four hexadecimal digits: the SHA-256 of its
+    /// primary key packet as a version-4 fingerprint frames it -- what atomos
+    /// trusts, rather than whatever key arrives in the file, and never the
+    /// fingerprint, SHA-1, which names a key without vouching for it (the
+    /// cryptography standard of 2026-12-13).
+    pub key_sha256: &'a str,
 }
 
 /// What the engine gives a module that builds from source ([decision 0056]).

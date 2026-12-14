@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cli::arguments::Borrowed;
+use atomos_config::schema::secret_floor::SAE_PASSPHRASE;
 use atomos_config::schema::vault::Unlock;
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -181,7 +182,8 @@ fn backed(
 }
 
 /// The passphrase of each WLAN the image joins, as the test's copy of its
-/// vault holds it: what the access point the test stands for lets in with.
+/// vault holds it: what the access point the test stands for lets in with,
+/// held to SAE's floor ([`SAE_PASSPHRASE`]).
 pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<SecretBox<str>>> {
     carried
         .radios
@@ -201,13 +203,9 @@ pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<Se
                     radio.network, radio.entry
                 )
             })?;
-            let text = std::str::from_utf8(secret.expose_secret()).map_err(|_| {
-                anyhow!(
-                    "the passphrase of the WLAN {}, {:?} in the vault, is not text",
-                    radio.network,
-                    radio.entry
-                )
-            })?;
+            // Held to its floor as the build holds it.
+            let place = format!("the WLAN {}'s passphrase", radio.network);
+            let text = SAE_PASSPHRASE.text(&radio.entry, &place, secret.expose_secret())?;
             Ok(SecretBox::new(Box::from(text)))
         })
         .collect()

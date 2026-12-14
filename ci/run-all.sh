@@ -5274,9 +5274,6 @@ oracle_tests() {
         # And every modprobe.d file atomos writes, line by line as written:
         # kmod drops a backslash, which garbled the ARC's (stage 3).
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"
-        # The snakeoil pair as a machine makes it at its start, read back by
-        # OpenSSL: made without make-ssl-cert, which needs debconf (Q-402).
-        "atomos-modules:sh openssl:openssl_makes_and_reads_the_pair"
         # systemd in test mode loads units as any user and starts nothing; it
         # is how a unit's words are asked of the program that reads them.
         "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
@@ -5352,9 +5349,9 @@ oracle_tests() {
         # A backup's timer, every interval it may be made at, read by systemd
         # as the claim expects it shown back (Q-331).
         "atomos-config:systemd-analyze:systemd_analyze_calendar"
-        # Who owns the snakeoil pair, asked as the claim asks it, of a tree of
-        # the test's own whose list of packages names ssl-cert (Q-402).
-        "atomos-config:stat find:the_snakeoil_claim_fails"
+        # That no snakeoil pair is there, asked as the claim asks it, of a
+        # tree of the test's own (the cryptography standard of 2026-12-13).
+        "atomos-config:find:the_no_snakeoil_claim_fails"
         # The package tooling an image carries, asked as the claim asks it, of
         # a tree of the test's own, and broken and mended as its breaker does.
         "atomos-config:grep sed:the_tooling_claim_holds"

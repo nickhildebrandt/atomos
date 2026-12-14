@@ -1074,14 +1074,9 @@ const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 /// name it gives them — so that neither everything in `/etc/ssh` nor anything
 /// called `ssh_host_something` somewhere else is excused.
 ///
-/// And ssl-cert's snakeoil key, which the image ships none of either: where
-/// ssl-cert is installed, a unit the build writes makes the machine's own at
-/// its start, as the package's users expect it (the package facility's
-/// catalogue of what a package makes for one machine, `docs/modules/apt.md`).
-const THE_MACHINES_OWN: &[(&str, &str)] = &[
-    ("/etc/ssh", "ssh_host_"),
-    ("/etc/ssl/private", "ssl-cert-snakeoil.key"),
-];
+/// ssl-cert's snakeoil key is not among them: no machine makes one (the
+/// cryptography standard of 2026-12-13), so one found is a leak like any.
+const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
 
 /// Whether this is a file the machine is supposed to have made for itself:
 /// in that directory of the tree being asked about, not in one of the same
@@ -1711,10 +1706,9 @@ mod tests {
     }
 
     #[test]
-    fn the_snakeoil_key_this_machine_made_for_itself_is_not_a_leak() {
-        // The image ships none; where ssl-cert is installed, a unit makes the
-        // machine's own at its start, where ssl-cert's users read it. Excused
-        // there alone, and by its name alone.
+    fn a_snakeoil_key_is_a_leak_like_any_other() {
+        // No machine makes one (the cryptography standard of 2026-12-13):
+        // found where ssl-cert would have put it, it is found, and named.
         let scratch = directory("snakeoil");
         let root = scratch.directory.path().to_path_buf();
         let private = root.join("etc/ssl/private");
@@ -1724,20 +1718,10 @@ mod tests {
             "-----BEGIN PRIVATE KEY-----\nmade here\n",
         )
         .expect("a writable file");
-        assert_eq!(
-            super::private_key_under(&root),
-            Ok(None),
-            "the snakeoil key in /etc/ssl/private is what a machine that works looks like"
-        );
-        std::fs::write(
-            private.join("site.key"),
-            "-----BEGIN PRIVATE KEY-----\nshipped\n",
-        )
-        .expect("a writable file");
         let found = super::private_key_under(&root)
             .expect("readable")
-            .expect("the other key is found");
-        assert!(found.ends_with("site.key"), "{found}");
+            .expect("the snakeoil key is found");
+        assert!(found.ends_with("ssl-cert-snakeoil.key"), "{found}");
     }
 
     #[test]

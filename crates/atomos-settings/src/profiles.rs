@@ -612,30 +612,34 @@ const KEEPALIVE_FAILURES: u32 = 3;
 /// the machine on a session that carries nothing, for good (found by the
 /// provider's ugly cases, Q-157).
 ///
-/// And a chosen way of proving who it is, in the negative: every other way
-/// is refused -- the two older Microsoft and EAP ones included, which the
-/// configuration does not offer. Nothing chosen refuses nothing, which is
-/// what negotiating is.
+/// And how it proves who it is, in the negative. MS-CHAPv1 and EAP are
+/// refused always, chosen or negotiated (the cryptography standard of
+/// 2026-12-13): MS-CHAPv1's response falls to single DES keys (RFC 2433),
+/// and EAP-MD5, the method a provider asks for over EAP, authenticates
+/// nobody to the machine and hands an eavesdropper what an offline
+/// dictionary attack needs (RFC 3748, 5.4) -- EAP is refused whole, as
+/// NetworkManager has no setting for one of its methods. The configuration
+/// offers neither. A chosen way refuses every other way too; nothing chosen
+/// negotiates among PAP, CHAP and MS-CHAPv2. In the order NetworkManager
+/// writes the keys.
 fn ppp(chosen: Option<Authentication>) -> String {
     let mut section = format!(
         "\n[ppp]\nlcp-echo-interval={KEEPALIVE_INTERVAL}\nlcp-echo-failure={KEEPALIVE_FAILURES}\n"
     );
-    let Some(chosen) = chosen else {
-        return section;
-    };
     // Only what is refused: the rest is NetworkManager's default, which it
     // would not write back.
     section.push_str("refuse-eap=true\n");
+    let unchosen = |method: Authentication| chosen.is_some_and(|chosen| chosen != method);
     for (method, key) in [
         (Authentication::Pap, "refuse-pap"),
         (Authentication::Chap, "refuse-chap"),
     ] {
-        if method != chosen {
+        if unchosen(method) {
             let _ = writeln!(section, "{key}=true");
         }
     }
     section.push_str("refuse-mschap=true\n");
-    if chosen != Authentication::MsChapV2 {
+    if unchosen(Authentication::MsChapV2) {
         section.push_str("refuse-mschapv2=true\n");
     }
     section
@@ -693,10 +697,18 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             let _ = write!(contents, "\n[vlan]\nid={id}\nparent={parent}\nflags=1\n");
         }
         Kind::Wireless { ssid } => {
+            // WPA3-Personal alone (the cryptography standard of
+            // 2026-12-13): SAE, which an eavesdropper cannot attack offline
+            // as WPA2's handshake, and management frames protected, required
+            // -- `3`, which NetworkManager also holds SAE to. No transition
+            // mode: an access point that offers WPA2 alone is not joined.
+            // Hash-to-element is used wherever the access point offers it;
+            // NetworkManager tells wpa_supplicant `SaePwe=2` and has no
+            // setting that requires it (docs/modules/networks.md).
             let _ = write!(
                 contents,
                 "\n[wifi]\nmode=infrastructure\nssid={}\n\n\
-                 [wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n",
+                 [wifi-security]\nkey-mgmt=sae\npmf=3\npsk-flags=1\n",
                 ssid_value(ssid)
             );
         }

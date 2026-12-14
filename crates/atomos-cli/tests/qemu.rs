@@ -33,8 +33,9 @@ use atomos_testkit::timeout::Timeout;
 use acceptance::atomos_test::{
     DATABASE_CONFIGURATION, DATABASE_HELD, DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS,
     LOSES_ITS_POWER, TESTED_CONFIGURATION, atomos_test_run, atomos_test_told, broke_as_it_should,
-    held_when_first_told, its_mounts_held, left_out, names_in, provider_saw, release_tier,
-    shared_with_every_test, tested_elsewhere_it_places_nothing,
+    declined_for, held_when_first_told, hung_up, its_mounts_held, left_out, names_in, provider_saw,
+    release_tier, shared_with_every_test, tested_elsewhere_it_places_nothing,
+    zfs_loaded_under_secure_boot,
 };
 use acceptance::backup::{
     BACKED_UP_CONFIGURATION, damaged, held_as_one_moment, keeper_booted, kept_and_checked,
@@ -1085,7 +1086,9 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let file = at.join("asking.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let provider = its_provider(&at, Proof::Pap);
+    // A provider that asks for MS-CHAPv1 first, which no machine may agree
+    // to: declined, and PAP taken where the machine asks for it.
+    let provider = its_provider(&at, Proof::MsChapV1);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &at),
@@ -1136,6 +1139,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         );
     }
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
+    declined_for(&provider.seen(), Proof::MsChapV1, Proof::Pap);
 }
 
 // --- what a login may hold ------------------------------------------------
@@ -1888,24 +1892,6 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
     }
 }
 
-/// That `atomos test` said it started the machine under Secure Boot, on
-/// firmware enrolling its db certificate (M0.47) -- a key of the test's own,
-/// which [`atomos_test_run`] makes -- and that OpenZFS's module, its build
-/// signed it with, loaded there under `module.sig_enforce=1`: the ARC is
-/// what it was loaded with, and the pool is imported.
-fn zfs_loaded_under_secure_boot(said: &str) {
-    assert!(
-        said.contains("starts under Secure Boot"),
-        "not started under Secure Boot:\n{said}"
-    );
-    for claim in ["storage:arc", "storage:imported/data"] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim} did not hold, so zfs.ko did not load:\n{said}"
-        );
-    }
-}
-
 #[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
@@ -2023,8 +2009,10 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
 
 #[test]
 fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
-    // Q-157's ugly cases on a booted machine: a provider that asks for CHAP,
-    // hangs up, and whose line goes dead and comes back. Each time the
+    // Q-157's ugly cases on a booted machine: a provider that asks for
+    // EAP-MD5 first -- which the machine declines, negotiating, as it
+    // declines it always (the cryptography standard of 2026-12-13) -- then
+    // CHAP, hangs up, and whose line goes dead and comes back. Each time the
     // machine dials again, and each session after the first has the next
     // address, as a provider's do.
     let at = workspace("dials-again");
@@ -2053,7 +2041,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let file = at.join("dialing.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let provider = its_provider(&at, Proof::Chap);
+    let provider = its_provider(&at, Proof::EapMd5);
     let _machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &at),
         tested(&file, &started_from(&at)),
@@ -2076,14 +2064,18 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         "it proved who it is by CHAP: {:?}",
         provider.seen()
     );
+    declined_for(&provider.seen(), Proof::EapMd5, Proof::Chap);
 
-    // Hung up: dialled again at once, and handed the next address.
-    provider.hang_up();
+    // Hung up: dialled again at once, and handed the next address -- the
+    // provider now asking MS-CHAPv1 first, which the negotiating machine
+    // declines as it declined EAP-MD5, for CHAP.
+    provider.hang_up_asking(Proof::MsChapV1);
     provider_saw(
         &provider,
         &session("203.0.113.3"),
         Timeout::Scenario.duration(),
     );
+    declined_for(&hung_up(&provider.seen()), Proof::MsChapV1, Proof::Chap);
 
     // A dead line: noticed by the machine within its keepalive's half a
     // minute -- without one it never was -- which goes looking for a

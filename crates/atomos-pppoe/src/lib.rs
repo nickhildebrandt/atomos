@@ -87,6 +87,25 @@ pub enum Proof {
     Pap,
     /// The password's MD5 over a challenge of the provider's (RFC 1994).
     Chap,
+    /// Microsoft's first CHAP (RFC 2433), which no machine of atomos's may
+    /// agree to: asked for first, as a provider that offers it does, and
+    /// never checked -- the provider moves to the machine's choice or to
+    /// CHAP where the machine declines it.
+    MsChapV1,
+    /// EAP (RFC 3748) for its MD5 challenge, which no machine of atomos's
+    /// may agree to either: asked for first, and never checked, as
+    /// [`Proof::MsChapV1`] is.
+    EapMd5,
+}
+
+impl Proof {
+    /// Whether it is one of the two a machine of atomos's must decline: a
+    /// session that agreed to one is held to nothing here, and never comes
+    /// up.
+    #[must_use]
+    pub fn declined(self) -> bool {
+        matches!(self, Self::MsChapV1 | Self::EapMd5)
+    }
 }
 
 /// As PPP names it.
@@ -95,6 +114,8 @@ impl std::fmt::Display for Proof {
         formatter.write_str(match self {
             Self::Pap => "PAP",
             Self::Chap => "CHAP",
+            Self::MsChapV1 => "MS-CHAPv1",
+            Self::EapMd5 => "EAP-MD5",
         })
     }
 }
@@ -107,7 +128,8 @@ pub struct Terms {
     /// The account's password.
     pub password: SecretBox<[u8]>,
     /// How the machine is asked first to prove it is the account's: the
-    /// other way is taken where it asks for that one instead.
+    /// other way is taken where it asks for that one instead, and CHAP
+    /// where it declines one it must ([`Proof::declined`]).
     pub proof: Proof,
     /// Whether a second card stands for the world beyond the provider.
     pub beyond: bool,
@@ -263,12 +285,23 @@ impl Concentrator {
     /// line: LCP told and the session ended. The machine is to dial again,
     /// and gets the next address.
     pub fn hang_up(&self) {
+        self.ended(None);
+    }
+
+    /// End the session as [`Concentrator::hang_up`] does, and ask the
+    /// session dialled next to prove itself by `proof` first: how one boot
+    /// is held to declining both of the methods [`Proof::declined`] names.
+    pub fn hang_up_asking(&self, proof: Proof) {
+        self.ended(Some(proof));
+    }
+
+    fn ended(&self, asking: Option<Proof>) {
         let ending = self
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .provider
-            .hang_up();
+            .hang_up(asking);
         for frame in ending {
             let _ = self.to_machine.send_to(&frame, &self.card);
         }

@@ -242,7 +242,7 @@ fn own_vault(
             kept_in.display()
         ),
         || {
-            let mut wanted: std::collections::BTreeMap<String, Vec<String>> =
+            let mut wanted: std::collections::BTreeMap<String, Vec<crate::vault::Reason>> =
                 std::collections::BTreeMap::new();
             for reference in config.references() {
                 // A line of the project file's, where the field is one the
@@ -257,11 +257,14 @@ fn own_vault(
                 wanted
                     .entry(reference.entry.to_string())
                     .or_default()
-                    .push(match file {
-                        Some(file) => {
-                            format!("{file}: {}, line {}", reference.field, reference.at.line)
-                        }
-                        None => format!("{}, line {}", reference.field, reference.at.line),
+                    .push(crate::vault::Reason {
+                        place: match file {
+                            Some(file) => {
+                                format!("{file}: {}, line {}", reference.field, reference.at.line)
+                            }
+                            None => format!("{}, line {}", reference.field, reference.at.line),
+                        },
+                        floor: reference.floor(),
                     });
             }
             crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)

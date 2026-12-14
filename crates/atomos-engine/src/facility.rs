@@ -23,7 +23,7 @@
 //! - **A pinned source** is fetched once and kept in the blob store by its
 //!   SHA-256 -- the downloads every build and project share -- after its
 //!   hash and its project's signature were checked: the clear-signed list
-//!   of checksums, against the one key atomos carries by fingerprint, with
+//!   of checksums, against the one key atomos pins by its SHA-256, with
 //!   atomos's own OpenPGP reader ([`crate::openpgp`]).
 //! - **A result** is kept in the step store under the key its module worked
 //!   out, as a layer of every path it holds ([`crate::layer`]).
@@ -249,10 +249,10 @@ pub fn signed_for(
     keyring
         .read(pinned.key)
         .map_err(|error| Refusal(format!("the release key atomos carries: {error}")))?;
-    if !keyring.anchor(pinned.fingerprint) {
+    if !keyring.anchor(pinned.key_sha256) {
         return Err(Refusal(format!(
-            "the release key atomos carries is not the key of {}, which it pins",
-            pinned.fingerprint
+            "the release key atomos carries is not the key whose SHA-256 is {}, which it pins",
+            pinned.key_sha256
         )));
     }
     let verified = verify(&keyring, checksums, now).map_err(|error| {
@@ -270,7 +270,9 @@ pub fn signed_for(
     if !named {
         return Err(Refusal(format!(
             "{}, signed by {}, does not name {} for {name}",
-            pinned.checksums, pinned.fingerprint, pinned.sha256
+            pinned.checksums,
+            verified.signers.join(", "),
+            pinned.sha256
         )));
     }
     Ok(())
@@ -356,7 +358,7 @@ mod tests {
             size: 7,
             checksums: "https://example.org/release.sha256.asc",
             key: b"",
-            fingerprint: "",
+            key_sha256: "",
         };
         let refused =
             kept(&cache, &pinned, &digest, b"another".to_vec()).expect_err("another file");
@@ -401,7 +403,7 @@ mod tests {
             size: 7,
             checksums: "https://example.org/release.sha256.asc",
             key: b"",
-            fingerprint: "",
+            key_sha256: "",
         };
         assert_eq!(
             kept(&cache, &pinned, &digest, b"release".to_vec()).expect("not kept, not refused"),

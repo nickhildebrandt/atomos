@@ -272,41 +272,28 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Every running service confined, or named in [`AS_SHIPPED`]: asked of
-/// systemd on the running machine, and every one that is neither is named in
-/// Where the breaker leaves, under `/etc/ssl`, a file an id nobody has owns.
-const UNOWNED: &str = "/etc/ssl/atomos-breaker-unowned";
-
-/// An id no account of any image has, nor a user systemd makes up for a
-/// service while it runs (61184 to 65519): what a file a service's own
-/// user made, left behind when the service stopped, looks like.
-const NOBODYS: u32 = 4_242_424;
-
-/// What ssl-cert's users read, as the machine makes it at its start
+/// No snakeoil pair on the machine (the cryptography standard of
+/// 2026-12-13): neither ssl-cert's key nor its certificate, nor a link that
+/// names the certificate by its hash. The build takes out what ssl-cert's
+/// script made in the sandbox, and nothing makes it again on the machine
 /// (atomos-modules' catalogue of what a package makes for one machine):
-/// the key root's and readable by `ssl-cert`, the certificate and every
-/// link that names it by its hash root's -- and on every image, nothing
-/// under `/etc/ssl` belongs to an id the image gives nobody. The unit that
-/// makes the pair runs as a user systemd makes up for it and gives what it
-/// made to root; a file it left its own would belong to whoever is given
-/// that id next. Where ssl-cert is not installed, the pair is not asked
-/// for.
-fn snakeoil_owned() -> Expectation {
+/// nothing atomos configures reads it, and a self-signed RSA-2048
+/// certificate is below the standard. Asked on every image, ssl-cert or not.
+fn no_snakeoil() -> Expectation {
     Expectation {
-        // A file under /etc/ssl given an id nobody has, and taken away: on
-        // every image, ssl-cert or not.
+        // A certificate where ssl-cert's would be, and taken away.
         breaker: Breaker::Commands {
-            breaks: format!("touch {UNOWNED} && chown {NOBODYS}:{NOBODYS} {UNOWNED}"),
-            mends: format!("rm -f {UNOWNED}"),
+            breaks: format!("touch {SNAKEOIL_CERTIFICATE}"),
+            mends: format!("rm -f {SNAKEOIL_CERTIFICATE}"),
         },
-        id: "hardening:snakeoil_owned".to_owned(),
+        id: "hardening:no_snakeoil".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                SNAKEOIL_OWNED.to_owned(),
+                NO_SNAKEOIL.to_owned(),
                 "sh".to_owned(),
                 "/".to_owned(),
             ],
@@ -314,22 +301,29 @@ fn snakeoil_owned() -> Expectation {
     }
 }
 
-/// What [`snakeoil_owned`] runs, under the root its first argument names --
-/// `/` on the machine, a tree of its own in a test.
-const SNAKEOIL_OWNED: &str = "ssl=\"${1%/}/etc/ssl\"; \
-     owned() { [ \"$(stat -c '%U:%G %a' \"$1\" 2>/dev/null)\" = \"$2\" ] || \
-     { echo \"$1 is not $2\"; exit 1; }; }; \
-     if grep -qx 'Package: ssl-cert' \"${1%/}/usr/lib/atomos/packages\" 2>/dev/null; then \
-     owned \"$ssl/private/ssl-cert-snakeoil.key\" 'root:ssl-cert 640'; \
-     owned \"$ssl/certs/ssl-cert-snakeoil.pem\" 'root:root 644'; \
-     links=$(find \"$ssl/certs\" -maxdepth 1 -lname ssl-cert-snakeoil.pem); \
-     [ -n \"$links\" ] || { echo 'no link names the snakeoil certificate by its hash'; exit 1; }; \
-     wrong=$(find \"$ssl/certs\" -maxdepth 1 -lname ssl-cert-snakeoil.pem \\( ! -user root -o ! -group root \\)); \
-     [ -z \"$wrong\" ] || { echo \"not root's: $wrong\"; exit 1; }; \
-     fi; \
-     unowned=$(find \"$ssl\" \\( -nouser -o -nogroup \\) -print); \
-     [ -z \"$unowned\" ] || { echo \"belongs to an id the image gives nobody: $unowned\"; exit 1; }";
+/// Where ssl-cert's snakeoil certificate would be, which the breaker of
+/// [`no_snakeoil`] puts one at.
+const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 
+/// What [`no_snakeoil`] runs, under the root its first argument names --
+/// `/` on the machine, a tree of its own in a test: the key and the
+/// certificate, each found whatever it is -- a file, a link, a dangling one
+/// -- and every link beside the certificates to it, by its name or its
+/// whole path. A search that fails fails the claim, saying so: what could
+/// not be looked at was not seen to be absent. A machine without
+/// `/etc/ssl/certs` at all has no link there to look for.
+const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
+     for each in \"$ssl/private/ssl-cert-snakeoil.key\" \"$ssl/certs/ssl-cert-snakeoil.pem\"; do \
+     if [ -e \"$each\" ] || [ -L \"$each\" ]; then \
+     echo \"a snakeoil pair, which nothing makes: $each\"; exit 1; fi; done; \
+     [ -e \"$ssl/certs\" ] || [ -L \"$ssl/certs\" ] || exit 0; \
+     linked=$(find \"$ssl/certs/\" -maxdepth 1 \\( -lname ssl-cert-snakeoil.pem \
+     -o -lname '*/ssl-cert-snakeoil.pem' \\)) || { echo \"$ssl/certs could not be searched\"; \
+     exit 1; }; \
+     [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
+
+/// Every running service confined, or named in [`AS_SHIPPED`]: asked of
+/// systemd on the running machine, and every one that is neither is named in
 /// the answer.
 fn every_daemon(out: &mut Vec<Expectation>) {
     let named = AS_SHIPPED
@@ -614,7 +608,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    out.push(snakeoil_owned());
+    out.push(no_snakeoil());
 
     out.extend(modules());
     out.extend(command_line());

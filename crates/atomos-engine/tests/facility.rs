@@ -21,9 +21,10 @@ use atomos_modulekit::rootfs::Rootfs;
 /// OpenZFS 2.4.5's clear-signed list of checksums.
 const CHECKSUMS: &[u8] = include_bytes!("fixtures/facility/zfs-2.4.5.sha256.asc");
 
-/// The key OpenZFS signs its releases with, and its fingerprint.
+/// The key OpenZFS signs its releases with, and its pin: the SHA-256 of
+/// its key packet, as atomos-modules' `zfs` pins it.
 const KEY: &[u8] = include_bytes!("fixtures/facility/release-key.asc");
-const FINGERPRINT: &str = "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027";
+const KEY_SHA256: &str = "c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfbc72d27b787";
 
 /// What the list names for the tarball.
 const SHA256: &str = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec";
@@ -36,14 +37,14 @@ fn after_the_release() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_hours(498_984)
 }
 
-fn the_release<'a>(sha256: &'a str, fingerprint: &'a str) -> Pinned<'a> {
+fn the_release<'a>(sha256: &'a str, key_sha256: &'a str) -> Pinned<'a> {
     Pinned {
         url: "https://example.org/zfs-2.4.5.tar.gz",
         sha256,
         size: 35_165_348,
         checksums: "https://example.org/zfs-2.4.5.sha256.asc",
         key: KEY,
-        fingerprint,
+        key_sha256,
     }
 }
 
@@ -200,7 +201,7 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     let name = "zfs-2.4.5.tar.gz";
     let now = after_the_release();
     assert!(
-        facility::signed_for(&the_release(SHA256, FINGERPRINT), name, CHECKSUMS, now).is_ok(),
+        facility::signed_for(&the_release(SHA256, KEY_SHA256), name, CHECKSUMS, now).is_ok(),
         "OpenZFS's own list, by OpenZFS's own key"
     );
     let refused = |pinned: Pinned<'_>, name: &str, checksums: &[u8], why: &str| {
@@ -208,30 +209,45 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
         assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
     };
     refused(
-        the_release(SHA256, FINGERPRINT),
+        the_release(SHA256, KEY_SHA256),
         "zfs-2.4.4.tar.gz",
         CHECKSUMS,
         "does not name",
     );
     let other = SHA256.replace('d', "e");
     refused(
-        the_release(&other, FINGERPRINT),
+        the_release(&other, KEY_SHA256),
         name,
         CHECKSUMS,
         "does not name",
     );
     refused(
-        the_release(SHA256, "0000000000000000000000000000000000000000"),
+        the_release(SHA256, &"0".repeat(64)),
         name,
         CHECKSUMS,
-        "is not the key of",
+        "is not the key whose SHA-256 is",
     );
-    let mut garbled = the_release(SHA256, FINGERPRINT);
+    // Its fingerprint is a name, never a pin: SHA-1 vouches for nothing.
+    refused(
+        the_release(SHA256, "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"),
+        name,
+        CHECKSUMS,
+        "is not the key whose SHA-256 is",
+    );
+    // And a list that does not name the release says who signed it, by the
+    // fingerprint that names the key.
+    refused(
+        the_release(SHA256, KEY_SHA256),
+        "zfs-2.4.3.tar.gz",
+        CHECKSUMS,
+        "signed by 4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027",
+    );
+    let mut garbled = the_release(SHA256, KEY_SHA256);
     garbled.key = b"not a key";
     refused(garbled, name, CHECKSUMS, "the release key atomos carries");
     let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
     refused(
-        the_release(SHA256, FINGERPRINT),
+        the_release(SHA256, KEY_SHA256),
         name,
         changed.as_bytes(),
         "the signed list of checksums",
@@ -255,7 +271,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
     cache.keep_blob(&digest, b"release").expect("kept");
     assert_eq!(
-        facility::source(&cache, &unasked, &the_release(&small, FINGERPRINT), now).expect("kept"),
+        facility::source(&cache, &unasked, &the_release(&small, KEY_SHA256), now).expect("kept"),
         b"release"
     );
 
@@ -271,13 +287,13 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     };
     refused(
         &unasked,
-        the_release("not hex", FINGERPRINT),
+        the_release("not hex", KEY_SHA256),
         "the pinned SHA-256",
     );
-    let mut nameless = the_release(SHA256, FINGERPRINT);
+    let mut nameless = the_release(SHA256, KEY_SHA256);
     nameless.url = "https://example.org/";
     refused(&unasked, nameless, "names no file");
-    refused(&unasked, the_release(SHA256, FINGERPRINT), "answered 404");
+    refused(&unasked, the_release(SHA256, KEY_SHA256), "answered 404");
     // The list holds, and what comes as the release is not it.
     let answering = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
         Ok(if url.ends_with(".sha256.asc") {
@@ -288,7 +304,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     };
     refused(
         &answering,
-        the_release(SHA256, FINGERPRINT),
+        the_release(SHA256, KEY_SHA256),
         "and atomos pins",
     );
     // And a list that does not hold costs no download of the release.
@@ -301,7 +317,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
             .replace("d67b", "d67c")
             .into_bytes())
     };
-    refused(&forged, the_release(SHA256, FINGERPRINT), "the signed list");
+    refused(&forged, the_release(SHA256, KEY_SHA256), "the signed list");
 }
 
 #[test]
@@ -399,7 +415,7 @@ fn a_build_signs_its_modules_with_its_db_key() {
     // Said without the key.
     assert!(!format!("{keyed:?}").contains("PRIVATE"), "{keyed:?}");
     let refused = keyed
-        .source(&the_release(SHA256, FINGERPRINT))
+        .source(&the_release(SHA256, KEY_SHA256))
         .expect_err("an empty list holds nothing");
     assert!(refused.0.contains("the signed list"), "{}", refused.0);
 }
@@ -504,7 +520,7 @@ impl atomos_modulekit::module::Module for Recipe {
                 size: 7,
                 checksums: "https://example.org/release.sha256.asc",
                 key: KEY,
-                fingerprint: FINGERPRINT,
+                key_sha256: KEY_SHA256,
             })
             .expect("kept");
         say(String::from_utf8_lossy(&source).into_owned());

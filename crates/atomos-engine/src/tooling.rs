@@ -1509,16 +1509,17 @@ mod tests {
 
     #[test]
     fn a_program_a_unit_runs_keeps_what_it_sources_and_is() {
-        // A unit runs make-ssl-cert, which sources debconf's confmodule:
-        // debconf stays, and with it, the tooling being one, all of it.
+        // A unit -- an operator's -- runs make-ssl-cert, which sources
+        // debconf's confmodule: debconf stays, and with it, the tooling being
+        // one, all of it.
         let mut image = with_ssl_cert();
         unit(
             &mut image,
-            "/etc/systemd/system/atomos-snakeoil.service",
+            "/etc/systemd/system/site-certificate.service",
             "ExecStartPre=-/usr/sbin/make-ssl-cert generate-default-snakeoil\n",
         );
         let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
-        let because = "/usr/sbin/make-ssl-cert, which /etc/systemd/system/atomos-snakeoil.service \
+        let because = "/usr/sbin/make-ssl-cert, which /etc/systemd/system/site-certificate.service \
                        runs, sources /usr/share/debconf/confmodule";
         assert!(
             kept(&taken).contains(&("debconf", because)),

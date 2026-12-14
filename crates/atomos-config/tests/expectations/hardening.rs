@@ -210,55 +210,49 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     assert_eq!(needle, "1", "a machine that runs a network is a router");
 }
 
-/// The ownership claim of the snakeoil pair, as every image derives it.
-fn snakeoil_owned() -> atomos_config::expectations::Expectation {
+/// The claim that no snakeoil pair is there, as every image derives it.
+fn no_snakeoil() -> atomos_config::expectations::Expectation {
     derive(&config("name: gw\n"))
         .into_iter()
-        .find(|expectation| expectation.id == "hardening:snakeoil_owned")
-        .expect("every image claims who owns what is under /etc/ssl")
+        .find(|expectation| expectation.id == "hardening:no_snakeoil")
+        .expect("every image claims there is no snakeoil pair")
 }
 
 #[test]
-fn every_image_claims_who_owns_the_snakeoil_pair_and_nobody_s_id_breaks_it() {
-    // On every image: the pair is asked for where ssl-cert is installed, and
-    // nothing under /etc/ssl may belong to an id the image gives nobody --
-    // which is what the breaker leaves there, on any image.
-    let claim = snakeoil_owned();
+fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
+    // The cryptography standard of 2026-12-13: ssl-cert's pair is not made,
+    // in the image or on the machine -- asked on every image, ssl-cert or
+    // not, of the machine's own root.
+    let claim = no_snakeoil();
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command's answer: {:?}", claim.check);
     };
     assert_eq!(argv[..2], ["sh", "-c"]);
     assert_eq!(argv[3..], ["sh", "/"], "asked of the machine's own root");
     for asked in [
-        "'root:ssl-cert 640'",
-        "'root:root 644'",
+        "\"$ssl/private/ssl-cert-snakeoil.key\"",
+        "\"$ssl/certs/ssl-cert-snakeoil.pem\"",
         "-lname ssl-cert-snakeoil.pem",
-        "! -user root -o ! -group root",
-        "-nouser -o -nogroup",
-        "grep -qx 'Package: ssl-cert' \"${1%/}/usr/lib/atomos/packages\"",
+        "-lname '*/ssl-cert-snakeoil.pem'",
     ] {
         assert!(argv[2].contains(asked), "{asked:?} in {}", argv[2]);
     }
+    assert!(!argv[2].contains("Package: ssl-cert"), "on every image");
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by its module's commands: {:?}", claim.breaker);
     };
-    assert_eq!(
-        breaks,
-        "touch /etc/ssl/atomos-breaker-unowned && chown 4242424:4242424 \
-         /etc/ssl/atomos-breaker-unowned"
-    );
-    assert_eq!(mends, "rm -f /etc/ssl/atomos-breaker-unowned");
+    assert_eq!(breaks, "touch /etc/ssl/certs/ssl-cert-snakeoil.pem");
+    assert_eq!(mends, "rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem");
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, stat and find, and the mechanism stage runs it"]
-fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
-    // Asked of a tree of the test's own, whose list says it carries ssl-cert
-    // (Q-402): where the pair is not there, and where it is the test's
-    // account's -- as it would be the dynamic user's had the unit not given
-    // it to root. A tree whose list does not name ssl-cert is not asked for
-    // the pair at all.
-    let claim = snakeoil_owned();
+#[ignore = "an oracle: needs sh and find, and the mechanism stage runs it"]
+fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
+    // Asked of a tree of the test's own: held with none of it, and failed by
+    // each part alone -- the key, the certificate, a link by its hash to the
+    // certificate's name or its whole path, and a link left dangling where
+    // the certificate was -- naming what it found.
+    let claim = no_snakeoil();
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command's answer");
     };
@@ -278,25 +272,69 @@ fn the_snakeoil_claim_fails_on_a_pair_that_is_missing_or_not_root_s() {
             String::from_utf8_lossy(&out.stdout).into_owned(),
         )
     };
-    std::fs::create_dir_all(root.join("etc/ssl/private")).expect("a directory");
-    std::fs::create_dir_all(root.join("etc/ssl/certs")).expect("a directory");
-    std::fs::create_dir_all(root.join("usr/lib/atomos")).expect("a directory");
-    let list = root.join("usr/lib/atomos/packages");
-    std::fs::write(&list, "Package: ssl-cert-extra\nVersion: 1\n").expect("written");
     let (held, said) = asked();
-    assert!(held, "no ssl-cert on the list, no pair asked for: {said}");
-    std::fs::write(&list, "Package: ssl-cert\nVersion: 1.1.3\n").expect("written");
+    assert!(held, "no /etc/ssl at all: {said}");
+    let (private, certs) = (root.join("etc/ssl/private"), root.join("etc/ssl/certs"));
+    std::fs::create_dir_all(&private).expect("a directory");
+    std::fs::create_dir_all(&certs).expect("a directory");
+    std::fs::write(certs.join("ca-certificates.crt"), "the bundle").expect("written");
+    std::os::unix::fs::symlink("ca-certificates.crt", certs.join("4042bcee.0")).expect("linked");
     let (held, said) = asked();
-    assert!(!held, "no pair at all: {said}");
+    assert!(held, "the bundle and a link to it are no snakeoil: {said}");
+    let key = private.join("ssl-cert-snakeoil.key");
+    let certificate = certs.join("ssl-cert-snakeoil.pem");
+    std::fs::write(&key, "key").expect("written");
+    let (held, said) = asked();
     assert!(
-        said.contains("ssl-cert-snakeoil.key is not root:ssl-cert 640"),
-        "{said}"
+        !held && said.contains("ssl-cert-snakeoil.key"),
+        "the key: {said}"
     );
-    std::fs::write(root.join("etc/ssl/private/ssl-cert-snakeoil.key"), "key").expect("written");
-    std::fs::write(root.join("etc/ssl/certs/ssl-cert-snakeoil.pem"), "pem").expect("written");
+    std::fs::remove_file(&key).expect("removed");
+    std::fs::write(&certificate, "pem").expect("written");
     let (held, said) = asked();
-    assert!(!held, "the pair, the test's account's: {said}");
-    assert!(said.contains("is not root:ssl-cert 640"), "{said}");
+    assert!(
+        !held && said.contains("ssl-cert-snakeoil.pem"),
+        "the certificate: {said}"
+    );
+    std::fs::remove_file(&certificate).expect("removed");
+    std::os::unix::fs::symlink("/nowhere", &certificate).expect("linked");
+    let (held, said) = asked();
+    assert!(!held, "a dangling link where the certificate was: {said}");
+    std::fs::remove_file(&certificate).expect("removed");
+    for target in [
+        "ssl-cert-snakeoil.pem",
+        "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+    ] {
+        let link = certs.join("0a1b2c3d.0");
+        std::os::unix::fs::symlink(target, &link).expect("linked");
+        let (held, said) = asked();
+        assert!(
+            !held && said.contains("0a1b2c3d.0"),
+            "a link to {target}: {said}"
+        );
+        std::fs::remove_file(&link).expect("removed");
+    }
+    let (held, said) = asked();
+    assert!(held, "all of it gone again: {said}");
+
+    // A directory that cannot be searched is not one seen to hold nothing:
+    // failed, saying so -- where the test is not root, whom no mode stops.
+    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o000))
+        .expect("locked");
+    if std::fs::read_dir(&certs).is_err() {
+        let (held, said) = asked();
+        assert!(
+            !held && said.contains("could not be searched"),
+            "a directory it could not search: {said}"
+        );
+    }
+    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("opened");
+
+    // An /etc/ssl without certificates at all has no link to look for.
+    std::fs::remove_dir_all(&certs).expect("removed");
+    let (held, said) = asked();
+    assert!(held, "no certs directory: {said}");
 }
 
 #[test]

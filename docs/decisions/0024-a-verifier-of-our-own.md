@@ -30,8 +30,9 @@ It reads what Debian signs and refuses everything else:
 - **Version 4** keys and signatures, the only ones the archive's keyring holds.
 - **RSA from 2048 to 8192 bits and Ed25519** — the archive's subkeys are RSA
   4096, its release keys Ed25519 — through `ring`; any other algorithm is a key
-  that signs nothing.
+  that signs nothing. (Since 2026-12-13 RSA from 3072 bits; see *Later*.)
 - **SHA-256, -384, -512.** A signature over SHA-1 or MD5 counts for nothing.
+  (Since 2026-12-13 a revocation counts over SHA-1 too; see *Later*.)
   One over a digest OpenPGP does not name at all refuses the file, as `sqv`
   refuses it: no signer made it, so somebody changed it.
 - **A signing subkey counts only when its primary binds it, it signs the
@@ -102,3 +103,25 @@ file. Its own oracle holds it to `sqv` and `gpgv` on Debian's `Release` and
 fingerprint may be **anchored** by it (Q-283): its primary signs on that
 alone, whatever its own signatures say -- for Rust's key, whose only ones are
 SHA-1. Debian's keyring is read as before.
+
+**2026-12-13.** Held to the cryptography standard of 2026-12-13 (the owner's
+O1: nothing weak or outdated anywhere atomos builds):
+- **RSA from 3072 to 8192 bits.** The floor rises from 2048 to the 128 bits
+  of security BSI TR-02102-1 asks of RSA -- every key atomos verifies with is
+  RSA 4096 or Ed25519 -- and the ceiling this record always named is now the
+  code's too: a larger key buys nothing anybody signs with and costs the
+  verifier time. A key outside it signs nothing.
+- **A key is pinned by the SHA-256 of its key packet**, framed as a
+  version-4 fingerprint frames it (0x99, two bytes of length, the body) --
+  `Keyring::anchor` and `Pinned::key_sha256`. The fingerprint, SHA-1, stays
+  the key's *name*, the one it is published and said by, and pins nothing.
+- **An anchored key's revocation of itself is honoured.** The anchor
+  believes none of the key's own signatures *for* it; a revocation the key
+  made of itself still ends it, as it ends any key.
+- **A revocation counts over SHA-1 and SHA-224 as well**, of a key or of a
+  subkey, where no other signature does. Honouring a revocation can only
+  refuse: one a collision forged ends a key, and admits nothing. And a key
+  pinned because its own signatures are SHA-1 -- Rust's -- revokes itself
+  over SHA-1 as well: a rule that ignored that revocation would ignore it
+  exactly where pinning exists. MD5 and RIPEMD-160 stay out: RFC 9580
+  forbids making a signature with either.

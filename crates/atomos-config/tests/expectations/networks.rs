@@ -503,6 +503,120 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     assert!(mends.starts_with("rm "), "{mends}");
 }
 
+/// Whether the claim's `sh` script holds where `busctl` answers
+/// `GetInterface` with `path` and `CurrentAuthMode` with `mode`, as it
+/// prints them.
+fn agreed(check: &Check, path: &str, mode: &str) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let stand_in = temporary.path().join("busctl");
+    // Written by a process of its own: sh starts it, and a fork on another
+    // thread must not hold it open for writing then (§5d rule 36).
+    atomos_testkit::executable::write(
+        &stand_in,
+        "#!/bin/sh\ncase \"$*\" in\n\
+         'call fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 fi.w1.wpa_supplicant1 \
+         GetInterface s office') printf '%s\\n' \"$PATH_ANSWER\" ;;\n\
+         \"get-property fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1/Interfaces/3 \
+         fi.w1.wpa_supplicant1.Interface CurrentAuthMode\") printf '%s\\n' \"$MODE\" ;;\n\
+         *) exit 1 ;;\nesac\n",
+        0o755,
+    );
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", temporary.path().display()),
+        )
+        .env("PATH_ANSWER", path)
+        .env("MODE", mode)
+        .output()
+        .expect("sh runs")
+        .status
+        .success()
+}
+
+#[test]
+fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agreed() {
+    let expectations = derive(&config(indoc! {"
+        name: laptop
+        drivers: [wifi]
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wifi:
+              ssid: Office
+              passphrase: vault:office-wifi
+        vault:
+          unlock: passphrase
+    "}));
+    let by_id = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id} is not derived"))
+            .clone()
+    };
+
+    // The profile: SAE and PMF required, after its name, whole.
+    let profile = by_id("networks:wifi_sae/office");
+    assert_eq!(profile.origin.field, "networks.wifi.ssid");
+    assert!(decides(&profile.check, "nmcli", "office\nsae\n3"));
+    for weaker in [
+        "office\nwpa-psk\n3",
+        "office\nsae\n2",
+        "office\nsae\n0",
+        "office\nsae",
+        "office",
+        "",
+        "office\nsae\n3\n",
+    ] {
+        assert!(!decides(&profile.check, "nmcli", weaker), "{weaker:?}");
+    }
+    let Breaker::Commands { breaks, mends } = &profile.breaker else {
+        panic!("a breaker of its own: {:?}", profile.breaker);
+    };
+    assert!(
+        breaks.ends_with("'office' 802-11-wireless-security.key-mgmt wpa-psk"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nmcli connection load"), "{mends}");
+
+    // What the radio agreed, asked of wpa_supplicant over the bus.
+    let radio = by_id("networks:wifi_sae_agreed/office");
+    let object = "o \"/fi/w1/wpa_supplicant1/Interfaces/3\"";
+    assert!(agreed(&radio.check, object, "s \"SAE\""));
+    assert!(agreed(&radio.check, object, "s \"FT-SAE\""));
+    // SAE over the group-dependent hash, as Wi-Fi 7 agrees it: SAE still.
+    assert!(agreed(&radio.check, object, "s \"SAE-EXT-KEY\""));
+    assert!(agreed(&radio.check, object, "s \"FT-SAE-EXT-KEY\""));
+    for mode in [
+        "s \"WPA2-PSK\"",
+        "s \"WPA-PSK-SHA256\"",
+        "s \"INACTIVE\"",
+        "s \"SAE-EXT\"",
+        "s \"FT-SAE\" x",
+        "",
+    ] {
+        assert!(!agreed(&radio.check, object, mode), "{mode:?}");
+    }
+    assert!(
+        !agreed(&radio.check, "", "s \"SAE\""),
+        "no interface of the supplicant's"
+    );
+    let Breaker::Commands { breaks, mends } = &radio.breaker else {
+        panic!("a breaker of its own: {:?}", radio.breaker);
+    };
+    assert_eq!(breaks, "nmcli device disconnect 'office'");
+    assert_eq!(mends, "nmcli connection up 'office'");
+}
+
 #[test]
 fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
     let expectations = derive(&config(indoc! {"
@@ -586,9 +700,24 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
         Check::CommandOutputContains { needle, .. } if needle == "1"
     ));
 
-    // Nothing chosen refuses nothing, which is what negotiating is: the
-    // profile's `[ppp]` -- which asks whether the line is there -- refusing
-    // nothing, and `nmcli -g` saying so after the profile's name. A profile
+    // EAP and MS-CHAPv1 refused, negotiated or chosen, after the profile's
+    // name; broken by letting EAP in again, and mended.
+    let weak = by_id("networks:pppoe_weak_methods_refused/wan");
+    assert!(decides(&weak.check, "nmcli", "wan\nyes\nyes"));
+    for unrefused in ["wan\nno\nyes", "wan\nyes\nno", "wan", "", "wan\nyes\nyes\n"] {
+        assert!(!decides(&weak.check, "nmcli", unrefused), "{unrefused:?}");
+    }
+    assert_eq!(weak.origin.field, "networks.address");
+    let Breaker::Commands { breaks, mends } = &weak.breaker else {
+        panic!("a breaker of its own: {:?}", weak.breaker);
+    };
+    assert!(breaks.ends_with("'wan' ppp.refuse-eap no"), "{breaks}");
+    assert!(mends.contains("nmcli connection load"), "{mends}");
+
+    // Nothing chosen refuses none of the other three, which is what
+    // negotiating is: the profile's `[ppp]` -- which asks whether the line is
+    // there -- refusing none of them, and `nmcli -g` saying so after the
+    // profile's name. A profile
     // that is not there says nothing at all, and an empty line after the
     // answer is not the answer.
     let negotiated = by_id("networks:pppoe_authentication/wan");

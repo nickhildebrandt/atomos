@@ -9,7 +9,7 @@
 //! one without gets none: the derivation is `atomos_config::decisions`',
 //! said on the command line with every other (§6a). Which OpenZFS it is is
 //! atomos's alone: one release, pinned here by its version, its SHA-256 and
-//! the key its project signs with, carried by fingerprint. A patch release
+//! the key its project signs with, pinned by its SHA-256. A patch release
 //! of the same series comes with an atomos update; another series only with
 //! the migrations it needs; and a pool's new features only by a migration.
 //!
@@ -94,12 +94,15 @@ const SIZE: u64 = 35_165_348;
 /// Where OpenZFS publishes its releases.
 const RELEASES: &str = "https://github.com/openzfs/zfs/releases/download";
 
-/// The fingerprint of the key OpenZFS signs its releases with: Tony
-/// Hutter's, RSA 4096 (measurement 0087).
-const FINGERPRINT: &str = "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027";
+/// The pin of the key OpenZFS signs its releases with -- Tony Hutter's, RSA
+/// 4096, whose fingerprint is `4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027`
+/// (measurement 0087): the SHA-256 of its key packet, which atomos trusts it
+/// by, the fingerprint being SHA-1 and a name only (the cryptography
+/// standard of 2026-12-13).
+const KEY_SHA256: &str = "c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfbc72d27b787";
 
 /// That key, as `keyserver.ubuntu.com` serves it: the key atomos trusts is
-/// the one [`FINGERPRINT`] names, which the engine holds it to.
+/// the one [`KEY_SHA256`] pins, which the engine holds it to.
 const KEY: &[u8] = include_bytes!("../data/openzfs/release-key.asc");
 
 /// The moment the build stamps everything with -- `SOURCE_DATE_EPOCH` for
@@ -419,7 +422,7 @@ fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
         size: SIZE,
         checksums,
         key: KEY,
-        fingerprint: FINGERPRINT,
+        key_sha256: KEY_SHA256,
     }
 }
 
@@ -725,8 +728,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        OUT, RELEASED, VERSION, Zfs, commands, compressed, environment, key, packaged, postinst,
-        results, variables,
+        KEY, KEY_SHA256, OUT, RELEASED, VERSION, Zfs, commands, compressed, environment, key,
+        packaged, postinst, results, variables,
     };
 
     /// The kernel every case builds for.
@@ -1117,6 +1120,34 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: "cd".repeat(32),
         }
+    }
+
+    #[test]
+    fn the_release_key_is_pinned_by_the_sha256_of_its_key_packet() {
+        // The armoured key's first packet is its primary key, in the new
+        // packet format with a two-byte length (RFC 9580, 4.2.1.2), framed
+        // as a version-4 fingerprint frames it -- 0x99, the length in two
+        // bytes, the body -- whose SHA-256 is the pin and whose SHA-1 the
+        // fingerprint the measurement names.
+        let text = std::str::from_utf8(KEY).expect("armoured");
+        let armoured: String = text
+            .lines()
+            .skip_while(|line| !line.is_empty())
+            .skip(1)
+            .take_while(|line| !line.starts_with('=') && !line.starts_with("-----"))
+            .collect();
+        let binary = openssl::base64::decode_block(&armoured).expect("base64");
+        assert_eq!(binary[0], 0xc6, "a public key packet, new format");
+        assert!((192..224).contains(&binary[1]), "two bytes of length");
+        let length = ((usize::from(binary[1]) - 192) << 8) + usize::from(binary[2]) + 192;
+        let mut framed = vec![0x99];
+        framed.extend(u16::try_from(length).expect("short").to_be_bytes());
+        framed.extend(&binary[3..3 + length]);
+        assert_eq!(hex::encode(openssl::sha::sha256(&framed)), KEY_SHA256);
+        assert_eq!(
+            hex::encode_upper(openssl::sha::sha1(&framed)),
+            "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"
+        );
     }
 
     #[test]

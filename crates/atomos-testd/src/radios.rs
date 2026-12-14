@@ -98,23 +98,22 @@ fn simulated(index: usize) -> String {
 }
 
 /// What `wpa_supplicant` is told to be: an access point on the 2.4 GHz
-/// band's first channel, WPA2 with the passphrase, the name in hex so that
-/// nothing in it needs quoting. A passphrase WPA2 takes is 8 to 63
-/// printable characters, which a line of the file holds whole.
-fn configuration(point: &Point) -> Result<String, String> {
-    let printable = point.passphrase.chars().all(|c| (' '..='~').contains(&c));
-    if !(8..=63).contains(&point.passphrase.len()) || !printable {
-        return Err(format!(
-            "the passphrase of {} is not one WPA2 takes: 8 to 63 printable characters",
-            point.network
-        ));
-    }
-    let ssid = hex::encode(&point.ssid);
-    Ok(format!(
-        "network={{\n\tssid={ssid}\n\tmode=2\n\tfrequency=2412\n\tkey_mgmt=WPA-PSK\n\t\
-         proto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tpsk=\"{}\"\n}}\n",
-        point.passphrase
-    ))
+/// band's first channel as an atomos access point is to be (the
+/// cryptography standard of 2026-12-13) -- WPA3-Personal alone, SAE with
+/// hash-to-element alone (`sae_pwe=1`, which the supplicant reads globally
+/// and its access point takes as its own) and protected management frames
+/// required, so that a machine that joins it has used all three -- which
+/// stage 3 is to show on a booted machine: nothing short of a boot shows the
+/// supplicant's access-point mode carrying `sae_pwe` through. The name
+/// and the passphrase in hex, so that nothing in either needs quoting and
+/// SAE's passphrase, of any length, is a line of the file whole.
+fn configuration(point: &Point) -> String {
+    format!(
+        "sae_pwe=1\nnetwork={{\n\tssid={}\n\tmode=2\n\tfrequency=2412\n\tkey_mgmt=SAE\n\t\
+         ieee80211w=2\n\tproto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tsae_password={}\n}}\n",
+        hex::encode(&point.ssid),
+        hex::encode(&point.passphrase)
+    )
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -188,7 +187,7 @@ fn radio(namespace: &str, wire: &str) -> Result<String, String> {
 /// the radio.
 fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
     let namespace = format!("air{index}");
-    let configuration = configuration(point)?;
+    let configuration = configuration(point);
     let phy = found("ieee80211", "macaddress", &simulated(count + index))?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["iw", "phy", &phy, "set", "netns", "name", &namespace])?;
@@ -379,22 +378,24 @@ mod tests {
     }
 
     #[test]
-    fn an_access_point_is_told_its_name_in_hex_and_the_passphrase_whole() {
-        let told = configuration(&point("Cafe \"x\"", "a \"quoted\" one")).expect("valid");
-        assert!(told.contains("\tssid=4361666520227822\n"), "{told}");
-        assert!(told.contains("\tpsk=\"a \"quoted\" one\"\n"), "{told}");
-        assert!(told.contains("\tmode=2\n"), "{told}");
-        for refused in ["short", &"x".repeat(64), "with a\nline"] {
+    fn an_access_point_takes_sae_with_hash_to_element_alone_and_protected_frames() {
+        let told = configuration(&point("Cafe \"x\"", "a \"quoted\" one"));
+        assert_eq!(
+            told,
+            "sae_pwe=1\nnetwork={\n\tssid=4361666520227822\n\tmode=2\n\tfrequency=2412\n\t\
+             key_mgmt=SAE\n\tieee80211w=2\n\tproto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\t\
+             sae_password=61202271756f74656422206f6e65\n}\n"
+        );
+        // Neither WPA2 nor the transition mode, and the passphrase never in
+        // the clear: any length SAE takes, on one line, whatever it holds.
+        for passphrase in ["short", &"x".repeat(80), "with a\nline"] {
+            let told = configuration(&point("shop", passphrase));
+            assert!(!told.contains(passphrase), "{told}");
             assert!(
-                configuration(&point("shop", refused)).is_err(),
-                "{refused:?}"
+                !told.contains("WPA-PSK") && !told.contains("psk="),
+                "{told}"
             );
+            assert_eq!(told.lines().count(), 12, "{told}");
         }
-        // Exactly the bounds.
-        assert!(configuration(&point("shop", "12345678")).is_ok());
-        assert!(configuration(&point("shop", &"x".repeat(63))).is_ok());
-        // And the passphrase is in no message.
-        let why = configuration(&point("shop", "secret!")).expect_err("short");
-        assert!(!why.contains("secret!"), "{why}");
     }
 }

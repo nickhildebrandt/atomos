@@ -25,7 +25,9 @@ went.
 preparation or compilation at build time.**
 
 - **A build is a recipe**: a verified source (a signed tarball whose key
-  atomos carries by fingerprint, or a source package from the signed
+  atomos carries, pinned by the SHA-256 of its key packet since 2026-12-13 --
+  see [decision 0024](0024-a-verifier-of-our-own.md#later) -- or a source
+  package from the signed
   index), an environment made only of packages of the verified archive
   state, fixed commands with no shell line from outside, and declared
   outputs. A configuration never supplies the commands.

@@ -339,9 +339,9 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
    that ships either stays, as a dependency would, and the record names the
    unit. ssl-cert's `make-ssl-cert` sources debconf's `confmodule` at its
    first line; a unit that ran it would keep debconf, and with it the
-   tooling whole (5 above). No unit of atomos's runs it: the machine makes
-   its snakeoil pair with OpenSSL ([apt](../modules/apt.md)), and a machine
-   with ssl-cert made none at all once debconf left (stage 3, 2026-12-13).
+   tooling whole (5 above). No unit of atomos's runs it: no machine makes a
+   snakeoil pair at all ([apt](../modules/apt.md), the cryptography standard
+   of 2026-12-13).
 
 The record and the bill of materials still name every package dpkg
 installed, the tooling among them: the record is the build's lock list, and

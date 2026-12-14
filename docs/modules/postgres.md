@@ -31,8 +31,8 @@ What the build writes for it:
   ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). The
   snakeoil key and certificate `ssl-cert` made beside it, with the link
   naming the certificate by its hash, the package facility takes out after
-  every install, whoever asked for the package, and the machine makes its own
-  pair at its start ([apt](apt.md#what-a-package-makes-for-one-machine)):
+  every install, whoever asked for the package, and nothing makes again
+  ([apt](apt.md#what-a-package-makes-for-one-machine)):
   the server here reads neither -- it serves TLS with the keyring's
   certificate, or not at all.
 - **The server's configuration**, whole, under `/etc/atomos/postgresql/`:

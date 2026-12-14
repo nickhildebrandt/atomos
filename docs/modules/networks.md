@@ -58,7 +58,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
 | `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
-| `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
+| `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
 
 **The machine's**, in its file under `networks`:
@@ -74,8 +74,8 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.range` | IPv4 network, `192.168.1.0/24` | none | where an inward service answers on a network the internet is behind, taken by DHCP | Its addresses, as the project's `range` says them (Q-330), on a network somebody else runs and hands this machine an address on: what the firewall accepts an inward service from. Beside `address: dhcp` alone: a fixed address says its network with its prefix length, a PPPoE session has none, and a network this machine runs is its own address. In a project, a machine handed an address on a network with a `range` has it | Yes |
 | `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused. `networks:way_out` is said of its line | Bound |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
-| `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
-| `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Bound |
+| `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
+| `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused. Left out, the three are negotiated. MS-CHAPv1 and EAP are refused always, chosen or negotiated, and `ms_chap`, `ms_chap_v1`, `eap` and `eap_md5` are refused at their line, saying why (the cryptography standard of 2026-12-13) | Bound |
 | `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond | Bound |
 | `networks.tagged` | boolean | — | with `port`, but on a WLAN | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged. A radio joins one network and carries it untagged, so a WLAN leaves it out — `tagged: true` there is refused | Bound |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
@@ -136,6 +136,30 @@ that only joins does not ([`hardening`](hardening.md)).
 - **Secrets are references.** A WLAN passphrase and a PPPoE password can only
   be written as `vault:<entry>`; that is the field's type, not a check that
   could be forgotten on the next secret-bearing field.
+- **A WLAN is joined by WPA3-Personal alone** (the cryptography standard of
+  2026-12-13): SAE, whose handshake an eavesdropper cannot attack offline as
+  WPA2's, and protected management frames, required — the profile's
+  `key-mgmt=sae` and `pmf=3`. There is no WPA2 and no transition mode: an
+  access point that offers WPA2 alone is not joined. Hash-to-element, SAE's
+  side-channel-free derivation (IEEE 802.11-2020, after Dragonblood), is used
+  wherever the access point offers it, as NetworkManager tells
+  `wpa_supplicant` (`SaePwe=2`, since NetworkManager 1.36). **Requiring it is
+  not possible yet**: NetworkManager 1.52 has no setting for `sae_pwe=1` and
+  sets the supplicant's value itself, so the machine follows an access point
+  that offers hunting-and-pecking alone, whose side channels Debian 13's
+  `wpa_supplicant` 2.10 has the published fixes for. H2E becomes required on
+  the client once NetworkManager can say so; an atomos access point (Q-348)
+  takes H2E alone from the start, and the access point the tests stand for
+  is configured for it alone (`sae_pwe=1`) -- that `wpa_supplicant`'s
+  access-point mode carries the setting through is shown on a booted machine
+  in stage 3.
+- **A PPPoE session never proves itself by MS-CHAPv1 or EAP** (the
+  cryptography standard of 2026-12-13). MS-CHAPv1's response falls to single
+  DES keys (RFC 2433), and EAP-MD5 — the method a provider asks for over EAP
+  — authenticates nobody to the machine and hands an eavesdropper what an
+  offline dictionary attack needs (RFC 3748, 5.4). Every session's profile
+  refuses both (`refuse-eap`, `refuse-mschap`), chosen or negotiated; EAP is
+  refused whole, as NetworkManager has no setting for one of its methods.
 - **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
   off as a stack rather than partly supported.
 - **The internet is behind a network we join.** A network whose `internet` is
@@ -195,11 +219,14 @@ level is the one the code assigns:
 | `networks:priority/<network>` | L3 | Each of several ways out (Q-272): `ip -4 route show default dev <network>` has its default route at the metric its place derives, ` metric 200` a whole word so that 200 cannot pass on 2000. Broken by taking the route away, mended by bringing the profile up again |
 | `networks:linkdown_ignored/<network>` | L2 | Each of several ways out: `/proc/sys/net/ipv4/conf/<network>/ignore_routes_with_linkdown` is `1` -- a way out whose cable is out is left aside, and the next taken |
 | `networks:wifi/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |
+| `networks:wifi_sae/<network>` | L2 | The profile joins by SAE with protected management frames required — `sae`, `3` for `802-11-wireless-security.key-mgmt` and `.pmf` after the profile's name, as `nmcli -g` prints them, compared whole. Broken by writing `wpa-psk` in its place |
+| `networks:wifi_sae_agreed/<network>` | L3 | What the radio agreed: `wpa_supplicant`, asked over the bus for the network's interface (`GetInterface`), names `SAE`, `FT-SAE`, or either over SAE's group-dependent hash (`SAE-EXT-KEY`, `FT-SAE-EXT-KEY`, as Wi-Fi 7 agrees it) as its `CurrentAuthMode`. Asked over the bus because the supplicant's control socket answers into the client's `/tmp`, which its confined unit does not share. Whether hash-to-element was used the supplicant does not say: the claim holds SAE, not H2E. Broken by the radio leaving the network, mended by joining again |
 | `networks:wifi_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
 | `networks:pppoe_secret_not_in_image/<network>` | L2 | `pppoe.password-flags` is `1`: an agent holds the secret, the profile does not |
 | `networks:secret_from_vault/<network>` | L3 | Where the vault opens at boot: the keyring's journal says `NetworkManager was given the secret of <network>, <setting>.<key>` — `pppoe.password` or `802-11-wireless-security.psk` — which it says each time it answers, by network and setting and never with the secret |
-| `networks:pppoe_authentication/<network>` | L2 | The profile refuses the methods not chosen — `no`, `yes`, `yes` for PAP, as `nmcli -g` prints them, a line each after the profile's name, compared whole — and none when nothing was chosen: `no`, `no`, `no`, negotiated |
+| `networks:pppoe_authentication/<network>` | L2 | The profile refuses the methods not chosen — `no`, `yes`, `yes` for PAP, as `nmcli -g` prints them, a line each after the profile's name, compared whole — and none of the three when nothing was chosen: `no`, `no`, `no`, negotiated |
+| `networks:pppoe_weak_methods_refused/<network>` | L2 | The profile refuses EAP and MS-CHAPv1 whatever was chosen — `yes`, `yes` for `ppp.refuse-eap` and `ppp.refuse-mschap` after the profile's name, compared whole. Broken by letting EAP in again. That the running session declines them is the acceptance tests': their provider asks for EAP-MD5 or MS-CHAPv1 first, and the machine declines it for the method it was told, as `atomos test`'s provider asks for EAP-MD5 first of every image |
 | `networks:pppoe_keepalive/<network>` | L2 | The profile asks whether the line is there every ten seconds, gives it up after three unanswered, and dials again however long it is gone — `10`, `3`, `0` as `nmcli -g` prints them, compared whole. Without it, pppd asks nothing, and a provider whose line dies without a word leaves the machine on a session that carries nothing, for good; the acceptance test stands a provider whose line goes dead in front of a machine, which notices and dials again (Q-157) |
 | `networks:pppoe_session/<network>` | L3 | The device of the network's name is a `ppp` link with a global IPv4 address: the session is up |
 | `networks:pppoe_runs_over/<network>` | L3 | Where the binding is known: the socket (`<network>_port`) or the VLAN device (`<network>_vlan`) the session runs over is up, and has no address at all |

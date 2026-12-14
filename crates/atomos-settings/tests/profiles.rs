@@ -332,11 +332,13 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
     for line in [
         "type=wifi\n",
         "ssid=Office 5GHz\n",
-        "psk-flags=1\n",
+        // WPA3-Personal alone, management frames protected, required.
+        "[wifi-security]\nkey-mgmt=sae\npmf=3\npsk-flags=1\n",
         "method=auto\n",
     ] {
         assert!(office.contains(line), "{line:?} in:\n{office}");
     }
+    assert!(!office.contains("wpa-psk"), "no WPA2:\n{office}");
     assert!(
         !office.contains("never-default"),
         "the way out routes by default:\n{office}"
@@ -457,14 +459,18 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     for line in [
         "type=pppoe\ninterface-name=external\nautoconnect-retries=0\n",
         "[pppoe]\nparent=external_port\nusername=isp-user@provider\npassword-flags=1\n",
-        // Asked whether its line is there, and nothing refused: negotiated.
-        "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\n\n[ipv4]\nmethod=auto\n",
+        // Asked whether its line is there, and negotiated: nothing refused
+        // but EAP and MS-CHAPv1, which are refused always.
+        "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\nrefuse-eap=true\nrefuse-mschap=true\n\n\
+         [ipv4]\nmethod=auto\n",
         "[ipv6]\nmethod=disabled\n",
     ] {
         assert!(session.contains(line), "{line:?} in {session}");
     }
     assert!(!session.contains("never-default"), "the way out: {session}");
-    assert!(!session.contains("refuse-"), "negotiated: {session}");
+    for negotiated in ["refuse-pap", "refuse-chap", "refuse-mschapv2"] {
+        assert!(!session.contains(negotiated), "negotiated: {session}");
+    }
     assert!(!session.contains("password="), "no secret: {session}");
 }
 

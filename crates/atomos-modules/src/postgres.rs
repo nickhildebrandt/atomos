@@ -40,8 +40,8 @@
 //!   cluster `pg_createcluster` made, and its log. The snakeoil key and
 //!   certificate `ssl-cert` made, which would be the same in every image, the
 //!   package facility takes out after every install, whoever asked for the
-//!   package, and the machine makes its own at its start
-//!   ([`crate::machine_unique`]): the server here reads neither.
+//!   package, and nothing makes again ([`crate::machine_unique`]): the
+//!   server here reads neither.
 //! - **Each declared database, and the role that owns it**, logging in as
 //!   nobody (Q-216), made at every boot where missing and never dropped; no
 //!   database is open to every role.

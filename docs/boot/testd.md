@@ -29,7 +29,7 @@ the thing that asks.
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with the keymap console-setup compiled from the named layout when the image was built -- the one `cached_*.kmap.gz` in `/etc/console-setup`, which no boot compiles again ([keyboard](../modules/keyboard.md)) -- key by key and letters included — the letters are what a layout is about, and `dumpkeys` writes them in the kernel's own encoding, which is read as the character. True whichever service applied it, false when nothing did, and false when either cannot be read: nothing to compare is not agreement. Broken by binding one key the claim compares to `@` with `loadkeys`, and mended by loading the compiled keymap back |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | Whether the clock answers a time request on an address | It asks, the way a client does: one NTP request from a socket of its own, and only a server's reply to that request counts — mode 4, with the request's transmit time given back as its origin. A clock that has nobody to ask yet still answers, saying so, and that is an answer: whether it is synchronised is a question about the networks it asks |
-| That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh`, and the snakeoil key ssl-cert's users read, which a unit makes at its start, only as `/etc/ssl/private/ssl-cert-snakeoil.key` ([what a package makes for one machine](../modules/apt.md#what-a-package-makes-for-one-machine)) |
+| That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh`. Nothing else is: ssl-cert's snakeoil pair is made nowhere (the cryptography standard of 2026-12-13), so one found is a leak like any other key ([what a package makes for one machine](../modules/apt.md#what-a-package-makes-for-one-machine)) |
 | That nothing under a directory keeps a log of its own | It can walk it: every regular file but the excused ones, which are the journal's, is a file somebody writes a log into beside the journal. A link is neither followed nor counted — `README` points at systemd's documentation, and a log that is a link to `/dev/null` is a log of nothing — and a directory is no log. A directory it cannot read fails the claim |
 
 | It cannot answer | Who can |
@@ -326,8 +326,15 @@ NetworkManager starts. For the `n`th network it moves the access point's
 radio -- the one after the machine's -- and the card into a network namespace
 of their own, `air<n>`, so that the machine reaches the wire through the air
 alone; bridges the two, the radio made an access point first, which a bridge
-takes and a station it does not; and starts `wpa_supplicant` there as a WPA2
-access point on the 2.4 GHz band's first channel. The prober stands on the
+takes and a station it does not; and starts `wpa_supplicant` there as an
+access point on the 2.4 GHz band's first channel, as an atomos access point is
+to be (the cryptography standard of 2026-12-13): WPA3-Personal alone, SAE with
+hash-to-element alone (`sae_pwe=1`) and protected management frames required
+(`ieee80211w=2`), so that a machine that joins it has used all three --
+once stage 3 has shown, on a booted machine, that `wpa_supplicant`'s
+access-point mode carries `sae_pwe` and `sae_password` through. The
+passphrase is written in hex as `sae_password`, of any length SAE takes. The
+prober stands on the
 network at the wire's other end as on any wire -- its DHCP server, its names,
 its probes -- and a cable pulled there is the access point's uplink gone.
 Each is said on the console:

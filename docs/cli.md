@@ -393,7 +393,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  243                                                                                │
+│ Expectations  244                                                                                │
 │ Build steps   30                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        57d3e0a5dce7  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        3cd59df94a41  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        e7b213328766  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   f73cf557d902  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     764a14b16cd9  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        be3542ab981d  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   a2652497b86e  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     1bfd0d2e6ad7  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1394,8 +1394,11 @@ test's copy of the vault, so it needs the vault as [a vault opened at
 boot](#a-vault) does — and nothing else, and it carries what the session
 carries to the prober, which stands beyond it as the world and its name server
 (the addresses are [the specification's](boot/testd.md#a-network-dialed-by-pppoe)).
-It asks for the password by PAP, and by CHAP where the image asks for that
-instead, as a provider's concentrator takes either.
+It asks first for EAP-MD5, which every image must decline (MS-CHAPv1 and EAP
+are refused always, by the cryptography standard of 2026-12-13): an image that
+agrees never has its session, and the provider says so. Then it asks for the
+password by PAP where the image asks for that, and by CHAP otherwise, as a
+provider's concentrator takes either.
 What the provider saw is kept beside what both machines said when a claim does
 not hold. A network that dials on a wire it shares with another is refused: the
 provider stands on a wire of its own.

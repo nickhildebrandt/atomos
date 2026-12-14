@@ -324,6 +324,43 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     drop(concentrator);
 }
 
+#[test]
+fn a_provider_that_hangs_up_asking_for_another_method_asks_the_next_session_for_it_first() {
+    // The session after asks MS-CHAPv1 first, on the wire as RFC 2433 names
+    // it, where the first was asked PAP: one boot is held to declining both
+    // methods no machine may agree to.
+    let place = Place::new("asking");
+    let at = place.path();
+    let concentrator = Concentrator::start(&at, terms(false)).expect("started");
+    let machine = Card::of(concentrator.netdev());
+    bring_up(&machine);
+    concentrator.hang_up_asking(Proof::MsChapV1);
+    let ended = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
+    assert_eq!(ended[15], 0xa7, "PADT");
+
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x19, 0, &[])));
+    let confirmed = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
+    assert_eq!(
+        (confirmed[15], &confirmed[16..18]),
+        (0x65, &[0, 2][..]),
+        "PADS, session 2"
+    );
+    let magic = [5, 6, 1, 2, 3, 4];
+    machine.send(&ethernet(
+        [0xff; 6],
+        CARD,
+        0x8864,
+        &pppoe(0, 2, &ppp(0xc021, 1, 1, &magic)),
+    ));
+    let asked = machine.until(|frame| frame[20..22] == [0xc0, 0x21] && frame[22] == 1);
+    assert_eq!(
+        &asked[26..31],
+        &[3, 5, 0xc2, 0x23, 0x80],
+        "MS-CHAPv1 asked first"
+    );
+    drop(concentrator);
+}
+
 /// Whether any of the concentrator's own sockets is still in `at`.
 fn socket_left(at: &Path) -> bool {
     ["provider.sock", "beyond.sock"]

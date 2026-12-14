@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_pppoe::Concentrator;
+use atomos_pppoe::{Concentrator, Proof};
 
 use super::booted::{reported, tail};
 use super::building::{every_machine_keyed, shipped, signing_keys};
@@ -353,6 +353,31 @@ pub(crate) fn provider_saw(provider: &Concentrator, step: &str, patience: Durati
     }
 }
 
+/// That in what the provider `seen` of a session, it asked for `declined`
+/// first and the machine declined it -- never agreeing to it -- then proved
+/// itself by `then` (the cryptography standard of 2026-12-13: MS-CHAPv1 and
+/// EAP-MD5 are refused always).
+pub(crate) fn declined_for(seen: &[String], declined: Proof, then: Proof) {
+    for step in [
+        format!("LCP declined {declined}"),
+        format!("{then} accepted"),
+    ] {
+        assert!(seen.contains(&step), "{step}: {seen:?}");
+    }
+    let agreed = |saw: &String| saw.starts_with("LCP: the machine agreed to");
+    assert!(!seen.iter().any(agreed), "{seen:?}");
+}
+
+/// What the provider `seen` from its first hang-up on: the session dialled
+/// after it.
+pub(crate) fn hung_up(seen: &[String]) -> Vec<String> {
+    let after = seen
+        .iter()
+        .position(|step| step == "hung up session 1")
+        .unwrap_or_else(|| panic!("never hung up: {seen:?}"));
+    seen[after..].to_vec()
+}
+
 /// A machine that serves its database to the office (Q-264).
 pub(crate) const DATABASE_CONFIGURATION: &str = "data/machines/database.atomos.yaml";
 
@@ -455,4 +480,22 @@ pub(crate) fn broke_as_it_should(said: &str) {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// That `atomos test` said it started the machine under Secure Boot, on
+/// firmware enrolling its db certificate (M0.47) -- a key of the test's own,
+/// which [`atomos_test_run`] makes -- and that OpenZFS's module, its build
+/// signed it with, loaded there under `module.sig_enforce=1`: the ARC is
+/// what it was loaded with, and the pool is imported.
+pub(crate) fn zfs_loaded_under_secure_boot(said: &str) {
+    assert!(
+        said.contains("starts under Secure Boot"),
+        "not started under Secure Boot:\n{said}"
+    );
+    for claim in ["storage:arc", "storage:imported/data"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold, so zfs.ko did not load:\n{said}"
+        );
+    }
 }

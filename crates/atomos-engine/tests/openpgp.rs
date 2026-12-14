@@ -295,13 +295,17 @@ fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
 }
 
 #[test]
-fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say() {
-    // Q-283: a key atomos pins by its fingerprint, as Rust's is, signs with
+fn a_primary_anchored_by_its_pin_signs_whatever_its_own_signatures_say() {
+    // Q-283: a key atomos pins by the SHA-256 of its key packet signs with
     // its primary on that alone -- here one whose own newest signature says
     // it does not sign -- and an anchor names a key the keyring holds.
     let mut certifies = crafted("test-primary-certifies.pgp");
     let primary = certifies.fingerprints().remove(0);
-    assert!(!certifies.anchor(&"0".repeat(40)), "no such key");
+    let pin = certifies.pins().remove(0);
+    assert_eq!(pin.len(), 64, "SHA-256, in hex: {pin}");
+    assert!(!certifies.anchor(&"0".repeat(64)), "no such key");
+    // Its fingerprint, SHA-1, names the key and pins nothing.
+    assert!(!certifies.anchor(&primary), "a fingerprint is no pin");
     assert!(
         verify(
             &certifies,
@@ -312,7 +316,7 @@ fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say()
         "not yet"
     );
     assert!(
-        certifies.anchor(&primary.to_ascii_lowercase()),
+        certifies.anchor(&pin.to_ascii_uppercase()),
         "held, in either case"
     );
     let verified = verify(
@@ -321,6 +325,7 @@ fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say()
         made(HOUR / 4),
     )
     .expect("signed by the anchored primary");
+    // Said by its fingerprint, the name it is published by.
     assert_eq!(verified.signers, [primary]);
     // What it signs is still held to its signature.
     let mut changed = common::fixture("openpgp", "test-by-primary.txt");
@@ -330,6 +335,61 @@ fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say()
         verify(&certifies, &changed, made(HOUR / 4)),
         Err(Error::Forged(_))
     ));
+}
+
+#[test]
+fn a_pinned_key_s_revocation_over_sha1_ends_it_as_its_other_signatures_cannot_vouch() {
+    // The case pinning exists for: an RSA-3072 key whose self-signatures
+    // are over SHA-1, signing over SHA-256. Unpinned it signs nothing, its
+    // own word counting for nothing; pinned it signs. Its revocation of
+    // itself, over SHA-1 as well, still ends it, pinned or not: honouring a
+    // revocation can only refuse.
+    let message = common::fixture("openpgp", "test-by-sha1-key.txt");
+    let mut aged = crafted("test-sha1-key.pgp");
+    assert!(
+        verify(&aged, &message, made(HOUR / 4)).is_err(),
+        "a SHA-1 self-signature vouches for nothing"
+    );
+    let pin = aged.pins().remove(0);
+    assert!(aged.anchor(&pin), "held");
+    verify(&aged, &message, made(HOUR / 4)).expect("signed by the pinned key");
+
+    let mut revoked = crafted("test-sha1-key-revoked.pgp");
+    assert_eq!(revoked.pins(), std::slice::from_ref(&pin), "one key");
+    assert!(revoked.anchor(&pin), "held");
+    let Err(Error::Unsigned(why)) = verify(&revoked, &message, made(HOUR / 4)) else {
+        panic!("signed by a pinned key that revoked itself over SHA-1");
+    };
+    assert!(
+        why.ends_with("not a key the image trusts to sign now"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_pinned_primary_that_revoked_itself_signs_nothing() {
+    // The same key, its revocation of itself taken in: anchored or not, it
+    // signs nothing -- a pin vouches for the key material, never against
+    // the key's own word that it is done.
+    let mut revoked = crafted("test-primary-revoked.pgp");
+    let pin = revoked.pins().remove(0);
+    assert_eq!(
+        pin,
+        crafted("test-primary-certifies.pgp").pins().remove(0),
+        "one key"
+    );
+    assert!(revoked.anchor(&pin), "held");
+    let Err(Error::Unsigned(why)) = verify(
+        &revoked,
+        &common::fixture("openpgp", "test-by-primary.txt"),
+        made(HOUR / 4),
+    ) else {
+        panic!("signed by an anchored key that revoked itself");
+    };
+    assert!(
+        why.ends_with("not a key the image trusts to sign now"),
+        "{why}"
+    );
 }
 
 #[test]

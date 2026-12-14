@@ -13,15 +13,18 @@ use atomos_engine::openpgp::{Keyring, verify};
 const SIGNED: &[u8] = include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-signed.txt");
 
 /// One run: the key file, then the message checked against it -- which is
-/// what makes every binding and self-signature in it be checked.
+/// what makes every binding and self-signature in it be checked -- and again
+/// with every primary key anchored by its pin (Q-283), which a pinned key's
+/// revocation of itself is checked by.
 fn exercise(data: &[u8]) {
     let mut keyring = Keyring::default();
     if keyring.read(data).is_ok() {
-        let _ = verify(
-            &keyring,
-            SIGNED,
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500),
-        );
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500);
+        let _ = verify(&keyring, SIGNED, now);
+        for pin in keyring.pins() {
+            keyring.anchor(&pin);
+        }
+        let _ = verify(&keyring, SIGNED, now);
     }
 }
 

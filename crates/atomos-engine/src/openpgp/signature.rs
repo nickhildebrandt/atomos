@@ -98,6 +98,36 @@ impl Hash {
     }
 }
 
+/// The digests a revocation counts over though no other signature does:
+/// SHA-1 and SHA-224. Honouring a revocation can only end a key -- one a
+/// collision forged refuses what the key signs and admits nothing -- and a
+/// key pinned for its material (Q-283) is one whose own signatures, its
+/// revocation among them, are as old as it is (the cryptography standard of
+/// 2026-12-13). MD5 and RIPEMD-160 stay out: RFC 9580 forbids making a
+/// signature with either, and no key atomos pins was given one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    Sha1,
+    Sha224,
+}
+
+impl Ending {
+    fn of(byte: u8) -> Option<Self> {
+        match byte {
+            2 => Some(Self::Sha1),
+            11 => Some(Self::Sha224),
+            _ => None,
+        }
+    }
+
+    fn digest(self) -> openssl::hash::MessageDigest {
+        match self {
+            Self::Sha1 => openssl::hash::MessageDigest::sha1(),
+            Self::Sha224 => openssl::hash::MessageDigest::sha224(),
+        }
+    }
+}
+
 /// The signature value, as the algorithm that made it writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Value {
@@ -117,6 +147,8 @@ pub(super) struct Signature {
     pub(super) kind: Kind,
     /// The digest, when it is one this accepts.
     hash: Option<Hash>,
+    /// The digest, when it is one only a revocation counts over.
+    ending: Option<Ending>,
     /// Whether the digest is one OpenPGP names, weak or not.
     digest_named: bool,
     /// The bytes the trailer hashes: from the version to the end of the
@@ -218,6 +250,7 @@ impl Signature {
         let mut signature = Self {
             kind,
             hash,
+            ending: Ending::of(digest),
             digest_named: Hash::named(digest),
             hashed: body[..6 + usize::from(hashed_length)].to_vec(),
             trailer: {
@@ -302,9 +335,28 @@ impl Signature {
     /// Whether `key` made this over `data` -- the bytes the kind of signature
     /// says, without the trailer, which this adds.
     pub(super) fn made_by(&self, key: &PublicKey, data: &[&[u8]]) -> bool {
-        let Some(hash) = self.hash else {
-            return false;
-        };
+        self.hash
+            .is_some_and(|hash| self.made_with(hash.digest(), key, data))
+    }
+
+    /// Whether `key` made this revocation over `data`: as [`Self::made_by`],
+    /// and over the digests only a revocation counts over ([`Ending`]).
+    pub(super) fn revocation_made_by(&self, key: &PublicKey, data: &[&[u8]]) -> bool {
+        matches!(self.kind, Kind::KeyRevocation | Kind::SubkeyRevocation)
+            && match (self.hash, self.ending) {
+                (Some(hash), _) => self.made_with(hash.digest(), key, data),
+                (None, Some(ending)) => self.made_with(ending.digest(), key, data),
+                (None, None) => false,
+            }
+    }
+
+    /// Whether `key` made this over `data` with `digest`.
+    fn made_with(
+        &self,
+        digest: openssl::hash::MessageDigest,
+        key: &PublicKey,
+        data: &[&[u8]],
+    ) -> bool {
         if !self.understood {
             return false;
         }
@@ -318,10 +370,10 @@ impl Signature {
         message.extend_from_slice(&self.hashed);
         message.extend_from_slice(&self.trailer);
 
-        let Ok(digest) = openssl::hash::hash(hash.digest(), &message) else {
+        let Ok(hashed) = openssl::hash::hash(digest, &message) else {
             return false;
         };
-        if digest[..2] != self.left {
+        if hashed[..2] != self.left {
             return false;
         }
         match (key, &self.value) {
@@ -333,7 +385,7 @@ impl Signature {
                 }
                 let mut padded = vec![0; modulus.len() - signature.len()];
                 padded.extend_from_slice(signature);
-                rsa_verifies(hash, (modulus, exponent), &message, &padded).unwrap_or(false)
+                rsa_verifies(digest, (modulus, exponent), &message, &padded).unwrap_or(false)
             }
             // EdDSA in a version-4 signature signs the digest, not the data.
             (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
@@ -343,7 +395,7 @@ impl Signature {
                 let mut value = [0u8; 64];
                 value[32 - r.len()..32].copy_from_slice(r);
                 value[64 - s.len()..].copy_from_slice(s);
-                ed25519_verifies(point, &digest, &value).unwrap_or(false)
+                ed25519_verifies(point, &hashed, &value).unwrap_or(false)
             }
             _ => false,
         }
@@ -373,11 +425,23 @@ impl Signature {
     }
 }
 
+/// The sizes of RSA key whose signatures count, in bits of the modulus (the
+/// cryptography standard of 2026-12-13): 3072 at the least, the 128 bits of
+/// security BSI TR-02102-1 asks of RSA -- every key atomos verifies with is
+/// RSA 4096 or Ed25519 -- and 8192 at the most, past which a key buys
+/// nothing anybody signs with and costs the verifier time.
+const RSA_BITS: std::ops::RangeInclusive<i32> = 3072..=8192;
+
+/// Whether an RSA key of `bits` is one whose signatures count.
+fn rsa_counts(bits: i32) -> bool {
+    RSA_BITS.contains(&bits)
+}
+
 /// Whether the RSA key `(modulus, exponent)` signed `message` with
-/// `signature`, PKCS #1 v1.5 over `hash` -- and is no shorter than 2048 bits,
-/// below which a key's signature vouches for nothing.
+/// `signature`, PKCS #1 v1.5 over `hash` -- and is of a size in
+/// [`RSA_BITS`], outside which a key's signature vouches for nothing.
 fn rsa_verifies(
-    hash: Hash,
+    digest: openssl::hash::MessageDigest,
     (modulus, exponent): (&[u8], &[u8]),
     message: &[u8],
     signature: &[u8],
@@ -385,11 +449,11 @@ fn rsa_verifies(
     use openssl::bn::BigNum;
     let (modulus, exponent) = (BigNum::from_slice(modulus)?, BigNum::from_slice(exponent)?);
     let key = openssl::rsa::Rsa::from_public_components(modulus, exponent)?;
-    if key.n().num_bits() < 2048 {
+    if !rsa_counts(key.n().num_bits()) {
         return Ok(false);
     }
     let key = openssl::pkey::PKey::from_rsa(key)?;
-    let mut verifier = openssl::sign::Verifier::new(hash.digest(), &key)?;
+    let mut verifier = openssl::sign::Verifier::new(digest, &key)?;
     verifier.set_rsa_padding(openssl::rsa::Padding::PKCS1)?;
     verifier.update(message)?;
     verifier.verify(signature)
@@ -600,6 +664,69 @@ pub(super) mod tests {
         Signature::read(&body).expect("readable")
     }
 
+    /// A signature of `kind` over `data` by the Ed25519 `key`, made over
+    /// the digest OpenPGP numbers `number` -- computed as `digest` -- as a
+    /// signer of that digest makes it.
+    fn ed25519_made_as(
+        (kind, number, digest): (u8, u8, openssl::hash::MessageDigest),
+        key: &openssl::pkey::PKey<openssl::pkey::Private>,
+        data: &[u8],
+    ) -> Signature {
+        let mut body = vec![4, kind, 22, number];
+        body.extend_from_slice(&u16::try_from(MADE.len()).expect("short").to_be_bytes());
+        body.extend_from_slice(&MADE);
+        let mut message = data.to_vec();
+        message.extend_from_slice(&body);
+        message.extend_from_slice(&[0x04, 0xff]);
+        message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
+        let hashed = openssl::hash::hash(digest, &message).expect("a digest");
+        body.extend_from_slice(&[0, 0]);
+        body.extend_from_slice(&hashed[..2]);
+        let (r, s) = ed25519_signs(key, &hashed);
+        body.extend([mpi(&r), mpi(&s)].concat());
+        Signature::read(&body).expect("readable")
+    }
+
+    #[test]
+    fn a_revocation_counts_over_sha1_and_sha224_where_nothing_else_does() {
+        // Honouring a revocation can only refuse: over SHA-1 or SHA-224 it
+        // counts, as a revocation of a key or of a subkey, and as nothing
+        // else; over MD5, PGP 2's, never; and over
+        // SHA-256 as anything does.
+        use openssl::hash::MessageDigest;
+        let data = b"the key's packet";
+        let (key, private) = ed25519();
+        let (other, _) = ed25519();
+        for (number, digest) in [(2, MessageDigest::sha1()), (11, MessageDigest::sha224())] {
+            for kind in [0x20, 0x28] {
+                let revocation = ed25519_made_as((kind, number, digest), &private, data);
+                assert!(
+                    revocation.revocation_made_by(&key, &[data]),
+                    "{kind:#x} {number}"
+                );
+                assert!(
+                    !revocation.made_by(&key, &[data]),
+                    "counts for nothing else"
+                );
+                assert!(
+                    !revocation.revocation_made_by(&other, &[data]),
+                    "another key"
+                );
+                assert!(!revocation.revocation_made_by(&key, &[b"other data"]));
+            }
+            let text = ed25519_made_as((0x01, number, digest), &private, data);
+            assert!(
+                !text.revocation_made_by(&key, &[data]),
+                "a text is no revocation"
+            );
+            assert!(!text.made_by(&key, &[data]), "{number}: too weak to sign");
+        }
+        let md5 = ed25519_made_as((0x20, 1, MessageDigest::md5()), &private, data);
+        assert!(!md5.revocation_made_by(&key, &[data]), "MD5");
+        let strong = ed25519_made_as((0x20, 8, MessageDigest::sha256()), &private, data);
+        assert!(strong.revocation_made_by(&key, &[data]) && strong.made_by(&key, &[data]));
+    }
+
     fn rsa(bits: u32) -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
         let key = openssl::rsa::Rsa::generate(bits).expect("a key");
         let public = PublicKey::Rsa {
@@ -638,9 +765,25 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn an_rsa_key_counts_from_3072_to_8192_bits_and_at_no_other_size() {
+        for (bits, counts) in [
+            (1024, false),
+            (2048, false),
+            (3071, false),
+            (3072, true),
+            (4096, true),
+            (8192, true),
+            (8193, false),
+            (16384, false),
+        ] {
+            assert_eq!(super::rsa_counts(bits), counts, "{bits}");
+        }
+    }
+
+    #[test]
     fn a_good_signature_holds_by_its_own_key_alone_and_over_its_own_data_alone() {
         let data: &[u8] = b"Origin: atomos\r\n";
-        let (rsa_key, rsa_private) = rsa(2048);
+        let (rsa_key, rsa_private) = rsa(3072);
         let (ed_key, ed_private) = ed25519();
         let by_rsa = made_over((1, 8), &MADE, data, |message, _| {
             rsa_signs(&rsa_private, message)
@@ -661,15 +804,16 @@ pub(super) mod tests {
     #[test]
     fn a_signature_that_would_hold_holds_nothing_when_its_key_or_its_form_cannot_vouch() {
         let data: &[u8] = b"Origin: atomos\r\n";
-        // An RSA key of 1024 bits, its signature good as arithmetic.
-        let (short_key, short_private) = rsa(1024);
+        // An RSA key of 2048 bits, its signature good as arithmetic: below
+        // the floor of 3072.
+        let (short_key, short_private) = rsa(2048);
         let by_short = made_over((1, 8), &MADE, data, |message, _| {
             rsa_signs(&short_private, message)
         });
-        assert!(!by_short.made_by(&short_key, &[data]), "under 2048 bits");
+        assert!(!by_short.made_by(&short_key, &[data]), "under 3072 bits");
         // A value longer than the key's modulus, which no key of it makes.
-        let (rsa_key, _) = rsa(2048);
-        let too_long = made_over((1, 8), &MADE, data, |_, _| mpi(&[0xff; 257]));
+        let (rsa_key, _) = rsa(3072);
+        let too_long = made_over((1, 8), &MADE, data, |_, _| mpi(&[0xff; 385]));
         assert!(!too_long.made_by(&rsa_key, &[data]));
         // An Ed25519 half longer than 32 bytes, likewise.
         let (ed_key, ed_private) = ed25519();

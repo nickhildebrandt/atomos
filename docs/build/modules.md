@@ -377,9 +377,9 @@ the test daemon's own TLS checker replaced (Q-249).
 The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with the same list — dpkg asked on the
 machine whether each file is as shipped — and an exemption of its own: the
-host keys `sshd` made for itself on first boot, and the snakeoil key the
-machine made for itself at its start, which the image does not ship and the
-machine is supposed to have.
+host keys `sshd` made for itself on first boot, which the image does not
+ship and the machine is supposed to have. A snakeoil key is not exempt: no
+machine makes one (the cryptography standard of 2026-12-13).
 
 **Nothing anybody may write to.** A file or directory with the world-write bit
 is one any account on the machine can replace: a configuration somebody else

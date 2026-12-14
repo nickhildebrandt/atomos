@@ -551,14 +551,16 @@ fn providers(
             })?;
             let at = run.join(format!("provider{index}"));
             std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-            // PAP asked for first, and CHAP taken where the image asks for
-            // it instead: an image's configuration may refuse either.
+            // EAP-MD5 asked for first, which every image must decline (the
+            // cryptography standard of 2026-12-13) -- an image that agrees
+            // never has its session -- and then PAP or CHAP, whichever the
+            // image asks for, CHAP where it asks for neither.
             let concentrator = atomos_pppoe::Concentrator::start(
                 &at,
                 atomos_pppoe::Terms {
                     account: provider.account.clone(),
                     password: SecretBox::new(Box::from(password.expose_secret().as_slice())),
-                    proof: atomos_pppoe::Proof::Pap,
+                    proof: atomos_pppoe::Proof::EapMd5,
                     beyond: true,
                 },
             )

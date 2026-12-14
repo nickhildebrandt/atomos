@@ -508,9 +508,9 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 "10\n3\n0",
             ),
         },
-        // What was agreed about how to prove it. Absent means negotiate:
-        // nothing is refused, and the stronger method wins because the other
-        // end offers it.
+        // What was agreed about how to prove it. Absent means negotiate
+        // among PAP, CHAP and MS-CHAPv2: none of them is refused, and the
+        // stronger method wins because the other end offers it.
         Expectation {
             // MS-CHAPv2 refused where it was not, and let in where it was.
             breaker: modified(
@@ -533,10 +533,10 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 None => Origin::defaulted("networks.pppoe.authentication"),
             },
             // The profile's name and then its refusals, whole, as `nmcli -g`
-            // prints a profile's values: one a line. Negotiating writes no
-            // `[ppp]` at all, which leaves NetworkManager's own defaults --
-            // refusing nothing -- and the name alone: so that a profile that
-            // is not there does not pass for one that refuses nothing.
+            // prints a profile's values: one a line. Negotiating refuses none
+            // of the three, NetworkManager's own default; the name comes
+            // first so that a profile that is not there does not pass for one
+            // that refuses nothing.
             check: answers(
                 &format!(
                     "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap,ppp.refuse-mschapv2 \
@@ -548,6 +548,25 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                     as_nmcli_prints(name),
                     refusals(pppoe.authentication.as_ref().map(|m| m.value))
                 ),
+            ),
+        },
+        // The two methods the cryptography standard (2026-12-13) never
+        // admits, refused whatever was chosen or negotiated: EAP, whose
+        // method a provider asks for is EAP-MD5, and MS-CHAPv1. That the
+        // running pppd declines them is the acceptance test's, whose
+        // provider asks for each first.
+        Expectation {
+            // EAP let in again.
+            breaker: modified(name, "ppp.refuse-eap no"),
+            id: format!("networks:pppoe_weak_methods_refused/{name}"),
+            level: Level::Two,
+            origin: Origin::placed("networks.address", &network.address),
+            check: answers(
+                &format!(
+                    "nmcli -g connection.id,ppp.refuse-eap,ppp.refuse-mschap connection show {}",
+                    quoted(name)
+                ),
+                &format!("{}\nyes\nyes", as_nmcli_prints(name)),
             ),
         },
     ]);
@@ -880,6 +899,22 @@ fn nobodys(config: &Config) -> String {
     format!("{a}.{b}.{c}.{d}")
 }
 
+/// What `networks:wifi_sae_agreed/` runs, the interface its first argument:
+/// `wpa_supplicant`'s object for it, by `GetInterface`, and that object's
+/// `CurrentAuthMode` -- `SAE` or `FT-SAE` once associated, and `SAE-EXT-KEY`
+/// or `FT-SAE-EXT-KEY` where both ends agreed SAE's group-dependent hash
+/// (IEEE 802.11-2024, AKM suites 24 and 25: SAE still, and stronger);
+/// `INACTIVE` before -- as `wpa_supplicant` names the key management it
+/// agreed. Asked
+/// over the bus because the supplicant's control socket answers a client in
+/// the client's `/tmp`, which its unit's own does not share.
+const SAE_AGREED: &str = "path=$(busctl call fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 \
+     fi.w1.wpa_supplicant1 GetInterface s \"$1\" | cut -d'\"' -f2) && [ -n \"$path\" ] && \
+     mode=$(busctl get-property fi.w1.wpa_supplicant1 \"$path\" \
+     fi.w1.wpa_supplicant1.Interface CurrentAuthMode) && \
+     case \"$mode\" in 's \"SAE\"'|'s \"FT-SAE\"'|'s \"SAE-EXT-KEY\"'|'s \"FT-SAE-EXT-KEY\"') ;; \
+     *) echo \"$1 agreed $mode\"; exit 1 ;; esac";
+
 fn wifi(network: &Network) -> Vec<Expectation> {
     let Some(wifi) = &network.wifi else {
         return Vec::new();
@@ -910,6 +945,55 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 ),
                 &as_nmcli_prints(&wifi.ssid.value),
             ),
+        },
+        // WPA3-Personal alone (the cryptography standard of 2026-12-13):
+        // SAE and protected management frames, required -- as `nmcli -g`
+        // prints the two, the name first so that a profile that is not there
+        // does not pass. The keyfile's key management is the setting a
+        // weakened profile changes.
+        Expectation {
+            // WPA2 written in its place.
+            breaker: modified(
+                &network.name.value,
+                "802-11-wireless-security.key-mgmt wpa-psk",
+            ),
+            id: format!("networks:wifi_sae/{}", network.name.value),
+            level: Level::Two,
+            origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
+            check: answers(
+                &format!(
+                    "nmcli -g connection.id,802-11-wireless-security.key-mgmt,\
+                     802-11-wireless-security.pmf connection show {}",
+                    quoted(&network.name.value)
+                ),
+                &format!("{}\nsae\n3", as_nmcli_prints(&network.name.value)),
+            ),
+        },
+        // And what the radio agreed: wpa_supplicant, asked over the bus for
+        // the network's interface, authenticated by SAE (its fast
+        // transition, FT-SAE, and either over the group-dependent hash,
+        // SAE-EXT-KEY) -- never WPA2. Whether hash-to-element was used is
+        // not something the supplicant says: the access point the test
+        // stands for is configured for it alone, and stage 3 holds it to
+        // that on a booted machine. Broken by the radio leaving the network,
+        // which agrees nothing; joined again by the mend.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("nmcli device disconnect {}", quoted(&network.name.value)),
+                mends: format!("nmcli connection up {}", quoted(&network.name.value)),
+            },
+            id: format!("networks:wifi_sae_agreed/{}", network.name.value),
+            level: Level::Three,
+            origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    SAE_AGREED.to_owned(),
+                    "sh".to_owned(),
+                    network.name.value.clone(),
+                ],
+            },
         },
         // The negative that matters: the passphrase is a reference in the
         // configuration, and the plaintext must not have become a literal

@@ -12,8 +12,8 @@ module it built elsewhere: every operator's build makes its own, once per
 kernel, and keeps it.
 
 **Which OpenZFS is atomos's**: one release, pinned in this module by its
-version, its SHA-256 and the key its project signs releases with, carried by
-fingerprint -- today **2.4.5**, the newest of the stable series 2.4. A patch
+version, its SHA-256 and the key its project signs releases with, pinned by
+the SHA-256 of its key packet, its fingerprint a name only -- today **2.4.5**, the newest of the stable series 2.4. A patch
 release of the same series comes with an atomos update; another series only
 with the migrations it needs; a pool's new features only by a migration.
 Nobody chooses it in a configuration.
@@ -63,8 +63,8 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    image -- by dpkg in the sandbox, the extractor resolving its packages,
    and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
-   `zfs-<version>.sha256.asc`, verified against the release key by
-   fingerprint), and kept with the downloads; then one sandbox run of fixed
+   `zfs-<version>.sha256.asc`, verified against the release key by its
+   pin), and kept with the downloads; then one sandbox run of fixed
    commands, no shell: unpack, `configure`, `make`, `make install-strip`,
    `strip --strip-debug` of the two modules taken from the build tree --
    never through `modules_install`, whose signing with a key that is not

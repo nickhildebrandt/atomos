@@ -128,3 +128,21 @@ sed 's/^:-----BEGIN/-----BEGIN/' "$GNUPGHOME/openpgp-revocs.d/$fingerprint.rev" 
     > "$home/revocation.asc"
 "${gpg[@]}" --import "$home/revocation.asc"
 "${gpg[@]}" --export > "$here/test-primary-revoked.pgp"
+
+# A second key, of its own home: an RSA-3072 primary whose self-signatures and
+# whose revocation of itself are over SHA-1, as a key made years ago and
+# pinned for its material is. What it signs is over SHA-256. Its revocation,
+# taken in, still ends it: honouring a revocation can only refuse.
+old="$(mktemp -d)"
+trap 'rm -rf "$home" "$old"' EXIT
+weak=(gpg --batch --quiet --pinentry-mode loopback --passphrase '' --faked-system-time "$at!"
+    --homedir "$old" --cert-digest-algo SHA1 --allow-weak-key-signatures
+    --allow-weak-digest-algos)
+"${weak[@]}" --quick-generate-key 'atomos old <old@atomos.invalid>' rsa3072 cert,sign never
+aged="$("${weak[@]}" --with-colons --list-keys | awk -F: '/^fpr/ { print $10; exit }')"
+"${weak[@]}" --export > "$here/test-sha1-key.pgp"
+printf '%s' "$message" | "${weak[@]}" --clearsign --local-user "$aged!" --digest-algo SHA256 \
+    > "$here/test-by-sha1-key.txt"
+sed 's/^:-----BEGIN/-----BEGIN/' "$old/openpgp-revocs.d/$aged.rev" > "$old/revocation.asc"
+"${weak[@]}" --import "$old/revocation.asc"
+"${weak[@]}" --export > "$here/test-sha1-key-revoked.pgp"

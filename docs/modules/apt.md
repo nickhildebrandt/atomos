@@ -237,9 +237,9 @@ step installs by name as well -- a `services` entry's.
 
 | Package | What | Where | What the image has instead |
 | --- | --- | --- | --- |
-| `ssl-cert` | The snakeoil key | `/etc/ssl/private/ssl-cert-snakeoil.key` | Nothing; `atomos-snakeoil.service` makes the machine's own pair at its start (below) |
-| `ssl-cert` | The snakeoil certificate | `/etc/ssl/certs/ssl-cert-snakeoil.pem` | The same unit's |
-| `ssl-cert` | The link that names the certificate by its hash | `/etc/ssl/certs/<hash>.<n>`, every link there to `ssl-cert-snakeoil.pem` | The same unit's |
+| `ssl-cert` | The snakeoil key | `/etc/ssl/private/ssl-cert-snakeoil.key` | Nothing, and nothing made on the machine either (below) |
+| `ssl-cert` | The snakeoil certificate | `/etc/ssl/certs/ssl-cert-snakeoil.pem` | Nothing, likewise |
+| `ssl-cert` | The link that names the certificate by its hash | `/etc/ssl/certs/<hash>.<n>`, every link there to `ssl-cert-snakeoil.pem` | Nothing, likewise |
 | `openssh-server` | The SSH host keys | `/etc/ssh/ssh_host_*` | Nothing; the [ssh](ssh.md) module's `sshd-keygen.service` makes the machine's own at every start that finds none -- once, where the vault keeps it |
 | `systemd` | The machine id | `/etc/machine-id` | Empty, so that atomos-init and systemd put the machine's own there at boot ([identity](identity.md)) |
 | `dbus-daemon` | D-Bus's machine id | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id` |
@@ -253,38 +253,17 @@ systemd's own two secrets are made by no script today; they are listed
 because the build's audit reads for a private key's text and would see
 neither.
 
-**Where a package's programs expect the material**, the image makes the
-machine's own at its start. ssl-cert's users -- PostgreSQL's, Dovecot's and
-Postfix's Debian configurations among them -- name the snakeoil pair, so where
-a step's install made it, this module writes `atomos-snakeoil.service`: a unit
-of atomos's own ([systemd-unit](systemd-unit.md)), under the baseline,
-`ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key`, ordered before
-`network-pre.target` -- before the network is set up, and so before every
-daemon that waits for it -- which makes the pair as ssl-cert's own
-`make-ssl-cert generate-default-snakeoil` makes it: the machine's fully
-qualified name, or the kernel's, a self-signed RSA key of 2048 bits and a
-SHA-256 certificate for ten years, not a CA's, the key `0640` and readable by
-`ssl-cert`, and a link naming the certificate by its hash. It runs as a user
-systemd makes up for it, never as root
-([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)),
-with the two powers making root's files takes -- `CAP_DAC_OVERRIDE` to write
-in `/etc/ssl/private`, `CAP_CHOWN` to give what it made to root -- and
-`/etc/ssl` alone to write in; the certificate and its link are given to root
-after the key. It does not run `make-ssl-cert` itself, which sources
-debconf's `confmodule` at its first line: debconf is package tooling, which
-no finished image carries
-([§12a](../../CONTRIBUTING.md#the-package-tooling-is-not-part-of-a-finished-image)),
-and a machine with ssl-cert made no pair at all once the tooling left
-(stage 3, 2026-12-13). The program stays in the image as ssl-cert shipped
-it.
-
-The root file system an atomos machine runs on is the image under a writable
-layer in memory ([atomos-init](../boot/atomos-init.md)): `/etc` is writable at
-the start and forgets at the stop, so the pair is made at every start, as the
-SSH host key of a machine without a pool is. On the running machine,
-[`hardening:snakeoil_owned`](hardening.md) asks that the key is
-`root:ssl-cert 0640`, the certificate and its hash links root's, and that
-nothing under `/etc/ssl` belongs to an id the image gives nobody.
+**ssl-cert's snakeoil pair is not made at all** (the cryptography standard of
+2026-12-13). What `make-ssl-cert generate-default-snakeoil` makes is a
+self-signed RSA-2048 certificate, below the standard's floor and refused by
+atomos's own TLS audit, and nothing atomos configures reads it: the
+[postgres](postgres.md) module serves the internal CA's certificate.
+PostgreSQL's, Dovecot's and Postfix's Debian configurations name the pair; a
+program an operator adds that reads it finds none and says so, rather than
+serving a certificate nobody can verify. Until 2026-12-13 a unit of atomos's
+own made the pair at every start; it went with this rule. On the running
+machine, [`hardening:no_snakeoil`](hardening.md) asks that neither the key, the
+certificate nor a link to it by its hash is there.
 
 **Material the catalogue does not know** is what the build's audit finds at
 its end, when it is a private key: it refuses the image, naming the file
@@ -369,11 +348,10 @@ that the shared package pool works, and that the same request twice gives
 the same tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds
-nothing, neither the key nor the certificate nor a link to it is in the
-image, and `atomos-snakeoil.service` is, enabled. Without a network, the
-catalogue's own tests take out what each entry names and nothing beside it,
-write the unit only where something it makes again was found, and refuse a
-path they cannot reach, naming what and whose.
+nothing, and neither the key, the certificate, a link to it nor a unit that
+would make it is in the image. Without a network, the catalogue's own tests
+take out what each entry names and nothing beside it, write no unit for the
+pair, and refuse a path they cannot reach, naming what and whose.
 
 `tests/package_units.rs` (the `network` feature) builds the same plain
 `postgresql-17` whole: the server's programs are under
@@ -401,9 +379,10 @@ disabled, or gone with the tooling that shipped it (L3).
   and the message names the file and who wrote it. Either write what the package
   expects to find there, or — if losing the file is genuinely expected — declare
   it in that module's `replaceable`, where the next reader will ask why.
-- **A key a package's script makes is taken out, and made on the machine.**
-  The image never carries ssl-cert's snakeoil pair or the SSH host keys; the
-  machine has its own after its start. A key the build's audit finds is one
+- **A key a package's script makes is taken out, and made on the machine
+  where atomos needs it.** The image never carries the SSH host keys, and the
+  machine has its own after its start; ssl-cert's snakeoil pair is made
+  nowhere. A key the build's audit finds is one
   the catalogue does not know yet: report the package.
 - **Recommends are never installed.** A package that does nothing useful
   without one of its recommends needs that one named as well; the

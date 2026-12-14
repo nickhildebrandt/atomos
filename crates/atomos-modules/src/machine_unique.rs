@@ -19,21 +19,17 @@
 //!
 //! What the image has instead is one of three things ([`Instead`]):
 //!
-//! - **Made again on the machine, at every start where it is missing**, by a
-//!   unit the catalogue ships beside the package ([`Remaking`]), where the
-//!   package's other programs expect to find it -- ssl-cert's snakeoil pair,
-//!   which PostgreSQL's, Dovecot's and Postfix's configurations name;
 //! - **made on the machine by what reads it**, where that already makes its
 //!   own when it finds none -- the SSH host keys, which the `ssh` module's
 //!   unit makes, and systemd's random seed;
 //! - **the identity the machine has when it starts**: `/etc/machine-id`
-//!   emptied and D-Bus's copy a link to it ([`crate::identity`]).
-//!
-//! The root file system an atomos machine runs on is the image under a
-//! writable layer in memory (docs/boot/atomos-init.md), so `/etc` is
-//! writable at every start and forgets at every stop: what a unit makes
-//! there is made again at the next start, as the SSH host key of a machine
-//! with no pool is.
+//!   emptied and D-Bus's copy a link to it ([`crate::identity`]);
+//! - **nothing, on the machine either**, where nothing atomos configures
+//!   reads it and what the package would make is below the cryptography
+//!   standard of 2026-12-13 -- ssl-cert's snakeoil pair, a self-signed
+//!   RSA-2048 certificate, which PostgreSQL's, Dovecot's and Postfix's
+//!   Debian configurations name and atomos's `postgres` module does not: it
+//!   serves the internal CA's certificate.
 //!
 //! Material that is in no entry of the catalogue is what the build's audit
 //! refuses at its end, when it is a private key: a package found making one
@@ -43,8 +39,6 @@ use std::collections::BTreeMap;
 
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-
-use crate::systemd::{self, Capability, Kind, Network, Restart, Service};
 
 /// One kind of material a maintainer script makes for one machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,9 +135,6 @@ fn directly_in<'a>(
 /// What an image carries in the place of material a script made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Instead {
-    /// Nothing; a unit of the catalogue's makes the machine's own at every
-    /// start that finds none, before the services that read it.
-    Remade(&'static Remaking),
     /// Nothing; what reads it makes the machine's own where it finds none --
     /// said by whom.
     MadeOnTheMachine(&'static str),
@@ -151,71 +142,20 @@ pub enum Instead {
     /// which atomos-init and systemd fill, and D-Bus's copy a link to it
     /// ([`crate::identity::forget_the_machine`]).
     TheMachinesIdentity,
+    /// Nothing, and nothing made on the machine either -- said why.
+    NotMade(&'static str),
 }
 
-/// A unit that makes a machine's own material where a package's programs
-/// expect it, at every start that finds none: made as the package's own
-/// program makes it, by programs a finished image carries -- never by one
-/// that needs the package tooling (Q-402) -- run as atomos runs its units
-/// ([`crate::systemd`]).
-///
-/// It runs as a user systemd makes up for it, never as root (§12b), given
-/// the two powers making root's files takes -- writing where only root may,
-/// and giving what it made to root -- and the places it writes. What it made
-/// as its own account is given to root by the commands after the program's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Remaking {
-    /// The unit's name, without `.service`.
-    pub unit: &'static str,
-    /// What it does, one line.
-    pub description: &'static str,
-    /// The file whose absence starts it.
-    pub missing: &'static str,
-    /// What runs first, in order, each to its end: what makes the material
-    /// among them.
-    pub before: &'static [&'static [&'static str]],
-    /// What runs last: the unit's start.
-    pub start: &'static [&'static str],
-    /// Where it writes.
-    pub writes: &'static [&'static str],
-}
-
-impl Remaking {
-    /// The unit, as [`crate::systemd`] writes it.
-    fn service(&self) -> Service {
-        let owned = |command: &[&str]| -> Vec<String> {
-            command.iter().map(|word| (*word).to_owned()).collect()
-        };
-        let mut service = Service::new(self.unit, self.description);
-        service.start = owned(self.start);
-        service.start_before = self.before.iter().map(|command| owned(command)).collect();
-        service.kind = Kind::Oneshot;
-        service.restart = Restart::Never;
-        // The name the machine has, through the resolver's socket, and no
-        // network: what it makes is made before there is one.
-        service.network = Network::Unix;
-        service.capabilities = vec![Capability::OverridePermissions, Capability::ChangeOwner];
-        service.writable = self.writes.iter().map(|path| (*path).to_owned()).collect();
-        service.conditions = vec![(
-            "ConditionPathExists".to_owned(),
-            format!("!{}", self.missing),
-        )];
-        // Before the network is set up, and so before every service that
-        // waits for it: every daemon that serves TLS with what this makes.
-        service.before = vec![NETWORK_PRE.to_owned()];
-        service.wants = vec![NETWORK_PRE.to_owned()];
-        service.wanted_by("multi-user.target")
-    }
-
-    /// Write the unit.
-    fn install(&self, image: &mut Rootfs) -> Result<(), Error> {
-        systemd::install(image, &self.service())
+impl Instead {
+    /// What stands in its place, as the build's log says it.
+    fn said(self) -> String {
+        match self {
+            Self::MadeOnTheMachine(by) => format!("the machine makes its own: {by}"),
+            Self::TheMachinesIdentity => "the machine's identity in its place".to_owned(),
+            Self::NotMade(why) => format!("not made: {why}"),
+        }
     }
 }
-
-/// What a unit that runs before the network is set up is ordered before, and
-/// pulls in: systemd.special(7)'s passive target for it.
-const NETWORK_PRE: &str = "network-pre.target";
 
 /// The snakeoil key: ssl-cert's, readable by its group.
 const SNAKEOIL_KEY: &str = "/etc/ssl/private/ssl-cert-snakeoil.key";
@@ -225,65 +165,15 @@ const SNAKEOIL_CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 const CERTIFICATES: &str = "/etc/ssl/certs";
 const SNAKEOIL: &str = "ssl-cert-snakeoil.pem";
 
-/// How the snakeoil pair is made, as `sh` runs it: what ssl-cert's
-/// `make-ssl-cert generate-default-snakeoil` makes, made as it makes it --
-/// the machine's fully qualified name, or the kernel's where it has none or
-/// one too long for a common name, a self-signed RSA key of 2048 bits and a
-/// SHA-256 certificate for ten years, not a CA's, named for that name; the
-/// key root's and readable by `ssl-cert`, the certificate readable by all,
-/// and a link that names it by its hash beside the others.
-///
-/// `make-ssl-cert` itself sources debconf's `confmodule` at its first
-/// line, and debconf is package tooling, which no finished image carries
-/// (Q-402): the program stays in the image as ssl-cert shipped it, and the
-/// machine makes the pair without it.
-const SNAKEOIL_MADE: &str = "set -e; \
-     name=$(hostname --fqdn 2>/dev/null) || name=$(cat /proc/sys/kernel/hostname); \
-     common=$name; \
-     [ ${#common} -le 64 ] || common=$(cat /proc/sys/kernel/hostname); \
-     umask 077; \
-     openssl req -config /dev/null -new -x509 -days 3650 -nodes -sha256 -quiet \
-     -newkey rsa:2048 -subj \"/CN=$common\" -addext \"subjectAltName=DNS:$name\" \
-     -addext basicConstraints=CA:FALSE \
-     -out /etc/ssl/certs/ssl-cert-snakeoil.pem -keyout /etc/ssl/private/ssl-cert-snakeoil.key; \
-     chmod 644 /etc/ssl/certs/ssl-cert-snakeoil.pem; \
-     chmod 640 /etc/ssl/private/ssl-cert-snakeoil.key; \
-     chown root:ssl-cert /etc/ssl/private/ssl-cert-snakeoil.key; \
-     hash=$(openssl x509 -hash -noout -in /etc/ssl/certs/ssl-cert-snakeoil.pem); \
-     at=0; \
-     while [ -L \"/etc/ssl/certs/$hash.$at\" ] && \
-     [ \"$(readlink \"/etc/ssl/certs/$hash.$at\")\" != ssl-cert-snakeoil.pem ]; do at=$((at + 1)); done; \
-     ln -sf ssl-cert-snakeoil.pem \"/etc/ssl/certs/$hash.$at\"";
-
-/// ssl-cert's snakeoil pair, made again on the machine as ssl-cert's own
-/// program makes it (`SNAKEOIL_MADE`), for its name.
-///
-/// It makes the key root's, readable by `ssl-cert`; the certificate and the
-/// link that names it by its hash are given to root afterwards.
-pub const SNAKEOIL_PAIR: Remaking = Remaking {
-    unit: "atomos-snakeoil",
-    description: "Make this machine's snakeoil key and certificate, which ssl-cert's users read",
-    missing: SNAKEOIL_KEY,
-    before: &[
-        &["/bin/sh", "-c", SNAKEOIL_MADE],
-        &["/usr/bin/chown", "root:root", SNAKEOIL_CERTIFICATE],
-    ],
-    start: &[
-        "/usr/bin/find",
-        CERTIFICATES,
-        "-maxdepth",
-        "1",
-        "-lname",
-        SNAKEOIL,
-        "-exec",
-        "/usr/bin/chown",
-        "--no-dereference",
-        "root:root",
-        "{}",
-        "+",
-    ],
-    writes: &["/etc/ssl"],
-};
+/// Why ssl-cert's snakeoil pair is not made, in the image or on the
+/// machine (the cryptography standard of 2026-12-13): nothing atomos
+/// configures reads it -- the `postgres` module serves the internal CA's
+/// certificate -- and what ssl-cert makes is a self-signed RSA-2048
+/// certificate, below the standard's floor and refused by atomos's own TLS
+/// audit. A program an operator adds that names the pair finds none, and
+/// says so, rather than serving it.
+const SNAKEOIL_NOT_MADE: &str = "nothing atomos configures reads it, and a self-signed RSA-2048 \
+     certificate is below the cryptography standard of 2026-12-13";
 
 /// Every kind of material a maintainer script makes for one machine that
 /// atomos knows of, in Debian trixie, and what the image has instead.
@@ -300,13 +190,13 @@ pub const CATALOGUE: &[Made] = &[
         package: "ssl-cert",
         what: "the snakeoil key",
         found: Found::At(SNAKEOIL_KEY),
-        instead: Instead::Remade(&SNAKEOIL_PAIR),
+        instead: Instead::NotMade(SNAKEOIL_NOT_MADE),
     },
     Made {
         package: "ssl-cert",
         what: "the snakeoil certificate",
         found: Found::At(SNAKEOIL_CERTIFICATE),
-        instead: Instead::Remade(&SNAKEOIL_PAIR),
+        instead: Instead::NotMade(SNAKEOIL_NOT_MADE),
     },
     Made {
         package: "ssl-cert",
@@ -315,7 +205,7 @@ pub const CATALOGUE: &[Made] = &[
             directory: CERTIFICATES,
             file: SNAKEOIL,
         },
-        instead: Instead::Remade(&SNAKEOIL_PAIR),
+        instead: Instead::NotMade(SNAKEOIL_NOT_MADE),
     },
     Made {
         package: "openssh-server",
@@ -364,15 +254,13 @@ pub const CATALOGUE: &[Made] = &[
 /// step ([`crate::apt`]).
 ///
 /// The machine's identity is forgotten whether or not a script made one --
-/// the tree may hold one already -- and a unit that makes the machine's own
-/// is written where what it makes was found.
+/// the tree may hold one already.
 ///
 /// # Errors
 ///
-/// [`Error::Tree`], naming what was being taken out, and [`Error`] from
-/// writing a unit.
+/// [`Error::Tree`], naming what was being taken out or the identity that
+/// could not be forgotten.
 pub fn forget(image: &mut Rootfs) -> Result<(), Error> {
-    let mut remade: Vec<&'static Remaking> = Vec::new();
     for made in CATALOGUE {
         if made.instead == Instead::TheMachinesIdentity {
             continue;
@@ -383,23 +271,13 @@ pub fn forget(image: &mut Rootfs) -> Result<(), Error> {
             made.what, made.package
         );
         for path in &found {
-            tracing::debug!("/{path}: {made_by}, taken out");
+            tracing::debug!("/{path}: {made_by}, taken out; {}", made.instead.said());
             image.remove(&format!("/{path}")).map_err(|source| {
                 Error::tree(crate::apt::ID, format!("taking out {made_by}"), source)
             })?;
         }
-        if let Instead::Remade(remaking) = made.instead
-            && !found.is_empty()
-            && !remade.contains(&remaking)
-        {
-            remade.push(remaking);
-        }
     }
-    crate::identity::forget_the_machine(image)?;
-    for remaking in remade {
-        remaking.install(image)?;
-    }
-    Ok(())
+    crate::identity::forget_the_machine(image)
 }
 
 /// Whether `path`, as the image keys it, is one [`forget`] puts right after
@@ -416,7 +294,7 @@ pub(crate) fn corrects(path: &str) -> bool {
 mod tests {
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
-    use super::{CATALOGUE, Found, Instead, SNAKEOIL_PAIR, corrects, forget};
+    use super::{CATALOGUE, Found, Instead, corrects, forget};
 
     /// An image with what ssl-cert's and openssh-server's scripts make, and
     /// what they do not.
@@ -507,77 +385,51 @@ mod tests {
     }
 
     #[test]
-    fn the_snakeoil_pair_is_made_again_at_the_start_before_the_network() {
+    fn the_snakeoil_pair_is_not_made_on_the_machine_either() {
+        // No unit stands in for it: nothing atomos configures reads it, and
+        // a self-signed RSA-2048 certificate is below the cryptography
+        // standard of 2026-12-13.
         let mut image = made_in_the_sandbox();
         forget(&mut image).expect("forgotten");
-        let unit = String::from_utf8_lossy(
-            image
-                .read("/etc/systemd/system/atomos-snakeoil.service")
-                .expect("the unit"),
-        )
-        .into_owned();
-        for line in [
-            "ConditionPathExists=!/etc/ssl/private/ssl-cert-snakeoil.key\n",
-            "Before=network-pre.target\n",
-            "Wants=network-pre.target\n",
-            "ExecStartPre=/bin/sh -c ",
-            "ExecStartPre=/usr/bin/chown root:root /etc/ssl/certs/ssl-cert-snakeoil.pem\n",
-            "ExecStart=/usr/bin/find /etc/ssl/certs -maxdepth 1 -lname ssl-cert-snakeoil.pem \
-             -exec /usr/bin/chown --no-dereference root:root {} +\n",
-            "Type=oneshot\n",
-            "DynamicUser=yes\n",
-            "ReadWritePaths=/etc/ssl\n",
-        ] {
-            assert!(unit.contains(line), "{line:?} in:\n{unit}");
+        let units = image
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with("etc/systemd/system/") && path.contains("snakeoil"))
+            .cloned()
+            .collect::<Vec<_>>();
+        assert_eq!(units, Vec::<String>::new());
+        for made in CATALOGUE.iter().filter(|made| made.package == "ssl-cert") {
+            let Instead::NotMade(why) = made.instead else {
+                panic!("made after all: {made:?}");
+            };
+            assert!(
+                why.contains("RSA-2048") && why.contains("cryptography standard of 2026-12-13"),
+                "{why}"
+            );
         }
-        assert!(
-            unit.contains("CAP_CHOWN") && unit.contains("CAP_DAC_OVERRIDE"),
-            "{unit}"
-        );
-        // Made without make-ssl-cert, which needs debconf: package tooling,
-        // which no finished image carries (Q-402).
-        assert!(
-            !unit.contains("make-ssl-cert") && !unit.contains("DEBCONF"),
-            "{unit}"
-        );
-        assert!(!image.exists("/etc/atomos/debconf-in-memory.conf"));
+    }
+
+    #[test]
+    fn what_stands_in_the_place_of_each_is_said() {
         assert_eq!(
-            image
-                .entry("/etc/systemd/system/multi-user.target.wants/atomos-snakeoil.service")
-                .map(|entry| &entry.content),
-            Some(&Content::Symlink("../atomos-snakeoil.service".to_owned()))
+            Instead::MadeOnTheMachine("its unit").said(),
+            "the machine makes its own: its unit"
         );
+        assert_eq!(
+            Instead::TheMachinesIdentity.said(),
+            "the machine's identity in its place"
+        );
+        assert_eq!(Instead::NotMade("weak").said(), "not made: weak");
     }
 
     #[test]
-    fn the_pair_is_made_where_ssl_cert_s_program_makes_it_and_given_as_it_gives_it() {
-        let made = super::SNAKEOIL_MADE;
-        for said in [
-            super::SNAKEOIL_KEY,
-            super::SNAKEOIL_CERTIFICATE,
-            "openssl req -config /dev/null -new -x509 -days 3650 -nodes -sha256",
-            "-newkey rsa:2048",
-            "-addext basicConstraints=CA:FALSE",
-            "chmod 644 /etc/ssl/certs/ssl-cert-snakeoil.pem",
-            "chmod 640 /etc/ssl/private/ssl-cert-snakeoil.key",
-            "chown root:ssl-cert /etc/ssl/private/ssl-cert-snakeoil.key",
-            "ln -sf ssl-cert-snakeoil.pem",
-        ] {
-            assert!(made.contains(said), "{said:?} in {made}");
-        }
-        // Its modes set while it is the unit's own, before it is given away.
-        let at = |said: &str| made.find(said).unwrap_or(usize::MAX);
-        assert!(at("chmod 640") < at("chown root:ssl-cert"), "{made}");
-    }
-
-    #[test]
-    fn an_image_no_script_made_anything_in_gets_no_unit() {
+    fn an_image_no_script_made_anything_in_keeps_what_it_has() {
         let mut image = Rootfs::new();
         image
             .write("/etc/ssl/certs/ca-certificates.crt", b"the bundle", 0o644)
             .expect("written");
         forget(&mut image).expect("forgotten");
-        assert!(!image.exists("/etc/systemd/system/atomos-snakeoil.service"));
+        assert!(image.exists("/etc/ssl/certs/ca-certificates.crt"));
         // And the identity is the machine's all the same, whoever made the
         // one there.
         assert_eq!(image.read("/etc/machine-id"), Some(&b""[..]));
@@ -639,17 +491,5 @@ mod tests {
         assert!(corrects("var/lib/dbus/machine-id"));
         assert!(!corrects("etc/ssl/private/ssl-cert-snakeoil.key"));
         assert!(!corrects("etc/hostname"));
-    }
-
-    #[test]
-    fn a_remaking_with_nothing_before_its_start_runs_its_start_alone() {
-        let service = super::Remaking {
-            before: &[],
-            start: &["/usr/bin/true"],
-            ..SNAKEOIL_PAIR
-        }
-        .service();
-        assert_eq!(service.start, ["/usr/bin/true"]);
-        assert_eq!(service.start_before, Vec::<Vec<String>>::new());
     }
 }
