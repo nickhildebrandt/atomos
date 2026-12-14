@@ -2,6 +2,11 @@
 
 ## Summary
 
+> **What is built here, not what is decided.** restic is dropped
+> ([Q-454](../QUESTIONS.md#settled), 2026-12-14): the sender of roadmap
+> M10.24 replaces it with ZFS raw sends pulled by the hub, and this page
+> changes with that block.
+
 The machine's pools backed up from ZFS's snapshots, with nothing stopped
 (round 15, [the backup](../planning/backup.md), V6, M19.6). restic, Debian's,
 backs each pool up to the target the configuration names, over SFTP: every

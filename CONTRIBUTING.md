@@ -1838,6 +1838,12 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   manual's own files. Its palettes, the code's highlighting among them,
   meet WCAG 2.2 AA on every background their text is set on. A link out of
   the manual is counted, not followed, by the build.
+- **The manual explains the principles beneath every feature**
+  ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md)):
+  the standards, protocols and technology a feature rests on, its caveats
+  stated openly, in an explanation page every feature adds or extends, its
+  diagrams generated in the docs build from text in the sources, never
+  pasted as pictures nobody can make again.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the
@@ -2536,7 +2542,10 @@ template. The purpose is to absorb a million requests and a distributed flood,
 and the property that matters is this one: **a single client must never be able
 to trigger a limit for everybody else.** A global ceiling that one machine can
 exhaust is a denial of service with extra steps, so a limit is counted per
-source wherever the mechanism allows it.
+source wherever the mechanism allows it. Where a service reads frames before
+the firewall can -- a packet socket, as Kea's DHCP does -- its per-source limit
+sits in XDP in front of it, only ever stricter than the ruleset and never a
+bypass of it ([decision 0086](docs/decisions/0086-xdp-and-the-dhcp-limit.md)).
 
 The thresholds sit deliberately **high**. Nothing in normal operation should
 feel slow, and a limit that interferes with ordinary use is a limit somebody
@@ -3253,7 +3262,11 @@ reader, because the reader is the one that knows both forms.
 
 **Before 1.0 — atomos is 0.x — a format may break.** A change to what a file
 says needs no compatibility with what it said before, and the owner says when
-the stable line begins.
+the stable line begins. **Nor does anything else keep compatibility before 1.0**
+([decision 0082](docs/decisions/0082-no-compatibility-before-1-0.md)): no
+migration, no versioning, no former spelling read or translated, and no repair
+of state an older image left -- a renamed key is gone, and one the language
+does not have is refused at its line.
 
 Formats that are somebody else's keep their own versions: qcow2's header,
 Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.

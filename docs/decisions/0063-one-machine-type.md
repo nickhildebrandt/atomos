@@ -10,7 +10,10 @@ machine without a slot; the boot disk's stated minimum),
 [0054](0054-zfs-the-one-filesystem.md) (the early key sealed by the TPM
 alone), [0027](0027-every-disk-from-one-layout.md), Q-014, Q-034, Q-093,
 Q-323, Q-324 and [measurement 0089](../measurements/0089-the-memory-a-large-uki-boots-in.md)
-· **Paragraphs:** §14a
+· **Amended by:** [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a
+guest's vault key also needs the project's half) and
+[0080](0080-physical-access-and-the-pin.md) (TPM and PIN an unlock option,
+never the default) · **Paragraphs:** §14a
 
 ## Context
 

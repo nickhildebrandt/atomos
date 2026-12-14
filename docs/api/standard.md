@@ -486,6 +486,12 @@ Zalando's domain. An API evolves without breaking its clients, and a change
 that would break them is caught by the diff against the last release before it
 is merged -- not by a client in the field.
 
+**These rules bind from the release of 1.0.** Before it there is no
+compatibility of any kind ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)):
+the diff's last release is 1.0's, so until then every description is
+compared with nothing, and a change that would be breaking needs no
+deprecation and no new major version.
+
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | API-1000 | MUST | An API changes compatibly within a major version: nothing a client of the last release sends is refused, and nothing it reads is gone or means another thing. | Zalando #106, #107; AIP-180 | diff |

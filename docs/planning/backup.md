@@ -1,5 +1,10 @@
 # Backup
 
+> **Superseded 2026-12-14** by [Q-454](../QUESTIONS.md#settled): restic is
+> dropped for ZFS raw sends pulled by a hub that holds no key
+> ([decision 0058](../decisions/0058-the-backup-role.md), roadmap M10).
+> This decomposition records the restic design built under V6.
+
 2 November 2026 · decomposition, built a step at a time · V6
 
 The owner's answer (round 15, [decided](decided.md#backup)): **restic from

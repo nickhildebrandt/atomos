@@ -1,0 +1,70 @@
+# 0081 -- The site switch by majority, and the restore key held in parts
+
+**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
+(Q-440), on Q-361 of 2026-12-12; not built (roadmap M5.30) · **Amends:**
+Q-361 and [0058](0058-the-backup-role.md) (who may open a failed site's
+backups) · **Research:** atomos-coordination `research/cluster-secrets.md`
+§4.10, §4.14, §7 question 3 · **Paragraphs:** §12, §14
+
+## Context
+
+Q-361 settled the shape of several sites: a k3s cluster never spans sites,
+and moving to another site carries out a standby plan published before.
+From three sites atomos switches by itself, by majority; with two, only by
+an administrator's command. No witness, as for servers.
+
+What it left open was who may decrypt the failed site's backups and
+secrets at the standby once the switch is made. Three answers were put to
+the owner: (a) the standby site always holds the failed site's restore
+key; (b) the other sites hold it in parts, released only against the
+majority's signed decision; (c) only an administrator, which turns the
+automatic switch into a manual one.
+
+## Decision
+
+**(b), as recommended. The other sites hold each site's restore key in
+parts -- Shamir's secret sharing, as the owner said it -- with a threshold
+equal to the majority that decides a switch.** They
+release their parts only against the **signed majority decision that the
+site failed** -- the same decision that drives the switch and that stops
+the cut-off site's movable services. One signed fact therefore carries
+three consequences: the switch, the right to decrypt, and the fencing of
+the site that lost the majority.
+
+- **A cut-off site stops its movable services** -- the workloads and
+  guests the standby plan moves -- once it has lost the majority's grant,
+  even while its local users could still reach it; otherwise they would
+  run twice. The time is derived from the grant's lease and printed.
+- **With two sites there is no majority.** The administrator's command
+  (Q-361) asserts that the other site is down, and opens the restore key.
+- **Never a cluster across sites**, and never a witness: Q-361 stands.
+
+This key is not the recovery key. Q-384's recovery key, the one an
+administrator prints, stays a single key, never split.
+
+## Alternatives
+
+- **(a) the standby holds the key whole**: one broken-into standby server
+  and the backup storage expose every backup of the primary, at any time.
+- **(c) an administrator alone**: nothing opens by itself, and the switch
+  Q-361 made automatic waits for a person.
+- **A k3s or Ceph cluster stretched over sites** (Ceph's stretch mode):
+  a witness and a cluster across sites, both ruled out by Q-361.
+
+## Consequences
+
+- No single site is a new weak point for another site's backups; opening
+  them needs what the switch needs anyway.
+- The parts are Shamir parts, as decided. **A note for the builder, not a
+  change to the decision:** the cluster-secrets research (§4.3.3) found a
+  split that gives the same threshold for the numbers of sites atomos has
+  without Shamir's arithmetic -- the key XOR-split once per qualifying
+  subset of sites, each subset's parts wrapped to its members -- so that
+  atomos carries no secret-sharing primitive of its own and needs no
+  library for one (OpenSSL has none). Its cost grows with the number of
+  subsets, which stays small for a handful of sites. Building it instead of
+  Shamir is a departure from the owner's word and goes to the owner first.
+- A site that loses its uplinks stops its movable services, even for its
+  own people: the price of never running a service twice, stated in the
+  documentation with the principle behind it.
+- With two sites, a switch waits for a person.

@@ -1504,6 +1504,11 @@ system. And: propose what else long unattended operation lacks.
 
 ### Backup
 
+> **Superseded 2026-12-14** by [Q-454](../QUESTIONS.md#settled): restic is
+> dropped; backups are ZFS raw sends pulled by a hub that holds no key
+> ([decision 0058](../decisions/0058-the-backup-role.md), roadmap M10.24).
+> What follows is the answer of round 15, kept as history.
+
 **`restic` from Debian 13.** No own build, no Borg, no btrfs send outward:
 restic needs nothing on the other side but SFTP, encrypts, deduplicates,
 resumes after an interruption and restores single files. An own build's
