@@ -3,10 +3,14 @@
 //! The accounts a file declares: names, keys, shells and groups.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 use indoc::indoc;
 
-use super::{expect_invalid_body, with_preamble};
+use super::{SERVED, SERVING, on_served};
+use crate::common::projects::{alone, on};
+use crate::common::refusals::{expect_invalid, expect_invalid_on};
+
+/// A network the machine joins, which somebody else runs.
+const LAN: &str = "networks:\n  - name: lan\n    internet: none\n";
 
 const EXAMPLE_KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUseAnywhereReal nick@workstation";
@@ -15,13 +19,12 @@ const EXAMPLE_KEY: &str =
 fn a_user_with_a_key_and_a_group_is_accepted() {
     // A key needs something to serve it, or the file is incoherent -- see the
     // coherence tests. This one is a level-one fixture, so it is made whole.
-    let source = with_preamble(&format!(
+    let config = on_served(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
-    ));
-    let config = read("test.yaml", &source).expect("should parse");
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
+    ))
+    .expect("should parse");
     let user = &config.users[0];
     assert_eq!(user.name.value, "nick");
     assert_eq!(user.shell_or_default(), "/bin/bash");
@@ -30,14 +33,14 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
 #[test]
 fn login_names_that_tools_disagree_about_are_rejected() {
     for bad in ["Nick", "1nick", "nick.h", "nick@host", "", &"n".repeat(33)] {
-        let invalid = expect_invalid_body(&format!("users:\n  - name: {bad:?}\n"));
+        let invalid = expect_invalid(&format!("users:\n  - name: {bad:?}\n"));
         assert_eq!(invalid.field, "users.name", "for {bad:?}");
     }
 }
 
 #[test]
 fn the_same_account_declared_twice_is_rejected() {
-    let invalid = expect_invalid_body("users:\n  - name: nick\n  - name: nick\n");
+    let invalid = expect_invalid("users:\n  - name: nick\n  - name: nick\n");
     assert_eq!(invalid.field, "users.name");
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
 }
@@ -46,7 +49,7 @@ fn the_same_account_declared_twice_is_rejected() {
 fn a_private_key_is_called_out_as_such() {
     // Pasting a private key here is a mistake with consequences, and the
     // message has to say so rather than report a malformed public key.
-    let source = with_preamble(indoc! {"
+    let source = indoc! {"
         users:
           - name: nick
         ssh:
@@ -58,8 +61,8 @@ fn a_private_key_is_called_out_as_such() {
                   -----BEGIN OPENSSH PRIVATE KEY-----
                   b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
                   -----END OPENSSH PRIVATE KEY-----
-    "});
-    let Error::Invalid(invalid) = read("t.yaml", &source).expect_err("rejected") else {
+    "};
+    let Error::Invalid(invalid) = alone(source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
     assert!(
@@ -84,7 +87,7 @@ fn keys_that_are_not_keys_are_rejected() {
         "ssh-ed25519 short",
         "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
     ] {
-        let invalid = expect_invalid_body(&format!(
+        let invalid = expect_invalid(&format!(
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {bad:?}\n"
         ));
         assert_eq!(invalid.field, "ssh.users.keys", "for {bad:?}");
@@ -105,7 +108,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
         "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
         "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
-        let invalid = expect_invalid_body(&format!(
+        let invalid = expect_invalid(&format!(
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
         ));
         assert!(
@@ -137,7 +140,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         )
     };
-    let invalid = expect_invalid_body(&granted(RSA_2048));
+    let invalid = expect_invalid(&granted(RSA_2048));
     assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
         invalid.problem.contains("an RSA key of 2048 bits"),
@@ -157,7 +160,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
         "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse",
         "AAAAAAAAAAAA====",
     ] {
-        let invalid = expect_invalid_body(&granted(&format!("ssh-rsa {body}")));
+        let invalid = expect_invalid(&granted(&format!("ssh-rsa {body}")));
         assert!(
             invalid.problem.contains("not an RSA public key"),
             "{body}: {}",
@@ -172,11 +175,10 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
     // and one of 4096, whose body ends in two characters of padding.
     for key in [RSA_3072, RSA_4096] {
         let source = format!(
-            "name: gw\nusers:\n  - name: nick\n\
-             networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+            "users:\n  - name: nick\nnetworks:\n  - network: lan\n\
              ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         );
-        if let Err(error) = atomos_config::read("gw.yaml", &source) {
+        if let Err(error) = on(LAN, &source) {
             panic!("{key} was refused: {}", atomos_journal::said(&error));
         }
     }
@@ -190,7 +192,7 @@ const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW
 
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
-    let invalid = expect_invalid_body(&format!(
+    let invalid = expect_invalid(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
     ));
     assert!(
@@ -203,37 +205,27 @@ fn an_rsa_key_s_length_is_counted_to_the_bit() {
 #[test]
 fn a_security_key_is_accepted() {
     // Ed25519 on a FIDO token: the private key never leaves it (Q-087).
-    let source = indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        users:
-          - name: nick
-        networks:
-          - name: private
-            role: provider
-            vlan: 30
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        ssh:
-          reachable_from: [private]
-          users:
-            - user: nick
-              keys:
-                - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "};
-    read("gw.yaml", source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let source = format!(
+        "{SERVING}{}",
+        indoc! {"
+            users:
+              - name: nick
+            ssh:
+              reachable_from: [lan]
+              users:
+                - user: nick
+                  keys:
+                    - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+        "}
+    );
+    on(SERVED, &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 #[test]
 fn a_relative_shell_is_rejected() {
-    let invalid = expect_invalid_body("users:\n  - name: nick\n    shell: bash\n");
+    let invalid = expect_invalid("users:\n  - name: nick\n    shell: bash\n");
     assert_eq!(invalid.field, "users.shell");
 }
 
@@ -246,7 +238,7 @@ fn a_shell_that_would_end_its_field_or_its_account_is_rejected() {
         "/bin/bash:extra",
         "/bin/ba\tsh",
     ] {
-        let invalid = expect_invalid_body(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
+        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
         assert_eq!(invalid.field, "users.shell", "for {bad:?}");
         assert!(invalid.problem.contains("colon"), "{}", invalid.problem);
     }
@@ -257,18 +249,19 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
     // Read as numbers, `+9` is 9 -- but what goes into Kea, Unbound and
     // nftables is the text, and each refuses it there.
     for address in ["+192.168.10.1/24", "192.168.10.1/+24", "192.+168.10.1/24"] {
-        let invalid = expect_invalid_body(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: \"{address}\"\n"
-        ));
+        let invalid = expect_invalid_on(
+            LAN,
+            &format!("networks:\n  - network: lan\n    address: \"{address}\"\n"),
+        );
         assert_eq!(invalid.field, "networks.address", "for {address}");
     }
-    let invalid = expect_invalid_body("dns:\n  upstream: [\"+9.9.9.9\", 149.112.112.112]\n");
+    let invalid = expect_invalid("dns:\n  upstream: [\"+9.9.9.9\", 149.112.112.112]\n");
     assert_eq!(invalid.field, "dns.upstream");
 }
 
 #[test]
 fn root_is_not_an_account_to_declare() {
-    let invalid = expect_invalid_body("users:\n  - name: root\n");
+    let invalid = expect_invalid("users:\n  - name: root\n");
     assert_eq!(invalid.field, "users.name");
     assert!(
         invalid.problem.contains("every image"),
@@ -284,7 +277,7 @@ fn a_key_on_more_than_one_line_is_rejected() {
     // `\n` inside double quotes, which YAML reads as a newline.
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
                from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
-    let invalid = expect_invalid_body(&format!(
+    let invalid = expect_invalid(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \"{key}\"\n"
     ));
     assert_eq!(invalid.field, "ssh.users.keys");
@@ -297,15 +290,14 @@ fn a_key_on_more_than_one_line_is_rejected() {
 
 #[test]
 fn nologin_is_a_perfectly_good_shell() {
-    let source = with_preamble("users:\n  - name: svc\n    shell: /usr/sbin/nologin\n");
-    read("test.yaml", &source).expect("a service account is still an account");
+    alone("users:\n  - name: svc\n    shell: /usr/sbin/nologin\n")
+        .expect("a service account is still an account");
 }
 
 #[test]
 fn a_bad_group_name_is_rejected_and_names_the_group_field() {
     for bad in ["Sudo", "2wheel", "sudo group", "sudo:x"] {
-        let invalid =
-            expect_invalid_body(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
+        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
         assert_eq!(invalid.field, "users.groups", "for {bad:?}");
         assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
     }
@@ -316,7 +308,7 @@ fn a_long_bad_key_is_truncated_in_the_error() {
     // The `found` field goes into a message a person reads; a 400-character
     // key body would bury everything around it.
     let long = format!("ssh-bogus {}", "A".repeat(400));
-    let invalid = expect_invalid_body(&format!(
+    let invalid = expect_invalid(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {long:?}\n"
     ));
     assert!(

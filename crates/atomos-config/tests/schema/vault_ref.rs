@@ -3,32 +3,36 @@
 //! A secret: a vault reference, and a passphrase written out refused.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 use indoc::indoc;
 
-use super::with_preamble;
+use crate::common::projects::{alone, on};
+
+/// A project whose wireless network, `office`, somebody else runs, its
+/// passphrase written as `passphrase`.
+fn wireless_office(passphrase: &str) -> String {
+    format!(
+        "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: OfficeNet\n      \
+         passphrase: {passphrase}\n"
+    )
+}
+
+/// The machine's file that joins it, with the radio it joins it on.
+const JOINS: &str = "networks:\n  - network: office\nhardware: [wifi]\n";
 
 #[test]
 fn a_passphrase_written_out_is_said_before_any_other_mistake() {
     // Behind another error it would stay in the file -- and in whatever the
     // file is committed to -- while the other one is fixed.
-    let source = indoc! {"
-        name: Kiosk
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: x
-              passphrase: hunter2
-    "};
-    let invalid = match read("t.yaml", source) {
+    let invalid = match on(
+        &wireless_office("hunter2"),
+        &format!("{JOINS}keyboard: DE\n"),
+    ) {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("refused as invalid: {other:?}"),
     };
     assert_eq!(
         invalid.field, "networks.wifi.passphrase",
-        "not the name, first"
+        "not the keyboard, first"
     );
 }
 
@@ -37,21 +41,16 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
     // Refused at the field, which names the line -- and the error does not
     // quote it, because what is on that line is the secret. Nor does a
     // configuration printed for debugging.
-    let source = with_preamble(indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: OfficeNet
-              passphrase: hunter2
-        drivers: [wifi]
-    "});
-    let Error::Invalid(invalid) = read("t.yaml", &source).expect_err("rejected") else {
+    let Error::Invalid(invalid) = on(&wireless_office("hunter2"), JOINS).expect_err("rejected")
+    else {
         panic!("expected a validation error, which quotes no source line");
     };
     assert_eq!(invalid.field, "networks.wifi.passphrase");
-    assert_eq!(invalid.location.line, 8);
+    // The project file's line.
+    assert_eq!(
+        (invalid.path.as_str(), invalid.location.line),
+        ("atomos.project.yaml", 6)
+    );
     let rendered = invalid.to_string();
     assert!(
         !rendered.contains("hunter2"),
@@ -59,11 +58,11 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
     );
     assert!(rendered.contains("atomos vault set"), "{rendered}");
 
-    let lenient = format!(
-        "{}vault:\n  unlock: passphrase\n",
-        source.replace("hunter2", "vault:office-wifi")
-    );
-    let config = read("t.yaml", &lenient).expect("a reference is fine");
+    let config = on(
+        &wireless_office("vault:office-wifi"),
+        &format!("{JOINS}vault:\n  unlock: passphrase\n"),
+    )
+    .expect("a reference is fine");
     let passphrase = &config.networks[0]
         .wifi
         .as_ref()
@@ -85,10 +84,8 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
         "    wifi:\n      ssid: OfficeNet\n      passphrase: |\n        hunter2secret\n      sid: x\n",
         "    wifi:\n      ssid: OfficeNet\n      \"passphrase\": hunter2secret\n      sid: x\n",
     ] {
-        let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n{wifi}"
-        ));
-        let error = read("t.yaml", &source).expect_err("a mistake beside the secret");
+        let project = format!("networks:\n  - name: office\n    internet: none\n{wifi}");
+        let error = on(&project, JOINS).expect_err("a mistake beside the secret");
         let rendered = error.to_string();
         assert!(matches!(error, Error::Parse { .. }), "{rendered}");
         assert!(
@@ -96,7 +93,7 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
             "the secret was shown: {rendered}"
         );
         assert!(
-            rendered.starts_with("t.yaml:"),
+            rendered.starts_with("atomos.project.yaml:"),
             "and where to look: {rendered}"
         );
     }
@@ -112,11 +109,8 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
         "vault:wifi psk",
         &format!("vault:{}", "a".repeat(65)),
     ] {
-        let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: Net\n      passphrase: {bad:?}\n"
-        ));
-        let Error::Invalid(invalid) =
-            read("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"))
+        let Error::Invalid(invalid) = on(&wireless_office(&format!("{bad:?}")), JOINS)
+            .expect_err(&format!("{bad:?} should be rejected"))
         else {
             panic!("a validation error for {bad:?}");
         };
@@ -127,29 +121,27 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
         );
     }
     for good in ["vault:wifi-psk", "vault:wifi-psk2"] {
-        let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
-        ));
-        read("t.yaml", &source)
-            .unwrap_or_else(|error| panic!("{good}: {}", atomos_journal::said(&error)));
+        on(
+            &wireless_office(&format!("{good:?}")),
+            &format!("{JOINS}vault:\n  unlock: passphrase\n"),
+        )
+        .unwrap_or_else(|error| panic!("{good}: {}", atomos_journal::said(&error)));
     }
 }
 
 #[test]
 fn a_vault_reference_keeps_its_entry_name() {
-    let source = with_preamble(indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: OfficeNet
-              passphrase: vault:office-wifi
-        drivers: [wifi]
-        vault:
-          unlock: passphrase
-    "});
-    let config = read("t.yaml", &source).expect("should parse");
+    let config = on(
+        &wireless_office("vault:office-wifi"),
+        indoc! {"
+            networks:
+              - network: office
+            hardware: [wifi]
+            vault:
+              unlock: passphrase
+        "},
+    )
+    .expect("should parse");
     let wifi = config.networks[0].wifi.as_ref().expect("wifi");
     assert_eq!(wifi.passphrase.value.entry(), "office-wifi");
     assert_eq!(wifi.passphrase.value.to_string(), "vault:office-wifi");
@@ -159,14 +151,14 @@ fn a_vault_reference_keeps_its_entry_name() {
 fn every_secret_a_configuration_names_is_collected_in_one_place() {
     // A field added without being collected is a secret nothing checks, which
     // is the same failure as a field added without an expectation.
-    let source = with_preamble(
-        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-         pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n  \
-         - name: office\n    role: consumer\n    address: dhcp\n    \
-         wifi:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n\
-         drivers: [wifi]\nvault:\n  unlock: passphrase\n",
-    );
-    let config = read("t.yaml", &source).expect("it parses");
+    let config = on(
+        "networks:\n  - name: wan\n    internet: none\n  - name: office\n    internet: none\n    \
+         wifi:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n",
+        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+         password: vault:pppoe-isp\n  - network: office\nhardware: [wifi]\nvault:\n  \
+         unlock: passphrase\n",
+    )
+    .expect("it parses");
 
     let references = config.references();
     let named: Vec<(&str, &str)> = references
@@ -191,7 +183,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
 
 #[test]
 fn a_configuration_that_names_no_secret_names_none() {
-    let config = read("t.yaml", &with_preamble("")).expect("it parses");
+    let config = alone("").expect("it parses");
     assert_eq!(
         config.references(),
         Vec::<atomos_config::schema::Reference<'_>>::new()

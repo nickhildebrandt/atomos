@@ -9,26 +9,29 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::files::line;
 use common::sandboxes::Nothing;
 
-const A_SERVICE_AND_ITS_USER: &str = "\
-name: gw
+/// The project the machines here are of: its domain, the network a machine
+/// runs, and the one it goes out by.
+const PROJECT: &str = "\
 domain: home.arpa
 networks:
   - name: private
-    role: provider
+    range: 192.168.10.0/24
     vlan: 30
-    address: 192.168.10.1/24
   - name: wan
-    role: consumer
-    address: dhcp
     internet: exposed
+";
+
+const A_SERVICE_AND_ITS_USER: &str = "\
+networks:
+  - network: private
+    role: provider
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
@@ -41,21 +44,20 @@ ssh:
     - user: ada
       keys:
         - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: nightly
-          path: /srv/nightly
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: nightly
+        path: /srv/nightly
 vault:
   unlock: tpm
 ";
 
 #[test]
 fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
-    let image = build(A_SERVICE_AND_ITS_USER, &Nothing);
+    let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
 
     let passwd = line(&image, "/etc/passwd", "backups");
     let group = line(&image, "/etc/group", "backups");
@@ -78,7 +80,7 @@ fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
 fn a_person_beside_it_is_still_a_person() {
     // The marker is per account, not per file: one line of a configuration does
     // not change what the account above it is.
-    let image = build(A_SERVICE_AND_ITS_USER, &Nothing);
+    let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
 
     let passwd = line(&image, "/etc/passwd", "ada");
     assert_eq!(passwd[6], "/bin/bash");
@@ -92,7 +94,7 @@ fn the_step_says_which_kind_it_is_making() {
     // six decisions hang off it, so a cache that answered one with the other
     // would produce an account somebody can log into (§13).
     let key = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+        let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let step = plan::steps_of(&plan, "users")
@@ -103,8 +105,8 @@ fn the_step_says_which_kind_it_is_making() {
         (step.step.summary.clone(), step.key)
     };
 
-    let (person, person_key) = key("name: gw\nusers:\n  - name: backups\n");
-    let (service, service_key) = key("name: gw\nusers:\n  - name: backups\n    service: true\n");
+    let (person, person_key) = key("users:\n  - name: backups\n");
+    let (service, service_key) = key("users:\n  - name: backups\n    service: true\n");
 
     assert_eq!(person, "Create user account: backups");
     assert_eq!(service, "Create service account: backups");
@@ -116,7 +118,7 @@ fn an_account_keeps_its_id_when_another_goes() {
     // Q-125: the id is in the step, and removing one account does not change
     // the other's -- so its files on a pool stay its own.
     let step_of = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+        let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "users")
@@ -125,8 +127,8 @@ fn an_account_keeps_its_id_when_another_goes() {
             .expect("grace's step")
             .clone()
     };
-    let both = step_of("name: gw\nusers:\n  - name: ada\n  - name: grace\n");
-    let alone = step_of("name: gw\nusers:\n  - name: grace\n");
+    let both = step_of("users:\n  - name: ada\n  - name: grace\n");
+    let alone = step_of("users:\n  - name: grace\n");
     assert_eq!(
         both.step.inputs.get("id").map(String::as_str),
         Some("47091")
@@ -177,22 +179,15 @@ fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
     // A key is what an operator changes most about an account, so it is a
     // step of its own, after every account (Q-106) -- and an account with no
     // keys has nothing to put there.
-    let config = read(
-        "gw.yaml",
+    let config = common::on(
+        PROJECT,
         "\
-name: gw
-domain: home.arpa
 vault:
   unlock: passphrase
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 30
-    address: 192.168.10.1/24
-  - name: wan
-    role: consumer
-    address: dhcp
-    internet: exposed
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
@@ -206,8 +201,7 @@ ssh:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIt two
 ",
-    )
-    .expect("the fixture parses");
+    );
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let summaries: Vec<&str> = plan::steps_of(&plan, "users")
@@ -227,7 +221,8 @@ ssh:
 #[test]
 fn an_account_joins_the_group_of_one_declared_after_it() {
     // The account whose group it is is made first, wherever it is declared.
-    let image = build(
+    let image = common::build_on(
+        PROJECT,
         &A_SERVICE_AND_ITS_USER.replacen(
             "  - name: ada\n",
             "  - name: ada\n    groups: [backups]\n",
@@ -249,7 +244,8 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
 #[ignore = "an oracle: needs pwck, grpck and unshare, and the mechanism stage runs it"]
 fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
     // The account's own entry, the first: `ssh.users` names it too.
-    let image = build(
+    let image = common::build_on(
+        PROJECT,
         &A_SERVICE_AND_ITS_USER.replacen(
             "  - name: ada\n",
             "  - name: ada\n    groups: [sudo, audio]\n",

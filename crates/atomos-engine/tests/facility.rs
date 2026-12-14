@@ -597,7 +597,7 @@ static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn bench() -> Bench {
     let mut registry = atomos_modulekit::registry::Registry::new();
     registry.add(Box::new(Recipe)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan =
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
             .expect("a plan");

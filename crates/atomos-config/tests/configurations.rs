@@ -44,10 +44,14 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     let directory = path.parent().expect("a directory");
     let mut machines = Vec::new();
     for entry in &read.machines {
-        let file = directory.join(entry.file());
-        let source = std::fs::read_to_string(&file).expect("the machine's file");
-        let display = file.display().to_string();
-        let machine = project::machine(&display, &source, entry)?;
+        let source =
+            std::fs::read_to_string(directory.join(entry.file())).expect("the machine's file");
+        // From the repository's root, as the project's file is named.
+        let display = Path::new(shown)
+            .with_file_name(entry.file())
+            .display()
+            .to_string();
+        let machine = project::machine(&display, &source)?;
         machines.push((entry, display, machine));
     }
     for (_, display, config) in project::assemble_every(&read, shown, machines)? {
@@ -98,7 +102,15 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
             if path.ends_with(atomos_config::project::FILE) {
                 return project(path, &shown).err().map(|error| error.to_string());
             }
-            atomos_config::read(&shown, &source)
+            // A machine's file outside a project -- the prober's -- is the
+            // one machine of a project that declares nothing else, called as
+            // its file is.
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".atomos.yaml"))
+                .expect("a machine's file");
+            atomos_config::project::alone(&shown, name, &source)
                 .and_then(|config| atomos_config::warnings::weakening(&shown, &config))
                 .err()
                 .map(|error| error.to_string())

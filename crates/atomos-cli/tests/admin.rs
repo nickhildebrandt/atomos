@@ -1562,8 +1562,8 @@ fn vaulted_gw(name: &str) -> Workspace {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    port: \
-         pci-0000:00:10.0\n    tagged: false\n    pppoe:\n      username: ISP-user\n      \
+        "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         pppoe:\n      username: ISP-user\n      \
          password: vault:isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("gw");

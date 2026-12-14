@@ -750,7 +750,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_takes_updates_claims_its_fetcher_and_writer_confined() {
-        let mut config = crate::read("gw.yaml", "name: gw\n").expect("parses");
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let ids = |config: &crate::schema::Config| -> Vec<String> {
             super::derive(config)
                 .into_iter()
@@ -858,7 +858,7 @@ mod tests {
 
     #[test]
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
-        let mut config = crate::read("gw.yaml", "name: gw\n").expect("parses");
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         config.published = Some(Published {
             project: "office".to_owned(),
             from: "https://images.example.net/office/".to_owned(),

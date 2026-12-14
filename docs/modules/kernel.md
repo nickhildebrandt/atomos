@@ -147,13 +147,12 @@ There is nothing to write. Every image gets a kernel:
 
 ### Realistic
 
-A machine installed onto real hardware — the default, written out — gets the
+A machine installed onto real hardware — the default, which nothing writes — gets the
 kernel, the stub, both vendors' microcode and the general firmware:
 
 ```yaml
 # gw01.atomos.yaml
 description: Gateway for the Berlin office
-target: installation
 ```
 
 A virtual machine gets the kernel, the stub and the microcode, and no firmware

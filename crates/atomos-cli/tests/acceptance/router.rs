@@ -135,7 +135,7 @@ pub(crate) fn settings_binding(
     if !trunk.is_empty() {
         let _ = write!(
             settings,
-            "bonds:\n  - name: trunk\n    mode: lacp\n    ports: [{}]\n",
+            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [{}]\n",
             trunk.join(", ")
         );
     }
@@ -144,10 +144,10 @@ pub(crate) fn settings_binding(
         .iter()
         .map(|binding| (binding, false))
         .chain(tagged.iter().map(|binding| (binding, true)));
-    for ((network, port), tagged) in bound {
+    for ((network, socket), tagged) in bound {
         let _ = write!(
             settings,
-            "  - name: {network}\n    port: {port}\n    tagged: {tagged}\n"
+            "  - network: {network}\n    socket: {socket}\n    tagged: {tagged}\n"
         );
     }
     settings.push_str("");

@@ -13,7 +13,7 @@ other, and claims all of it on the running machine.
 This is M3.22's first slice: enough for the test laptop to serve its release
 page over plain HTTP to its home network with Debian's nginx
 ([Q-332](../QUESTIONS.md#settled), [the example](#example)). Software brought
-in with a checksum or a signature, device access, data on a subvolume,
+in with a checksum or a signature, device access, data on a dataset,
 dependencies between services and updates are the slices after it
 ([the roadmap](../planning/roadmap.md)).
 
@@ -256,8 +256,6 @@ SSH's 22 is refused even where SSH answers on another network:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
   - network: admin
     role: provider
 users:
@@ -282,8 +280,6 @@ nothing, and a field that does nothing is refused:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
 services:
   - name: releases
     command: [/usr/sbin/nginx, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
@@ -296,8 +292,6 @@ services:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
 packages: [nginx]
 services:
   - name: releases
@@ -336,8 +330,6 @@ alone -- serving `/srv/work/releases`, with its configuration from `files`:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
 
 files:
   - from: ./releases-nginx.conf
@@ -403,8 +395,6 @@ needs no capability and no package:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
 
 services:
   - name: echo

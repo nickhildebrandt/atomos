@@ -2,21 +2,21 @@
 
 //! A kiosk and an application: what each shows, on what, and as whom.
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::{Check, Level};
 
-use super::config;
+use super::common::claims::claims;
 
 /// A kiosk run by this account, showing this address.
 fn a_kiosk_of(user: &str, url: &str) -> String {
     format!(
-        "name: lobby\nusers:\n  - name: {user}\n    service: true\nkiosk:\n  user: \
+        "users:\n  - name: {user}\n    service: true\nkiosk:\n  user: \
          {user}\n  url: \"{url}\"\n"
     )
 }
 
 #[test]
 fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
-    let none = derive(&config("name: minimal\n"));
+    let none = claims("");
     assert!(
         !none
             .iter()
@@ -24,11 +24,11 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
         "no kiosk, no claim"
     );
 
-    let claims: Vec<_> = derive(&config(&a_kiosk_of("kiosk", "https://example.com/lobby")))
+    let shown: Vec<_> = claims(&a_kiosk_of("kiosk", "https://example.com/lobby"))
         .into_iter()
         .filter(|expectation| expectation.id.starts_with("kiosk:"))
         .collect();
-    let ids: Vec<&str> = claims
+    let ids: Vec<&str> = shown
         .iter()
         .map(|expectation| expectation.id.as_str())
         .collect();
@@ -46,8 +46,8 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
     );
     // What it can open, asked inside its own mount namespace: no block
     // device, and -- drawing -- the input it is handed.
-    let Check::CommandSucceeds { argv } = &claims[6].check else {
-        panic!("a script: {:?}", claims[6].check);
+    let Check::CommandSucceeds { argv } = &shown[6].check else {
+        panic!("a script: {:?}", shown[6].check);
     };
     assert!(
         argv[2].contains("nsenter") && argv[2].contains("find /dev -type b"),
@@ -56,15 +56,15 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
     );
     assert!(argv[2].contains("[ -d /dev/input ]"), "{}", argv[2]);
     // What it keeps, in a file system of its own, a tenth of the memory.
-    let Check::CommandSucceeds { argv } = &claims[5].check else {
-        panic!("a script: {:?}", claims[5].check);
+    let Check::CommandSucceeds { argv } = &shown[5].check else {
+        panic!("a script: {:?}", shown[5].check);
     };
     assert!(
         argv[2].contains("stat -f -c %T /var/lib/atomos-kiosk"),
         "{}",
         argv[2]
     );
-    let hardened = &claims[4];
+    let hardened = &shown[4];
     let Check::CommandSucceeds { argv } = &hardened.check else {
         panic!("a script: {:?}", hardened.check);
     };
@@ -82,10 +82,10 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
 
 #[test]
 fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
-    let claims = |kiosk: &str| -> Vec<(String, String)> {
-        derive(&config(&format!(
-            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n{kiosk}"
-        )))
+    let shown = |kiosk: &str| -> Vec<(String, String)> {
+        claims(&format!(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n{kiosk}"
+        ))
         .into_iter()
         .filter(|expectation| expectation.id.starts_with("kiosk:"))
         .map(|expectation| {
@@ -96,8 +96,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         })
         .collect()
     };
-    let console =
-        claims("  user: kiosk\n  command: [/usr/bin/htop, -d, '10']\n  display: console\n");
+    let console = shown("  user: kiosk\n  command: [/usr/bin/htop, -d, '10']\n  display: text\n");
     let said = |id: &str| {
         console.iter().find(|(claim, _)| claim == id).map_or_else(
             || panic!("no {id} in {console:?}"),
@@ -160,7 +159,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     std::thread::sleep(std::time::Duration::from_millis(200));
 
     let asked = |user: &str, url: &str| {
-        let claim = derive(&config(&a_kiosk_of(user, url)))
+        let claim = claims(&a_kiosk_of(user, url))
             .into_iter()
             .find(|expectation| expectation.id == "kiosk:shows")
             .expect("claimed");
@@ -210,10 +209,10 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
     std::thread::sleep(std::time::Duration::from_millis(200));
 
     let asked = |program: &str| {
-        let claim = derive(&config(&format!(
-            "name: lobby\nusers:\n  - name: {account}\n    service: true\nkiosk:\n  \
-             user: {account}\n  command: [\"{program}\"]\n"
-        )))
+        let claim = claims(&format!(
+            "users:\n  - name: {account}\n    service: true\nkiosk:\n  user: {account}\n  \
+             command: [\"{program}\"]\n"
+        ))
         .into_iter()
         .find(|expectation| expectation.id == "kiosk:shows")
         .expect("claimed");

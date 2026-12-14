@@ -13,10 +13,10 @@ mod common;
 
 mod bonds;
 mod dns;
-mod drivers;
 mod dyndns;
 mod files;
 mod firewall;
+mod hardware;
 mod kiosk;
 mod mounts;
 mod networks;
@@ -35,26 +35,24 @@ mod vault_ref;
 mod wireguard;
 
 use atomos_config::error::Error;
-use atomos_config::read;
+use atomos_config::schema::Config;
 
-use common::refusals::expect_invalid;
+use common::projects::{alone, on};
 
-/// Every test file needs a name, and repeating it obscures the case under
-/// test.
-fn with_preamble(body: &str) -> String {
-    format!("name: testbuild\n{body}")
+/// What the reader says of a value in the machine `gw`'s file that is not
+/// of its field's kind: a size, a duration, a rate -- refused where it is
+/// read, by its line and column.
+fn expect_unreadable(source: &str) -> String {
+    refused_unread(alone(source), source)
 }
 
-/// `body`, under the preamble, refused for one field it has.
-fn expect_invalid_body(body: &str) -> atomos_config::error::Invalid {
-    expect_invalid(&with_preamble(body))
+/// The same, of the file in a project of `blocks`.
+fn expect_unreadable_on(blocks: &str, source: &str) -> String {
+    refused_unread(on(blocks, source), source)
 }
 
-/// What the reader says of a value that is not of its field's kind: a size,
-/// a duration, a rate -- refused where it is read, by its line and column.
-fn expect_unreadable(body: &str) -> String {
-    let source = with_preamble(body);
-    match read("test.yaml", &source) {
+fn refused_unread(read: Result<Config, Error>, source: &str) -> String {
+    match read {
         Err(Error::Parse {
             message,
             location: Some(_),
@@ -64,20 +62,29 @@ fn expect_unreadable(body: &str) -> String {
             "expected the value to be unreadable, got: {}",
             atomos_journal::said(&other)
         ),
-        Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
+        Ok(_) => panic!("expected {source:?} to be rejected, but it parsed"),
     }
 }
 
-/// A network this machine runs, which a resolver is for -- with the domain
-/// a machine serving a network needs (Q-278), and the vault its CA is in.
-const SERVING: &str = "domain: home.arpa\nvault:\n  unlock: passphrase\n\
-                       networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                       address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
-                       address: dhcp\n    internet: exposed\n";
+/// The project of a machine serving a network, which a resolver is for: the
+/// network it runs, with the domain a machine serving a network needs
+/// (Q-278), and the one it is reached on.
+const SERVED: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+                      vlan: 10\n  - name: wan\n    internet: exposed\n";
 
-/// The field a configuration is refused for, if it is refused at level one.
-fn invalid_field(source: &str) -> Option<String> {
-    match read("test.yaml", source) {
+/// The machine's own lines of [`SERVED`]: the network it runs, the one it
+/// joins, and the vault its CA is in.
+const SERVING: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    \
+                       role: provider\n  - network: wan\n";
+
+/// The machine `gw` serving [`SERVED`]'s network, with `more` of its file.
+fn on_served(more: &str) -> Result<Config, Error> {
+    on(SERVED, &format!("{SERVING}{more}"))
+}
+
+/// The field a machine is refused for, if it is refused at level one.
+fn invalid_field(read: Result<Config, Error>) -> Option<String> {
+    match read {
         Err(Error::Invalid(invalid)) => Some(invalid.field),
         _ => None,
     }

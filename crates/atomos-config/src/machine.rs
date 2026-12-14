@@ -29,7 +29,7 @@ pub struct Machine {
     /// that arrives untagged is the socket itself, and carries no tag on this
     /// machine, whatever id the network has.
     pub tagged: Vec<String>,
-    /// The networks whose port is a bond of sockets (Q-116).
+    /// The networks whose socket is a bond of sockets (Q-116).
     pub bonds: Vec<Bonded>,
     /// The socket each bound network is on, as the settings name it: a
     /// hardware address, a PCI slot (`pci-0000:00:10.0`) or a bond's name.
@@ -37,7 +37,7 @@ pub struct Machine {
     pub sockets: Vec<(String, String)>,
 }
 
-/// A network whose port is a bond of sockets: the bond's device has the
+/// A network whose socket is a bond of sockets: the bond's device has the
 /// network's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bonded {
@@ -46,7 +46,7 @@ pub struct Bonded {
     /// The mode, as the kernel's bonding driver calls it: `802.3ad`.
     pub mode: String,
     /// How many sockets it bundles.
-    pub ports: usize,
+    pub sockets: usize,
 }
 
 /// One file of a machine's profiles, and where in the image it goes.
@@ -64,7 +64,7 @@ pub struct Profile {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "the settings call the machine {settings} and the configuration calls it {configured}: a \
-     machine has one name -- write the same in both, or leave `system.hostname` out"
+     machine has one name -- write the same in both, or leave `hostname` out"
 )]
 pub struct TwoNames {
     /// What the settings say.
@@ -89,9 +89,8 @@ impl Config {
     /// [`TwoNames`] when the configuration names the machine otherwise.
     pub fn bind(&mut self, machine: Machine) -> Result<(), TwoNames> {
         if let Some(configured) = self
-            .system
+            .hostname
             .as_ref()
-            .and_then(|system| system.hostname.as_ref())
             .filter(|hostname| hostname.value != machine.hostname)
         {
             return Err(TwoNames {

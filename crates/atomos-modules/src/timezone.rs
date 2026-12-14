@@ -19,7 +19,7 @@
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
-use atomos_config::schema::{Config, System, at};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -65,12 +65,7 @@ impl Module for Timezone {
         // Defaulted to UTC, which is what the derived expectation claims too:
         // the two have to agree, or the image is checked against something it
         // was never asked to be.
-        let default = System::default();
-        let zone = config
-            .system
-            .as_ref()
-            .unwrap_or(&default)
-            .timezone_or_default();
+        let zone = config.timezone_or_default();
 
         Ok(vec![
             Step::new(ID, format!("Set timezone: {zone}"), crate::limits::WRITES)
@@ -79,14 +74,7 @@ impl Module for Timezone {
                 .reads(Place::path(format!("{ZONEINFO}/{zone}")))
                 .writes(Place::path(LOCALTIME))
                 .with("timezone", zone)
-                .declared(
-                    "system.timezone",
-                    config
-                        .system
-                        .as_ref()
-                        .and_then(|system| system.timezone.as_ref())
-                        .map(at),
-                ),
+                .declared("timezone", config.timezone.as_ref().map(at)),
         ])
     }
 
@@ -136,7 +124,7 @@ impl Module for Timezone {
             &SystemLink {
                 path: LOCALTIME.to_owned(),
                 target: compiled,
-                because: "system.timezone".to_owned(),
+                because: "timezone".to_owned(),
             },
         )
     }

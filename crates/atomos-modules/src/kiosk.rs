@@ -6,7 +6,7 @@
 //! the account the block names, in a login session on the first console; in
 //! it **Chromium**, in kiosk mode, shows the page and goes nowhere but its
 //! origin and the ones `allow` lists. **An application**: Weston again, with
-//! the command in it instead of the browser -- or, on `display: console`, the
+//! the command in it instead of the browser -- or, on `display: text`, the
 //! command alone on the first console, drawing in text. Weston starts what it
 //! shows itself and stops when it does, so a program that exits is a unit
 //! that restarts rather than an empty screen. A kiosk that needs root runs as
@@ -40,7 +40,7 @@
 //!
 //! ## What it takes from where it already lives
 //!
-//! The keyboard is the machine's (`system.keyboard`), written into Weston's
+//! The keyboard is the machine's (`keyboard`), written into Weston's
 //! configuration, and the language is the machine's locale, which every
 //! service starts with -- and which decides whether Chromium needs its other
 //! languages installed. Neither is a field of the block's own (§11c).
@@ -194,25 +194,12 @@ impl Module for Kiosk {
             return Ok(Vec::new());
         };
         let kiosk = &kiosk.value;
-        // A kiosk with no account is refused before any module runs.
-        let Some(account) = kiosk.account() else {
-            return Ok(Vec::new());
-        };
-        let keyboard = config
-            .system
-            .as_ref()
-            .map_or(atomos_config::schema::DEFAULT_KEYBOARD, |system| {
-                system.keyboard_or_default()
-            });
-        let graphics = atomos_config::schema::drivers::chosen(&config.drivers)
+        let account = kiosk.account();
+        let keyboard = config.keyboard_or_default();
+        let graphics = atomos_config::schema::hardware::chosen(&config.hardware)
             .into_iter()
-            .any(atomos_config::schema::drivers::Driver::is_graphics);
-        let locale = config
-            .system
-            .as_ref()
-            .map_or(atomos_config::schema::DEFAULT_LOCALE, |system| {
-                system.locale_or_default()
-            });
+            .any(atomos_config::schema::hardware::Hardware::is_graphics);
+        let locale = config.locale_or_default();
         let display = kiosk.display_or_default();
         let packages = installed(locale, display, kiosk.url.is_some());
         let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
@@ -256,7 +243,7 @@ impl Module for Kiosk {
                 plain.dedup();
                 (allowed, denied, plain)
             });
-        let presented = Shown::said(account, &shows, display == Display::Console, graphics);
+        let presented = Shown::said(account, &shows, display == Display::Text, graphics);
         let step = Step::new(
             ID,
             format!("Configure kiosk session: {summary} as {account}"),
@@ -280,8 +267,8 @@ impl Module for Kiosk {
             .with(
                 "display",
                 match display {
-                    Display::Weston => "weston",
-                    Display::Console => "console",
+                    Display::Graphical => "graphical",
+                    Display::Text => "text",
                 },
             )
             .with("allowed", allowed.join(" "))
@@ -306,7 +293,7 @@ impl Module for Kiosk {
         let shown = Shown::said(
             user,
             said,
-            input("display")? == "console",
+            input("display")? == "text",
             input("graphics")? == "yes",
         );
 
@@ -325,7 +312,7 @@ impl Module for Kiosk {
                 &SystemFile {
                     path: WESTON.to_owned(),
                     contents: weston(keyboard),
-                    because: "the kiosk's compositor, on the machine's keyboard (system.keyboard)"
+                    because: "the kiosk's compositor, on the machine's keyboard (keyboard)"
                         .to_owned(),
                 },
             )?;
@@ -423,7 +410,7 @@ fn installed(locale: &str, display: Display, page: bool) -> Vec<&'static str> {
     // What opens its session in logind, `libpam-systemd`, is every image's:
     // the memory module installs it for every login (Q-229).
     let mut packages = Vec::new();
-    if display == Display::Weston {
+    if display == Display::Graphical {
         packages.push(COMPOSITOR);
     }
     if page {

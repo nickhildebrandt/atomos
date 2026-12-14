@@ -225,13 +225,12 @@ const FOUND: &str = "found:";
 /// it: each created at its first start, imported, its key loaded, its
 /// datasets made and mounted, and looked after.
 fn pools(config: &Config) -> Option<Step> {
-    let storage = config.storage.as_ref()?;
     // An installation's pools and a virtual machine's alike are made on the
     // machine (Q-370).
-    let first = storage.pools.first()?;
+    let first = config.pools.first()?;
     let datasets = config.datasets();
     let paths: Vec<&str> = datasets.iter().map(|one| one.path).collect();
-    let names: Vec<&str> = storage
+    let names: Vec<&str> = config
         .pools
         .iter()
         .map(|pool| pool.name.value.as_str())
@@ -249,7 +248,7 @@ fn pools(config: &Config) -> Option<Step> {
         ),
         crate::limits::WRITES,
     )
-    .declared("storage.pools.name", at(&first.name))
+    .declared("pools.name", at(&first.name))
     .reads_nothing()
     .with(ARC, config.arc_share().to_string());
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
@@ -263,7 +262,7 @@ fn pools(config: &Config) -> Option<Step> {
     ] {
         step = step.writes(unit(&written));
     }
-    for pool in &storage.pools {
+    for pool in &config.pools {
         step = with_pool(step, pool);
     }
     if let Some(pool) = config

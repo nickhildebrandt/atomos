@@ -7,53 +7,24 @@ use atomos_config::error::Error;
 use atomos_config::project::{self, Instances};
 use atomos_config::schema::networks::{Internet, Role};
 
-use super::{PROJECT, ROUTER, origin, project_file, read, refused};
+use super::{PROJECT, ROUTER, of_the_office, origin, project_file, read, refused};
 use crate::common::projects::machine;
 
 #[test]
-fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spelling() {
-    // Q-330: `public: true` is read as `internet: exposed`.
-    let old = project::read(
-        "atomos.project.yaml",
-        &PROJECT.replace("    internet: exposed\n", "    public: true\n"),
-    )
-    .expect("the old spelling reads");
-    let uplink = old.network("uplink").expect("declared");
+fn what_the_internet_is_to_a_network_is_the_project_s() {
+    // Q-330: the project says it of the network, once, for every machine.
+    let read = project::read("atomos.project.yaml", PROJECT).expect("the project reads");
     assert_eq!(
-        uplink.internet.as_ref().map(|said| said.value),
+        read.network("uplink")
+            .and_then(|uplink| uplink.internet.as_ref())
+            .map(|said| said.value),
         Some(Internet::Exposed)
-    );
-    assert!(uplink.public.is_none());
-    assert_eq!(
-        old.translated
-            .iter()
-            .map(|translated| (translated.written.as_str(), translated.read_as.as_str()))
-            .collect::<Vec<_>>(),
-        [("public: true", "internet: exposed")],
-        "kept, for each machine of the project to say"
-    );
-    let Err(Error::Contradiction(both)) = project::read(
-        "atomos.project.yaml",
-        &PROJECT.replace(
-            "    internet: exposed\n",
-            "    internet: exposed\n    public: true\n",
-        ),
-    ) else {
-        panic!("both spellings refused");
-    };
-    assert_eq!(
-        (both.primary.field.as_str(), both.related[0].field.as_str()),
-        ("networks.public", "networks.internet")
     );
     // A machine handed an address out of the network's range has it as its
     // own, which an inward service is accepted from; one at a fixed address
     // says it with that address.
-    let desk = machine(
-        PROJECT,
-        "desk",
-        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
-    )
-    .expect("a desk assembles");
+    let desk = of_the_office("desk", "networks:\n  - network: lan\n    role: consumer\n")
+        .expect("a desk assembles");
     assert_eq!(
         desk.networks[0]
             .range
@@ -61,8 +32,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
             .map(|range| range.value.as_str()),
         Some("192.168.10.0/24")
     );
-    let server = machine(
-        PROJECT,
+    let server = of_the_office(
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
@@ -80,8 +50,7 @@ fn an_address_written_on_a_network_with_a_range_is_one_of_its_hosts() {
     // one of its hosts -- not another network's, which its prefix length
     // would quietly make it, and not the range's edges.
     let on_lan = |address: &str| {
-        machine(
-            PROJECT,
+        of_the_office(
             "files",
             &format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n"),
         )
@@ -179,10 +148,7 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
     );
     // Its clock is its site's.
     assert_eq!(
-        gw.system
-            .as_ref()
-            .and_then(|system| system.timezone.as_ref())
-            .map(|t| t.value.as_str()),
+        gw.timezone.as_ref().map(|t| t.value.as_str()),
         Some("Europe/Berlin")
     );
     let lan = &gw.networks[0];
@@ -199,15 +165,13 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
 
 #[test]
 fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
-    let server = machine(
-        PROJECT,
+    let server = of_the_office(
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
     .expect("the server assembles");
     assert_eq!(server.networks[0].address.value, "192.168.10.5/24");
-    let written = refused(machine(
-        PROJECT,
+    let written = refused(of_the_office(
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5/24\n",
     ));
@@ -221,15 +185,10 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
 
 #[test]
 fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
-    let desk = machine(
-        PROJECT,
-        "desk",
-        "networks:\n  - network: lan\n    role: consumer\n",
-    )
-    .expect("a desk assembles");
+    let desk = of_the_office("desk", "networks:\n  - network: lan\n    role: consumer\n")
+        .expect("a desk assembles");
     assert_eq!(desk.networks[0].address.value, "dhcp");
-    let fixed = refused(machine(
-        PROJECT,
+    let fixed = refused(of_the_office(
         "desk",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.9\n",
     ));
@@ -245,25 +204,40 @@ fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
 
 #[test]
 fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
+    // Not a field a machine's file takes: refused at its line, with the keys
+    // the file takes.
     for (source, field) in [
         ("name: gw\n", "name"),
         ("domain: example.org\n", "domain"),
-        ("system:\n  timezone: UTC\n", "system.timezone"),
-        ("system:\n  hostname: other\n", "system.hostname"),
+        ("timezone: UTC\n", "timezone"),
+        ("hostname: other\n", "hostname"),
+        ("country: DE\n", "country"),
         (
             "wireguard:\n  - network: lan\n    peers:\n      - name: cam\n        address: \
              192.168.10.30\n        key: generate\n",
             "wireguard",
         ),
     ] {
-        let refused = refused(machine(PROJECT, "files", source));
-        assert_eq!(refused.field, field, "{source}");
+        let Err(Error::Parse {
+            path,
+            location,
+            message,
+        }) = of_the_office("files", source)
+        else {
+            panic!("{source}: refused as no field of a machine's file");
+        };
+        assert_eq!(path, "server.atomos.yaml", "{source}");
+        assert_eq!(location.map(|at| at.line), Some(1), "{source}");
+        assert!(
+            message.contains(&format!("unknown field `{field}`")) && message.contains("networks"),
+            "{source}: {message}"
+        );
     }
-    let unknown = refused(machine(
-        PROJECT,
+    let unknown = refused(of_the_office(
         "files",
-        "networks:\n  - network: dmz\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - network: dmz\n    role: consumer\n",
     ));
+    assert_eq!(unknown.field, "networks.network", "{unknown}");
     assert!(unknown.found.contains("uplink, lan"), "{}", unknown.found);
 }
 
@@ -277,15 +251,30 @@ fn two_machines_providing_one_network_are_refused_naming_both() {
             .find(|entry| entry.name.value == name)
             .expect("an entry")
     };
-    let gw = project::machine("gw.atomos.yaml", ROUTER, entry("gw")).expect("read");
-    let files = project::machine("server.atomos.yaml", ROUTER, entry("files")).expect("read");
-    let Err(Error::Contradiction(two)) =
-        project::one_provider_each(&[("gw.atomos.yaml", &gw), ("server.atomos.yaml", &files)])
-    else {
+    let file = |path: &str| project::machine(path, ROUTER).expect("read");
+    let Err(Error::Contradiction(two)) = project::one_provider_each(&[
+        (
+            entry("gw"),
+            "gw.atomos.yaml".to_owned(),
+            file("gw.atomos.yaml"),
+        ),
+        (
+            entry("files"),
+            "server.atomos.yaml".to_owned(),
+            file("server.atomos.yaml"),
+        ),
+    ]) else {
         panic!("two providers of lan");
     };
     assert!(two.problem.contains("files and gw"), "{}", two.problem);
-    project::one_provider_each(&[("gw.atomos.yaml", &gw)]).expect("one provider");
+    assert_eq!(two.path, "server.atomos.yaml", "{two}");
+    assert_eq!(two.primary.field, "networks.role", "{two}");
+    project::one_provider_each(&[(
+        entry("gw"),
+        "gw.atomos.yaml".to_owned(),
+        file("gw.atomos.yaml"),
+    )])
+    .expect("one provider");
 }
 
 #[test]
@@ -358,12 +347,7 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
         "dhcp: 192.168.10.1-192.168.10.200",
         1,
     );
-    let project = project::read("atomos.project.yaml", &source).expect("reads");
-    let entry = &project.machines[0];
-    let gw = project::machine("gw.atomos.yaml", ROUTER, entry).expect("read");
-    let Err(Error::Contradiction(contradiction)) =
-        project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
-    else {
+    let Err(Error::Contradiction(contradiction)) = machine(&source, "gw", ROUTER) else {
         panic!("a run holding the router's address");
     };
     assert_eq!(contradiction.path, "atomos.project.yaml");
@@ -375,19 +359,12 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
         "{contradiction}"
     );
     // A machine's written address is its file's, beside the project's run.
-    let gw = project::machine(
-        "gw.atomos.yaml",
-        &ROUTER.replacen(
-            "    role: provider\n",
-            "    role: provider\n    address: 192.168.10.1\n",
-            1,
-        ),
-        entry,
-    )
-    .expect("read");
-    let Err(Error::Contradiction(contradiction)) =
-        project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
-    else {
+    let written = ROUTER.replacen(
+        "    role: provider\n",
+        "    role: provider\n    address: 192.168.10.1\n",
+        1,
+    );
+    let Err(Error::Contradiction(contradiction)) = machine(&source, "gw", &written) else {
         panic!("a run holding the router's address");
     };
     assert!(
@@ -438,12 +415,13 @@ networks:
     vlan: 10
   - name: dmz
     range: 10.0.0.0/24
+    internet: none
 machines:
   - name: gw
     instances: one
 domain: office.example.com
 ";
-    let machine = "\
+    let file = "\
 packages: [vim]
 networks:
   - network: lan
@@ -454,17 +432,7 @@ networks:
 vault:
   unlock: passphrase
 ";
-    let project = project::read("atomos.project.yaml", source).expect("the project reads");
-    let entry = &project.machines[0];
-    let read = project::machine("gw.atomos.yaml", machine, entry).expect("read");
-    let gw = project::assemble(
-        &project,
-        "atomos.project.yaml",
-        entry,
-        read,
-        "gw.atomos.yaml",
-    )
-    .expect("assembles");
+    let gw = machine(source, "gw", file).expect("assembles");
     let claims = atomos_config::expectations::derive(&gw);
     let origin = |id: &str| {
         let claim = claims
@@ -502,12 +470,12 @@ vault:
     );
     assert_eq!(
         origin("identity:image_id"),
-        (project_file.clone(), "machines.name".to_owned(), Some(12))
+        (project_file.clone(), "machines.name".to_owned(), Some(13))
     );
     // The host name is the entry's name, and said of its line.
     assert_eq!(
         origin("system:hostname/file"),
-        (project_file, "machines.name".to_owned(), Some(12))
+        (project_file, "machines.name".to_owned(), Some(13))
     );
     let wire = atomos_config::expectations::wire::write(&claims);
     assert!(
@@ -529,17 +497,7 @@ machines:
     instances: one
 ";
     let claims_of = |source: &str| {
-        let project = project::read("atomos.project.yaml", source).expect("the project reads");
-        let entry = &project.machines[0];
-        let read = project::machine("kiosk.atomos.yaml", "drivers: [wifi]\n", entry).expect("read");
-        let kiosk = project::assemble(
-            &project,
-            "atomos.project.yaml",
-            entry,
-            read,
-            "kiosk.atomos.yaml",
-        )
-        .expect("assembles");
+        let kiosk = machine(source, "kiosk", "hardware: [wifi]\n").expect("assembles");
         atomos_config::expectations::derive(&kiosk)
     };
     let claims = claims_of(source);
@@ -553,15 +511,15 @@ machines:
     // The regulatory domain the kernel reports is the site's country, said of
     // its line.
     assert_eq!(
-        origin(&claims, "drivers:wifi/country"),
+        origin(&claims, "hardware:wifi/country"),
         project_file("sites.country", Some(5))
     );
     // A site that writes none: the country follows from its clock, and the
     // claim is the wireless card's, of the machine's own line.
     let claims = claims_of(&source.replace("    country: LI\n", ""));
     assert_eq!(
-        origin(&claims, "drivers:wifi/country"),
-        (String::new(), "drivers".to_owned(), Some(1))
+        origin(&claims, "hardware:wifi/country"),
+        (String::new(), "hardware".to_owned(), Some(1))
     );
 }
 
@@ -572,7 +530,7 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
                    consumer\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
                    ns1.example.net\n  key_name: office-update.example.net\n  key: \
                    vault:tsig\n";
-    let refused_keeping = refused(machine(PROJECT, "desk", keeping));
+    let refused_keeping = refused(of_the_office("desk", keeping));
     assert_eq!(refused_keeping.field, "dyndns");
     assert!(
         refused_keeping.problem.contains("kept by a class"),
@@ -585,7 +543,7 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
                    name: notes\n  clients:\n    - name: reporting\n      reachable_from: [lan]\n      \
                    databases:\n        - database: notes\nacknowledge:\n  - warning: \
                    databases-in-memory\n    because: a test whose notes need not last\n";
-    let refused_serving = refused(machine(PROJECT, "desk", serving));
+    let refused_serving = refused(of_the_office("desk", serving));
     assert_eq!(refused_serving.field, "postgres.clients.name");
     assert!(
         refused_serving

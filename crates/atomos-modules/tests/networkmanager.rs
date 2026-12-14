@@ -12,12 +12,17 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::sandboxes::Recording;
 
-const MACHINE: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-     networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
-     address: 192.168.10.1/24\n";
+/// The project of a machine that runs one network, `private`; a case adds
+/// networks of its own after it.
+const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    range: \
+     192.168.10.0/24\n    vlan: 10\n";
+
+/// The machine's own file: it provides `private`; a case adds networks it is
+/// on after it.
+const MACHINE: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+     provider\n";
 
 /// The settings this build writes for `NetworkManager`, as text.
 fn backend_settings(image: &Rootfs) -> String {
@@ -33,7 +38,7 @@ fn backend_settings(image: &Rootfs) -> String {
 #[test]
 fn a_machine_with_a_network_gets_the_backend_and_starts_it() {
     let sandbox = Recording::default();
-    let image = build(MACHINE, &sandbox);
+    let image = common::build_on(PROJECT, MACHINE, &sandbox);
 
     assert!(
         sandbox
@@ -61,12 +66,15 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
         .into_owned()
     };
     let dialling = format!(
-        "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\n"
+        "{MACHINE}  - network: external\n    pppoe:\n      username: isp\n      password: \
+         vault:isp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
     );
     let sandbox = Recording::default();
-    let image = build(&dialling, &sandbox);
+    let image = common::build_on(
+        &format!("{PROJECT}  - name: external\n    internet: exposed\n"),
+        &dialling,
+        &sandbox,
+    );
     assert!(
         sandbox.installed().iter().any(|word| word == "ppp"),
         "pppd is installed with NetworkManager"
@@ -76,7 +84,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     assert!(confined.contains(" AF_PPPOX"), "{confined}");
 
     let sandbox = Recording::default();
-    let image = build(MACHINE, &sandbox);
+    let image = common::build_on(PROJECT, MACHINE, &sandbox);
     assert!(!sandbox.installed().iter().any(|word| word == "ppp"));
     let confined = hardening(&image);
     assert!(!confined.contains("/dev/ppp"), "{confined}");
@@ -89,7 +97,7 @@ fn a_machine_with_a_resolver_gets_something_to_ask_it_with() {
     // question only a query can settle -- and a machine where nobody can ask by
     // hand is a machine nobody can diagnose at three in the morning.
     let sandbox = Recording::default();
-    let _ = build(MACHINE, &sandbox);
+    let _ = common::build_on(PROJECT, MACHINE, &sandbox);
     let asked = sandbox.installed();
     assert!(asked.iter().any(|word| word == "unbound"), "{asked:?}");
     assert!(
@@ -103,7 +111,7 @@ fn nothing_invents_a_connection_for_a_socket_nobody_assigned() {
     // The negative that matters. Out of the box NetworkManager makes a profile
     // for any unclaimed ethernet device and asks DHCP for an address on it --
     // on a machine whose whole premise is that addressing is declared.
-    let image = build(MACHINE, &Recording::default());
+    let image = common::build_on(PROJECT, MACHINE, &Recording::default());
     assert!(
         backend_settings(&image).contains("no-auto-default=*"),
         "{}",
@@ -116,7 +124,7 @@ fn there_is_one_place_interfaces_come_from() {
     // Debian's own configuration also lists `ifupdown`, which reads
     // /etc/network/interfaces. A second source is a second place to look when
     // an interface is wrong.
-    let image = build(MACHINE, &Recording::default());
+    let image = common::build_on(PROJECT, MACHINE, &Recording::default());
     let written = backend_settings(&image);
     let plugins: Vec<&str> = written
         .lines()
@@ -131,7 +139,7 @@ fn there_is_one_place_interfaces_come_from() {
 
 #[test]
 fn the_machine_does_not_ask_somebody_else_whether_it_is_online() {
-    let image = build(MACHINE, &Recording::default());
+    let image = common::build_on(PROJECT, MACHINE, &Recording::default());
     assert!(
         backend_settings(&image).contains("enabled=false"),
         "{}",
@@ -144,7 +152,7 @@ fn only_root_drives_it_and_nothing_renames_the_machine() {
     // Cut to atomos (§12e, the module's page): no request but root's is
     // granted, whatever polkit might say, and the machine keeps the name its
     // configuration gives it -- no DHCP name, no reverse lookup for one.
-    let written = backend_settings(&build(MACHINE, &Recording::default()));
+    let written = backend_settings(&common::build_on(PROJECT, MACHINE, &Recording::default()));
     assert!(written.contains("\nauth-polkit=root-only\n"), "{written}");
     assert!(written.contains("\nhostname-mode=none\n"), "{written}");
 }
@@ -152,17 +160,17 @@ fn only_root_drives_it_and_nothing_renames_the_machine() {
 #[test]
 fn no_radio_is_its_own_where_no_network_is_a_wlan() {
     // CIS 3.1.2: a machine with no WLAN declared leaves every radio alone.
-    let written = backend_settings(&build(MACHINE, &Recording::default()));
+    let written = backend_settings(&common::build_on(PROJECT, MACHINE, &Recording::default()));
     let keyfile = written.find("\n[keyfile]\n").expect("a [keyfile] section");
     assert!(
         written[keyfile..].contains("\nunmanaged-devices=type:wifi\n"),
         "{written}"
     );
     // One with a WLAN manages its radio, or it could not join the network.
-    let wireless = backend_settings(&build(
-        "name: laptop\ndrivers: [wifi]\nnetworks:\n  - name: home\n    role: consumer\n    \
-         address: dhcp\n    wifi:\n      ssid: home\n      passphrase: vault:home\n\
-         vault:\n  unlock: passphrase\n",
+    let wireless = backend_settings(&common::build_on(
+        "networks:\n  - name: home\n    internet: none\n    wifi:\n      ssid: home\n      \
+         passphrase: vault:home\n",
+        "hardware: [wifi]\nnetworks:\n  - network: home\nvault:\n  unlock: passphrase\n",
         &Recording::default(),
     ));
     assert!(!wireless.contains("unmanaged-devices"), "{wireless}");
@@ -177,12 +185,15 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
     // network whose address is written keeps it; one that asks for it asks
     // again, as the cable may be in another network now, and a WLAN's carrier
     // is its radio's.
-    let written = backend_settings(&build(
+    let written = backend_settings(&common::build_on(
         &format!(
-            "{MACHINE}  - name: lab\n    role: consumer\n    address: 10.1.2.3/24\n  \
-             - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
-             - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wifi:\n      \
-             ssid: away\n      passphrase: vault:away\ndrivers: [wifi]\n\
+            "{PROJECT}  - name: lab\n    internet: none\n  - name: wan\n    internet: exposed\n  \
+             - name: away\n    internet: none\n    wifi:\n      ssid: away\n      passphrase: \
+             vault:away\n"
+        ),
+        &format!(
+            "{MACHINE}  - network: lab\n    address: 10.1.2.3/24\n  - network: wan\n  - network: \
+             away\n    address: 172.16.5.2/24\nhardware: [wifi]\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ),
         &Recording::default(),
@@ -200,8 +211,9 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
     );
     assert!(section.contains("\nignore-carrier=yes\n"), "{written}");
 
-    let asked = backend_settings(&build(
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n",
+    let asked = backend_settings(&common::build_on(
+        "networks:\n  - name: wan\n    internet: none\n",
+        "networks:\n  - network: wan\n",
         &Recording::default(),
     ));
     assert!(!asked.contains("ignore-carrier"), "{asked}");
@@ -210,7 +222,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
 #[test]
 fn a_machine_with_no_networks_at_all_does_not_get_a_backend() {
     // There is nothing for it to own, and an image carries what it needs.
-    let image = build("name: gw\n", &Recording::default());
+    let image = common::build("", &Recording::default());
     assert!(!image.exists("/etc/NetworkManager/conf.d/90-atomos.conf"));
     assert!(!image.exists("/etc/systemd/system/multi-user.target.wants/NetworkManager.service"));
 }
@@ -220,7 +232,7 @@ fn the_settings_win_over_what_the_distribution_shipped() {
     // NetworkManager reads conf.d in alphabetical order with later files
     // overriding earlier ones, so the number is part of the decision: a file
     // called 00- is one a distribution snippet outranks.
-    let image = build(MACHINE, &Recording::default());
+    let image = common::build_on(PROJECT, MACHINE, &Recording::default());
     let names: Vec<String> = image
         .entries()
         .keys()
@@ -280,7 +292,7 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
     let file = directory.join("90-atomos.conf");
     std::fs::write(
         &file,
-        backend_settings(&build(MACHINE, &Recording::default())),
+        backend_settings(&common::build_on(PROJECT, MACHINE, &Recording::default())),
     )
     .expect("written");
 

@@ -9,7 +9,6 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
@@ -22,7 +21,7 @@ use common::sandboxes::{Chooses, Recording};
 /// A kiosk, with whatever else the machine is.
 fn kiosk(rest: &str) -> String {
     format!(
-        "name: lobby\n{rest}users:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+        "{rest}users:\n  - name: kiosk\n    service: true\nkiosk:\n  \
          user: kiosk\n  url: https://intranet.example.com/lobby\n"
     )
 }
@@ -35,7 +34,7 @@ const PAM: &str = "/etc/pam.d/atomos-kiosk";
 #[test]
 fn a_machine_without_a_kiosk_shows_nothing() {
     let sandbox = Recording::default();
-    let image = build("name: server\n", &sandbox);
+    let image = build("", &sandbox);
     for path in [UNIT, WESTON, POLICY, PAM] {
         assert!(!image.exists(path), "{path}");
     }
@@ -67,9 +66,9 @@ fn what_the_kiosk_keeps_is_in_memory_of_its_own_mounted_before_it_starts() {
 #[test]
 fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed() {
     for (system, languages) in [
-        ("system:\n  locale: de_DE.UTF-8\n", true),
-        ("system:\n  locale: en_GB.UTF-8\n", true),
-        ("system:\n  locale: en_US.UTF-8\n", false),
+        ("locale: de_DE.UTF-8\n", true),
+        ("locale: en_GB.UTF-8\n", true),
+        ("locale: en_US.UTF-8\n", false),
         ("", false),
     ] {
         let sandbox = Recording::default();
@@ -98,7 +97,7 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed
 #[test]
 fn the_compositor_is_the_kiosk_shell_on_the_machine_s_keyboard_without_x() {
     let weston = text(
-        &build(&kiosk("system:\n  keyboard: de\n"), &Recording::default()),
+        &build(&kiosk("keyboard: de\n"), &Recording::default()),
         WESTON,
     );
     for line in [
@@ -192,7 +191,10 @@ fn the_unit_runs_the_compositor_as_the_account_and_the_browser_in_it() {
     );
 
     let drawn = text(
-        &build(&kiosk("drivers: [intel_graphics]\n"), &Recording::default()),
+        &build(
+            &kiosk("hardware: [intel_graphics]\n"),
+            &Recording::default(),
+        ),
         UNIT,
     );
     assert!(
@@ -267,7 +269,7 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
 /// A kiosk that shows an application instead of a page.
 fn application(rest: &str) -> String {
     format!(
-        "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
          kiosk\n  command: [/usr/bin/foot, --fullscreen]\n{rest}"
     )
 }
@@ -300,7 +302,7 @@ fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
 fn an_application_on_the_console_draws_in_text_with_no_compositor() {
     let sandbox = Recording::default();
     let image = build(
-        &application("  display: console\n")
+        &application("  display: text\n")
             .replace("[/usr/bin/foot, --fullscreen]", "[/usr/bin/htop]"),
         &sandbox,
     );
@@ -332,7 +334,7 @@ fn a_kiosk_that_installs_nothing_of_its_own_asks_for_no_package() {
     let sandbox = Recording::default();
     let image = build(
         &application(
-            "  display: console
+            "  display: text
 packages: [procps]
 ",
         )
@@ -381,7 +383,7 @@ proptest::proptest! {
         let system = if locale.is_empty() {
             String::new()
         } else {
-            format!("system:\n  locale: {locale}\n")
+            format!("locale: {locale}\n")
         };
         let packages = if listed { "packages: [procps]\n" } else { "" };
         // A page is shown in Weston alone: a console has nothing to draw it.
@@ -390,12 +392,12 @@ proptest::proptest! {
         } else {
             "command: [/usr/bin/top, -b]"
         };
-        let display = if console { "  display: console\n" } else { "" };
+        let display = if console { "  display: text\n" } else { "" };
         let source = format!(
-            "name: lobby\n{system}{packages}users:\n  - name: kiosk\n    service: true\n\
+            "{system}{packages}users:\n  - name: kiosk\n    service: true\n\
              kiosk:\n  user: kiosk\n  {shows}\n{display}"
         );
-        let config = read("gw.yaml", &source).expect("the case parses");
+        let config = common::alone(&source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = atomos_engine::plan::derive(
             &config,
@@ -589,19 +591,13 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
          [https://tie.example.com/, http://tie.example.com/]\n",
     ] {
         let source = format!(
-            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
              url: https://intranet.example.com/lobby\n{rest}"
         );
         let image = build(&source, &Recording::default());
         let policy = text(&image, POLICY);
-        let rules = Rules::of(
-            &read("kiosk.yaml", &source)
-                .expect("the case parses")
-                .kiosk
-                .expect("a kiosk")
-                .value,
-        )
-        .expect("a page");
+        let rules =
+            Rules::of(&common::alone(&source).kiosk.expect("a kiosk").value).expect("a page");
         let addresses = [
             "https://intranet.example.com/lobby",
             "https://intranet.example.com/admin/users",

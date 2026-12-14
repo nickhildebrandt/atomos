@@ -15,7 +15,7 @@ because a link to nothing is a machine that quietly runs on UTC.
 | `timezone` of the machine's site, in `atomos.project.yaml` | string | — | yes | An IANA zone, spelled the way the zone directory spells it: `Europe/Berlin`, `America/Sao_Paulo`, `UTC`. Letters, digits, `/`, `_`, `-` and `+`; no leading slash and no `..` |
 
 A machine's clock is its site's: the project says it once for every machine
-at the site, and a machine's file does not write `system.timezone` — it is
+at the site, and a machine's file does not write `timezone` — it is
 refused there ([projects](../planning/projects.md#the-project-file)). A
 machine that keeps UTC is at a site whose zone is `UTC`.
 
@@ -96,10 +96,9 @@ machines:
 **A machine's file has no zone of its own.** Two machines at one site are on
 one clock; one written in a machine's file would be the site's said twice:
 
-```yaml refused system.timezone
+```yaml refused syntax
 # gw01.atomos.yaml
-system:
-  timezone: Europe/Berlin
+timezone: Europe/Berlin
 ```
 
 **Copying `/etc/localtime` in with `files`** is refused: two writers for one
@@ -144,5 +143,5 @@ machines:
 ## See also
 
 - [time](time.md) — keeping the clock right, rather than saying which zone it is read in
-- [locale](locale.md), [keyboard](keyboard.md), [hostname](hostname.md) — the rest of the `system` block
+- [locale](locale.md), [keyboard](keyboard.md), [hostname](hostname.md) — the rest of the machine's identity fields
 - [system-file](system-file.md) — through which the link is made

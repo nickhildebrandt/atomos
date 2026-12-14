@@ -1,6 +1,0 @@
-# A machine installed beside another system by `atomos install --beside`
-# (decision 0061, M8.15): no pool, whose members would be disks of its own,
-# and nothing else to it.
-
-name: beside
-target: installation

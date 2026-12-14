@@ -276,7 +276,7 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 
 /// How the disk is laid out: the UKI on the ESP, the system in slot A
 /// (decision 0061), and for a virtual machine a partition per pool in the order the configuration declares them, each the
-/// size `vm.pools` gives it — which the check step has already made sure
+/// `size` the pool gives it — which the check step has already made sure
 /// exists — empty, and marked as the pool's one member: the machine creates
 /// the pool on it at its first start (Q-370), never the build. A machine that
 /// is not virtual gets the ESP and the slots alone: its pools are its real disks, which the
@@ -302,12 +302,12 @@ fn layout<'a>(
     members: Option<&MembersKey>,
 ) -> Result<disk::Layout<'a>, Error> {
     let named = Named(config.name.value.clone());
-    let sizes = config.vm.as_ref().map(|vm| &vm.value);
     let mut data = Vec::new();
     if config.target_or_default() == Target::Vm {
-        for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
-            let bytes = sizes
-                .and_then(|vm| vm.size(&pool.name.value))
+        for pool in &config.pools {
+            let bytes = pool
+                .capacity
+                .as_ref()
                 .map_or(atomos_config::schema::vm::MINIMUM_POOL, |size| {
                     size.value.bytes()
                 });
@@ -417,9 +417,8 @@ pub fn installed_disk<'a>(
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
     let declared = config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .find(|declared| declared.name.value == pool)
         .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
     // The least the pool's partition is: on the first pool, room for what
@@ -513,8 +512,16 @@ mod tests {
         }
     }
 
+    /// The machine `runner`, from its file's text.
     fn config(source: &str) -> atomos_config::schema::Config {
-        atomos_config::read("vm.yaml", source).expect("the fixture parses")
+        named("runner", source)
+    }
+
+    /// The machine `name`, from its file's text: the one machine of its
+    /// project.
+    fn named(name: &str, source: &str) -> atomos_config::schema::Config {
+        atomos_config::project::alone(&format!("{name}.atomos.yaml"), name, source)
+            .expect("the fixture reads")
     }
 
     /// A machine's key of its members' GUIDs, of the bytes `byte`.
@@ -538,35 +545,28 @@ mod tests {
     }
 
     const TWO_POOLS: &str = "\
-name: runner
 target: vm
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes: [{ name: work, path: /srv/work }]
-    - name: cache
-      disks: 1
-      mirrored: false
-      subvolumes: [{ name: cache, path: /var/cache/runner }]
-vm:
-  pools:
-    - pool: cache
-      size: 1GiB
-    - pool: data
-      size: 8GiB
+pools:
+  - name: data
+    capacity: 8GiB
+    disks: 1
+    mirrored: false
+    datasets: [{ name: work, path: /srv/work }]
+  - name: cache
+    capacity: 1GiB
+    disks: 1
+    mirrored: false
+    datasets: [{ name: cache, path: /var/cache/runner }]
 ";
 
+    /// The machine `gw`'s file.
     const INSTALLED: &str = "\
-name: gw
 target: installation
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes: [{ name: work, path: /srv/work }]
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    datasets: [{ name: work, path: /srv/work }]
 ";
 
     #[test]
@@ -574,7 +574,7 @@ storage:
         // V4: the ESP with the UKI and what is beside it, and the pool's
         // partition the rest of the disk, to a whole mebibyte -- held to the
         // disk it is for, and its identifiers its own.
-        let config = config(INSTALLED);
+        let config = named("gw", INSTALLED);
         let beside = [atomos_image::fat::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: b"0123456789abcdef0123456789abcdef\n",
@@ -645,7 +645,7 @@ storage:
         // Q-287: a journal sized 1 GiB needs a partition of 1221 MiB, as
         // OpenZFS 2.4.5 leaves room of it; a disk whose pool would be less
         // is refused before it is written, naming the least.
-        let sized = config(&format!("{INSTALLED}journal:\n  size: 1GiB\n"));
+        let sized = named("gw", &format!("{INSTALLED}journal:\n  size: 1GiB\n"));
         let lay = |bytes: u64| {
             installed_disk(
                 &sized,
@@ -663,10 +663,13 @@ storage:
         let disk = lay(least).expect("the least that keeps it");
         assert_eq!(disk.data[0].bytes, 1221 << 20);
         // A stripe of two keeps it on both: each disk is held to its share.
-        let striped = config(&format!(
-            "{}journal:\n  size: 1GiB\n",
-            INSTALLED.replace("disks: 1", "disks: 2")
-        ));
+        let striped = named(
+            "gw",
+            &format!(
+                "{}journal:\n  size: 1GiB\n",
+                INSTALLED.replace("disks: 1", "disks: 2")
+            ),
+        );
         let share = atomos_image::disk::BOOT_DISK + (613 << 20);
         let Err(Error::TooSmall(small)) = installed_disk(
             &striped,
@@ -688,7 +691,7 @@ storage:
         .expect("a member of its share");
         assert_eq!(disk.data[0].bytes, 613 << 20);
         // A journal no disk keeps is said.
-        let unkept = config(&format!("{INSTALLED}journal:\n  size: 16000000TiB\n"));
+        let unkept = named("gw", &format!("{INSTALLED}journal:\n  size: 16000000TiB\n"));
         assert!(matches!(
             installed_disk(
                 &unkept,
@@ -770,7 +773,7 @@ storage:
                     atomos_image::disk::Transport::Internal,
                 )),
             ),
-            ("name: runner\ntarget: vm\n", None),
+            ("target: vm\n", None),
         ] {
             let config = config(source);
             let written = super::write(
@@ -824,11 +827,7 @@ storage:
         assert_eq!(once.esp, again.esp);
         assert_eq!(once.data[0].guid, again.data[0].guid);
 
-        let other = layout(
-            &config(&TWO_POOLS.replace("name: runner", "name: other")),
-            b"a uki",
-            system(),
-        );
+        let other = layout(&named("other", TWO_POOLS), b"a uki", system());
         assert_ne!(once.guid, other.guid);
         assert_ne!(once.data[0].guid, other.data[0].guid);
         assert_ne!(
@@ -852,8 +851,10 @@ storage:
         let once = members(&key(7), &config);
         assert_eq!(members(&key(7), &config), once);
         assert_ne!(members(&key(8), &config), once);
-        let other = TWO_POOLS.replace("name: runner", "name: other");
-        assert_ne!(members(&key(7), &super::tests::config(&other)), once);
+        assert_ne!(
+            members(&key(7), &super::tests::named("other", TWO_POOLS)),
+            once
+        );
         let by_name = Named("runner".to_owned());
         assert_ne!(once[0], by_name.guid("pool:data"));
         assert_ne!(once[1], by_name.guid("pool:cache"));
@@ -870,7 +871,7 @@ storage:
         assert!(
             atomos_journal::said(&refused).contains("handed no key to derive their GUIDs with")
         );
-        let stateless = super::tests::config("name: runner\ntarget: vm\n");
+        let stateless = super::tests::config("target: vm\n");
         assert!(
             super::layout(&stateless, b"a uki", system(), None)
                 .expect("laid out")
@@ -886,7 +887,8 @@ storage:
         // its system is in slot A as on every disk (decision 0061).
         let installed = TWO_POOLS
             .replace("target: vm\n", "")
-            .replace("vm:\n  pools:\n    - pool: cache\n      size: 1GiB\n    - pool: data\n      size: 8GiB\n", "");
+            .replace("    capacity: 8GiB\n", "")
+            .replace("    capacity: 1GiB\n", "");
         assert!(
             layout(&config(&installed), b"a uki", system())
                 .data
@@ -923,7 +925,7 @@ storage:
 
     #[test]
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp_and_its_slots() {
-        let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki", system());
+        let layout = layout(&config("target: vm\n"), b"a uki", system());
         assert!(layout.data.is_empty());
         let system = layout.system.expect("the system in slot A");
         assert_eq!(system.held, self::system().held);

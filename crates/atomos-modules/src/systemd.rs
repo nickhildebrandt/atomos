@@ -165,7 +165,7 @@ pub struct Service {
     pub bound_to: Vec<String>,
     /// Paths whose filesystems it cannot run without: it starts once what is
     /// mounted there is, and not on the layer underneath. A state directory
-    /// kept on a subvolume is the case (Q-093).
+    /// kept on a dataset is the case (Q-093).
     pub mounts: Vec<String>,
     /// What systemd asks before it starts it, each a condition's directive
     /// and its value: `("ConditionVirtualization", "kvm")`. One that does not
@@ -556,7 +556,7 @@ impl SystemCalls {
 /// of them needs `ProtectSystem` relaxed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Directories {
-    /// Under `/var/lib`. Survives a reboot where a subvolume is mounted there;
+    /// Under `/var/lib`. Survives a reboot where a dataset is mounted there;
     /// on the writable layer, which is memory, it goes with the rest (Q-093).
     pub state: Vec<String>,
     /// Under `/var/cache`. May be thrown away.
@@ -2020,7 +2020,7 @@ pub struct Daemon<'a> {
     pub runtime: Option<&'a str>,
     /// The directory under `/var/lib` systemd makes for it and gives its
     /// account, if it has one: where it keeps what outlives a restart -- and,
-    /// where a pool's subvolume is mounted there, a boot.
+    /// where a pool's dataset is mounted there, a boot.
     pub state: Option<&'a str>,
     /// The devices it opens, as `DeviceAllow=` takes them; none at all is
     /// `PrivateDevices`, which is the usual answer.

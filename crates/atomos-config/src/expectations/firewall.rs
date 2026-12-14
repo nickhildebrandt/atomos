@@ -193,7 +193,7 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
         .filter(|r| r.from.value == from && r.to.value == to)
         .collect();
     let route = entries.first().copied();
-    let member = if entries.iter().all(|entry| !entry.only.is_empty()) {
+    let member = if entries.iter().all(|entry| !entry.client_groups.is_empty()) {
         route.and_then(|route| member_of(config, route))
     } else {
         None
@@ -232,10 +232,10 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
 /// The client a route narrowed to groups is asked as: the first of the first
 /// group it names. None for a route open to its whole network.
 fn member_of(config: &Config, route: &Route) -> Option<Member> {
-    let named = route.only.first()?;
+    let named = route.client_groups.first()?;
     let group = config
         .firewall
-        .groups
+        .client_groups
         .iter()
         .find(|group| group.name.value == named.value)?;
     let client = group.clients.first()?;
@@ -267,7 +267,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             port.map_or_else(|| "any".to_owned(), Port::written)
         ),
         level: Level::Four,
-        origin: Origin::declared("firewall.routes.only", line),
+        origin: Origin::declared("firewall.routes.client_groups", line),
         check: Check::DoesNotRouteFrom {
             from: route.from.value.clone(),
             to: route.to.value.clone(),
@@ -289,12 +289,12 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
                 member: member.clone(),
             },
         });
-        if let Some(named) = route.only.first().filter(|_| member.is_some()) {
+        if let Some(named) = route.client_groups.first().filter(|_| member.is_some()) {
             out.push(shut_out(Some(port), named.defined.line()));
         }
     }
     if route.ports.is_empty()
-        && let Some(named) = route.only.first().filter(|_| member.is_some())
+        && let Some(named) = route.client_groups.first().filter(|_| member.is_some())
     {
         out.push(shut_out(None, named.defined.line()));
     }
@@ -306,10 +306,10 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     );
 
     // Every group a route names exists: the check step refused the rest.
-    let named = route.only.iter().filter_map(|named| {
+    let named = route.client_groups.iter().filter_map(|named| {
         let group = config
             .firewall
-            .groups
+            .client_groups
             .iter()
             .find(|group| group.name.value == named.value)?;
         Some((named, group))
@@ -319,7 +319,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             breaker: flushed(),
             id: format!("firewall:only/{pair}/{}", named.value),
             level: Level::Two,
-            origin: Origin::declared("firewall.routes.only", named.defined.line()),
+            origin: Origin::declared("firewall.routes.client_groups", named.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
                 needle: format!("{between} {} ", matched(group)),
@@ -329,10 +329,14 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     if let Some(rated) = route.rated() {
         // An entry's own: a pair may have one for each set of groups, and the
         // check step refuses two for the same set.
-        let entry = if route.only.is_empty() {
+        let entry = if route.client_groups.is_empty() {
             pair.clone()
         } else {
-            let mut groups: Vec<&str> = route.only.iter().map(|g| g.value.as_str()).collect();
+            let mut groups: Vec<&str> = route
+                .client_groups
+                .iter()
+                .map(|g| g.value.as_str())
+                .collect();
             groups.sort_unstable();
             format!("{pair}/{}", groups.join(","))
         };
@@ -420,7 +424,7 @@ fn narrowed(config: &Config) -> Vec<Expectation> {
         .firewall
         .routes
         .iter()
-        .filter(|route| !route.only.is_empty())
+        .filter(|route| !route.client_groups.is_empty())
     {
         pairs
             .entry((route.from.value.as_str(), route.to.value.as_str()))
@@ -494,7 +498,9 @@ fn narrowed(config: &Config) -> Vec<Expectation> {
                 .routes
                 .iter()
                 .filter(|route| {
-                    route.only.is_empty() && route.from.value == from && route.to.value == to
+                    route.client_groups.is_empty()
+                        && route.from.value == from
+                        && route.to.value == to
                 })
                 .flat_map(ports_of);
             let exempt: BTreeSet<Port> = open.chain(named.iter().copied()).collect();
@@ -502,7 +508,10 @@ fn narrowed(config: &Config) -> Vec<Expectation> {
                 None,
                 exempt.into_iter().collect(),
                 &everything,
-                Origin::declared("firewall.routes.only", first.only[0].defined.line()),
+                Origin::declared(
+                    "firewall.routes.client_groups",
+                    first.client_groups[0].defined.line(),
+                ),
             ));
         }
     }
@@ -514,11 +523,11 @@ fn sets_of(config: &Config, entries: &[&Route]) -> Vec<String> {
     let mut sets = BTreeSet::new();
     for group in entries
         .iter()
-        .flat_map(|route| &route.only)
+        .flat_map(|route| &route.client_groups)
         .filter_map(|named| {
             config
                 .firewall
-                .groups
+                .client_groups
                 .iter()
                 .find(|group| group.name.value == named.value)
         })
@@ -540,7 +549,7 @@ fn sets_of(config: &Config, entries: &[&Route]) -> Vec<String> {
 /// pass on `192.168.10.50`, and nftables wraps a long list over several lines.
 fn groups(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let name = &group.name.value;
         let network = &group.network.value;
         // A limit is written into the rules of the routes that narrow to the
@@ -549,7 +558,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
             .firewall
             .routes
             .iter()
-            .any(|route| route.only.iter().any(|named| named.value == *name));
+            .any(|route| route.client_groups.iter().any(|named| named.value == *name));
         let served = config
             .networks
             .iter()
@@ -559,7 +568,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
             breaker: flushed(),
             id: format!("firewall:group/{name}"),
             level: Level::Two,
-            origin: Origin::declared("firewall.groups.name", group.name.defined.line()),
+            origin: Origin::declared("firewall.client_groups.name", group.name.defined.line()),
             check: Check::CommandOutputContains {
                 argv: nft_ruleset(),
                 needle: format!("set {} {{", set_of(group)),
@@ -577,7 +586,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 id: format!("firewall:member/{name}/{ip}"),
                 level: Level::Two,
                 origin: Origin::declared(
-                    "firewall.groups.clients.address",
+                    "firewall.client_groups.clients.address",
                     client.address.defined.line(),
                 ),
                 check: Check::CommandOutputContains {
@@ -596,7 +605,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
                         id: format!("firewall:reserved/{name}/{ip}"),
                         level: Level::One,
                         origin: Origin::declared(
-                            "firewall.groups.network",
+                            "firewall.client_groups.network",
                             group.network.defined.line(),
                         ),
                         check: Check::FileContains {
@@ -614,9 +623,9 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 out.extend(limited(
                     ("firewall:member_rate", &format!("{name}/{ip}")),
                     [
-                        "firewall.groups.clients.rate",
-                        "firewall.groups.clients.upload",
-                        "firewall.groups.clients.download",
+                        "firewall.client_groups.clients.rate",
+                        "firewall.client_groups.clients.upload",
+                        "firewall.client_groups.clients.download",
                     ],
                     rated,
                     |way| client_limit(name, ip, way),
@@ -628,9 +637,9 @@ fn groups(config: &Config) -> Vec<Expectation> {
             out.extend(limited(
                 ("firewall:group_rate", name),
                 [
-                    "firewall.groups.rate",
-                    "firewall.groups.upload",
-                    "firewall.groups.download",
+                    "firewall.client_groups.rate",
+                    "firewall.client_groups.upload",
+                    "firewall.client_groups.download",
                 ],
                 rated,
                 |way| group_limit(name, way),
@@ -747,7 +756,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
             ),
         ),
     ];
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let Some(connections) = &group.connections else {
             continue;
         };
@@ -756,7 +765,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/concurrent"),
                 Origin::declared(
-                    "firewall.groups.connections.concurrent",
+                    "firewall.client_groups.connections.concurrent",
                     concurrent.defined.line(),
                 ),
                 format!(
@@ -770,7 +779,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
         {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/new"),
-                Origin::declared("firewall.groups.connections.new", new.defined.line()),
+                Origin::declared("firewall.client_groups.connections.new", new.defined.line()),
                 format!(
                     "add @atomos_new_{name} {{ ip saddr limit rate over {per_second}/second burst \
                      {} packets }}",
@@ -928,13 +937,13 @@ fn echoes(config: &Config) -> Vec<Expectation> {
         if !std::ptr::eq(entries[0], route)
             || entries
                 .iter()
-                .any(|entry| entry.ports.is_empty() && !entry.only.is_empty())
+                .any(|entry| entry.ports.is_empty() && !entry.client_groups.is_empty())
         {
             continue;
         }
         let answered = entries
             .iter()
-            .any(|entry| entry.ports.is_empty() && entry.only.is_empty());
+            .any(|entry| entry.ports.is_empty() && entry.client_groups.is_empty());
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!(
@@ -1044,30 +1053,30 @@ fn clients(config: &Config) -> Vec<Expectation> {
             let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
             let argv = nft_ruleset();
             Expectation {
-                // Together: the accept taken away with the ruleset. Isolated:
+                // None: the accept taken away with the ruleset. Its clients:
                 // one added to it.
-                breaker: match network.clients_or_default() {
-                    crate::schema::networks::Clients::Together => flushed(),
-                    crate::schema::networks::Clients::Isolated => Breaker::Commands {
+                breaker: match network.isolation_or_default() {
+                    crate::schema::networks::Isolation::None => flushed(),
+                    crate::schema::networks::Isolation::Clients => Breaker::Commands {
                         breaks: format!(
                             "nft list ruleset > {SAVED} && nft add rule inet atomos forward {needle}"
                         ),
                         mends: format!("nft flush ruleset && nft -f {SAVED}"),
                     },
                 },
-                id: format!("networks:clients/{name}"),
+                id: format!("networks:isolation/{name}"),
                 // What the kernel holds, which is the operating system having
                 // taken the setting.
                 level: Level::Two,
-                origin: network.clients.as_ref().map_or_else(
-                    || Origin::defaulted("networks.clients"),
-                    |clients| Origin::declared("networks.clients", clients.defined.line()),
+                origin: network.isolation.as_ref().map_or_else(
+                    || Origin::defaulted("networks.isolation"),
+                    |isolation| Origin::declared("networks.isolation", isolation.defined.line()),
                 ),
-                check: match network.clients_or_default() {
-                    crate::schema::networks::Clients::Together => {
+                check: match network.isolation_or_default() {
+                    crate::schema::networks::Isolation::None => {
                         Check::CommandOutputContains { argv, needle }
                     }
-                    crate::schema::networks::Clients::Isolated => {
+                    crate::schema::networks::Isolation::Clients => {
                         Check::CommandOutputExcludes { argv, needle }
                     }
                 },
@@ -1115,7 +1124,7 @@ fn bound_only(group: &Group, ip: &str, mac: &serde_saphyr::Spanned<String>) -> E
         breaker: flushed(),
         id: format!("firewall:member_mac/{name}/{ip}"),
         level: Level::Two,
-        origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),
+        origin: Origin::declared("firewall.client_groups.clients.mac", mac.defined.line()),
         check: Check::CommandSucceeds {
             argv: shell(&format!(
                 "nft list set inet atomos {bound} >/dev/null && {absent}"

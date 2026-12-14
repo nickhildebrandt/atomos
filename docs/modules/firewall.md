@@ -63,28 +63,28 @@ running machine to it.
 ## Parameters
 
 The `firewall` block ([the schema](../schema/README.md#the-firewall-permits-nothing-denies)):
-`groups` naming clients, and `routes` saying what may cross. Every entry is a
+`client_groups` naming clients, and `routes` saying what may cross. Every entry is a
 **permission** and nothing anywhere denies, so there is no precedence to get
-wrong: an entry naming `only`, `ports` or `rate` permits less than one that does
+wrong: an entry naming `client_groups`, `ports` or `rate` permits less than one that does
 not, and cannot permit more.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `firewall.groups` | list | empty | no | Named sets of clients, each on one network |
-| `groups[].name` | a [name](../schema/rules.md#names) | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
-| `groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
-| `groups[].clients` | list | — | yes, not empty | The clients |
+| `firewall.client_groups` | list | empty | no | Named sets of clients, each on one network |
+| `client_groups[].name` | a [name](../schema/rules.md#names) | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
+| `client_groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
+| `client_groups[].clients` | list | — | yes, not empty | The clients |
 | `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
 | `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
 | `clients[].rate` | rate | none | no | A limit on this client alone, both ways alike, on the routes narrowed to its group |
 | `clients[].upload`, `clients[].download` | rate | none | no | The same, each way its own: what the client sends, and what comes back to it |
-| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together, both ways alike: one bucket each way however many routes are narrowed to it |
-| `groups[].upload`, `groups[].download` | rate | none | no | The same, each way its own |
-| `groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
+| `client_groups[].rate` | rate | none | no | A limit on the group's traffic taken together, both ways alike: one bucket each way however many routes are narrowed to it |
+| `client_groups[].upload`, `client_groups[].download` | rate | none | no | The same, each way its own |
+| `client_groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`): the internet reaches services, named one by one, never a whole network |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
-| `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
+| `routes[].client_groups` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
 | `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules, both ways alike |
 | `routes[].upload`, `routes[].download` | rate | none | no | The same, each way its own: what the source network sends, and what comes back to it |
@@ -130,7 +130,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 
 | Field | What it opens or decides |
 | --- | --- |
-| `networks[].name` | The interface name every rule matches on. A settings file, a `port:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
+| `networks[].name` | The interface name every rule matches on. A settings file, a `socket:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and IPv6 link-local alone (Q-330) |
@@ -454,7 +454,7 @@ divides it, a set's addresses in ascending order.
   it, and each that the internet reaches into answers a WireGuard access's or
   a link's port.
 - **A group's rates need a route narrowed to it.** The group and client rates
-  count what the routes that list the group in `only` carry, and nothing else —
+  count what the routes that list the group in `client_groups` carry, and nothing else —
   on each pair, the ports those routes carry together, so that no packet is
   counted twice and a port none of them names is not the group's to count. A
   rate on a group no route uses would limit nothing, and is refused (Q-089). The group itself stays allowed — a client with a `mac` gets its
@@ -493,7 +493,7 @@ divides it, a set's addresses in ascending order.
   sender; where the service has no business there, the build warns
   ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
 - **The rules match interface names**, which are the networks' names. Until a
-  network is bound to a device — by a settings file, a `port:` or the installer
+  network is bound to a device — by a settings file, a `socket:` or the installer
   — nothing arrives on an interface of that name.
 - **A copy under `files` to `/etc/nftables.conf` is refused.** The ruleset is the
   firewall's file, and two writers for it would leave the machine with whichever
@@ -531,8 +531,6 @@ networks:
   - network: guests
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -551,7 +549,7 @@ vault:
   unlock: passphrase
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       rate: 1000/min
@@ -573,7 +571,7 @@ firewall:
       upload: 2MiB/s
     - from: private
       to: guests
-      only: [printers]
+      client_groups: [printers]
       ports: [tcp/631]
       rate: 500/h
 ```
@@ -583,7 +581,7 @@ firewall:
 A group on `private` cannot narrow a route that starts on `guests`: none of its
 clients is ever the source of that traffic.
 
-```yaml refused firewall.routes.only
+```yaml refused firewall.routes.client_groups
 # gw01.atomos.yaml
 networks:
   - network: private
@@ -592,13 +590,11 @@ networks:
     role: provider
 
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       clients:
@@ -606,25 +602,23 @@ firewall:
   routes:
     - from: guests
       to: private
-      only: [printers]
+      client_groups: [printers]
 ```
 
 A rate on a group no route is narrowed to:
 
-```yaml refused firewall.groups.rate
+```yaml refused firewall.client_groups.rate
 # gw01.atomos.yaml
 networks:
   - network: private
     role: provider
 
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       rate: 100/min
@@ -634,20 +628,18 @@ firewall:
 
 Ceilings on a group whose clients no route carries:
 
-```yaml refused firewall.groups.connections
+```yaml refused firewall.client_groups.connections
 # gw01.atomos.yaml
 networks:
   - network: private
     role: provider
 
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       connections:
@@ -664,8 +656,6 @@ networks:
   - network: guests
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

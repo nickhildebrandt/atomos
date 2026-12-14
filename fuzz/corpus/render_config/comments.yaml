@@ -3,4 +3,4 @@ variables:
   a:
     value: one
 # use {{ a }} below
-name: gw
+keyboard: de

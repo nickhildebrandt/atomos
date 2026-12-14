@@ -3,21 +3,38 @@
 //! `WireGuard`: peers, addresses, keys and the access's port.
 
 use atomos_config::error::Error;
-use atomos_config::read;
+use atomos_config::project;
+use atomos_config::schema::Config;
 
-use super::{expect_invalid_body, with_preamble};
+use crate::common::projects::on;
+use crate::common::refusals::expect_invalid_on;
 
-/// An access to a network of the VPN's own, with `peers` in place of the
-/// marker; everything else about it holds but the vault.
-fn wireguard_peers(peers: &str) -> String {
+/// A project with an access to a network of the VPN's own, with `tunnel`
+/// as its `wireguard` block's lines.
+fn tunnelled(tunnel: &str) -> String {
     format!(
         "domain: home.arpa\n\
-         networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
-         - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         users:\n  - name: nick\n\
-         wireguard:\n  - network: vpn\n{peers}"
+         networks:\n  - name: uplink\n    internet: exposed\n  \
+         - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n{tunnel}"
     )
+}
+
+/// The machine at the tunnel's end: on the uplink, providing the VPN's
+/// network, with `vault` as how its vault opens.
+fn end(vault: &str) -> String {
+    format!(
+        "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         users:\n  - name: nick\n{vault}"
+    )
+}
+
+/// The vault the tunnel's end keeps its key in.
+const VAULT: &str = "vault:\n  unlock: passphrase\n";
+
+/// The tunnel with `tunnel` as its lines, at an end whose vault opens.
+fn at_the_end(tunnel: &str) -> Result<Config, Error> {
+    on(&tunnelled(tunnel), &end(VAULT))
 }
 
 /// One peer, with `field` set to `value`.
@@ -36,7 +53,7 @@ fn peer_with(field: &str, value: &str) -> String {
         .iter()
         .map(|(field, value)| format!("{field}: {value:?}"))
         .collect();
-    format!("    peers:\n      - {}\n", lines.join("\n        "))
+    format!("      peers:\n        - {}\n", lines.join("\n          "))
 }
 
 #[test]
@@ -61,17 +78,20 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
             "neither a WireGuard public key nor `generate`",
         ),
     ] {
-        let refused = expect_invalid_body(&wireguard_peers(&peer_with(field, value)));
-        assert_eq!(refused.field, format!("wireguard.peers.{field}"), "{value}");
+        let refused = expect_invalid_on(&tunnelled(&peer_with(field, value)), &end(VAULT));
+        assert_eq!(
+            refused.field,
+            format!("networks.wireguard.peers.{field}"),
+            "{value}"
+        );
+        assert_eq!(refused.path, project::FILE, "{value}");
         assert!(refused.problem.contains(said), "{value}: {refused:?}");
     }
     // And the two forms of a key it takes reach the rest of the checks: a
     // key the build makes gets as far as where the device's file says the
     // machine is reached (Q-158) -- which `home.arpa` does not say -- and a
     // written one as far as the vault its server key is in.
-    let generated = with_preamble(&wireguard_peers(&peer_with("key", "generate")))
-        + "vault:\n  unlock: passphrase\n";
-    match read("test.yaml", &generated) {
+    match at_the_end(&peer_with("key", "generate")) {
         Err(Error::Contradiction(nowhere)) => {
             assert!(
                 nowhere.problem.contains("nothing says where"),
@@ -80,41 +100,52 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         }
         other => panic!("expected the file's endpoint to be asked for: {other:?}"),
     }
-    let written = with_preamble(&wireguard_peers(&peer_with(
+    let written = tunnelled(&peer_with(
         "key",
         "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-    )));
-    match read("test.yaml", &written) {
+    ));
+    // Its server key is in the vault, which opens as the file says: there
+    // is no default (Q-405).
+    match on(&written, &end("")) {
         Err(Error::Contradiction(unsaid)) => {
-            assert!(unsaid.problem.contains("vault"), "{unsaid:?}");
+            assert!(
+                unsaid.problem.contains("nothing says how the vault opens"),
+                "{unsaid:?}"
+            );
         }
         other => panic!("expected the vault to be asked for: {other:?}"),
     }
+    let config = on(&written, &end(VAULT)).expect("the vault opens by a passphrase");
+    assert!(config.vault.is_some());
 }
 
 #[test]
 fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
-    let empty = expect_invalid_body(&wireguard_peers("    peers: []\n"));
-    assert_eq!(empty.field, "wireguard.peers");
-    let port = expect_invalid_body(&wireguard_peers(&format!(
-        "    port: 0\n{}",
-        peer_with("", "")
-    )));
-    assert_eq!(port.field, "wireguard.port");
-    let twice = expect_invalid_body(&wireguard_peers(&format!(
-        "{}      - name: sensor-hall\n        address: 10.99.0.3\n        \
-         key: generate\n",
-        peer_with("", "")
-    )));
+    let empty = expect_invalid_on(&tunnelled("      peers: []\n"), &end(VAULT));
+    assert_eq!(empty.field, "networks.wireguard.peers");
+    let port = expect_invalid_on(
+        &tunnelled(&format!("      port: 0\n{}", peer_with("", ""))),
+        &end(VAULT),
+    );
+    assert_eq!(port.field, "networks.wireguard.port");
+    let twice = expect_invalid_on(
+        &tunnelled(&format!(
+            "{}        - name: sensor-hall\n          address: 10.99.0.3\n          \
+             key: generate\n",
+            peer_with("", "")
+        )),
+        &end(VAULT),
+    );
     assert!(twice.problem.contains("the same peer twice"), "{twice:?}");
-    let doubled = with_preamble(&format!(
-        "{}  - network: vpn\n{}",
-        wireguard_peers(&peer_with("", "")),
-        peer_with("address", "10.99.0.3")
-    ));
-    let doubled = match atomos_config::read("test.yaml", &doubled) {
-        Err(atomos_config::error::Error::Invalid(invalid)) => *invalid,
-        other => panic!("expected the network twice to be refused: {other:?}"),
+}
+
+#[test]
+fn an_access_nobody_may_use_is_refused() {
+    let Err(Error::Invalid(invalid)) = at_the_end("      peers: []\n") else {
+        panic!("an access with no peer");
     };
-    assert_eq!(doubled.field, "wireguard.network");
+    // Said of the project's network, where the access is written: a list
+    // written empty, as every list is (D1).
+    assert_eq!(invalid.field, "networks.wireguard.peers");
+    assert_eq!(invalid.problem, "written with nothing in it");
 }

@@ -423,7 +423,7 @@ acknowledge:
 ### Realistic
 
 The same server on a pool, as an office keeps it: the unit waits for the
-pool's subvolume, made at the first boot, and writes nowhere else:
+pool's dataset, made at the first boot, and writes nowhere else:
 
 ```yaml
 # gw01.atomos.yaml
@@ -431,8 +431,6 @@ networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -444,14 +442,13 @@ postgres:
   databases:
     - name: notes
 
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
 
 acknowledge:
   - warning: pool-without-integrity

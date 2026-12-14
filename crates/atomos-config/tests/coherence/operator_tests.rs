@@ -2,28 +2,59 @@
 
 //! The operator's tests against the networks and the databases they name.
 
-use super::accepts;
-use crate::common::refusals::expect_contradiction;
+use indoc::indoc;
+
+use super::accepts_on;
+use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
+
+/// A project under `home.arpa`: the internet's network, `uplink`; `lan`,
+/// with a wire; and `vpn`, a network of its tunnel's own, with a sensor on
+/// it.
+const PROJECT: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: uplink
+        internet: exposed
+      - name: lan
+        range: 192.168.10.0/24
+        vlan: 10
+      - name: vpn
+        range: 10.99.0.0/24
+        wireguard:
+          peers:
+            - name: sensor
+              address: 10.99.0.2
+              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+"};
+
+/// The same without the tunnel: a project of `uplink` and `lan` alone.
+const LAN: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: uplink
+        internet: exposed
+      - name: lan
+        range: 192.168.10.0/24
+        vlan: 10
+"};
 
 #[test]
 fn a_test_asked_from_outside_names_networks_a_wire_carries() {
     // Q-186: the prober stands on the machine's wires, and on nothing else.
     let with = |tests: &str| {
         format!(
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-             192.168.10.1/24\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    \
-             peers:\n      - name: sensor\n        address: 10.99.0.2\n        key: \
-             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n\
-             tests:\n{tests}"
+            "networks:\n  - network: uplink\n  - network: lan\n    role: provider\n  \
+             - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             vault:\n  unlock: passphrase\ntests:\n{tests}"
         )
     };
-    accepts(&with(
-        "  - name: out\n    route: uplink\n    from: lan\n  - name: ssh\n    port: tcp/22\n    \
+    accepts_on(
+        PROJECT,
+        &with(
+            "  - name: out\n    route: uplink\n    from: lan\n  - name: ssh\n    port: tcp/22\n    \
          network: lan\n    from: uplink\n    holds: false\n",
-    ));
+        ),
+    );
     for (tests, field, said) in [
         (
             "  - name: x\n    port: tcp/22\n    from: office\n",
@@ -56,7 +87,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "not declared",
         ),
     ] {
-        let refused = expect_contradiction(&with(tests));
+        let refused = expect_contradiction_on(PROJECT, &with(tests));
         assert_eq!(refused.primary.field, field, "{tests}");
         assert!(refused.problem.contains(said), "{tests}: {refused:?}");
     }
@@ -65,13 +96,13 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
 #[test]
 fn a_query_asks_a_database_the_machine_has() {
     let refused = expect_contradiction(
-        "name: gw\npostgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
+        "postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
          databases-in-memory\n    because: a test bench\ntests:\n  - name: q\n    postgres: \
          select true\n    database: books\n",
     );
     assert_eq!(refused.primary.field, "tests.database");
     let nothing = expect_contradiction(
-        "name: gw\ntests:\n  - name: q\n    postgres: select true\n    database: postgres\n",
+        "tests:\n  - name: q\n    postgres: select true\n    database: postgres\n",
     );
     assert!(nothing.problem.contains("runs none"), "{nothing:?}");
 }
@@ -80,20 +111,19 @@ fn a_query_asks_a_database_the_machine_has() {
 fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() {
     let with = |dnssec: &str| {
         format!(
-            "name: gw\ndomain: home.arpa\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-             address: dhcp\n    internet: exposed\n  - name: lan\n    role: provider\n    vlan: \
-             10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+            "networks:\n  - network: uplink\n  - network: lan\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\n{dnssec}acknowledge:\n  - warning: dns-without-dnssec\n    \
              because: the plant's names are unsigned anyway\nvault:\n  unlock: \
              passphrase\ntests:\n  - name: debian-found\n    resolves: deb.debian.org\n    \
-             dnssec: true\n    from: lan\n"
+             authenticated: true\n    from: lan\n"
         )
     };
-    let refused = expect_contradiction(&with("  dnssec: false\n"));
-    assert_eq!(refused.primary.field, "tests.dnssec");
+    let refused = expect_contradiction_on(LAN, &with("  dnssec: false\n"));
+    assert_eq!(refused.path, "gw.atomos.yaml");
+    assert_eq!(refused.primary.field, "tests.authenticated");
     assert_eq!(refused.related[0].field, "dns.dnssec");
-    assert_eq!(refused.primary.location.line, 23, "{refused:?}");
-    assert_eq!(refused.related[0].location.line, 14, "{refused:?}");
+    assert_eq!(refused.primary.location.line, 16, "{refused:?}");
+    assert_eq!(refused.related[0].location.line, 7, "{refused:?}");
     assert!(
         refused.problem.contains("\"debian-found\"") && refused.problem.contains("checks no"),
         "{refused:?}"
@@ -106,6 +136,6 @@ fn an_authenticated_answer_is_asked_only_of_a_resolver_that_checks_signatures() 
             "",
         )
     };
-    accepts(&checked(""));
-    accepts(&checked("  dnssec: true\n"));
+    accepts_on(LAN, &checked(""));
+    accepts_on(LAN, &checked("  dnssec: true\n"));
 }

@@ -19,9 +19,7 @@ target: vm
 
 networks:
   - network: external
-    role: consumer
-    address: pppoe
-    port: pci-0000:00:10.0
+    socket: pci-0000:00:10.0
     tagged: false
     pppoe:
       username: atomos
@@ -32,7 +30,7 @@ networks:
     role: provider
   - network: office
     role: provider
-    port: pci-0000:00:11.0
+    socket: pci-0000:00:11.0
     tagged: false
 
 dns:

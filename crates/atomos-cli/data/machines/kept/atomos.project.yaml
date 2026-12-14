@@ -1,5 +1,5 @@
 # The project of the machine that keeps its host key: one machine, on a
-# network somebody else runs.
+# network somebody else runs, which the internet is not on.
 
 name: kept
 
@@ -9,6 +9,7 @@ sites:
 
 networks:
   - name: lan
+    internet: none
 
 machines:
   - name: kept

@@ -18,17 +18,15 @@ units that make it and keep it:
   `atomos-pool-key-<pool>.service`, given the key by the keyring as a
   credential and writing it nowhere;
 - **one mount unit per dataset**, `mountpoint=legacy`, at the dataset's own
-  `path` or where the service that keeps its state on it keeps it
-  ([Q-093](../QUESTIONS.md#settled));
+  `path` ([Q-093](../QUESTIONS.md#settled));
 - **ZFS loaded at boot**, its cache — the ARC — held to a share of the memory
   atomos derives;
 - **what looks after each pool**, and **`zed`**, confined, saying in the
   journal what the pools go through.
 
 ZFS itself — its module, signed for the image's kernel, and its programs —
-is the [`zfs`](zfs.md) module's. The configuration still says `subvolumes`;
-each is a dataset `<pool>/<name>` now, and every configuration written for
-Btrfs reads as it did.
+is the [`zfs`](zfs.md) module's. Each of a pool's `datasets` is the ZFS
+dataset `<pool>/<name>`.
 
 A machine whose pool is not there **fails the pool's import at boot, within
 the import's limit and visibly**, and every mount from the pool with it: a
@@ -43,11 +41,9 @@ is installed for it, because the kernel finds the filesystem's type itself.
 
 ## Parameters
 
-None of its own. It reads [the `storage` block](../schema/README.md#storage-says-how-many-disks-never-which):
-each pool's `name`, `disks`, `mirrored`, `encrypted` and `external`, and each
-subvolume's `name` and `path`,
-and a service's `subvolume`, whose mount point is that service's state
-directory. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
+None of its own. It reads [`pools`](../schema/README.md#storage-says-how-many-disks-never-which):
+each pool's `name`, `disks`, `mirrored`, `encrypted`, `external` and `capacity`,
+and each dataset's `name` and `path`. And [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
 each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
@@ -199,15 +195,14 @@ signed with the rest of it:
 
 ```yaml
 # appliance.atomos.yaml
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      external: true        # default false: the machine's own disks alone
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    external: true        # default false: the machine's own disks alone
+    datasets:
+      - name: srv
+        path: /srv
 acknowledge:
   - warning: pool-without-integrity
     because: the appliance has one disk, an SD card, and a backup keeps its data
@@ -492,7 +487,7 @@ A, system B, verity B, 8 GiB and 256 MiB each -- the same on every disk, as
 copies written by atomos rather than a mirror ([decision
 0061](../decisions/0061-the-system-on-partitions-of-its-own.md), Q-403). So a
 disk of a pool holds 17.5 GiB before the pool's first byte; a virtual
-machine's pool partition, the size `vm.pools` gives it, comes after them, and
+machine's pool partition, the `capacity` the pool says, comes after them, and
 an installed machine's takes the rest of the disk. On a disk that holds
 another system, the slots come from free space or the end of a partition of
 atomos's own, and a pool's partition is never shrunk to make them where it
@@ -807,13 +802,12 @@ that name anywhere in a repository.
 
 ```yaml
 # gw01.atomos.yaml
-storage:
-  pools:
-    - name: system
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
 ```
 
 A runner with no pool, which mounts what its hypervisor attaches — a cache by
@@ -830,7 +824,7 @@ mounts:
     subvolume: data/builds
 ```
 
-Realistic: [the office gateway](../../examples/office/gateway.atomos.yaml).
+Realistic: [the office gateway](../../examples/office/gw01.atomos.yaml).
 
 ## See also
 

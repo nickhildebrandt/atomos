@@ -52,8 +52,8 @@ The block is the schema's
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `dyndns.dyndns2` | string | this or `rfc2136` | The record kept by dyndns2, at this update URL: `https://…/nic/update`. The kind is the field's name (Q-337); `protocol: dyndns2` with `server:` is its former spelling, read as it |
-| `dyndns.rfc2136` | string | this or `dyndns2` | The record kept by a DNS UPDATE (RFC 2136) to the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53; `protocol: rfc2136` with `server:` is its former spelling |
+| `dyndns.dyndns2` | string | this or `rfc2136` | The record kept by dyndns2, at this update URL: `https://…/nic/update`. The kind is the field's name (Q-337) |
+| `dyndns.rfc2136` | string | this or `dyndns2` | The record kept by a DNS UPDATE (RFC 2136) to the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53 |
 | `dyndns.username` | string | with `dyndns2` | The account |
 | `dyndns.password` | `vault:<entry>` | with `dyndns2` | The account's password |
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
@@ -215,8 +215,6 @@ Kept by RFC 2136, the address the exposed network's own:
 # gw01.atomos.yaml
 networks:
   - network: uplink
-    role: consumer
-    address: dhcp
 
 vault:
   unlock: passphrase
@@ -236,8 +234,6 @@ Kept by dyndns2, behind somebody else's NAT:
 # gw01.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 
 vault:
   unlock: passphrase

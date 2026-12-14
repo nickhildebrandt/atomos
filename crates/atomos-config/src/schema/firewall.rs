@@ -16,10 +16,10 @@
 //! Here, every entry in `routes` is a *permission* and nothing anywhere can
 //! deny. So there is no precedence question to get wrong, nothing to reconcile
 //! while debugging, and "narrow only" holds by construction rather than by
-//! rule. An entry that names `only`, `ports` or `rate` permits less than one
+//! rule. An entry that names `groups`, `ports` or `rate` permits less than one
 //! that does not; it cannot permit more.
 //!
-//! Groups exist, and are what `only` refers to. They name clients; they do not
+//! Groups exist, and are what a route's `groups` refers to. They name clients; they do not
 //! grant anything by themselves.
 //!
 //! ## Three levels of limit
@@ -61,7 +61,7 @@ use crate::error::Error;
 pub struct Firewall {
     /// Named sets of clients, each inside one network.
     #[serde(default)]
-    pub groups: Vec<Group>,
+    pub client_groups: Vec<Group>,
 
     /// What is permitted. Everything else is denied.
     #[serde(default)]
@@ -187,7 +187,7 @@ pub struct Route {
     /// Restrict the permission to these groups. Absent means the whole source
     /// network.
     #[serde(default)]
-    pub only: Vec<Spanned<String>>,
+    pub client_groups: Vec<Spanned<String>>,
 
     /// Restrict the permission to these ports. Absent means any TCP or UDP
     /// port.
@@ -375,9 +375,9 @@ pub fn group_set(group: &str) -> String {
 #[must_use]
 pub fn route_limit(route: &Route, way: Way) -> String {
     let mut name = format!("route.{}.{}", route.from.value, route.to.value);
-    if !route.only.is_empty() {
+    if !route.client_groups.is_empty() {
         let mut groups: Vec<&str> = route
-            .only
+            .client_groups
             .iter()
             .map(|group| group.value.as_str())
             .collect();
@@ -485,7 +485,7 @@ pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
 ///
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), Error> {
-    for group in &firewall.groups {
+    for group in &firewall.client_groups {
         validate_group_name(path, &group.name)?;
         for client in &group.clients {
             validate_address(path, &client.address)?;
@@ -494,14 +494,14 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), Error> {
             }
         }
         if let Some(rated) = group.rated() {
-            validate_rated(path, rated, "firewall.groups")?;
+            validate_rated(path, rated, "firewall.client_groups")?;
         }
         if let Some(connections) = &group.connections {
             validate_connections(path, connections)?;
         }
         for client in &group.clients {
             if let Some(rated) = client.rated() {
-                validate_rated(path, rated, "firewall.groups.clients")?;
+                validate_rated(path, rated, "firewall.client_groups.clients")?;
             }
         }
     }
@@ -521,7 +521,7 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
         Err(crate::error::Invalid {
             path: path.to_owned(),
             location,
-            field: format!("firewall.groups.connections{field}"),
+            field: format!("firewall.client_groups.connections{field}"),
             problem: problem.to_owned(),
             expected: format!(
                 "concurrent: 1 to {CONNECTION_TABLE}, the connection table's size; new: 1/s \
@@ -572,7 +572,7 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
 fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
-        "firewall.groups.name",
+        "firewall.client_groups.name",
         name,
         super::units::NAME,
         "is how a route refers to the group, and names its sets in the ruleset",
@@ -586,7 +586,7 @@ fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(ip),
-        field: "firewall.groups.clients.address".to_owned(),
+        field: "firewall.client_groups.clients.address".to_owned(),
         problem: "not an IPv4 address".to_owned(),
         expected: "four dotted octets, such as 192.168.10.50".to_owned(),
         found: format!("{:?}", ip.value),
@@ -603,7 +603,7 @@ fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(mac),
-        field: "firewall.groups.clients.mac".to_owned(),
+        field: "firewall.client_groups.clients.mac".to_owned(),
         problem: "not a hardware address".to_owned(),
         expected: "six lowercase hex octets separated by colons, such as aa:bb:cc:dd:ee:ff"
             .to_owned(),

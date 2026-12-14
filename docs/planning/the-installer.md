@@ -13,7 +13,7 @@ The owner's answer to [Q-038](../QUESTIONS.md) asks for an installer that can
 do three things nothing here can do yet: **assign hardware**, **reconfigure a
 machine that already exists**, and **take over a data pool that is already
 there**. It also says the last two are a large feature, to be cut into steps
-and interlocked with the storage block.
+and interlocked with the pools.
 
 This page is that cut. It decides nothing that is the owner's to decide; where
 a step needs an answer first, the answer it needs is named.
@@ -42,8 +42,8 @@ The second is what happens by default when an image arrives. The third is
 One settings file on the machine, outside the image, holding exactly the things
 the image cannot know:
 
-- **Network**: for each logical network, the physical port it is on and whether
-  it is tagged with that network's VLAN id or untagged. The port is named by
+- **Network**: for each logical network, the socket it is on and whether
+  it is tagged with that network's VLAN id or untagged. The socket is named by
   its MAC address, and the mechanism is systemd's own: a `.link` file with
   `[Match] MACAddress=` and `[Link] Name=`, applied by `systemd-udevd` at every
   boot. No daemon of ours, no runtime logic, no naming scheme to defend —
@@ -77,16 +77,15 @@ second crate because a terminal interface in the same crate as a file format is
 a crate nobody can test (Q-054).
 
 What it refuses is the part that matters: a name the kernel would not take, a
-port that is not a hardware address, two untagged networks on one socket, one
+socket that is not a hardware address, two untagged networks on one socket, one
 disk in two pools.
 
-### 2. The storage block — pools, subvolumes, what mounts where
+### 2. Storage — pools, datasets, what mounts where
 
 The schema half exists and is checked, and **the image's half is built**: the
-[`storage`](../modules/storage.md) module installs `btrfs-progs` and writes a
-mount unit per subvolume, found by the pool's label, failing within ten seconds
-when the pool is not there (Q-061). Since decision 0054 the pools are ZFS's,
-and every machine creates its own at its first start (Q-370) on the
+[`storage`](../modules/storage.md) module writes a mount unit per dataset,
+failing within ten seconds when the pool is not there (Q-061). The pools are
+ZFS's (decision 0054), and every machine creates its own at its first start (Q-370) on the
 partitions the build -- a virtual machine's -- or the installer marked as
 their members: what the installer does for a pool is mark *n* disks, which
 the settings file names.
@@ -120,7 +119,7 @@ larger than the sentence above it, and it has its own design:
 [the network phase](the-network-phase.md).
 
 What changed: a profile is not missing *one* line. Whether a network is the
-port renamed or a VLAN device on top of it decides the connection's **type** as
+socket renamed or a VLAN device on top of it decides the connection's **type** as
 well as its `parent`, and both come from the wiring — so the image cannot hold
 a finished keyfile at all. Who assembles them, from the image's declarations
 plus this settings file, is [Q-052](../QUESTIONS.md).
@@ -136,7 +135,7 @@ reports as failed today.
 ### 5. The installer itself — install
 
 A program that runs on the machine, shows what it found, asks the operator to
-assign each network to a port and each pool to disks, writes the settings file,
+assign each network to a socket and each pool to disks, writes the settings file,
 the `.link` files **and the network keyfile that carries the binding** — a
 keyfile of its own that `NetworkManager` loads beside the ones in the image,
 rather than a patch into one of them (Q-052). Then it hands over to the first
@@ -394,7 +393,7 @@ An image arrives, written into the other slot and started under boot
 counting ([updates](../modules/updates.md), decision 0061), and every
 binding stays. This step is mostly
 a *refusal*: the update path must not touch the settings file, and the test
-that matters is a machine that comes back with the same ports, the same pool and
+that matters is a machine that comes back with the same sockets, the same pool and
 the same vault after its image was replaced.
 
 **Needs first:** step 5.
@@ -402,7 +401,7 @@ the same vault after its image was replaced.
 ### 7. Reconfigure — asked for, never assumed
 
 The same interface as step 5, entered deliberately on a machine that already
-has settings: re-assign a port because a card was replaced or a MAC changed,
+has settings: re-assign a socket because a card was replaced or a MAC changed,
 swap a disk, or **adopt** a pool that is already there rather than creating
 one.
 
@@ -412,7 +411,7 @@ Three things make this its own step rather than a flag on step 5:
   not make, satisfy itself that it is the right one, and leave every byte in it
   alone. That is a different set of refusals from "make a pool here".
 - **A changed binding has to be complete.** Half a re-assignment — a network
-  moved to a port that another network still claims — is a machine that boots
+  moved to a socket that another network still claims — is a machine that boots
   without a network, and the check belongs in the installer where it can be
   answered rather than at the next boot where it cannot.
 - **It must be impossible to enter by accident.** An update that silently

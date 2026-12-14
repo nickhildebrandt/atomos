@@ -29,7 +29,7 @@ pub(crate) fn the_system_came_up(said: &str) {
         // The build's own description, out of os-release, which is the
         // `identity` module's claim made true.
         "Welcome to Gateway for the Berlin office!",
-        // The hostname, from `system.hostname`.
+        // The hostname, from `hostname`.
         "gw01",
         // The host key made on the machine rather than in the build
         // sandbox: Debian's unit, which runs only where there is none.

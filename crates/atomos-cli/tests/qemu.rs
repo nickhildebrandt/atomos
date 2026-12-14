@@ -89,9 +89,9 @@ use acceptance::vaulted::{
     vaulted_built,
 };
 use acceptance::vm::{
-    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, as_a_project, assembled, broken_again,
-    common_name, empty_disk, every_pool_claim_holds, filesystem, in_its_project, root_logs_in,
-    smartd_watches_both, the_watchdog_is_kept,
+    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
+    broken_again, changed_in_its_project, common_name, empty_disk, every_pool_claim_holds,
+    filesystem, in_its_project, root_logs_in, smartd_watches_both, the_watchdog_is_kept,
 };
 
 #[test]
@@ -187,7 +187,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
              - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
              packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
-             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: console\n",
+             user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
             std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
         ),
     )
@@ -344,7 +344,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         &at,
         configuration.to_str().expect("a path that is text"),
         &format!(
-            "hostname: kiosk01\nnetworks:\n  - name: office\n    port: \
+            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
              {NETWORK_CARD}\n    tagged: false\n"
         ),
     );
@@ -574,10 +574,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
     // access point's uplink gone, and the access point is taken off the air.
     let at = workspace("radio");
-    let configuration = as_a_project(
-        &at,
-        &std::fs::read_to_string(RADIO_CONFIGURATION).expect("the fixture"),
-    );
+    let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     atomos_typed(
         &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
@@ -628,7 +625,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
         "networks:up/shop",
         "networks:secret_from_vault/shop",
         "hardening:confined/wpa_supplicant.service",
-        "drivers:wifi/country",
+        "hardware:wifi/country",
         "ssh:closed/shop",
     ] {
         assert!(
@@ -969,8 +966,8 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let at = workspace("built-early");
     let configuration = kept_in_its_project(&at, |fixture| {
         fixture.replace(
-            "      mirrored: false\n",
-            "      mirrored: false\n      encrypted: true\n",
+            "    mirrored: false\n",
+            "    mirrored: false\n    encrypted: true\n",
         )
     });
     signing_keys(&at.join("keys"));
@@ -1230,10 +1227,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         &[PASSPHRASE],
     );
     let prober_at = workspace("built-prober");
-    let prober = as_a_project(
-        &prober_at,
-        &std::fs::read_to_string(PROBER_CONFIGURATION).expect("the prober's configuration"),
-    );
+    let prober = alone_in_a_project(&prober_at, PROBER_CONFIGURATION);
     built(&prober_at, &prober.display().to_string(), true, None);
     let (
         claims,
@@ -1331,7 +1325,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let keys = at.join("keys");
     signing_keys(&keys);
     let key = keys.join("secure-boot-db.key");
-    let configuration = as_a_project(&at, SIGNED_CONFIGURATION);
+    let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(&at, &configuration.display().to_string(), false, None);
 
     // The disk as the build wrote it, signed: it starts, and comes up.
@@ -1429,7 +1423,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
 /// by the key its build made, and whose vault its hypervisor opens.
-const POOLED_CONFIGURATION: &str = include_str!("../data/machines/pooled.atomos.yaml");
+const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 
 #[test]
 fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
@@ -1442,7 +1436,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
     let at = workspace("built-pooled");
-    let configuration = as_a_project(&at, POOLED_CONFIGURATION);
+    let configuration = changed_in_its_project(&at, POOLED_CONFIGURATION, |fixture| fixture);
     atomos_typed(
         &[
             "admin".as_ref(),
@@ -1686,7 +1680,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // And `atomos test` of the configuration builds the same image and tests
     // it, placing nothing beside the configuration.
     let at = workspace("build-and-test");
-    let configuration = as_a_project(&at, TESTED_CONFIGURATION);
+    let configuration = changed_in_its_project(&at, TESTED_CONFIGURATION, |fixture| fixture);
     // Every machine is tested under Secure Boot (M0.47): the build's keys
     // hold a db key.
     signing_keys(&at.join("keys"));
@@ -2005,10 +1999,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     // machine dials again, and each session after the first has the next
     // address, as a provider's do.
     let at = workspace("dials-again");
-    let configuration = as_a_project(
-        &at,
-        &std::fs::read_to_string(DIALLING_CONFIGURATION).expect("the fixture"),
-    );
+    let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     atomos_typed(
         &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
@@ -2087,13 +2078,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     // prober is the world beyond it. Every claim the machine makes holds,
     // from inside and from beyond its provider.
     let at = workspace("atomos-test-provider");
-    let configuration = as_a_project(
-        &at,
-        &std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALLING_CONFIGURATION),
-        )
-        .expect("the fixture"),
-    );
+    let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     atomos_typed(
         &[
             "admin".as_ref(),
@@ -2164,10 +2149,7 @@ fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
     // its cables pulled and the world's resolvers gone. Every claim asked,
     // then broken and mended.
     let at = workspace("atomos-test-database");
-    let configuration = as_a_project(
-        &at,
-        &std::fs::read_to_string(DATABASE_CONFIGURATION).expect("the fixture"),
-    );
+    let configuration = changed_in_its_project(&at, DATABASE_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     atomos_typed(
         &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
@@ -2462,13 +2444,7 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     let named: Vec<_> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
-            let name = variant
-                .source
-                .lines()
-                .next()
-                .and_then(|line| line.strip_prefix("name: "))
-                .expect("a variant names itself first")
-                .to_owned();
+            let name = variant.name.clone();
             (variant, name)
         })
         .collect();

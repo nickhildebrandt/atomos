@@ -7,9 +7,7 @@ description: A desk in the studio
 
 networks:
   - network: staff
-    role: consumer
-    address: dhcp
 
-drivers: [intel_graphics, audio]
+hardware: [intel_graphics, audio]
 
 packages: [firefox-esr]

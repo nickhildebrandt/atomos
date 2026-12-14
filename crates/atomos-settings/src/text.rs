@@ -25,11 +25,10 @@ pub(crate) type Position = (u64, u64);
 #[derive(Debug, Default)]
 pub(crate) struct Places {
     pub(crate) hostname: Option<Position>,
-    pub(crate) vault: Option<Position>,
     pub(crate) bonds: BTreeMap<String, Position>,
     pub(crate) modes: BTreeMap<String, Position>,
     pub(crate) networks: BTreeMap<String, Position>,
-    pub(crate) ports: BTreeMap<String, Position>,
+    pub(crate) sockets: BTreeMap<String, Position>,
     pub(crate) pools: BTreeMap<String, Position>,
     pub(crate) disks: BTreeMap<String, Position>,
     pub(crate) layout: Option<Position>,
@@ -51,7 +50,7 @@ struct File {
     /// class's device, never written empty.
     #[serde(default, deserialize_with = "written")]
     hostname: Option<Spanned<String>>,
-    /// Sockets bundled into one port.
+    /// Sockets bundled into one.
     #[serde(default)]
     bonds: Vec<Bonded>,
     /// The wiring, network by network.
@@ -59,11 +58,7 @@ struct File {
     networks: Vec<Wired>,
     /// The disks, pool by pool.
     #[serde(default)]
-    storage: Vec<Made>,
-    /// How the vault opened, before the configuration said it (Q-123): read
-    /// only to say where it went.
-    #[serde(default)]
-    vault: Option<Spanned<serde::de::IgnoredAny>>,
+    pools: Vec<Made>,
     /// The storage layout this machine was installed against.
     #[serde(default)]
     layout: Option<Spanned<String>>,
@@ -87,15 +82,15 @@ struct Bonded {
     name: Spanned<String>,
     #[serde(default)]
     mode: Option<Spanned<String>>,
-    ports: Vec<Spanned<String>>,
+    sockets: Vec<Spanned<String>>,
 }
 
 /// One network's socket.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Wired {
-    name: Spanned<String>,
-    port: Spanned<String>,
+    network: Spanned<String>,
+    socket: Spanned<String>,
     tagged: bool,
 }
 
@@ -185,19 +180,6 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
     })?;
 
     let places = places_of(&file);
-    // The image says how its vault opens now, and two places would be two
-    // answers: a file from before says so, rather than "unknown field".
-    if file.vault.is_some() {
-        return Err(Refused::at(
-            Error::Moved {
-                field: "vault",
-                now: "how the vault opens is the configuration's own, its `vault.unlock` \
-                      (Q-123): take the block out of this file",
-            },
-            &places,
-        ));
-    }
-
     let bonds = bonds(file.bonds, &places)?;
 
     let settings = Settings {
@@ -207,13 +189,13 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
             .networks
             .into_iter()
             .map(|wired| Wiring {
-                name: wired.name.value,
-                port: wired.port.value,
+                network: wired.network.value,
+                socket: wired.socket.value,
                 tagged: wired.tagged,
             })
             .collect(),
-        storage: file
-            .storage
+        pools: file
+            .pools
             .into_iter()
             .map(|made| Pool {
                 pool: made.pool.value,
@@ -230,7 +212,6 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 fn places_of(file: &File) -> Places {
     let mut places = Places {
         hostname: file.hostname.as_ref().map(at),
-        vault: file.vault.as_ref().map(at),
         layout: file.layout.as_ref().map(at),
         ..Places::default()
     };
@@ -241,19 +222,19 @@ fn places_of(file: &File) -> Places {
         if let Some(mode) = &bonded.mode {
             places.modes.insert(mode.value.clone(), at(mode));
         }
-        for port in &bonded.ports {
-            places.ports.insert(port.value.clone(), at(port));
+        for socket in &bonded.sockets {
+            places.sockets.insert(socket.value.clone(), at(socket));
         }
     }
     for wired in &file.networks {
         places
             .networks
-            .insert(wired.name.value.clone(), at(&wired.name));
+            .insert(wired.network.value.clone(), at(&wired.network));
         places
-            .ports
-            .insert(wired.port.value.clone(), at(&wired.port));
+            .sockets
+            .insert(wired.socket.value.clone(), at(&wired.socket));
     }
-    for made in &file.storage {
+    for made in &file.pools {
         places.pools.insert(made.pool.value.clone(), at(&made.pool));
         for disk in &made.disks {
             places.disks.insert(disk.value.clone(), at(disk));
@@ -287,7 +268,11 @@ fn bonds(written: Vec<Bonded>, places: &Places) -> Result<Vec<Bond>, Refused> {
         bonds.push(Bond {
             name: bonded.name.value,
             mode,
-            ports: bonded.ports.into_iter().map(|port| port.value).collect(),
+            sockets: bonded
+                .sockets
+                .into_iter()
+                .map(|socket| socket.value)
+                .collect(),
         });
     }
     Ok(bonds)
@@ -354,16 +339,17 @@ pub(crate) fn write(settings: &Settings) -> String {
     if !settings.bonds.is_empty() {
         let _ = writeln!(
             out,
-            "\n# Sockets bundled into one port, by their hardware addresses. A \
-             network's port\n\
-             # names a bond as it names a socket, and the bond is then its port."
+            "\n# Sockets bundled into one, by their hardware addresses. A \
+             network's socket\n\
+             # names a bond as it names a hardware address, and the bond is then \
+             its socket."
         );
         let _ = writeln!(out, "bonds:");
         for bond in &settings.bonds {
-            let ports: Vec<String> = bond.ports.iter().map(|port| quoted(port)).collect();
+            let sockets: Vec<String> = bond.sockets.iter().map(|socket| quoted(socket)).collect();
             let _ = writeln!(out, "  - name: {}", quoted(&bond.name));
             let _ = writeln!(out, "    mode: {}", bond.mode.word());
-            let _ = writeln!(out, "    ports: [{}]", ports.join(", "));
+            let _ = writeln!(out, "    sockets: [{}]", sockets.join(", "));
         }
     }
 
@@ -372,27 +358,27 @@ pub(crate) fn write(settings: &Settings) -> String {
             out,
             "\n# Which socket each network is on, by the hardware address of the \
              interface,\n\
-             # or which bond. Exactly one network per port arrives untagged; any \
+             # or which bond. Exactly one network per socket arrives untagged; any \
              number\n\
              # arrive tagged on top."
         );
         let _ = writeln!(out, "networks:");
         for wiring in &settings.networks {
-            let _ = writeln!(out, "  - name: {}", quoted(&wiring.name));
-            let _ = writeln!(out, "    port: {}", quoted(&wiring.port));
+            let _ = writeln!(out, "  - network: {}", quoted(&wiring.network));
+            let _ = writeln!(out, "    socket: {}", quoted(&wiring.socket));
             let _ = writeln!(out, "    tagged: {}", wiring.tagged);
         }
     }
 
-    if !settings.storage.is_empty() {
+    if !settings.pools.is_empty() {
         let _ = writeln!(
             out,
             "\n# Which disks each pool is made of, by serial number -- never by \
              /dev path,\n\
              # which is where the kernel happened to find them this boot."
         );
-        let _ = writeln!(out, "storage:");
-        for pool in &settings.storage {
+        let _ = writeln!(out, "pools:");
+        for pool in &settings.pools {
             let disks: Vec<String> = pool.disks.iter().map(|disk| quoted(disk)).collect();
             let _ = writeln!(out, "  - pool: {}", quoted(&pool.pool));
             let _ = writeln!(out, "    disks: [{}]", disks.join(", "));

@@ -1,57 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The hostname against the domain.
+//! The machine's name against the domain and the clock its project gives
+//! it.
 
-use indoc::indoc;
-
-use super::accepts;
-use crate::common::refusals::expect_contradiction;
+use super::accepts_on;
 
 #[test]
-fn a_hostname_carrying_its_own_domain_beside_a_domain_is_refused() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        domain: office.example.com
-        system:
-          hostname: gw.other.test
-    "});
-    assert_eq!(c.primary.field, "system.hostname");
-    assert_eq!(c.related[0].field, "domain");
-    assert!(
-        c.remedy.contains("hostname: gw"),
-        "the remedy names the label to keep: {}",
-        c.remedy
+fn a_domain_and_a_site_s_clock_say_nothing_against_the_machine_s_name() {
+    // The host name is the machine's name in the project, one label, below
+    // the project's domain.
+    let config = accepts_on(
+        "domain: office.example.com\nsites:\n  - name: office\n    timezone: Europe/Berlin\n",
+        "",
     );
-}
-
-#[test]
-fn a_bare_hostname_below_a_domain_is_the_normal_case() {
-    accepts(indoc! {"
-        name: gw
-        domain: office.example.com
-        system:
-          hostname: gw
-    "});
-}
-
-#[test]
-fn a_hostname_with_dots_and_no_domain_is_its_own_fully_qualified_name() {
-    // Nothing contradicts it: a machine that is not under an atomos-managed
-    // domain may carry its full name here, and often does.
-    accepts(indoc! {"
-        name: gw
-        system:
-          hostname: gw.other.test
-    "});
-}
-
-#[test]
-fn a_system_block_that_sets_no_hostname_says_nothing_about_the_domain() {
-    // The hostname then defaults to the build name, which is one label.
-    accepts(indoc! {"
-        name: gw
-        domain: office.example.com
-        system:
-          timezone: Europe/Berlin
-    "});
+    assert_eq!(config.hostname_or_default(), "gw");
 }

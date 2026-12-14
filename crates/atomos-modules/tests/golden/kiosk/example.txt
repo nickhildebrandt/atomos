@@ -136,7 +136,7 @@ Options=nodev,nosuid,size=10%%,mode=0700
 [Install]
 WantedBy=local-fs.target
 == /etc/xdg/weston/weston.ini  file, 0644, 0:0
-# Written by atomos: the kiosk's compositor, on the machine's keyboard (system.keyboard).
+# Written by atomos: the kiosk's compositor, on the machine's keyboard (keyboard).
 # Changes here are replaced on the next build; change the configuration instead.
 [core]
 shell=kiosk

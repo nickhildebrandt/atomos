@@ -40,20 +40,20 @@
 //! bonds:
 //!   - name: uplink
 //!     mode: lacp
-//!     ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+//!     sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
 //!
 //! networks:
-//!   - name: wan
-//!     port: uplink
+//!   - network: wan
+//!     socket: uplink
 //!     tagged: false
-//!   - name: private
-//!     port: a4:bb:6d:00:1f:02
+//!   - network: private
+//!     socket: a4:bb:6d:00:1f:02
 //!     tagged: false
-//!   - name: guests
-//!     port: a4:bb:6d:00:1f:02
+//!   - network: guests
+//!     socket: a4:bb:6d:00:1f:02
 //!     tagged: true
 //!
-//! storage:
+//! pools:
 //!   - pool: data
 //!     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
 //!     adopt: false
@@ -90,7 +90,6 @@ impl Refused {
     pub(crate) fn at(error: Error, places: &text::Places) -> Self {
         let position = match &error {
             Error::Unreadable { at, .. } => *at,
-            Error::Moved { .. } => places.vault,
             // Nothing written has no place in the file.
             Error::Unnamed => None,
             Error::NamedInAClass { .. } => places.hostname,
@@ -99,9 +98,9 @@ impl Refused {
                 "layout" => places.layout,
                 "bonds.name" => places.bonds.get(value).copied(),
                 "bonds.mode" => places.modes.get(value).copied(),
-                "networks.port" | "bonds.ports" => places.ports.get(value).copied(),
-                "storage.pool" => places.pools.get(value).copied(),
-                "storage.disks" => places.disks.get(value).copied(),
+                "networks.socket" | "bonds.sockets" => places.sockets.get(value).copied(),
+                "pools.pool" => places.pools.get(value).copied(),
+                "pools.disks" => places.disks.get(value).copied(),
                 _ => places.networks.get(value).copied(),
             },
             Error::Twice {
@@ -117,10 +116,10 @@ impl Refused {
                 name: bond,
             }
             | Error::BondLikeANetwork { name: bond }
-            | Error::TooFewPorts { bond, .. }
+            | Error::TooFewSockets { bond, .. }
             | Error::IdleBond { bond } => places.bonds.get(bond).copied(),
-            Error::PortTwice { port, .. } | Error::NoNativeNetwork { port, .. } => {
-                places.ports.get(port).copied()
+            Error::SocketTwice { socket, .. } | Error::NoNativeNetwork { socket, .. } => {
+                places.sockets.get(socket).copied()
             }
             Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
             Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
@@ -154,13 +153,13 @@ pub struct Settings {
     /// machine ID (Q-273), and its settings name nothing -- which only the
     /// image can say ([`Settings::read_for`]).
     pub hostname: Option<String>,
-    /// Sockets bundled into one port (Q-116): what a network's `port` may
-    /// name instead of a hardware address.
+    /// Sockets bundled into one (Q-116): what a network's `socket` may name
+    /// instead of a hardware address.
     pub bonds: Vec<Bond>,
     /// Which socket each logical network is on, and whether it is tagged there.
     pub networks: Vec<Wiring>,
     /// Which disks each pool is made of.
-    pub storage: Vec<Pool>,
+    pub pools: Vec<Pool>,
     /// The checksum of the storage layout this machine was installed against,
     /// or none before there is any storage.
     ///
@@ -174,8 +173,8 @@ pub struct Settings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wiring {
     /// The network, by the name the image gave it.
-    pub name: String,
-    /// The port, by the hardware address of the interface on it, by the PCI
+    pub network: String,
+    /// The socket, by the hardware address of the interface on it, by the PCI
     /// slot it is in (`pci-0000:03:00.0`, Q-119) -- or by the name of a
     /// [`Bond`] of several.
     ///
@@ -184,30 +183,30 @@ pub struct Wiring {
     /// first. A `.link` file matches the address or the slot, and
     /// `systemd-udevd` gives the socket the network's name before anything else
     /// looks.
-    pub port: String,
-    /// Whether this network arrives on that port with its VLAN tag.
+    pub socket: String,
+    /// Whether this network arrives on that socket with its VLAN tag.
     ///
-    /// Exactly one network per port arrives **untagged** — that is the port
-    /// rule, and it is required rather than conventional (§11c) — and any
-    /// number arrive tagged on top of it.
+    /// Exactly one network per socket arrives **untagged** — that is the
+    /// socket rule, and it is required rather than conventional (§11c) — and
+    /// any number arrive tagged on top of it.
     pub tagged: bool,
 }
 
-/// Two or more sockets bundled into one port (Q-116).
+/// Two or more sockets bundled into one (Q-116).
 ///
-/// The bond **is** the port: a network's `port` names it as it names a
-/// hardware address, the port rule holds for it unchanged -- exactly one
+/// The bond **is** the socket: a network's `socket` names it as it names a
+/// hardware address, the socket rule holds for it unchanged -- exactly one
 /// network untagged, whose name the bond's device takes -- and its sockets
 /// carry nothing but the bond.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bond {
-    /// What a network's `port` calls it. Not a device's name: the device is
+    /// What a network's `socket` calls it. Not a device's name: the device is
     /// named after the network that arrives on it untagged, like a socket.
     pub name: String,
     /// How the sockets share the traffic.
     pub mode: Mode,
     /// The sockets, by hardware address or PCI slot.
-    pub ports: Vec<String>,
+    pub sockets: Vec<String>,
 }
 
 /// How a bond's sockets share the traffic, under names that say so rather
@@ -338,7 +337,7 @@ impl Settings {
     }
 
     /// [`Self::check`], and the one rule that needs the image as well: the
-    /// port rule. Every port carries exactly one untagged network, whose
+    /// socket rule. Every socket carries exactly one untagged network, whose
     /// name it answers to -- or only `PPPoE` sessions, each tagged, and is
     /// named after the first (Q-121): which networks those are, only the image
     /// says.
@@ -348,7 +347,7 @@ impl Settings {
     /// The first [`Error`] found.
     pub fn check_with(&self, declared: &[Declared]) -> Result<(), Error> {
         check::everything(self)?;
-        check::ports(self, declared)
+        check::sockets(self, declared)
     }
 
     /// [`Self::check_with`], but for the name: for settings a configuration
@@ -360,14 +359,14 @@ impl Settings {
     /// The first [`Error`] found.
     pub fn check_bindings_with(&self, declared: &[Declared]) -> Result<(), Error> {
         check::bindings(self)?;
-        check::ports(self, declared)
+        check::sockets(self, declared)
     }
 
-    /// Whether a port names a socket -- by its hardware address or its PCI
-    /// slot -- rather than a bond.
+    /// Whether a network's `socket` names one by its hardware address or its
+    /// PCI slot, rather than a bond.
     #[must_use]
-    pub fn is_a_socket(port: &str) -> bool {
-        check::socket(port)
+    pub fn is_a_socket(socket: &str) -> bool {
+        check::socket(socket)
     }
 
     /// The settings as they are written down.
@@ -381,22 +380,23 @@ impl Settings {
         text::write(self)
     }
 
-    /// The untagged network on a port, which is the name that port answers to.
+    /// The untagged network on a socket, which is the name that socket
+    /// answers to.
     ///
-    /// What a tagged network's `parent` is: the port carries exactly one
+    /// What a tagged network's `parent` is: the socket carries exactly one
     /// untagged network, `systemd-udevd` renames the socket to it, and every
-    /// tagged network on the same port sits on top of that name.
+    /// tagged network on the same socket sits on top of that name.
     #[must_use]
-    pub fn port_is_called(&self, port: &str) -> Option<&str> {
+    pub fn socket_is_called(&self, socket: &str) -> Option<&str> {
         self.networks
             .iter()
-            .find(|wiring| wiring.port == port && !wiring.tagged)
-            .map(|wiring| wiring.name.as_str())
+            .find(|wiring| wiring.socket == socket && !wiring.tagged)
+            .map(|wiring| wiring.network.as_str())
     }
 
-    /// The bond a network's port names, when it names one.
+    /// The bond a network's `socket` names, when it names one.
     #[must_use]
-    pub fn bond(&self, port: &str) -> Option<&Bond> {
-        self.bonds.iter().find(|bond| bond.name == port)
+    pub fn bond(&self, socket: &str) -> Option<&Bond> {
+        self.bonds.iter().find(|bond| bond.name == socket)
     }
 }

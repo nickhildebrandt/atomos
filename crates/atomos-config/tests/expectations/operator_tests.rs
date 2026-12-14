@@ -3,13 +3,19 @@
 //! The operator's tests (Q-186, Q-254): each kind a claim, from inside
 //! and from outside.
 
-use atomos_config::expectations::{Breaker, Check, Level, PACKAGE_LIST, derive};
+use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
 
-use super::config;
+use super::common::claims::{claims, claims_on};
+use super::common::projects::{alone, on};
 
 /// The claim the operator's test `name` derives, from `block` under `tests:`.
-fn test_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
-    derive(&config(&format!("name: gw\ntests:\n{block}")))
+fn test_claim(block: &str, name: &str) -> Expectation {
+    the_test(claims(&format!("tests:\n{block}")), name)
+}
+
+/// The claim of the operator's test `name` among `claims`.
+fn the_test(claims: Vec<Expectation>, name: &str) -> Expectation {
+    claims
         .into_iter()
         .find(|claim| claim.id == format!("tests:{name}"))
         .unwrap_or_else(|| panic!("tests:{name} is claimed"))
@@ -124,14 +130,17 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
 /// The claim the operator's test `name` derives on a machine with an uplink
 /// and two networks of its own -- so a domain, and a vault for its CA --
 /// from `block` under `tests:`.
-fn outside_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
-    test_claim(
-        &format!(
-            "{block}networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-             192.168.10.1/24\n  - name: dmz\n    role: provider\n    vlan: 20\n    address: \
-             172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: \
-             home.arpa\nvault:\n  unlock: passphrase\n"
+fn outside_claim(block: &str, name: &str) -> Expectation {
+    the_test(
+        claims_on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             lan\n    vlan: 10\n    range: 192.168.10.0/24\n  - name: dmz\n    vlan: 20\n    \
+             range: 172.16.20.0/24\n",
+            &format!(
+                "tests:\n{block}networks:\n  - network: uplink\n  - network: lan\n    role: \
+                 provider\n  - network: dmz\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\nvault:\n  unlock: passphrase\n"
+            ),
         ),
         name,
     )
@@ -220,7 +229,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
 #[test]
 fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise() {
     let found = outside_claim(
-        "  - name: n\n    resolves: wiki.example.org\n    dnssec: true\n    network: lan\n    \
+        "  - name: n\n    resolves: wiki.example.org\n    authenticated: true\n    network: lan\n    \
          from: dmz\n",
         "n",
     );
@@ -359,7 +368,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
 fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
     use atomos_config::schema::firewall::Port;
     let claim = |block: &str| outside_claim(block, "t");
-    let exposed = claim("  - name: t\n    exposed: [tcp/443, udp/51820]\n    from: uplink\n");
+    let exposed = claim("  - name: t\n    reachable: [tcp/443, udp/51820]\n    from: uplink\n");
     assert_eq!(
         exposed.check,
         Check::Exposed {
@@ -371,10 +380,10 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
     );
     assert_eq!(
         (exposed.origin.field.as_str(), &exposed.breaker),
-        ("tests.exposed", &Breaker::OfItsKind)
+        ("tests.reachable", &Breaker::OfItsKind)
     );
     assert!(matches!(
-        claim("  - name: t\n    exposed: []\n    from: uplink\n").check,
+        claim("  - name: t\n    reachable: []\n    from: uplink\n").check,
         Check::Exposed { ref ports, answered: true, .. } if ports.is_empty()
     ));
     let clear = claim("  - name: t\n    encrypted: tcp/8080\n    from: lan\n    holds: false\n");
@@ -465,10 +474,10 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         false,
     );
     both("  - name: t\n    package: no-such-package\n", false);
-    both("  - name: t\n    link: /bin\n    target: usr/bin\n", true);
-    both("  - name: t\n    link: /bin\n    target: /usr/bin\n", false);
+    both("  - name: t\n    link: /bin\n    to: usr/bin\n", true);
+    both("  - name: t\n    link: /bin\n    to: /usr/bin\n", false);
     both(
-        "  - name: t\n    link: /etc/hostname\n    target: anything\n",
+        "  - name: t\n    link: /etc/hostname\n    to: anything\n",
         false,
     );
     both("  - name: t\n    memory: 1MiB\n", true);
@@ -489,7 +498,7 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     both(&format!("  - name: t\n    listening: udp/{port}\n"), true);
     // A link broken by moving it aside, and put back.
     let link = test_claim(
-        "  - name: t\n    link: /etc/alternatives/x\n    target: y\n",
+        "  - name: t\n    link: /etc/alternatives/x\n    to: y\n",
         "t",
     );
     let Breaker::Commands { breaks, mends } = &link.breaker else {
@@ -509,18 +518,16 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
 #[test]
 fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
     // Q-256: the bound beside the kind, at most; turned round, more.
-    let source = |extra: &str| {
+    let lan = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+               192.168.10.0/24\n";
+    let source = |tests: &str| {
         format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\ntests:\n  - name: t\n    latency: tcp/22\n    \
-             within: 5ms\n    from: lan\n{extra}"
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+             provider\ntests:\n{tests}"
         )
     };
-    let claim = derive(&config(&source("")))
-        .into_iter()
-        .find(|claim| claim.id == "tests:t")
-        .expect("claimed");
+    let timed = "  - name: t\n    latency: tcp/22\n    within: 5ms\n    from: lan\n";
+    let claim = the_test(claims_on(lan, &source(timed)), "t");
     assert_eq!(
         claim.check,
         Check::Latency {
@@ -533,10 +540,10 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
     );
     assert_eq!(claim.breaker, Breaker::OfItsKind);
     assert_eq!(claim.origin.field, "tests.latency");
-    let turned = derive(&config(&source("    holds: false\n")))
-        .into_iter()
-        .find(|claim| claim.id == "tests:t")
-        .expect("claimed");
+    let turned = the_test(
+        claims_on(lan, &source(&format!("{timed}    holds: false\n"))),
+        "t",
+    );
     assert!(matches!(
         turned.check,
         Check::Latency {
@@ -563,14 +570,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
             "tests.within",
         ),
     ] {
-        let parsed = atomos_config::read(
-            "gw.yaml",
-            &format!(
-                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                 networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                 address: 192.168.10.1/24\ntests:\n{block}"
-            ),
-        );
+        let parsed = on(lan, &source(block));
         let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
@@ -581,7 +581,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
 #[test]
 fn a_ready_kind_is_held_to_what_it_takes() {
     for (block, field) in [
-        ("  - name: t\n    link: /bin\n", "tests.target"),
+        ("  - name: t\n    link: /bin\n", "tests.to"),
         ("  - name: t\n    disk: /srv\n", "tests.free"),
         ("  - name: t\n    disk: srv\n    free: 1GiB\n", "tests.disk"),
         ("  - name: t\n    listening: 22\n", "tests.listening"),
@@ -590,16 +590,13 @@ fn a_ready_kind_is_held_to_what_it_takes() {
             "  - name: t\n    group: sudo\n    version: \"1\"\n",
             "tests.version",
         ),
-        (
-            "  - name: t\n    user: root\n    target: x\n",
-            "tests.target",
-        ),
+        ("  - name: t\n    user: root\n    to: x\n", "tests.to"),
         (
             "  - name: t\n    unit: a.service\n    free: 1GiB\n",
             "tests.free",
         ),
     ] {
-        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let parsed = alone(&format!("tests:\n{block}"));
         let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
@@ -610,7 +607,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
         "  - name: t\n    memory: 0MiB\n",
         "  - name: t\n    disk: /\n    free: 0GiB\n",
     ] {
-        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let parsed = alone(&format!("tests:\n{block}"));
         assert!(
             matches!(&parsed, Err(atomos_config::error::Error::Parse { message, .. })
                 if message.starts_with("expected a size")),

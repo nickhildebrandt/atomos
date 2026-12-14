@@ -73,7 +73,7 @@ pub fn networks(config: &Config) -> String {
             .as_ref()
             .and_then(|machine| machine.sockets.iter().find(|(bound, _)| bound == name))
             .map(|(_, socket)| socket.clone())
-            .or_else(|| network.port.as_ref().map(|port| port.value.clone()));
+            .or_else(|| network.socket.as_ref().map(|port| port.value.clone()));
         let tagged = config.machine.as_ref().map_or_else(
             || network.tagged.as_ref().is_some_and(|tagged| tagged.value),
             |machine| machine.tagged.iter().any(|tagged| tagged == name),
@@ -660,8 +660,8 @@ pub fn world(config: &Config) -> String {
     if let Some(backup) = config.backup.as_ref().filter(|_| opens)
         && let Some(target) = &backup.target
     {
-        let to = target.to.value.as_str();
-        line(&mut out, &["backup", to, backup.key.value.entry()]);
+        let to = target.url.value.as_str();
+        line(&mut out, &["backup", to, &backup.login(&config.name.value)]);
     }
     for test in &config.tests {
         if let Some(name) = &test.resolves {
@@ -726,7 +726,7 @@ fn pools_on_disks(out: &mut String, config: &Config) {
     if config.target_or_default() == crate::schema::Target::Vm {
         return;
     }
-    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+    for pool in &config.pools {
         let least = config.least_member(&pool.name.value).unwrap_or(u64::MAX);
         line(
             out,
@@ -1201,13 +1201,22 @@ fn unescape(field: &str) -> String {
 mod tests {
     use super::super::{Breaker, Check, Expectation, Level, Origin, PathKind};
     use super::write;
+    use crate::error::Error;
+    use crate::project::on;
+    use crate::schema::Config;
+
+    /// The machine `gw`'s file `source`, as the one machine of a project
+    /// that declares nothing else.
+    fn alone(source: &str) -> Result<Config, Error> {
+        crate::project::alone("gw.atomos.yaml", "gw", source)
+    }
 
     fn claim(check: Check) -> Expectation {
         Expectation {
             breaker: Breaker::OfItsKind,
             id: "area:facet".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("system.hostname", 17),
+            origin: Origin::declared("hostname", 17),
             check,
         }
     }
@@ -1255,7 +1264,7 @@ mod tests {
             })]);
             assert_eq!(
                 written,
-                format!("area:facet\t2\tsystem.hostname:17\tpath-is\t/srv/site\t{word}\n")
+                format!("area:facet\t2\thostname:17\tpath-is\t/srv/site\t{word}\n")
             );
         }
     }
@@ -1282,19 +1291,18 @@ mod tests {
         })]);
         assert_eq!(
             written,
-            "area:facet\t2\tsystem.hostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+            "area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
         );
     }
 
     #[test]
     fn the_networks_are_a_line_each_as_the_document_shows() {
-        let config = crate::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: private\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             private\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+             192.168.10.100-192.168.10.200\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: private\n    \
+             role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
         // The example in the document, which is the specification.
@@ -1308,10 +1316,10 @@ mod tests {
 
     #[test]
     fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
-        let config = crate::read(
-            "gw.yaml",
-            "name: gw\ntarget: vm\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-             address: dhcp\n    internet: exposed\n    port: pci-0000:00:10.0\n    tagged: false\n",
+        let config = on(
+            "networks:\n  - name: uplink\n    internet: exposed\n",
+            "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+             tagged: false\n",
         )
         .expect("parses");
         assert_eq!(
@@ -1319,10 +1327,9 @@ mod tests {
             "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n"
         );
         // Behind somebody else's router, with the range it hands out of.
-        let behind = crate::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-             internet: outbound\n    range: 192.168.1.0/24\n",
+        let behind = on(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+            "networks:\n  - network: home\n",
         )
         .expect("parses");
         assert_eq!(
@@ -1330,11 +1337,10 @@ mod tests {
             "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n"
         );
         // Each of several ways out with its place (Q-272).
-        let ordered = crate::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-             internet: outbound\n    priority: 1\n  - name: lte\n    role: consumer\n    \
-             address: dhcp\n    internet: outbound\n    priority: 2\n",
+        let ordered = on(
+            "networks:\n  - name: home\n    internet: outbound\n  - name: lte\n    internet: \
+             outbound\n",
+            "networks:\n  - network: home\n    priority: 1\n  - network: lte\n    priority: 2\n",
         )
         .expect("parses");
         assert_eq!(
@@ -1403,16 +1409,20 @@ mod tests {
     fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
         // Q-159: the world joins it through the tunnel, and the prober stands
         // on it as a device does, at the machine's address there.
-        let config = crate::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      - name: \
-             sensor-hall\n        address: 10.99.0.2\n        key: \
-             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("parses");
+        let tunnelled = |range: &str| {
+            on(
+                &format!(
+                    "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
+                     name: vpn\n    range: {range}\n    wireguard:\n      peers:\n        - name: \
+                     sensor-hall\n          address: 10.99.0.2\n          key: \
+                     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+                ),
+                "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \
+                 upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+            )
+            .expect("parses")
+        };
+        let config = tunnelled("10.99.0.0/24");
         let world = super::world(&config);
         // With its port and the address set aside for a device of the
         // test's own (Q-251): the highest nobody holds, the lowest being the
@@ -1432,16 +1442,7 @@ mod tests {
         );
         // A network with room for nobody but the machine and its peer sets
         // nothing aside.
-        let full = crate::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      \
-             - name: sensor-hall\n        address: 10.99.0.2\n        key: \
-             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("parses");
+        let full = tunnelled("10.99.0.0/30");
         assert!(
             super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\n"),
             "{}",
@@ -1454,11 +1455,11 @@ mod tests {
     fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
         // The access point a test stands for: the name it broadcasts, and
         // where its passphrase is -- the vault's entry, never the secret.
-        let config = crate::read(
-            "kiosk.yaml",
-            "name: kiosk\ntarget: vm\nnetworks:\n  - name: shop\n    role: consumer\n    \
-             address: dhcp\n    wifi:\n      ssid: 'Cafe\\Guest'\n      passphrase: \
-             vault:wifi\ndrivers: [wifi]\nvault:\n  unlock: hypervisor\n",
+        let config = on(
+            "networks:\n  - name: shop\n    internet: outbound\n    wifi:\n      ssid: \
+             'Cafe\\Guest'\n      passphrase: vault:wifi\n",
+            "target: vm\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
+             hypervisor\n",
         )
         .expect("parses");
         let world = super::world(&config);
@@ -1481,12 +1482,11 @@ mod tests {
     #[test]
     fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
         // Q-186: the world has it, at the test's address or at its own.
-        let config = crate::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-             192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: lan\n    \
+             role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
              wiki\n    resolves: wiki.example.org\n    from: lan\n  - name: shop\n    resolves: \
              shop.example.net\n    address: 203.0.113.7\n    from: lan\n",
         )
@@ -1512,10 +1512,9 @@ mod tests {
     fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
         // M3.24: a test stands a blank disk in for each, found as the mount
         // finds it, with the subvolume it mounts.
-        let config = crate::read(
-            "laptop.yaml",
-            "name: laptop\nmounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: \
-             /srv/data\n    uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
+        let config = alone(
+            "mounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: /srv/data\n    \
+             uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
         )
         .expect("parses");
         let world = super::world(&config);
@@ -1553,11 +1552,11 @@ mod tests {
         // Q-370: a test stands in a marked disk for each of its disks; a
         // virtual machine's pools are on its own disk, which the build
         // writes.
-        let pools = "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        \
-                     - name: srv\n          path: /srv\n    - name: logs\n      disks: 1\n      \
-                     mirrored: false\n      subvolumes:\n        - name: logs\n          \
+        let pools = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      \
+                     - name: srv\n        path: /srv\n  - name: logs\n    disks: 1\n    \
+                     mirrored: false\n    datasets:\n      - name: logs\n        \
                      path: /var/logs\n";
-        let installed = crate::read("gw.yaml", &format!("name: gw\n{pools}")).expect("parses");
+        let installed = alone(pools).expect("parses");
         let world = super::world(&installed);
         assert_eq!(
             world,
@@ -1578,11 +1577,7 @@ mod tests {
         // The first pool's members keep the journal a hand sized: each at
         // least the partition that holds it -- a mirror's member the whole
         // of it (Q-287).
-        let sized = crate::read(
-            "gw.yaml",
-            &format!("name: gw\n{pools}journal:\n  size: 1GiB\n"),
-        )
-        .expect("parses");
+        let sized = alone(&format!("{pools}journal:\n  size: 1GiB\n")).expect("parses");
         assert_eq!(
             super::world_read(&super::world(&sized)).map(|read| read.pools),
             Ok(vec![
@@ -1590,14 +1585,12 @@ mod tests {
                 members("logs", 1, 512 << 20)
             ])
         );
-        let vm = crate::read(
-            "gw.yaml",
-            &format!(
-                "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n    \
-                 - pool: logs\n      size: 1GiB\n{}",
-                pools.replace("disks: 2\n", "disks: 1\n      mirrored: false\n")
-            ),
-        )
+        let vm = alone(&format!(
+            "target: vm\n{}",
+            pools
+                .replace("disks: 2\n", "disks: 1\n    mirrored: false\n")
+                .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
+        ))
         .expect("parses");
         assert_eq!(super::world(&vm), "");
         assert!(super::world_read("pool\tdata\ttwo\t536870912").is_err());
@@ -1610,10 +1603,9 @@ mod tests {
         // M1.7: the world serves it as it is to be answered -- not one
         // turned round, nor one in the clear, which no machine asks, nor
         // another kind; and nothing the prober asks from a network.
-        let mut config = crate::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             tests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
+        let mut config = on(
+            "networks:\n  - name: lan\n    internet: none\n",
+            "networks:\n  - network: lan\ntests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
              contains: all well\n    from: lan\n  - name: wiki\n    http: \
              https://wiki.example.org:8443\n    status: 302\n    from: lan\n  - name: gone\n    \
              http: https://gone.example.org/\n    holds: false\n    from: lan\n  - name: ssh\n    \
@@ -1664,7 +1656,7 @@ mod tests {
         let read = project::read(
             project::FILE,
             "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
-             keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+             keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
              sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n",
         )
@@ -1673,13 +1665,16 @@ mod tests {
         let file = entry.file();
         let assembled = |unlock: &str| {
             let source = format!(
-                "vault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      disks: \
-                 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
-                 path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+                "vault:\n  unlock: {unlock}\npools:\n  - name: data\n    disks: \
+                 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
+                 path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
                  vault:backup-repository\n"
             );
-            let machine = project::machine(&file, &source, entry).expect("the machine reads");
-            project::assemble(&read, project::FILE, entry, machine, &file).expect("assembles")
+            let machine = project::machine(&file, &source).expect("the machine reads");
+            project::assemble_every(&read, project::FILE, vec![(entry, file.clone(), machine)])
+                .expect("assembles")
+                .remove(0)
+                .2
         };
         let world = super::world(&assembled("passphrase"));
         assert!(
@@ -1702,15 +1697,13 @@ mod tests {
     #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
-            crate::read(
-                "gw.yaml",
+            on(
+                "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+                 private\n    range: 192.168.10.0/24\n    vlan: 10\n",
                 &format!(
-                    "name: gw\ndomain: home.arpa\n\
-                     target: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-                     address: pppoe\n    internet: exposed\n    pppoe:\n      username: \
-                     office@isp.example\n      \
-                     password: vault:isp\n  - name: private\n    role: provider\n    vlan: 10\n    \
-                     address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                    "target: {target}\nnetworks:\n  - network: uplink\n    pppoe:\n      \
+                     username: office@isp.example\n      password: vault:isp\n  - network: \
+                     private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                      vault:\n  unlock: {unlock}\n"
                 ),
             )
@@ -1725,7 +1718,7 @@ mod tests {
             super::world(&vaulted("vm", "hypervisor")),
             documented.join("\n") + "\n"
         );
-        let nothing = crate::read("gw.yaml", "name: gw\n").expect("parses");
+        let nothing = alone("").expect("parses");
         assert_eq!(super::world(&nothing), "");
         // A person at its console, or nothing a test can hand: the TPM's
         // seal is the installer's.
@@ -1759,11 +1752,10 @@ mod tests {
         );
         // A fixed public address's router, where the world stands on its
         // network (Q-275); and read back.
-        let fixed = crate::read(
-            "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
-             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\n",
+        let fixed = on(
+            "networks:\n  - name: uplink\n    internet: exposed\n",
+            "networks:\n  - network: uplink\n    address: 198.51.100.20/24\n    gateway: \
+             198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
         assert!(
@@ -1789,12 +1781,10 @@ mod tests {
         // Q-135, Q-170: the prober stands for the provider, with the secret
         // the test's copy of the vault holds -- never in the line itself.
         let kept = |block: &str| {
-            crate::read(
-                "gw.yaml",
+            on(
+                "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n",
                 &format!(
-                    "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-                     role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: \
-                     passphrase\ndyndns:\n{block}"
+                    "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n{block}"
                 ),
             )
             .expect("parses")
@@ -1836,8 +1826,7 @@ mod tests {
 
     #[test]
     fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
-        let config =
-            crate::read("gw.yaml", "name: gw\nsystem:\n  hostname: gw01\n").expect("parses");
+        let config = crate::project::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
         let derived: Vec<_> = crate::expectations::derive(&config)
             .into_iter()
             .filter(|claim| {

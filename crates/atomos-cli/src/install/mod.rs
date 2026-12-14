@@ -245,9 +245,8 @@ fn listed(
     for (layout, target) in layouts.iter().zip(targets) {
         let carried = transport_of(machine, target, devices);
         let external = config
-            .storage
+            .pools
             .iter()
-            .flat_map(|storage| &storage.pools)
             .any(|pool| pool.name.value == target.pool && pool.is_external());
         if carried == atomos_image::disk::Transport::External && !external {
             anyhow::bail!(
@@ -299,7 +298,7 @@ fn laid_out<'a>(
 ) -> Result<Vec<atomos_image::disk::Layout<'a>>> {
     // The machine creates each pool on exactly the disks its configuration
     // says it has, and waits for every one (Q-370).
-    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+    for pool in &config.pools {
         let given = targets
             .iter()
             .filter(|target| target.pool == pool.name.value)
@@ -419,13 +418,13 @@ fn disks_of(
     settings: &atomos_settings::Settings,
     named: &BTreeMap<String, PathBuf>,
 ) -> Result<Vec<Target>> {
-    if settings.storage.is_empty() {
+    if settings.pools.is_empty() {
         anyhow::bail!(
             "the settings put no pool on a disk: an installation is its disks, each a pool's"
         );
     }
     let mut targets = Vec::new();
-    for pool in &settings.storage {
+    for pool in &settings.pools {
         for (member, serial) in (1..).zip(&pool.disks) {
             let path = match named.get(serial) {
                 Some(path) => path.clone(),
@@ -682,10 +681,11 @@ mod tests {
     fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
         // Q-370: the machine creates the pool on exactly the members its
         // configuration says it has, and waits for every one.
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
-             subvolumes:\n        - name: srv\n          path: /srv\n",
+        let config = atomos_config::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 2\n    \
+             datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
         let target = |member: u32| Target {
@@ -795,11 +795,12 @@ mod tests {
         // refuse the member.
         let target = || target((8, 0), true);
         let config = |external: &str| {
-            atomos_config::read(
-                "gw.yaml",
+            atomos_config::project::alone(
+                "gw.atomos.yaml",
+                "gw",
                 &format!(
-                    "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                     mirrored: false\n{external}      subvolumes:\n        - name: srv\n          \
+                    "pools:\n  - name: data\n    disks: 1\n    \
+                     mirrored: false\n{external}    datasets:\n      - name: srv\n        \
                      path: /srv\n"
                 ),
             )
@@ -816,7 +817,7 @@ mod tests {
             "{}", atomos_journal::said(refused.as_ref())
         );
         let listed = super::listed(
-            &config("      external: true\n"),
+            &config("    external: true\n"),
             (&[target()], &machine, &devices),
             "gw",
         )
@@ -984,13 +985,13 @@ mod tests {
         .expect("a project");
         std::fs::write(
             at.join("gw.atomos.yaml"),
-            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
-             subvolumes:\n        - name: srv\n          path: /srv\n",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("a machine");
         std::fs::write(
             at.join("gw.settings.yaml"),
-            "hostname: gw\nstorage:\n  - pool: data\n    disks: [S1]\n",
+            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
         )
         .expect("settings");
         std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")

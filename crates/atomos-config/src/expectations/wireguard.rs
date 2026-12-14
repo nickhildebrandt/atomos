@@ -358,7 +358,7 @@ impl Room {
             .chain(
                 config
                     .firewall
-                    .groups
+                    .client_groups
                     .iter()
                     .filter(|group| group.network.value == network.name.value)
                     .flat_map(|group| {
@@ -403,19 +403,26 @@ pub(super) fn again(device: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{nobody_s, set_aside};
-    use crate::schema::Config;
 
     #[test]
     fn a_network_with_no_host_addresses_has_nobody_s_and_none_set_aside() {
-        // Read as written, before the file's checks refuse a provider with
-        // no room: a /31 and a /32 hold no host address to count.
+        // The file's checks refuse a provider with no room, so the machine
+        // read is given its address and loses its peers after them: a /31
+        // and a /32 hold no host address to count.
         for address in ["10.99.0.0/31", "255.255.255.255/32"] {
-            let config: Config = serde_saphyr::from_str(&format!(
-                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                 networks:\n  - name: vpn\n    role: provider\n    vlan: 10\n    \
-                 address: {address}\nwireguard:\n  - network: vpn\n    peers: []\n"
-            ))
-            .expect("a configuration");
+            let mut config = crate::project::on(
+                "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
+                 vlan: 10\n    wireguard:\n      peers:\n        - name: phone\n          \
+                 address: 10.99.0.2\n          key: \
+                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: uplink\n    internet: \
+                 exposed\n",
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: vpn\n    role: \
+                 provider\n  - network: uplink\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\n",
+            )
+            .expect("a machine");
+            config.networks[0].address.value = address.to_owned();
+            config.wireguard[0].peers.value.clear();
             let access = &config.wireguard[0];
             assert_eq!(nobody_s(&config, access), None, "{address}");
             assert_eq!(set_aside(&config, access), None, "{address}");

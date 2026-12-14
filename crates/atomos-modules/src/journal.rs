@@ -10,7 +10,7 @@
 //!
 //! ## What this module decides, and no configuration can
 //!
-//! - **On the first pool, where there is one**: in a subvolume of its own,
+//! - **On the first pool, where there is one**: in a dataset of its own,
 //!   `atomos-journal`, which the pool is made with and the `storage` module
 //!   mounts at `/var/log/journal`. Until it is mounted, and on a machine with
 //!   no pool at all, the journal is in memory.
@@ -132,7 +132,7 @@ impl Module for Journal {
         } else {
             let _ = writeln!(
                 contents,
-                "# Kept on the pool {pool}, in the subvolume mounted here.\nStorage=persistent"
+                "# Kept on the pool {pool}, in the dataset mounted here.\nStorage=persistent"
             );
         }
         let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));

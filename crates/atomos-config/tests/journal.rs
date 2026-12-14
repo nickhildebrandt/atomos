@@ -7,14 +7,14 @@ mod common;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Check, Expectation, Level};
-use atomos_config::read;
 
 use common::claims::claim;
+use common::projects::alone;
 
 /// What a machine built from `source` is asked: each claim on its pool as
 /// it is, built since the machine creates the pool at its first start
 /// (Q-370).
-fn claims(source: &str) -> Vec<Expectation> {
+fn journal_claims(source: &str) -> Vec<Expectation> {
     let claims = common::claims::claims(source);
     for claim in &claims {
         assert!(
@@ -27,9 +27,8 @@ fn claims(source: &str) -> Vec<Expectation> {
 }
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.
-const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
-                           - name: data\n      disks: 1\n      mirrored: false\n      \
-                           subvolumes:\n        - name: srv\n          path: /srv\n";
+const WITH_A_POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+                           mirrored: false\n    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
 
 /// What a claim on journald's configuration asks of the value in effect --
 /// the last assigned, as systemd reads every file -- for `key`: the test it
@@ -60,8 +59,8 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
     // The owner's rule, asked of the running machine whatever the
     // configuration: under /var/log nothing but the journal, and the login
     // records Q-145 is about.
-    for source in ["name: gw\n", WITH_A_POOL] {
-        let claims = claims(source);
+    for source in ["", WITH_A_POOL] {
+        let claims = journal_claims(source);
         let walk = claim(&claims, "journal:no_log_files");
         assert_eq!(walk.level, Level::Three);
         let Check::NoLogFiles { root, excused } = &walk.check else {
@@ -96,7 +95,7 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
 
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
-    let claims = claims("name: gw\n");
+    let claims = journal_claims("");
     let kept = claim(&claims, "journal:kept");
     assert!(
         matches!(kept.check, Check::CommandOutputExcludes { .. }),
@@ -119,11 +118,8 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
 fn the_journal_is_readable_by_adm_wherever_it_is_kept() {
     // tmpfiles sets the ACL on the journal in memory and on the pool alike;
     // each machine is asked about the one it has (Q-305).
-    for (config, path) in [
-        ("name: gw\n", "/run/log/journal"),
-        (WITH_A_POOL, "/var/log/journal"),
-    ] {
-        let claims = claims(config);
+    for (config, path) in [("", "/run/log/journal"), (WITH_A_POOL, "/var/log/journal")] {
+        let claims = journal_claims(config);
         let readable = claim(&claims, "journal:readable_by_adm");
         assert_eq!(
             readable.check,
@@ -144,14 +140,14 @@ fn the_journal_is_readable_by_adm_wherever_it_is_kept() {
 
 #[test]
 fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
-    let claims = claims(WITH_A_POOL);
+    let claims = journal_claims(WITH_A_POOL);
     let kept = claim(&claims, "journal:kept");
     assert!(
         matches!(kept.check, Check::CommandOutputContains { .. }),
         "{kept:?}"
     );
     assert_eq!(needle(kept), "System Journal (/var/log/journal/");
-    assert_eq!(kept.origin.field, "storage.pools.name");
+    assert_eq!(kept.origin.field, "pools.name");
     // The pool's dataset, whole, and nothing on it that runs.
     let Check::CommandSucceeds { argv } = &claim(&claims, "journal:dataset").check else {
         panic!("journal:dataset");
@@ -170,17 +166,17 @@ fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
 #[test]
 fn what_is_written_is_what_is_asked_and_where_it_was_written() {
     let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 1536MiB\n");
-    let claims = claims(&source);
+    let claims = journal_claims(&source);
     let keep = claim(&claims, "journal:keep");
     assert_eq!(
         in_effect(keep, "MaxRetentionSec"),
         "test \"$value\" = '30d'"
     );
     assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(16));
+    assert_eq!(keep.origin.line, Some(11));
     let size = claim(&claims, "journal:size");
     assert_eq!(in_effect(size, "SystemMaxUse"), "test \"$value\" = '1536M'");
-    assert_eq!(size.origin.line, Some(17));
+    assert_eq!(size.origin.line, Some(12));
 }
 
 #[test]
@@ -194,8 +190,8 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
 }
 
 /// What the reader says of a value that is not of its kind at all.
-fn unreadable(body: &str) -> String {
-    match read("gw.yaml", body) {
+fn unreadable_value(body: &str) -> String {
+    match alone(body) {
         Err(Error::Parse { message, .. }) => message,
         Err(other) => panic!(
             "refused for something else: {}",
@@ -206,7 +202,7 @@ fn unreadable(body: &str) -> String {
 }
 
 fn why_refused(body: &str) -> String {
-    match read("gw.yaml", body) {
+    match alone(body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
         Err(other) => panic!(
             "refused for something else: {}",
@@ -219,16 +215,16 @@ fn why_refused(body: &str) -> String {
 #[test]
 fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
     for keep in ["90", "3m", "0d", "d", "-1d", "1.5d", "90 d"] {
-        let said = unreadable(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
+        let said = unreadable_value(&format!("journal:\n  keep: \"{keep}\"\n"));
         assert!(said.contains("a duration"), "{keep}: {said}");
     }
     for keep in ["3651d", "36h", "1h", "90min"] {
-        let said = why_refused(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
+        let said = why_refused(&format!("journal:\n  keep: \"{keep}\"\n"));
         assert!(said.contains("journal.keep"), "{keep}: {said}");
         assert!(said.contains("a week is 7d"), "{keep}: {said}");
     }
     for keep in ["1d", "90d", "3650d", "48h"] {
-        read("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
+        alone(&format!("journal:\n  keep: {keep}\n"))
             .unwrap_or_else(|error| panic!("{keep}: {}", atomos_journal::said(&error)));
     }
 }
@@ -236,28 +232,24 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
 #[test]
 fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
     for size in ["2G", "2GB", "2048"] {
-        let said = unreadable(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
+        let said = unreadable_value(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
         assert!(said.contains("a size"), "{size}: {said}");
     }
     for size in ["32MiB", "63MiB"] {
         let said = why_refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
         assert!(said.contains("journal.size"), "{size}: {said}");
     }
-    read(
-        "gw.yaml",
-        &format!("{WITH_A_POOL}journal:\n  size: 64MiB\n"),
-    )
-    .expect("the floor");
+    alone(&format!("{WITH_A_POOL}journal:\n  size: 64MiB\n")).expect("the floor");
 }
 
 #[test]
 fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
-    let said = why_refused("name: gw\njournal:\n  size: 2GiB\n");
+    let said = why_refused("journal:\n  size: 2GiB\n");
     assert!(said.contains("no pool"), "{said}");
     assert!(said.contains("64 MiB"), "{said}");
     // How long is a question for memory too: a machine up for a year keeps
     // no more of what it was told than anybody decided.
-    read("gw.yaml", "name: gw\njournal:\n  keep: 7d\n").expect("keep without a pool");
+    alone("journal:\n  keep: 7d\n").expect("keep without a pool");
 }
 
 #[test]
@@ -269,7 +261,7 @@ fn nobody_mounts_anything_over_the_journal() {
 
 #[test]
 fn an_unknown_field_in_the_block_is_refused() {
-    let said = match read("gw.yaml", "name: gw\njournal:\n  forward: syslog\n") {
+    let said = match alone("journal:\n  forward: syslog\n") {
         Err(error) => error.to_string(),
         Ok(_) => panic!("accepted an unknown field"),
     };
@@ -285,7 +277,7 @@ fn the_retention_is_broken_to_a_day_or_to_two_where_a_day_is_kept() {
         ("", "MaxRetentionSec=1d"),
         ("journal:\n  keep: 1d\n", "MaxRetentionSec=2d"),
     ] {
-        let claims = claims(&format!("name: gw\n{written}"));
+        let claims = journal_claims(written);
         let keep = claim(&claims, "journal:keep");
         let Breaker::Commands { breaks, .. } = &keep.breaker else {
             panic!("broken by commands: {:?}", keep.breaker);
@@ -301,7 +293,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     // to when the pool has no room. Broken by telling journald to write to
     // memory, mended by moving it back.
     use atomos_config::expectations::Breaker;
-    let pooled = claims(WITH_A_POOL);
+    let pooled = journal_claims(WITH_A_POOL);
     let kept = claim(&pooled, "journal:boot_kept");
     assert_eq!(kept.level, Level::Three);
     let Breaker::Commands { breaks, mends } = &kept.breaker else {
@@ -349,7 +341,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     assert!(!holds(false));
     // A machine without a pool keeps nothing to claim it of.
     assert!(
-        claims("name: gw\n")
+        journal_claims("")
             .iter()
             .all(|claim| claim.id != "journal:boot_kept")
     );

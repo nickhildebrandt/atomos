@@ -4,9 +4,11 @@
 //! lists them.
 
 use atomos_config::error::Error;
-use atomos_config::read;
+use atomos_config::schema::Config;
 
-use super::{SERVING, expect_invalid_body, invalid_field, with_preamble};
+use super::{SERVED, SERVING, invalid_field, on_served};
+use crate::common::projects::{alone, on};
+use crate::common::refusals::expect_invalid_on;
 
 #[test]
 fn a_rate_is_spelled_the_way_nftables_lists_it() {
@@ -29,36 +31,32 @@ fn a_rate_is_spelled_the_way_nftables_lists_it() {
     }
 }
 
-fn one_group(clients: &str) -> String {
+fn one_group(clients: &str) -> Result<Config, Error> {
     // The `dns` block is here because a machine that serves a network has to
     // say where it asks about the rest, and the domain and the vault because
     // it needs them too (Q-278), which is coherence rather than what these
     // fixtures are about.
-    with_preamble(&format!(
-        "domain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
+    on_served(&format!(
+        "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  client_groups:\n    \
          - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
 }
 
 #[test]
 fn group_names_must_be_identifiers() {
-    let source = with_preamble(
-        "firewall:\n  groups:\n    - name: Printers\n      network: lan\n      clients: []\n",
-    );
-    let invalid = match read("t.yaml", &source) {
+    let invalid = match alone(
+        "firewall:\n  client_groups:\n    - name: Printers\n      network: lan\n      clients: []\n",
+    ) {
         Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected a validation error, got {other:?}"),
     };
-    assert_eq!(invalid.field, "firewall.groups.name");
+    assert_eq!(invalid.field, "firewall.client_groups.name");
 }
 
 #[test]
 fn a_client_address_must_be_an_address() {
     for bad in ["192.168.10", "192.168.10.1/32", "printer.local", ""] {
-        let source = one_group(&format!("        - address: {bad:?}\n"));
-        let error = read("t.yaml", &source).expect_err("rejected");
+        let error = one_group(&format!("        - address: {bad:?}\n")).expect_err("rejected");
         assert!(
             error.to_string().contains("IPv4"),
             "for {bad:?}: {}",
@@ -78,21 +76,24 @@ fn a_group_s_connection_ceilings_are_ones_the_table_can_hold() {
         ))
     };
     for (bad, field) in [
-        ("{}", "firewall.groups.connections"),
-        ("{concurrent: 0}", "firewall.groups.connections.concurrent"),
+        ("{}", "firewall.client_groups.connections"),
+        (
+            "{concurrent: 0}",
+            "firewall.client_groups.connections.concurrent",
+        ),
         (
             "{concurrent: 131073}",
-            "firewall.groups.connections.concurrent",
+            "firewall.client_groups.connections.concurrent",
         ),
-        ("{new: 65536/s}", "firewall.groups.connections.new"),
-        ("{new: 100/min}", "firewall.groups.connections.new"),
-        ("{new: 1MiB/s}", "firewall.groups.connections.new"),
+        ("{new: 65536/s}", "firewall.client_groups.connections.new"),
+        ("{new: 100/min}", "firewall.client_groups.connections.new"),
+        ("{new: 1MiB/s}", "firewall.client_groups.connections.new"),
         (
             "{concurrent: 20000, new: 65536/s}",
-            "firewall.groups.connections.new",
+            "firewall.client_groups.connections.new",
         ),
     ] {
-        let invalid = match read("t.yaml", &with(bad)) {
+        let invalid = match with(bad) {
             Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("expected {bad} to be refused, got {other:?}"),
         };
@@ -119,10 +120,10 @@ fn hardware_addresses_have_one_spelling() {
         "+a:bb:cc:dd:ee:ff",
         "aa:bb:cc:dd:ee:-0",
     ] {
-        let source = one_group(&format!(
+        let error = one_group(&format!(
             "        - address: 192.168.10.50\n          mac: {bad:?}\n"
-        ));
-        let error = read("t.yaml", &source).expect_err("rejected");
+        ))
+        .expect_err("rejected");
         assert!(
             error.to_string().contains("hardware address"),
             "for {bad:?}: {}",
@@ -133,9 +134,8 @@ fn hardware_addresses_have_one_spelling() {
 
 #[test]
 fn a_lowercase_mac_is_accepted() {
-    let source =
-        one_group("        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n");
-    read("t.yaml", &source).expect("should parse");
+    one_group("        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n")
+        .expect("should parse");
 }
 
 #[test]
@@ -143,10 +143,10 @@ fn only_tcp_and_udp_ports_exist() {
     for bad in [
         "443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443", "tcp/+443", "udp/ 53",
     ] {
-        let source = with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
-        ));
-        let error = read("t.yaml", &source).expect_err("rejected");
+        let error = on_served(&format!(
+            "firewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
+        ))
+        .expect_err("rejected");
         assert!(
             error.to_string().contains("port"),
             "for {bad:?}: {}",
@@ -170,8 +170,7 @@ fn rates_have_a_count_and_a_unit_of_time() {
         // And a unit nobody writes.
         "10bits/s",
     ] {
-        let source = with_preamble(&rated_body(&format!("{bad:?}")));
-        let error = read("t.yaml", &source).expect_err("rejected");
+        let error = on(SERVED, &rated(&format!("{bad:?}"))).expect_err("rejected");
         assert!(
             error.to_string().contains("rate"),
             "for {bad:?}: {}",
@@ -180,37 +179,31 @@ fn rates_have_a_count_and_a_unit_of_time() {
     }
     // What the firewall cannot count, refused where the reason is readable
     // rather than rewritten into something else.
-    let invalid = expect_invalid_body(&rated_body("10MiB/h"));
+    let invalid = expect_invalid_on(SERVED, &rated("10MiB/h"));
     assert_eq!(invalid.field, "firewall.routes.rate");
     assert!(invalid.problem.contains("an hour"), "{}", invalid.problem);
 }
 
-/// A route from lan to wan carrying `rate` as written, YAML and all.
-fn rated_body(rate: &str) -> String {
-    limited_body(&format!("rate: {rate}"))
+/// A machine's file on [`SERVED`] whose route from lan to wan carries
+/// `rate` as written, YAML and all.
+fn rated(rate: &str) -> String {
+    limited(&format!("rate: {rate}"))
 }
 
-/// A route from lan to wan with what limits it, as written.
-fn limited_body(limits: &str) -> String {
+/// A machine's file on [`SERVED`] with a route from lan to wan and what
+/// limits it, as written.
+fn limited(limits: &str) -> String {
     format!(
-        "domain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-         internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+        "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: lan\n      to: wan\n      {limits}\n"
     )
-}
-
-/// The same, as a whole file.
-fn rated(rate: &str) -> String {
-    with_preamble(&rated_body(rate))
 }
 
 #[test]
 fn a_rate_is_one_for_both_ways_or_the_two_apart() {
     use atomos_config::schema::firewall::Way;
     let read = |limits: &str| {
-        let config = read("t.yaml", &with_preamble(&limited_body(limits))).expect("accepted");
+        let config = on(SERVED, &limited(limits)).expect("accepted");
         let rated = config.firewall.routes[0].rated().expect("a rate");
         let way = |way| rated.way(way).map(|rate| rate.value.to_string());
         (way(Way::Ingress), way(Way::Egress))
@@ -232,9 +225,7 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
         "rate: 1MiB/s\n      upload: 100KiB/s",
         "rate: 1MiB/s\n      download: 100KiB/s",
     ] {
-        let Err(Error::Contradiction(contradiction)) =
-            read("t.yaml", &with_preamble(&limited_body(limits)))
-        else {
+        let Err(Error::Contradiction(contradiction)) = on(SERVED, &limited(limits)) else {
             panic!("refused: {limits}");
         };
         assert_eq!(contradiction.primary.field, "firewall.routes.rate");
@@ -245,7 +236,7 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
         );
     }
     // The map of before is no shape a rate has.
-    let error = read("t.yaml", &rated("{ ingress: 10MiB/s }")).expect_err("refused");
+    let error = on(SERVED, &rated("{ ingress: 10MiB/s }")).expect_err("refused");
     assert!(
         matches!(error, Error::Parse { .. }),
         "{}",
@@ -261,7 +252,7 @@ fn a_rate_the_firewall_cannot_count_is_refused_at_the_field_that_holds_it() {
         ("rate: 5000000TiB/s", "firewall.routes.rate", "more bytes"),
         ("rate: 5000000000/s", "firewall.routes.rate", "more packets"),
     ] {
-        let invalid = expect_invalid_body(&limited_body(limits));
+        let invalid = expect_invalid_on(SERVED, &limited(limits));
         assert_eq!(invalid.field, field, "{limits}");
         assert!(
             invalid.problem.contains(problem),
@@ -283,7 +274,7 @@ fn the_three_units_of_time_are_accepted() {
         "500KiB/min",
         "4096B/s",
     ] {
-        read("t.yaml", &rated(&format!("{good:?}"))).unwrap_or_else(|error| {
+        on(SERVED, &rated(&format!("{good:?}"))).unwrap_or_else(|error| {
             panic!("{good} should parse: {}", atomos_journal::said(&error))
         });
     }
@@ -291,25 +282,21 @@ fn the_three_units_of_time_are_accepted() {
 
 #[test]
 fn a_rate_that_is_no_text_says_what_a_rate_is() {
-    let source = with_preamble(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-         192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  \
-         routes:\n    - from: lan\n      to: wan\n      rate: [1, 2]\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-    );
-    let said = read("test.yaml", &source).expect_err("refused").to_string();
+    let said = on(SERVED, &limited("rate: [1, 2]"))
+        .expect_err("refused")
+        .to_string();
     assert!(said.contains("expected a rate"), "{said}");
 }
 
 #[test]
 fn a_group_is_named_as_a_route_can_refer_to_it() {
     let group = |name: &str| {
-        with_preamble(&format!(
-            "{SERVING}firewall:\n  groups:\n    - name: \"{name}\"\n      network: lan\n      \
+        on_served(&format!(
+            "firewall:\n  client_groups:\n    - name: \"{name}\"\n      network: lan\n      \
              clients:\n        - address: 192.168.10.50\n"
         ))
     };
-    let field = Some("firewall.groups.name".to_owned());
+    let field = Some("firewall.client_groups.name".to_owned());
     for refused in [
         "",
         "1abc",
@@ -320,9 +307,9 @@ fn a_group_is_named_as_a_route_can_refer_to_it() {
         "a b",
         &"a".repeat(64),
     ] {
-        assert_eq!(invalid_field(&group(refused)), field, "{refused:?}");
+        assert_eq!(invalid_field(group(refused)), field, "{refused:?}");
     }
     for named in ["a", "a-1", "printers", &"a".repeat(63)] {
-        assert_ne!(invalid_field(&group(named)), field, "{named:?}");
+        assert_ne!(invalid_field(group(named)), field, "{named:?}");
     }
 }

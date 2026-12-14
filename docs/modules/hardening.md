@@ -22,7 +22,7 @@ None. Nothing in the configuration addresses this module.
 The one thing the configuration decides, it decides **without a field**:
 whether the machine forwards packets. A machine with at least one network of
 `role: provider` runs a network of its own and is a router, so it forwards; a
-machine whose networks are all `role: consumer` — or that has none — does not,
+machine whose networks are all `consumer` networks — or that has none — does not,
 because a consumer-only machine that forwards is a router nobody asked for
 ([networks](networks.md)). The step's name says which: `Harden kernel settings`,
 or `Harden kernel settings, and enable IP forwarding`.
@@ -306,8 +306,6 @@ of its own:
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 ```
 
 A router: the same settings, and `net.ipv4.ip_forward = 1`, because it runs a
@@ -319,8 +317,6 @@ networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:

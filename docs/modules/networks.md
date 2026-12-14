@@ -38,7 +38,7 @@ The build log shows it as these steps, in this order:
 | `Configure DHCP (Kea) on: <a>, <b>` | A `provider` network has `dhcp` | Kea is one server for every network it hands addresses out on |
 | `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
 | `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
-| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
+| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `socket:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
 ## Parameters
 
@@ -46,7 +46,7 @@ A network has two halves in a project ([projects](../planning/projects.md#networ
 what is the network's own, said once in `atomos.project.yaml`, and what each
 machine on it is there, said in the machine's file. "Bound" is a field the
 profiles carry: read when the image is built for one machine with
-`--settings` or for a network that names its `port:`, and by the installer when
+`--settings` or for a network that names its `socket:`, and by the installer when
 there is one ([the network phase](../planning/the-network-phase.md)).
 
 **The network's**, in `atomos.project.yaml` under `networks`:
@@ -55,11 +55,11 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | --- | --- | --- | --- | --- | --- |
 | `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the resolver's and the DHCP server's files, which is why it is short; names are unique among the project's networks and links | Yes |
 | `range` | IPv4 network, `192.168.10.0/24` | none | for a network a machine of the project provides | Its addresses. A provider's address is its first host unless the provider writes another, and an address a machine writes on it is the address alone, the prefix being the range's. Absent for a network somebody else runs and hands an address on. No two of the project's networks' ranges share an address: a route, or a link between two sites, would carry it to one of them | Yes |
-| `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own. It belongs to the network, not to a machine's wiring; whether a machine's port carries it tagged or untagged is the settings' question. Unique among the networks the machines of one site are on -- a site's switches carry one id as one broadcast domain; two sites' wires are apart, and each may use an id the other does, as two lines of a provider that asks for VLAN 7 | Bound |
-| `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there. A machine on two that are `exposed` says which it goes out by first, each's `priority` (Q-272): which one an opening, a certificate or a peer's endpoint means is never the order of the file. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272). `public: true` is read as `exposed` and `public: false` as `none`, its old spelling; both on one network is refused | Bound |
+| `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own. It belongs to the network, not to a machine's wiring; whether a machine's socket carries it tagged or untagged is the settings' question. Unique among the networks the machines of one site are on -- a site's switches carry one id as one broadcast domain; two sites' wires are apart, and each may use an id the other does, as two lines of a provider that asks for VLAN 7 | Bound |
+| `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there. A machine on two that are `exposed` says which it goes out by first, each's `priority` (Q-272): which one an opening, a certificate or a peer's endpoint means is never the order of the file. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272) | Bound |
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's. A network with a pool and no `subdomain` answers under its `name`: its clients name themselves, and a client's name is never directly under the `domain`, where it could shadow a public name ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
-| `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
+| `isolation` | `none` \| `clients` | `none` | no | What the network's provider keeps apart: nothing, or its clients from each other — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
 | `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
 | `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
@@ -70,17 +70,17 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | --- | --- | --- | --- | --- | --- |
 | `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
 | `networks.network` | a name | — | yes | A network the project declares, by its name | Yes |
-| `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
-| `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host; a single machine's on a network with a `range` that a machine of the project provides: derived from its name | but for a provider, and a single machine on a network the project provides | How this machine gets its address. A provider's is the range's first host unless written. A single machine's (`instances: one`) on a network with a `range` that a machine of the project provides is derived from its name unless written: the first eight bytes of the name's SHA-256, modulo the number of the range's hosts outside the `dhcp` run, pick one of them, counted in order (as an account's id is, Q-125); where that host is held -- the provider's, a fixed address another machine writes, a WireGuard peer's, or one derived from a name that sorts first -- it takes the next free one, round to the first again. The names are taken in their order, never the files', so the address moves only when another takes its host, and a range with no free host left is refused. The machine sets it itself, its provider's resolver answers its name with it, and the build says it among its decisions (`address`), with the host its name leads to and whose that is where it took the next. A class is handed its addresses by DHCP; on a network nobody in the project provides, every machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
+| `networks.role` | `consumer` \| `provider` | `consumer` | no | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
+| `networks.address` | `dhcp` or an IPv4 address | with a `pppoe` block: the session's; a provider's: the range's first host; a single machine's on a network with a `range` that a machine of the project provides: derived from its name; any other: `dhcp` | no | How this machine gets its address. A network with a `pppoe` block dials it, and an `address` beside the block is refused. A provider's is the range's first host unless written. A single machine's (`instances: one`) on a network with a `range` that a machine of the project provides is derived from its name unless written: the first eight bytes of the name's SHA-256, modulo the number of the range's hosts outside the `dhcp` run, pick one of them, counted in order (as an account's id is, Q-125); where that host is held -- the provider's, a fixed address another machine writes, a WireGuard peer's, or one derived from a name that sorts first -- it takes the next free one, round to the first again. The names are taken in their order, never the files', so the address moves only when another takes its host, and a range with no free host left is refused. The machine sets it itself, its provider's resolver answers its name with it, and the build says it among its decisions (`address`), with the host its name leads to and whose that is where it took the next. A class is handed its addresses by DHCP; on a network nobody in the project provides, a machine that writes none takes one by DHCP, which is what a machine on somebody else's network does. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
 | `networks.gateway` | IPv4 address | — | beside a fixed address on a network whose `internet` is `outbound` or `exposed` | The router the internet is behind, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:way_out` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
 | `networks.priority` | a count, from 1 | — | on each of several networks the internet is behind; refused on a machine's one way out, on a network that is no way out, and at 0 | Its place among the machine's ways out (Q-272, multi-WAN): 1 the one it goes out by while it can, 2 the next, and so on -- fibre before DSL before LTE. Each way out has its default route at a metric a hundred apart per place, 100 for the first (the profile's `route-metric=`), so the kernel takes the first while it is up, the next when the first is gone, and the first again when it is back. Two at one place are refused, naming both: one default route is taken, and which would be whichever came up first. A route `firewall.routes` writes to one of them it writes to each, or is refused at its `to` ([firewall](firewall.md)) | Bound, and the sysctl file |
 | `networks.range` | IPv4 network, `192.168.1.0/24` | none | where an inward service answers on a network the internet is behind, taken by DHCP | Its addresses, as the project's `range` says them (Q-330), on a network somebody else runs and hands this machine an address on: what the firewall accepts an inward service from. Beside `address: dhcp` alone: a fixed address says its network with its prefix length, a PPPoE session has none, and a network this machine runs is its own address. In a project, a machine handed an address on a network with a `range` has it | Yes |
 | `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused. `networks:way_out` is said of its line | Bound |
-| `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
+| `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. A network with the block dials its address: the session that logs in gives it | Bound |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)). At least 12 characters of text (SAE's floor, the cryptography standard of 2026-12-13): `validate` cannot see the secret, so the build of a project's machine and `atomos test` refuse a shorter one as they read the vault, naming the entry and never the secret | Bound: the entry's name, for the keyring, never the secret |
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused. Left out, the three are negotiated. MS-CHAPv1 and EAP are refused always, chosen or negotiated, and `ms_chap`, `ms_chap_v1`, `eap` and `eap_md5` are refused at their line, saying why (the cryptography standard of 2026-12-13) | Bound |
-| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond. A hardware address on a network a machine of the project provides, where this one takes its address by DHCP, is also what its name is bound to there: the provider gives the name to that card's lease alone, and with a slot or a bond -- no card the project knows -- to no client ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Bound |
-| `networks.tagged` | boolean | — | with `port`, but on a WLAN | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged. A radio joins one network and carries it untagged, so a WLAN leaves it out — `tagged: true` there is refused | Bound |
+| `networks.socket` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond. A hardware address on a network a machine of the project provides, where this one takes its address by DHCP, is also what its name is bound to there: the provider gives the name to that card's lease alone, and with a slot or a bond -- no card the project knows -- to no client ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) | Bound |
+| `networks.tagged` | boolean | — | with `socket`, but on a WLAN | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged. A radio joins one network and carries it untagged, so a WLAN leaves it out — `tagged: true` there is refused | Bound |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
 
 The project's `domain` is the one name the instance answers to; a subdomain
@@ -217,7 +217,7 @@ level is the one the code assigns:
 | `networks:serves_nothing/<network>` | L3 | Where this machine hands addresses out: no packet socket of the running Kea's is on a `consumer` network's interface (`ss -0 -p`) — the negative that matters, asked of the server and not of its configuration. Broken by adding the network to Kea's interfaces and restarting it |
 | `networks:dhcp_range/<network>` | L1 | The pool is in `/etc/kea/subnets/<network>.json` |
 | `networks:lease_name_in_its_subdomain/<network>`, `networks:lease_name_never_given/<network>`, `networks:lease_name_reserved/<network>/<machine>`, `networks:lease_name_held/<network>` | L3 | A `provider` network with a pool under the instance's domain: a client of the prober's own asks DHCP for `mail`, whose name under the instance's domain stays the public one's, for `wpad`, for the first project machine's name on DHCP there, and for a name another of its clients asked for first -- none given, each broken through the network's names file ([`kea`](kea.md#tests)) |
-| `networks:clients/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where its clients are `together`, and holds none where they are `isolated` |
+| `networks:isolation/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where it isolates nothing, and holds none where it says `isolation: clients` |
 | `networks:subdomain/<network>` | L1 | The resolver's file says `local-zone: "<the full subdomain>." static` -- the declared one, or the network's name where it has a pool and declares none |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
@@ -246,11 +246,11 @@ container and is listed in
 from the networks in it.
 
 **Where they stand today.** The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) starts [the kiosk](../../examples/lobby/kiosk.atomos.yaml)
+(`crates/atomos-cli/tests/qemu.rs`) starts [the kiosk](../../examples/lobby/kiosk01.atomos.yaml)
 from its disk, built with `--settings` for its one card: its
 network's profile is there, its address is DHCP's, and its default route leaves
 through it — every network claim holds. It boots
-[the office gateway](../../examples/office/gateway.atomos.yaml) without
+[the office gateway](../../examples/office/gw01.atomos.yaml) without
 settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
 `networks:way_out/` and `networks:pppoe_`: each asks about a profile there is
@@ -316,7 +316,7 @@ that is no public name.
 
 **A declared network is a working network only on a machine it is bound to.**
 An image built without its wiring — no `--settings`, and no network naming its
-`port:` — carries no profile: nothing gives a device
+`socket:` — carries no profile: nothing gives a device
 the network's name, the `consumer` networks get no address, Unbound answers on
 the loopback alone, and Kea is not started, waiting for an interface of that
 name — the installer, which would bind them, is not built. Built with `--settings`, every network comes up; a PPPoE session
@@ -332,14 +332,14 @@ either family, so nothing on the provider's line can be spoken to but the
 session. The names keep their suffix and cut the network's name to fit the
 kernel's fifteen characters (`a_very_lon_port`), and one that is another
 network's is refused. A socket that carries only PPPoE sessions, each tagged —
-the modem's port with VLAN 7 — is the port rule's one exception, and is named
+the socket to the modem with VLAN 7 — is the naming rule's one exception, and is named
 after the first of them. NetworkManager gets `pppd`, `/dev/ppp` and the PPPoE
 socket family only on a machine that dials, and a connection forwarded out over
 the session has its segment size clamped to what the line carries.
 
-**A network a machine runs needs a VLAN id, even when its port is untagged.**
+**A network a machine runs needs a VLAN id, even when its socket is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a
-property of one port and is recorded by the installer. The project's
+property of one socket and is recorded by the installer. The project's
 `office` has none — it is somebody else's — and a machine that says it runs
 it is refused at its line:
 
@@ -349,8 +349,6 @@ networks:
   - network: office
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```
@@ -399,8 +397,6 @@ field that does nothing.
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```
@@ -422,7 +418,6 @@ which the range's prefix length would otherwise quietly make it one of:
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
     address: 192.168.40.255
 ```
 
@@ -430,7 +425,6 @@ networks:
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
     address: 10.0.0.5
 ```
 
@@ -475,8 +469,6 @@ backend and nothing served.
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 ```
 
 A gateway that uses every field there is: in the project, two networks it
@@ -500,12 +492,13 @@ networks:
   - name: visitors
     range: 192.168.60.0/24
     vlan: 60
-    clients: isolated
+    isolation: clients
     dhcp: 192.168.60.100-192.168.60.250
   - name: uplink
     internet: exposed
     vlan: 7
   - name: fallback
+    internet: outbound
     wifi:
       ssid: Shop Floor 5GHz
       passphrase: vault:shop-wifi
@@ -520,7 +513,7 @@ printer that keeps its address:
 
 ```yaml
 # gw01.atomos.yaml
-drivers: [wifi]
+hardware: [wifi]
 
 networks:
   - network: private
@@ -530,22 +523,21 @@ networks:
     role: provider
 
   - network: uplink
-    role: consumer
-    address: pppoe
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
       authentication: chap
+    priority: 1
 
+  # The way out while the line is down.
   - network: fallback
-    role: consumer
-    address: dhcp
+    priority: 2
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       clients:
@@ -554,15 +546,18 @@ firewall:
   routes:
     - from: private
       to: uplink
+    - from: private
+      to: fallback
     - from: visitors
       to: uplink
+    - from: visitors
+      to: fallback
 
 vault:
   unlock: tpm
-
 acknowledge:
   - warning: clients-isolated-on-a-wire
-    because: the switch keeps every port of the visitors' VLAN apart
+    because: the switch keeps every client of the visitors' VLAN apart
 ```
 
 The plan for it has five `networks` steps: the backend with the resolver on

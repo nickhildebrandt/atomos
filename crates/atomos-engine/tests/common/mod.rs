@@ -78,9 +78,35 @@ pub(crate) fn cache(directory: &Path) -> Cache {
     Cache::at(directory).expect("a usable cache")
 }
 
-/// A machine's configuration, from its text.
+/// What the tests' machine is called.
+pub(crate) const NAME: &str = "gw";
+
+/// The machine `gw`, from its file's text `source`: the one machine of a
+/// project that declares nothing else.
 pub(crate) fn config(source: &str) -> Config {
-    atomos_config::read("gw.yaml", source).expect("the fixture parses")
+    atomos_config::project::alone("gw.atomos.yaml", NAME, source).expect("the fixture reads")
+}
+
+/// The machine `gw`, from its file's text `source`, in a project whose file
+/// is `blocks` -- its networks, its domain, its sites -- followed by its
+/// name and its one machine, `gw`.
+pub(crate) fn on(blocks: &str, source: &str) -> Config {
+    use atomos_config::project;
+    let written =
+        format!("{blocks}name: {NAME}\nmachines:\n  - name: {NAME}\n    instances: one\n");
+    let read = project::read(project::FILE, &written).expect("the project reads");
+    let file = read.machines[0].file();
+    let machine = project::machine(&file, source).expect("the machine reads");
+    project::assemble_every(
+        &read,
+        project::FILE,
+        vec![(&read.machines[0], file, machine)],
+    )
+    .expect("the machine assembles")
+    .into_iter()
+    .next()
+    .map(|(_, _, config)| config)
+    .expect("the one machine")
 }
 
 /// A registry of the modules given, in their order.

@@ -273,15 +273,15 @@ mod tests {
         let assembled = |update: &str| {
             let read = project(update, true).expect("it reads");
             let entry = &read.machines[0];
-            let machine = crate::project::machine("gw.atomos.yaml", "", entry).expect("read");
-            crate::project::assemble(
+            let machine = crate::project::machine("gw.atomos.yaml", "").expect("read");
+            crate::project::assemble_every(
                 &read,
                 "atomos.project.yaml",
-                entry,
-                machine,
-                "gw.atomos.yaml",
+                vec![(entry, "gw.atomos.yaml".to_owned(), machine)],
             )
             .expect("assembled")
+            .remove(0)
+            .2
         };
         let told = assembled("update:\n  from: https://images.example.net/office\n")
             .published

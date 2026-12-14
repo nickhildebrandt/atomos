@@ -10,7 +10,7 @@
 //!
 //! ## The order, and why the timezone comes first
 //!
-//! 1. **`system.country`**, when it is written: the override, for a zone that
+//! 1. **`country`**, when it is written: the override, for a zone that
 //!    spans a border or a machine whose clock is set for somewhere else.
 //! 2. **The timezone**, through tzdata's own `zone.tab`, which gives every zone
 //!    exactly one country. It is where the machine *is* — radio law is about
@@ -60,18 +60,14 @@ pub struct Country {
 /// The country this machine is in, as far as the configuration says.
 #[must_use]
 pub fn of(config: &Config) -> Country {
-    let system = config.system.as_ref();
-
-    if let Some(country) = system.and_then(|system| system.country.as_ref()) {
+    if let Some(country) = &config.country {
         return Country {
             code: country.value.clone(),
-            because: "`system.country` says so".to_owned(),
+            because: "`country` says so".to_owned(),
         };
     }
 
-    let timezone = system.map_or(crate::schema::DEFAULT_TIMEZONE, |system| {
-        system.timezone_or_default()
-    });
+    let timezone = config.timezone_or_default();
     if let Some(code) = of_zone(timezone) {
         return Country {
             code: code.to_owned(),
@@ -79,9 +75,7 @@ pub fn of(config: &Config) -> Country {
         };
     }
 
-    let locale = system.map_or(crate::schema::DEFAULT_LOCALE, |system| {
-        system.locale_or_default()
-    });
+    let locale = config.locale_or_default();
     if let Some(code) = territory(locale) {
         return Country {
             code: code.to_owned(),

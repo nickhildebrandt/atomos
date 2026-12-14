@@ -21,9 +21,11 @@ use crate::error::Error;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ssh {
-    /// The networks the service answers on. Naming none is a contradiction: a
-    /// service reachable from nowhere is a service nobody asked for. Where the
-    /// list itself was written, too, so that an empty one can be pointed at.
+    /// The networks the service answers on: an opening, so that absent,
+    /// nothing reaches it -- and SSH that nothing reaches is a service nobody
+    /// asked for, refused as a block that does nothing. Where the list itself
+    /// was written, too, so that an empty one can be pointed at.
+    #[serde(default = "reached_from_nowhere")]
     pub reachable_from: Spanned<Vec<Spanned<String>>>,
 
     /// The accounts allowed in, and where each one's key comes from; where
@@ -37,13 +39,7 @@ pub struct Ssh {
 pub struct SshUser {
     /// The account, which must exist under `users` -- or root, which every
     /// image has.
-    #[serde(default = "super::former::unwritten")]
     pub user: Spanned<String>,
-
-    /// The former spelling of `user` (Q-331): read as it while the file is
-    /// read, and empty after.
-    #[serde(default)]
-    pub name: Option<Spanned<String>>,
 
     /// What it logs in with: public keys, each as a `.pub` file holds it,
     /// and [`GENERATE`] for a pair the build makes (Q-250). Declared here
@@ -62,31 +58,6 @@ pub struct SshUser {
 /// carries the same one.
 pub const GENERATE: &str = "generate";
 
-impl super::former::Spelled for Ssh {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        for granted in &mut self.users.value {
-            super::former::read_as_successor(
-                path,
-                ("ssh.users.name", granted.name.take()),
-                ("ssh.users.user", &mut granted.user),
-                String::clone,
-                translated,
-            )?;
-            super::former::required(
-                path,
-                "ssh.users.user",
-                &granted.user,
-                (at(&granted.keys), "the account that may log in"),
-            )?;
-        }
-        Ok(())
-    }
-}
-
 impl SshUser {
     /// Whether the build makes this account a pair.
     #[must_use]
@@ -100,6 +71,16 @@ impl SshUser {
     }
 }
 
+/// What an `ssh` block that names no network is reached from: nowhere, written
+/// nowhere.
+fn reached_from_nowhere() -> Spanned<Vec<Spanned<String>>> {
+    Spanned::new(
+        Vec::new(),
+        serde_saphyr::Location::UNKNOWN,
+        serde_saphyr::Location::UNKNOWN,
+    )
+}
+
 /// Check the block on its own terms. Whether the accounts exist is coherence,
 /// and lives in [`crate::coherence`].
 ///
@@ -108,13 +89,23 @@ impl SshUser {
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), Error> {
     if ssh.reachable_from.value.is_empty() {
+        let written = ssh.reachable_from.defined.line() > 0;
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: at(&ssh.reachable_from),
+            location: if written {
+                at(&ssh.reachable_from)
+            } else {
+                at(&ssh.users)
+            },
             field: "ssh.reachable_from".to_owned(),
             problem: "no network named".to_owned(),
             expected: "at least one network the service answers on".to_owned(),
-            found: "an empty list".to_owned(),
+            found: if written {
+                "an empty list"
+            } else {
+                "none written, so nothing reaches it"
+            }
+            .to_owned(),
             remedy: "remove the ssh block to turn the service off; an empty list says it is on \
                      and unreachable, which is not a state anyone wants"
                 .to_owned(),

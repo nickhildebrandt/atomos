@@ -38,12 +38,12 @@ them.
 | [`system-file`](system-file.md) | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
 | [`systemd-unit`](systemd-unit.md) | The one place a unit is written, with the §12 hardening baseline built in | Every module that runs something |
 | [`account`](account.md) | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
-| [`hostname`](hostname.md) | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `system.hostname`, `domain` |
+| [`hostname`](hostname.md) | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `hostname`, `domain` |
 | [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
-| [`timezone`](timezone.md) | One link, to the zone the C library reads | `system.timezone` |
-| [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `system.keyboard` |
-| [`sleep`](sleep.md) | Whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `system.sleep` |
-| [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `system.locale` |
+| [`timezone`](timezone.md) | One link, to the zone the C library reads | `timezone` |
+| [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `keyboard` |
+| [`sleep`](sleep.md) | Whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `sleep` |
+| [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `locale` |
 | [`updates`](updates.md) | A new version written into the other slot, its boots counted, the one before started again where it never completes a boot | Nothing — every machine on a disk |
 | [`users`](users.md) | An account from a name, its groups and its keys | `users` |
 | [`files`](files.md) | What the operator shipped beside the configuration, copied byte for byte | `files` |
@@ -65,16 +65,16 @@ them.
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | [`hardening`](hardening.md) | The kernel settings every image gets — its command line and its sysctls — the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
-| [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per subvolume that fails within seconds when the pool is not there | `storage`, and a service's `subvolume` |
+| [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per dataset that fails within seconds when the pool is not there | `pools`, `mounts` |
 | [`kiosk`](kiosk.md) | One page on the screen, as one account: Weston and Chromium, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
-| [`journal`](journal.md) | Where everything a machine runs is logged: on the first pool in a subvolume of its own, or in memory at most 64 MiB; ninety days unless `keep` says; no syslog daemon and no `logrotate`, and nothing beside the journal | Nothing — every machine logs, and `journal` only says how long and how much |
+| [`journal`](journal.md) | Where everything a machine runs is logged: on the first pool in a dataset of its own, or in memory at most 64 MiB; ninety days unless `keep` says; no syslog daemon and no `logrotate`, and nothing beside the journal | Nothing — every machine logs, and `journal` only says how long and how much |
 | [`wireguard`](wireguard.md) | What a WireGuard access needs of the machine itself: `wg`, and loose reverse-path filtering on each tunnel; the profile is the networks', the port the firewall's | `wireguard` |
 | [`keyring`](keyring.md) | What `atomos-keyring`, the open vault on a running machine, needs of the image: the libraries it is linked against, from Debian | `vault` |
 | [`dyndns`](dyndns.md) | The instance's domain kept pointing at the machine's public address by `atomos-dyndns`: its settings, its unit given the secret by the keyring, and Debian's certificates where it speaks HTTPS | `dyndns` |
 | [`trust`](trust.md) | The instance's own root among every client's authorities, on every machine of a project one of whose machines serves its clock over NTS from the internal CA | Nothing — derived from the project |
 | [`postgres`](postgres.md) | Debian's PostgreSQL under units of atomos's own: through its socket alone, by `peer`, each declared database owned by a role that logs in as nobody, the data area made at the first boot on the first pool | `postgres.databases` |
 | [`services`](services.md) | A program run as a native service of the operator's own: its package installed and the package's own units kept from starting, its unit under the baseline -- a user systemd makes up for it, a `/dev` of its own, the one capability that binds a port below 1024 where it needs it -- and its ports opened on the networks it names alone | `services` |
-| [`zfs`](zfs.md) | OpenZFS for the pools: its module built in the build sandbox for the image's kernel, signed with the db key, and installed with the programs of the same build as a package atomos wrote | `storage.pools` |
+| [`zfs`](zfs.md) | OpenZFS for the pools: its module built in the build sandbox for the image's kernel, signed with the db key, and installed with the programs of the same build as a package atomos wrote | `pools` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

@@ -1225,6 +1225,15 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
         },
         project.display()
     );
+    if let Some(keeping) = keys.iter().find(|key| key.keeps_data()) {
+        anyhow::bail!(
+            "{} is {}: every backup in the repository is encrypted with it, and one made anew \
+             opens none of them. restic changes a repository's key itself, with the old one at \
+             hand (`restic key add`, then `restic key remove`)",
+            keeping.entry,
+            keeping.what
+        );
+    }
     let mut machines: Vec<String> = machines.into_iter().flatten().collect();
     machines.sort();
     machines.dedup();
@@ -1248,7 +1257,9 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
     for (key, file) in keys.iter().zip(&files) {
         summary.section(&key.what);
         summary.row(["Entry", &key.entry]);
-        summary.row(["File", &file.display().to_string()]);
+        if let Some(file) = file {
+            summary.row(["File", &file.display().to_string()]);
+        }
     }
     summary.section("Build again");
     summary.row(["Machines", &machines.join(", ")]);
@@ -2106,5 +2117,20 @@ mod tests {
             held_alike(&old, &different, &["isp".to_owned()]).expect_err("differs")
         );
         assert!(said.contains("not what it was once moved"), "{said}");
+    }
+
+    #[test]
+    fn a_vault_that_cannot_be_read_is_named_before_any_passphrase_is_tried() {
+        let at = tempfile::tempdir().expect("a directory");
+        let missing = at.path().join("atomos.project.vault");
+        let refused = super::open(&missing, &secrecy::SecretBox::new(Box::from("unused")))
+            .expect_err("nothing to open");
+        assert!(
+            refused
+                .to_string()
+                .starts_with(&format!("cannot read the vault at {}", missing.display())),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
     }
 }

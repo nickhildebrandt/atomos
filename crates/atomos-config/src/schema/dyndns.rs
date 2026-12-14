@@ -127,23 +127,13 @@ pub struct Dyndns {
     #[serde(default)]
     pub rfc2136: Option<Spanned<String>>,
 
-    /// The former spelling's switch (Q-337), read with `server` as the
-    /// field it names: `protocol: dyndns2` and `server: <url>` are
-    /// `dyndns2: <url>`.
-    #[serde(default, rename = "protocol")]
-    pub former_protocol: Option<Spanned<Protocol>>,
-
-    /// The former spelling's server, read with `protocol` (Q-337).
-    #[serde(default, rename = "server")]
-    pub former_server: Option<Spanned<String>>,
-
     /// How the record is kept: the kind the block writes, `dyndns2` or
     /// `rfc2136`, at its line -- set as the file is read.
     #[serde(skip_deserializing, default = "unkept")]
     pub protocol: Spanned<Protocol>,
 
     /// Where: what that field says -- set as the file is read.
-    #[serde(skip_deserializing, default = "super::former::unwritten")]
+    #[serde(skip_deserializing, default = "unset")]
     pub server: Spanned<String>,
 
     /// The account, for `dyndns2`.
@@ -182,59 +172,25 @@ fn unkept() -> Spanned<Protocol> {
     )
 }
 
-/// The former spelling's pair, `protocol` and `server`, as one value.
-struct Former {
-    /// `dyndns2` or `rfc2136`.
-    protocol: Protocol,
-    /// What `server` said.
-    server: String,
+/// A server not yet read, as [`unkept`] is a protocol.
+fn unset() -> Spanned<String> {
+    Spanned::new(
+        String::new(),
+        serde_saphyr::Location::UNKNOWN,
+        serde_saphyr::Location::UNKNOWN,
+    )
 }
 
-impl super::former::Said for Former {
-    fn said(&self) -> String {
-        format!("{}, server: {}", self.protocol.word(), self.server)
-    }
-}
-
-impl super::former::Spelled for Dyndns {
-    /// `protocol` and `server` read as the field the protocol names
-    /// (Q-337), and how the record is kept taken from the one field the
-    /// block writes.
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        match (self.former_protocol.take(), self.former_server.take()) {
-            (Some(protocol), Some(server)) => {
-                let former = Spanned::new(
-                    Former {
-                        protocol: protocol.value,
-                        server: server.value,
-                    },
-                    protocol.referenced,
-                    protocol.defined,
-                );
-                let successor = match protocol.value {
-                    Protocol::Dyndns2 => ("dyndns.dyndns2", &mut self.dyndns2),
-                    Protocol::Rfc2136 => ("dyndns.rfc2136", &mut self.rfc2136),
-                };
-                super::former::read_as_successor(
-                    path,
-                    ("dyndns.protocol", Some(former)),
-                    successor,
-                    |former| former.server.clone(),
-                    translated,
-                )?;
-            }
-            (Some(alone), None) => {
-                return Err(half_former(path, at(&alone), "dyndns.protocol", "server"));
-            }
-            (None, Some(alone)) => {
-                return Err(half_former(path, at(&alone), "dyndns.server", "protocol"));
-            }
-            (None, None) => {}
-        }
+impl Dyndns {
+    /// How the record is kept, and where, from the one of `dyndns2` and
+    /// `rfc2136` the block writes (Q-337): settled once the file is read,
+    /// as a type cannot say "exactly one of two keys".
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Contradiction`] where both are written, naming both lines;
+    /// [`Error::Invalid`] where neither is.
+    pub(crate) fn settle(&mut self, path: &str) -> Result<(), Error> {
         let (protocol, server) = match (&self.dyndns2, &self.rfc2136) {
             (Some(url), None) => (Protocol::Dyndns2, url),
             (None, Some(server)) => (Protocol::Rfc2136, server),
@@ -273,20 +229,6 @@ impl super::former::Spelled for Dyndns {
         self.server = server.clone();
         Ok(())
     }
-}
-
-/// Half of the former spelling: `protocol` without `server`, or the other
-/// way round.
-fn half_former(path: &str, location: crate::error::Location, field: &str, missing: &str) -> Error {
-    invalid(
-        path,
-        location,
-        field,
-        &format!("a former spelling without its `{missing}`"),
-        "dyndns2: <update URL>, or rfc2136: <the zone's primary server>",
-        "half of the pair".to_owned(),
-        "write the kind as the field's name and where it is as its value (Q-337)",
-    )
 }
 
 impl Dyndns {

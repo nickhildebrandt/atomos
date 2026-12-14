@@ -107,20 +107,39 @@ mod tests {
     use super::{handed, write};
 
     /// A gateway reached at its domain, an office network a laptop joins with
-    /// a key the build makes, and a VPN whose phone brings its own.
-    const GATEWAY: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-        role: consumer\n    address: dhcp\n    internet: exposed\n  - name: office\n    role: provider\n    \
-        vlan: 10\n    address: 192.168.10.1/24\n    dhcp:\n      range: \
-        192.168.10.100-192.168.10.200\n  - name: vpn\n    role: provider\n    address: \
-        10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
-        wireguard:\n  - network: office\n    peers:\n      - name: branch-office\n        \
-        address: 192.168.10.201\n        key: generate\n  - network: vpn\n    port: 51821\n    \
-        peers:\n      - name: sensor-hall\n        address: 10.99.0.2\n        key: \
-        AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n";
+    /// a key the build makes, and a VPN whose phone brings its own: the
+    /// project's networks.
+    const PROJECT: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
+        internet: exposed\n  - name: office\n    vlan: 10\n    range: 192.168.10.0/24\n    dhcp: \
+        192.168.10.100-192.168.10.200\n    wireguard:\n      peers:\n        - name: branch-office\n          \
+        address: 192.168.10.201\n          key: generate\n  - name: vpn\n    range: 10.99.0.0/24\n    \
+        wireguard:\n      port: 51821\n      peers:\n        - name: sensor-hall\n          address: \
+        10.99.0.2\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nmachines:\n  - name: gw\n    \
+        instances: one\n";
+
+    /// The gateway's own file: on the uplink, and providing the other two.
+    const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: office\n    role: provider\n  \
+        - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  \
+        - name: nick\nvault:\n  unlock: passphrase\n";
+
+    /// The gateway, assembled with its project.
+    fn gateway() -> atomos_config::schema::Config {
+        use atomos_config::project;
+        let read = project::read(project::FILE, PROJECT).expect("the project reads");
+        let machine = project::machine("gw.atomos.yaml", GATEWAY).expect("the machine reads");
+        let (_, _, config) = project::assemble_every(
+            &read,
+            project::FILE,
+            vec![(&read.machines[0], "gw.atomos.yaml".to_owned(), machine)],
+        )
+        .expect("it assembles")
+        .remove(0);
+        config
+    }
 
     #[test]
     fn a_device_the_build_made_a_key_for_is_given_its_file_and_its_operator_alone() {
-        let mut config = atomos_config::read("gw.yaml", GATEWAY).expect("it parses");
+        let mut config = gateway();
         let made = Material::produced(&Material::wanted(&config), &Given::new()).expect("made");
         let name = named_for_a_peer("office", "branch-office");
         let (_, pair) = made
@@ -128,7 +147,7 @@ mod tests {
             .find(|(made, _)| *made == name)
             .expect("a pair");
         // Nothing to hand where the build made nothing.
-        let mut unmade = atomos_config::read("gw.yaml", GATEWAY).expect("it parses");
+        let mut unmade = gateway();
         assert!(handed(&mut unmade, &Material::default()).is_empty());
         let devices = handed(&mut config, &made);
         assert_eq!(

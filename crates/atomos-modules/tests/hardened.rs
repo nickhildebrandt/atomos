@@ -6,7 +6,6 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -14,25 +13,28 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{Capability, Daemon, harden};
 
-use common::build;
 use common::files::text;
 use common::sandboxes::Nothing;
 
 /// A machine that runs a network, and so a resolver and a DHCP server --
 /// with a radio, and so a supplicant.
 const GATEWAY: &str = "\
-name: gw
-domain: home.arpa
 vault:
   unlock: passphrase
 networks:
-  - name: private
+  - network: private
     role: provider
+hardware: [wifi]
+";
+
+/// The project [`GATEWAY`] is of: its domain, and the network it runs.
+const PROJECT: &str = "\
+domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
     vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
-drivers: [wifi]
+    dhcp: 192.168.10.100-192.168.10.200
 ";
 
 const DROP_IN: &str = "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
@@ -43,7 +45,7 @@ const DHCP_DROP_IN: &str =
 
 #[test]
 fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
-    let written = text(&build(GATEWAY, &Nothing), DROP_IN);
+    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), DROP_IN);
     for line in [
         "[Service]\n",
         "NoNewPrivileges=yes\n",
@@ -67,7 +69,7 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
 
 #[test]
 fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs() {
-    let written = text(&build(GATEWAY, &Nothing), DHCP_DROP_IN);
+    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), DHCP_DROP_IN);
     for line in [
         "NoNewPrivileges=yes\n",
         "ProtectSystem=strict\n",
@@ -88,7 +90,7 @@ fn the_dhcp_server_runs_under_the_baseline_and_keeps_only_what_handing_out_needs
 
 #[test]
 fn a_machine_that_runs_no_resolver_hardens_none() {
-    let config = read("gw.yaml", "name: gw\n").expect("parses");
+    let config = common::alone("");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = common::image();
@@ -159,10 +161,11 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
     };
     // And a pool, for ZFS's event daemon.
-    let image = build(
+    let image = common::build_on(
+        PROJECT,
         &format!(
-            "{GATEWAY}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-             mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n"
+            "{GATEWAY}pools:\n  - name: data\n    disks: 1\n    \
+             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n"
         ),
         &Nothing,
     );
@@ -372,7 +375,7 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
     // (`hardening:confined/atomos-lease-names.service`).
     use atomos_config::expectations::NAMING_EXPOSURE;
     use atomos_modules::kea::{NAMING, PROGRAM};
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let unit = format!("{NAMING}.service");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-hardened-naming-")

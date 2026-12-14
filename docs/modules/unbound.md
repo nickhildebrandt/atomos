@@ -17,7 +17,7 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 | `/etc/unbound/unbound.conf` | A `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, its own user and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
 | `/etc/default/unbound` | With `unbound.conf` | `ROOT_TRUST_ANCHOR_UPDATE=false` and `RESOLVCONF=false`: Debian's helper neither copies the root's keys into a file Unbound would track by RFC 5011 nor hands the resolver to resolvconf |
-| `/etc/unbound/openssl.cnf` and the drop-in `20-atomos-tls.conf` | `dns.tls` is set | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
+| `/etc/unbound/openssl.cnf` and the drop-in `20-atomos-tls.conf` | `dns.tls_name` is set | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
 
 The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
 and `bind9-dnsutils` through [`apt`](apt.md) and enables `unbound.service` in
@@ -70,7 +70,7 @@ is refused when the project is read, naming both lines.
 
 ### Over TLS
 
-`dns.tls: <name>` asks every resolver over TLS on port 853, each proving
+`dns.tls_name: <name>` asks every resolver over TLS on port 853, each proving
 `<name>` against the machine's trust store (`tls-cert-bundle`,
 [`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
 <address>@853#<name>`. The cryptography standard's outbound default (O10)
@@ -106,9 +106,9 @@ documented in full on the [`networks`](networks.md#parameters) page and in
 | `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
 | `networks.address` | This machine's address **without** its prefix length, which Unbound binds, and the subnet, which it answers |
 | `networks.subdomain`, with `domain` -- or `networks.name` for a network with a pool and no subdomain | `local-zone: "<subdomain>.<domain>." static`, and the machine's name under it |
-| `system.hostname`, or the build's name | The machine's names in each network's file and view |
+| `hostname`, or the build's name | The machine's names in each network's file and view |
 | `dns.upstream` | One `forward-addr` each. Unbound asks a zone's forwarders by their measured round trip, not in the order written: none is a fallback for another |
-| `dns.tls` | Asked over TLS 1.3, as [above](#over-tls) |
+| `dns.tls_name` | Asked over TLS 1.3, as [above](#over-tls) |
 | `dns.dnssec` | `false`: `module-config: "iterator"`, no anchor, every answer passed on unchecked; the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md) (Q-151, Q-220). `true` or absent, every answer is checked |
 
 Decided here, and not fields, because none has an answer a person would look
@@ -311,14 +311,14 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `local-zone: "<subdomain>.<domain>." static`, the subdomain the declared one or the network's name where it has a pool |
 | `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS |
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
-| `dns:over_tls`, `dns:tls_protocol` | L1 | With `dns.tls`: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
+| `dns:over_tls`, `dns:tls_protocol` | L1 | With `dns.tls_name`: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
 | `dns:refuses_the_world_at_once` | L3 | With no way out: `a.root-servers.net` answered `REFUSED` at once. Broken by telling Unbound, for a moment, to forward that name to a port of the loopback -- an address it never asks (`do-not-query-localhost`), so the name is answered `SERVFAIL` at once instead |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf`: `status: NOERROR`. Broken by stopping Unbound |
 | `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 2.7, and active |
-| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, with `dns.tls` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
+| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, with `dns.tls_name` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; `SERVFAIL` for `bogus.example`. Broken by leaving the validator out, for a moment |
 | `dns:refuses_rebinding` | L4 | `rebinding.example` answered with nothing of `192.168.1.5`. Broken by declaring it a private domain, for a moment |
@@ -350,8 +350,6 @@ networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 ```
 
 **A machine with no way out needs none** (Q-268). It answers its own names --
@@ -390,8 +388,6 @@ networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9]
 ```
@@ -399,17 +395,15 @@ dns:
 **The name over TLS is a name.** Not an address and not one label: what the
 resolver's certificate proves.
 
-```yaml refused dns.tls
+```yaml refused dns.tls_name
 # gw01.atomos.yaml
 networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  tls: 9.9.9.9
+  tls_name: 9.9.9.9
 ```
 
 ## Example
@@ -422,11 +416,9 @@ networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  tls: dns.quad9.net
+  tls_name: dns.quad9.net
 vault:
   unlock: passphrase
 ```

@@ -404,8 +404,6 @@ and the router that runs it, the access's end:
 # gw01.atomos.yaml
 networks:
   - network: uplink
-    role: consumer
-    address: dhcp
   - network: vpn
     role: provider
 
@@ -454,8 +452,6 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: uplink
-    role: consumer
-    address: dhcp
   - network: staff
     role: provider
 

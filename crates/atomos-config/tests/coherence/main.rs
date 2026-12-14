@@ -29,40 +29,62 @@ mod vault;
 mod vm;
 mod wireguard;
 
-use atomos_config::read;
+use atomos_config::schema::Config;
 
-fn accepts(source: &str) {
-    read("gw.yaml", source)
-        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)));
+use crate::common::projects::{alone, on};
+
+/// The machine `gw`'s file `source`, read alone, accepted.
+fn accepts(source: &str) -> Config {
+    alone(source)
+        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)))
 }
 
-/// Wraps a list of pools in the surrounding block. The body is written
-/// unindented -- `indoc!` strips the common prefix anyway -- and the
-/// indentation the YAML needs is added here.
+/// The machine `gw`'s file `source`, in a project of `blocks`, accepted.
+fn accepts_on(blocks: &str, source: &str) -> Config {
+    on(blocks, source)
+        .unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_journal::said(&error)))
+}
+
+/// A project under `home.arpa` with a network `private` its machine may
+/// provide on VLAN `vlan`, and the internet's, `wan`.
+fn gateway(vlan: u16) -> String {
+    format!(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: {vlan}\n  - name: wan\n    internet: exposed\n"
+    )
+}
+
+/// The machine that provides `private` and is on `wan`, its vault opened by
+/// a passphrase, and `rest` after it.
+fn providing(rest: &str) -> String {
+    format!(
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
+         - network: wan\n{rest}"
+    )
+}
+
+/// A list of pools under `pools`. The body is written unindented --
+/// `indoc!` strips the common prefix anyway -- and the indentation the YAML
+/// needs is added here.
 fn pool(body: &str) -> String {
     let mut indented = String::new();
     for line in body.lines().filter(|l| !l.trim().is_empty()) {
-        indented.push_str("    ");
+        indented.push_str("  ");
         indented.push_str(line);
         indented.push('\n');
     }
-    format!("name: gw\nstorage:\n  pools:\n{indented}")
+    format!("pools:\n{indented}")
 }
 
 /// A virtual machine with one pool, sized at the level of the image (Q-070).
 const VM: &str = "\
-name: runner
 target: vm
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: work
-          path: /srv/work
-vm:
-  pools:
-    - pool: data
-      size: 8GiB
+pools:
+  - name: data
+    capacity: 8GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: work
+        path: /srv/work
 ";

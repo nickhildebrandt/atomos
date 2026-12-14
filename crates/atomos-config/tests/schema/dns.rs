@@ -3,24 +3,20 @@
 //! Where a machine asks: its resolvers, and the answers it checks.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 
-use super::{SERVING, with_preamble};
+use super::{SERVED, SERVING, on_served};
+use crate::common::projects::on;
 
-/// A configuration with a served network, so that a `dns` block is in place,
-/// and the domain and the vault serving one needs.
+/// A machine's file with a served network, so that a `dns` block is in
+/// place, and the vault serving one needs.
 fn with_dns(upstream: &str) -> String {
-    with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n  \
-         - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
-         upstream: {upstream}\ndomain: home.arpa\nvault:\n  unlock: passphrase\n"
-    ))
+    format!("{SERVING}dns:\n  upstream: {upstream}\n")
 }
 
 #[test]
 fn no_resolvers_point_at_the_block_they_are_missing_from() {
     // An empty list has no line of its own; the block it is in does.
-    let invalid = match read("t.yaml", &with_dns("[]")) {
+    let invalid = match on(SERVED, &with_dns("[]")) {
         Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected no resolver to be refused, got {other:?}"),
     };
@@ -38,7 +34,7 @@ fn no_resolvers_point_at_the_block_they_are_missing_from() {
 
 #[test]
 fn one_resolver_is_not_resilience() {
-    let invalid = match read("t.yaml", &with_dns("[9.9.9.9]")) {
+    let invalid = match on(SERVED, &with_dns("[9.9.9.9]")) {
         Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected one resolver to be refused, got {other:?}"),
     };
@@ -54,7 +50,7 @@ fn one_resolver_is_not_resilience() {
 fn an_empty_list_is_refused_like_a_short_one() {
     // And says so without a line to point at, which is the case that would
     // otherwise panic looking for one.
-    let invalid = match read("t.yaml", &with_dns("[]")) {
+    let invalid = match on(SERVED, &with_dns("[]")) {
         Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected an empty list to be refused, got {other:?}"),
     };
@@ -70,7 +66,7 @@ fn a_resolver_is_an_address_a_query_can_be_sent_to() {
         ("[224.0.0.1, 9.9.9.9]", "multicast"),
         ("[255.255.255.255, 9.9.9.9]", "multicast"),
     ] {
-        let invalid = match read("t.yaml", &with_dns(bad)) {
+        let invalid = match on(SERVED, &with_dns(bad)) {
             Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("expected {bad} to be refused, got {other:?}"),
         };
@@ -84,7 +80,7 @@ fn a_resolver_is_an_address_a_query_can_be_sent_to() {
 
 #[test]
 fn two_ordinary_resolvers_are_accepted() {
-    let config = read("t.yaml", &with_dns("[9.9.9.9, 149.112.112.112]")).expect("should parse");
+    let config = on(SERVED, &with_dns("[9.9.9.9, 149.112.112.112]")).expect("should parse");
     let dns = config.dns.expect("the block is there").value;
     assert_eq!(dns.upstream.len(), 2);
     assert_eq!(dns.upstream[0].value, "9.9.9.9");
@@ -95,10 +91,7 @@ fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
     // RFC 1918's three, the carriers' shared space (RFC 6598) and link-local,
     // each to its edges, and the addresses just outside them.
     let only_the_internet = |resolver: &str| {
-        let source = with_preamble(&format!(
-            "{SERVING}dns:\n  upstream: [{resolver}, 9.9.9.9]\n"
-        ));
-        read("test.yaml", &source)
+        on_served(&format!("dns:\n  upstream: [{resolver}, 9.9.9.9]\n"))
             .expect("accepted")
             .dns
             .expect("a block")
@@ -132,15 +125,14 @@ fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
 #[test]
 fn answers_are_checked_unless_the_file_says_otherwise() {
     let validates = |block: &str| {
-        let source = with_preamble(&format!(
-            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{block}"
-        ));
-        read("test.yaml", &source)
-            .expect("accepted")
-            .dns
-            .expect("a block")
-            .value
-            .validates()
+        on_served(&format!(
+            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{block}"
+        ))
+        .expect("accepted")
+        .dns
+        .expect("a block")
+        .value
+        .validates()
     };
     assert!(validates(""));
     assert!(validates("  dnssec: true\n"));
@@ -149,28 +141,20 @@ fn answers_are_checked_unless_the_file_says_otherwise() {
 
 #[test]
 fn the_resolvers_are_asked_over_tls_by_the_name_they_prove() {
-    // `dns.tls` (M5.4): one name every resolver proves over TLS, as a public
+    // `dns.tls_name` (M5.4): one name every resolver proves over TLS, as a public
     // resolver's addresses all prove theirs.
-    let tls = |name: &str| {
-        let source = with_preamble(&format!(
-            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls: {name}\n"
-        ));
-        read("test.yaml", &source)
+    let written = |name: &str| {
+        format!("{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: {name}\n")
     };
+    let tls = |name: &str| on(SERVED, &written(name));
     let config = tls("dns.quad9.net").expect("accepted");
     let dns = config.dns.expect("a block").value;
     assert_eq!(
-        dns.tls.map(|name| name.value).as_deref(),
+        dns.tls_name.map(|name| name.value).as_deref(),
         Some("dns.quad9.net")
     );
-    let plain = read(
-        "test.yaml",
-        &with_preamble(&format!(
-            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        )),
-    )
-    .expect("accepted");
-    assert!(plain.dns.expect("a block").value.tls.is_none());
+    let plain = on_served("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n").expect("accepted");
+    assert!(plain.dns.expect("a block").value.tls_name.is_none());
 
     // A name a certificate proves: not one label, not an address, nothing a
     // DNS name cannot be, and in the case certificates are compared in.
@@ -186,19 +170,18 @@ fn the_resolvers_are_asked_over_tls_by_the_name_they_prove() {
             Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("expected {bad} to be refused, got {other:?}"),
         };
-        assert_eq!(invalid.field, "dns.tls", "{bad}");
+        assert_eq!(invalid.field, "dns.tls_name", "{bad}");
         assert!(
             invalid.problem.contains("certificate proves"),
             "{bad}: {invalid}"
         );
+        assert_eq!(invalid.path, "gw.atomos.yaml", "{bad}");
         assert_eq!(
             usize::try_from(invalid.location.line).expect("a line"),
-            with_preamble(&format!(
-                "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls: {bad}\n"
-            ))
-            .lines()
-            .position(|line| line.starts_with("  tls: "))
-            .expect("the line")
+            written(bad)
+                .lines()
+                .position(|line| line.starts_with("  tls_name: "))
+                .expect("the line")
                 + 1,
             "{bad}: the line it is on"
         );

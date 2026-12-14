@@ -8,7 +8,7 @@ use serde_saphyr::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
-use crate::schema::drivers::Driver;
+use crate::schema::hardware::Hardware;
 use crate::schema::networks::{
     Internet, Network, Role, mask, parse_cidr, parse_range, pppoe_port, pppoe_vlan,
 };
@@ -23,20 +23,10 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     exposed_networks_say_their_order(path, config)?;
     ways_out_say_their_order(path, config)?;
     providers_have_a_fixed_address(path, config)?;
-    // After the role rules: a network this machine *runs* cannot dial PPPoE at
-    // all, and "a provider that asks somebody else for its address" is the
-    // contradiction to report there rather than a missing account name.
-    pppoe_says_who_is_logging_in(path, config)?;
     providers_have_room_for_clients(path, config)?;
     networks_do_not_overlap(path, config)?;
-    subdomains_belong_to_networks_we_serve(path, config)?;
-    subdomains_are_unique(path, config)?;
-    a_subdomain_needs_a_domain(path, config)?;
     a_served_network_needs_a_domain(path, config)?;
     subdomains_hide_no_name(path, config)?;
-    dhcp_belongs_to_networks_we_serve(path, config)?;
-    clients_belong_to_networks_we_serve(path, config)?;
-    dhcp_ranges_sit_inside_their_network(path, config)?;
     dhcp_ranges_do_not_include_us(path, config)?;
     wifi_belongs_to_networks_we_join(path, config)?;
     wifi_needs_a_wireless_card(path, config)?;
@@ -110,63 +100,6 @@ fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<
             }
             taken.insert(device, (network, what));
         }
-    }
-    Ok(())
-}
-
-/// A `PPPoE` connection has credentials, and credentials belong to one.
-///
-/// Both directions, because both are somebody having written half a thought:
-/// an address of `pppoe` with no block is a session that cannot log in, and a
-/// block on a network that is not `PPPoE` is two fields that nothing will ever
-/// read.
-fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), Error> {
-    for network in &config.networks {
-        let dials = network.address.value == "pppoe";
-        let (problem, primary, related, remedy) = match (&network.pppoe, dials) {
-            (Some(_), true) | (None, false) => continue,
-            (None, true) => (
-                format!(
-                    "network {:?} dials PPPoE and does not say who is logging in",
-                    network.name.value
-                ),
-                Anchor {
-                    location: location(&network.address),
-                    field: "networks.address".to_owned(),
-                    note: "pppoe: a session that has to log in".to_owned(),
-                },
-                Vec::new(),
-                "add a pppoe block with the account name the provider issued and a `vault:` \
-                 reference for the password -- the password itself never goes in this file",
-            ),
-            (Some(pppoe), false) => (
-                format!(
-                    "network {:?} says who is logging in and does not dial PPPoE",
-                    network.name.value
-                ),
-                Anchor {
-                    location: location(&pppoe.username),
-                    field: "networks.pppoe.username".to_owned(),
-                    note: "an account name for a session nothing starts".to_owned(),
-                },
-                vec![Anchor {
-                    location: location(&network.address),
-                    field: "networks.address".to_owned(),
-                    note: format!("the address is {:?}", network.address.value),
-                }],
-                "either the address is `pppoe` or the block goes; two fields nothing reads are \
-                 two fields somebody will later believe",
-            ),
-        };
-
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem,
-            primary,
-            related,
-            remedy: remedy.to_owned(),
-        }
-        .at());
     }
     Ok(())
 }
@@ -509,70 +442,6 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
-    for network in &config.networks {
-        let Some(subdomain) = &network.subdomain else {
-            continue;
-        };
-        if network.role.value == Role::Provider {
-            continue;
-        }
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} takes a subdomain on a network we do not run",
-                network.name.value
-            ),
-            primary: Anchor {
-                location: location(subdomain),
-                field: "networks.subdomain".to_owned(),
-                note: format!("names {:?}", subdomain.value),
-            },
-            related: vec![Anchor {
-                location: location(&network.role),
-                field: "networks.role".to_owned(),
-                note: "consumer: somebody else answers DNS here".to_owned(),
-            }],
-            remedy: "a subdomain is something we serve, and on a network we only join the \
-                     resolver is not ours to configure"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// Each served network's own subdomain is its alone: the one it declares, or
-/// the name of one that hands addresses out and declares none (decision
-/// 0076), whose clients' names are under it.
-fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), Error> {
-    let mut seen: BTreeMap<&str, (Location, &'static str)> = BTreeMap::new();
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| network.role.value == Role::Provider)
-    {
-        let Some(own) = network.own_subdomain() else {
-            continue;
-        };
-        let field = subdomain_field(network);
-        let value = own.value.as_str();
-        if let Some((there, its)) = seen.get(value) {
-            return Err(two_of_a_kind(
-                path,
-                format!("two networks answer under {value:?}"),
-                (location(own), field, format!("on {:?}", network.name.value)),
-                (*there, its, "already used here".to_owned()),
-                "a name that resolves to two networks resolves to whichever answered first; a \
-                 network that hands addresses out and declares no subdomain answers under its \
-                 name -- give one of them a subdomain of its own",
-            ));
-        }
-        seen.insert(value, (location(own), field));
-    }
-    Ok(())
-}
-
 /// No served network's own subdomain hides a name this machine serves or
 /// reaches (decision 0076): the subdomain is a zone its resolver holds as
 /// its own, whose names are its clients' leases or none, so a name at it --
@@ -677,35 +546,6 @@ fn subdomain_field(network: &Network) -> &'static str {
     }
 }
 
-fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), Error> {
-    if config.domain.is_some() {
-        return Ok(());
-    }
-    for network in &config.networks {
-        let Some(subdomain) = &network.subdomain else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} takes a subdomain and the instance has no domain",
-                network.name.value
-            ),
-            primary: Anchor {
-                location: location(subdomain),
-                field: "networks.subdomain".to_owned(),
-                note: format!("{:?} below what?", subdomain.value),
-            },
-            related: Vec::new(),
-            remedy: "a subdomain is placed under the instance's `domain`, so there has to be \
-                     one"
-            .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
 /// A network this machine serves needs the instance's domain (Q-278): the
 /// names it hands out there, its own and its clients', and the certificates
 /// the internal CA issues for them, are under it -- a name made up on the
@@ -738,121 +578,6 @@ fn a_served_network_needs_a_domain(path: &str, config: &Config) -> Result<(), Er
             .to_owned(),
     }
     .at())
-}
-
-fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
-    for network in &config.networks {
-        let Some(dhcp) = &network.dhcp else { continue };
-        if network.role.value == Role::Provider {
-            continue;
-        }
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} hands out addresses on a network we do not run",
-                network.name.value
-            ),
-            primary: Anchor {
-                location: location(&dhcp.range),
-                field: "networks.dhcp.range".to_owned(),
-                note: dhcp.range.value.clone(),
-            },
-            related: vec![Anchor {
-                location: location(&network.role),
-                field: "networks.role".to_owned(),
-                note: "consumer: somebody else's DHCP server is already here".to_owned(),
-            }],
-            remedy: "two DHCP servers on one network hand out conflicting addresses, and which \
-                     client believes which is a race"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// Whether a network's clients reach each other is said where this machine
-/// runs the network: on one it only joins, what its clients reach is the
-/// network's owner's to say, and nothing of it passes through here.
-fn clients_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
-    for network in &config.networks {
-        let Some(clients) = &network.clients else {
-            continue;
-        };
-        if network.role.value == Role::Provider {
-            continue;
-        }
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} says whether its clients reach each other, and we do not run it",
-                network.name.value
-            ),
-            primary: Anchor {
-                location: location(clients),
-                field: "networks.clients".to_owned(),
-                note: "said here".to_owned(),
-            },
-            related: vec![Anchor {
-                location: location(&network.role),
-                field: "networks.role".to_owned(),
-                note: "consumer: somebody else runs it".to_owned(),
-            }],
-            remedy: "leave `clients` out: what the clients of a network somebody else runs \
-                     reach is theirs to decide, and nothing between them passes this machine"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// A range is handed out to hosts, so it holds host addresses only: inside the
-/// network, and neither its own address nor its broadcast address, which a
-/// provider's network -- never a /31 or a /32 -- always has.
-fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), Error> {
-    for (network, dhcp, (octets, prefix), (first, last)) in serving_networks(config) {
-        let mask = mask(prefix);
-        let base = u32::from_be_bytes(octets) & mask;
-        let (problem, remedy) = if first & mask != base || last & mask != base {
-            (
-                "is not inside it",
-                "a client handed an address outside its own network cannot reach its gateway, \
-                 and the failure looks like a cable fault",
-            )
-        } else if first == base {
-            (
-                "starts at the network's own address",
-                "a client handed the network's address is answered by nobody, or by \
-                 everybody; start the range above it",
-            )
-        } else if last == base | !mask {
-            (
-                "ends at the network's broadcast address",
-                "a client handed the broadcast address sends to every machine on the network \
-                 and is answered by none; end the range below it",
-            )
-        } else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!("the range handed out on {:?} {problem}", network.name.value),
-            primary: Anchor {
-                location: location(&dhcp.range),
-                field: "networks.dhcp.range".to_owned(),
-                note: dhcp.range.value.clone(),
-            },
-            related: vec![Anchor {
-                location: location(&network.address),
-                field: "networks.address".to_owned(),
-                note: format!("the network is {}", network.address.value),
-            }],
-            remedy: remedy.to_owned(),
-        }
-        .at());
-    }
-    Ok(())
 }
 
 fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), Error> {
@@ -926,9 +651,9 @@ fn wifi_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), E
 /// transmit, and no wireless country is derived.
 fn wifi_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> {
     if config
-        .drivers
+        .hardware
         .iter()
-        .any(|driver| driver.value == Driver::Wifi)
+        .any(|driver| driver.value == Hardware::Wifi)
     {
         return Ok(());
     }
@@ -954,11 +679,11 @@ fn wifi_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
         // Where `drivers` is written, the line that would say it; where it is
         // not, there is no line to point at.
         related: config
-            .drivers
+            .hardware
             .first()
             .map(|first| Anchor {
                 location: location(first),
-                field: "drivers".to_owned(),
+                field: "hardware".to_owned(),
                 note: "names the machine's hardware, without wifi".to_owned(),
             })
             .into_iter()

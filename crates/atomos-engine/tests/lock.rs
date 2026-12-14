@@ -896,7 +896,7 @@ fn a_lock_list_behind_the_archive_says_the_security_suite_loudest() {
 
 #[test]
 fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
     let prepared = atomos_engine::build::prepare(
         &config,

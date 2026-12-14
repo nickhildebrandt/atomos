@@ -212,10 +212,8 @@ fn data(config: &Config) -> Factor {
             if count == 1 { "" } else { "s" }
         ));
     }
-    if let Some(storage) = &config.storage
-        && !storage.pools.is_empty()
-    {
-        let names: Vec<&str> = storage
+    if !config.pools.is_empty() {
+        let names: Vec<&str> = config
             .pools
             .iter()
             .map(|pool| pool.name.value.as_str())
@@ -250,7 +248,7 @@ fn recommendations(config: &Config) -> Vec<Recommendation> {
             why: "it keeps data, and nothing backs it up: `backup` sends it elsewhere".to_owned(),
         });
     }
-    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+    for pool in &config.pools {
         if pool.disks.value == 1 {
             out.push(Recommendation {
                 what: "redundancy",
@@ -476,21 +474,20 @@ pub fn reached_from_the_internet(config: &Config, database: bool) -> Weighed {
 mod tests {
     use super::{Level, assess};
 
-    /// A machine on a network the internet reaches into, with `more`.
-    fn machine(more: &str) -> crate::schema::Config {
-        crate::read(
-            "t.yaml",
-            &format!(
-                "name: gw\nnetworks:\n  - \
-                 name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n{more}"
-            ),
+    /// A machine on a network the internet reaches into, `uplink`, with
+    /// `more` after its attachment to it, in a project whose blocks have
+    /// `project` after that network.
+    fn machine(project: &str, more: &str) -> crate::schema::Config {
+        crate::project::on(
+            &format!("networks:\n  - name: uplink\n    internet: exposed\n{project}"),
+            &format!("networks:\n  - network: uplink\n{more}"),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 
     #[test]
     fn a_machine_the_internet_reaches_nothing_of_is_low_and_says_why() {
-        let assessment = assess(&machine(""));
+        let assessment = assess(&machine("", ""));
         assert_eq!(assessment.level, Level::Low);
         assert_eq!(assessment.said(), "this machine's risk is low");
         assert!(
@@ -501,38 +498,43 @@ mod tests {
         );
         assert_eq!(assessment.recommendations, Vec::new());
         // Nor on a machine with no internet at all.
-        let alone = assess(&crate::read("t.yaml", "name: gw\n").expect("a machine"));
+        let alone = assess(&crate::project::alone("gw.atomos.yaml", "gw", "").expect("a machine"));
         assert_eq!(alone.level, Level::Low);
         assert_eq!(alone.factors[0].why, "no network the internet reaches into");
     }
 
     #[test]
     fn a_public_service_a_served_network_and_a_database_add_up() {
-        let home = "  - name: home\n    role: provider\n    vlan: 10\n    address: \
-                    192.168.1.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: \
-                    home.arpa\nvault:\n  unlock: passphrase\n";
+        let network = "  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\n";
+        let project = format!("{network}domain: home.arpa\n");
+        let home = "  - network: home\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+                    149.112.112.112]\nvault:\n  unlock: passphrase\n";
         let public = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
                       [tcp/443]\n    reachable_from: [uplink]\n";
         let database = "postgres:\n  databases:\n    - name: notes\n";
 
-        let served = assess(&machine(home));
+        let served = assess(&machine(&project, home));
         assert_eq!(served.level, Level::Elevated);
         assert_eq!(
             served.said(),
             "this machine's risk is elevated: it serves home"
         );
 
-        let tunnelled = assess(&machine(&format!(
-            "{home}wireguard:\n  - network: home\n    peers:\n      - name: phone\n        \
-             address: 192.168.1.30\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
-        )));
+        let tunnelled = assess(&machine(
+            &format!(
+                "{network}    wireguard:\n      peers:\n        - name: phone\n          \
+                 address: 192.168.1.30\n          key: \
+                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\ndomain: home.arpa\n"
+            ),
+            home,
+        ));
         assert_eq!(tunnelled.level, Level::Elevated);
         assert_eq!(
             tunnelled.factors[0].why,
             "the internet reaches WireGuard alone"
         );
 
-        let reached = assess(&machine(&format!("{home}{public}")));
+        let reached = assess(&machine(&project, &format!("{home}{public}")));
         assert_eq!(reached.level, Level::High);
         let said = reached.said();
         assert!(
@@ -540,7 +542,7 @@ mod tests {
             "{said}"
         );
 
-        let all = assess(&machine(&format!("{home}{public}{database}")));
+        let all = assess(&machine(&project, &format!("{home}{public}{database}")));
         assert_eq!(all.level, Level::Critical);
         assert!(all.said().contains("it keeps 1 database"));
         assert_eq!(all.recommendations.len(), 1, "{:?}", all.recommendations);
@@ -552,17 +554,11 @@ mod tests {
         // Two ways out the internet reaches into (Q-272): a service named
         // for the second is reached as one named for the first, and a
         // service named for both is one service.
-        let second = "  - name: dsl\n    role: consumer\n    address: dhcp\n    internet: \
-                      exposed\n    priority: 2\n";
         let ordered = |more: &str| {
-            crate::read(
-                "t.yaml",
-                &format!(
-                    "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
-                     dhcp\n    internet: exposed\n    priority: 1\n{second}{more}"
-                ),
+            machine(
+                "  - name: dsl\n    internet: exposed\n",
+                &format!("    priority: 1\n  - network: dsl\n    priority: 2\n{more}"),
             )
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
         };
         let web = |from: &str| {
             format!(
@@ -645,15 +641,14 @@ mod tests {
 
     #[test]
     fn root_over_ssh_through_wireguard_with_no_data_weighs_one() {
-        let source = "name: gw\ndomain: home.arpa\n\
-                      networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-                      internet: exposed\n  - name: vpn\n    role: provider\n    address: \
-                      10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-                      unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      - \
-                      name: phone\n        address: 10.99.0.2\n        key: \
-                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nssh:\n  reachable_from: \
-                      [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
-        let config = crate::read("t.yaml", source)
+        let blocks = "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  \
+                      - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+                      - name: phone\n          address: 10.99.0.2\n          key: \
+                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+        let source = "networks:\n  - network: wan\n  - network: vpn\n    role: provider\ndns:\n  \
+                      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nssh:\n  \
+                      reachable_from: [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
+        let config = crate::project::on(blocks, source)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let ssh = config.ssh.as_ref().expect("ssh");
         let weighed = super::root_over_ssh(&config, ssh);

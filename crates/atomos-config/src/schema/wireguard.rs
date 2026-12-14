@@ -26,16 +26,17 @@ pub const DEFAULT_PORT: u16 = 51_820;
 /// What a peer's key is written as when the build is to make the pair.
 pub const GENERATE: &str = "generate";
 
-/// One access: a network, the port it is reached on, and who may join it.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// One access: a network, the port it is reached on, and who may join it --
+/// the tunnel the project's network declares, at the machine that provides
+/// the network, assembled ([`crate::project::assemble_every`]) and never read from
+/// a machine's file.
+#[derive(Debug, Clone)]
 pub struct WireGuard {
     /// The network the peers join, by its name under `networks`.
     pub network: Spanned<String>,
 
     /// The UDP port it answers on from the exposed network; `WireGuard`'s own
     /// unless written.
-    #[serde(default)]
     pub port: Option<Spanned<u16>>,
 
     /// The devices that may join; where the list was written, so that an
@@ -120,11 +121,7 @@ impl Peer {
 ///
 /// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), Error> {
-    let networks: Vec<Spanned<String>> = accesses
-        .iter()
-        .map(|access| access.network.clone())
-        .collect();
-    super::once(path, &networks, "wireguard.network", "network")?;
+    // Each a network of the machine's, which its file names once.
     for access in accesses {
         if let Some(port) = &access.port
             && port.value == 0
@@ -138,18 +135,6 @@ pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), Error> 
                 "0".to_owned(),
                 "leave the field out for WireGuard's own port, or write the one the clients \
                  are told",
-            ));
-        }
-        if access.peers.value.is_empty() {
-            return Err(invalid(
-                path,
-                at(&access.peers),
-                "wireguard.peers",
-                "an access nobody may use",
-                "at least one peer",
-                "an empty list".to_owned(),
-                "name the devices that may join, or remove the access: a port open to the \
-                 internet for nobody is a port open for nothing",
             ));
         }
         let mut seen: Vec<&str> = Vec::with_capacity(access.peers.value.len());

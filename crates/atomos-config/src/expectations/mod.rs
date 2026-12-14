@@ -20,11 +20,11 @@ mod base;
 mod bus;
 mod delivery;
 mod dns;
-mod drivers;
 pub(crate) mod dyndns;
 mod files;
 mod firewall;
 mod hardening;
+mod hardware;
 mod health;
 mod journal;
 mod kiosk;
@@ -81,7 +81,7 @@ pub enum Level {
 /// rather than only the symptom (§6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin {
-    /// The field path as the user wrote it, e.g. `system.hostname`.
+    /// The field path as the user wrote it, e.g. `hostname`.
     pub field: String,
     /// The line it was written on, when it was written at all. A defaulted
     /// value has no line, and saying so is better than pointing at a line the
@@ -1241,12 +1241,11 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     let country = config
-        .system
+        .country
         .as_ref()
-        .and_then(|system| system.country.as_ref())
-        .map(|country| system_or_site(config, ("system.country", "sites.country"), country));
-    out.extend(drivers::derive(
-        &config.drivers,
+        .map(|country| system_or_site(config, ("country", "sites.country"), country));
+    out.extend(hardware::derive(
+        &config.hardware,
         &crate::country::of(config).code,
         country.as_ref(),
     ));
@@ -1385,7 +1384,7 @@ fn sealed_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
         .into_iter()
         .map(|mut claim| {
             let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            let on_the_pool = (claim.origin.field.starts_with("storage.pools")
+            let on_the_pool = (claim.origin.field.starts_with("pools")
                 && !NEEDS_NO_POOL.contains(&claim.id.as_str()))
                 || (databases
                     && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));

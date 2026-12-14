@@ -13,7 +13,7 @@ question from the one it was asked.
 ## Why it exists
 
 Every declaration in a configuration becomes a derived expectation — 221 of them
-for `examples/office/gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
+for `examples/office/gw01.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
 system reflects the intent — run the live `hostname`, ask the service."* This is
@@ -57,7 +57,7 @@ For example, a claim at level 2 from line 17 of the configuration, that
 from this page:
 
 ```
-area:facet	2	system.hostname:17	file-contains	/etc/hostname	gw01
+area:facet	2	hostname:17	file-contains	/etc/hostname	gw01
 ```
 
 - **id** — `<area>:<facet>`, the same string the build prints.
@@ -195,8 +195,8 @@ each, escaped as the claims are —
 <name>	<provider or consumer>	<address>	<VLAN id or ->	<exposed, outbound or ->	<range or ->	<socket or ->	<tagged, untagged or ->	<own range or ->	<priority or ->
 ```
 
-— the address as the configuration writes it: `dhcp`, `pppoe`, or an address
-with its prefix; what the internet is to the network, its `internet` (Q-330),
+— the address: `dhcp`, `pppoe` for a network with a `pppoe` block, which
+dials it, or an address with its prefix; what the internet is to the network, its `internet` (Q-330),
 `-` for `none`; the range it hands out, where the machine runs it; the socket
 as the settings or the configuration name it, a hardware address, a PCI slot
 or a bond, where the image is bound to one; and the network's own `range`,
@@ -429,7 +429,7 @@ configuration it came from in brackets, and after a tab what there is to say
 about it — and a summary:
 
 ```
-TESTD ok system:hostname/live [system.hostname:4]
+TESTD ok system:hostname/live [hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
 TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the installer
@@ -452,7 +452,7 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [system.hostname:4]
+TESTD broken failed system:hostname/live [hostname:4]
 TESTD broken held hardening:running/chrony.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
@@ -498,7 +498,7 @@ two:
 
 ```
 TESTD round 2
-TESTD ok system:hostname/live [system.hostname:4]
+TESTD ok system:hostname/live [hostname:4]
 TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```

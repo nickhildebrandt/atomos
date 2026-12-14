@@ -21,7 +21,7 @@ about itself.
 | `domain`, in `atomos.project.yaml` | string | none | no | The one domain the whole instance answers to ([the schema](../schema/README.md)). With it, the machine's fully qualified name is `<name>.<domain>`. At least two labels of lowercase letters, digits and hyphens |
 
 Both are the project's ([projects](../planning/projects.md#the-files)): a
-machine's file writes neither, nor `system.hostname`, which would be its
+machine's file writes neither, nor `hostname`, which would be its
 entry's name said twice. `domain` is shared: the networks take their
 subdomains below it, and this module uses it for one line of `/etc/hosts`.
 
@@ -103,10 +103,9 @@ named.
 **A host name in the machine's file.** The name is the entry's, and the
 domain the project's; a machine's file that writes one is refused at it:
 
-```yaml refused system.hostname
+```yaml refused syntax
 # gw01.atomos.yaml
-system:
-  hostname: gw01.other.test
+hostname: gw01.other.test
 ```
 
 Name the machine in the project, and let `domain` say the rest.
@@ -149,6 +148,6 @@ machines:
 ## See also
 
 - [identity](identity.md) — the other thing an image says about itself, from its name
-- [timezone](timezone.md), [keyboard](keyboard.md), [locale](locale.md) — the rest of the `system` block
+- [timezone](timezone.md), [keyboard](keyboard.md), [locale](locale.md) — the rest of the machine's identity fields
 - [networks](networks.md) — where `domain`'s subdomains go, and where the machine's own addresses are
 - [system-file](system-file.md) — how the two files are written

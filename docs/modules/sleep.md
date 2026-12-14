@@ -5,7 +5,7 @@
 Whether the machine may sleep. A machine that works through the night -- a
 laptop running tests with its lid shut, a router, a kiosk nobody touches --
 must not suspend because its lid closed, a key was pressed or nothing happened
-for a while. `system.sleep: never` tells the two programs that decide it, each
+for a while. `sleep: never` tells the two programs that decide it, each
 in its own drop-in: logind ignores the lid, the sleep keys and idling, and
 systemd's sleep configuration allows no kind of sleep, so whatever asks anyway
 is told it is not available.
@@ -14,7 +14,7 @@ is told it is not available.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.sleep` | `allowed` \| `never` | `allowed` | no | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does |
+| `sleep` | `allowed` \| `never` | `allowed` | no | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does |
 
 What `never` writes, below the header every system file carries --
 `/etc/systemd/logind.conf.d/atomos.conf`:
@@ -93,8 +93,7 @@ A laptop that runs through the night with its lid shut:
 
 ```yaml
 # runner.atomos.yaml
-system:
-  sleep: never
+sleep: never
 ```
 
 ## Pitfalls
@@ -113,5 +112,5 @@ on a laptop, a shut lid suspends again.
 
 ## See also
 
-- [keyboard](keyboard.md), [locale](locale.md), [timezone](timezone.md) -- the rest of the `system` block
+- [keyboard](keyboard.md), [locale](locale.md), [timezone](timezone.md) -- the rest of the machine's identity fields
 - [system-file](system-file.md) -- how the drop-ins are written

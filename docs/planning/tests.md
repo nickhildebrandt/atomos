@@ -7,7 +7,7 @@ What is decided ([the test foundation](decided.md#the-test-foundation)): a
 `latency`, `throughput`; services -- `unit`, `process`, `socket`,
 `journal`; files -- `file`, `directory`, `mount`; system -- `sysctl`,
 `kernel`, `user`, `time`, `memory`, `disk`, `hardware`; security --
-`exposed`, `encrypted`, `audit`; data -- `postgres`, `container`. Every kind
+`reachable`, `encrypted`, `audit`; data -- `postgres`, `container`. Every kind
 negatable, with a time limit, never retried, documented with an example; any
 test case coverable with what is built in. How an entry is written is Q-254.
 
@@ -25,7 +25,7 @@ test case coverable with what is built in. How an entry is written is Q-254.
    instance trusts, for the name), `ntp`, `dhcp`.
 3. **What is measured**: `mtu`, `latency`, `throughput`, `memory`, `disk`,
    `time` -- each a bound the operator writes.
-4. **Security**: `exposed` (what the internet reaches, nothing else),
+4. **Security**: `reachable` (what the internet reaches, nothing else),
    `encrypted` (a port speaks TLS), `audit` (`ssh-audit`, the daemon's TLS
    checker since Q-249).
 5. **Data**: `postgres` and `container`, with W9 and W10.
@@ -37,7 +37,7 @@ whose examples are held to the schema as every page's are.
 address is asked), `route` (with `port`), `ping`, `resolves` (with `address`
 and `dnssec`, the world's zone holding every name a test asks for), `http`
 (with `status`, `contains` and `timeout`), `tls`, `ntp` and `dhcp`; and step
-4 -- `exposed`, `encrypted` and `audit` (`ssh`, or a site by its name). What
+4 -- `reachable`, `encrypted` and `audit` (`ssh`, or a site by its name). What
 is asked from outside is the prober's, which `atomos test` asks on its line
 once the machine's own daemon has answered: the prober's round asks again
 while the machine settles, and a test is asked once. `ping` crosses a

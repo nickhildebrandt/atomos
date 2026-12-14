@@ -1,0 +1,14 @@
+users:
+  - name: nick
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: nick
+      keys:
+        - "ssh-ed25519 AAAA x@y"
+networks:
+  - network: lan
+    role: provider
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]

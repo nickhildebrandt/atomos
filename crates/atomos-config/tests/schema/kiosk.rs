@@ -4,9 +4,10 @@
 //! program it runs.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 
-use super::{expect_invalid_body, expect_unreadable, with_preamble};
+use super::expect_unreadable;
+use crate::common::projects::alone;
+use crate::common::refusals::expect_invalid;
 
 #[test]
 fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
@@ -18,7 +19,7 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         "http://10.0.2.2:8080/page.html?screen=1#top",
         "'https://example.com/a%20b'",
     ] {
-        read("test.yaml", &with_preamble(&kiosk(url)))
+        alone(&kiosk(url))
             .unwrap_or_else(|error| panic!("{url}: {}", atomos_journal::said(&error)));
     }
     for (url, why) in [
@@ -34,7 +35,7 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("'https://example.com/caf\u{e9}'", "is not a character"),
         ("'https://example.com/\"x\"'", "is not a character"),
     ] {
-        let invalid = expect_invalid_body(&kiosk(url));
+        let invalid = expect_invalid(&kiosk(url));
         assert_eq!(invalid.field, "kiosk.url");
         assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
     }
@@ -44,13 +45,10 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
 fn the_entry_that_says_most_about_an_address_decides_it_and_a_tie_denies() {
     use atomos_config::schema::kiosk::Rules;
     let rules = |rest: &str| {
-        let config = read(
-            "test.yaml",
-            &with_preamble(&format!(
-                "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
-                 https://intranet.example.com/lobby\n{rest}"
-            )),
-        )
+        let config = alone(&format!(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+             https://intranet.example.com/lobby\n{rest}"
+        ))
         .unwrap_or_else(|error| panic!("{rest}: {}", atomos_journal::said(&error)));
         Rules::of(&config.kiosk.expect("a kiosk").value).expect("a page")
     };
@@ -105,9 +103,9 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
         "  url: https://intranet.example.com/lobby\n  allow: ['https://*.example.com', \
          https://cdn.example.com/assets/]\n  deny: [https://intranet.example.com/admin/]\n",
         "  command: [/usr/bin/foot, --fullscreen]\n",
-        "  command: [/usr/bin/htop]\n  display: console\n",
+        "  command: [/usr/bin/htop]\n  display: text\n",
     ] {
-        read("test.yaml", &with_preamble(&kiosk(rest)))
+        alone(&kiosk(rest))
             .unwrap_or_else(|error| panic!("{rest}: {}", atomos_journal::said(&error)));
     }
     for (rest, field, why) in [
@@ -154,7 +152,7 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
             "ends in a backslash",
         ),
     ] {
-        let invalid = expect_invalid_body(&kiosk(rest));
+        let invalid = expect_invalid(&kiosk(rest));
         assert_eq!(invalid.field, field, "{rest}");
         assert!(invalid.problem.contains(why), "{rest}: {}", invalid.problem);
     }
@@ -179,16 +177,13 @@ fn every_program_to_run_is_a_list_its_program_first_by_its_absolute_path() {
 fn a_command_is_a_list_its_program_handed_each_word_as_written() {
     let kiosk = |command: &str| {
         format!(
-            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
-             command: {command}\n  display: console\n"
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+             command: {command}\n  display: text\n"
         )
     };
     // A shell's characters are words like any other: no shell reads them.
-    let config = read(
-        "lobby.yaml",
-        &kiosk(r#"[/usr/bin/echo, "two words", "|", it\s]"#),
-    )
-    .expect("a list of words");
+    let config =
+        alone(&kiosk(r#"[/usr/bin/echo, "two words", "|", it\s]"#)).expect("a list of words");
     let command = config
         .kiosk
         .as_ref()
@@ -205,7 +200,7 @@ fn a_command_is_a_list_its_program_handed_each_word_as_written() {
         ("[report, --daily]", "absolute path"),
         (r#"["/usr/bin/thing\nsecond"]"#, "absolute path"),
     ] {
-        let error = read("lobby.yaml", &kiosk(command)).expect_err("refused");
+        let error = alone(&kiosk(command)).expect_err("refused");
         let Error::Parse { message, .. } = &error else {
             panic!("{command}: {}", atomos_journal::said(&error));
         };

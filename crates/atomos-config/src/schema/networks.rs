@@ -4,7 +4,7 @@
 //!
 //! Names are logical — `private`, `external`, `guest` — never `eth0`. The file
 //! describes networks; which socket each one is gets decided by the installer
-//! against the machine in front of it — or written here, as `port:`, when it is
+//! against the machine in front of it — or written here, as `socket:`, when it is
 //! the same on every machine the file builds (Q-119).
 //!
 //! A network can be a VLAN, and ideally is: then a switch can simply be
@@ -20,9 +20,10 @@ use super::at;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
 
-/// One logical network.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// One network, as the machine is on it: the project's network and the
+/// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
+/// never read from text.
+#[derive(Debug)]
 pub struct Network {
     /// Logical name, used everywhere else in the file to refer to this network.
     pub name: Spanned<String>,
@@ -30,7 +31,8 @@ pub struct Network {
     /// What this machine is on this network.
     pub role: Spanned<Role>,
 
-    /// `dhcp`, `pppoe`, or an address with a prefix length.
+    /// An address with its prefix length; `dhcp` where the network hands it
+    /// one; `pppoe` where the machine's `pppoe` block dials a session for it.
     pub address: Spanned<String>,
 
     /// The VLAN id this network is carried under.
@@ -41,27 +43,24 @@ pub struct Network {
     /// is what the switch between them is configured with, and this file is
     /// where they agree.
     ///
-    /// Whether this machine's port carries it tagged or untagged is a
+    /// Whether this machine's socket carries it tagged or untagged is a
     /// different question and a hardware one — the installer records it
     /// against the machine in front of it. "Untagged here" is not the absence
     /// of an id.
     ///
     /// [§11c]: ../../../../CONTRIBUTING.md
-    #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
 
     /// The provider's router, beside a fixed address on a network the
     /// internet is behind (Q-275, Q-330): the machine's way out, which a
     /// provider handing out a fixed address names with it, and nothing else
     /// can say.
-    #[serde(default)]
     pub gateway: Option<Spanned<String>>,
 
     /// Its place among the machine's ways out, where it has several
     /// (Q-272, multi-WAN): `1` the one it goes out by while it can, `2` the
     /// next, and so on -- fibre before DSL before LTE. Written on each of
     /// several, and on no way out that is the machine's only one.
-    #[serde(default)]
     pub priority: Option<Spanned<u8>>,
 
     /// What the internet is to this network (Q-330): not behind it, the
@@ -70,45 +69,28 @@ pub struct Network {
     /// Kept with where it was written, so that a refusal or a claim about it
     /// can point at that line; read it through [`Network::internet`],
     /// [`Network::reaches_internet`] and [`Network::marked_exposed`].
-    #[serde(default)]
     pub internet: Option<Spanned<Internet>>,
-
-    /// The old spelling of `internet`: `true` is `exposed`, `false` is
-    /// `none`. Read as `internet` while the file is parsed, and empty
-    /// after.
-    #[serde(default)]
-    pub public: Option<Spanned<bool>>,
 
     /// Its addresses, `192.168.1.0/24`, on a network somebody else runs and
     /// hands this machine an address on: what the firewall accepts an inward
     /// service from where the internet is behind the network (Q-330). A
     /// fixed address says it with its prefix length.
-    #[serde(default)]
     pub range: Option<Spanned<String>>,
 
     /// The subdomain this network answers under, below the instance's domain.
     /// Only a network we serve has one, because only there do we run the DNS;
     /// one that hands addresses out and declares none answers under its name
     /// ([`Network::own_subdomain`]).
-    #[serde(default)]
     pub subdomain: Option<Spanned<String>>,
 
     /// The range handed out on this network. Only for a network we serve.
-    #[serde(default)]
     pub dhcp: Option<Dhcp>,
 
     /// A wireless network to join. Only for a network somebody else runs.
-    #[serde(default)]
     pub wifi: Option<Wifi>,
 
-    /// The former spelling of `wifi` (Q-337), read as it: one word for a
-    /// wireless network, the one `drivers` names its card with.
-    #[serde(default)]
-    pub wlan: Option<Wifi>,
-
-    /// What a `PPPoE` session needs to log in. Only, and always, for
-    /// `address: pppoe`.
-    #[serde(default)]
+    /// What a `PPPoE` session needs to log in: written in the machine's
+    /// file, it is where the address comes from.
     pub pppoe: Option<Pppoe>,
 
     /// The socket this network is on, when it is the same on every machine
@@ -116,48 +98,47 @@ pub struct Network {
     /// (`pci-0000:03:00.0`), or a bond under `bonds` (Q-119). Left out, the
     /// machine's settings say it -- the installer's, or `--settings` -- and a
     /// network bound here is bound there no more.
-    #[serde(default)]
-    pub port: Option<Spanned<String>>,
+    pub socket: Option<Spanned<String>>,
 
-    /// Whether the network arrives on that port with its VLAN tag. Only, and
-    /// always, beside `port`: exactly one network arrives untagged on a port,
+    /// Whether the network arrives on that socket with its VLAN tag. Only, and
+    /// always, beside `socket`: exactly one network arrives untagged on a socket,
     /// and which one is not guessed.
-    #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
 
-    /// Whether the clients of a network this machine runs reach each other
-    /// through it (Q-199): `together`, the default, or `isolated`. A property
-    /// of the network, whatever joins it: `WireGuard`'s peers are its clients
-    /// like any other. What passes through this machine is all it can keep
-    /// apart -- clients on one wire reach each other through the switch,
-    /// unless the switch keeps them apart.
-    #[serde(default)]
-    pub clients: Option<Spanned<Clients>>,
+    /// What a network this machine runs keeps apart (Q-199): `none`, the
+    /// default, its clients reaching each other through it, or `clients`,
+    /// none of them. A property of the network, whatever joins it:
+    /// `WireGuard`'s peers are its clients like any other. What passes
+    /// through this machine is all it can keep apart -- clients on one wire
+    /// reach each other through the switch, unless the switch keeps them
+    /// apart.
+    pub isolation: Option<Spanned<Isolation>>,
 
     /// The other machines of its project on it, where this machine runs it:
     /// never in a file, told as the project's machines are assembled
     /// ([`crate::project::assemble_every`]), and answered by its resolver.
-    #[serde(skip)]
     pub neighbours: Vec<crate::project::Neighbour>,
 
     /// Where a machine of a project said this network is its way out
     /// (Q-272): never in a whole configuration's file, which says
     /// `internet`.
-    #[serde(skip)]
     pub way_out: Option<crate::error::Location>,
 
     /// The machine of its project that runs it, and answers this machine's
     /// name on it: never in a file, told as the project's machines are
     /// assembled.
-    #[serde(skip)]
     pub named_by: Option<crate::project::NamedBy>,
 
     /// Where its address is derived from its machine's name, on a network
     /// its project provides (projects.md, Addresses): never in a file, told
     /// as the project's machines are assembled, and said among its
     /// decisions.
-    #[serde(skip)]
     pub from_the_name: Option<crate::project::AddressFromName>,
+
+    /// Whether nothing wrote its address: derived where atomos knows it --
+    /// a provider's, from the range; a session's, from its `pppoe` block --
+    /// or asked of the network's DHCP, and said among its decisions (D8).
+    pub address_derived: bool,
 }
 
 /// How far apart two ways out's default routes are for one place between
@@ -194,23 +175,25 @@ impl Internet {
     }
 }
 
-/// Whether a network's clients reach each other.
+/// What a network keeps apart: whether its clients reach each other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Clients {
-    /// They do, as the hosts on one wire do. The default.
-    Together,
-    /// Nothing passes this machine from one of them to another.
-    Isolated,
+pub enum Isolation {
+    /// Nothing: they reach each other, as the hosts on one wire do. The
+    /// default.
+    None,
+    /// Its clients: nothing passes this machine from one of them to
+    /// another.
+    Clients,
 }
 
 impl Network {
-    /// Whether its clients reach each other, written or defaulted.
+    /// What it keeps apart, written or defaulted.
     #[must_use]
-    pub fn clients_or_default(&self) -> Clients {
-        self.clients
+    pub fn isolation_or_default(&self) -> Isolation {
+        self.isolation
             .as_ref()
-            .map_or(Clients::Together, |clients| clients.value)
+            .map_or(Isolation::None, |isolation| isolation.value)
     }
 
     /// The subdomain its own names are under, and where it has none: the one
@@ -231,15 +214,15 @@ impl Network {
         self.address.value == "pppoe"
     }
 
-    /// The hardware address its socket is named by, where `port` names it
+    /// The hardware address its socket is named by, where `socket` names it
     /// so (Q-119): what the machine is on it as, and what a server of the
     /// network recognises its lease by.
     #[must_use]
     pub fn hardware_address(&self) -> Option<&str> {
-        self.port
+        self.socket
             .as_ref()
-            .map(|port| port.value.as_str())
-            .filter(|port| super::bonds::is_hardware_address(port))
+            .map(|socket| socket.value.as_str())
+            .filter(|socket| super::bonds::is_hardware_address(socket))
     }
 
     /// Whether its address is written here, rather than handed to it by DHCP
@@ -307,82 +290,6 @@ impl Network {
             None => subnet(&self.address.value),
         }
     }
-}
-
-impl super::former::Said for Internet {
-    fn said(&self) -> String {
-        self.word().to_owned()
-    }
-}
-
-impl super::former::Spelled for Network {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        read_public(path, &mut self.public, &mut self.internet, translated)?;
-        read_wlan(path, &mut self.wlan, &mut self.wifi, translated)
-    }
-}
-
-/// The former spelling `wlan:` read as `wifi:` (Q-337), on a machine's
-/// network or a project's, at the line of its `ssid`.
-///
-/// # Errors
-///
-/// [`Error::Contradiction`] where both are written, naming both lines.
-pub(crate) fn read_wlan(
-    path: &str,
-    wlan: &mut Option<Wifi>,
-    wifi: &mut Option<Wifi>,
-    translated: &mut Vec<super::former::Translated>,
-) -> Result<(), Error> {
-    super::former::read_block_as_successor(
-        path,
-        ("networks.wlan", wlan.take()),
-        ("networks.wifi", wifi),
-        |block| at(&block.ssid),
-        translated,
-    )
-}
-
-impl super::former::Said for Wifi {
-    fn said(&self) -> String {
-        format!(
-            "{{ssid: {}, passphrase: vault:{}}}",
-            self.ssid.value,
-            self.passphrase.value.entry()
-        )
-    }
-}
-
-/// The former spelling `public: true|false` read as `internet:
-/// exposed|none` (Q-330), on a machine's network or a project's: what is
-/// said after is said of `internet`, at the line `public` was written on.
-///
-/// # Errors
-///
-/// [`Error::Contradiction`] where both are written, naming both lines.
-pub(crate) fn read_public(
-    path: &str,
-    public: &mut Option<Spanned<bool>>,
-    internet: &mut Option<Spanned<Internet>>,
-    translated: &mut Vec<super::former::Translated>,
-) -> Result<(), Error> {
-    super::former::read_as_successor(
-        path,
-        ("networks.public", public.take()),
-        ("networks.internet", internet),
-        |public| {
-            if *public {
-                Internet::Exposed
-            } else {
-                Internet::None
-            }
-        },
-        translated,
-    )
 }
 
 /// Whether `value` is a network's range: its first address and prefix
@@ -510,8 +417,7 @@ pub enum Role {
 }
 
 /// The addresses handed out on a network we serve.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug)]
 pub struct Dhcp {
     /// First and last address, inclusive: `192.168.10.100-192.168.10.200`.
     pub range: Spanned<String>,
@@ -564,10 +470,9 @@ pub(super) fn validate(
 ) -> Result<(), Error> {
     for network in networks {
         validate_name(path, &network.name)?;
-        validate_port(path, network, bonds)?;
+        validate_socket(path, network, bonds)?;
         validate_address(path, network)?;
         validate_gateway(path, network)?;
-        validate_own_range(path, network)?;
         match &network.vlan {
             Some(vlan) => validate_vlan(path, vlan)?,
             // A WireGuard network of its own is carried by no wire, so by no
@@ -621,11 +526,15 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     .at())
 }
 
-/// A port, and whether the network is tagged on it: the two together or
-/// neither, and a port written as a socket or the name of a declared bond.
-/// A WLAN's port is its radio, which carries the one network and no tag, so
+/// A socket, and whether the network is tagged on it: the two together or
+/// neither, and a socket written as a hardware address, a slot or the name
+/// of a declared bond. A WLAN's socket is its radio, which carries the one network and no tag, so
 /// it says nothing about tagging and is no bond.
-fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) -> Result<(), Error> {
+fn validate_socket(
+    path: &str,
+    network: &Network,
+    bonds: &[super::bonds::Bond],
+) -> Result<(), Error> {
     let refused =
         |location, field: &str, problem: &str, expected: &str, found: String, remedy: &str| {
             crate::error::Invalid {
@@ -650,43 +559,43 @@ fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) ->
                 "a radio joins one network and carries it untagged: leave `tagged` out",
             ));
         }
-        return match &network.port {
-            Some(port)
-                if !super::bonds::is_hardware_address(&port.value)
-                    && !super::bonds::is_pci_path(&port.value) =>
+        return match &network.socket {
+            Some(socket)
+                if !super::bonds::is_hardware_address(&socket.value)
+                    && !super::bonds::is_pci_path(&socket.value) =>
             {
                 Err(refused(
-                    at(port),
-                    "networks.port",
+                    at(socket),
+                    "networks.socket",
                     "a WLAN on what is not a radio's socket",
                     super::bonds::A_SOCKET,
-                    format!("{:?}", port.value),
-                    "a WLAN's port is its radio: the card's hardware address, or its slot as \
+                    format!("{:?}", socket.value),
+                    "a WLAN's socket is its radio: the card's hardware address, or its slot as \
                      ID_PATH -- a bond carries wires, not radios",
                 ))
             }
             _ => Ok(()),
         };
     }
-    match (&network.port, &network.tagged) {
+    match (&network.socket, &network.tagged) {
         (None, None) => Ok(()),
         (None, Some(tagged)) => Err(refused(
             at(tagged),
             "networks.tagged",
-            "tagged on no port",
-            "`tagged` beside a `port`",
+            "tagged on no socket",
+            "`tagged` beside a `socket`",
             tagged.value.to_string(),
-            "`tagged` says how a port carries the network: name the port with `port`, or leave \
-             both to the machine's settings",
+            "`tagged` says how a socket carries the network: name the socket with `socket`, or \
+             leave both to the machine's settings",
         )),
-        (Some(port), None) => Err(refused(
-            at(port),
-            "networks.port",
-            "a port without saying whether the network is tagged on it",
+        (Some(socket), None) => Err(refused(
+            at(socket),
+            "networks.socket",
+            "a socket without saying whether the network is tagged on it",
             "`tagged: false` for the one network that arrives untagged, `tagged: true` for \
              the others",
-            format!("{:?}", port.value),
-            "exactly one network arrives untagged on a port, and which one is written rather \
+            format!("{:?}", socket.value),
+            "exactly one network arrives untagged on a socket, and which one is written rather \
              than guessed",
         )),
         (Some(_), Some(tagged)) if tagged.value && network.vlan.is_none() => Err(refused(
@@ -697,8 +606,8 @@ fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) ->
             "true".to_owned(),
             "a tagged network arrives under its id: write the id, or bind it untagged",
         )),
-        (Some(port), Some(_)) => {
-            let value = &port.value;
+        (Some(socket), Some(_)) => {
+            let value = &socket.value;
             if super::bonds::is_hardware_address(value)
                 || super::bonds::is_pci_path(value)
                 || bonds.iter().any(|bond| &bond.name.value == value)
@@ -706,8 +615,8 @@ fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) ->
                 return Ok(());
             }
             Err(refused(
-                at(port),
-                "networks.port",
+                at(socket),
+                "networks.socket",
                 "not a socket, and no bond of that name",
                 &format!(
                     "{}, or the name of a bond under `bonds`",
@@ -826,46 +735,6 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
     )
 }
 
-/// A machine's own `range` on a network, where it is one (Q-330): beside an
-/// address somebody else's DHCP server hands it, and a network's range. A
-/// fixed address says its network with its prefix length, a `PPPoE` session
-/// has none, and a network this machine runs is the address it has there.
-fn validate_own_range(path: &str, network: &Network) -> Result<(), Error> {
-    let Some(range) = &network.range else {
-        return Ok(());
-    };
-    let (problem, expected, remedy) =
-        if network.role.value == Role::Provider || network.address.value != "dhcp" {
-            (
-                "a range beside an address that says its network, or has none",
-                "a range on a network somebody else runs, beside `address: dhcp` alone",
-                "take it out: a fixed address says its network with its prefix length, a \
-                 PPPoE session is a link of two ends, and a network this machine runs is the \
-                 address it has there",
-            )
-        } else if a_range(&range.value) {
-            return Ok(());
-        } else {
-            (
-                "not a network's range",
-                "its first address and prefix length, no host bit set, a /30 at the most: \
-                 192.168.1.0/24",
-                "write the addresses the router that runs the network hands out of, as its \
-                 own settings say them",
-            )
-        };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(range),
-        field: "networks.range".to_owned(),
-        problem: problem.to_owned(),
-        expected: expected.to_owned(),
-        found: format!("{:?}", range.value),
-        remedy: remedy.to_owned(),
-    }
-    .at())
-}
-
 /// Why an address is nobody's, or `None` for one a host may have.
 ///
 /// A /31 is the exception that has no network or broadcast address: both of
@@ -916,7 +785,7 @@ fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), Error>
         found: "nothing".to_owned(),
         remedy: "the id belongs to the network rather than to this machine's wiring: the switch \
                  on the other side is configured with it, and a second machine joining this \
-                 network has to agree. Whether this machine's port carries it tagged or \
+                 network has to agree. Whether this machine's socket carries it tagged or \
                  untagged is the installer's business and not this file's"
             .to_owned(),
     }

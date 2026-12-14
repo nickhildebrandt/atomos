@@ -11,8 +11,8 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
     // its address on whichever of the two that is.
     let machines = routed(
         "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n    \
-         port: \"52:54:00:00:32:01\"\n    tagged: false\n  - network: guests\n    role: \
-         consumer\n    address: dhcp\n    port: \"52:54:00:00:32:01\"\n    tagged: true\n",
+         socket: \"52:54:00:00:32:01\"\n    tagged: false\n  - network: guests\n    role: \
+         consumer\n    address: dhcp\n    socket: \"52:54:00:00:32:01\"\n    tagged: true\n",
     )
     .expect("assembles");
     let named: Vec<(String, String)> = atomos_config::expectations::derive(&machines[1])

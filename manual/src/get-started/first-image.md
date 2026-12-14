@@ -80,12 +80,12 @@ these lines:
 {{#include ../../listings/get-started/first-image/first-image.atomos.yaml}}
 ```
 
-Each block says one thing about the machine:
+Each field says one thing about the machine:
 
 - `target: vm` makes the image reach its machine as the disk of a virtual
   machine. The other target is `installation`, for a computer that atomos
   installs onto its own disks.
-- `system` sets the console's keyboard layout and language.
+- `keyboard` and `locale` set the console's keyboard layout and language.
 - `outputs` names the files the build writes. `qcow2` is the disk format
   QEMU reads.
 
@@ -153,7 +153,7 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..]
    [2/6] Check schema and coherence [..]failed after [..]
-error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
+error: ./first-image.atomos.yaml:12:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
 ```
 
 The error names the file, the line and the column of the mistake, and what

@@ -137,7 +137,9 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 #[serde(deny_unknown_fields)]
 pub struct Time {
     /// The servers to keep time from, in place of [`SERVERS`]: names or IPv4
-    /// addresses.
+    /// addresses. [`SERVERS`] where it is not written -- which is the block
+    /// not written, as a block written empty is refused (D1).
+    #[serde(default)]
     pub servers: Vec<Spanned<String>>,
 }
 
@@ -223,27 +225,26 @@ mod tests {
 
     #[test]
     fn what_is_no_server_is_refused_at_its_line() {
-        let refused = |source: &str| crate::read("t.yaml", source).expect_err("refused");
+        let refused = |source: &str| {
+            crate::project::alone("gw.atomos.yaml", "gw", source).expect_err("refused")
+        };
         for (source, said) in [
+            ("time:\n  servers: []\n", "no server to keep time from"),
             (
-                "name: gw\ntime:\n  servers: []\n",
-                "no server to keep time from",
-            ),
-            (
-                "name: gw\ntime:\n  servers: [clock.example.net:4460]\n",
+                "time:\n  servers: [clock.example.net:4460]\n",
                 "a port is not written",
             ),
             (
-                "name: gw\ntime:\n  servers: [-clock.example.net]\n",
+                "time:\n  servers: [-clock.example.net]\n",
                 "not a name or an IPv4 address",
             ),
             (
-                "name: gw\ntime:\n  servers: [clock.example.net, Clock.Example.Net]\n",
+                "time:\n  servers: [clock.example.net, Clock.Example.Net]\n",
                 "the same server named twice",
             ),
             // Plain NTP is no longer a choice (Q-243).
             (
-                "name: gw\ntime:\n  servers: [clock.example.net]\n  nts: false\n",
+                "time:\n  servers: [clock.example.net]\n  nts: false\n",
                 "unknown field",
             ),
         ] {
@@ -255,9 +256,9 @@ mod tests {
             );
         }
         // Where it is wrong, not where the block begins.
-        let error = refused("name: gw\ntime:\n  servers:\n    - a.example\n    - a.example\n");
+        let error = refused("time:\n  servers:\n    - a.example\n    - a.example\n");
         assert!(
-            error.to_string().contains(":5:"),
+            error.to_string().contains(":4:"),
             "{}",
             atomos_journal::said(&error)
         );
@@ -265,9 +266,10 @@ mod tests {
 
     #[test]
     fn names_and_addresses_are_servers() {
-        let config = crate::read(
-            "t.yaml",
-            "name: gw\ntime:\n  servers: [clock.example.net, 10.0.0.123]\n",
+        let config = crate::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "time:\n  servers: [clock.example.net, 10.0.0.123]\n",
         )
         .expect("parses");
         let time = &config.time.expect("written").value;
@@ -277,11 +279,10 @@ mod tests {
     #[test]
     fn a_clock_two_networks_are_named_by_is_asked_once() {
         // Asked twice, one server would count twice in chrony's vote.
-        let mut config = crate::read(
-            "t.yaml",
-            "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  \
-             - name: lab\n    role: consumer\n    address: dhcp\n  - name: guest\n    \
-             role: consumer\n    address: dhcp\n",
+        let mut config = crate::project::on(
+            "networks:\n  - name: lan\n    internet: none\n  - name: lab\n    internet: none\n  \
+             - name: guest\n    internet: none\n",
+            "networks:\n  - network: lan\n  - network: lab\n  - network: guest\n",
         )
         .expect("parses");
         let named = |clock: Option<&str>| crate::project::NamedBy {

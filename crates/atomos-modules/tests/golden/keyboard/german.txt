@@ -1,5 +1,5 @@
 == /etc/default/keyboard  file, 0644, 0:0
-# Written by atomos: system.keyboard.
+# Written by atomos: keyboard.
 # Changes here are replaced on the next build; change the configuration instead.
 XKBMODEL="pc105"
 XKBLAYOUT="de"

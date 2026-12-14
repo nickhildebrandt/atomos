@@ -18,29 +18,29 @@ fn gateway() -> Settings {
         bonds: vec![Bond {
             name: "uplink".to_owned(),
             mode: Mode::Lacp,
-            ports: vec![
+            sockets: vec![
                 "a4:bb:6d:00:1f:01".to_owned(),
                 "a4:bb:6d:00:1f:03".to_owned(),
             ],
         }],
         networks: vec![
             Wiring {
-                name: "wan".to_owned(),
-                port: "uplink".to_owned(),
+                network: "wan".to_owned(),
+                socket: "uplink".to_owned(),
                 tagged: false,
             },
             Wiring {
-                name: "private".to_owned(),
-                port: "a4:bb:6d:00:1f:02".to_owned(),
+                network: "private".to_owned(),
+                socket: "a4:bb:6d:00:1f:02".to_owned(),
                 tagged: false,
             },
             Wiring {
-                name: "guests".to_owned(),
-                port: "a4:bb:6d:00:1f:02".to_owned(),
+                network: "guests".to_owned(),
+                socket: "a4:bb:6d:00:1f:02".to_owned(),
                 tagged: true,
             },
         ],
-        storage: vec![Pool {
+        pools: vec![Pool {
             pool: "data".to_owned(),
             disks: vec!["S3Z8NB0KA12345".to_owned(), "S3Z8NB0KA67890".to_owned()],
             adopt: false,
@@ -86,7 +86,7 @@ fn text_yaml_would_read_as_something_else_comes_back_as_written() {
     // ` #` in it came back cut off at the comment, and a `]` made the reader
     // refuse the writer's own file.
     let mut settings = gateway();
-    settings.storage = vec![Pool {
+    settings.pools = vec![Pool {
         pool: "data".to_owned(),
         disks: vec![
             "WD 123, X9".to_owned(),
@@ -112,7 +112,7 @@ fn a_value_cannot_write_a_line_of_its_own() {
     // handed values by a program, and a newline written raw would be a field
     // the file never had: here, a layout nobody installed against.
     let mut settings = gateway();
-    settings.storage[0].disks = vec!["S1\nlayout: forged".to_owned()];
+    settings.pools[0].disks = vec!["S1\nlayout: forged".to_owned()];
     settings.layout = None;
     let written = settings.written();
     assert!(
@@ -129,7 +129,7 @@ fn a_value_cannot_write_a_line_of_its_own() {
     };
     assert_eq!(
         (*field, value.as_str()),
-        ("storage.disks", "S1\nlayout: forged")
+        ("pools.disks", "S1\nlayout: forged")
     );
 }
 
@@ -150,7 +150,7 @@ fn who_names_the_machine_is_its_image_s_to_say() {
     use atomos_settings::Naming;
     // A class's device (Q-273): its image names it at boot, and its settings
     // carry its wiring and disks alone -- and written back, say so.
-    let wired = "networks:\n  - name: lan\n    port: pci-0000:00:10.0\n    tagged: false\n";
+    let wired = "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n";
     let device = Settings::read_for(wired, Naming::ByItsImage).expect("a device's wiring");
     assert_eq!(device.hostname, None);
     let written = device.written();
@@ -186,7 +186,7 @@ fn a_machine_with_nothing_bound_yet_is_still_settings() {
     let settings = Settings::read(BARE).expect("a name is enough");
     assert_eq!(settings.hostname.as_deref(), Some("box"));
     assert_eq!(settings.networks, Vec::<atomos_settings::Wiring>::new());
-    assert_eq!(settings.storage, Vec::<atomos_settings::Pool>::new());
+    assert_eq!(settings.pools, Vec::<atomos_settings::Pool>::new());
     assert_eq!(settings.layout, None);
     // And it round-trips without inventing the sections it has nothing to say
     // about.
@@ -199,25 +199,25 @@ fn a_machine_with_nothing_bound_yet_is_still_settings() {
 // --- what a machine is asked about itself ------------------------------
 
 #[test]
-fn the_port_answers_to_the_name_of_its_untagged_network() {
-    // Which is the whole reason the port rule is required: a tagged network's
+fn the_socket_answers_to_the_name_of_its_untagged_network() {
+    // Which is the whole reason the socket rule is required: a tagged network's
     // parent is the name the socket was renamed to, and that name is the
     // untagged network on it.
     let settings = gateway();
     assert_eq!(
-        settings.port_is_called("a4:bb:6d:00:1f:02"),
+        settings.socket_is_called("a4:bb:6d:00:1f:02"),
         Some("private")
     );
-    assert_eq!(settings.port_is_called("a4:bb:6d:00:1f:09"), None);
+    assert_eq!(settings.socket_is_called("a4:bb:6d:00:1f:09"), None);
 
     let guests = settings
         .networks
         .iter()
-        .find(|wiring| wiring.name == "guests")
+        .find(|wiring| wiring.network == "guests")
         .expect("it is bound");
     assert!(guests.tagged);
     assert_eq!(
-        settings.port_is_called(&guests.port),
+        settings.socket_is_called(&guests.socket),
         Some("private"),
         "so the VLAN device hangs off `private`"
     );
@@ -228,14 +228,10 @@ fn the_port_answers_to_the_name_of_its_untagged_network() {
 #[test]
 fn an_empty_name_serial_or_layout_is_refused_where_it_was_written() {
     for (rest, named, line) in [
+        ("pools:\n  - pool: \"\"\n    disks: [a]\n", "pools.pool", 3),
         (
-            "storage:\n  - pool: \"\"\n    disks: [a]\n",
-            "storage.pool",
-            3,
-        ),
-        (
-            "storage:\n  - pool: data\n    disks: [\"\"]\n",
-            "storage.disks",
+            "pools:\n  - pool: data\n    disks: [\"\"]\n",
+            "pools.disks",
             4,
         ),
         ("layout: \"\"\n", "layout", 2),
@@ -277,7 +273,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "expected `key: value` lines here",
         ),
         (
-            "hostname: box\nnetworks:\n  - name: wan\n    tagged: maybe\n",
+            "hostname: box\nnetworks:\n  - network: wan\n    tagged: maybe\n",
             "expected true or false here",
         ),
         ("hostname: box\nnetworks: wan\n", "expected a list here"),
@@ -318,37 +314,6 @@ fn a_file_that_does_not_parse_says_where_and_nothing_more() {
 }
 
 #[test]
-fn how_the_vault_opens_is_the_configurations_and_a_file_from_before_says_where() {
-    // Q-123: the image says how its vault opens, and two places would be two
-    // answers. A file written before says where it went, at its line, rather
-    // than calling the block an unknown field.
-    for block in ["vault:\n  unlock: tpm\n", "vault:\n  unlock: hope\n"] {
-        let Err(refused) = Settings::read(&format!("hostname: box\n{block}")) else {
-            panic!("{block} is not the settings file's");
-        };
-        // The block, where it says how.
-        assert_eq!(
-            refused.position,
-            Some((3, 3)),
-            "{}",
-            atomos_journal::said(&refused)
-        );
-        assert!(
-            refused.to_string().contains("vault.unlock"),
-            "{}",
-            atomos_journal::said(&refused)
-        );
-        assert!(
-            refused.to_string().contains("Q-123"),
-            "{}",
-            atomos_journal::said(&refused)
-        );
-    }
-    let written = Settings::read("hostname: box\n").expect("reads").written();
-    assert!(!written.contains("vault:"), "{written}");
-}
-
-#[test]
 fn a_name_the_kernel_would_not_take_is_refused() {
     for name in ["", "-gw", "gw-", "GW01", "gw01.office.example.com", "gw_01"] {
         let source = format!("hostname: \"{name}\"\n");
@@ -382,13 +347,13 @@ fn a_name_the_kernel_would_not_take_is_refused() {
 fn a_socket_is_named_by_its_hardware_address_or_its_pci_slot() {
     // The slot as udev's ID_PATH has it, which a `.link` file matches with
     // `Path=` (Q-119): the same on every machine of one build.
-    for port in ["a4:bb:6d:00:1f:01", "pci-0000:03:00.0", "pci-0001:1f:1f.7"] {
+    for socket in ["a4:bb:6d:00:1f:01", "pci-0000:03:00.0", "pci-0001:1f:1f.7"] {
         let source = bare(&format!(
-            "networks:\n  - name: wan\n    port: \"{port}\"\n    tagged: false\n"
+            "networks:\n  - network: wan\n    socket: \"{socket}\"\n    tagged: false\n"
         ));
         Settings::read(&source)
-            .unwrap_or_else(|error| panic!("{port}: {}", atomos_journal::said(&error)));
-        assert!(Settings::is_a_socket(port), "{port}");
+            .unwrap_or_else(|error| panic!("{socket}: {}", atomos_journal::said(&error)));
+        assert!(Settings::is_a_socket(socket), "{socket}");
     }
     assert!(!Settings::is_a_socket("trunk"), "a bond is no socket");
 }
@@ -410,13 +375,13 @@ fn a_socket_that_is_not_a_socket_is_refused() {
         "pci-0000:03:00",
     ] {
         let source = bare(&format!(
-            "networks:\n  - name: wan\n    port: \"{address}\"\n    tagged: false\n"
+            "networks:\n  - network: wan\n    socket: \"{address}\"\n    tagged: false\n"
         ));
         let Err(error) = Settings::read(&source) else {
             panic!("{address:?} is not a hardware address");
         };
         assert!(
-            error.to_string().contains("networks.port"),
+            error.to_string().contains("networks.socket"),
             "{}",
             atomos_journal::said(&error)
         );
@@ -429,8 +394,8 @@ fn two_networks_untagged_on_one_socket_are_refused() {
     // networks -- and a file that says so would produce a machine where the
     // firewall's rules are about a device carrying somebody else's traffic.
     let source = bare(
-        "networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
-         - name: private\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+        "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+         - network: private\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
     );
     let Err(error) = Settings::read(&source) else {
         panic!("one socket cannot be two networks");
@@ -443,7 +408,7 @@ fn two_networks_untagged_on_one_socket_are_refused() {
     // At the second of the two, which is the one that cannot be.
     let line = source
         .lines()
-        .position(|line| line.contains("name: private"))
+        .position(|line| line.contains("network: private"))
         .expect("there");
     assert_eq!(
         error.position.map(|(at, _)| at),
@@ -478,13 +443,13 @@ fn declared_network(name: &str, session: bool) -> Declared {
 
 #[test]
 fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
-    // The port rule is required rather than conventional: without an untagged
+    // The socket rule is required rather than conventional: without an untagged
     // network the socket has no name, and a VLAN device has nothing to sit on
     // -- unless every network on it is a PPPoE session, which names it
     // (Q-121). Which networks are sessions is the image's to say, so the file
     // alone reads, and the check with the image is what refuses.
     let source =
-        bare("networks:\n  - name: guests\n    port: a4:bb:6d:00:1f:01\n    tagged: true\n");
+        bare("networks:\n  - network: guests\n    socket: a4:bb:6d:00:1f:01\n    tagged: true\n");
     let read = Settings::read(&source).expect("what the file alone cannot tell");
     let Err(error) = read.check_with(&[declared_network("guests", false)]) else {
         panic!("a socket with no network of its own is not wired");
@@ -519,8 +484,8 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
     );
     let only_tagged = Settings {
         networks: vec![Wiring {
-            name: "guests".to_owned(),
-            port: "a4:bb:6d:00:1f:01".to_owned(),
+            network: "guests".to_owned(),
+            socket: "a4:bb:6d:00:1f:01".to_owned(),
             tagged: true,
         }],
         ..gateway()
@@ -529,15 +494,15 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
         only_tagged
             .check_bindings_with(&[declared_network("guests", false)])
             .is_err(),
-        "and the port rule, which needs the image"
+        "and the socket rule, which needs the image"
     );
 }
 
 #[test]
 fn one_network_bound_twice_is_refused() {
     let source = bare(
-        "networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
-         - name: wan\n    port: a4:bb:6d:00:1f:02\n    tagged: false\n",
+        "networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+         - network: wan\n    socket: a4:bb:6d:00:1f:02\n    tagged: false\n",
     );
     let Err(error) = Settings::read(&source) else {
         panic!("a network is on one socket");
@@ -552,12 +517,12 @@ fn one_network_bound_twice_is_refused() {
 #[test]
 fn a_network_with_no_name_is_refused() {
     let source =
-        bare("networks:\n  - name: \"\"\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        bare("networks:\n  - network: \"\"\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
     let Err(error) = Settings::read(&source) else {
         panic!("a binding with no network is a binding to nothing");
     };
     assert!(
-        error.to_string().contains("networks.name"),
+        error.to_string().contains("networks.network"),
         "{}",
         atomos_journal::said(&error)
     );
@@ -569,18 +534,15 @@ fn a_name_no_image_could_have_given_is_refused() {
     // the image's rule refuses is a binding to nothing in any image.
     for (rest, field) in [
         (
-            "networks:\n  - name: Private\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
-            "networks.name",
+            "networks:\n  - network: Private\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
+            "networks.network",
         ),
         (
-            "networks:\n  - name: sixteen_letters_\n    port: a4:bb:6d:00:1f:01\n    \
+            "networks:\n  - network: sixteen_letters_\n    socket: a4:bb:6d:00:1f:01\n    \
              tagged: false\n",
-            "networks.name",
+            "networks.network",
         ),
-        (
-            "storage:\n  - pool: my_data\n    disks: [S1]\n",
-            "storage.pool",
-        ),
+        ("pools:\n  - pool: my_data\n    disks: [S1]\n", "pools.pool"),
     ] {
         let Err(error) = Settings::read(&bare(rest)) else {
             panic!("{rest:?} names nothing an image has");
@@ -596,7 +558,7 @@ fn a_name_no_image_could_have_given_is_refused() {
         );
     }
     // Digits and hyphens after the letter are an image's too.
-    Settings::read(&bare("storage:\n  - pool: my-data2\n    disks: [S1]\n"))
+    Settings::read(&bare("pools:\n  - pool: my-data2\n    disks: [S1]\n"))
         .expect("a name an image gives");
 }
 
@@ -608,8 +570,8 @@ fn a_control_character_is_refused_rather_than_printed_back() {
     // the printout from being one.
     for (rest, field) in [
         (
-            "storage:\n  - pool: data\n    disks: [\"S1\\e[2J\"]\n",
-            "storage.disks",
+            "pools:\n  - pool: data\n    disks: [\"S1\\e[2J\"]\n",
+            "pools.disks",
         ),
         ("layout: \"0e5c\\a\"\n", "layout"),
     ] {
@@ -634,7 +596,7 @@ fn one_disk_in_two_pools_is_refused() {
     // Two pools writing to one disk is the data of both gone, and the file is
     // where that is still free to fix.
     let source = bare(
-        "storage:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n  \
+        "pools:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n  \
          - pool: scratch\n    disks: [SERIAL2]\n",
     );
     let Err(error) = Settings::read(&source) else {
@@ -655,7 +617,7 @@ fn one_disk_in_two_pools_is_refused() {
 #[test]
 fn one_pool_declared_twice_is_refused() {
     let source = bare(
-        "storage:\n  - pool: data\n    disks: [SERIAL1]\n  - pool: data\n    disks: [SERIAL2]\n",
+        "pools:\n  - pool: data\n    disks: [SERIAL1]\n  - pool: data\n    disks: [SERIAL2]\n",
     );
     let Err(error) = Settings::read(&source) else {
         panic!("two entries for one pool are the same pool only by coincidence");
@@ -669,7 +631,7 @@ fn one_pool_declared_twice_is_refused() {
 
 #[test]
 fn a_pool_made_of_no_disks_is_refused() {
-    let source = bare("storage:\n  - pool: data\n    disks: []\n");
+    let source = bare("pools:\n  - pool: data\n    disks: []\n");
     let Err(error) = Settings::read(&source) else {
         panic!("that is not a pool");
     };
@@ -689,11 +651,11 @@ fn a_field_nobody_knows_is_refused_rather_than_ignored() {
     for (source, misspelled) in [
         (bare("tagged: true\n"), "tagged"),
         (
-            bare("networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    taged: true\n"),
+            bare("networks:\n  - network: wan\n    socket: a4:bb:6d:00:1f:01\n    taged: true\n"),
             "taged",
         ),
         (
-            bare("storage:\n  - pool: data\n    disks: [S1]\n    adpot: true\n"),
+            bare("pools:\n  - pool: data\n    disks: [S1]\n    adpot: true\n"),
             "adpot",
         ),
     ] {
@@ -710,9 +672,9 @@ fn a_field_nobody_knows_is_refused_rather_than_ignored() {
 
 #[test]
 fn a_pool_being_adopted_says_so() {
-    let source = bare("storage:\n  - pool: data\n    disks: [SERIAL1]\n    adopt: true\n");
+    let source = bare("pools:\n  - pool: data\n    disks: [SERIAL1]\n    adopt: true\n");
     let settings = Settings::read(&source).expect("it reads");
-    assert!(settings.storage[0].adopt);
+    assert!(settings.pools[0].adopt);
     assert_eq!(
         Settings::read(&settings.written()).expect("again"),
         settings
@@ -724,8 +686,8 @@ fn a_pool_being_adopted_says_so() {
 /// A bond of two sockets with one network on it, in a mode, or in none.
 fn bond_in_mode(mode: &str) -> String {
     bare(&format!(
-        "bonds:\n  - name: uplink\n{mode}    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n"
+        "bonds:\n  - name: uplink\n{mode}    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n"
     ))
 }
 
@@ -733,7 +695,7 @@ fn bond_in_mode(mode: &str) -> String {
 fn a_bond_is_lacp_unless_it_says_otherwise_and_every_mode_comes_back() {
     let read = Settings::read(&bond_in_mode("")).expect("a bond without a mode");
     assert_eq!(read.bonds[0].mode, Mode::Lacp);
-    assert_eq!(read.bond("uplink").map(|bond| bond.ports.len()), Some(2));
+    assert_eq!(read.bond("uplink").map(|bond| bond.sockets.len()), Some(2));
     assert_eq!(read.bond("wan"), None, "a network is no bond");
     for mode in Mode::ALL {
         let read = Settings::read(&bond_in_mode(&format!("    mode: {}\n", mode.word())))
@@ -793,8 +755,8 @@ fn refused(source: &str) -> String {
 #[test]
 fn a_bond_of_one_socket_is_a_socket_and_refused() {
     let said = refused(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01]\nnetworks:\n  - name: wan\n    \
-         port: uplink\n    tagged: false\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01]\nnetworks:\n  \
+         - network: wan\n    socket: uplink\n    tagged: false\n",
     ));
     assert!(
         said.contains("bundles 1 socket(s)") && said.ends_with("at Some(3)"),
@@ -805,16 +767,16 @@ fn a_bond_of_one_socket_is_a_socket_and_refused() {
 #[test]
 fn a_socket_belongs_to_one_bond_and_carries_nothing_else() {
     let in_two = refused(&bare(
-        "bonds:\n  - name: one\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  \
-         - name: two\n    ports: [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  \
-         - name: wan\n    port: one\n    tagged: false\n  - name: lan\n    port: two\n    \
-         tagged: false\n",
+        "bonds:\n  - name: one\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  \
+         - name: two\n    sockets: [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  \
+         - network: wan\n    socket: one\n    tagged: false\n  - network: lan\n    \
+         socket: two\n    tagged: false\n",
     ));
     assert!(in_two.contains("is in \"one\" and in \"two\""), "{in_two}");
     let and_bound = refused(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n  - name: lan\n    \
-         port: a4:bb:6d:00:1f:03\n    tagged: false\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n  - network: lan\n    \
+         socket: a4:bb:6d:00:1f:03\n    tagged: false\n",
     ));
     assert!(
         and_bound.contains("is in \"uplink\" and in \"lan\""),
@@ -822,41 +784,41 @@ fn a_socket_belongs_to_one_bond_and_carries_nothing_else() {
     );
     assert!(
         and_bound.ends_with("at Some(10)"),
-        "at the network's port: {and_bound}"
+        "at the network's socket: {and_bound}"
     );
 }
 
 #[test]
 fn a_bond_is_named_apart_from_the_networks_and_once() {
     let like_a_network = refused(&bare(
-        "bonds:\n  - name: wan\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\nnetworks:\n  \
-         - name: wan\n    port: wan\n    tagged: false\n",
+        "bonds:\n  - name: wan\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\nnetworks:\n  \
+         - network: wan\n    socket: wan\n    tagged: false\n",
     ));
     assert!(
         like_a_network.contains("has the name of a network"),
         "{like_a_network}"
     );
     let twice = refused(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n  \
-         - name: uplink\n    ports: [a4:bb:6d:00:1f:04, a4:bb:6d:00:1f:05]\nnetworks:\n  \
-         - name: wan\n    port: uplink\n    tagged: false\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n  \
+         - name: uplink\n    sockets: [a4:bb:6d:00:1f:04, a4:bb:6d:00:1f:05]\nnetworks:\n  \
+         - network: wan\n    socket: uplink\n    tagged: false\n",
     ));
     assert!(
         twice.contains("the bond \"uplink\" appears twice"),
         "{twice}"
     );
     let unnamed = refused(&bare(
-        "bonds:\n  - name: Uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
+        "bonds:\n  - name: Uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
     ));
     assert!(
         unnamed.contains("bonds.name") && unnamed.ends_with("at Some(3)"),
         "{unnamed}"
     );
     let no_socket = refused(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, eth0]\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, eth0]\n",
     ));
     assert!(
-        no_socket.contains("bonds.ports") && no_socket.ends_with("at Some(4)"),
+        no_socket.contains("bonds.sockets") && no_socket.ends_with("at Some(4)"),
         "{no_socket}"
     );
 }
@@ -864,7 +826,7 @@ fn a_bond_is_named_apart_from_the_networks_and_once() {
 #[test]
 fn a_bond_nothing_is_on_is_refused() {
     let said = refused(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n",
     ));
     assert!(
         said.contains("carries no network") && said.ends_with("at Some(3)"),
@@ -873,28 +835,28 @@ fn a_bond_nothing_is_on_is_refused() {
 }
 
 #[test]
-fn the_port_rule_holds_for_a_bond_as_for_a_socket() {
+fn the_socket_rule_holds_for_a_bond_as_for_a_hardware_address() {
     let tagged_only = Settings::read(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - name: guests\n    port: uplink\n    tagged: true\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - network: guests\n    socket: uplink\n    tagged: true\n",
     ))
     .expect("what the file alone cannot tell")
     .check_with(&[declared_network("guests", false)])
-    .expect_err("the port rule")
+    .expect_err("the socket rule")
     .to_string();
     assert!(
         tagged_only.contains("the socket uplink carries 1 tagged"),
         "{tagged_only}"
     );
     let read = Settings::read(&bare(
-        "bonds:\n  - name: uplink\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
-         networks:\n  - name: wan\n    port: uplink\n    tagged: false\n  - name: guests\n    \
-         port: uplink\n    tagged: true\n",
+        "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
+         networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n  \
+         - network: guests\n    socket: uplink\n    tagged: true\n",
     ))
     .expect("a bond with its own network and one tagged on it");
-    assert_eq!(read.port_is_called("uplink"), Some("wan"));
+    assert_eq!(read.socket_is_called("uplink"), Some("wan"));
     let neither = refused(&bare(
-        "networks:\n  - name: wan\n    port: uplink\n    tagged: false\n",
+        "networks:\n  - network: wan\n    socket: uplink\n    tagged: false\n",
     ));
     assert!(
         neither.contains("or the name of a bond under `bonds`"),

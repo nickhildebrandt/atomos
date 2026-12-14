@@ -45,10 +45,11 @@ networks:
   - name: guests
     range: 192.168.30.0/24
     vlan: 30
-    clients: isolated
+    isolation: clients
     dhcp: 192.168.30.100-192.168.30.250
 
-  # The provider's DSL line, on the VLAN it asks for.
+  # The provider's DSL line, on the VLAN it asks for: the router's address
+  # there is the internet's way in, to the laptops' tunnel.
   - name: uplink
     internet: exposed
     vlan: 7
@@ -93,7 +94,7 @@ machines:
 # repository of its own there.
 backups:
   - name: offsite
-    to: sftp://studio@backup.example.net/repositories
+    url: sftp://studio@backup.example.net/repositories
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ
 
 # Tests between machines. A desk reaches the intranet's page, by its name,
@@ -102,7 +103,7 @@ tests:
   - name: desks-reach-the-intranet
     on: intranet
     port: tcp/80
-    machine: desk
+    by: desk
   # And what the router keeps from them: nothing of the guests' reaches a
   # server through it.
   - name: guests-reach-no-server

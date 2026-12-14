@@ -13,24 +13,27 @@ use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
 
 /// A gateway that keeps its domain by RFC 2136, its address its public
 /// network's own.
-const KEYED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-     role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
+const KEYED: common::Case<'static> = (
+    "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n",
+    "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\n\
      dyndns:\n  rfc2136: ns1.example.net:5353\n  \
-     key_name: office-update.example.net\n  key: vault:tsig\n";
+     key_name: office-update.example.net\n  key: vault:tsig\n",
+);
 
 /// One behind somebody else's NAT that keeps it by dyndns2, asking where its
 /// address is every ten minutes.
-const BEHIND: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    \
-     role: consumer\n    address: dhcp\nvault:\n  unlock: passphrase\n\
+const BEHIND: common::Case<'static> = (
+    "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
+    "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n\
      dyndns:\n  dyndns2: https://dyndns.example.net/nic/update\n  \
      username: office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
-     every: 10min\n";
+     every: 10min\n",
+);
 
 #[test]
 fn the_program_and_the_build_agree_on_every_name() {
@@ -41,13 +44,13 @@ fn the_program_and_the_build_agree_on_every_name() {
 #[test]
 fn what_the_build_writes_is_what_the_program_reads_and_says() {
     for source in [KEYED, BEHIND] {
-        let image = build(source, &Recording::default());
+        let image = common::build_case(source, &Recording::default());
         let read = atomos_dyndns::settings::read(&text(&image, SETTINGS))
             .unwrap_or_else(|why| panic!("the program reads its settings: {why}"));
         let said = read.said();
         // Every claim the configuration makes of what the program read is
         // in what it says it read.
-        let config = atomos_config::read("dyndns.yaml", source).expect("parses");
+        let config = common::assembled_case(source);
         let claims: Vec<_> = expectations::derive(&config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("dyndns:reads/"))
@@ -68,9 +71,9 @@ fn what_the_build_writes_is_what_the_program_reads_and_says() {
 
 #[test]
 fn the_address_learned_is_asked_as_the_program_says_it() {
-    let image = build(KEYED, &Recording::default());
+    let image = common::build_case(KEYED, &Recording::default());
     let read = atomos_dyndns::settings::read(&text(&image, SETTINGS)).expect("read");
-    let config = atomos_config::read("dyndns.yaml", KEYED).expect("parses");
+    let config = common::assembled_case(KEYED);
     let claim = expectations::derive(&config)
         .into_iter()
         .find(|claim| claim.id == "dyndns:learns/uplink")
@@ -85,7 +88,7 @@ fn the_address_learned_is_asked_as_the_program_says_it() {
         "{line:?} in {argv:?}"
     );
     // Behind somebody else's NAT the address is the prober's to say.
-    let behind = atomos_config::read("dyndns.yaml", BEHIND).expect("parses");
+    let behind = common::assembled_case(BEHIND);
     assert!(
         !expectations::derive(&behind)
             .iter()
@@ -100,7 +103,7 @@ fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
     // never says would never be done, and one that did not wait would have
     // the record asked before it was broken.
     for source in [KEYED, BEHIND] {
-        let config = atomos_config::read("dyndns.yaml", source).expect("parses");
+        let config = common::assembled_case(source);
         let claim = expectations::derive(&config)
             .into_iter()
             .find(|claim| claim.id == "dyndns:kept")
@@ -132,11 +135,11 @@ fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
 fn a_claim_of_another_setting_is_not_in_what_the_program_says() {
     // A claim that held whatever the program read would prove nothing: the
     // keyed gateway's claims are not in what the other one says.
-    let behind = build(BEHIND, &Recording::default());
+    let behind = common::build_case(BEHIND, &Recording::default());
     let said = atomos_dyndns::settings::read(&text(&behind, SETTINGS))
         .expect("read")
         .said();
-    let keyed = atomos_config::read("dyndns.yaml", KEYED).expect("parses");
+    let keyed = common::assembled_case(KEYED);
     for claim in expectations::derive(&keyed)
         .into_iter()
         .filter(|claim| claim.id.starts_with("dyndns:reads/"))
@@ -150,7 +153,7 @@ fn a_claim_of_another_setting_is_not_in_what_the_program_says() {
 
 #[test]
 fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
-    let image = build(KEYED, &Recording::default());
+    let image = common::build_case(KEYED, &Recording::default());
     let unit = text(&image, &format!("/etc/systemd/system/{UNIT}"));
     for line in [
         format!("ExecStart={PROGRAM}"),
@@ -173,7 +176,7 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
     )));
     // With an address asked for, there is nothing of the kernel's to ask.
     let behind = text(
-        &build(BEHIND, &Recording::default()),
+        &common::build_case(BEHIND, &Recording::default()),
         &format!("/etc/systemd/system/{UNIT}"),
     );
     assert!(
@@ -186,7 +189,7 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
 
 #[test]
 fn the_keyring_gives_the_unit_the_entry_the_block_names_and_nothing_else() {
-    let keyed = build(KEYED, &Recording::default());
+    let keyed = common::build_case(KEYED, &Recording::default());
     let table = text(&keyed, "/etc/atomos/credentials.d/dyndns");
     let lines: Vec<&str> = table
         .lines()
@@ -208,9 +211,9 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
     // What the step that installs the program's library asked for: every
     // image has the authorities for its clock's sake (the time module), and
     // what is asked here is whether this module needs them.
-    let asked = |source: &str, package: &str| {
+    let asked = |source: common::Case<'_>, package: &str| {
         let sandbox = Recording::default();
-        build(source, &sandbox);
+        common::build_case(source, &sandbox);
         let asked = sandbox.installs();
         asked
             .iter()
@@ -235,9 +238,11 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
 
 #[test]
 fn a_machine_that_keeps_no_domain_has_none_of_it() {
-    let image = build(
-        "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-         internet: exposed\n",
+    let image = common::build_case(
+        (
+            "networks:\n  - name: uplink\n    internet: exposed\n",
+            "networks:\n  - network: uplink\n",
+        ),
         &Recording::default(),
     );
     assert!(!image.exists(SETTINGS));
@@ -250,18 +255,18 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
     // An installation, whose vault the installer seals to its TPM: not
     // opened at boot until the installer is built, so nothing would give
     // the program its secret.
-    let source = KEYED.replace("unlock: passphrase", "unlock: tpm").replacen(
-        "name: gw\n",
-        "name: gw\ntarget: installation\n",
-        1,
+    let machine = format!(
+        "target: installation\n{}",
+        KEYED.1.replace("unlock: passphrase", "unlock: tpm")
     );
-    let image = build(&source, &Recording::default());
+    let source = (KEYED.0, machine.as_str());
+    let image = common::build_case(source, &Recording::default());
     assert!(!image.exists(SETTINGS));
     assert!(!image.exists(&format!("/etc/systemd/system/{UNIT}")));
     assert!(!image.exists("/etc/atomos/credentials.d/dyndns"));
     // Each of its claims, and that it runs confined, said to be not built --
     // and no provider for a test to stand for.
-    let config = atomos_config::read("dyndns.yaml", &source).expect("the fixture parses");
+    let config = common::assembled_case(source);
     let claims = expectations::derive(&config);
     let of_it: Vec<&expectations::Expectation> = claims
         .iter()
@@ -282,9 +287,7 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
     };
     assert!(!provider(&config));
     // Where the vault opens at boot, there is one.
-    assert!(provider(
-        &atomos_config::read("dyndns.yaml", KEYED).expect("the fixture parses")
-    ));
+    assert!(provider(&common::assembled_case(KEYED)));
 }
 
 #[test]
@@ -338,7 +341,7 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
     // unit takes: watching the interface over netlink, and not.
     use atomos_config::expectations::DYNDNS_EXPOSURE;
     for (name, source) in [("keyed", KEYED), ("behind", BEHIND)] {
-        let image = build(source, &Recording::default());
+        let image = common::build_case(source, &Recording::default());
         let temporary = tempfile::Builder::new()
             .prefix(&format!("atomos-dyndns-unit-{name}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

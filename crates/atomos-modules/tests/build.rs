@@ -9,7 +9,6 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -51,13 +50,17 @@ impl Tree {
     }
 }
 
-fn config(source: &str) -> Config {
-    read("gw.yaml", source).expect("the fixture must parse")
+/// The one machine `name` of a project that declares nothing else, its file
+/// `source`.
+fn machine_called(name: &str, source: &str) -> Config {
+    atomos_config::project::alone(&format!("{name}.atomos.yaml"), name, source)
+        .unwrap_or_else(|error| panic!("the fixture reads: {}", atomos_journal::said(&error)))
 }
 
-fn build(workspace: &mut Tree, source: &str) -> atomos_engine::run::Report {
+/// `config` planned and run onto `workspace`.
+fn build_onto(workspace: &mut Tree, config: &Config) -> atomos_engine::run::Report {
     let registry = atomos_modules::registry().expect("the standard library registers");
-    let plan = plan::derive(&config(source), &registry, &Auxiliary::new()).expect("a plan");
+    let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
     run::run(
         &plan,
         &registry,
@@ -72,7 +75,7 @@ fn build(workspace: &mut Tree, source: &str) -> atomos_engine::run::Report {
 #[test]
 fn a_configuration_becomes_a_tree() {
     let mut workspace = Tree::new();
-    let report = build(&mut workspace, "name: gw\nsystem:\n  hostname: gw01\n");
+    let report = build_onto(&mut workspace, &machine_called("gw01", ""));
 
     assert!(
         report.ran.contains(&"Set hostname: gw01".to_owned()),
@@ -89,7 +92,7 @@ fn the_hostname_defaults_to_the_build_name() {
     // And has to default to the same thing the derived expectation claims, or
     // the image is checked against something it was never asked to be.
     let mut workspace = Tree::new();
-    build(&mut workspace, "name: gateway\n");
+    build_onto(&mut workspace, &machine_called("gateway", ""));
     assert!(workspace.read("etc/hostname").ends_with("gateway\n"));
 }
 
@@ -98,11 +101,11 @@ fn a_system_file_says_where_it_came_from() {
     // Somebody finding this file on a running machine has to be able to tell
     // that editing it is pointless, and what to edit instead.
     let mut workspace = Tree::new();
-    build(&mut workspace, "name: gw\n");
+    build_onto(&mut workspace, &common::alone(""));
 
     let written = workspace.read("etc/hosts");
     assert!(written.starts_with("# Written by atomos:"), "{written}");
-    assert!(written.contains("system.hostname"), "{written}");
+    assert!(written.contains("hostname"), "{written}");
     assert!(
         written.contains("change the configuration instead"),
         "{written}"
@@ -116,7 +119,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
     // the file do not -- and a machine whose name began with a hash mark was
     // found by a daemon asking the machine what it is called.
     let mut workspace = Tree::new();
-    build(&mut workspace, "name: gw\n");
+    build_onto(&mut workspace, &common::alone(""));
     assert_eq!(workspace.read("etc/hostname"), "gw\n");
 }
 
@@ -124,7 +127,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
     let mut workspace = Tree::new();
-    build(&mut workspace, "name: gw\n");
+    build_onto(&mut workspace, &common::alone(""));
     assert_eq!(workspace.mode("etc/hostname"), 0o644);
     assert_eq!(workspace.mode("etc/hosts"), 0o644, "however it was written");
 }
@@ -134,9 +137,9 @@ fn building_twice_gives_the_same_tree() {
     // Nothing accumulates: a second run over the same tree writes the same
     // bytes rather than appending to what is there.
     let mut workspace = Tree::new();
-    build(&mut workspace, "name: gw\n");
+    build_onto(&mut workspace, &common::alone(""));
     let once = workspace.read("etc/hostname");
-    build(&mut workspace, "name: gw\n");
+    build_onto(&mut workspace, &common::alone(""));
     assert_eq!(workspace.read("etc/hostname"), once);
 }
 
@@ -180,7 +183,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     // before every step that writes files -- the configuration's word is the
     // last -- and the cheap steps an operator edits most end up at the end,
     // where editing one runs nothing expensive again.
-    let (config, sources) = common::assembled("office/gateway.atomos.yaml");
+    let (config, sources) = common::assembled("office/gw01.atomos.yaml");
     let registry = atomos_modules::registry().expect("registers");
     let auxiliary = plan::gather(
         &config,
@@ -243,7 +246,7 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // schema has no field for it (§11b). What it is registered for is the
     // interface other modules call.
     let registry = atomos_modules::registry().expect("registers");
-    let plan = plan::derive(&config("name: gw\n"), &registry, &Auxiliary::new()).expect("a plan");
+    let plan = plan::derive(&common::alone(""), &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
         plan::steps_of(&plan, "system-file"),
         Vec::<&atomos_engine::plan::Planned>::new()
@@ -660,7 +663,7 @@ fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
 fn a_module_that_fails_says_which_step_of_how_many() {
     // A build that says only "failed" leaves a person counting steps by hand.
     let registry = atomos_modules::registry().expect("registers");
-    let plan = plan::derive(&config("name: gw\n"), &registry, &Auxiliary::new()).expect("a plan");
+    let plan = plan::derive(&common::alone(""), &registry, &Auxiliary::new()).expect("a plan");
 
     // A tree the step cannot write into, so it fails for a reason the module
     // reports rather than one the test invents: `/etc` as a symbolic link,
@@ -702,7 +705,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
 
     let mut workspace = Tree::new();
     let plan = plan::derive(
-        &config("name: gw\n"),
+        &common::alone(""),
         &atomos_modules::registry().expect("registers"),
         &Auxiliary::new(),
     )
@@ -803,22 +806,24 @@ fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
     // Flush left, because it is a file rather than a line: the check step
     // reads columns and a fixture that is indented is a fixture about
     // indentation.
-    let source = "\
-name: gw
+    let project = "\
 domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: wan
+    internet: exposed
+";
+    let source = "\
 vault:
   unlock: passphrase
 users:
   - name: ada
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-  - name: wan
-    role: consumer
-    address: dhcp
-    internet: exposed
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ssh:
@@ -830,7 +835,7 @@ ssh:
 ";
 
     let mut workspace = Tree::new();
-    let report = build(&mut workspace, source);
+    let report = build_onto(&mut workspace, &common::on(project, source));
     assert!(
         report.ran.contains(&"Create user account: ada".to_owned()),
         "{report:?}"
@@ -864,9 +869,9 @@ ssh:
 #[test]
 fn a_declared_shell_is_the_shell_the_account_gets() {
     let mut workspace = Tree::new();
-    build(
+    build_onto(
         &mut workspace,
-        "name: gw\nusers:\n  - name: ada\n    shell: /usr/sbin/nologin\n",
+        &common::alone("users:\n  - name: ada\n    shell: /usr/sbin/nologin\n"),
     );
     assert!(
         workspace
@@ -880,9 +885,9 @@ fn a_declared_shell_is_the_shell_the_account_gets() {
 #[test]
 fn two_users_are_two_accounts_with_two_ids() {
     let mut workspace = Tree::new();
-    build(
+    build_onto(
         &mut workspace,
-        "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
+        &common::alone("users:\n  - name: ada\n  - name: grace\n"),
     );
 
     let passwd = workspace.read("etc/passwd");
@@ -948,11 +953,8 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     // the step and stays out of its key.
     let registry = atomos_modules::registry().expect("the standard library registers");
     let at_line = |blank_lines: usize| {
-        let source = format!(
-            "name: gw\n{}system:\n  sleep: never\n",
-            "\n".repeat(blank_lines)
-        );
-        plan::derive(&config(&source), &registry, &Auxiliary::new()).expect("a plan")
+        let source = format!("{}sleep: never\n", "\n".repeat(blank_lines));
+        plan::derive(&common::alone(&source), &registry, &Auxiliary::new()).expect("a plan")
     };
     let (near, far) = (at_line(0), at_line(4));
     let asked = |plan: &plan::Plan| {
@@ -971,9 +973,9 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
             declared.at.line,
             declared.at.column
         ),
-        ("system.sleep", 3, 10)
+        ("sleep", 1, 8)
     );
-    assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(7));
+    assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(5));
     assert_eq!(near.key, far.key, "the same work, wherever it is written");
 
     // And what every image gets was asked for by nobody.

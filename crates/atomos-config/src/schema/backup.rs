@@ -13,12 +13,10 @@
 //! [Q-271]: ../../../../docs/QUESTIONS.md
 //! [Q-297]: ../../../../docs/QUESTIONS.md
 
-use std::str::FromStr;
-
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use super::units::{Duration, Malformed};
+use super::units::Duration;
 use super::{VaultRef, at};
 use crate::error::{Error, Location};
 
@@ -93,65 +91,6 @@ pub const FROM_SNAPSHOTS: &str = "read from its datasets' snapshots alone";
 /// start 30 days after its first at the most.
 pub const LONGEST_DAYS: u64 = 30;
 
-/// How often a machine backs up, as its file writes it: a duration, whole
-/// days of it -- or a former word for one (Q-331), read as it while the
-/// file is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Every {
-    /// A duration: `1d`, `7d`.
-    Duration(Duration),
-    /// `daily`, the former spelling of `1d`.
-    Daily,
-    /// `weekly`, the former spelling of `7d`.
-    Weekly,
-}
-
-impl Every {
-    /// What a field of it expects.
-    const EXPECTED: &'static str = "a duration in whole days -- 1d, 7d";
-
-    /// The duration it is: a former word's, `1d` or `7d`.
-    #[must_use]
-    pub fn duration(&self) -> Duration {
-        match self {
-            Self::Duration(duration) => duration.clone(),
-            Self::Daily => Duration::of_days(1),
-            Self::Weekly => Duration::of_days(7),
-        }
-    }
-}
-
-impl FromStr for Every {
-    type Err = Malformed;
-
-    /// Read one from its text.
-    fn from_str(text: &str) -> Result<Self, Malformed> {
-        match text {
-            "daily" => Ok(Self::Daily),
-            "weekly" => Ok(Self::Weekly),
-            _ => text.parse().map(Self::Duration).map_err(|_| Malformed {
-                expected: Self::EXPECTED,
-            }),
-        }
-    }
-}
-
-impl super::former::Said for Every {
-    fn said(&self) -> String {
-        match self {
-            Self::Duration(duration) => duration.to_string(),
-            Self::Daily => "daily".to_owned(),
-            Self::Weekly => "weekly".to_owned(),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Every {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        super::units::read(deserializer, Self::EXPECTED)
-    }
-}
-
 /// When a timer starts a backup made every `days` days, as `OnCalendar=`
 /// says it: `daily` and `weekly` for a day and a week; for any other number,
 /// the first of each month and every `days` days after it, so that two
@@ -172,50 +111,68 @@ pub fn calendar(days: u64) -> String {
 pub struct Backup {
     /// Where: the name of a target in the project's `backups`.
     pub to: Spanned<String>,
-    /// Never a setting of the machine's: a host key is its target's, written
-    /// beside the target's address in the project's `backups`. Read so that a
-    /// file writing one here is refused, and told where it belongs.
+    /// The key the machine is let in at the target with: a vault reference
+    /// -- or, unwritten, atomos's own entry ([`login_entry`]), which the
+    /// build makes and whose public half it puts beside the project's keys,
+    /// for the target to admit.
     #[serde(default)]
-    pub host_key: Option<Spanned<String>>,
-    /// The key the machine is let in with: a vault reference.
-    pub key: Spanned<VaultRef>,
-    /// The repository's key, which restic encrypts it with: a vault reference.
-    pub repository: Spanned<VaultRef>,
+    pub login_key: Option<Spanned<VaultRef>>,
+    /// The repository's key, which restic encrypts it with: a vault
+    /// reference -- or, unwritten, atomos's own entry
+    /// ([`repository_entry`]), which the build makes.
+    #[serde(default)]
+    pub repository_key: Option<Spanned<VaultRef>>,
     /// How often: a duration in whole days, `1d` unless written.
     #[serde(default)]
-    pub every: Option<Spanned<Every>>,
+    pub every: Option<Spanned<Duration>>,
     /// The target `to` names, as the project declares it: never written,
     /// found as the project is assembled.
     #[serde(skip)]
     pub target: Option<Destination>,
 }
 
-impl super::former::Spelled for Backup {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        let former = self
-            .every
-            .take_if(|every| !matches!(every.value, Every::Duration(_)));
-        super::former::read_as_successor(
-            path,
-            ("backup.every", former),
-            ("backup.every", &mut self.every),
-            |word| Every::Duration(word.duration()),
-            translated,
-        )
-    }
+/// The entry of the project's vault atomos makes for the key `machine` is let
+/// in at its target with, where its file names none: `backup_login_<machine>`
+/// -- with an underscore, which no name a person gives an entry has.
+#[must_use]
+pub fn login_entry(machine: &str) -> String {
+    format!("backup_login_{machine}")
+}
+
+/// The entry atomos makes for `machine`'s repository key, where its file
+/// names none: `backup_repository_<machine>`.
+#[must_use]
+pub fn repository_entry(machine: &str) -> String {
+    format!("backup_repository_{machine}")
 }
 
 impl Backup {
+    /// The entry the key `machine` is let in with is in: the one written,
+    /// or atomos's own.
+    #[must_use]
+    pub fn login(&self, machine: &str) -> String {
+        self.login_key.as_ref().map_or_else(
+            || login_entry(machine),
+            |written| written.value.entry().to_owned(),
+        )
+    }
+
+    /// The entry `machine`'s repository key is in: the one written, or
+    /// atomos's own.
+    #[must_use]
+    pub fn repository(&self, machine: &str) -> String {
+        self.repository_key.as_ref().map_or_else(
+            || repository_entry(machine),
+            |written| written.value.entry().to_owned(),
+        )
+    }
+
     /// How many days apart it backs up: written, or every day.
     #[must_use]
     pub fn days(&self) -> u64 {
         self.every
             .as_ref()
-            .and_then(|every| every.value.duration().whole_days())
+            .and_then(|every| every.value.whole_days())
             .unwrap_or(EVERY_DAYS)
     }
 
@@ -233,9 +190,9 @@ impl Backup {
 pub struct Destination {
     /// Its name, which a machine's `backup.to` says.
     pub name: Spanned<String>,
-    /// Its address: `sftp://user@host/path`, a port after the host where it
+    /// Its address, a URL: `sftp://user@host/path`, a port after the host where it
     /// is not 22.
-    pub to: Spanned<String>,
+    pub url: Spanned<String>,
     /// Its host key: `<type> <base64>`, as its `ssh_host_*_key.pub` has it.
     pub host_key: Spanned<String>,
 }
@@ -252,9 +209,9 @@ const HOST_KEY_TYPES: &[&str] = &[
 
 /// A machine's backup, on its own terms: a target it can name, and what that
 /// takes. That the machine has a pool to back up is the coherence check's.
-pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), Error> {
+pub(super) fn validate(path: &str, backup: &Backup, machine: &str) -> Result<(), Error> {
     if let Some(every) = &backup.every {
-        let duration = every.value.duration();
+        let duration = &every.value;
         if !duration
             .whole_days()
             .is_some_and(|days| (1..=LONGEST_DAYS).contains(&days))
@@ -281,19 +238,8 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), Error> {
             "an address where a target's name belongs",
             "the name of a target in the project's `backups`: nas",
             format!("{:?}", backup.to.value),
-            "declare the target once in the project file -- `backups: [{name: nas, to: <this \
+            "declare the target once in the project file -- `backups: [{name: nas, url: <this \
              address>, host_key: <its host key>}]` -- and name it here: `to: nas`",
-        ));
-    }
-    if let Some(host_key) = &backup.host_key {
-        return Err(invalid(
-            path,
-            at(host_key),
-            "backup.host_key",
-            "a host key beside a target's name",
-            "nothing: the project's target carries its own",
-            "a host key".to_owned(),
-            "take it out here, and write it where the project names the target",
         ));
     }
     if backup.target.is_none() {
@@ -304,16 +250,44 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), Error> {
             "a target nothing names",
             "the name of a target in the project's `backups`",
             format!("{:?}", backup.to.value),
-            "declare the target in the project file, `backups: [{name, to, host_key}]`, \
+            "declare the target in the project file, `backups: [{name, url, host_key}]`, \
              under the name written here",
         ));
     }
     // Each a reference, never the secret itself, and to an entry a person
     // names -- not one of atomos's own, each of which is one machine's: the
     // CA's key, a tunnel end's, a machine vault's passphrase.
-    super::vault_ref::validate(path, "backup.key", &backup.key)?;
-    super::vault_ref::validate(path, "backup.repository", &backup.repository)
+    for (field, written, made) in [
+        ("backup.login_key", &backup.login_key, login_entry(machine)),
+        (
+            "backup.repository_key",
+            &backup.repository_key,
+            repository_entry(machine),
+        ),
+    ] {
+        match written {
+            Some(written) => super::vault_ref::validate(path, field, written)?,
+            // atomos's own entry, of the machine's name: one the vault takes.
+            None if made.len() > LONGEST_ENTRY => {
+                return Err(invalid(
+                    path,
+                    at(&backup.to),
+                    field,
+                    "a key atomos would keep under a name longer than the vault takes",
+                    &format!("an entry's name of {LONGEST_ENTRY} characters at the most"),
+                    format!("{made}, {} characters", made.len()),
+                    "name the entry the key is in, as a `vault:` reference, or shorten the \
+                     machine's name",
+                ));
+            }
+            None => {}
+        }
+    }
+    Ok(())
 }
+
+/// The longest name a vault entry may have.
+const LONGEST_ENTRY: usize = 64;
 
 /// The project's targets, each on its own terms and each named once.
 ///
@@ -329,7 +303,7 @@ pub fn validate_targets(path: &str, targets: &[Destination]) -> Result<(), Error
             super::units::NAME,
             "a machine's `backup.to` names it",
         )?;
-        sftp(path, &target.to, "backups.to")?;
+        sftp(path, &target.url, "backups.url")?;
         validate_host_key(path, &target.host_key, "backups.host_key")?;
     }
     let names: Vec<Spanned<String>> = targets.iter().map(|target| target.name.clone()).collect();

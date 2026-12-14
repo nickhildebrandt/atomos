@@ -12,11 +12,11 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{build_from, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
-use super::vm::as_a_project;
+use super::vm::changed_in_its_project;
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
-const BOUNDED_CONFIGURATION: &str = include_str!("../../data/machines/bounded.atomos.yaml");
+const BOUNDED_CONFIGURATION: &str = "data/machines/bounded/bounded.atomos.yaml";
 
 /// The key [`BOUNDED_CONFIGURATION`] gives `ada`, which the test replaces.
 const EXAMPLE_KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";
@@ -72,10 +72,9 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = as_a_project(
-        at,
-        &BOUNDED_CONFIGURATION.replace(EXAMPLE_KEY, public.trim()),
-    );
+    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        fixture.replace(EXAMPLE_KEY, public.trim())
+    });
     let disk = build_from(at, &configuration.display().to_string());
     let file = at.join("bounded.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");

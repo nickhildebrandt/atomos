@@ -41,15 +41,17 @@ const SENTINEL: &str = "__sandbox";
 
 /// The machine most builds here are of: it asks for an installer medium
 /// besides its UKI, which nothing builds yet and every build says.
-const MACHINE: &str = "name: gw\noutputs:\n  - uki\n  - live_installer\n";
+const MACHINE: &str = "outputs:\n  - uki\n  - live_installer\n";
+
+/// The project [`VAULTED`] is a machine of: the network it dials.
+const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";
 
 /// A machine whose vault opens at boot, for its provider's password, and
 /// keeps its runtime half on its pool.
-const VAULTED: &str = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
-                       address: pppoe\n    internet: exposed\n    pppoe:\n      \
-                       username: atomos\n      password: vault:isp\nstorage:\n  pools:\n    \
-                       - name: data\n      disks: 1\n      mirrored: false\n      \
-                       subvolumes:\n        - name: home\n          path: /srv/home\n\
+const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
+                       username: atomos\n      password: vault:isp\npools:\n  \
+                       - name: data\n    disks: 1\n    mirrored: false\n    \
+                       datasets:\n      - name: home\n        path: /srv/home\n\
                        vault:\n  unlock: passphrase\n";
 
 /// A test, given the directory it may work in.
@@ -179,6 +181,7 @@ impl outputs::Outputs for Files {
 /// it has none -- the lock list it takes, and how, and the vault it is
 /// handed.
 struct Building {
+    project: &'static str,
     machine: &'static str,
     root: String,
     components: &'static [&'static str],
@@ -196,6 +199,7 @@ impl Building {
     /// components, installing the greeting, keeping the lock list `lock`.
     fn of(root: String, lock: Lock) -> Self {
         Self {
+            project: "",
             machine: MACHINE,
             root,
             components: &["main", "rescue"],
@@ -229,7 +233,7 @@ struct Outcome {
 /// One whole build in `work`, on `cache` and with the sandbox's packages
 /// kept there, as `asked` says.
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
-    let config = common::config(asked.machine);
+    let config = common::on(asked.project, asked.machine);
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     if let Some(names) = asked.names {
         modules.push(Box::new(Installs {
@@ -954,6 +958,7 @@ fn a_vault_carried(work: &Path) {
     let served = Served::start();
     let (cache, lock) = empty_cache(work);
     let quiet = |vault| Building {
+        project: DIALLED,
         machine: VAULTED,
         vault,
         ..Building::of(served.root(), lock.clone())
@@ -993,6 +998,7 @@ fn a_vault_carried(work: &Path) {
         work,
         &cache,
         Building {
+            project: "",
             machine: MACHINE,
             ..quiet(Some("the sealed vault"))
         },

@@ -14,11 +14,10 @@ pub mod backup;
 pub mod bonds;
 mod delivery;
 pub mod dns;
-pub mod drivers;
 pub mod dyndns;
 pub(crate) mod files;
 pub mod firewall;
-pub mod former;
+pub mod hardware;
 pub mod journal;
 pub mod kiosk;
 pub mod mounts;
@@ -42,8 +41,6 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
-use serde::Deserialize;
-
 use crate::Spanned;
 use crate::error::{Error, Location};
 use dns::Dns;
@@ -51,40 +48,34 @@ use firewall::Firewall;
 use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
-use storage::Storage;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use files::{FileCopy, parse_mode};
 pub use packages::is_package_name;
 pub use ssh::{GENERATE, Ssh, SshUser};
-pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
+pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep};
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
 pub use users::{DEFAULT_SHELL, User};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
-/// check reads it.
-///
-/// `N` is what a network entry is: the whole [`Network`] in the machine as it
-/// is assembled, and a [`crate::project::Attachment`] -- what is the
-/// machine's own on a network of its project -- in the file a person writes
-/// for one machine of a project.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, bound(deserialize = "N: Deserialize<'de>"))]
-pub struct Config<N = Network> {
+/// check reads it -- assembled from its entry, its file and the project's
+/// blocks it is on ([`crate::project::assemble_every`]), and never read from text:
+/// what a person writes is a [`crate::project::MachineFile`] and the
+/// project's file, and nothing reads a second dialect of the two.
+#[derive(Debug)]
+pub struct Config {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one.
     pub name: Spanned<String>,
 
     /// The one domain this instance answers under, inside and out. Networks
     /// take subdomains below it.
-    #[serde(default)]
     pub domain: Option<Spanned<String>>,
 
     /// Free text for a human reader, on one line: it becomes `PRETTY_NAME` in
     /// `os-release`.
-    #[serde(default)]
     pub description: Option<Spanned<String>>,
 
     /// Values this configuration looks up once, before anything is built.
@@ -92,33 +83,48 @@ pub struct Config<N = Network> {
     /// Each may be used anywhere in the file as `{{ name }}`: the file is
     /// rendered with the resolved values and only then parsed (§14b), so what
     /// reaches the rest of the schema has nothing left to look up.
-    #[serde(default)]
     pub variables: std::collections::BTreeMap<String, Spanned<variables::Variable>>,
 
-    /// Hostname, timezone, keyboard and locale.
-    #[serde(default)]
-    pub system: Option<System>,
+    /// The host name, where it is not the machine's name: a class's, which
+    /// each device fills with digits of its machine ID at boot (Q-273). Never
+    /// written: derived as the project is assembled.
+    pub hostname: Option<Spanned<String>>,
+
+    /// IANA timezone, e.g. `Europe/Berlin`: its site's, and `UTC` where it
+    /// is at none.
+    pub timezone: Option<Spanned<String>>,
+
+    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
+    pub keyboard: Option<Spanned<String>>,
+
+    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
+    pub locale: Option<Spanned<String>>,
+
+    /// The country this machine is in, as an ISO 3166 code: `DE` -- its
+    /// site's, where the site says one. Absent, it is derived from the
+    /// timezone and the locale ([`crate::country`]); the site says it for the
+    /// rare case the derivation cannot settle -- a zone that spans a border
+    /// (Q-067). Today it decides one thing, the wireless regulatory domain.
+    pub country: Option<Spanned<String>>,
+
+    /// Whether the machine may sleep: `allowed`, the default, or `never`.
+    pub sleep: Option<Spanned<system::Sleep>>,
 
     /// Debian packages to install. Recommends are never pulled in.
-    #[serde(default)]
     pub packages: Vec<Spanned<String>>,
 
     /// Files copied into the image at build time.
-    #[serde(default)]
     pub files: Vec<FileCopy>,
 
     /// Accounts and their groups; who logs in over SSH, and by which keys,
     /// is `ssh.users`'.
-    #[serde(default)]
     pub users: Vec<User>,
 
     /// Logical networks and what we are on each of them.
-    #[serde(default)]
-    pub networks: Vec<N>,
+    pub networks: Vec<Network>,
 
-    /// Sockets bundled into one port, for a network's `port` to name, when
+    /// Sockets bundled into one port, for a network's `socket` to name, when
     /// every machine this file builds has the same ones (Q-119).
-    #[serde(default)]
     pub bonds: Vec<bonds::Bond>,
 
     /// Which hardware this machine has to work with, in coarse categories.
@@ -126,204 +132,127 @@ pub struct Config<N = Network> {
     /// Everything here adds; nothing here takes anything away (§12c). An empty
     /// list is a machine with the Debian standard and no more, which is what a
     /// server wants.
-    #[serde(default)]
-    pub drivers: Vec<Spanned<drivers::Driver>>,
+    pub hardware: Vec<Spanned<hardware::Hardware>>,
 
     /// Where this machine asks about names it does not serve. Needed once it
     /// serves a network of its own, and meaningless before that.
-    #[serde(default)]
     pub dns: Option<Spanned<Dns>>,
 
     /// Who may reach whom. Everything not written is denied.
-    #[serde(default)]
     pub firewall: Firewall,
 
     /// The operator's own tests (Q-186): each a claim the image carries
     /// beside the ones the configuration implies.
-    #[serde(default)]
     pub tests: Vec<operator_tests::Test>,
 
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
-    #[serde(default)]
     pub kiosk: Option<Spanned<Kiosk>>,
 
     /// Remote access. Absent means SSH is off.
-    #[serde(default)]
     pub ssh: Option<Ssh>,
 
     /// The devices that may join a network from anywhere, over `WireGuard`
-    /// (Q-132). Absent means none may.
-    #[serde(default)]
+    /// (Q-132): the tunnels of the project's networks this machine provides,
+    /// taken from the project as it is assembled. None where it provides none.
     pub wireguard: Vec<wireguard::WireGuard>,
 
     /// The instance's domain kept pointing at the machine's public address
     /// (Q-135). Absent means it is kept by nobody here.
-    #[serde(default)]
     pub dyndns: Option<dyndns::Dyndns>,
 
     /// Where the machine's pools are backed up, and how often (round 15, V6).
     /// Absent means nowhere.
-    #[serde(default)]
     pub backup: Option<backup::Backup>,
 
     /// The machine's PostgreSQL and its databases (Q-141, Q-257). Absent
     /// means none.
-    #[serde(default)]
     pub postgres: Option<Spanned<postgres::Postgres>>,
 
     /// Programs run as services of the operator's own (M3.22, Q-314), each
     /// under a unit atomos writes and confines, reached on its ports from
     /// the networks it names. Absent means none.
-    #[serde(default)]
     pub services: Vec<services::Service>,
 
-    /// How the vault opens (Q-123). Required once anything references a
-    /// secret, and meaningless before that.
-    #[serde(default)]
+    /// How the vault opens (Q-123, Q-405): required once anything needs a
+    /// vault, and meaningless before that.
     pub vault: Option<Spanned<vault::Vault>>,
 
-    /// Pools and the subvolumes mounted from them.
-    #[serde(default)]
-    pub storage: Option<Storage>,
+    /// Everything persistent: the ZFS pools, and the datasets mounted from
+    /// them. More than one is normal: `system` and `backup`, say. None is a
+    /// stateless machine.
+    pub pools: Vec<storage::Pool>,
 
     /// Filesystems that exist already, mounted by their UUID or their label:
     /// the one storage a machine without pools has.
-    #[serde(default)]
     pub mounts: Vec<Mount>,
 
     /// How long the journal keeps what it is told, and how much of the pool
     /// it may take (Q-136). Absent means atomos's own: 90 days, and
     /// journald's own rule for the size.
-    #[serde(default)]
     pub journal: Option<Spanned<journal::Journal>>,
 
     /// Where the clock comes from (Q-150). Absent means PTB's and Netnod's
     /// servers, over NTS.
-    #[serde(default)]
     pub time: Option<Spanned<time::Time>>,
 
     /// How this system reaches the machine it runs on. Defaults to an
     /// installation.
-    #[serde(default)]
     pub target: Option<Spanned<Target>>,
-
-    /// What only a virtual machine's image says: how large each pool's
-    /// partition is. Meaningless for any other target, and refused there.
-    #[serde(default)]
-    pub vm: Option<Spanned<vm::Vm>>,
 
     /// The warnings the configuration knows it raises, each with the reason
     /// it is right anyway (Q-225, decision 0042). Absent means none: every
     /// warning is said as one.
-    #[serde(default)]
     pub acknowledge: Vec<acknowledge::Acknowledgement>,
 
     /// The project's acknowledgements, for a machine of a project: never in
     /// a machine's file, taken from the project's as the machine is
-    /// assembled ([`crate::project::assemble`]), and answering what is
+    /// assembled ([`crate::project::assemble_every`]), and answering what is
     /// raised at a line of the project's file alone
     /// ([`crate::warnings::said`]).
-    #[serde(skip)]
     pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
 
     /// What a build run produces. Defaults to the UKI alone, and sits last in
     /// the file because it is the last thing worth knowing.
-    #[serde(default)]
     pub outputs: Vec<Spanned<Artefact>>,
 
     /// The one machine this configuration is built for, when the build is
     /// given its settings: never in the file, which describes a system and
     /// not a machine ([`crate::machine`]).
-    #[serde(skip)]
     pub machine: Option<crate::machine::Machine>,
 
     /// Where the values a machine of a project takes from the project were
     /// written there, each with the field it is: never in a file, recorded as
-    /// the machine is assembled ([`crate::project::assemble`]), and what says
+    /// the machine is assembled ([`crate::project::assemble_every`]), and what says
     /// that a claim's line is the project file's rather than the machine's.
-    #[serde(skip)]
     pub from_the_project: Vec<crate::project::FromTheProject>,
 
     /// A field a machine's file of a project writes with nothing in it:
     /// found as the file is read ([`crate::project::machine`]) and said once
     /// the assembled machine's own fields are checked -- a field's own check
     /// says more of an empty list it requires.
-    #[serde(skip)]
     pub written_empty: Option<Box<crate::error::Error>>,
-
-    /// Every former spelling the file was read with, translated (Q-331): said
-    /// as a warning, never in a file.
-    #[serde(skip)]
-    pub translated: Vec<former::Translated>,
 
     /// The instance's own root this machine trusts, where a machine of its
     /// project serves NTS with a certificate of the internal CA: never in a
     /// file, derived as
     /// the project is assembled ([`crate::project::assemble_every`]).
-    #[serde(skip)]
     pub trust: Option<crate::project::Trust>,
 
     /// The project's tests this machine asks of the others, `machine` naming
     /// it: never in a file, taken from the project's as it is assembled.
     /// Each keeps its `on`, the machine asked, where its kind does not say.
-    #[serde(skip)]
     pub asks: Vec<operator_tests::Test>,
 
     /// This machine's half of each link between sites it is an end of
     /// (Q-274): never in a file, derived as the project is assembled.
-    #[serde(skip)]
     pub links: Vec<crate::project::LinkEnd>,
 
     /// Where the machine takes a newer version of itself from, and whose
     /// signature it takes one under (decision 0067): never in a machine's
     /// file, taken from the project's `update` and `administrators` as it is
     /// assembled.
-    #[serde(skip)]
     pub published: Option<update::Published>,
-}
-
-impl<N> Config<N> {
-    /// Every former spelling the file writes read as its successor (Q-331),
-    /// and kept in `translated`, before anything is checked.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Contradiction`] where a former spelling is written
-    /// beside its successor; [`Error::Invalid`] where an entry says
-    /// neither of a required one.
-    pub(crate) fn read_former_spellings(&mut self, path: &str) -> Result<(), Error>
-    where
-        N: former::Spelled,
-    {
-        use former::Spelled as _;
-        let translated = &mut self.translated;
-        for network in &mut self.networks {
-            network.read_former_spellings(path, translated)?;
-        }
-        if let Some(ssh) = &mut self.ssh {
-            ssh.read_former_spellings(path, translated)?;
-        }
-        if let Some(storage) = &mut self.storage {
-            storage.read_former_spellings(path, translated)?;
-        }
-        if let Some(backup) = &mut self.backup {
-            backup.read_former_spellings(path, translated)?;
-        }
-        if let Some(postgres) = &mut self.postgres {
-            postgres.value.read_former_spellings(path, translated)?;
-        }
-        if let Some(dyndns) = &mut self.dyndns {
-            dyndns.read_former_spellings(path, translated)?;
-        }
-        for file in &mut self.files {
-            file.read_former_spellings(path, translated)?;
-        }
-        for test in &mut self.tests {
-            test.read_former_spellings(path, translated)?;
-        }
-        Ok(())
-    }
 }
 
 impl Config {
@@ -341,18 +270,13 @@ impl Config {
     /// and one without is stateless, whatever it is delivered as.
     #[must_use]
     pub fn is_persistent(&self) -> bool {
-        self.storage
-            .as_ref()
-            .is_some_and(|storage| !storage.pools.is_empty())
+        !self.pools.is_empty()
     }
 
     /// Whether any of its pools is encrypted.
     #[must_use]
     pub fn has_an_encrypted_pool(&self) -> bool {
-        self.storage
-            .iter()
-            .flat_map(|storage| &storage.pools)
-            .any(storage::Pool::is_encrypted)
+        self.pools.iter().any(storage::Pool::is_encrypted)
     }
 
     /// Whether `network` is a `WireGuard` network of its own: one an access
@@ -408,17 +332,14 @@ impl Config {
         self.vault
             .as_ref()
             .filter(|vault| vault.value.unlock.value.opens_at_boot())
-            .and(self.storage.as_ref())
-            .and_then(|storage| storage.pools.first())
+            .and(self.pools.first())
     }
 
     /// The pool this machine keeps its journal on (Q-136): its first. None
     /// for a stateless machine, whose journal is in memory.
     #[must_use]
     pub fn journal_pool(&self) -> Option<&storage::Pool> {
-        self.storage
-            .as_ref()
-            .and_then(|storage| storage.pools.first())
+        self.pools.first()
     }
 
     /// The pool PostgreSQL keeps its data on, where it runs and the machine
@@ -426,7 +347,7 @@ impl Config {
     #[must_use]
     pub fn postgres_pool(&self) -> Option<&storage::Pool> {
         self.postgres.as_ref()?;
-        self.storage.as_ref()?.pools.first()
+        self.pools.first()
     }
 
     /// How many days the journal keeps an entry.
@@ -455,9 +376,8 @@ impl Config {
         if let Some(machine) = &self.machine {
             return &machine.hostname;
         }
-        self.system
+        self.hostname
             .as_ref()
-            .and_then(|system| system.hostname.as_ref())
             .map_or(self.name.value.as_str(), |hostname| hostname.value.as_str())
     }
 
@@ -550,13 +470,10 @@ impl Config {
     pub fn validate(&self, path: &str) -> Result<(), Error> {
         // A secret written into the file is said before anything else is.
         networks::secrets(path, &self.networks)?;
-        validate_name(path, &self.name)?;
         if let Some(description) = &self.description {
             validate_description(path, description)?;
         }
-        if let Some(system) = &self.system {
-            system.validate(path)?;
-        }
+        self.validate_identity(path)?;
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         operator_tests::validate(path, &self.tests)?;
@@ -574,10 +491,8 @@ impl Config {
             .map(|access| access.network.value.as_str())
             .collect();
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
-        drivers::validate(path, &self.drivers)?;
-        if let Some(vm) = &self.vm {
-            vm::validate(path, &vm.value)?;
-        }
+        hardware::validate(path, &self.hardware)?;
+        vm::validate(path, &self.pools)?;
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
@@ -586,9 +501,7 @@ impl Config {
         if let Some(domain) = &self.domain {
             validate_domain(path, domain)?;
         }
-        if let Some(storage) = &self.storage {
-            storage::validate(path, storage)?;
-        }
+        storage::validate(path, &self.pools)?;
         mounts::validate(path, &self.mounts)?;
         if let Some(journal) = &self.journal {
             journal::validate(path, &journal.value)?;
@@ -604,7 +517,7 @@ impl Config {
             dyndns::validate(path, dyndns)?;
         }
         if let Some(backup) = &self.backup {
-            backup::validate(path, backup)?;
+            backup::validate(path, backup, &self.name.value)?;
         }
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
@@ -655,19 +568,6 @@ pub(crate) fn validate_description(path: &str, description: &Spanned<String>) ->
             .to_owned(),
     }
     .at())
-}
-
-/// The machine's name, by the one grammar: it reaches `os-release`, the
-/// cache's chain, and the host name where `system.hostname` says none.
-fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
-    units::named(
-        path,
-        "name",
-        name,
-        units::NAME,
-        "reaches os-release and the cache, and is the host name unless system.hostname says \
-         another",
-    )
 }
 
 /// The names set aside for use inside a network, which no resolver on the
@@ -878,14 +778,7 @@ impl Config {
                 ("dyndns.key", dyndns.key.as_ref()),
             ]
         });
-        let backup = self.backup.iter().flat_map(|backup| {
-            [
-                ("backup.key", Some(&backup.key)),
-                ("backup.repository", Some(&backup.repository)),
-            ]
-        });
-        dyndns
-            .chain(backup)
+        let mut out: Vec<Reference<'_>> = dyndns
             .filter_map(|(field, reference)| {
                 reference.map(|reference| Reference {
                     field,
@@ -893,7 +786,27 @@ impl Config {
                     entry: reference.value.entry().into(),
                 })
             })
-            .collect()
+            .collect();
+        // The backup's two keys: each as written, or atomos's own entry,
+        // which the build makes where the vault lacks it -- said at `to`.
+        if let Some(backup) = &self.backup {
+            let machine = self.name.value.as_str();
+            for (field, written, entry) in [
+                ("backup.login_key", &backup.login_key, backup.login(machine)),
+                (
+                    "backup.repository_key",
+                    &backup.repository_key,
+                    backup.repository(machine),
+                ),
+            ] {
+                out.push(Reference {
+                    field,
+                    at: written.as_ref().map_or_else(|| at(&backup.to), at),
+                    entry: entry.into(),
+                });
+            }
+        }
+        out
     }
 
     /// Every secret this configuration names, in the order it names them.
@@ -1001,12 +914,8 @@ impl Config {
     /// A test that holds where it does not answer names nothing in use.
     #[must_use]
     pub fn names_in_use(&self, domain: &str) -> Vec<NameInUse> {
-        let (field, line) = match self
-            .system
-            .as_ref()
-            .and_then(|system| system.hostname.as_ref())
-        {
-            Some(hostname) => ("system.hostname", at(hostname)),
+        let (field, line) = match self.hostname.as_ref() {
+            Some(hostname) => ("hostname", at(hostname)),
             None => ("name", at(&self.name)),
         };
         let mut out = vec![NameInUse {
@@ -1065,8 +974,8 @@ impl Config {
             .and_then(|backup| backup.target.as_ref())
         {
             out.extend(reached(
-                backup::sftp_parts(&target.to.value).map(|(_, host, ..)| host),
-                &target.to,
+                backup::sftp_parts(&target.url.value).map(|(_, host, ..)| host),
+                &target.url,
                 "backup.target",
                 "the server the machine backs up to",
             ));

@@ -321,8 +321,7 @@ updated is the instance's `domain`:
 
 ```yaml
 dyndns:
-  protocol: dyndns2            # or rfc2136
-  server: https://dyndns.example.net/nic/update
+  dyndns2: https://dyndns.example.net/nic/update   # or rfc2136: <server>
   username: office
   password: vault:dyndns       # rfc2136: key_name, key: vault:...
   address_from: https://checkip.example.net   # only behind NAT
@@ -912,7 +911,9 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   own, which a test image alone lets in; and a device's own file, handed with
   `--peer`, which the prober stands as instead.
 - **Whether clients reach each other is a property of the network** (Q-160,
-  Q-199): `clients: together | isolated`, `together` by default everywhere.
+  Q-199): `clients: together | isolated`, `together` by default everywhere;
+  spelt `isolation: none | clients` since 2026-12-14, one word being of one
+  kind -- `clients` is a list wherever else it is written.
   There is no "VPN network": the user declares networks, and WireGuard peers
   join one. The separation of a VPN network's peers built for Q-160 goes
   without replacement. On a wire, isolation is the switch's job —
@@ -1293,6 +1294,31 @@ blocks (`apps`, `postgres`, `containers`, `tests`), and that is where code is
 still being written — hence the order. With it comes a **complete example
 configuration as the reference**, passing the check, and a project example
 with several machines.
+
+### The language audit, carried out (2026-12-14)
+
+Every rename of the language audit is built (M3.49): `pools`, `datasets`,
+`socket`/`sockets`, the top-level `keyboard`, `locale` and `sleep`, a pool's
+`size` (since spelt `capacity`), a test's `by`, `to` and `reachable`, `backups[].url`, the backup's
+`login_key` and `repository_key`, a kiosk's `display: graphical | text`,
+`hardware`, `dns.tls_name`, `postgres.logged_after` and a route's `groups`
+(since `client_groups`, as the firewall's own; with `isolation` and a test's
+`authenticated`, one word being of one kind -- the second review's N3);
+the written machine file is a type of its own (`project::MachineFile`), and
+nothing reads the assembled machine from text. What waits, each for its
+reason:
+
+- **A pool encrypted where nothing is written** (finding 5, Q-337 f) waits
+  for the vault that opens itself at boot (M8.4, M20.4): until then an
+  encrypted pool is one nothing opens at boot, and a default that leaves a
+  machine's data shut is weaker than refusing.
+- **`vault.unlock` without a default** until the same: the TPM's way, the one
+  regular way (Q-405), opens nothing at boot yet, so no way is safe to fill
+  in (D2 rung 5). The default is the TPM's once M8.4 seals a vault to it.
+- **A person's keys declared once, in the project** (finding 24) revisits a
+  recorded rationale ("written where it is let in"): the owner's to decide.
+- **`render --effective` and a JSON Schema for editors** (step 12 of the
+  audit's plan) are tooling, not language: a block of their own.
 
 ### Rules
 

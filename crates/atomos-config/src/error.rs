@@ -138,7 +138,7 @@ pub struct Invalid {
     pub path: String,
     /// The declaration at fault.
     pub location: Location,
-    /// The field path, as the user wrote it, e.g. `system.hostname`.
+    /// The field path, as the user wrote it, e.g. `hostname`.
     pub field: String,
     /// What is wrong, in one clause.
     pub problem: String,
@@ -193,14 +193,14 @@ mod tests {
         let invalid = Invalid {
             path: "gw.yaml".to_owned(),
             location: place,
-            field: "system.hostname".to_owned(),
+            field: "hostname".to_owned(),
             problem: "too long".to_owned(),
             expected: "a name".to_owned(),
             found: "x".to_owned(),
             remedy: "shorten it".to_owned(),
         }
         .at();
-        assert_eq!(invalid.field(), "system.hostname");
+        assert_eq!(invalid.field(), "hostname");
         let contradiction = Error::Contradiction(Box::new(Contradiction {
             path: "gw.yaml".to_owned(),
             problem: "two things".to_owned(),

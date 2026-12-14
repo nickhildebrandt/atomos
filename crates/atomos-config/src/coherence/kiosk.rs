@@ -19,8 +19,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
     its_own_page_is_allowed(path, kiosk)?;
-    let user = it_runs_as_one_account(path, kiosk, block)?;
-    it_runs_as_a_service_user(path, config, user)?;
+    it_runs_as_a_service_user(path, config, &kiosk.user)?;
     Ok(())
 }
 
@@ -102,7 +101,7 @@ fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Res
     }
     if kiosk.url.is_some()
         && let Some(display) = &kiosk.display
-        && display.value == Display::Console
+        && display.value == Display::Text
     {
         return Err(refused(
             path,
@@ -115,26 +114,9 @@ fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Res
     Ok(())
 }
 
-/// A declared account, and never root (Q-226): what a kiosk shows, and
-/// whoever gets at it through the screen, would have the whole machine.
-fn it_runs_as_one_account<'k>(
-    path: &str,
-    kiosk: &'k Kiosk,
-    block: Location,
-) -> Result<&'k Spanned<String>, Error> {
-    match &kiosk.user {
-        Some(user) => Ok(user),
-        None => Err(refused(
-            path,
-            "the kiosk runs as nobody in particular",
-            (block, "kiosk", "no `user`"),
-            "name the service account it runs as with `user`: a kiosk never runs as root \
-             (Q-226), and the devices it needs are given to its account by name",
-        )),
-    }
-}
-
-/// The kiosk runs as an account `users` declares, and one nobody logs in as.
+/// The kiosk runs as an account `users` declares, and one nobody logs in as:
+/// never root (Q-226), as what it shows, and whoever gets at it through the
+/// screen, would have the whole machine.
 ///
 /// A requirement, never filled in (§11c): the account is named, not made up.
 /// And a service account, as a service's is: the kiosk is shown to whoever

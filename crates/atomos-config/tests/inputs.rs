@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use atomos_config::error::Error;
-use atomos_config::{inputs, read};
+use atomos_config::{inputs, project};
 
 /// A directory of its own per test, so they can run in parallel.
 struct Workspace(tempfile::TempDir);
@@ -44,11 +44,11 @@ impl Workspace {
     }
 
     fn config(&self, body: &str) -> PathBuf {
-        self.write("gw.yaml", body)
+        self.write("gw.atomos.yaml", body)
     }
 
     /// Write a configuration and require the input check to pass it.
-    fn accepts(&self, body: &str) {
+    fn passes(&self, body: &str) {
         let path = self.config(body);
         check(&path).unwrap_or_else(|error| {
             panic!("should be accepted:\n{}", atomos_journal::said(&error))
@@ -59,7 +59,8 @@ impl Workspace {
 fn check(config_path: &Path) -> Result<(), Error> {
     let source = fs::read_to_string(config_path).expect("read config");
     let display = config_path.display().to_string();
-    let config = read(&display, &source).expect("levels one and two must pass first");
+    let config =
+        project::alone(&display, "gw", &source).expect("levels one and two must pass first");
     inputs::check(&config, config_path)
 }
 
@@ -78,17 +79,17 @@ fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
 fn a_source_that_is_there_passes() {
     let ws = Workspace::new("present");
     ws.write("motd", "hello\n");
-    let config = ws.config("name: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./motd\n    to: /etc/motd\n");
     check(&config).expect("the source exists");
 }
 
 #[test]
 fn a_missing_source_fails_at_the_line_it_was_written_on() {
     let ws = Workspace::new("missing");
-    let config = ws.config("name: gw\nfiles:\n  - from: ./mtod\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./mtod\n    to: /etc/motd\n");
     let invalid = expect_invalid_inputs(&config);
     assert_eq!(invalid.field, "files.from");
-    assert_eq!(invalid.location.line, 3);
+    assert_eq!(invalid.location.line, 2);
     assert!(
         invalid.remedy.contains("the build has not started"),
         "{}",
@@ -101,7 +102,7 @@ fn the_resolved_path_reads_cleanly() {
     // `./motd` resolves to `<dir>/motd`, not `<dir>/./motd`: the path goes
     // into an error message and the second reads like a bug in the tool.
     let ws = Workspace::new("clean");
-    let config = ws.config("name: gw\nfiles:\n  - from: ./nope\n    to: /etc/motd\n");
+    let config = ws.config("files:\n  - from: ./nope\n    to: /etc/motd\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(!invalid.found.contains("/./"), "{}", invalid.found);
 }
@@ -110,7 +111,7 @@ fn the_resolved_path_reads_cleanly() {
 fn a_directory_is_not_a_file_unless_the_copy_says_so() {
     let ws = Workspace::new("dir");
     fs::create_dir(ws.path().join("stuff")).expect("create dir");
-    let config = ws.config("name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n");
+    let config = ws.config("files:\n  - from: ./stuff\n    to: /etc/stuff\n");
     let invalid = expect_invalid_inputs(&config);
     assert_eq!(
         invalid.problem,
@@ -129,8 +130,8 @@ fn a_recursive_copy_of_a_directory_is_accepted() {
     fs::create_dir_all(ws.path().join("stuff/deeper")).expect("create dirs");
     fs::write(ws.path().join("stuff/a"), "one").expect("write");
     fs::write(ws.path().join("stuff/deeper/b"), "two").expect("write");
-    ws.accepts(
-        "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+    ws.passes(
+        "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     );
 }
@@ -140,7 +141,7 @@ fn a_recursive_copy_of_something_that_is_not_a_directory_is_refused() {
     let ws = Workspace::new("not-a-tree");
     fs::write(ws.path().join("one"), "x").expect("write");
     let invalid = expect_invalid_inputs(&ws.config(
-        "name: gw\nfiles:\n  - from: ./one\n    to: /etc/one\n    \
+        "files:\n  - from: ./one\n    to: /etc/one\n    \
          recursive: true\n    dot_files: true\n",
     ));
     assert_eq!(
@@ -159,7 +160,7 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
     ws.executable("stuff/bin/helper", "x", 0o4755);
 
     let invalid = expect_invalid_inputs(&ws.config(
-        "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+        "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));
     assert!(
@@ -188,7 +189,7 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     fs::write(ws.path().join("srv/sshd_config.d/00-mine.conf"), "x").expect("write");
 
     let invalid = expect_invalid_inputs(&ws.config(
-        "name: gw\nfiles:\n  - from: ./etc\n    to: /etc\n    \
+        "files:\n  - from: ./etc\n    to: /etc\n    \
          recursive: true\n    dot_files: false\n",
     ));
     assert_eq!(invalid.field, "files.from");
@@ -201,8 +202,8 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     );
     assert!(invalid.remedy.contains("`ssh`"), "{}", invalid.remedy);
 
-    ws.accepts(
-        "name: gw\nfiles:\n  - from: ./srv\n    to: /srv\n    \
+    ws.passes(
+        "files:\n  - from: ./srv\n    to: /srv\n    \
          recursive: true\n    dot_files: false\n",
     );
 }
@@ -216,9 +217,9 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     fs::create_dir_all(ws.path().join("stuff")).expect("create dirs");
     ws.executable("stuff/.helper", "x", 0o4755);
 
-    let body = "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+    let body = "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
                 recursive: true\n    dot_files: ";
-    ws.accepts(&format!("{body}false\n"));
+    ws.passes(&format!("{body}false\n"));
     let invalid = expect_invalid_inputs(&ws.config(&format!("{body}true\n")));
     assert!(invalid.found.contains(".helper"), "{}", invalid.found);
 }
@@ -229,7 +230,7 @@ fn an_inherited_setuid_bit_is_refused() {
     // reach the image without appearing anywhere in the configuration.
     let ws = Workspace::new("setuid");
     ws.executable("tool", "#!/bin/sh\n", 0o4755);
-    let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
+    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setuid"), "{}", invalid.problem);
     assert!(invalid.found.contains("4755"), "{}", invalid.found);
@@ -239,7 +240,7 @@ fn an_inherited_setuid_bit_is_refused() {
 fn an_inherited_setgid_bit_is_refused_too() {
     let ws = Workspace::new("setgid");
     ws.executable("tool", "x", 0o2755);
-    let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
+    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setgid"), "{}", invalid.problem);
 }
@@ -249,9 +250,7 @@ fn writing_the_mode_out_makes_the_setuid_bit_acceptable() {
     // An explicit bit is visible and reviewable. That is the whole difference.
     let ws = Workspace::new("explicit");
     ws.executable("tool", "x", 0o4755);
-    let config = ws.config(
-        "name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n    mode: \"rwsr-xr-x\"\n",
-    );
+    let config = ws.config("files:\n  - from: ./tool\n    to: /usr/bin/tool\n    mode: \"4755\"\n");
     check(&config).expect("an explicit setuid mode is permitted");
 }
 
@@ -260,9 +259,8 @@ fn an_ordinary_mode_on_an_ordinary_source_passes() {
     let ws = Workspace::new("ordinary");
     let file = ws.write("app.conf", "key = value\n");
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("chmod");
-    let config = ws.config(
-        "name: gw\nfiles:\n  - from: ./app.conf\n    to: /etc/app.conf\n    mode: \"0600\"\n",
-    );
+    let config =
+        ws.config("files:\n  - from: ./app.conf\n    to: /etc/app.conf\n    mode: \"0600\"\n");
     check(&config).expect("nothing to object to");
 }
 
@@ -273,7 +271,7 @@ fn an_absolute_source_is_taken_as_written() {
     let ws = Workspace::new("absolute");
     let file = ws.write("shared.conf", "x");
     let config = ws.config(&format!(
-        "name: gw\nfiles:\n  - from: {}\n    to: /etc/shared.conf\n",
+        "files:\n  - from: {}\n    to: /etc/shared.conf\n",
         file.display()
     ));
     check(&config).expect("an absolute source resolves to itself");
@@ -282,8 +280,7 @@ fn an_absolute_source_is_taken_as_written() {
 #[test]
 fn an_absolute_source_that_is_missing_is_reported_as_written() {
     let ws = Workspace::new("absolute-missing");
-    let config =
-        ws.config("name: gw\nfiles:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n");
+    let config = ws.config("files:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n");
     let invalid = expect_invalid_inputs(&config);
     assert!(
         invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
@@ -303,7 +300,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
-        "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+        "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));
 
@@ -330,7 +327,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
-        "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+        "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));
 

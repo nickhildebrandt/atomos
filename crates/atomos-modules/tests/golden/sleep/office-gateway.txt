@@ -1,5 +1,5 @@
 == /etc/systemd/logind.conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: system.sleep: the lid, the keys and idling.
+# Written by atomos: sleep: the lid, the keys and idling.
 # Changes here are replaced on the next build; change the configuration instead.
 [Login]
 HandleLidSwitch=ignore
@@ -11,7 +11,7 @@ HandleHibernateKey=ignore
 HandleHibernateKeyLongPress=ignore
 IdleAction=ignore
 == /etc/systemd/sleep.conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: system.sleep: no kind of sleep, whoever asks.
+# Written by atomos: sleep: no kind of sleep, whoever asks.
 # Changes here are replaced on the next build; change the configuration instead.
 [Sleep]
 AllowSuspend=no

@@ -8,12 +8,11 @@ schema is read into hold the values' rules, and a test walks the schema for
 the names' ([where each rule is held](#where-each-rule-is-held)).
 
 There is no second spelling of anything and no version of the format: a file
-says what this atomos reads, or it is refused. Where a field is rebuilt for
-rules that hold together, its former spelling is read once more as what it
-meant, translated automatically and said as the warning
-[`former-spelling`](../warnings/former-spelling.md), and refused beside its
-successor; every such translation is named in [Former spellings](#former-spellings)
-and nowhere else (Q-331).
+says what this atomos reads, or it is refused at the field, naming it and --
+where a field was renamed -- the word written now among the keys its block
+takes. Until atomos 1.0 nothing is translated, migrated or read in a former
+spelling: a field rebuilt is refused in its old one (the owner, 2026-12-14;
+Q-331).
 
 ## The principles
 
@@ -39,46 +38,22 @@ every rule below serves:
   networks and the firewall: `validate` names a dangerous combination over
   every machine of the project, says why it is dangerous and what is right.
   Dynamic where it can be, never at the cost of a guard.
-- **Rebuilt where it must be.** Until atomos is released, a block may be
-  thrown over for rules that hold together; an existing project gets an
-  automatic translation or a clear refusal that says what to write instead.
-
-## Former spellings
-
-Each former spelling atomos still reads, what it is read as, and the
-decision that changed it. Each translation is said at every `validate` and
-build; written beside its successor, the former spelling is refused naming
-both lines.
-
-| Former | Read as | Since |
-| --- | --- | --- |
-| `networks[].public: true` | `internet: exposed` | Q-330 |
-| `networks[].public: false` | `internet: none`, the default | Q-330 |
-| `storage.pools[].subvolumes[].mount: <path>` | `path: <path>`, as a mount's `path` | Q-331 |
-| `backup.every: daily` | `every: 1d`, the default | Q-331 |
-| `backup.every: weekly` | `every: 7d` | Q-331 |
-| `ssh.users[].name: <account>` | `user: <account>` | Q-331 |
-| `postgres.clients[].databases[].name: <database>` | `database: <database>` | Q-331 |
-| `networks[].name: <network>`, in a machine's file of a project | `network: <network>` | Q-331 |
-| `tests[].from: <machine>`, in a project file, naming one of its machines | `machine: <machine>` | Q-331 |
-| `postgres.connections: <count>` | `connections: {concurrent: <count>}`, as a firewall group's | Q-331 |
-| `tests[].dhcp: <address>/<prefix>`, a network's range | `dhcp: <first>-<last>`, the run it spans, any host bit cleared | Q-331 |
-| `tests[].not: true` | `holds: false` | Q-337 |
-| `tests[].not: false` | `holds: true`, the default | Q-337 |
-| `wlan: {ssid, passphrase}`, on a network | `wifi: {ssid, passphrase}`, the word `drivers` names the card with | Q-337 |
-| `dyndns.protocol: dyndns2` with `server: <url>` | `dyndns2: <url>`, the kind as the field's name | Q-337 |
-| `dyndns.protocol: rfc2136` with `server: <server>` | `rfc2136: <server>` | Q-337 |
-| `enforce_integrity: <yes or no>`, on a pool | `mirrored: <the same>`: every block kept twice, so that an error is repaired | Q-337 |
-| `files[].mode: rw-r--r--`, the symbolic form | `mode: "0644"`, the octal it means | Q-337 |
-| `files[].owner: "0"`, `group: "0"` | `owner: root`, `group: root` | Q-337 |
+- **Rebuilt where it must be.** Until atomos 1.0, a block may be thrown over
+  for rules that hold together; an existing project gets a clear refusal that
+  says what to write instead, and nothing reads the old spelling.
 
 ## The files
 
 - **A project** is a directory with one project file, `atomos.project.yaml`,
   and a file for each machine, `<name>.atomos.yaml`. Every atomos undertaking
   is one, a single machine too ([projects](../planning/projects.md)).
-- **The project file** holds only what several machines share; **a machine's
-  file** holds only that machine. Nothing is said in both.
+- **Where each thing is said** (P2). Where a machine stands and how many
+  there are -- its `name`, `file`, `site` and `instances` -- is its entry in
+  the project file; what it is and what it does is its own file; the
+  project's nouns -- sites, networks, backup targets, links, administrators,
+  tests between machines -- are the project file's. Nothing is said in both.
+- **A machine's file is named after the machine**, `<name>.atomos.yaml`,
+  and its entry writes no `file` where it is.
 - A file is YAML, read by YAML 1.2's rules: `true` and `false` are the only
   yes and no, and `yes`, `on` or `y` are text.
 - A file is rendered before it is read ([the template language](README.md#the-whole-template-language)):
@@ -92,10 +67,15 @@ both lines.
   the abbreviations that are the thing's own name: `dns`, `dhcp`, `vlan`,
   `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`,
   `ssid`.
-- **One word for one thing, everywhere.** An address is `address` — a
-  client's in a firewall group as much as a machine's on a network; a network
-  named is `network`; a port is `port`. The [glossary](#the-glossary) lists the
-  words, and a new field takes one of them before it takes a new one.
+- **One word for one thing, everywhere, values included** (N1). An address
+  is `address` — a client's in a firewall group as much as a machine's on a
+  network; a network named is `network`; a TCP or UDP port is `port`, and a
+  machine's connector for a network its `socket`. The [glossary](#the-glossary)
+  lists the words and the values, and a new field takes one of them before
+  it takes a new one.
+- **Values name properties, never programs** (N2): a kiosk's `display:
+  graphical` or `text`, not the name of the compositor. A program's name is written only where a
+  package is meant, `package: nginx`.
 - **Enumerated values are `snake_case` English words** (`consumer`,
   `together`), and a term of its owner's keeps its owner's spelling: the
   kernel's bonding modes `active-backup` and `balance-rr`.
@@ -103,12 +83,15 @@ both lines.
 ## Blocks
 
 - **A block that is a list is named by a plural noun** — `networks`, `users`,
-  `tests`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
-  `storage`, `postgres`. The one block named for what the file does rather
+  `pools`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
+  `backup`, `postgres`. The one block named for what the file does rather
   than what it holds is `acknowledge`.
-- **Nesting only where something belongs to something**: a pool owns its
-  subvolumes, a network its peers. Nothing is nested to group fields that
-  merely sit well together.
+- **A field sits on the noun whose property it is** (P1). Nesting only where
+  something belongs to something: a pool owns its datasets and its size, a
+  network its peers. A block that wraps a single list, or groups fields only
+  because they sit well together, owns nothing and is not written: the
+  machine's `keyboard` and `locale` are its own fields, its `pools` a list of
+  the file's.
 - **What only one kind of thing has is said on that thing**, and what every
   kind has is said the same way on each: `reachable_from` is spelled alike on
   SSH and on a client of PostgreSQL.
@@ -130,8 +113,9 @@ to remember. An account's name follows the same grammar, which is Debian's
 own with the underscore left out.
 
 **What atomos names itself is told apart by its spelling**: its vault
-entries carry an underscore (`ca_root`, `wireguard_<network>`), which no
-name has; its subvolumes begin with `atomos-`, which no subvolume's name may;
+entries carry an underscore (`ca_root`, `wireguard_<network>`,
+`backup_login_<machine>`), which no name has; its datasets begin with
+`atomos-`, which no dataset's name may;
 a network's WireGuard interface ends in `-wg`, which no network's name may.
 So nothing the operator names is ever one of atomos's own.
 
@@ -213,30 +197,128 @@ with one.
   `use_…`.
 - **Where a yes/no would hide a third answer, the field names the values**
   (Q-330, Q-331): `internet: none | outbound | exposed` says what the
-  internet is to a network, where `public: true | false` left "behind
-  somebody else's router" unsaid. A former yes/no stays readable as its old
-  spelling, translated automatically, and written beside its successor it
-  is refused.
-- **Its default is the safe answer.** A yes/no whose other answer weakens the
-  machine is written only to say that answer, and only beside an
-  acknowledgement ([below](#acknowledging-a-deviation)).
+  internet is to a network, where a yes/no left "behind somebody else's
+  router" unsaid.
+- **Its default is the safe answer** (D2), and its other answer, written, is
+  weighed by the risk analysis (D6).
 - **Where neither answer is safe for everyone, there is no default** and the
-  field is required: `dot_files` on a copied tree, `instances` on a machine. A thing nobody decided about is refused rather
-  than guessed.
+  field is required (D4): `dot_files` on a copied tree, `instances` on a
+  machine.
 - **An enumeration, not a yes/no**, where the two answers are not "with" and
   "without" one thing, or where a third answer is conceivable:
-  `clients: together | isolated`, `tunnel: split | full`,
+  `isolation: none | clients`, `tunnel: split | full`,
   `access: read | write`, `instances: one | many`.
 
-## Present, absent, empty
+## Defaults and absence
 
-- **Absent means the default the documentation names**, and the default is
-  printed among the build's decisions where it is a decision.
+Every field is of exactly one kind, and its kind decides what leaving it out
+means. [Every field](fields.md) is a row of one table, with its kind and
+what its absence means, and the contract stage holds the table to the
+schema: a field without its row, a kind the rules do not have, a required
+field that does not say why, or a field whose kind always has an answer
+marked required, each fails.
+
+| Kind | Examples | Absent means |
+| --- | --- | --- |
+| **Identity** | `name`: a pool's, a dataset's, a test's, a PostgreSQL client's | Never absent: required |
+| **Fact of the world**, which atomos cannot know | `disks`, `range`, `vlan`, `instances`, a machine's `address`, its `site` and its `way_out`, a virtual machine's pool's `capacity`, `internet` on a network nobody of the project provides | What atomos derives of it from the rest of the project, where it can (D8: a provider's address, a single machine's from its name, its way out where it has one); else the conservative assumption, where one exists (D5); otherwise required (D4) |
+| **Choice with a safe answer** | `mirrored`, `dnssec`, `tunnel`, `access` (`read`), `role` (`consumer`) | The safe answer |
+| **Opening** | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` | Nothing is reached |
+| **Narrowing of an opening** | a route's `ports` and `client_groups` | No narrowing of what its own entry opened (D3) |
+| **Derived** | the host name, a machine's clock and country from its site, a network's subdomain, the backup's keys | The derivation, printed among the decisions (D8) |
+| **Tuning** | `postgres.memory`, `journal.keep`, rates | atomos's measured value; never required |
+
+A field that holds others is a *list* of one noun, a *feature* block that
+turns something on, or a *settings* block whose fields all have defaults;
+what atomos's own commands write and sign -- the administrators, the
+recovery key -- is a *record*, never written by hand.
+
+**One word, one kind** (N1): a leaf name is of one kind wherever a file
+writes it -- `reachable_from` an opening on SSH as on a PostgreSQL client,
+`address` a fact. A word that holds others in one place does so
+everywhere: `clients` is a list wherever it is written. An opening and its
+narrowing count as one, the two sides of who reaches what (a service's
+`ports` open, a route's narrow). Apart are a record, as no person writes
+one; a test's kind key, which names the property the test asks of
+(`tests.dhcp`) rather than setting it (`networks.dhcp`); and a reference
+named, by P3, for the list it refers to in a block that encloses it (a
+route's `client_groups`, the names of `firewall.client_groups`). An
+identity is always required; an opening never is, but as its block's one
+field; no field of a settings block is. A choice, a derived field, a
+narrowing or a tuning is never refused where it is absent, anywhere: one
+atomos cannot always answer is a fact (a machine's `site`, refused where
+the project has several). The contract stage holds [the table](fields.md)
+to each of these.
+
+- **D1. Absence means the field's one default**, named in [the
+  table](fields.md) and in the reference. A feature block (`ssh`, `kiosk`,
+  `postgres`, `backup`, `dyndns`, `dns`, `vault`) absent means the feature
+  is off; a settings block (`journal`, `time`, `firewall`) absent means its
+  defaults; a
+  list absent means none. A block or list written empty is refused -- the
+  absent field with more letters -- except where emptiness says something
+  of its own: `reachable: []`, no port answers. `null` is refused. A
+  default is never weaker than refusing would be (the owner, 2026-12-14):
+  where every answer atomos could fill in weakens the machine without a line
+  that says so, the field is required.
+- **D2. Choosing a default: the ladder.** The first rung that applies:
+  1. One answer safe in every context is the default.
+  2. One answer safe everywhere but inconvenient for some is the default;
+     those it does not suit write the other, and the risk analysis judges
+     what they wrote.
+  3. Where the safe answer depends on context atomos knows, the default is
+     derived from it and printed (Q-344): a provider's address is its
+     range's first host, a single machine's on a network its project
+     provides follows from its name, the backup's keys are atomos's own.
+  4. Where the convenient answer is right for nearly everyone but unsafe in a
+     context atomos *can be told*, the convenient answer is the default, and
+     a fact field (D5) carries that context, so that the analysis warns
+     exactly where the default is unsafe.
+  5. Otherwise the field is required (D4). How the vault opens is: the
+     one regular way, the TPM (Q-405), opens nothing at boot until the
+     installer seals a vault to it (M8.4), and a default that opened
+     nothing would make the host key anew at every boot, fall back to plain
+     NTP and leave an encrypted pool shut -- without a line that says so.
+- **D3. A narrowing never opens.** An absent narrowing -- a route's `ports`
+  or `client_groups`, a kiosk's `deny` -- leaves what its own entry deliberately
+  opened as it is. It is the single case where absence means "more", and
+  only within what that entry opened.
+- **D4. A field is required only where all three hold:** atomos can neither
+  know nor derive it; no answer is safe for everyone; and a wrong default
+  would change what the thing *is* -- its identity, its data, its security --
+  without a line that says so. `instances` is: a wrong `one` silently
+  clones identities, a wrong `many` silently renames and re-addresses a
+  server. So is `dot_files`, and a pool's `disks`. A field is never required
+  merely to force a decision the analysis could weigh. Within a block the
+  file writes, the block's one field is required to say what it was written
+  for (`vault.unlock`, `update.from`) -- but in a settings block, whose
+  absence is its defaults: `time` written without `servers` is `time` empty,
+  refused as every empty block is.
+- **D5. A fact of the world that is not written is assumed conservatively:**
+  the assumption that makes the analysis stricter. Every warning that rests
+  on such an assumption says so -- "absent, assumed …" -- and names both
+  remedies: state the fact, or take the safe setting.
+- **D6. Defaults and the risk analysis** (Q-338). A default never raises a
+  warning by itself, but under D5. A written value that weakens the machine
+  is weighed by its path's factors: it builds silently, warns, or must be
+  acknowledged ([below](#acknowledging-a-deviation)). *Required* is for what
+  cannot be guessed; *a default that warns* for what can be guessed
+  conservatively. The analysis never turns a field into a required one.
+- **D7. Writing a default is allowed** and means the same as leaving it out.
+  The examples write none -- a test holds every example to [the
+  table](fields.md) -- and the reference writes them only to teach.
+- **D8. A derived value is its field's default.** Writing the field states
+  the value; that is no override, and is accepted -- a machine's `way_out`
+  on the network the project derives it for -- where writing another value
+  is refused at its line. A default that rests on what the file says
+  elsewhere is said where it is taken, at the line that asked for it: the
+  backup's keys atomos makes are said at the backup's `to`, and a refusal of
+  them points there.
+
+And, for every field:
+
 - **A field that does nothing where it is written is refused** (§11b), never
   read and ignored.
-- **`null` is refused.** An empty list is refused where the field may be left
-  out — it is the absent field with more letters — and written only where
-  empty means something of its own: `exposed: []`, no port answers.
 - **A list names nothing twice.** The second entry is refused, naming the
   first.
 
@@ -245,10 +327,11 @@ with one.
 - **A thing is declared once, in its block, and referred to by its name**
   everywhere else (§11c). A reference is the bare name; there is no path, no
   quoting, no `$`.
-- **A field holding a reference is named for what it refers to** — `network`,
-  `user`, `pool`, `machine` — and the plural for a list of them;
-  **or for the relation, where the relation is the point**: `reachable_from`,
-  `from`, `to`, `only`.
+- **A field holding a reference is named for what it refers to** (P3) —
+  `network`, `user`, `pool`, `machine` — and the plural for a list of them.
+  **It is named for the relation only where one entry refers to two things
+  of one kind**: a route's `from` and `to`, a test's `on` and its machine;
+  and `reachable_from`, which is the relation every opening has.
 - **Across files, a reference names a machine or a project's thing** — a
   network, a site — by its name, and nothing of another machine's but the
   machine itself. What one machine needs of another's services is derived,
@@ -363,7 +446,9 @@ acknowledge:
 - **Every derivation is printed** among the build's decisions, with what it
   was derived from. Nothing is decided in the shadow (§6a).
 - **No loops, no conditions, no inheritance, no overrides** in what the files
-  describe: declare once, refer by name, derive the relationships.
+  describe: declare once, refer by name, derive the relationships. "No
+  overrides" means that nothing in one file changes what another file says;
+  a derived value written states it (D8).
 
 ## Errors
 
@@ -378,7 +463,13 @@ involves.
 | `name` | What the operator calls a thing, by the grammar above | `id`, `label` (but a filesystem's label, which is its own) |
 | `address` | An IPv4 address: a machine's on a network, a client's, a service's | `ip`, `host` |
 | `network` | A network the project declares, by its name | `net`, `lan` |
-| `port` | A port, or a machine's socket where a network is bound | — |
+| `port` | A TCP or UDP port: `tcp/22`, WireGuard's `51820` | a machine's connector, which is a `socket` |
+| `socket` | Where a network reaches the machine: a card's hardware address, its PCI slot, or a bond | `port`, `interface`, `nic` |
+| `dataset` | A ZFS dataset of a pool, mounted at its `path` | `subvolume` (but a btrfs filesystem's, which `mounts` names) |
+| `url` | Where something is, as a URL with its scheme: a backup target's | `to`, `address` |
+| `reachable` | The ports that answer, in a test | `exposed` |
+| `size` | How much room something may take at most: a journal's | `max_size`, `limit` |
+| `capacity` | The room a disk the build makes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
 | `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
 | `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
 | `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |
@@ -388,8 +479,18 @@ involves.
 | `at` | A time of day something is done | `time`, `when` |
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |
 | `keep` | How long something is kept | `retention`, `max_age` |
-| `size` | How much room something may take | `max_size`, `limit` |
 | `description` | Text for a human reader | `comment`, `summary` |
+
+And the values, which are words of the language as much as the keys are:
+
+| Value | Means | Not |
+| --- | --- | --- |
+| `consumer`, `provider` | A machine's role on a network: it joins it, or it runs it -- addresses, names, time | `client`, `server` |
+| `none`, `outbound`, `exposed` | What the internet is to a network: not there, behind it, reaching into it | `public`, `private` |
+| `dhcp` | An address a network hands the machine | `auto` |
+| `generate` | A key the build makes, in the field that holds its public half | `auto`, `random` |
+| `installation`, `vm` | How the image reaches its machine | `pxe`, `bare_metal` |
+| `tpm`, `passphrase`, `hypervisor` | How the vault opens at boot: `tpm` the one regular way (Q-405), a virtual machine's through its vTPM once M8.4 builds it, when `hypervisor` goes and `passphrase` stays the recovery path alone | `auto` |
 
 ## Where each rule is held
 
@@ -398,6 +499,10 @@ involves.
 | Values' forms | The schema's types: one type and one reader for each kind of value |
 | Names' grammar | One reader for every name |
 | Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
+| No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
+| Every field's kind, what its absence means, and why a required one is; one kind for one word; an identity required; no opening and no settings block's field required | The contract stage: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`check_field_kinds`, `ci/field-kinds.py`), which refuses a table broken each way first |
+| No second dialect | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
+| The examples write no default (D7) | A test: every value an example writes is held to the default the table names for its field (`no_example_writes_a_default`), and every one-word default the table names is held to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
 | Blocks' plurals, one word for one thing | Review: a word's sense is not a program's to judge |
 | Nothing written where nothing is meant | The check, on the text, after every field's own |
 | One type per field, a source per field | The schema's types |

@@ -56,7 +56,7 @@ fn three() -> Registry {
 }
 
 fn build(registry: &Registry, cache: &Cache) -> run::Report {
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let plan = plan::derive(&config, registry, &plan::Auxiliary::new()).expect("a plan");
     let mut image = Rootfs::new();
     run::run(
@@ -688,7 +688,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
 
 #[test]
 fn a_plan_knows_whether_any_of_its_steps_installs() {
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let installing = plan::derive(&config, &three(), &plan::Auxiliary::new()).expect("a plan");
     assert!(installing.installs());
     assert_eq!(
@@ -720,7 +720,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // §13, both paths: the first package step is where a missing sandbox used
     // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
     // as asking a registry.
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let started = std::time::Instant::now();
     let Err(error) = atomos_engine::build::assemble(
         (&config, &three(), &Sources::new("/nonexistent")),

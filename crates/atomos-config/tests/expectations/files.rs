@@ -4,10 +4,10 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::Check;
 use indoc::indoc;
 
-use super::config;
+use super::common::claims::claims;
 
 #[test]
 fn declared_file_metadata_carries_its_own_line() {
@@ -15,7 +15,6 @@ fn declared_file_metadata_carries_its_own_line() {
     // rather than at the copy as a whole, so a wrong group sends the reader
     // to the group.
     let source = indoc! {"
-        name: gw
         users:
           - name: nick
             groups: [staff]
@@ -26,11 +25,11 @@ fn declared_file_metadata_carries_its_own_line() {
             owner: nick
             group: staff
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims(source);
     for (id, field, line) in [
-        ("files:mode/etc/thing", "files.mode", 8),
-        ("files:owner/etc/thing", "files.owner", 9),
-        ("files:group/etc/thing", "files.group", 10),
+        ("files:mode/etc/thing", "files.mode", 7),
+        ("files:owner/etc/thing", "files.owner", 8),
+        ("files:group/etc/thing", "files.group", 9),
     ] {
         let claim = expectations
             .iter()
@@ -47,14 +46,13 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
     // files would mean reading the tree, and the expectation set would then
     // depend on the machine that derived it.
     let source = indoc! {"
-        name: gw
         files:
           - from: ./site
             to: /srv/site
             recursive: true
             dot_files: false
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims(source);
     let ids: BTreeSet<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -82,14 +80,14 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
     );
 
     // And each claim points at the line that decided it: `recursive` is on
-    // line 6, `dot_files` on line 7.
+    // line 4, `dot_files` on line 5.
     let directory = expectations
         .iter()
         .find(|expectation| expectation.id == "files:directory/srv/site")
         .expect("the directory claim");
     assert_eq!(
         (directory.origin.field.as_str(), directory.origin.line),
-        ("files.recursive", Some(5))
+        ("files.recursive", Some(4))
     );
-    assert_eq!(tree.origin.line, Some(6));
+    assert_eq!(tree.origin.line, Some(5));
 }

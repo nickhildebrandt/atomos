@@ -254,7 +254,7 @@ FIXED = [
     (["docs/decisions/0001-x.md", "crates/d/src/lib.rs"], {"crate-d"}),
     (["Cargo.lock"], None),
     (["rust-toolchain.toml"], None),
-    (["examples/office/gateway.atomos.yaml"], {"crate-b", "crate-c"}),
+    (["examples/office/gw01.atomos.yaml"], {"crate-b", "crate-c"}),
     (["examples"], {"crate-b", "crate-c"}),
     (["examplesmore/x.yaml"], set()),
     (["docs/boot/testd.md"], {"crate-a"}),

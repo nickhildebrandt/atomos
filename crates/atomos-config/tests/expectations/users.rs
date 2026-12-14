@@ -2,16 +2,17 @@
 
 //! The accounts a file declares: their passwords, keys, groups and shells.
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::{Check, Level};
 use indoc::indoc;
 
-use super::{COHERENT, config};
+use super::common::claims::{claims, claims_on};
+use super::{COHERENT, HOME};
 
 #[test]
 fn an_account_is_claimed_to_have_no_usable_password() {
     // Section 20: key pairs only. The claim that matters is the negative one.
-    let source = "name: gw\nusers:\n  - name: nick\n";
-    let expectations = derive(&config(source));
+    let source = "users:\n  - name: nick\n";
+    let expectations = claims(source);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "users:no_password/nick")
@@ -37,7 +38,7 @@ fn an_account_is_claimed_to_have_no_usable_password() {
 
 #[test]
 fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
-    let expectations = derive(&config(COHERENT));
+    let expectations = claims_on(HOME, COHERENT);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "ssh:key/nick/0")
@@ -52,8 +53,8 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
 
 #[test]
 fn group_membership_is_proven_against_the_running_system() {
-    let source = "name: gw\nusers:\n  - name: nick\n    groups: [sudo]\n";
-    let expectations = derive(&config(source));
+    let source = "users:\n  - name: nick\n    groups: [sudo]\n";
+    let expectations = claims(source);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "users:group/nick/sudo")
@@ -67,16 +68,15 @@ fn group_membership_is_proven_against_the_running_system() {
 #[test]
 fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
     let source = indoc! {"
-        name: gw
         users:
           - name: svc
             shell: /usr/sbin/nologin
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims(source);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "users:shell/svc")
         .expect("the shell claim");
     assert_eq!(claim.origin.field, "users.shell");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.line, Some(3));
 }

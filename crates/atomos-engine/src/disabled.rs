@@ -492,9 +492,10 @@ mod tests {
                     .expect("written");
             }
         }
-        let config = atomos_config::read(
-            "db.yaml",
-            "name: db\npackages:\n  - postgresql-17\n  - iperf3\n",
+        let config = atomos_config::project::alone(
+            "db.atomos.yaml",
+            "db",
+            "packages:\n  - postgresql-17\n  - iperf3\n",
         )
         .expect("the case reads");
         let mut registry = Registry::new();
@@ -551,7 +552,8 @@ mod tests {
             0
         );
         // No plain package at all: nothing.
-        let bare = atomos_config::read("db.yaml", "name: db\n").expect("the case reads");
+        let bare =
+            atomos_config::project::alone("db.atomos.yaml", "db", "").expect("the case reads");
         assert_eq!(notices(&bare, &plan(&[]), &registry, &image).len(), 0);
     }
 

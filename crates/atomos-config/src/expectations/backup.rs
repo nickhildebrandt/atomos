@@ -39,9 +39,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Every pool that holds a dataset: one that holds none has nothing to
     // back up, and no unit.
     let pools = config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .map(|pool| (pool.name.value.as_str(), config.backed_up(&pool.name.value)))
         .filter_map(|(pool, datasets)| Some((pool, datasets.first().copied()?)));
     let mut out: Vec<Expectation> = pools
@@ -129,11 +128,15 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
 /// The two secrets a pool's backup unit is given, from the keyring.
 fn given(backup: &Backup, pool: &str) -> Vec<Expectation> {
     [
-        ("backup.key", "key", &backup.key),
-        ("backup.repository", "repository", &backup.repository),
+        ("backup.login_key", "key", &backup.login_key),
+        (
+            "backup.repository_key",
+            "repository",
+            &backup.repository_key,
+        ),
     ]
     .into_iter()
-    .map(|(field, name, reference)| Expectation {
+    .map(|(field, name, written)| Expectation {
         breaker: Breaker::Unbreakable(
             Why::Said,
             "what the keyring said as it gave the unit the vault's entry: a line of this \
@@ -141,7 +144,14 @@ fn given(backup: &Backup, pool: &str) -> Vec<Expectation> {
         ),
         id: format!("backup:{name}/{pool}"),
         level: Level::Three,
-        origin: Origin::declared(field, reference.defined.line()),
+        // Said where it is written, or at `to` where atomos makes it.
+        origin: Origin::declared(
+            field,
+            written.as_ref().map_or_else(
+                || backup.to.defined.line(),
+                |written| written.defined.line(),
+            ),
+        ),
         // A oneshot's credentials are gone once it has run; the keyring says
         // each one it gave, and to whom, as it gives it.
         check: Check::CommandOutputContains {
@@ -158,7 +168,7 @@ fn given(backup: &Backup, pool: &str) -> Vec<Expectation> {
     .collect()
 }
 
-/// PostgreSQL's databases, as a snapshot of their subvolume holds them
+/// PostgreSQL's databases, as a snapshot of their dataset holds them
 /// whole: written out by a `CHECKPOINT` before the snapshot, and nothing of
 /// the server's elsewhere -- its write-ahead log inside its data directory,
 /// no tablespace of its own -- which is what round 15 asks of a backup that
@@ -338,10 +348,10 @@ fn the_target(backup: &Backup) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "backup:target".to_owned(),
             level: Level::Three,
-            origin: Origin::in_the_project("backups.to", Some(target.to.defined.line())),
+            origin: Origin::in_the_project("backups.url", Some(target.url.defined.line())),
             check: Check::FileContains {
                 path: SETTINGS.to_owned(),
-                needle: format!("to={}\n", target.to.value),
+                needle: format!("to={}\n", target.url.value),
             },
         });
         out.push(Expectation {
@@ -479,9 +489,7 @@ mod tests {
         // Read as written, before the project finds the target it names: the
         // name is no address, and there is no host key to pin. The check
         // refuses such a machine; nothing is claimed of a target it lacks.
-        let backup: Backup =
-            serde_saphyr::from_str("to: nas\nkey: vault:backup-ssh\nrepository: vault:repo\n")
-                .expect("a backup");
+        let backup: Backup = serde_saphyr::from_str("to: nas\n").expect("a backup");
         let claims = the_target(&backup);
         assert!(claims.is_empty(), "{claims:?}");
     }

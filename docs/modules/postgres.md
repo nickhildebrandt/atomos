@@ -58,7 +58,7 @@ What the build writes for it:
   -- each made where it is missing, at every boot, and nothing ever dropped --
   and every right of `PUBLIC` on the database taken away.
 
-Where the machine has a pool, the data area is a subvolume of its own on the
+Where the machine has a pool, the data area is a dataset of its own on the
 first one, `atomos-postgresql`, mounted at `/var/lib/postgresql`
 ([`storage`](storage.md)), which the server waits for. Where it has none, the
 data area is in memory, as the rest of the machine's state is, and every
@@ -72,18 +72,18 @@ build says so: `databases-in-memory` (Q-172).
 | `postgres.memory` | Its shared buffers (Q-258): a size, `512MiB`, 16MiB at least, or a share of the machine's memory, `25%`, at most 80%. 12% where nothing says, worked out at every start by `/usr/lib/atomos/postgresql-memory` from what the kernel says the machine has -- through `getconf`, as `/proc` is hidden from the server -- in whole pages of PostgreSQL's eight kibibytes |
 | `postgres.connections.concurrent` | How many may be connected at once, said as a firewall group's connections are (Q-331): `connections: {concurrent: 40}`, 1 to 10000, 100 -- PostgreSQL's own -- where nothing says. Each is a process |
 | `postgres.timeout` | How long a statement may run before it is stopped: a duration, or `unlimited`, which it is where nothing says -- a migration may run long |
-| `postgres.slow` | How long a statement runs before it is written to the journal with its text: a duration, or `unlimited` -- none is, where nothing says, as a statement's text may carry what a person wrote |
+| `postgres.logged_after` | How long a statement runs before it is written to the journal with its text: a duration, or `unlimited` -- none is, where nothing says, as a statement's text may carry what a person wrote |
 | `postgres.clients[].name` | A client over a network (Q-264): the role it connects as, and the name its certificate is for. A name, as every name of the configuration is, and not `postgres` -- nor any account the machine has: one declared or one Debian makes, each of which reaches the server through its socket as the role of its own name |
 | `postgres.clients[].reachable_from` | The networks of the machine's it connects from, one at least: each declared, inward -- never the public one -- and with a range the image says, which the access file lets it in from |
-| `postgres.clients[].databases` | What it uses: `database`, a declared database, and `access`, `write` -- the default -- or `read` |
+| `postgres.clients[].databases` | What it uses: `database`, a declared database, and `access`, `read` -- the default -- or `write` |
 
 A client's role is given `LOGIN`, the right to connect to what it uses, and:
 
-- **as a writer** (`access: write`, the default), membership of the
+- **as a writer** (`access: write`), membership of the
   database's owner, working as it from the moment it logs in -- `ALTER ROLE
   ... IN DATABASE ... SET role` -- so what one writing client makes, another
   can change (Q-216);
-- **as a reader** (`access: read`), `SELECT` on what is there and, by the
+- **as a reader** (`access: read`, the default), `SELECT` on what is there and, by the
   owner's default privileges, on whatever the owner makes there after; it
   works as itself.
 
@@ -111,18 +111,14 @@ postgres:
       databases:
         - database: notes
           access: read
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
-vm:
-  pools:
-    - pool: data
-      size: 4GiB
+pools:
+  - name: data
+    capacity: 4GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
 acknowledge:
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
@@ -275,11 +271,11 @@ Debian tested.
 | `postgres:memory` | L3 | The server's shared buffers are what the configuration gives, in its pages: a size, or its share of what the kernel says the machine has, worked out as its start works it out. Both are said where they differ. Broken by another set where the server keeps its own, and the server started anew |
 | `postgres:connections` | L3 | The server takes as many connections as the configuration gives. Broken as `memory` is |
 | `postgres:timeout` | L3 | A statement may run as long as the configuration gives, in milliseconds, 0 for no limit. Broken by another set, and the configuration read again |
-| `postgres:slow` | L3 | A statement is logged after as long as the configuration gives, -1 for never. Broken as `timeout` is |
+| `postgres:logged_after` | L3 | A statement is logged after as long as the configuration gives, -1 for never. Broken as `timeout` is |
 | `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
 | `postgres:writes/<client>/<database>` | L3 | A writer's role is a member of the database's owner (Q-264). Broken by taking the membership away |
 | `postgres:reads/<client>/<database>` | L3 | The owner's default privileges give a reader `SELECT` on what it makes. Broken by taking them away |
-| `postgres:kept` | L3 | Where the machine has a pool: the data area's subvolume is mounted at `/var/lib/postgresql`. Not broken: the server holds it open |
+| `postgres:kept` | L3 | Where the machine has a pool: the data area's dataset is mounted at `/var/lib/postgresql`. Not broken: the server holds it open |
 | `hardening:confined/atomos-postgresql.service`, `hardening:running/atomos-postgresql.service` | L3 | The server runs, under its ceiling |
 
 The module's tests, `crates/atomos-modules/tests/postgres.rs`:
@@ -348,19 +344,15 @@ postgres:
     - name: notes
     - name: archive
 
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    capacity: 4GiB
+    datasets:
+      - name: srv
+        path: /srv
 
-vm:
-  pools:
-    - pool: data
-      size: 4GiB
 acknowledge:
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
@@ -369,5 +361,5 @@ acknowledge:
 ## See also
 
 - [The plan](../planning/postgresql.md), and what round 14 settles there.
-- [`storage`](storage.md), which mounts the data area's subvolume.
+- [`storage`](storage.md), which mounts the data area's dataset.
 - [`databases-in-memory`](../warnings/databases-in-memory.md).

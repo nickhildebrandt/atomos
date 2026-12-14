@@ -22,11 +22,11 @@ puts an address on it.
 | The backend is **NetworkManager**, for everything — addresses, VLANs, WLAN, PPPoE | D-31, master prompt section 11 |
 | **IPv4 only.** IPv6 is off as a stack: in the kernel, in NetworkManager, in every service | Master prompt section 11; the sysctls are written today |
 | **Every internal network declares a VLAN id**, because the id is a property of the network and two machines have to agree about it | §11c, Q-046 |
-| **One native untagged network per port, any number tagged on top.** Which port, and tagged or not, is *hardware* | §11c, Q-046 |
+| **One native untagged network per socket, any number tagged on top.** Which socket, and tagged or not, is *hardware* | §11c, Q-046 |
 | **Hardware assignment never comes from the YAML.** It is recorded against the machine in front of you, in the settings YAML | Q-034, master prompt section 10 |
 | Rules and services **bind to names**, never to `eth0` | Master prompt section 12 |
 | The upstream resolvers are named by the operator, two of them | Q-035 |
-| A `pppoe:` block beside the address, with the password in the vault | Q-047 |
+| A `pppoe:` block, which dials the address, with the password in the vault | Q-047 |
 | The WLAN passphrase comes from the vault at runtime | Q-038 hole 3 |
 
 ## The model on a running machine
@@ -42,16 +42,16 @@ preference; three things already written down require it:
   private` and `ip route get`, and a claim that cannot name the thing
   it is about is not a claim.
 
-There are exactly two ways such a device comes to exist, and the port rule
+There are exactly two ways such a device comes to exist, and the socket rule
 decides which:
 
 | The network is | The device is | Made by |
 | --- | --- | --- |
-| **untagged** on its port | the physical port, *renamed* to the network's name | `systemd-udevd`, from a `.link` file with `[Match] MACAddress=` and `[Link] Name=` |
-| **tagged** on its port | a VLAN device the network's name, on top of the port | NetworkManager, from a `vlan` connection with `parent=` and `id=` |
+| **untagged** on its socket | the physical socket, *renamed* to the network's name | `systemd-udevd`, from a `.link` file with `[Match] MACAddress=` and `[Link] Name=` |
+| **tagged** on its socket | a VLAN device the network's name, on top of the socket | NetworkManager, from a `vlan` connection with `parent=` and `id=` |
 
 And that is where the difficulty is. **A tagged network's parent is the
-untagged network of the same port** — because the port carries exactly one
+untagged network of the same socket** — because the socket carries exactly one
 untagged network and has therefore been renamed to *its* name. So:
 
 ```
@@ -252,7 +252,7 @@ resolver carries something to ask it with.
 2. **The keyfile writer**, as a pure function with the oracle behind it:
    `atomos_settings::profiles`, the `.link` files and the keyfiles for ethernet,
    VLAN and wireless networks, bonds and PPPoE sessions — on a socket of their
-   own, tagged on a modem port that carries nothing else (Q-112, Q-121) — held
+   own, tagged on a socket to the modem that carries nothing else (Q-112, Q-121) — held
    to `nmcli --offline`. **Built**; a session logs in once the vault at boot
    delivers its password ([Q-123](../QUESTIONS.md)).
 3. **The settings YAML** — [installer step 1](the-installer.md), the format
@@ -260,11 +260,11 @@ resolver carries something to ask it with.
 4. **The thing that combines them** — D's build flag, `atomos build
    --settings`, **built**: the kiosk example starts bound to its card and its
    network claims hold. And the configuration's own bindings,
-   `port:` and `bonds:` (Q-119), **built**: held to the same check, booted with
+   `socket:` and `bonds:` (Q-119), **built**: held to the same check, booted with
    no settings file. The installer's half waits for the installer.
 5. **`.link` files** for the untagged networks — written by the same function,
    so the installer writes them when it calls it.
-6. **LACP, and several networks per port in anger** — what the master prompt's
+6. **LACP, and several networks per socket in anger** — what the master prompt's
    bar asks for, once one network works. **Built** (Q-116): a bond in the
    settings is a port like a card, LACP by default, and a router and a client
    boot over two wires each, agree on LACP and carry two networks over it —

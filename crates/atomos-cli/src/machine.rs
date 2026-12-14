@@ -7,11 +7,11 @@
 //! [`atomos_settings::profiles`] -- the function the installer will call on the
 //! machine -- makes the files that bind them.
 //!
-//! A configuration may say the socket itself, as `port:` on a network and
+//! A configuration may say the socket itself, as `socket:` on a network and
 //! `bonds:` beside them, when every machine it builds has the same ones
 //! (Q-119). Those bindings are settings like a file's: they are put together
 //! with the file's, when there is one, and held to the settings' one set of
-//! rules -- the port rule, a socket in one bond -- rather than to a second copy
+//! rules -- the socket rule, a socket in one bond -- rather than to a second copy
 //! of it. A network is bound in one place: the configuration or the file.
 
 use anyhow::{Context as _, Result};
@@ -45,7 +45,7 @@ pub(crate) fn settings_for(
             hostname: Some(config.hostname_or_default().to_owned()),
             bonds: Vec::new(),
             networks: Vec::new(),
-            storage: Vec::new(),
+            pools: Vec::new(),
             layout: None,
         })
     }) else {
@@ -55,18 +55,18 @@ pub(crate) fn settings_for(
         if settings
             .networks
             .iter()
-            .any(|bound| bound.name == wiring.name)
+            .any(|bound| bound.network == wiring.network)
         {
             return Err(refused(
                 path,
                 config,
                 &format!(
                     "the network {:?} is bound here and in the settings",
-                    wiring.name
+                    wiring.network
                 ),
-                Some(&wiring.name),
-                "one place per network (Q-119): leave `port:` out here, or the network out of \
-                 the settings",
+                Some(&wiring.network),
+                "one place per network (Q-119): leave its `socket:` out of this file, or its \
+                 entry out of the settings' `networks`",
             ));
         }
     }
@@ -109,7 +109,7 @@ pub(crate) fn settings_for(
 }
 
 /// What the configuration binds itself: its bonds, and its networks that
-/// have a `port`.
+/// have a `socket`.
 fn own(config: &Config) -> (Vec<Bond>, Vec<Wiring>) {
     let bonds = config
         .bonds
@@ -117,17 +117,21 @@ fn own(config: &Config) -> (Vec<Bond>, Vec<Wiring>) {
         .map(|bond| Bond {
             name: bond.name.value.clone(),
             mode: mode(bond.mode_or_default()),
-            ports: bond.ports.iter().map(|port| port.value.clone()).collect(),
+            sockets: bond
+                .sockets
+                .iter()
+                .map(|socket| socket.value.clone())
+                .collect(),
         })
         .collect();
     let networks = config
         .networks
         .iter()
         .filter_map(|network| {
-            let port = network.port.as_ref()?;
+            let socket = network.socket.as_ref()?;
             Some(Wiring {
-                name: network.name.value.clone(),
-                port: port.value.clone(),
+                network: network.name.value.clone(),
+                socket: socket.value.clone(),
                 tagged: network.tagged.as_ref().is_some_and(|tagged| tagged.value),
             })
         })
@@ -166,8 +170,8 @@ fn named(error: &atomos_settings::Error) -> Option<&str> {
     match error {
         Error::Unusable { value, .. } => Some(value),
         Error::Twice { name, .. } | Error::BondLikeANetwork { name } => Some(name),
-        Error::TooFewPorts { bond, .. } | Error::IdleBond { bond } => Some(bond),
-        Error::PortTwice { port, .. } | Error::NoNativeNetwork { port, .. } => Some(port),
+        Error::TooFewSockets { bond, .. } | Error::IdleBond { bond } => Some(bond),
+        Error::SocketTwice { socket, .. } | Error::NoNativeNetwork { socket, .. } => Some(socket),
         Error::TwoNativeNetworks { second, .. } => Some(second),
         _ => None,
     }
@@ -182,8 +186,8 @@ fn refused(path: &str, config: &Config, problem: &str, name: Option<&str>, remed
                 .networks
                 .iter()
                 .find(|network| network.name.value == name)
-                .and_then(|network| network.port.as_ref())
-                .map(|port| (at(port), "networks.port"))
+                .and_then(|network| network.socket.as_ref())
+                .map(|port| (at(port), "networks.socket"))
                 .or_else(|| {
                     config
                         .bonds
@@ -195,18 +199,18 @@ fn refused(path: &str, config: &Config, problem: &str, name: Option<&str>, remed
                     config
                         .networks
                         .iter()
-                        .filter_map(|network| network.port.as_ref())
-                        .chain(config.bonds.iter().flat_map(|bond| &bond.ports))
+                        .filter_map(|network| network.socket.as_ref())
+                        .chain(config.bonds.iter().flat_map(|bond| &bond.sockets))
                         .find(|port| port.value == name)
-                        .map(|port| (at(port), "networks.port"))
+                        .map(|port| (at(port), "networks.socket"))
                 })
         })
         .or_else(|| {
             config
                 .networks
                 .iter()
-                .find_map(|network| network.port.as_ref())
-                .map(|port| (at(port), "networks.port"))
+                .find_map(|network| network.socket.as_ref())
+                .map(|port| (at(port), "networks.socket"))
         });
     let (location, field) = said.unwrap_or((at(&config.name), "name"));
     Contradiction {
@@ -247,7 +251,7 @@ pub(crate) fn every_network_is_bound(
                 settings
                     .networks
                     .iter()
-                    .any(|wiring| wiring.name == network.name.value)
+                    .any(|wiring| wiring.network == network.name.value)
             })
         })
         .collect();
@@ -275,7 +279,7 @@ pub(crate) fn every_network_is_bound(
         },
         related: Vec::new(),
         remedy: "nothing installs a stateless image, so nothing would bind it later: give each \
-                 a `port:` here, or build with `--settings` naming its socket"
+                 a `socket:` here, or build with `--settings` naming its socket"
             .to_owned(),
     }
     .at())
@@ -297,7 +301,7 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                 || settings
                     .networks
                     .iter()
-                    .any(|wiring| wiring.name == network.name)
+                    .any(|wiring| wiring.network == network.name)
         })
         .collect();
     // The settings' name, or -- for a class's device, whose settings name
@@ -332,24 +336,24 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                 .networks
                 .iter()
                 .filter(|wiring| wiring.tagged)
-                .map(|wiring| wiring.name.clone())
+                .map(|wiring| wiring.network.clone())
                 .collect(),
             bonds: settings
                 .networks
                 .iter()
                 .filter(|wiring| !wiring.tagged)
                 .filter_map(|wiring| {
-                    settings.bond(&wiring.port).map(|bond| Bonded {
-                        network: wiring.name.clone(),
+                    settings.bond(&wiring.socket).map(|bond| Bonded {
+                        network: wiring.network.clone(),
                         mode: bond.mode.kernel().to_owned(),
-                        ports: bond.ports.len(),
+                        sockets: bond.sockets.len(),
                     })
                 })
                 .collect(),
             sockets: settings
                 .networks
                 .iter()
-                .map(|wiring| (wiring.name.clone(), wiring.port.clone()))
+                .map(|wiring| (wiring.network.clone(), wiring.socket.clone()))
                 .collect(),
         })
         .context("the machine")
@@ -587,7 +591,7 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
             summary.row([
                 bond.name.clone(),
                 format!("{} ({})", bond.mode.word(), bond.mode.kernel()),
-                bond.ports.join(", "),
+                bond.sockets.join(", "),
             ]);
         }
     }
@@ -597,29 +601,29 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
         summary.row(["none bound yet"]);
     }
     for wiring in &settings.networks {
-        // The port's own name as well, because that is what a VLAN sits on
+        // The socket's own name as well, because that is what a VLAN sits on
         // and the thing somebody is usually checking.
         let how = if wiring.tagged {
-            match settings.port_is_called(&wiring.port) {
+            match settings.socket_is_called(&wiring.socket) {
                 Some(native) => format!("tagged, on top of {native}"),
-                // The port rule's one exception, which the image decides.
+                // The socket rule's one exception, which the image decides.
                 None => "tagged, on a socket with no network of its own: only PPPoE sessions \
                          may be (Q-121), which the image says"
                     .to_owned(),
             }
-        } else if settings.bond(&wiring.port).is_some() {
+        } else if settings.bond(&wiring.socket).is_some() {
             "untagged, and the bond's device has this name".to_owned()
         } else {
             "untagged, and the socket answers to this name".to_owned()
         };
-        summary.row([wiring.name.clone(), wiring.port.clone(), how]);
+        summary.row([wiring.network.clone(), wiring.socket.clone(), how]);
     }
 
-    summary.section("Storage");
-    if settings.storage.is_empty() {
+    summary.section("Pools");
+    if settings.pools.is_empty() {
         summary.row(["no pool bound yet"]);
     }
-    for pool in &settings.storage {
+    for pool in &settings.pools {
         let how = if pool.adopt {
             "adopted, not created"
         } else {
@@ -641,15 +645,40 @@ mod tests {
 
     use super::{bind, declared, every_network_is_bound, settings_for};
 
-    /// A network this machine joins, bound as the lines say.
-    fn joining(rest: &str) -> atomos_config::schema::Config {
-        atomos_config::read(
-            "gw.yaml",
-            &format!(
-                "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{rest}"
-            ),
+    /// The machine `name`, its file `source`, of a project whose file is
+    /// `blocks` and then its name and the one entry `name`: a line of
+    /// `blocks` is the project file's line.
+    fn on(
+        blocks: &str,
+        name: &str,
+        source: &str,
+    ) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
+        use atomos_config::project;
+        let read = project::read(
+            project::FILE,
+            &format!("{blocks}name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
+        )?;
+        let file = format!("{name}.atomos.yaml");
+        let machine = project::machine(&file, source)?;
+        let (_, _, config) = project::assemble_every(
+            &read,
+            project::FILE,
+            vec![(&read.machines[0], file, machine)],
+        )?
+        .remove(0);
+        Ok(config)
+    }
+
+    /// A network this machine joins, which the internet is not behind: what
+    /// `declared` says of the network, and the lines `bound` of the machine's
+    /// on it.
+    fn joining(declared: &str, bound: &str) -> atomos_config::schema::Config {
+        on(
+            &format!("networks:\n  - name: lan\n    internet: none\n{declared}"),
+            "gw",
+            &format!("networks:\n  - network: lan\n{bound}"),
         )
-        .expect("parses")
+        .expect("it assembles")
     }
 
     #[test]
@@ -697,10 +726,11 @@ mod tests {
     #[test]
     fn the_modes_a_configuration_writes_are_the_settings_modes() {
         for mode in Mode::ALL {
-            let config = atomos_config::read(
-                "gw.yaml",
+            let config = atomos_config::project::alone(
+                "gw.atomos.yaml",
+                "gw",
                 &format!(
-                    "name: gw\nbonds:\n  - name: trunk\n    mode: {}\n    ports: \
+                    "bonds:\n  - name: trunk\n    mode: {}\n    sockets: \
                      [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
                     mode.word()
                 ),
@@ -710,53 +740,38 @@ mod tests {
         }
     }
 
-    /// A gateway whose uplink is a PPPoE session tagged with VLAN 7 on the
-    /// modem's socket, bound here, and what `rest` adds to the session.
-    fn dialling(address: &str, rest: &str) -> atomos_config::schema::Config {
-        let pppoe = if address == "pppoe" {
+    /// A gateway whose uplink is tagged with VLAN 7 on the modem's socket,
+    /// bound here: a PPPoE session where `session` says so, with what `rest`
+    /// adds to it, and an address by DHCP where not.
+    fn dialling(session: bool, rest: &str) -> atomos_config::schema::Config {
+        let pppoe = if session {
             "    pppoe:\n      username: isp\n      password: vault:isp\n"
         } else {
             ""
         };
-        atomos_config::read(
-            "gw.yaml",
+        on(
+            "networks:\n  - name: external\n    internet: exposed\n    vlan: 7\n",
+            "gw",
             &format!(
-                "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                 {address}\n{pppoe}{rest}    internet: exposed\n    vlan: 7\n    port: \
-                 a4:bb:6d:00:1f:09\n    tagged: true\n{}",
-                if pppoe.is_empty() {
-                    ""
-                } else {
+                "networks:\n  - network: external\n{pppoe}{rest}    socket: a4:bb:6d:00:1f:09\n    \
+                 tagged: true\n{}",
+                if session {
                     "vault:\n  unlock: passphrase\n"
+                } else {
+                    ""
                 }
             ),
         )
-        .expect("parses")
-    }
-
-    #[test]
-    fn a_name_the_configuration_takes_is_not_held_to_the_settings_file_s_rule() {
-        // The configuration's schema takes letters of either case and dotted
-        // names; a settings file's name is one lowercase label. Bound in the
-        // configuration, the name is the configuration's.
-        for hostname in ["Gateway", "gw01.example.com"] {
-            let config = joining(&format!(
-                "    port: a4:bb:6d:00:1f:01\n    tagged: false\nsystem:\n  hostname: {hostname}\n"
-            ));
-            let settings = settings_for("gw.yaml", &config, None)
-                .unwrap_or_else(|error| panic!("{hostname}: {}", atomos_journal::said(&error)))
-                .expect("settings of its own");
-            assert_eq!(settings.hostname.as_deref(), Some(hostname));
-        }
+        .expect("it assembles")
     }
 
     #[test]
     fn what_is_wrong_with_a_settings_file_is_said_of_the_file() {
         // A socket that carries only a tagged network that is no PPPoE session:
         // the file's mistake, which the image shows, said at the file's name.
-        let config = joining("    vlan: 30\n");
+        let config = joining("    vlan: 30\n", "");
         let file = Settings::read(
-            "hostname: gw01\nnetworks:\n  - name: lan\n    port: a4:bb:6d:00:1f:01\n    \
+            "hostname: gw01\nnetworks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    \
              tagged: true\n",
         )
         .expect("what the file alone cannot tell");
@@ -775,7 +790,7 @@ mod tests {
     #[test]
     fn the_ways_a_configuration_proves_a_session_are_the_settings_ways() {
         for way in atomos_settings::Authentication::ALL {
-            let config = dialling("pppoe", &format!("      authentication: {}\n", way.word()));
+            let config = dialling(true, &format!("      authentication: {}\n", way.word()));
             assert_eq!(
                 declared(&config)[0].address,
                 Address::Pppoe {
@@ -792,16 +807,16 @@ mod tests {
     #[test]
     fn a_socket_only_a_session_uses_is_bound_and_any_other_network_alone_tagged_is_not() {
         // Q-121, held where the configuration binds it as well as in a file.
-        let settings = settings_for("gw.yaml", &dialling("pppoe", ""), None)
+        let settings = settings_for("gw.yaml", &dialling(true, ""), None)
             .expect("a socket only PPPoE uses")
             .expect("settings of its own");
-        assert_eq!(settings.port_is_called("a4:bb:6d:00:1f:09"), None);
+        assert_eq!(settings.socket_is_called("a4:bb:6d:00:1f:09"), None);
         let refused =
-            settings_for("gw.yaml", &dialling("dhcp", ""), None).expect_err("the port rule");
+            settings_for("gw.yaml", &dialling(false, ""), None).expect_err("the port rule");
         let said = refused.to_string();
         assert!(said.contains("none untagged"), "{said}");
         assert!(
-            said.contains("networks.port"),
+            said.contains("networks.socket"),
             "at the line that says it: {said}"
         );
     }
@@ -841,14 +856,14 @@ mod tests {
 
     #[test]
     fn what_the_configuration_binds_is_settings_of_its_own() {
-        let config = joining("    port: pci-0000:03:00.0\n    tagged: false\n");
+        let config = joining("", "    socket: pci-0000:03:00.0\n    tagged: false\n");
         let settings = settings_for("gw.yaml", &config, None)
             .expect("checked")
             .expect("something is bound");
         assert_eq!(settings.hostname.as_deref(), Some("gw"));
-        assert_eq!(settings.networks[0].port, "pci-0000:03:00.0");
+        assert_eq!(settings.networks[0].socket, "pci-0000:03:00.0");
         assert!(
-            settings_for("gw.yaml", &joining(""), None)
+            settings_for("gw.yaml", &joining("", ""), None)
                 .expect("checked")
                 .is_none(),
             "nothing bound, no settings"
@@ -858,40 +873,40 @@ mod tests {
     #[test]
     fn a_binding_the_settings_rules_refuse_is_refused_at_its_line() {
         // Two networks untagged on one socket: the port rule, at the second.
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
-             port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
-             address: dhcp\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+        let config = on(
+            "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
+            "gw",
+            "networks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  - \
+             network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         let said = settings_for("gw.yaml", &config, None)
             .expect_err("refused")
             .to_string();
-        assert!(said.starts_with("gw.yaml:11:11: "), "{said}");
+        assert!(said.starts_with("gw.yaml:6:13: "), "{said}");
         assert!(said.contains("both untagged"), "{said}");
     }
 
     #[test]
     fn a_network_is_bound_in_the_configuration_or_in_the_settings() {
-        let config = joining("    port: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        let config = joining("", "    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
         let said = settings_for("gw.yaml", &config, Some(&settings("gw", "lan")))
             .expect_err("bound twice")
             .to_string();
-        assert!(said.starts_with("gw.yaml:6:11: "), "{said}");
+        assert!(said.starts_with("gw.yaml:3:13: "), "{said}");
         assert!(said.contains("here and in the settings"), "{said}");
 
         // Across the two, the port rule is one rule: lan untagged on the
         // socket the settings put another network on untagged.
         let mut file = settings("gw", "wan");
-        file.networks[0].port = "a4:bb:6d:00:1f:01".to_owned();
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
-             port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
-             address: dhcp\n",
+        file.networks[0].socket = "a4:bb:6d:00:1f:01".to_owned();
+        let config = on(
+            "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
+            "gw",
+            "networks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  - \
+             network: wan\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         let said = settings_for("gw.yaml", &config, Some(&file))
             .expect_err("two untagged on one socket")
             .to_string();
@@ -899,42 +914,76 @@ mod tests {
     }
 
     #[test]
+    fn a_bond_is_declared_in_the_configuration_or_in_the_settings() {
+        let config = joining(
+            "",
+            "    socket: uplink\n    tagged: false\nbonds:\n  - name: uplink\n    sockets: \
+             [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+        );
+        // Alone, the configuration's bond is the settings', as it says it.
+        let own = settings_for("gw.yaml", &config, None)
+            .expect("bound by the configuration")
+            .expect("settings");
+        assert_eq!(own.bonds.len(), 1, "{own:?}");
+        assert_eq!(
+            (own.bonds[0].name.as_str(), own.bonds[0].sockets.len()),
+            ("uplink", 2)
+        );
+        // Declared in both, it is refused at the configuration's -- the
+        // settings binding the network to it.
+        let config = joining(
+            "",
+            "bonds:\n  - name: uplink\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+        );
+        let file = Settings::read(
+            "hostname: gw\nbonds:\n  - name: uplink\n    sockets: [52:54:00:12:34:56, \
+             52:54:00:12:34:57]\nnetworks:\n  - network: lan\n    socket: uplink\n    \
+             tagged: false\n",
+        )
+        .expect("settings");
+        let said = settings_for("gw.yaml", &config, Some(&file))
+            .expect_err("declared twice")
+            .to_string();
+        assert!(
+            said.contains("the bond \"uplink\" is declared here and in the settings"),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn a_stateless_image_binds_every_network_or_is_not_built() {
-        let config = joining("");
+        let config = joining("", "");
         let said = every_network_is_bound("gw.yaml", &config, None)
             .expect_err("unbound")
             .to_string();
         assert!(
-            said.starts_with("gw.yaml:3:11: the network lan is bound to no socket"),
+            said.starts_with("gw.yaml:2:14: the network lan is bound to no socket"),
             "{said}"
         );
         assert!(said.contains("--settings"), "{said}");
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
             .expect("bound by the settings");
         // With a pool, the installer binds what the configuration leaves.
-        let persistent = atomos_config::read(
-            "gw.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
-             false\n      subvolumes:\n        - name: srv\n          path: /srv\n",
-        )
-        .expect("parses");
+        let persistent = joining(
+            "",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+             name: srv\n        path: /srv\n",
+        );
         every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");
     }
 
     #[test]
     fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
-             vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    port: 51821\n    \
-             peers:\n      - name: sensor-hall\n        address: \
-             10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    internet: exposed\n  - name: vpn\n    \
+             range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+             sensor-hall\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "gw",
+            "networks:\n  - network: lan\n  - network: vpn\n    role: provider\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\nvault:\n  unlock: passphrase\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
             .expect("the tunnel needs no socket");
         assert_eq!(
@@ -973,17 +1022,16 @@ mod tests {
 
     #[test]
     fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-             192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - \
-             name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: lan\n    \
-             peers:\n      - name: branch-office\n        address: \
-             192.168.10.201\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
+             vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
+             branch-office\n          address: 192.168.10.201\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "gw",
+            "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\nvault:\n  unlock: passphrase\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         let declared = declared(&config);
         assert_eq!(declared[0].joined, None, "nothing joins the way out");
         assert_eq!(
@@ -1009,7 +1057,7 @@ mod tests {
 
     fn settings(hostname: &str, network: &str) -> Settings {
         Settings::read(&format!(
-            "hostname: {hostname}\nnetworks:\n  - name: {network}\n    port: \
+            "hostname: {hostname}\nnetworks:\n  - network: {network}\n    socket: \
              52:54:00:12:34:56\n    tagged: false\n"
         ))
         .expect("settings")
@@ -1021,18 +1069,18 @@ mod tests {
         use atomos_config::project;
         let source = format!(
             "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
-             lan\nmachines:\n  - name: desk\n    instances: {instances}\n"
+             lan\n    internet: none\nmachines:\n  - name: desk\n    instances: {instances}\n"
         );
         let read = project::read(project::FILE, &source).expect("the project reads");
         let entry = &read.machines[0];
         let file = entry.file();
-        let machine = project::machine(
-            &file,
-            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
-            entry,
-        )
-        .expect("the machine reads");
-        project::assemble(&read, project::FILE, entry, machine, &file).expect("it assembles")
+        let machine =
+            project::machine(&file, "networks:\n  - network: lan\n").expect("the machine reads");
+        let (_, _, config) =
+            project::assemble_every(&read, project::FILE, vec![(entry, file, machine)])
+                .expect("it assembles")
+                .remove(0);
+        config
     }
 
     /// A settings file of `text`, in a directory of the test's own, read as
@@ -1050,8 +1098,8 @@ mod tests {
     /// A desk's wiring and its disk, named `hostname` where it is some.
     fn wired(hostname: Option<&str>) -> String {
         format!(
-            "{}networks:\n  - name: lan\n    port: pci-0000:00:10.0\n    tagged: \
-             false\nstorage:\n  - pool: data\n    disks: [S3Z8NB0KA12345]\n    adopt: false\n",
+            "{}networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: \
+             false\npools:\n  - pool: data\n    disks: [S3Z8NB0KA12345]\n    adopt: false\n",
             hostname.map_or_else(String::new, |name| format!("hostname: {name}\n"))
         )
     }
@@ -1063,7 +1111,7 @@ mod tests {
         let mut class = desk("many");
         let settings = read_for(&wired(None), &class).expect("a class's wiring and disks");
         assert_eq!(settings.hostname, None);
-        assert_eq!(settings.storage[0].disks, ["S3Z8NB0KA12345"]);
+        assert_eq!(settings.pools[0].disks, ["S3Z8NB0KA12345"]);
         bind(&mut class, &settings, true).expect("bound");
         // Still the class's name, as the image writes it, which the device
         // fills from its machine ID at boot.
@@ -1121,12 +1169,19 @@ mod tests {
         );
     }
 
-    const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - \
-                         name: office\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
+    /// The kiosk `kiosk01`, on an office network the internet reaches.
+    fn kiosk() -> atomos_config::schema::Config {
+        on(
+            "networks:\n  - name: office\n    internet: exposed\n",
+            "kiosk01",
+            "networks:\n  - network: office\n",
+        )
+        .expect("it assembles")
+    }
 
     #[test]
     fn a_configuration_is_bound_with_the_profiles_its_networks_become() {
-        let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
+        let mut config = kiosk();
         bind(&mut config, &settings("kiosk01", "office"), true).expect("bound");
         let machine = config.machine.as_ref().expect("a machine");
         let paths: Vec<&str> = machine
@@ -1145,33 +1200,37 @@ mod tests {
 
     #[test]
     fn a_binding_that_does_not_fit_is_refused_naming_why() {
-        let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
+        let mut config = kiosk();
         let said = format!(
             "{:#}",
             bind(&mut config, &settings("kiosk01", "lab"), true).expect_err("not declared")
         );
         assert!(said.contains("lab"), "{said}");
+        assert!(config.machine.is_none());
+        // A class's device is named by its image (Q-273): settings that name
+        // it otherwise give it two names.
+        let mut class = desk("many");
         let said = format!(
             "{:#}",
-            bind(&mut config, &settings("kiosk02", "office"), true).expect_err("two names")
+            bind(&mut class, &settings("desk02", "lan"), true).expect_err("two names")
         );
-        assert!(said.contains("kiosk02"), "{said}");
-        assert!(config.machine.is_none());
+        assert!(said.contains("desk02"), "{said}");
+        assert!(class.machine.is_none());
     }
 
     #[test]
     fn every_network_is_declared_as_what_it_is() {
-        let config = atomos_config::read(
-            "gw.yaml",
-            "name: gw\ndomain: home.arpa\n\
-             networks:\n  - name: private\n    role: provider\n    vlan: \
-             10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-             address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-             internet: exposed\n  - name: office\n    role: consumer\n    address: dhcp\n    \
-             wifi:\n      ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 10\n    range: \
+             192.168.10.0/24\n  - name: external\n    internet: exposed\n  - name: office\n    \
+             internet: none\n    wifi:\n      ssid: Office\n      passphrase: vault:wifi\n",
+            "gw",
+            "networks:\n  - network: private\n    role: provider\n  - network: external\n    \
+             pppoe:\n      username: isp\n      password: vault:isp\n  - network: office\n\
+             hardware: [wifi]\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+             passphrase\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         let declared = declared(&config);
         assert_eq!(
             declared[0].address,
@@ -1198,23 +1257,23 @@ mod tests {
         assert!(!declared[2].way_out);
         // Behind somebody else's router, the internet is a way out as well
         // (Q-330): the default route leaves there.
-        let behind = atomos_config::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-             internet: outbound\n",
+        let behind = on(
+            "networks:\n  - name: home\n    internet: outbound\n",
+            "desk",
+            "networks:\n  - network: home\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         assert!(super::declared(&behind)[0].way_out, "a way out");
         assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
         assert_eq!(super::declared(&behind)[0].metric, None, "its only one");
         // Of several, each at the metric its place derives (Q-272).
-        let several = atomos_config::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-             internet: outbound\n    priority: 2\n  - name: lte\n    role: consumer\n    \
-             address: dhcp\n    internet: outbound\n    priority: 1\n",
+        let several = on(
+            "networks:\n  - name: home\n    internet: outbound\n  - name: lte\n    internet: \
+             outbound\n",
+            "desk",
+            "networks:\n  - network: home\n    priority: 2\n  - network: lte\n    priority: 1\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         assert_eq!(
             super::declared(&several)
                 .iter()
@@ -1223,13 +1282,13 @@ mod tests {
             [Some(200), Some(100)]
         );
         // A fixed address there is told no resolver: it asks its own.
-        let fixed = atomos_config::read(
-            "desk.yaml",
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: \
-             192.168.1.20/24\n    gateway: 192.168.1.1\n    internet: outbound\ndns:\n  \
-             upstream: [192.168.1.1, 9.9.9.9]\n",
+        let fixed = on(
+            "networks:\n  - name: home\n    internet: outbound\n",
+            "desk",
+            "networks:\n  - network: home\n    address: 192.168.1.20/24\n    gateway: \
+             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         assert_eq!(
             super::declared(&fixed)[0].resolvers,
             ["192.168.1.1", "9.9.9.9"]
@@ -1245,12 +1304,12 @@ mod tests {
         });
         assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
         // A fixed address with no way out and none written is told none.
-        let storage = atomos_config::read(
-            "files.yaml",
-            "name: files\nnetworks:\n  - name: storage\n    role: consumer\n    address: \
-             10.0.0.2/24\n",
+        let storage = on(
+            "networks:\n  - name: storage\n    internet: none\n",
+            "files",
+            "networks:\n  - network: storage\n    address: 10.0.0.2/24\n",
         )
-        .expect("parses");
+        .expect("it assembles");
         assert_eq!(super::declared(&storage)[0].resolvers, Vec::<String>::new());
     }
 }

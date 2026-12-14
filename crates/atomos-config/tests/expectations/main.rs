@@ -5,13 +5,18 @@
 //! Derivation is a pure function of the parsed model, so all of this runs in
 //! microseconds and belongs in the ordinary test run rather than behind a VM.
 
+// The crate's shared helpers (section 5d rule 30), one directory up from
+// this target's own.
+#[path = "../common/mod.rs"]
+mod common;
+
 mod checks;
 mod delivery;
 mod dns;
-mod drivers;
 mod files;
 mod firewall;
 mod hardening;
+mod hardware;
 mod health;
 mod kiosk;
 mod mounts;
@@ -29,31 +34,38 @@ mod vault;
 mod wireguard;
 
 use atomos_config::expectations::Check;
-use atomos_config::read;
 use indoc::indoc;
 
-fn config(source: &str) -> atomos_config::schema::Config {
-    read("test.yaml", source).expect("fixture must parse")
+/// The machine `gw`, built from its file `source` alone.
+fn built(source: &str) -> atomos_config::schema::Config {
+    common::projects::alone(source)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
 }
 
-const COHERENT: &str = indoc! {"
-    name: gw
+/// The project blocks [`COHERENT`] is on: a network it provides and one
+/// the internet reaches into, which it dials.
+const HOME: &str = indoc! {"
     domain: home.arpa
+    networks:
+      - name: private
+        vlan: 10
+        range: 192.168.10.0/24
+      - name: external
+        internet: exposed
+"};
+
+/// A router of [`HOME`]: its file.
+const COHERENT: &str = indoc! {"
     users:
       - name: nick
       - name: archivist
     networks:
-      - name: private
+      - network: private
         role: provider
-        vlan: 10
-        address: 192.168.10.1/24
-      - name: external
-        role: consumer
-        address: pppoe
+      - network: external
         pppoe:
           username: ISP-user
           password: vault:pppoe-isp
-        internet: exposed
     ssh:
       reachable_from: [private]
       users:

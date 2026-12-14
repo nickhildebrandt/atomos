@@ -7,7 +7,7 @@
 //! names no category gets a machine with exactly what Debian ships. A server
 //! image has no Mesa stack in it because nobody asked for one.
 //!
-//! What a category is for is in [the schema](atomos_config::schema::drivers).
+//! What a category is for is in [the schema](atomos_config::schema::hardware).
 //!
 //! ## The video path, and no display server
 //!
@@ -43,7 +43,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::schema::drivers::{Driver, chosen};
+use atomos_config::schema::hardware::{Hardware, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -141,13 +141,13 @@ const GRAPHICS: &[&str] = &[
 /// # Errors
 ///
 /// Whatever the package step said.
-pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Result<(), Error> {
-    if drivers.is_empty() {
+pub fn support(build: &mut Build<'_>, hardware: &[Hardware], country: &str) -> Result<(), Error> {
+    if hardware.is_empty() {
         return Ok(());
     }
-    apt::install(build, &Request::of(packages(drivers))?)?;
+    apt::install(build, &Request::of(packages(hardware))?)?;
 
-    if !drivers.contains(&Driver::Wifi) {
+    if !hardware.contains(&Hardware::Wifi) {
         return Ok(());
     }
     systemfile::install(
@@ -156,7 +156,7 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Resu
             path: REGULATORY.to_owned(),
             contents: format!("options cfg80211 ieee80211_regdom={country}"),
             because: "the country a wireless card may transmit in, derived from the timezone \
-                      and the locale unless system.country says otherwise (Q-067)"
+                      and the locale unless country says otherwise (Q-067)"
                 .to_owned(),
         },
     )?;
@@ -173,9 +173,9 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Resu
 /// A set rather than a list: the three graphics categories share most of their
 /// packages.
 #[must_use]
-pub fn packages(drivers: &[Driver]) -> Vec<String> {
+pub fn packages(hardware: &[Hardware]) -> Vec<String> {
     let mut packages: BTreeSet<String> = BTreeSet::new();
-    for &driver in drivers {
+    for &driver in hardware {
         if driver.is_graphics() {
             packages.extend(GRAPHICS.iter().map(|name| (*name).to_owned()));
         }
@@ -185,16 +185,16 @@ pub fn packages(drivers: &[Driver]) -> Vec<String> {
 }
 
 /// What one category needs that the others do not.
-fn packages_for(driver: Driver) -> &'static [&'static str] {
+fn packages_for(driver: Hardware) -> &'static [&'static str] {
     match driver {
         // The firmware is what makes the difference between a card that
         // initialises and one that does not. `amdgpu` and `radeon` are in the
         // kernel, and Mesa's `radeonsi` and RADV are in the shared stack.
-        Driver::AmdGraphics => &["firmware-amd-graphics"],
-        // Both video acceleration drivers, because `intel-media-va-driver`
+        Hardware::AmdGraphics => &["firmware-amd-graphics"],
+        // Both video acceleration hardware, because `intel-media-va-driver`
         // covers Gen8 and later and `i965-va-driver` everything before it.
         // Neither is the non-free variant.
-        Driver::IntelGraphics => &[
+        Hardware::IntelGraphics => &[
             "firmware-intel-graphics",
             "intel-media-va-driver",
             "i965-va-driver",
@@ -206,13 +206,13 @@ fn packages_for(driver: Driver) -> &'static [&'static str] {
         // NVIDIA driver (Q-072): Debian builds NVIDIA's own with DKMS on the
         // machine, and the signing key and the per-machine firmware enrolment a
         // module built there needs are not worth what it buys.
-        Driver::NvidiaGraphics => &["firmware-nvidia-graphics"],
+        Hardware::NvidiaGraphics => &["firmware-nvidia-graphics"],
         // `alsa-ucm-conf` and `alsa-topology-conf` are named because they are
         // *recommends* of the sound library and recommends are never installed
         // (§15.5) -- and on a modern laptop the machine has no audio routing at
         // all without them. The rest is the sound server Debian has settled on,
         // its ALSA and PulseAudio faces, and its session manager.
-        Driver::Audio => &[
+        Hardware::Audio => &[
             "pipewire",
             "pipewire-alsa",
             "pipewire-pulse",
@@ -230,7 +230,7 @@ fn packages_for(driver: Driver) -> &'static [&'static str] {
         // what authenticates, `wireless-regdb` is what tells the kernel which
         // channels are legal here. Both are *recommends* of
         // `network-manager`, so both would otherwise be absent.
-        Driver::Wifi => &[
+        Hardware::Wifi => &[
             "firmware-iwlwifi",
             "firmware-atheros",
             "firmware-realtek",
@@ -274,7 +274,7 @@ impl Module for Drivers {
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        let categories = chosen(&config.drivers);
+        let categories = chosen(&config.hardware);
         if categories.is_empty() {
             return Ok(Vec::new());
         }
@@ -286,18 +286,18 @@ impl Module for Drivers {
         let step = apt::installing(
             Step::new(
                 ID,
-                format!("Install and configure drivers: {}", names.join(", ")),
+                format!("Install and configure hardware: {}", names.join(", ")),
                 crate::limits::INSTALLS,
             ),
             packages(&categories),
         )
         .with("categories", names.join(&SEPARATOR.to_string()))
-        .declared("drivers", config.drivers.first().map(at));
+        .declared("hardware", config.hardware.first().map(at));
 
         // The country is an input only where it decides something, so that a
         // machine without a wireless card is not rebuilt because its timezone
         // moved (§13).
-        if categories.contains(&Driver::Wifi) {
+        if categories.contains(&Hardware::Wifi) {
             return Ok(vec![
                 step.with("country", atomos_config::country::of(config).code),
             ]);
@@ -334,13 +334,13 @@ impl Module for Drivers {
 }
 
 /// The category a step's input names.
-fn from_name(name: &str) -> Option<Driver> {
+fn from_name(name: &str) -> Option<Hardware> {
     [
-        Driver::AmdGraphics,
-        Driver::IntelGraphics,
-        Driver::NvidiaGraphics,
-        Driver::Audio,
-        Driver::Wifi,
+        Hardware::AmdGraphics,
+        Hardware::IntelGraphics,
+        Hardware::NvidiaGraphics,
+        Hardware::Audio,
+        Hardware::Wifi,
     ]
     .into_iter()
     .find(|driver| driver.word() == name)

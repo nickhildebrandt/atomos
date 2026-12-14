@@ -13,7 +13,7 @@ use std::path::Path;
 use atomos_testkit::timeout::Timeout;
 
 /// A machine with two databases.
-const DECLARED: &str = "name: gw\npostgres:\n  databases:\n    - name: wiki\n    - name: shop\n";
+const DECLARED: &str = "postgres:\n  databases:\n    - name: wiki\n    - name: shop\n";
 
 /// Where Debian keeps the programs of the major this module runs.
 const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";
@@ -221,11 +221,16 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
 }
 
 /// A machine whose server a client reaches over a network (Q-264).
-const SERVED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
-                      provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
-                      passphrase\npostgres:\n  \
-                      databases:\n    - name: wiki\n  clients:\n    - name: reporting\n      \
-                      reachable_from: [lan]\n      databases:\n        - database: wiki\n";
+const SERVED: common::Case<'static> = (
+    OFFICE,
+    "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\npostgres:\n  \
+     databases:\n    - name: wiki\n  clients:\n    - name: reporting\n      reachable_from: \
+     [lan]\n      databases:\n        - database: wiki\n",
+);
+
+/// The project of [`SERVED`] and [`USED`]: a network of the office's.
+const OFFICE: &str = "domain: office.example.com\nnetworks:\n  - name: lan\n    range: \
+                      192.168.10.0/24\n    vlan: 10\n";
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
@@ -235,11 +240,14 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
     // build writes, offline, with the programs it names there: on its socket
     // alone, and reached over a network (Q-264).
     use atomos_config::expectations::{DATABASE_EXPOSURE, SERVED_DATABASE_EXPOSURE};
-    for (source, ceiling) in [
-        (DECLARED, DATABASE_EXPOSURE),
-        (SERVED, SERVED_DATABASE_EXPOSURE),
+    for (built, ceiling) in [
+        (common::built(DECLARED), DATABASE_EXPOSURE),
+        (
+            common::built_on(SERVED.0, SERVED.1),
+            SERVED_DATABASE_EXPOSURE,
+        ),
     ] {
-        scored(&common::built(source), ceiling);
+        scored(&built, ceiling);
     }
 }
 
@@ -287,12 +295,14 @@ fn scored(built: &common::Built, ceiling: u32) {
 /// Two clients of one database over a network: one that writes it, one that
 /// reads it -- with hyphens in every name, which every name may have and SQL
 /// takes only quoted.
-const USED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
-                    provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
-                    passphrase\npostgres:\n  databases:\n    - name: team-notes\n  clients:\n    \
-                    - name: note-keeper\n      reachable_from: [lan]\n      databases:\n        \
-                    - database: team-notes\n    - name: note-seer\n      reachable_from: [lan]\n      \
-                    databases:\n        - database: team-notes\n          access: read\n";
+const USED: common::Case<'static> = (
+    OFFICE,
+    "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\npostgres:\n  \
+     databases:\n    - name: team-notes\n  clients:\n    - name: note-keeper\n      \
+     reachable_from: [lan]\n      databases:\n        - database: team-notes\n          \
+     access: write\n    - name: note-seer\n      reachable_from: [lan]\n      databases:\n        \
+     - database: team-notes\n          access: read\n",
+);
 
 /// The built configuration, served on the socket alone: what a test asks is
 /// the roles, not the network or the TLS, whose certificates the keyring
@@ -321,7 +331,7 @@ fn each_client_works_in_its_database_as_it_is_given() {
     // copy of the access file, as `cert` would need a certificate for each.
     // The writer works as the owner, and makes a table; the reader reads it,
     // as itself, and may not write it.
-    let temporary = prepared(&common::built(USED), "used");
+    let temporary = prepared(&common::built_on(USED.0, USED.1), "used");
     let at = temporary.path();
     let place = |name: &str| at.join(name).display().to_string();
     std::fs::write(at.join("pg_hba.conf"), "local\tall\tall\ttrust\n").expect("written");
@@ -506,7 +516,7 @@ impl atomos_modulekit::sandbox::Sandbox for DebiansScript {
 /// What the build says of the units it left disabled, for `source` built
 /// with [`DebiansScript`].
 fn noticed(source: &str) -> (atomos_modulekit::rootfs::Rootfs, Vec<String>) {
-    let config = atomos_config::read("gw.yaml", source).expect("the case parses");
+    let config = common::alone(source);
     let registry = atomos_modules::registry().expect("it registers");
     let plan =
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
@@ -545,7 +555,7 @@ fn the_module_s_server_is_enabled_and_debian_s_unit_is_not() {
     assert_eq!(notices, Vec::<String>::new());
 
     // As a plain package alone, the build says so, naming the module.
-    let (image, notices) = noticed("name: gw\npackages:\n  - postgresql-17\n");
+    let (image, notices) = noticed("packages:\n  - postgresql-17\n");
     assert!(!enabling_in(&image, "postgresql.service"));
     assert_eq!(
         notices,

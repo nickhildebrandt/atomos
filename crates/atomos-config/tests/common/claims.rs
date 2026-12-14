@@ -3,12 +3,23 @@
 //! What a machine built from a file is asked.
 
 use atomos_config::expectations::{Expectation, derive};
-use atomos_config::read;
 
-/// Every claim a machine built from `source` is asked.
+use super::projects::{alone, on};
+
+/// Every claim the machine `gw`, built from its file `source` alone, is
+/// asked.
 pub(crate) fn claims(source: &str) -> Vec<Expectation> {
     derive(
-        &read("gw.yaml", source)
+        &alone(source)
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+    )
+}
+
+/// Every claim the machine `gw`, built from its file `source` in a project
+/// of `blocks`, is asked.
+pub(crate) fn claims_on(blocks: &str, source: &str) -> Vec<Expectation> {
+    derive(
+        &on(blocks, source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
     )
 }

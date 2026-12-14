@@ -41,7 +41,7 @@ recommends, and built so unless the owner answers otherwise:
 # atomos.project.yaml
 backups:
   - name: nas
-    to: sftp://restic@nas.example.com/srv/restic
+    url: sftp://restic@nas.example.com/srv/restic
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKey
 ```
 
@@ -49,12 +49,13 @@ backups:
 # gw01.atomos.yaml
 backup:
   to: nas
-  key: vault:backup-ssh
-  repository: vault:backup-repository
   every: 1d
 ```
 
-`to` may instead name a machine of the project that serves the REST target,
+The login key and the repository's key, `login_key` and `repository_key`,
+are vault references where written; unwritten, atomos makes each and keeps it
+in the vault as `backup_login_<machine>` and `backup_repository_<machine>`,
+and never renews the repository's. `to` may instead name a machine of the project that serves the REST target,
 reached with a client certificate from the instance's CA, and needs no entry
 beyond its name. `every` once for all pools, or per pool beside the pool. The
 check step refuses a target nothing names, an address or a host key in a
@@ -80,7 +81,7 @@ alone by a unit that holds no power over the pool; the snapshots let go as
 nothing needs them any more, by the next run and as the machine starts.
 Claimed besides: no snapshot left after a run, the run read the snapshots
 alone, and restic's unit can neither administer the system nor mount. **Cost (3.4):** `restic` on every machine with a `backup` block, 24
-MB; a snapshot costs nothing until the subvolume changes; restic reads only
+MB; a snapshot costs nothing until the dataset changes; restic reads only
 what changed since the last run, and compresses and encrypts what it sends --
 a processor's minutes on the first run of a large pool, seconds after.
 
@@ -88,13 +89,13 @@ a processor's minutes on the first run of a large pool, seconds after.
 
 **Built** ([`backup`](../modules/backup.md)). In atomos the condition holds by
 construction: a machine that backs up has a pool, PostgreSQL keeps its
-databases in a subvolume of their own on the first one, and the schema has no
+databases in a dataset of their own on the first one, and the schema has no
 field that puts the write-ahead log or a tablespace elsewhere -- so the build
 cannot make a machine that breaks it, and the running server is asked
 (`backup:postgres_whole`). The `CHECKPOINT` is a oneshot as the server's
 superuser over the socket, which the databases' pool's backup wants and waits
 for (`backup:checkpointed`). The build refuses a machine whose PostgreSQL keeps its write-ahead log or a
-tablespace outside its data's subvolume; before the snapshot a `CHECKPOINT`,
+tablespace outside its data's dataset; before the snapshot a `CHECKPOINT`,
 which blocks nothing. The snapshot is the state after a power cut, which
 PostgreSQL recovers from at its start. Claimed with step 2's restore.
 
@@ -132,7 +133,7 @@ the moment, checks the repository first, and holds the paths restored to
 the paths the backup lists.
 
 `atomos restore`: the pool's layout made from the configuration, as the
-installer makes it, and each subvolume's files restored into it from the
+installer makes it, and each dataset's files restored into it from the
 snapshot named, or the newest.
 
 ### 7. The test

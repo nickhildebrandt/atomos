@@ -84,7 +84,7 @@ nothing the machine runs on.
 ## Parameters
 
 [`backup`](../schema/README.md) on the machine, naming a target the
-project's `backups` declares once -- its `name`, its SFTP address `to` and its
+project's `backups` declares once -- its `name`, its SFTP address `url` and its
 `host_key` ([Q-297](../QUESTIONS.md#settled)). `to` is that name and nothing
 else: every machine is one of a project ([Q-271](../QUESTIONS.md#settled)),
 and an address written there is refused, told to declare the target in the
@@ -93,9 +93,9 @@ it is the target's ([Pitfalls](#pitfalls)).
 
 | Field | What it decides here |
 | --- | --- |
-| `to` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>`; a class's device's is the name it made itself at boot, `<class>-<eight digits of its machine ID>`, written as `<class>-????????` and filled by the programs from `/etc/hostname` (rule 5) |
+| `to`, and the target's `url` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>`; a class's device's is the name it made itself at boot, `<class>-<eight digits of its machine ID>`, written as `<class>-????????` and filled by the programs from `/etc/hostname` (rule 5) |
 | `backups[].host_key`, the target's | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
-| `key`, `repository` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository` |
+| `login_key`, `repository_key` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository`. Unwritten, atomos makes each and keeps it in the vault as `backup_login_<machine>` and `backup_repository_<machine>`; the repository's key is never made anew by atomos: every backup in the repository is encrypted under it, and restic changes it only with the old one at hand |
 | `every` | Each pool's timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>` -- the first of each month and every so many days after, so that two backups are never further apart than written. A duration that is not whole days, or longer than 30, is refused |
 
 | Target | What it writes |
@@ -275,21 +275,18 @@ not answer leaves a power cut's snapshot, which is better than none.
 **The first run makes the repository**: a target that already has one under
 the machine's name, made with another key, refuses the run.
 
-**An address in the machine's `backup.to` is refused**, at its line, with
-its host key beside it or not -- as a machine's file wrote it before every
-machine was one of a project (Q-271). It is not translated: the target it
+**An address in the machine's `backup.to` is refused**, at its line -- as a
+machine's file wrote it before every machine was one of a project (Q-271);
+a `host_key` beside it is no field of a machine's file at all. It is not translated: the target it
 would become is a declaration of the project's, under a name the machine's
 file does not have, and a file only refers to what the project declares.
-Declare the target once in the project's `backups` -- `name`, `to`,
+Declare the target once in the project's `backups` -- `name`, `url`,
 `host_key` -- and name it here:
 
 ```yaml refused backup.to
 # archive.atomos.yaml
 backup:
   to: sftp://restic@nas.example.com/srv/restic
-  host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
-  key: vault:backup-ssh
-  repository: vault:backup-repository
 ```
 
 ## Example
@@ -305,17 +302,16 @@ machines:
     instances: one
 backups:
   - name: nas
-    to: sftp://restic@nas.example.com/srv/restic
+    url: sftp://restic@nas.example.com/srv/restic
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
 ```
 
-The machine's file names it, with its keys from the vault:
+The machine's file names it; atomos makes its two keys and keeps them in the
+vault, `backup_login_files` and `backup_repository_files`:
 
 ```text
 backup:
   to: nas
-  key: vault:backup-ssh
-  repository: vault:backup-repository
 ```
 
 ## See also

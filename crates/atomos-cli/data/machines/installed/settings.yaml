@@ -4,11 +4,11 @@
 hostname: box
 
 networks:
-  - name: lan
-    port: pci-0000:00:10.0
+  - network: lan
+    socket: pci-0000:00:10.0
     tagged: false
 
-storage:
+pools:
   - pool: data
     disks: [TEST-DISK-1]
     adopt: false

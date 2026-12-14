@@ -1,2 +1,2 @@
-This system is described by office-gateway.atomos.yaml and built by atomos.
+This system is described by gw01.atomos.yaml and built by atomos.
 It has no package manager and its root filesystem is read-only.

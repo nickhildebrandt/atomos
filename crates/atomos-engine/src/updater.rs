@@ -130,7 +130,8 @@ mod tests {
     }
 
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {
-        let mut config = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        let mut config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         config.published = published.then(|| Published {
             project: "office".to_owned(),
             from: "https://images.example.net/office/".to_owned(),
@@ -503,7 +504,8 @@ mod tests {
             Err(Error::Deliver(_))
         ));
         // A directory where it goes is said.
-        let mut config = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        let mut config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         config.published = Some(Published {
             project: "office".to_owned(),
             from: "https://a.example/".to_owned(),

@@ -2,25 +2,23 @@
 
 //! PostgreSQL (Q-141, Q-257): databases, settings, queries and clients.
 
-use atomos_config::read;
 use indoc::indoc;
 
-use super::{expect_invalid_body, with_preamble};
+use crate::common::projects::{alone, on};
+use crate::common::refusals::expect_invalid;
 
 #[test]
 fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
     // Q-264: the keyring issues the server's certificate and its clients'
     // authority from the root -- read for the first client, on a machine
     // that runs no network whose clock it would serve.
-    let config = read(
-        "t.yaml",
-        &with_preamble(indoc! {"
-            domain: office.example.com
+    let config = on(
+        "domain: office.example.com\nnetworks:\n  - name: office\n    internet: none\n",
+        indoc! {"
             vault:
               unlock: passphrase
             networks:
-              - name: office
-                role: consumer
+              - network: office
                 address: 192.168.40.5/24
             postgres:
               databases:
@@ -30,7 +28,7 @@ fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
                   reachable_from: [office]
                   databases:
                     - database: notes
-        "}),
+        "},
     )
     .expect("it parses");
     let references = config.references();
@@ -44,11 +42,8 @@ fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
 #[test]
 fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
     let block = |databases: &str| format!("postgres:\n  databases:\n{databases}");
-    read(
-        "test.yaml",
-        &with_preamble(&block("    - name: wiki\n    - name: shop-2\n")),
-    )
-    .expect("two databases, as the page writes them");
+    alone(&block("    - name: wiki\n    - name: shop-2\n"))
+        .expect("two databases, as the page writes them");
     // Fifty-eight letters: and `_owner` makes sixty-four, past the
     // sixty-three bytes PostgreSQL takes.
     let long = format!("    - name: {}\n", "w".repeat(58));
@@ -76,7 +71,7 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
             "twice",
         ),
     ] {
-        let refused = expect_invalid_body(&block(databases));
+        let refused = expect_invalid(&block(databases));
         assert_eq!(refused.field, field, "{databases}");
         assert!(refused.problem.contains(said), "{databases}: {refused:?}");
     }
@@ -89,12 +84,12 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
     // or no limit.
     let block = |settings: &str| format!("postgres:\n  databases:\n    - name: wiki\n{settings}");
     for settings in [
-        "  memory: 512MiB\n  connections:\n    concurrent: 40\n  timeout: 30s\n  slow: 500ms\n",
-        "  memory: 25%\n  timeout: unlimited\n  slow: unlimited\n",
+        "  memory: 512MiB\n  connections:\n    concurrent: 40\n  timeout: 30s\n  logged_after: 500ms\n",
+        "  memory: 25%\n  timeout: unlimited\n  logged_after: unlimited\n",
         "  memory: 16MiB\n  connections: {concurrent: 10000}\n",
         "  memory: 80%\n  connections:\n    concurrent: 1\n",
     ] {
-        read("test.yaml", &with_preamble(&block(settings)))
+        alone(&block(settings))
             .unwrap_or_else(|error| panic!("{settings}: {}", atomos_journal::said(&error)));
     }
     for (settings, field, said) in [
@@ -114,14 +109,8 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
             "postgres.connections.concurrent",
             "more than",
         ),
-        // The former bare count is held to the same bounds, read as it is.
-        (
-            "  connections: 0\n",
-            "postgres.connections.concurrent",
-            "no connection",
-        ),
     ] {
-        let refused = expect_invalid_body(&block(settings));
+        let refused = expect_invalid(&block(settings));
         assert_eq!(refused.field, field, "{settings}");
         assert!(refused.problem.contains(said), "{settings}: {refused:?}");
     }
@@ -134,15 +123,13 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
         "  connections:\n    concurrent: 40\n    new: 10/s\n",
         "  connections:\n    concurrent: many\n",
         "  connections: many\n",
+        "  connections: 40\n",
         "  connections: -1\n",
         "  connections: 4294967296\n",
         "  timeout: 30\n",
-        "  slow: 1h30min\n",
+        "  logged_after: 1h30min\n",
     ] {
-        assert!(
-            read("test.yaml", &with_preamble(&block(settings))).is_err(),
-            "{settings}"
-        );
+        assert!(alone(&block(settings)).is_err(), "{settings}");
     }
 }
 
@@ -166,7 +153,7 @@ fn a_query_of_the_machine_s_postgresql_says_its_database() {
             "not a query",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }

@@ -306,7 +306,7 @@ follows is asked of chrony on the machine:
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
 **Where they stand today.** The QEMU acceptance tests boot
-[the office gateway](../../examples/office/gateway.atomos.yaml) and a router
+[the office gateway](../../examples/office/gw01.atomos.yaml) and a router
 with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`).
 `time:kept`, `time:authenticated` and chrony's confinement are answered on
 all three, and the router's clock answers on the network it serves. The
@@ -410,8 +410,6 @@ networks:
     role: provider
 
   - network: external
-    role: consumer
-    address: dhcp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -432,8 +430,6 @@ A machine on a network with a clock of its own, which speaks NTS:
 # bench.atomos.yaml
 networks:
   - network: lab
-    role: consumer
-    address: dhcp
 time:
   servers: [clock.lab.example]
 ```

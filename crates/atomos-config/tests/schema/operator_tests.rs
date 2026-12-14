@@ -3,17 +3,16 @@
 //! The operator's tests (Q-186, Q-254): each kind and what it takes.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 
-use super::{expect_invalid_body, expect_unreadable, with_preamble};
+use super::expect_unreadable;
+use crate::common::projects::{alone, on};
+use crate::common::refusals::expect_invalid;
 
 #[test]
 fn every_kind_of_test_is_written_as_the_page_writes_it() {
     let tests = |block: &str| format!("tests:\n{block}");
-    read(
-        "test.yaml",
-        &with_preamble(&tests(
-            "  - name: backup-made\n    file: /srv/backup/last\n    contains: ok\n\
+    alone(&tests(
+        "  - name: backup-made\n    file: /srv/backup/last\n    contains: ok\n\
              \x20 - name: telnet-gone\n    file: /usr/sbin/telnetd\n    holds: false\n\
              \x20 - name: data\n    directory: /srv\n\
              \x20 - name: kept\n    mount: /srv\n\
@@ -23,8 +22,7 @@ fn every_kind_of_test_is_written_as_the_page_writes_it() {
              \x20 - name: wireguard\n    kernel: wireguard\n\
              \x20 - name: ada\n    user: ada\n\
              \x20 - name: check\n    command: [/usr/lib/office/check, --quick]\n    timeout: 2min\n",
-        )),
-    )
+    ))
     .expect("every kind, as the page writes it");
 }
 
@@ -111,7 +109,7 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
             "not a name",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -193,18 +191,18 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "another kind",
         ),
         (
-            "  - name: x\n    file: /a\n    dnssec: true\n",
-            "tests.dnssec",
+            "  - name: x\n    file: /a\n    authenticated: true\n",
+            "tests.authenticated",
             "another kind",
         ),
         (
-            "  - name: x\n    resolves: bogus.example\n    dnssec: true\n    holds: false\n    \
+            "  - name: x\n    resolves: bogus.example\n    authenticated: true\n    holds: false\n    \
              from: lan\n",
-            "tests.dnssec",
+            "tests.authenticated",
             "not to resolve",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -215,13 +213,10 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
     let tests = |block: &str| format!("tests:\n{block}");
     // Every field of it holds on its own: what is refused is the file as a
     // whole, which declares neither network.
-    let whole = read(
-        "test.yaml",
-        &with_preamble(&tests(
-            "  - name: up\n    http: https://wiki.example.org:8443/health?full\n    status: 204\n    \
-             contains: ok\n    timeout: 30s\n    network: lan\n    from: dmz\n",
-        )),
-    );
+    let whole = alone(&tests(
+        "  - name: up\n    http: https://wiki.example.org:8443/health?full\n    status: 204\n    \
+         contains: ok\n    timeout: 30s\n    network: lan\n    from: dmz\n",
+    ));
     assert!(matches!(whole, Err(Error::Contradiction(_))), "{whole:?}");
     for (block, field, said) in [
         (
@@ -260,7 +255,7 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
             "another kind",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -302,7 +297,7 @@ fn a_certificate_the_time_and_an_address_are_asked_for_as_a_client_asks() {
             "not where",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -313,13 +308,13 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
     let tests = |block: &str| format!("tests:\n{block}");
     for (block, field, said) in [
         (
-            "  - name: x\n    exposed: [tcp/443, 80]\n    from: lan\n",
+            "  - name: x\n    reachable: [tcp/443, 80]\n    from: lan\n",
             "tests.port",
             "not a port",
         ),
         (
-            "  - name: x\n    exposed: []\n    from: lan\n    holds: false\n",
-            "tests.exposed",
+            "  - name: x\n    reachable: []\n    from: lan\n    holds: false\n",
+            "tests.reachable",
             "no port, turned round",
         ),
         (
@@ -348,79 +343,17 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
             "from nowhere",
         ),
     ] {
-        let refused = expect_invalid_body(&tests(block));
+        let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
     // A TLS server on a port of its own, as `tls` names one.
-    read(
-        "test.yaml",
-        &with_preamble(&format!(
-            "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{}",
+    on(
+        "networks:\n  - name: lan\n    internet: none\n",
+        &format!(
+            "networks:\n  - network: lan\n{}",
             tests("  - name: x\n    audit: gw.example.org:4460\n    from: lan\n")
-        )),
+        ),
     )
     .expect("an audit of the clock's key exchange");
-}
-
-#[test]
-fn not_is_read_as_the_former_spelling_of_holds() {
-    // Q-337: a test said whether its claim holds, turned round, as `not`;
-    // `not: true` is `holds: false`, and `not: false` `holds: true`.
-    for (written, holds) in [("true", false), ("false", true)] {
-        let config = read(
-            "test.yaml",
-            &with_preamble(&format!(
-                "tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    not: {written}\n"
-            )),
-        )
-        .expect("the former spelling");
-        let test = &config.tests[0];
-        assert_eq!(test.negated(), !holds, "{written}");
-        assert!(test.not.is_none(), "read, and taken out");
-        assert_eq!(
-            test.holds
-                .as_ref()
-                .map(|said| (said.value, said.defined.line())),
-            Some((holds, 5)),
-            "at the line it was written on"
-        );
-        let said: Vec<String> = atomos_config::caveats::derive(&config)
-            .iter()
-            .filter(|warning| warning.id() == "former-spelling")
-            .map(|warning| warning.text.clone())
-            .collect();
-        assert_eq!(
-            said,
-            [format!(
-                "tests.not, line 5: `not: {written}` is a former spelling, read as `holds: \
-                 {holds}`; write that instead"
-            )]
-        );
-    }
-    let config = read(
-        "test.yaml",
-        &with_preamble("tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    holds: false\n"),
-    )
-    .expect("the spelling it is read as");
-    assert!(config.tests[0].negated());
-    assert_eq!(config.translated, []);
-    let Err(Error::Contradiction(both)) = read(
-        "test.yaml",
-        &with_preamble(
-            "tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    not: true\n    holds: false\n",
-        ),
-    ) else {
-        panic!("both spellings refused");
-    };
-    assert_eq!(
-        (
-            (both.primary.field.as_str(), both.primary.location.line),
-            (
-                both.related[0].field.as_str(),
-                both.related[0].location.line
-            )
-        ),
-        (("tests.not", 5), ("tests.holds", 6))
-    );
 }

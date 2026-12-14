@@ -60,7 +60,7 @@ pub struct Dns {
     /// asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net`. Absent, they
     /// are asked in the clear.
     #[serde(default)]
-    pub tls: Option<Spanned<String>>,
+    pub tls_name: Option<Spanned<String>>,
 }
 
 impl Dns {
@@ -149,7 +149,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     for resolver in &dns.upstream {
         validate_one(path, resolver)?;
     }
-    if let Some(name) = &dns.tls {
+    if let Some(name) = &dns.tls_name {
         validate_tls(path, name)?;
     }
     Ok(())
@@ -170,7 +170,7 @@ fn validate_tls(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
-        field: "dns.tls".to_owned(),
+        field: "dns.tls_name".to_owned(),
         problem: "not the name a resolver's certificate proves".to_owned(),
         expected: "a DNS name in lower case, such as dns.quad9.net".to_owned(),
         found: format!("{value:?}"),

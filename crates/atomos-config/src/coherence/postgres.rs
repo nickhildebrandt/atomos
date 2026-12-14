@@ -69,7 +69,7 @@ fn clients(path: &str, config: &Config) -> Result<(), Error> {
         for used in &client.databases {
             declared(
                 path,
-                config,
+                &postgres.value,
                 &client.name.value,
                 used,
                 "postgres.clients.databases.database",
@@ -245,48 +245,34 @@ fn from_a_network_with_a_range(
     .at())
 }
 
-/// A database something uses is one the `postgres` block declares.
+/// A database a client uses is one the `postgres` block declares.
 fn declared(
     path: &str,
-    config: &Config,
+    postgres: &crate::schema::postgres::Postgres,
     using: &str,
     used: &UsedDatabase,
     field: &str,
 ) -> Result<(), Error> {
-    let (problem, remedy) = match &config.postgres {
-        Some(postgres)
-            if postgres
-                .value
-                .databases
-                .iter()
-                .any(|database| database.name.value == used.database.value) =>
-        {
-            return Ok(());
-        }
-        None => (
-            format!(
-                "{using:?} uses the database {:?}, and the machine runs no PostgreSQL",
-                used.database.value
-            ),
-            "declare it under `postgres.databases`".to_owned(),
-        ),
-        Some(postgres) => (
-            format!(
-                "{using:?} uses a database called {:?}, which is not declared",
-                used.database.value
-            ),
-            format!(
-                "the declared databases are: {}",
-                postgres
-                    .value
-                    .databases
-                    .iter()
-                    .map(|database| database.name.value.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        ),
-    };
+    if postgres
+        .databases
+        .iter()
+        .any(|database| database.name.value == used.database.value)
+    {
+        return Ok(());
+    }
+    let problem = format!(
+        "{using:?} uses a database called {:?}, which is not declared",
+        used.database.value
+    );
+    let remedy = format!(
+        "the declared databases are: {}",
+        postgres
+            .databases
+            .iter()
+            .map(|database| database.name.value.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     Err(Contradiction {
         path: path.to_owned(),
         problem,

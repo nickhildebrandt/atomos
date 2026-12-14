@@ -41,18 +41,16 @@ other disk, is the common case.
 ## What to do
 
 Put the pool on a disk fixed in the machine and drop `external`. Where it is
-on a disk that can be taken out on purpose, encrypt it:
+on a disk that can be taken out on purpose, encrypt it -- its key in the
+vault, which a TPM opens on an installation where nothing says otherwise:
 
 ```yaml
-vault:
-  unlock: tpm
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      external: true
-      encrypted: true
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    external: true
+    encrypted: true
 ```
 
 and where it is not, acknowledge the warning with the reason:

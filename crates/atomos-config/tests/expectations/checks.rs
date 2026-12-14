@@ -2,34 +2,39 @@
 
 //! The words a claim looks for: whole answers, files and programs.
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::Check;
 use indoc::indoc;
 
-use super::{argv, check_of, config};
+use super::common::claims::claims_on;
+use super::{argv, check_of};
 
 #[test]
 fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // The needle is the claim. "active" is inside "inactive", "Data, " is in
     // every profile, and "default" is in every default route: each would
     // pass on a machine where the claim is false. So each is pinned whole.
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        target: installation
-        networks:
-          - name: private
-            role: provider
-            vlan: 70
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 70
+                range: 192.168.10.0/24
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            vault:
+              unlock: passphrase
+            target: installation
+            networks:
+              - network: private
+                role: provider
+              - network: external
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+        "},
+    );
     let running = |unit: &str| Check::CommandOutputContains {
         argv: argv(&["systemctl", "show", "--property=ActiveState", unit]),
         needle: "ActiveState=active".to_owned(),

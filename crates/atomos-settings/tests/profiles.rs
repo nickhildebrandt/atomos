@@ -100,9 +100,10 @@ const AWKWARD_SSIDS: [(&str, &str); 6] = [
 
 fn settings(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "hostname: {hostname}\nnetworks:\n  - name: private\n    port: \
-         a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: a4:bb:6d:00:1f:02\n    \
-         tagged: true\n  - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n"
+        "hostname: {hostname}\nnetworks:\n  - network: private\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: true\n  - network: office\n    socket: \
+         a4:bb:6d:00:1f:09\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -111,10 +112,10 @@ fn settings(hostname: &str) -> Settings {
 /// LACP, and the guest network tagged on the bond.
 fn bonded(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
-         [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - name: private\n    port: \
-         trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
-         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n"
+        "hostname: {hostname}\nbonds:\n  - name: trunk\n    sockets: \
+         [a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03]\nnetworks:\n  - network: private\n    socket: \
+         trunk\n    tagged: false\n  - network: guests\n    socket: trunk\n    tagged: true\n  \
+         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -123,10 +124,10 @@ fn bonded(hostname: &str) -> Settings {
 /// they are in (Q-119): the bond of two, and the wireless card.
 fn slotted(hostname: &str) -> Settings {
     Settings::read(&format!(
-        "hostname: {hostname}\nbonds:\n  - name: trunk\n    ports: \
-         [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - name: private\n    port: \
-         trunk\n    tagged: false\n  - name: guests\n    port: trunk\n    tagged: true\n  \
-         - name: office\n    port: pci-0000:04:00.0\n    tagged: false\n"
+        "hostname: {hostname}\nbonds:\n  - name: trunk\n    sockets: \
+         [pci-0000:03:00.0, pci-0000:03:00.1]\nnetworks:\n  - network: private\n    socket: \
+         trunk\n    tagged: false\n  - network: guests\n    socket: trunk\n    tagged: true\n  \
+         - network: office\n    socket: pci-0000:04:00.0\n    tagged: false\n"
     ))
     .expect("settings")
 }
@@ -157,20 +158,20 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
 /// The PPPoE uplink's settings: on the socket untagged, tagged there, or on a
 /// bond.
 fn dialled(how: &str) -> Settings {
-    let (bonds, port, tagged) = match how {
+    let (bonds, socket, tagged) = match how {
         "untagged" => ("", "a4:bb:6d:00:1f:09", false),
         "tagged" => ("", "a4:bb:6d:00:1f:09", true),
         bonded => (
-            "bonds:\n  - name: modem\n    mode: active-backup\n    ports: \
+            "bonds:\n  - name: modem\n    mode: active-backup\n    sockets: \
              [a4:bb:6d:00:1f:08, a4:bb:6d:00:1f:09]\n",
             "modem",
             bonded != "bonded untagged",
         ),
     };
     Settings::read(&format!(
-        "hostname: gw01\n{bonds}networks:\n  - name: private\n    port: \
-         a4:bb:6d:00:1f:02\n    tagged: false\n  - name: guests\n    port: \
-         a4:bb:6d:00:1f:02\n    tagged: true\n  - name: external\n    port: {port}\n    \
+        "hostname: gw01\n{bonds}networks:\n  - network: private\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: true\n  - network: external\n    socket: {socket}\n    \
          tagged: {tagged}\n"
     ))
     .expect("settings")
@@ -528,13 +529,13 @@ fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
             .contains("[pppoe]\nparent=external_vlan\n")
     );
 
-    // The port rule stays as it was for every other socket: a network that
+    // The socket rule stays as it was for every other socket: a network that
     // is no session cannot be the only one there, tagged.
     let mut not_a_session = uplink(None);
     not_a_session[2].address = Address::Dhcp;
     let refused = settings
         .check_with(&not_a_session)
-        .expect_err("the port rule");
+        .expect_err("the socket rule");
     assert!(
         refused.to_string().contains("none untagged"),
         "{}",
@@ -882,10 +883,10 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
 
     // And bound to a socket, as if a wire carried it: refused.
     let wired = Settings::read(
-        "hostname: gw01\nnetworks:\n  - name: private\n    port: a4:bb:6d:00:1f:02\n    \
-         tagged: false\n  - name: guests\n    port: a4:bb:6d:00:1f:02\n    tagged: true\n  \
-         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n  - name: vpn\n    \
-         port: a4:bb:6d:00:1f:0a\n    tagged: false\n",
+        "hostname: gw01\nnetworks:\n  - network: private\n    socket: a4:bb:6d:00:1f:02\n    \
+         tagged: false\n  - network: guests\n    socket: a4:bb:6d:00:1f:02\n    tagged: true\n  \
+         - network: office\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n  \
+         - network: vpn\n    socket: a4:bb:6d:00:1f:0a\n    tagged: false\n",
     )
     .expect("settings");
     assert_eq!(

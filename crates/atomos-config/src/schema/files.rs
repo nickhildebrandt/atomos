@@ -45,15 +45,12 @@ pub struct FileCopy {
 
     /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
     /// number is refused as it is read -- YAML reads `0644` as octal or as
-    /// decimal by its version -- and absolute symbolic (`rw-r--r--`) is the
-    /// former spelling, read as the octal it means. Absent means the
-    /// source's mode is kept.
+    /// decimal by its version. Absent means the source's mode is kept.
     #[serde(default, deserialize_with = "quoted")]
     pub mode: Option<Spanned<String>>,
 
-    /// Owning user, by name (C-4, Q-337): `0`, the one id every system
-    /// names alike, is the former spelling of `root`. Absent means `root`,
-    /// which is what the filesystem gives a file the build writes.
+    /// Owning user, by name (C-4, Q-337). Absent means `root`, which is what
+    /// the filesystem gives a file the build writes.
     #[serde(default)]
     pub owner: Option<Spanned<String>>,
 
@@ -121,52 +118,11 @@ impl FileCopy {
 
     /// The declared mode as permission bits, or `None` when none was declared.
     ///
-    /// Level one rejects a mode that parses as neither octal nor absolute
-    /// symbolic, so a declared mode that reaches here always parses.
+    /// Level one rejects a mode that is not octal, so a declared mode that
+    /// reaches here always parses.
     #[must_use]
     pub fn declared_mode(&self) -> Option<u32> {
         self.mode.as_ref().and_then(|m| parse_mode(&m.value))
-    }
-}
-
-impl super::former::Spelled for FileCopy {
-    /// A symbolic mode read as the octal it means, and an owner or group of
-    /// id 0 as `root` (Q-337): each in its own field, so never written twice.
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        let symbolic = self
-            .mode
-            .take_if(|mode| mode.value.len() == 9 && parse_symbolic(&mode.value).is_some());
-        let owner = self.owner.take_if(|account| account.value == "0");
-        let group = self.group.take_if(|account| account.value == "0");
-        super::former::read_as_successor(
-            path,
-            ("files.mode", symbolic),
-            ("files.mode", &mut self.mode),
-            |written: &String| format!("{:04o}", parse_symbolic(written).unwrap_or_default()),
-            translated,
-        )
-        .and_then(|()| {
-            super::former::read_as_successor(
-                path,
-                ("files.owner", owner),
-                ("files.owner", &mut self.owner),
-                |_| "root".to_owned(),
-                translated,
-            )
-        })
-        .and_then(|()| {
-            super::former::read_as_successor(
-                path,
-                ("files.group", group),
-                ("files.group", &mut self.group),
-                |_| "root".to_owned(),
-                translated,
-            )
-        })
     }
 }
 
@@ -224,60 +180,18 @@ fn quoted<'de, D: serde::Deserializer<'de>>(
         .map(|mode| mode.map(|mode| Spanned::new(mode.value.0, mode.referenced, mode.defined)))
 }
 
-/// Permission bits from octal (`0644`, `644`) or absolute symbolic
-/// (`rw-r--r--`, `rwsr-xr-x`, `rwxrwxrwt`) notation.
+/// Permission bits from octal notation, three or four digits: `0644`,
+/// `644`, `4755`.
 ///
-/// Relative notation (`u+x`) is deliberately not accepted and is not merely
-/// unparsed: it needs a starting value, and the starting value here is
-/// whatever the source file happens to have. A mode that means something
-/// different depending on a file nobody looked at is worse than no mode.
+/// A symbolic mode (`rw-r--r--`, `u+x`) is not read: one spelling for one
+/// thing (Q-337), and a relative one needs a starting value, which here
+/// would be whatever the source file happens to have.
 #[must_use]
 pub fn parse_mode(value: &str) -> Option<u32> {
-    if value.len() == 9 {
-        return parse_symbolic(value);
-    }
     if (3..=4).contains(&value.len()) && value.chars().all(|c| ('0'..='7').contains(&c)) {
         return u32::from_str_radix(value, 8).ok();
     }
     None
-}
-
-/// `rwxrwxrwx`, with `s`/`S` in the two execute positions that carry setuid and
-/// setgid, and `t`/`T` in the last one for the sticky bit. An uppercase letter
-/// means the special bit is set and the execute bit is not.
-fn parse_symbolic(value: &str) -> Option<u32> {
-    let chars: Vec<char> = value.chars().collect();
-    let mut bits = 0u32;
-
-    for (index, triple) in chars.chunks(3).enumerate() {
-        let shift = 6 - index * 3;
-        if triple[0] == 'r' {
-            bits |= 0o4 << shift;
-        } else if triple[0] != '-' {
-            return None;
-        }
-        if triple[1] == 'w' {
-            bits |= 0o2 << shift;
-        } else if triple[1] != '-' {
-            return None;
-        }
-
-        let special = match index {
-            0 => 0o4000,
-            1 => 0o2000,
-            _ => 0o1000,
-        };
-        let (set_char, set_char_no_exec) = if index == 2 { ('t', 'T') } else { ('s', 'S') };
-        match triple[2] {
-            'x' => bits |= 0o1 << shift,
-            '-' => {}
-            c if c == set_char => bits |= (0o1 << shift) | special,
-            c if c == set_char_no_exec => bits |= special,
-            _ => return None,
-        }
-    }
-
-    Some(bits)
 }
 
 /// Check every declared copy.
@@ -379,7 +293,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a modprobe.d directory",
             read_by: "modprobe reads every file there, so one can load what the blocklist \
                       keeps out",
-            instead: Some("drivers"),
+            instead: Some("hardware"),
         },
     ),
     (
@@ -598,9 +512,9 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
     if parse_mode(value).is_some() {
         return Ok(());
     }
-    // `-` cannot be the signal on its own: it is also how absolute symbolic
-    // notation spells an absent permission. A relative mode either uses `+`
-    // or `=`, or names a class -- `u`, `g`, `o`, `a` -- before its `-`.
+    // `-` cannot be the signal on its own: it is also how symbolic notation
+    // spells an absent permission. A relative mode either uses `+` or `=`,
+    // or names a class -- `u`, `g`, `o`, `a` -- before its `-`.
     let relative = value.contains('+')
         || value.contains('=')
         || value.split_once('-').is_some_and(|(classes, _)| {
@@ -622,7 +536,7 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
              source file happens to have -- write the bits you want"
                 .to_owned()
         } else {
-            "a mode is not a quantity: write the bits, three or four octal digits".to_owned()
+            "write the bits as three or four octal digits, quoted: \"0644\" is rw-r--r--".to_owned()
         },
     }
     .at())

@@ -17,35 +17,24 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     // Isolated clients on a wire are apart only where they pass this machine
     // (Q-199): the switch between them is nobody's configuration here.
     for network in &config.networks {
-        if let Some(clients) = &network.clients
-            && clients.value == crate::schema::networks::Clients::Isolated
+        if let Some(isolation) = &network.isolation
+            && isolation.value == crate::schema::networks::Isolation::Clients
             && !config.is_tunnel(network)
         {
             out.push(
                 Warning::new(
                     &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
                     format!(
-                        "the clients of {:?} are isolated (networks.clients, line {}), and this \
+                        "the clients of {:?} are isolated (networks.isolation, line {}), and this \
                      machine keeps apart only what passes through it: the hosts on its wire \
                      reach each other through the switch, unless the switch keeps them apart",
                         network.name.value,
-                        clients.defined.line()
+                        isolation.defined.line()
                     ),
                 )
-                .at("networks.clients", crate::schema::at(clients)),
+                .at("networks.isolation", crate::schema::at(isolation)),
             );
         }
-    }
-    // A former spelling, read as its successor (Q-331): said until the file
-    // is written anew.
-    for translated in &config.translated {
-        out.push(Warning::new(
-            &warnings::FORMER_SPELLING,
-            format!(
-                "{}, line {}: `{}` is a former spelling, read as `{}`; write that instead",
-                translated.field, translated.line, translated.written, translated.read_as
-            ),
-        ));
     }
     out.extend(pools_without_integrity(config));
     out.extend(pools_on_external_disks(config));
@@ -150,22 +139,21 @@ fn unproved(config: &Config) -> Vec<Warning> {
 /// what a second good copy would have mended is lost.
 fn pools_without_integrity(config: &Config) -> Vec<Warning> {
     config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .filter(|pool| !pool.mirrored.value)
         .map(|pool| {
             Warning::new(
                 &warnings::POOL_WITHOUT_INTEGRITY,
                 format!(
                     "the pool {:?} finds its checksum errors and does not repair them \
-                     (storage.pools.mirrored, line {}): a block that rots on its disk \
+                     (pools.mirrored, line {}): a block that rots on its disk \
                      is read as an error, and what it held is gone unless a backup has it",
                     pool.name.value,
                     pool.mirrored.defined.line()
                 ),
             )
-            .at("storage.pools.mirrored", crate::schema::at(&pool.mirrored))
+            .at("pools.mirrored", crate::schema::at(&pool.mirrored))
             .weighed(&crate::risk::without_integrity(config))
         })
         .collect()
@@ -176,9 +164,8 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
 /// put a copy in its place.
 fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
     config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .filter_map(|pool| {
             Some((
                 pool,
@@ -189,14 +176,14 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
             Warning::new(
                 &warnings::POOL_ON_EXTERNAL_DISKS,
                 format!(
-                    "the pool {:?} may be on disks anybody can take out (storage.pools.external, \
+                    "the pool {:?} may be on disks anybody can take out (pools.external, \
                      line {}): whoever reaches the machine's ports can carry a member away, and \
                      whoever can write its ESP as well can put a copy in its place",
                     pool.name.value,
                     external.defined.line()
                 ),
             )
-            .at("storage.pools.external", crate::schema::at(external))
+            .at("pools.external", crate::schema::at(external))
             .weighed(&crate::risk::on_external_disks(pool))
         })
         .collect()
@@ -358,18 +345,38 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
 
 #[cfg(test)]
 mod tests {
+    /// The project's blocks of a gateway: a network it provides, and the
+    /// way out the internet reaches into.
+    const GATEWAY_BLOCKS: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
+                                  192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
+                                  exposed\n";
+    /// The gateway's own file, on [`GATEWAY_BLOCKS`].
+    const GATEWAY: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                           provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
+                           149.112.112.112]\n";
+
+    /// What a machine that provides a network is warned of, beside the one
+    /// warning each such machine has here: it serves its networks' clock
+    /// with a certificate of the project's CA, whose root a build makes and
+    /// a test does not.
+    fn derived(config: &crate::schema::Config) -> Vec<crate::warnings::Warning> {
+        let (root, said): (Vec<_>, Vec<_>) = super::derive(config)
+            .into_iter()
+            .partition(|warning| warning.id() == "instance-root-not-made");
+        assert_eq!(root.len(), 1, "{root:?}");
+        said
+    }
+
     #[test]
     fn isolated_clients_on_a_wire_are_said_to_be_the_switch_s_as_well() {
         // Q-199: on a wire, isolation is the switch's job too, and the build
         // says so; a network of WireGuard's own has no wire to say it of.
-        let wired = crate::read(
-            "w.yaml",
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        let wired = crate::project::on(
+            &GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    isolation: clients\n"),
+            GATEWAY,
         )
         .expect("parses");
-        let said = super::derive(&wired);
+        let said = derived(&wired);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0].text.contains("through the switch"),
@@ -377,24 +384,18 @@ mod tests {
             said[0].text
         );
         assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
-        let together = crate::read(
-            "w.yaml",
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        )
-        .expect("parses");
-        assert_eq!(super::derive(&together), Vec::new());
+        let together = crate::project::on(GATEWAY_BLOCKS, GATEWAY).expect("parses");
+        assert_eq!(derived(&together), Vec::new());
     }
 
     #[test]
     fn what_the_internet_reaches_is_said_where_it_has_no_business_there() {
-        let uplink = "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\n\
-                      networks:\n  - name: uplink\n    role: consumer\n    address: \
-                      dhcp\n    internet: exposed\n  - name: home\n    role: provider\n    \
-                      address: 192.168.1.1/24\n    vlan: 10\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let blocks = "domain: example.org\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+                      - name: home\n    range: 192.168.1.0/24\n    vlan: 10\n";
+        let uplink = "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: \
+                      home\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let said = |more: &str| -> Vec<String> {
-            let config = crate::read("t.yaml", &format!("{uplink}{more}"))
+            let config = crate::project::on(blocks, &format!("{uplink}{more}"))
                 .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
             super::derive(&config)
                 .into_iter()
@@ -434,13 +435,12 @@ mod tests {
         // as by the first.
         let ordered = uplink
             .replace(
-                "internet: exposed\n",
-                "internet: exposed\n    priority: 1\n  - name: dsl\n    role: consumer\n    \
-                 address: dhcp\n    internet: exposed\n    priority: 2\n",
+                "  - network: uplink\n",
+                "  - network: uplink\n    priority: 1\n  - network: dsl\n    priority: 2\n",
             )
             .replace("dns:", "users:\n  - name: nick\ndns:");
-        let config = crate::read(
-            "t.yaml",
+        let config = crate::project::on(
+            &format!("{blocks}  - name: dsl\n    internet: exposed\n"),
             &format!(
                 "{ordered}ssh:\n  reachable_from: [dsl]\n  users:\n    - user: nick\n      \
                  keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
@@ -457,10 +457,11 @@ mod tests {
 
     #[test]
     fn a_kiosk_as_its_account_is_nothing_to_say() {
-        let account = crate::read(
-            "k.yaml",
-            "name: k\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
-             kiosk\n  command: [/usr/bin/app]\n",
+        let account = crate::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/app]\n",
         )
         .expect("parses");
         assert_eq!(super::derive(&account), Vec::new());
@@ -468,10 +469,10 @@ mod tests {
 
     #[test]
     fn an_account_given_another_id_than_its_own_is_said() {
-        let config = crate::read(
-            "u.yaml",
-            "name: gw\nusers:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    \
-             service: true\n",
+        let config = crate::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    service: true\n",
         )
         .expect("parses");
         let said = super::derive(&config);
@@ -489,8 +490,10 @@ mod tests {
 
     #[test]
     fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
-        let said = |source: &str| super::derive(&crate::read("gw.yaml", source).expect("parses"));
-        let raw = said("name: gw\noutputs: [uki, raw]\n");
+        let said = |source: &str| {
+            super::derive(&crate::project::alone("gw.atomos.yaml", "gw", source).expect("parses"))
+        };
+        let raw = said("outputs: [uki, raw]\n");
         assert_eq!(raw.len(), 1, "{raw:?}");
         assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
         assert!(
@@ -505,29 +508,24 @@ mod tests {
         );
         // A virtual machine's raw disk is the whole machine, and the UKI alone
         // says nothing.
-        for quiet in [
-            "name: vm\ntarget: vm\noutputs: [qcow2, raw]\n",
-            "name: gw\n",
-        ] {
+        for quiet in ["target: vm\noutputs: [qcow2, raw]\n", ""] {
             assert_eq!(said(quiet), Vec::new(), "{quiet}");
         }
     }
 
     #[test]
     fn answers_passed_on_unchecked_are_said_at_every_build() {
-        let said = |source: &str| super::derive(&crate::read("gw.yaml", source).expect("parses"));
-        let gateway = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                       networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                       address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-        let unchecked = said(&format!("{gateway}  dnssec: false\n"));
+        let said =
+            |source: &str| derived(&crate::project::on(GATEWAY_BLOCKS, source).expect("parses"));
+        let unchecked = said(&format!("{GATEWAY}  dnssec: false\n"));
         assert_eq!(unchecked.len(), 1, "{unchecked:?}");
         assert_eq!(unchecked[0].id(), "dns-without-dnssec");
         assert!(
-            unchecked[0].text.contains("(dns.dnssec, line 16)"),
+            unchecked[0].text.contains("(dns.dnssec, line 9)"),
             "{}",
             unchecked[0].text
         );
-        for quiet in [gateway.to_owned(), format!("{gateway}  dnssec: true\n")] {
+        for quiet in [GATEWAY.to_owned(), format!("{GATEWAY}  dnssec: true\n")] {
             assert_eq!(said(&quiet), Vec::new(), "{quiet}");
         }
     }
@@ -536,30 +534,27 @@ mod tests {
     fn root_let_in_over_ssh_is_said_and_nobody_else_is() {
         // Q-178: allowed, by key alone, and said with the line that lets it.
         let rooted = |also: &str| {
-            crate::read(
-                "gw.yaml",
+            crate::project::on(
+                GATEWAY_BLOCKS,
                 &format!(
-                    "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                     users:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
-                     provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    \
-                     role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: \
-                     [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
-                     - user: nick\n      keys: [generate]\n{also}"
+                    "{}ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys: \
+                     [generate]\n{also}",
+                    GATEWAY.replace("networks:", "users:\n  - name: nick\nnetworks:")
                 ),
             )
             .expect("parses")
         };
-        let said = super::derive(&rooted("    - user: root\n      keys: [generate]\n"));
+        let said = derived(&rooted("    - user: root\n      keys: [generate]\n"));
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].id(), "root-over-ssh");
         assert!(
             said[0]
                 .text
-                .starts_with("root may log in over SSH (ssh.users, line 23)"),
+                .starts_with("root may log in over SSH (ssh.users, line 16)"),
             "{}",
             said[0].text
         );
-        let none = super::derive(&rooted(""));
+        let none = derived(&rooted(""));
         assert!(none.is_empty(), "{none:?}");
         // Q-250: by the key the build made it, by the operator's own, or by
         // both -- each said as it is.
@@ -584,7 +579,7 @@ mod tests {
                 "by the key the build made for it and the 2 written for it:",
             ),
         ] {
-            let said = super::derive(&rooted(&format!("    - user: root\n      keys: {keys}\n")));
+            let said = derived(&rooted(&format!("    - user: root\n      keys: {keys}\n")));
             assert!(said[0].text.contains(by), "{keys}: {}", said[0].text);
         }
     }

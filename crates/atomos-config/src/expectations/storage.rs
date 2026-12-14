@@ -63,12 +63,9 @@ const ZED_STARTED: &str = "ZFS Event Daemon";
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
 /// root's owner and mode; and once, its host ID, its ARC and `zed`.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let Some(storage) = &config.storage else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
     let datasets = config.datasets();
-    for pool in &storage.pools {
+    for pool in &config.pools {
         let own: Vec<(String, bool)> = datasets
             .iter()
             .filter(|one| std::ptr::eq(one.pool, pool))
@@ -85,9 +82,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     {
         out.extend(early_claims(config, pool));
     }
-    out.extend(storage.mounted().iter().flat_map(dataset_claims));
+    out.extend(config.mounted().iter().flat_map(dataset_claims));
     out.extend(config.made().iter().map(owned));
-    if let Some(first) = storage.pools.first() {
+    if let Some(first) = config.pools.first() {
         out.extend(machine_claims(config, first));
         out.push(reserved(config, first));
     }
@@ -134,7 +131,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
         },
         id: format!("storage:reserved/{name}"),
         level: Level::Three,
-        origin: Origin::declared("storage.pools.name", first.name.defined.line()),
+        origin: Origin::declared("pools.name", first.name.defined.line()),
         check: Check::CommandSucceeds {
             argv: vec!["sh".to_owned(), "-c".to_owned(), check],
         },
@@ -147,9 +144,9 @@ fn integrity(pool: &Pool) -> Expectation {
     let name = &pool.name.value;
     // Integrity, from whichever side was asked for.
     let origin = if pool.mirrored.defined.line() > 0 {
-        Origin::declared("storage.pools.mirrored", pool.mirrored.defined.line())
+        Origin::declared("pools.mirrored", pool.mirrored.defined.line())
     } else {
-        Origin::defaulted("storage.pools.mirrored")
+        Origin::defaulted("pools.mirrored")
     };
     // A mirror's line in the pool's layout, `mirror-0`, whole at the start
     // of its line: not "anything but one disk", which a stripe of two --
@@ -198,7 +195,7 @@ fn carried(pool: &Pool) -> Expectation {
         id: format!("storage:carried/{name}"),
         level: Level::Three,
         origin: Origin::written(
-            "storage.pools.external",
+            "pools.external",
             pool.external.as_ref().map(|written| written.defined.line()),
         ),
         check: Check::CommandSucceeds {
@@ -240,7 +237,7 @@ fn imported(name: &str) -> Check {
 /// them, each with whether it is encrypted.
 fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     let name = &pool.name.value;
-    let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
+    let origin = Origin::declared("pools.name", pool.name.defined.line());
 
     let mut out = vec![
         Expectation {
@@ -258,7 +255,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             ),
             id: format!("storage:disks/{name}"),
             level: Level::Three,
-            origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
+            origin: Origin::declared("pools.disks", pool.disks.defined.line()),
             // At least as many as declared: the number is what the pool
             // needs, and an installer may give it more. Each disk is a line
             // of the pool's layout naming its device by its path; read as a
@@ -283,7 +280,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
         return out;
     }
     let origin_of_encryption = Origin::written(
-        "storage.pools.encrypted",
+        "pools.encrypted",
         pool.encrypted
             .as_ref()
             .map(|written| written.defined.line()),
@@ -360,7 +357,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
 fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::written(
-        "storage.pools.encrypted",
+        "pools.encrypted",
         pool.encrypted
             .as_ref()
             .map(|written| written.defined.line()),
@@ -507,7 +504,7 @@ fn early_order(config: &Config) -> String {
 /// room under nine tenths.
 fn health_claims(pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
-    let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
+    let origin = Origin::declared("pools.name", pool.name.defined.line());
     let mut out = Vec::new();
     for (what, every, runs, broken) in [
         (
@@ -558,14 +555,14 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
 /// A dataset the configuration declares, where it is mounted: ZFS, and the
 /// dataset it names.
 fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
-    let (subvolume, mount) = (one.subvolume, &one.path);
+    let (declared, mount) = (one.dataset, &one.path);
     vec![
         Expectation {
             breaker: covered(mount),
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount.
-            origin: Origin::declared("storage.pools.subvolumes.path", one.said.line),
+            origin: Origin::declared("pools.datasets.path", one.said.line),
             // What is mounted there last, which is what everything that
             // looks there sees: another filesystem laid over the pool hides it.
             check: answers(&visible(mount, "FSTYPE"), "zfs"),
@@ -574,14 +571,11 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             breaker: covered(mount),
             id: format!("storage:dataset{mount}"),
             level: Level::Three,
-            origin: Origin::declared(
-                "storage.pools.subvolumes.name",
-                subvolume.name.defined.line(),
-            ),
+            origin: Origin::declared("pools.datasets.name", declared.name.defined.line()),
             // The dataset's whole name: `data/www` is not `data/www_old`.
             check: answers(
                 &visible(mount, "SOURCE"),
-                &dataset(&one.pool.name.value, &subvolume.name.value),
+                &dataset(&one.pool.name.value, &declared.name.value),
             ),
         },
     ]
@@ -609,7 +603,7 @@ fn owned(made: &Made<'_>) -> Expectation {
         },
         id: format!("storage:owned{}", made.path),
         level: Level::Three,
-        origin: Origin::declared("storage.pools.name", made.pool.name.defined.line()),
+        origin: Origin::declared("pools.name", made.pool.name.defined.line()),
         // The dataset's own root: what is seen there is the dataset, or the
         // directory under it would answer for it.
         check: Check::CommandSucceeds {
@@ -640,7 +634,7 @@ fn visible(mount: &str, field: &str) -> String {
 /// first pool's line: its host ID, its ARC, and `zed` saying what the pools
 /// went through.
 fn machine_claims(config: &Config, first: &Pool) -> Vec<Expectation> {
-    let origin = Origin::declared("storage.pools.name", first.name.defined.line());
+    let origin = Origin::declared("pools.name", first.name.defined.line());
     let share = config.arc_share();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
     let wanted = format!(
@@ -756,15 +750,19 @@ fn timer_stopped(name: &str, what: &str) -> Breaker {
 mod tests {
     #[test]
     fn a_pool_nothing_is_mounted_from_claims_no_encryption() {
-        // Read without the check step, which refuses such a pool: its
-        // encryption is asked of the datasets atomos mounts, and there are
-        // none.
-        let config: crate::schema::Config = serde_saphyr::from_str(
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
-             subvolumes: []\n    - name: more\n      disks: 1\n      mirrored: false\n      \
-             subvolumes: []\n",
+        // The check step refuses such a pool, so the machine read loses its
+        // datasets after it: its encryption is asked of the datasets atomos
+        // mounts, and there are none.
+        let mut config = crate::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        path: /srv\n  - name: more\n    disks: 1\n    \
+             mirrored: false\n    datasets:\n      - name: more\n        path: /more\n",
         )
         .expect("read");
+        for pool in &mut config.pools {
+            pool.datasets.clear();
+        }
         let ids: Vec<String> = super::derive(&config)
             .into_iter()
             .map(|expectation| expectation.id)

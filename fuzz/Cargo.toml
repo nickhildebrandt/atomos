@@ -37,8 +37,8 @@ atomos-vault = { path = "../crates/atomos-vault" }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[bin]]
-name = "read_config"
-path = "targets/read_config.rs"
+name = "check_machine"
+path = "targets/check_machine.rs"
 
 [[bin]]
 name = "read_metadata"

@@ -17,7 +17,7 @@ networks:
   - network: lan
     role: consumer
     address: dhcp
-    port: pci-0000:00:10.0
+    socket: pci-0000:00:10.0
     tagged: false
 
 users:
@@ -85,7 +85,7 @@ tests:
     version: "25"
   - name: os-release-linked
     link: /etc/os-release
-    target: ../usr/lib/os-release
+    to: ../usr/lib/os-release
   - name: sshd-listening
     listening: tcp/22
   - name: memory-to-spare
@@ -100,19 +100,14 @@ postgres:
   databases:
     - name: notes
 
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: home
-          path: /srv/home
-
-vm:
-  pools:
-    - pool: data
-      size: 1GiB
+pools:
+  - name: data
+    capacity: 1GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: home
+        path: /srv/home
 
 vault:
   unlock: hypervisor

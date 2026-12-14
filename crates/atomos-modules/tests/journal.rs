@@ -3,7 +3,7 @@
 //! Where the journal is kept, and how long (Q-136).
 //!
 //! What the build writes for journald, and the mount `storage` writes for the
-//! journal's subvolume. Whether journald reads all of it, keeps the journal on
+//! journal's dataset. Whether journald reads all of it, keeps the journal on
 //! the pool and lets nothing else keep a log is the booted machine's to say:
 //! the claims ask it, in every acceptance test.
 
@@ -25,26 +25,24 @@ const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 const MOUNT: &str = "/etc/systemd/system/var-log-journal.mount";
 
 const WITH_A_POOL: &str = "\
-name: gw
-storage:
-  pools:
-    - name: system
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
-    - name: backup
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: copies
-          path: /var/lib/copies
+pools:
+  - name: system
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
+  - name: backup
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: copies
+        path: /var/lib/copies
 ";
 
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
-    let image = build("name: gw\n", &Nothing);
+    let image = build("", &Nothing);
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -158,7 +156,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         ]
     };
     for (what, source) in [
-        ("in memory", "name: gw\n".to_owned()),
+        ("in memory", String::new()),
         (
             "on a pool, sized",
             format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
@@ -175,7 +173,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         );
     }
     // And a reader that says something when there is something to say.
-    let mut broken = drop_ins("name: gw\n");
+    let mut broken = drop_ins("");
     broken[0].1.push_str("NoSuchSetting=1\n");
     let read = said(&broken);
     assert!(

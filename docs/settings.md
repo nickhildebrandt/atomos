@@ -18,26 +18,30 @@ hostname: gw01
 bonds:
   - name: uplink
     mode: lacp
-    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
 
 networks:
-  - name: wan
-    port: uplink
+  - network: wan
+    socket: uplink
     tagged: false
-  - name: private
-    port: a4:bb:6d:00:1f:02
+  - network: private
+    socket: a4:bb:6d:00:1f:02
     tagged: false
-  - name: guests
-    port: a4:bb:6d:00:1f:02
+  - network: guests
+    socket: a4:bb:6d:00:1f:02
     tagged: true
 
-storage:
+pools:
   - pool: data
     disks: [S3Z8NB0KA12345, S3Z8NB0KA67890]
     adopt: false
 
 layout: 0e5c1d2b9a7f4e63
 ```
+
+The words are the configuration's: a network's entry names the `network` it
+binds and the `socket` it is on, a bond lists its `sockets`, and the disks are
+listed under `pools`, as in a machine's file.
 
 ## Why it is a crate of its own
 
@@ -60,8 +64,7 @@ Not a rule to keep — a shape. There is no field here that could hold one. A
 passphrase, a key, a PPPoE password: all of them are the vault's (master prompt
 section 20, Q-047). How the vault opens is not here either: the image says it,
 in the configuration's `vault.unlock` (Q-123), and two places would be two
-answers. A file from before that still has a `vault` block is refused with that
-sentence, at the block's line, rather than as an unknown field.
+answers. A `vault` block here is a field nobody knows, refused like any other.
 
 ## No version, and a reader that keeps up
 
@@ -88,21 +91,22 @@ renames the first. The installer writes a `.link` file matching the address or
 the slot (`MACAddress=` or `Path=`), and `systemd-udevd` gives the socket the
 network's name before anything else looks.
 
-A configuration may bind a network itself, as `port:` and `tagged:` on it, with
+A configuration may bind a network itself, as `socket:` and `tagged:` on it, with
 its own `bonds:` — when every machine it builds has the same sockets
 ([the schema](schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)).
 Those bindings are put together with this file's and held to the same rules by
 the same check; a network bound there is refused here.
 
-`tagged` is the port rule of §11c, written down per machine: **exactly one
+`tagged` is the socket rule of §11c, written down per machine: **exactly one
 network per socket arrives untagged**, and any number arrive tagged on top of it.
 That is required rather than conventional, and the file is refused without it —
 because the untagged network is what gives the socket its name, and a tagged
 network's VLAN device sits on that name.
 
-**The bonds** (Q-116): two or more sockets bundled into one port, each bond a
-name and its sockets, by hardware address or PCI slot. A network's `port` names a bond
-as it names a socket, and **the bond is the port**: the port rule holds for it
+**The bonds** (Q-116): two or more sockets bundled into one, each bond a
+name and its `sockets`, by hardware address or PCI slot. A network's `socket`
+names a bond as it names a hardware address, and **the bond is then its
+socket**: the socket rule holds for it
 unchanged — one network untagged, whose name the bond's device takes, any
 number tagged on top — and its sockets carry nothing but the bond. The modes
 have names that say what they do; what the kernel calls each is written into the
@@ -133,7 +137,7 @@ byte in it alone.
 
 **The layout checksum** is the storage layout this machine was installed against
 (master prompt section 9). Opaque here on purpose: what goes into it is the
-storage block's business, and this file only has to say what it was, so that an
+pools' business, and this file only has to say what it was, so that an
 update which would change it is a barrier rather than a surprise.
 
 What atomos writes puts every name, serial and the layout in double quotes, so
@@ -153,10 +157,10 @@ somebody is still standing in front of the machine.
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
 | A single machine's settings without a `hostname` | Its settings name it |
 | A class's device's settings with a `hostname`, at its line | Its image names it at boot, by the class's name and its machine ID ([Q-273](QUESTIONS.md)); a name here would be one device's in the image every device boots. Its settings carry its wiring and disks alone. Which of the two a file is, only the image says: `atomos build` and `atomos install` ask it, `atomos machine check` does not |
-| A port that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
-| A bond of fewer than two sockets | One socket is a port of its own, named by its address |
+| A `socket` that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
+| A bond of fewer than two sockets | One socket is written on its own, by its address or its slot |
 | A socket in two bonds, or in a bond and bound to a network as well | A socket in a bond carries the bond and nothing else |
-| A bond with a network's name, or one bond listed twice | A network's `port` names a bond or a socket; the two kinds of name are kept apart |
+| A bond with a network's name, or one bond listed twice | A network's `socket` names a bond or a hardware socket; the two kinds of name are kept apart |
 | A bond no network is on | It would bundle sockets nothing uses |
 | A bond mode it does not know | The six above, by their names — not the kernel's `802.3ad` |
 | Two untagged networks on one socket | Untagged traffic has no tag to tell it apart; one socket cannot be two networks |
@@ -183,7 +187,7 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 | File | For | What it says |
 | --- | --- | --- |
 | `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address (`MACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
-| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the port's untagged network, or `wifi` with its SSID — as NetworkManager's own writer puts one: a leading space, a backslash and a semicolon escaped, a name that is not ASCII as the list of its bytes; the address or DHCP; IPv6 disabled |
+| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the socket's untagged network, or `wifi` with its SSID — as NetworkManager's own writer puts one: a leading space, a backslash and a semicolon escaped, a name that is not ASCII as the list of its bytes; the address or DHCP; IPv6 disabled |
 | `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address (`ethernet.mac-address`) or its slot (`match.path`), with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
 
 Every profile's uuid is derived from the machine's name and the network's, so
@@ -204,14 +208,14 @@ wireless one bound tagged or to a bond, and a PPPoE network on a wireless card.
 `nmcli --offline` reads every profile back, in the `mechanism` stage, with
 every key and value kept (§7).
 
-**A PPPoE network** (Q-112, Q-121) is a session over a port: the session's
+**A PPPoE network** (Q-112, Q-121) is a session over a socket: the session's
 device has the network's name, its socket `<network>_port` and, tagged, the
 VLAN device between them `<network>_vlan` — each a profile with no address of
 its own. The session's profile names its account, leaves the password to an
 agent (`password-flags=1`), and refuses every way of proving it but the one the
 configuration chose, if it chose one.
 
-**The port rule needs the image as well** (Q-121). That a socket carries no
+**The socket rule needs the image as well** (Q-121). That a socket carries no
 network untagged is allowed when every network on it is a PPPoE session, each
 tagged — and which networks are sessions only the image says. So a settings
 file alone reads, and the rule is held where both are known: by

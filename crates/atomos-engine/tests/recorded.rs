@@ -307,7 +307,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
 
 #[test]
 fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
     let prepared = || {
         atomos_engine::build::prepare(

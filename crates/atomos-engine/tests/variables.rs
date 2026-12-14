@@ -483,7 +483,6 @@ variables:
 fn the_rendered_configuration_is_the_one_that_is_parsed() {
     let directory = beside("rendered");
     let source = "\
-name: gw
 variables:
   who:
     value: the one in the cupboard
@@ -493,7 +492,8 @@ description: \"{{ who }}\"
     let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
     assert!(rendered.contains("description: \"the one in the cupboard\""));
 
-    let config = atomos_config::read("gw.yaml", &rendered).expect("and parses");
+    let config =
+        atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
     assert_eq!(
         config.description.as_ref().map(|d| d.value.as_str()),
         Some("the one in the cupboard")
@@ -557,7 +557,6 @@ fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
     let of = |value: &str| {
         let source = format!(
             "\
-name: gw
 variables:
   who:
     value: {value}
@@ -566,7 +565,8 @@ description: \"{{{{ who }}}}\"
         );
         let resolved = resolve(&source, &directory);
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
-        let config = atomos_config::read("gw.yaml", &rendered).expect("it parses");
+        let config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
         let mut registry = atomos_modulekit::registry::Registry::new();
         registry.add(Box::new(Says)).expect("one module");
         let plan =
@@ -592,7 +592,6 @@ fn a_loop_writes_the_configuration_a_list_describes() {
     // block of YAML. What the rest of the tool sees is the text it produced.
     let directory = beside("loop");
     let source = "\
-name: gw
 variables:
   admins:
     value:
@@ -606,7 +605,8 @@ users:
 ";
     let resolved = resolve(source, &directory);
     let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
-    let config = atomos_config::read("gw.yaml", &rendered).expect("and parses");
+    let config =
+        atomos_config::project::alone("gw.atomos.yaml", "gw", &rendered).expect("and reads");
     let names: Vec<&str> = config
         .users
         .iter()
@@ -621,13 +621,13 @@ fn a_name_nothing_declared_is_a_refusal_naming_the_file_and_the_line() {
     // would name nothing (§6).
     let error = variables::rendered(
         "gw.yaml",
-        "name: gw\ndescription: \"{{ nobody }}\"\n",
+        "description: \"{{ nobody }}\"\n",
         &Resolved::default(),
     )
     .expect_err("an undefined variable");
     assert_eq!(
         error.to_string(),
-        "gw.yaml:2:18: `nobody` is not set, and no name is"
+        "gw.yaml:1:18: `nobody` is not set, and no name is"
     );
 }
 
@@ -636,7 +636,7 @@ fn a_configuration_with_no_template_syntax_is_returned_untouched() {
     // The common case, and it must not depend on a template engine agreeing
     // with YAML about braces: nothing is rendered when there is nothing to
     // render.
-    let source = "name: gw\ndescription: a { b } c\n";
+    let source = "description: a { b } c\n";
     let same = variables::rendered("gw.yaml", source, &Resolved::default()).expect("no change");
     assert_eq!(same, source);
 }

@@ -11,9 +11,9 @@
 //!   mode, which goes nowhere but the page's own origin and what `allow`
 //!   lists, and not to what `deny` lists (Q-153, Q-194). Or **any application**, `command`, installed as `packages` and
 //!   `files` put it there.
-//! - **On what.** `display: weston`, the default: Weston's kiosk shell, on
+//! - **On what.** `display: graphical`, the default: Weston's kiosk shell, on
 //!   Wayland -- nothing atomos ships brings an X server (§12c). Or `display:
-//!   console`, no display server at all: a command that draws in text, on the
+//!   text`, no display server at all: a command that draws in text, on the
 //!   first console.
 //! - **As whom.** A declared service account, `user`, and never root (Q-226):
 //!   what a kiosk shows, and whoever gets at it through the screen, would have
@@ -41,8 +41,7 @@ pub const UNIT: &str = "atomos-kiosk";
 pub struct Kiosk {
     /// The account it runs as, which must be declared under `users`: a
     /// requirement, never filled in with an account nobody declared.
-    #[serde(default)]
-    pub user: Option<Spanned<String>>,
+    pub user: Spanned<String>,
 
     /// The page it shows: an absolute `http` or `https` address. This or
     /// `command`.
@@ -75,10 +74,10 @@ pub struct Kiosk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Display {
-    /// Weston's kiosk shell, on Wayland. The default.
-    Weston,
-    /// No display server: the first console, in text.
-    Console,
+    /// A graphical screen: Weston's kiosk shell, on Wayland. The default.
+    Graphical,
+    /// Text alone, with no display server: the first console.
+    Text,
 }
 
 impl Kiosk {
@@ -87,14 +86,13 @@ impl Kiosk {
     pub fn display_or_default(&self) -> Display {
         self.display
             .as_ref()
-            .map_or(Display::Weston, |display| display.value)
+            .map_or(Display::Graphical, |display| display.value)
     }
 
-    /// The account it runs as, where it names one; a kiosk that names none
-    /// is refused before anything asks.
+    /// The account it runs as.
     #[must_use]
-    pub fn account(&self) -> Option<&str> {
-        self.user.as_ref().map(|user| user.value.as_str())
+    pub fn account(&self) -> &str {
+        &self.user.value
     }
 
     /// The origin of its page, as a browser compares origins: the scheme, the

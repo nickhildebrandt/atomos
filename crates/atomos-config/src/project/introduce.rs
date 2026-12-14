@@ -177,12 +177,13 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
 /// behind; else the one network it is on whose provider routes it to one --
 /// said of its entry in the project file, as derived, as a network the
 /// internet is behind and does not reach into (Q-330). Several, and the
-/// machine says which with `way_out`; it says so only there.
+/// machine says which with `way_out`; where there is one, writing it states
+/// what is derived (D8), and naming another contradicts it.
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] for a machine with several ways out that names
-/// none, or one that names a way out where there is one to derive.
+/// none, or one that names a way out other than the one there is.
 fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
     let mut derived: Vec<(usize, usize)> = Vec::new();
     for (index, (_, path, machine)) in machines.iter().enumerate() {
@@ -215,6 +216,9 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
             (Some(network), Some(own), _) => {
                 return Err(said_twice(path, network, own));
             }
+            // The one there is, written: the derived value stated (D8).
+            (Some(network), _, [only])
+                if machine.networks[*only].name.value == network.name.value => {}
             (Some(network), _, [only]) => {
                 return Err(said_twice(path, network, &machine.networks[*only]));
             }
@@ -245,6 +249,12 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         }
     }
     for (index, attached) in derived {
+        // A fixed address on it -- from the machine's name -- comes with no
+        // router, as one a DHCP server hands out does: the provider is it.
+        let network = &machines[index].2.networks[attached];
+        let router = (network.written_address() && network.gateway.is_none())
+            .then(|| provider_s_address(machines, &network.name.value))
+            .flatten();
         let name = &machines[index].0.name;
         let (entered, outbound) = (
             at(name),
@@ -254,8 +264,13 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
                 name.defined,
             ),
         );
+        let gateway =
+            router.map(|router| serde_saphyr::Spanned::new(router, name.referenced, name.defined));
         let machine = &mut machines[index].2;
         machine.networks[attached].internet = Some(outbound);
+        if gateway.is_some() {
+            machine.networks[attached].gateway = gateway;
+        }
         machine.from_the_project.push(super::FromTheProject {
             at: entered,
             field: "networks.internet",
@@ -263,6 +278,18 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         });
     }
     Ok(())
+}
+
+/// The address the provider of `network` -- a machine of the project -- has
+/// on it, without its prefix length.
+fn provider_s_address(machines: &[(&Entry, String, Config)], network: &str) -> Option<String> {
+    machines.iter().find_map(|(_, _, provider)| {
+        provider
+            .networks
+            .iter()
+            .find(|own| own.name.value == network && own.role.value == Role::Provider)
+            .and_then(|own| own.address.value.split('/').next().map(str::to_owned))
+    })
 }
 
 /// Whether the provider of `network` -- a machine of the project -- routes
@@ -282,8 +309,8 @@ fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
     })
 }
 
-/// A way out written where the project already knows it, or beside a
-/// network the internet is behind, which is the machine's own.
+/// A way out written on another network than the one the project knows,
+/// or beside a network the internet is behind, which is the machine's own.
 fn said_twice(
     path: &str,
     written: &crate::schema::networks::Network,
@@ -293,13 +320,18 @@ fn said_twice(
         path: path.to_owned(),
         location: written.way_out.unwrap_or_else(|| at(&written.name)),
         field: "networks.way_out".to_owned(),
-        problem: "a way out the project already knows".to_owned(),
-        expected: "no way_out: it is said only where a machine has several".to_owned(),
+        problem: "a way out other than the one the project knows".to_owned(),
+        expected: format!(
+            "way_out on {:?}, its one way out, or none: it is derived",
+            known.name.value
+        ),
         found: format!(
             "way_out on {:?}, where {:?} is its one way out",
             written.name.value, known.name.value
         ),
-        remedy: "take it out: what is derived is not written".to_owned(),
+        remedy: "take it out, or move it to the network the machine goes out by: a way out \
+                 written states the one the project derives, and never another"
+            .to_owned(),
     }
     .at()
 }

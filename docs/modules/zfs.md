@@ -20,7 +20,7 @@ Nobody chooses it in a configuration.
 
 ## Parameters
 
-None. A machine with a pool (`storage.pools`) gets it; one without gets none,
+None. A machine with a pool (`pools`) gets it; one without gets none,
 and the build says which (`filesystem` among the decisions, §6a) -- and,
 with it, the ARC's share of the memory (`arc`, [`storage`](storage.md#the-arc)).
 
@@ -142,13 +142,12 @@ Minimal -- any machine with a pool:
 
 ```yaml
 # gw01.atomos.yaml
-storage:
-  pools:
-    - name: data
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
 ```
 
 Realistic: [the office's file server](../../examples/office/files.atomos.yaml).

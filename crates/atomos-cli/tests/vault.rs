@@ -51,8 +51,7 @@ fn project_of_gw(name: &str) -> Workspace {
     std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    \
-         address: pppoe\n    pppoe:\n      username: ISP-user\n      \
+        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
          password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine");
@@ -236,7 +235,7 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
     assert!(
-        said.contains("gw.atomos.yaml:7:17:"),
+        said.contains("gw.atomos.yaml:5:17:"),
         "and where it is written: {said}"
     );
 
@@ -474,7 +473,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    \
          role: consumer\n    address: dhcp\n    \
-         port: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
+         socket: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
          dyndns:\n  rfc2136: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n",
     )
@@ -649,16 +648,11 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
          instances: one\n",
     )
     .expect("a project");
-    std::fs::write(
-        at.join("desk.atomos.yaml"),
-        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
-    )
-    .expect("a desk");
+    std::fs::write(at.join("desk.atomos.yaml"), "networks:\n  - network: lan\n").expect("a desk");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  - network: lan\n    \
-         role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-         passphrase\n",
+        "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a router");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
@@ -829,6 +823,54 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
 }
 
 #[test]
+fn a_backup_s_login_key_is_rotated_and_its_repository_s_key_never() {
+    // Unwritten, the backup's two keys are atomos's own: the build makes
+    // them; the login key is made anew like a tunnel's, and the repository's
+    // never -- every backup in the repository is encrypted with it.
+    let at = project_of_gw("backup-keys");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "{PROJECT}backups:\n  - name: offsite\n    url: sftp://gw@backup.example.net/srv\n    \
+             host_key: ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ\n"
+        ),
+    )
+    .expect("a project with a target");
+    let machine = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("the machine");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        format!(
+            "{machine}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: \
+             srv\n        path: /srv\nbackup:\n  to: offsite\n"
+        ),
+    )
+    .expect("a machine that backs up");
+    let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "rotate", "backup_login_gw"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(
+        std::fs::read_to_string(at.join("atomos.project.keys/backup-gw.pub"))
+            .expect("the public half, for the target")
+            .starts_with("ssh-ed25519 "),
+    );
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "rotate", "backup_repository_gw"],
+        &[],
+    );
+    assert!(
+        !ok && said.contains("one made anew opens none of them") && said.contains("restic key add"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     let at = project_of_gw("nothing-derived");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
@@ -847,17 +889,16 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
         at.join("atomos.project.yaml"),
         PROJECT.replacen(
             "machines:\n",
-            "  - name: shop\n    wifi:\n      ssid: Shop Floor\n      passphrase: \
-             vault:shop-wifi\nmachines:\n",
+            "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      \
+             passphrase: vault:shop-wifi\nmachines:\n",
             1,
         ),
     )
     .expect("a project with a WLAN");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  - network: \
-         shop\n    role: consumer\n    address: dhcp\n    port: 3c:22:fb:5a:10:01\n\
-         drivers: [wifi]\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - network: wan\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\n\
+         hardware: [wifi]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine on it");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE]);
@@ -922,7 +963,7 @@ fn with_a_postgresql_client(name: &str) -> Workspace {
     with_a_tunnel(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+        "networks:\n  - network: wan\n    pppoe:\n      \
          username: ISP-user\n      password: vault:pppoe-isp\n  - network: vpn\n    role: \
          provider\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
          reporting\n      reachable_from: [vpn]\n      databases:\n        - database: notes\n          \
@@ -1237,9 +1278,9 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    // The machine's file still says the old name, on its seventh line.
+    // The machine's file still says the old name, on its fifth line.
     assert!(
-        said.contains("vault:pppoe-isp on line(s) 7 of ./gw.atomos.yaml"),
+        said.contains("vault:pppoe-isp on line(s) 5 of ./gw.atomos.yaml"),
         "{said}"
     );
     assert_eq!(revealed(&at, "isp", PHRASE), (true, "hunter2".to_owned()));
@@ -1439,7 +1480,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+        "networks:\n  - network: wan\n    pppoe:\n      \
          username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine");
@@ -1496,19 +1537,19 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     // its build makes it.
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
                   - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
-    let machine = "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+    let machine = "networks:\n  - network: wan\n    pppoe:\n      \
                    username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
     let office = project::read("atomos.project.yaml", source).expect("the project");
     let entry = &office.machines[0];
-    let read = project::machine("gw.atomos.yaml", machine, entry).expect("read");
-    let gw = project::assemble(
+    let read = project::machine("gw.atomos.yaml", machine).expect("read");
+    let gw = project::assemble_every(
         &office,
         "atomos.project.yaml",
-        entry,
-        read,
-        "gw.atomos.yaml",
+        vec![(entry, "gw.atomos.yaml".to_owned(), read)],
     )
-    .expect("assembled");
+    .expect("assembled")
+    .remove(0)
+    .2;
     let claims: Vec<_> = derive(&gw)
         .into_iter()
         .filter(|claim| claim.id.starts_with("vault:holds"))
@@ -1668,13 +1709,13 @@ fn a_database_served_by_tls_asks_for_the_internal_ca_s_root_and_says_why() {
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-         Europe/Berlin\nnetworks:\n  - name: office\n    range: 192.168.40.0/24\nmachines:\n  \
-         - name: db\n    instances: one\n",
+         Europe/Berlin\nnetworks:\n  - name: office\n    range: 192.168.40.0/24\n    internet: \
+         none\nmachines:\n  - name: db\n    instances: one\n",
     )
     .expect("a project");
     std::fs::write(
         at.join("db.atomos.yaml"),
-        "networks:\n  - network: office\n    role: consumer\n    address: 192.168.40.5\n\
+        "networks:\n  - network: office\n    address: 192.168.40.5\n\
          vault:\n  unlock: passphrase\npostgres:\n  databases:\n    - name: notes\n  \
          clients:\n    - name: reporting\n      reachable_from: [office]\n      databases:\n        \
          - database: notes\n          access: read\nacknowledge:\n  - warning: databases-in-memory\n    \

@@ -273,7 +273,7 @@ fn up(network: &Network) -> Vec<Expectation> {
 /// A PPPoE session's claims are about what it runs over, which is the socket
 /// or the VLAN device: the device of its name is the session's (Q-112).
 fn on_its_port(network: &Network) -> Vec<Expectation> {
-    let Some(port) = &network.port else {
+    let Some(port) = &network.socket else {
         return Vec::new();
     };
     // Untagged unless it says so: a WLAN's radio carries its one network and
@@ -310,7 +310,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             })
             .collect();
     }
-    let origin = Origin::declared("networks.port", port.defined.line());
+    let origin = Origin::declared("networks.socket", port.defined.line());
     let check = if crate::schema::bonds::is_hardware_address(&port.value) {
         Check::FileContains {
             path: format!("/sys/class/net/{name}/address"),
@@ -737,7 +737,7 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
     }]
 }
 
-/// A network whose port is a bond (Q-116): the bond's device, of the
+/// A network whose socket is a bond (Q-116): the bond's device, of the
 /// network's name, is in its mode with every socket's link up -- and in LACP,
 /// a claim about the other side as well: every socket is in the one aggregator
 /// the switch agreed to, which a bond whose partner never answered does not
@@ -760,10 +760,10 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         "balance-tlb" => "transmit load balancing",
         _ => "adaptive load balancing",
     };
-    let ports = bond.ports;
+    let sockets = bond.sockets;
     // A bond the configuration declares is where its claims point: its mode
     // for what the driver says, its sockets for what the switch agreed to.
-    let declared = network.port.as_ref().and_then(|port| {
+    let declared = network.socket.as_ref().and_then(|port| {
         config
             .bonds
             .iter()
@@ -780,9 +780,9 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         },
     );
     let aggregated = declared
-        .and_then(|declared| declared.ports.first())
+        .and_then(|declared| declared.sockets.first())
         .map_or(named, |port| {
-            Origin::declared("bonds.ports", port.defined.line())
+            Origin::declared("bonds.sockets", port.defined.line())
         });
     let script = |body: String| Check::CommandSucceeds {
         argv: vec![
@@ -798,8 +798,8 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         origin,
         check: script(format!(
             "grep -qx 'Bonding Mode: {says}' \"$f\" && \
-             [ \"$(grep -c '^Slave Interface:' \"$f\")\" -eq {ports} ] && \
-             [ \"$(grep -A1 '^Slave Interface:' \"$f\" | grep -c '^MII Status: up$')\" -eq {ports} ]"
+             [ \"$(grep -c '^Slave Interface:' \"$f\")\" -eq {sockets} ] && \
+             [ \"$(grep -A1 '^Slave Interface:' \"$f\" | grep -c '^MII Status: up$')\" -eq {sockets} ]"
         )),
     }];
     if bond.mode == "802.3ad" {
@@ -811,7 +811,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
             origin: aggregated,
             check: script(format!(
                 "a=$(sed -n '/^Active Aggregator Info:/,/^$/p' \"$f\") && \
-                 printf '%s\\n' \"$a\" | grep -qx \"$(printf '\\t')Number of ports: {ports}\" && \
+                 printf '%s\\n' \"$a\" | grep -qx \"$(printf '\\t')Number of ports: {sockets}\" && \
                  ! printf '%s\\n' \"$a\" | grep -q 'Partner Mac Address: 00:00:00:00:00:00'"
             )),
         });

@@ -14,7 +14,7 @@ console.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.keyboard` | string | `us` | no | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr` |
+| `keyboard` | string | `us` | no | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr` |
 
 There is no field for a model, a variant or options — and so **one layout, not a
 list**: switching between layouts is an XKB option, and without one a second
@@ -22,10 +22,9 @@ layout could never be reached on the console, nor in a kiosk with no desktop of
 its own to switch. A list is refused rather than accepted and half delivered
 (Q-088).
 
-```yaml refused system.keyboard
+```yaml refused keyboard
 # gw01.atomos.yaml
-system:
-  keyboard: de,us
+keyboard: de,us
 ```
 
 What the file says for `keyboard: de`, below the header every system file
@@ -120,7 +119,7 @@ vanished. A build in which a package replaces a file a module wrote now
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the
 file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;
 `/etc/vconsole.conf` is the link `default/keyboard` and not a file; and the
-default is `us`, with a header saying it came from `system.keyboard`.
+default is `us`, with a header saying it came from `keyboard`.
 
 **The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `the_console_compiles_the_keymap_the_file_names` sources `/etc/default/keyboard`
@@ -136,24 +135,22 @@ cannot map on every layout, so its status is not what is asked. The
 **There is no variant.** A variant appended to the layout is refused, in either
 spelling, and so is an uppercase code — there is no field to put it in instead:
 
-```yaml refused system.keyboard
+```yaml refused keyboard
 # gw01.atomos.yaml
-system:
-  keyboard: de-nodeadkeys
+keyboard: de-nodeadkeys
 ```
 
 `XKBVARIANT` is always empty, and `XKBMODEL` always `pc105`.
 
-**One layout, never a list.** `de,us` is refused at `system.keyboard`: there
+**One layout, never a list.** `de,us` is refused at `keyboard`: there
 is no field for an option that switches between layouts, and the console takes
 one keymap, so on the console — and anywhere nothing else offers a switch — the
 second one could never be reached ([Q-088](../QUESTIONS.md)). Write the layout
 the machine is typed on.
 
-```yaml refused system.keyboard
+```yaml refused keyboard
 # kiosk01.atomos.yaml
-system:
-  keyboard: de,us
+keyboard: de,us
 ```
 
 **Do not write `/etc/vconsole.conf` yourself.** A file there is replaced by
@@ -174,14 +171,13 @@ which the project says:
 
 ```yaml
 # gw01.atomos.yaml
-system:
-  keyboard: de
-  locale: de_DE.UTF-8
+keyboard: de
+locale: de_DE.UTF-8
 ```
 
 ## See also
 
 - [locale](locale.md) — the same arrangement, one file under two names, for the language
-- [timezone](timezone.md), [hostname](hostname.md) — the rest of the `system` block
+- [timezone](timezone.md), [hostname](hostname.md) — the rest of the machine's identity fields
 - [apt](apt.md) — how `console-setup` is installed
 - [system-file](system-file.md) — how the file and the link are written

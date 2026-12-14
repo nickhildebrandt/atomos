@@ -8,37 +8,54 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::files::text;
 use common::sandboxes::Nothing;
 
-const GATEWAY: &str = "\
-name: gw
+/// The gateway's project: the private network it runs, with a pool, under
+/// a subdomain of its own, and the uplink the internet reaches into.
+const PROJECT: &str = "\
 domain: office.example.com
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: external
+    internet: exposed
+";
+
+/// The gateway's own file: it runs `private` and goes out by `external`.
+const GATEWAY: &str = "\
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    subdomain: lan
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
-  - name: external
-    role: consumer
-    address: dhcp
-    internet: exposed
+  - network: external
 vault:
   unlock: passphrase
 ";
+
+/// `source`, the gateway's file, in the project whose blocks are `project`,
+/// built.
+fn gateway(project: &str, source: &str) -> Rootfs {
+    common::build_on(project, source, &Nothing)
+}
+
+/// A machine that joins a network somebody else runs, and runs none.
+fn joining() -> Rootfs {
+    gateway(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    )
+}
 
 // --- a network we run --------------------------------------------------
 
@@ -52,7 +69,7 @@ const POOL: &str = "/etc/kea/subnets/private.json";
 fn a_network_we_run_is_served_on_that_network_and_no_other() {
     // Unbound on the address this machine has there, to the network's own
     // clients; Kea on its interface, by name, and on no other.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let served = text(&image, SERVED);
     assert!(
         served.contains("\n    interface: 192.168.10.1\n"),
@@ -75,7 +92,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
 fn a_server_starts_once_every_interface_it_serves_is_there() {
     // Kea refuses a configuration that names an interface it cannot find:
     // skipped while one is missing, and started as the last appears.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let conditions = text(
         &image,
         "/etc/systemd/system/kea-dhcp4-server.service.d/10-atomos.conf",
@@ -105,11 +122,13 @@ fn of_several_ways_out_one_whose_cable_is_out_is_left_off_the_routes() {
     // its route while its cable is out otherwise. One way out has nothing
     // to be left aside for.
     let ordered = GATEWAY.replace(
-        "    internet: exposed\n",
-        "    internet: exposed\n    priority: 1\n  - name: lte\n    role: consumer\n    \
-         address: dhcp\n    internet: outbound\n    priority: 2\n",
+        "  - network: external\n",
+        "  - network: external\n    priority: 1\n  - network: lte\n    priority: 2\n",
     );
-    let image = build(&ordered, &Nothing);
+    let image = gateway(
+        &format!("{PROJECT}  - name: lte\n    internet: outbound\n"),
+        &ordered,
+    );
     assert_eq!(
         text(&image, "/etc/sysctl.d/70-atomos-ways-out.conf")
             .lines()
@@ -120,14 +139,25 @@ fn of_several_ways_out_one_whose_cable_is_out_is_left_off_the_routes() {
             "net.ipv4.conf.lte.ignore_routes_with_linkdown = 1",
         ]
     );
-    assert!(!build(GATEWAY, &Nothing).exists("/etc/sysctl.d/70-atomos-ways-out.conf"));
+    assert!(
+        !common::build_on(PROJECT, GATEWAY, &Nothing)
+            .exists("/etc/sysctl.d/70-atomos-ways-out.conf")
+    );
 }
 
-/// What makes the gateway's private network one a `WireGuard` access joins
-/// (Q-132).
-const JOINED: &str = "users:\n  - name: nick\nwireguard:\n  - \
-     network: private\n    peers:\n      - name: branch-office\n        \
-     address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+/// `project` with what makes the gateway's private network one a
+/// `WireGuard` access joins (Q-132).
+fn joined(project: &str) -> String {
+    project.replacen(
+        "    subdomain: lan\n",
+        "    subdomain: lan\n    wireguard:\n      peers:\n        - name: branch-office\n          \
+         address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        1,
+    )
+}
+
+/// What the gateway's file says beside an access: a user.
+const JOINED: &str = "users:\n  - name: nick\n";
 
 #[test]
 fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
@@ -135,8 +165,8 @@ fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
     // network's address over the tunnel: Unbound answers an address, not an
     // interface, so the network's own file serves them as it is. Nothing on
     // the tunnel is handed an address.
-    let joined = build(&format!("{GATEWAY}{JOINED}"), &Nothing);
-    let alone = build(GATEWAY, &Nothing);
+    let joined = gateway(&joined(PROJECT), &format!("{GATEWAY}{JOINED}"));
+    let alone = common::build_on(PROJECT, GATEWAY, &Nothing);
     assert_eq!(text(&joined, SERVED), text(&alone, SERVED));
     let kea = text(&joined, "/etc/kea/kea-dhcp4.conf");
     assert!(!kea.contains("-wg"), "{kea}");
@@ -144,7 +174,7 @@ fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
 
 #[test]
 fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let pooled = text(&image, POOL);
     assert!(
         pooled.contains("\"pools\": [ { \"pool\": \"192.168.10.100 - 192.168.10.200\" } ]"),
@@ -175,7 +205,7 @@ fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
 #[test]
 fn a_network_s_number_is_its_first_address() {
     // The same at every build, which a lease is kept against.
-    let pooled = text(&build(GATEWAY, &Nothing), POOL);
+    let pooled = text(&common::build_on(PROJECT, GATEWAY, &Nothing), POOL);
     assert!(pooled.contains("\"id\": 3232238080,"), "{pooled}");
 }
 
@@ -184,7 +214,7 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
     // The time is the one nobody asked for: a network of machines with
     // different ideas of the clock is one where every certificate and every
     // log is arguable.
-    let pooled = text(&build(GATEWAY, &Nothing), POOL);
+    let pooled = text(&common::build_on(PROJECT, GATEWAY, &Nothing), POOL);
     for option in [
         "{ \"name\": \"routers\", \"data\": \"192.168.10.1\" }",
         "{ \"name\": \"domain-name-servers\", \"data\": \"192.168.10.1\" }",
@@ -203,7 +233,7 @@ fn the_names_on_a_network_we_run_are_answered_here() {
     // A query that leaves for a name under our own domain is a name somebody
     // else gets to see: the subdomain is a zone of its own, answered here or
     // refused here, and the name a client asks for is qualified with it.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let served = text(&image, SERVED);
     assert!(
         served.contains("\n    local-zone: \"lan.office.example.com.\" static\n"),
@@ -222,12 +252,16 @@ fn the_names_on_a_network_we_run_are_answered_here() {
 fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
     // Each network's part is its own subnet's, and each resolver file its
     // own address's: the guests are told to route through theirs.
-    let source = GATEWAY.replace(
+    let project = PROJECT.replace(
         "  - name: external\n",
-        "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n    \
-         subdomain: guest\n    dhcp:\n      range: 10.20.30.50-10.20.30.150\n  - name: external\n",
+        "  - name: guest\n    range: 10.20.30.0/24\n    vlan: 40\n    subdomain: guest\n    \
+         dhcp: 10.20.30.50-10.20.30.150\n  - name: external\n",
     );
-    let image = build(&source, &Nothing);
+    let source = GATEWAY.replace(
+        "  - network: external\n",
+        "  - network: guest\n    role: provider\n  - network: external\n",
+    );
+    let image = gateway(&project, &source);
     let guest = text(&image, "/etc/kea/subnets/guest.json");
     for line in [
         "\"pool\": \"10.20.30.50 - 10.20.30.150\"",
@@ -252,7 +286,7 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
     // /etc/hosts says 127.0.1.1, which on a client is the client: each
     // network answers the name with the address this machine has there, from
     // a view of its own that the network's clients are answered from first.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let served = text(&image, SERVED);
     let host = text(&image, "/etc/hostname");
     let host = host.trim();
@@ -290,7 +324,7 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
 
 #[test]
 fn a_network_we_only_joined_is_not_served() {
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     assert!(
         !image.exists("/etc/unbound/atomos.d/10-external.conf"),
         "a resolver on somebody else's uplink answers their network"
@@ -312,10 +346,7 @@ fn a_network_we_only_joined_is_not_served() {
 
 #[test]
 fn a_machine_that_runs_no_network_serves_nothing() {
-    let image = build(
-        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
-        &Nothing,
-    );
+    let image = joining();
     assert!(!image.exists("/etc/unbound"));
     assert!(!image.exists("/etc/kea"));
 }
@@ -324,12 +355,9 @@ fn a_machine_that_runs_no_network_serves_nothing() {
 fn a_network_served_without_a_pool_hands_nothing_out() {
     // Its names answered, and no DHCP server anywhere: Kea is installed for
     // a pool, and there is none.
-    let image = build(
-        &GATEWAY.replace(
-            "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
-            "",
-        ),
-        &Nothing,
+    let image = gateway(
+        &PROJECT.replace("    dhcp: 192.168.10.100-192.168.10.200\n", ""),
+        GATEWAY,
     );
     assert!(image.exists(SERVED));
     assert!(!image.exists("/etc/kea"));
@@ -341,14 +369,13 @@ fn a_network_served_without_a_pool_hands_nothing_out() {
 #[test]
 fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
-    let config = read(
-        "gw.yaml",
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  \
-         - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n    \
-         dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: guest\n    \
-         role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
-    )
-    .expect("the fixture parses");
+    let config = common::on(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: guest\n    range: \
+         192.168.20.0/24\n    vlan: 20\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
+         - network: guest\n    role: provider\n",
+    );
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -646,7 +673,7 @@ const RESOLVER: &str = "/etc/unbound/unbound.conf";
 fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
     // Their network, their contract, their decision -- this module writes it
     // down and does not second-guess it.
-    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     assert!(
         upstream.contains(
             "\nforward-zone:\n    name: \".\"\n    # These resolvers and nothing else: never \
@@ -663,7 +690,7 @@ fn nothing_else_is_asked() {
     // ask the root's servers, which the operator did not name. And Debian's
     // helper neither tracks the root's keys nor hands the resolver to
     // resolvconf.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let upstream = text(&image, RESOLVER);
     assert!(upstream.contains("\n    forward-first: no\n"), "{upstream}");
     assert!(!upstream.contains("auto-trust-anchor-file"), "{upstream}");
@@ -683,13 +710,10 @@ fn the_resolver_reads_what_atomos_writes_and_nothing_debian_left_beside_it() {
     // the leases are told it, never read from a file anybody else writes
     // (decision 0076).
     for shape in [
-        GATEWAY.to_owned(),
-        GATEWAY.replace(
-            "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
-            "",
-        ),
+        PROJECT.to_owned(),
+        PROJECT.replace("    dhcp: 192.168.10.100-192.168.10.200\n", ""),
     ] {
-        let read: Vec<String> = text(&build(&shape, &Nothing), RESOLVER)
+        let read: Vec<String> = text(&gateway(&shape, GATEWAY), RESOLVER)
             .lines()
             .filter(|line| line.starts_with("include"))
             .map(str::to_owned)
@@ -703,7 +727,7 @@ fn the_resolvers_are_asked_by_how_fast_they_answer() {
     // Unbound picks among a zone's forwarders by their measured round trip,
     // not by the order they were written in: each is written, in the order
     // the configuration gives, and none is a fallback for another.
-    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     let first = upstream.find("9.9.9.9").expect("the first resolver");
     let second = upstream.find("149.112.112.112").expect("the second");
     assert!(first < second, "{upstream}");
@@ -715,7 +739,7 @@ fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
     // §12e, the module's page: EDNS answers no larger than DNS Flag Day
     // 2020's 1232, on the loopback and bound before an address is there,
     // with nothing said about itself, and no IPv6 while the stack is off.
-    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     for line in [
         "\n    interface: 127.0.0.1\n",
         "\n    ip-freebind: yes\n",
@@ -744,7 +768,7 @@ fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
 fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     // Every resolver on the internet, which never honestly answers with an
     // address of a private network: such an answer is refused.
-    let upstream = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     for network in [
         "10.0.0.0/8",
         "172.16.0.0/12",
@@ -780,7 +804,8 @@ fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     // An office's own resolver answers with the office's addresses, and is
     // not doubted -- one such resolver among the two is enough.
     let office = text(
-        &build(
+        &common::build_on(
+            PROJECT,
             &GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
             &Nothing,
         ),
@@ -799,14 +824,15 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     // Q-151: against the root's keys, before it is passed on; and where
     // `dns.dnssec: false` says otherwise, the file says that, and nothing of
     // the checking is left in it.
-    let checked = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let checked = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     assert!(
         checked.contains("\n    trust-anchor-file: \"/usr/share/dns/root.key\"\n"),
         "{checked}"
     );
     assert!(!checked.contains("module-config"), "{checked}");
     let off = text(
-        &build(
+        &common::build_on(
+            PROJECT,
             &GATEWAY.replace(
                 "upstream: [9.9.9.9, 149.112.112.112]\n",
                 "upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
@@ -822,10 +848,11 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
 
 /// The gateway, asking its resolvers over TLS.
 fn over_tls() -> Rootfs {
-    build(
+    common::build_on(
+        PROJECT,
         &GATEWAY.replace(
             "upstream: [9.9.9.9, 149.112.112.112]\n",
-            "upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+            "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
         ),
         &Nothing,
     )
@@ -833,7 +860,7 @@ fn over_tls() -> Rootfs {
 
 #[test]
 fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
-    // `dns.tls` (M5.4): port 853, each resolver proving the one name against
+    // `dns.tls_name` (M5.4): port 853, each resolver proving the one name against
     // the machine's trust store -- and TLS 1.3 with its 256-bit suites alone,
     // as the crypto policy has every client of atomos's.
     let upstream = text(&over_tls(), RESOLVER);
@@ -847,9 +874,9 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
-    let plain = text(&build(GATEWAY, &Nothing), RESOLVER);
+    let plain = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
     assert!(!plain.contains("tls"), "{plain}");
-    assert!(!build(GATEWAY, &Nothing).exists("/etc/unbound/openssl.cnf"));
+    assert!(!common::build_on(PROJECT, GATEWAY, &Nothing).exists("/etc/unbound/openssl.cnf"));
 }
 
 #[test]
@@ -881,11 +908,7 @@ fn the_groups_unbound_s_tls_offers_are_said_through_openssl() {
 fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
     // this is the other side of that: nothing is written either.
-    let image = build(
-        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
-         address: dhcp\n",
-        &Nothing,
-    );
+    let image = joining();
     assert!(!image.exists(RESOLVER));
 }
 
@@ -896,27 +919,28 @@ fn a_client_whose_address_was_written_down_keeps_it() {
     // A firewall rule naming an address that DHCP might hand to somebody else
     // protects a machine nobody meant. The address is written once, in the
     // firewall group, and the reservation follows from it (§11c).
-    let image = build(
+    let image = gateway(
         "\
-name: gw
 domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 20
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: wan
+    internet: exposed
+",
+        "\
 vault:
   unlock: passphrase
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 20
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
-  - name: wan
-    role: consumer
-    address: dhcp
-    internet: exposed
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       clients:
@@ -929,7 +953,6 @@ firewall:
         - address: 192.168.10.50
           mac: \"aa:bb:cc:dd:ee:ff\"
 ",
-        &Nothing,
     );
 
     let pooled = text(&image, POOL);
@@ -1104,7 +1127,7 @@ fn a_machine_that_serves_a_network_asks_its_own_resolver() {
     // Q-053, and it is the one machine that should not have to ask somebody
     // else's: its Unbound knows the names of the networks it serves and the
     // upstream knows none of them.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
 
     let resolver = text(&image, "/etc/resolv.conf");
     assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
@@ -1134,11 +1157,7 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
     // the one DHCP names is something the machine learns at runtime: written
     // by NetworkManager under /run, where its confinement lets it write, and
     // the machine's resolver file is a link to it (Q-091).
-    let image = build(
-        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
-         address: dhcp\n",
-        &Nothing,
-    );
+    let image = joining();
     assert!(
         matches!(
             image.entry("/etc/resolv.conf").map(|entry| &entry.content),
@@ -1168,7 +1187,7 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
     // what its leases are named is read from its file by a service of its
     // own, as a user of its own, in Kea's group to read the file and in
     // Unbound's to reach its control socket, and nothing else.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let program = text(&image, atomos_modules::kea::PROGRAM);
     assert!(program.starts_with("#!/bin/sh\n"), "{program}");
     for place in ["@LEASES@", "@NAMES@", "@TTL@"] {
@@ -1230,7 +1249,7 @@ fn a_lease_is_named_under_its_network_s_subdomain_and_never_alone() {
     // is, and never a label alone, which would be a name at the top of the
     // tree (decision 0076). And never a name the configuration gives
     // already.
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let names = text(
         &image,
         &atomos_config::expectations::lease_names_file("private"),
@@ -1245,7 +1264,7 @@ fn a_lease_is_named_under_its_network_s_subdomain_and_never_alone() {
     );
     assert!(!names.contains("alias"), "{names}");
 
-    let bare = build(&GATEWAY.replace("    subdomain: lan\n", ""), &Nothing);
+    let bare = gateway(&PROJECT.replace("    subdomain: lan\n", ""), GATEWAY);
     let names = text(
         &bare,
         &atomos_config::expectations::lease_names_file("private"),
@@ -1364,7 +1383,8 @@ fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_onc
 fn kea_is_restarted_when_an_interface_it_serves_is_made_again() {
     // Measured (kea.md): a socket bound to an interface made again answers
     // nobody until Kea starts again.
-    let image = build(&every_served_shape(), &Nothing);
+    let (project, source) = every_served_shape();
+    let image = gateway(&project, &source);
     let rule = text(&image, atomos_modules::kea::FOLLOWING);
     for network in ["private", "guests"] {
         for key in ["NAME", "KERNEL"] {
@@ -1383,17 +1403,22 @@ fn kea_is_restarted_when_an_interface_it_serves_is_made_again() {
 /// The gateway in every shape a served network takes: a pool with a
 /// subdomain, a network served without a pool, two pools side by side, a
 /// client whose address is reserved, and the private network joined by
-/// `WireGuard` peers beside the wire.
-fn every_served_shape() -> String {
-    GATEWAY.replace(
+/// `WireGuard` peers beside the wire: its project, and the gateway's file.
+fn every_served_shape() -> (String, String) {
+    let project = joined(&PROJECT.replace(
         "  - name: external\n",
-        "  - name: guests\n    role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n    \
-         subdomain: guest\n    dhcp:\n      range: 192.168.20.50-192.168.20.150\n  \
-         - name: lab\n    role: provider\n    vlan: 30\n    address: 192.168.30.1/24\n  \
-         - name: external\n",
-    ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    subdomain: guest\n    \
+         dhcp: 192.168.20.50-192.168.20.150\n  - name: lab\n    range: 192.168.30.0/24\n    \
+         vlan: 30\n  - name: external\n",
+    ));
+    let source = GATEWAY.replace(
+        "  - network: external\n",
+        "  - network: guests\n    role: provider\n  - network: lab\n    role: provider\n  \
+         - network: external\n",
+    ) + "firewall:\n  client_groups:\n    - name: printers\n      network: private\n      clients:\n        \
          - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n"
-        + JOINED
+        + JOINED;
+    (project, source)
 }
 
 /// Every file of `image` under each of `prefixes`, written beneath `root`
@@ -1480,22 +1505,22 @@ fn scratch(prefix: &str) -> tempfile::TempDir {
 #[test]
 #[ignore = "an oracle: needs the pinned unbound-checkconf and unshare, and the mechanism stage runs it"]
 fn unbound_reads_every_file_this_build_writes_for_it() {
-    let shape = every_served_shape();
+    let (project, shape) = every_served_shape();
     let images = [
-        build(&shape, &Nothing),
-        build(
+        gateway(&project, &shape),
+        gateway(
+            &project,
             &shape.replace(
                 "upstream: [9.9.9.9, 149.112.112.112]\n",
-                "upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+                "upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
             ),
-            &Nothing,
         ),
-        build(
+        gateway(
+            &project,
             &shape.replace(
                 "upstream: [9.9.9.9, 149.112.112.112]\n",
                 "upstream: [10.0.0.53, 10.0.0.54]\n  dnssec: false\n",
             ),
-            &Nothing,
         ),
         // A router with no way out, and one whose neighbour leases on both
         // networks it runs, the neighbour's whole name an alias once.
@@ -1536,8 +1561,9 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4 and ip, and unshare, and the mechanism stage runs it"]
 fn kea_reads_every_file_this_build_writes_for_it() {
+    let (project, shape) = every_served_shape();
     let images = [
-        build(&every_served_shape(), &Nothing),
+        gateway(&project, &shape),
         common::built_assembled(common::router_of_two(false)).image,
         common::built_assembled(common::router_of_two(true)).image,
     ];
@@ -1909,7 +1935,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     );
 }
 
-/// The resolvers asked over TLS (`dns.tls`, M5.4), by Unbound itself on what
+/// The resolvers asked over TLS (`dns.tls_name`, M5.4), by Unbound itself on what
 /// this build wrote for it -- its configuration, the TLS policy, and the
 /// variable its unit names the policy by -- of a resolver of the test's own,
 /// another Unbound, serving over TLS what it is told to: answered where it
@@ -1922,10 +1948,11 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, openssl, dig and ip, and unshare, and the mechanism stage runs it"]
 fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
-    let image = build(
+    let image = common::build_on(
+        PROJECT,
         &GATEWAY.replace(
             "upstream: [9.9.9.9, 149.112.112.112]\n",
-            "upstream: [10.0.0.53, 10.0.0.54]\n  tls: dns.test.example\n",
+            "upstream: [10.0.0.53, 10.0.0.54]\n  tls_name: dns.test.example\n",
         ),
         &Nothing,
     );
@@ -2086,7 +2113,8 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
     // `--settings` for a configuration that declares no network: there is
     // nothing to bind, and no step that binds it.
     use atomos_config::machine::Machine;
-    let mut config = read("kiosk.yaml", "name: kiosk\n").expect("the fixture parses");
+    let mut config = atomos_config::project::alone("kiosk.atomos.yaml", "kiosk", "")
+        .expect("the fixture parses");
     config
         .bind(Machine {
             hostname: "kiosk".to_owned(),
@@ -2128,7 +2156,7 @@ fn bound() -> Rootfs {
         mode,
         contents: contents.to_owned(),
     };
-    let mut config = read("gw.yaml", GATEWAY).expect("the fixture parses");
+    let mut config = common::on(PROJECT, GATEWAY);
     config
         .bind(Machine {
             hostname: "gw".to_owned(),
@@ -2197,7 +2225,7 @@ fn a_machine_s_networks_are_bound_to_its_sockets_by_their_profiles() {
 
 #[test]
 fn an_image_for_no_machine_in_particular_binds_nothing() {
-    let image = build(GATEWAY, &Nothing);
+    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     assert!(
         image
             .read("/etc/NetworkManager/system-connections/private.nmconnection")

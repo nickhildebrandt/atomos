@@ -391,7 +391,6 @@ dependencies = [
  "liblzma",
  "openssl",
  "proptest",
- "serde-saphyr",
  "serde_json",
  "syn 3.0.10",
  "tempfile",

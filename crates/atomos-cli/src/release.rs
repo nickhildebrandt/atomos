@@ -769,7 +769,7 @@ mod tests {
         };
         // A configuration with no project beside it: no machine (Q-271).
         let machine = temporary.path().join("gw.atomos.yaml");
-        std::fs::write(&machine, "name: gw\n").expect("a machine");
+        std::fs::write(&machine, "target: vm\n").expect("a machine");
         let said = refused(&machine);
         assert!(said.contains("a machine of a project"), "{said}");
         // An image named where the machine goes: what it is a build of is

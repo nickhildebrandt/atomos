@@ -3,29 +3,24 @@
 //! What only a virtual machine's image can say about itself: how large it is.
 //!
 //! A real machine's pools are sized by its disks, which a build does not know
-//! and the installer finds out; there, `storage` says how many disks a pool
-//! needs and nothing more. A virtual machine's disk is **made** by the build, so
-//! somebody has to say how large each pool's partition is — and the owner put
-//! that at the level of the VM image rather than on the pool (Q-070), because
-//! it is a fact about this one image and not about the pool.
+//! and the installer finds out; there, a pool says how many disks it needs and
+//! nothing more. A virtual machine's disk is **made** by the build, so somebody
+//! has to say how large each pool's partition is: its `size` (Q-070).
 //!
 //! ```yaml
 //! target: vm
-//! vm:
-//!   pools:
-//!     - pool: data
-//!       size: 8GiB
+//! pools:
+//!   - name: data
+//!     disks: 1
+//!     mirrored: false
+//!     capacity: 8GiB
 //! ```
 //!
-//! One partition per pool, in the order `storage` declares them; the ESP is a
+//! One partition per pool, in the order `pools` declares them; the ESP is a
 //! gibibyte, or the UKI and room around it when that is more; the disk is the
 //! sum.
 
-use serde::Deserialize;
-use serde_saphyr::Spanned;
-
 use super::at;
-use super::units::Size;
 use crate::error::Error;
 
 /// The smallest partition a pool may be given: 512 MiB.
@@ -45,51 +40,16 @@ pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 /// pebibytes; the rest is room for the EFI System Partition and the table.
 pub const LARGEST_DISK: u64 = 1 << 50;
 
-/// The block itself.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Vm {
-    /// Each pool's partition: the pool, by its name, and its size.
-    #[serde(default)]
-    pub pools: Vec<Partition>,
-}
-
-/// One pool's partition on the virtual machine's disk.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Partition {
-    /// The pool, by its name under `storage.pools`.
-    pub pool: Spanned<String>,
-    /// How large its partition is.
-    pub size: Spanned<Size>,
-}
-
-impl Vm {
-    /// The partition a pool is given, by the pool's name.
-    #[must_use]
-    pub fn size(&self, pool: &str) -> Option<&Spanned<Size>> {
-        self.pools
-            .iter()
-            .find(|partition| partition.pool.value == pool)
-            .map(|partition| &partition.size)
-    }
-}
-
-/// Check every size in the block, and that it names each pool once.
+/// Check every pool's capacity: none too small, and all of them together not
+/// too large for one disk.
 ///
 /// # Errors
 ///
 /// The first [`Error::Invalid`] found.
-pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), Error> {
-    let pools: Vec<Spanned<String>> = vm
-        .pools
-        .iter()
-        .map(|partition| partition.pool.clone())
-        .collect();
-    super::once(path, &pools, "vm.pools.pool", "pool")?;
+pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(), Error> {
     let mut together = 0u64;
-    for partition in &vm.pools {
-        let (size, bytes) = (&partition.size, partition.size.value.bytes());
+    for size in pools.iter().filter_map(|pool| pool.capacity.as_ref()) {
+        let bytes = size.value.bytes();
         let (problem, remedy) = if bytes < MINIMUM_POOL {
             (
                 "smaller than a pool can be",
@@ -110,7 +70,7 @@ pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), Error> {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(size),
-            field: "vm.pools.size".to_owned(),
+            field: "pools.capacity".to_owned(),
             problem: problem.to_owned(),
             expected: "at least 128MiB, and 1024TiB at most for all the pools together: \
                        512MiB, 8GiB, 2TiB"

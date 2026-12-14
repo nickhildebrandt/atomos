@@ -538,9 +538,9 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And the radio's supplicant, which a radio brings and Debian starts on
     // every boot, a WLAN to join or not.
     if config
-        .drivers
+        .hardware
         .iter()
-        .any(|driver| driver.value == crate::schema::drivers::Driver::Wifi)
+        .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi)
     {
         daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
     }

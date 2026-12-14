@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Sockets bundled into one port, written in the configuration (Q-116, Q-119).
+//! Sockets bundled into one, written in the configuration (Q-116, Q-119).
 //!
 //! A bond is the settings file's to declare when only the machine in front of
 //! the installer knows its sockets. It is the configuration's when every
 //! machine it builds has the same ones -- identical machines, whose sockets
 //! are known by their PCI slots or, for one machine, by their hardware
-//! addresses. Either way it is the same thing: a name a network's `port`
+//! addresses. Either way it is the same thing: a name a network's `socket`
 //! uses, a mode, and two or more sockets; and the rules that hold it -- the
-//! port rule, a socket in one bond, no bond nobody uses -- are the settings'
+//! socket rule, a socket in one bond, no bond nobody uses -- are the settings'
 //! one set, which the command line holds the configuration's bindings to.
 //!
 //! What is checked here is each declaration on its own terms: a name a
@@ -20,11 +20,11 @@ use serde_saphyr::Spanned;
 use super::at;
 use crate::error::Error;
 
-/// Two or more sockets bundled into one port.
+/// Two or more sockets bundled into one, which a network's `socket` names.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
-    /// What a network's `port` calls it.
+    /// What a network's `socket` calls it.
     pub name: Spanned<String>,
 
     /// How the sockets share the traffic. LACP when left out.
@@ -32,7 +32,7 @@ pub struct Bond {
     pub mode: Option<Spanned<Mode>>,
 
     /// The sockets, each by its hardware address or its PCI slot.
-    pub ports: Vec<Spanned<String>>,
+    pub sockets: Vec<Spanned<String>>,
 }
 
 impl Bond {
@@ -137,7 +137,7 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
             "bonds.name",
             &bond.name,
             super::units::NETWORK_NAME,
-            "becomes an interface's name, and a network's `port` names the bond by it",
+            "becomes an interface's name, and a network's `socket` names the bond by it",
         )?;
         if seen.contains(&name.as_str()) {
             return Err(invalid(
@@ -146,16 +146,16 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
                 "bonds.name",
                 "a bond declared twice",
                 "each bond once",
-                "two bonds of one name are one port twice: merge them, or name one differently",
+                "two bonds of one name are one socket twice: merge them, or name one differently",
             ));
         }
         seen.push(name);
-        for port in &bond.ports {
+        for port in &bond.sockets {
             if !is_hardware_address(&port.value) && !is_pci_path(&port.value) {
                 return Err(invalid(
                     path,
                     port,
-                    "bonds.ports",
+                    "bonds.sockets",
                     "not a socket",
                     A_SOCKET,
                     "a bond bundles sockets, named by what does not change with the order the \

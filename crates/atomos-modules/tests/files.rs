@@ -10,7 +10,7 @@ mod common;
 
 use std::fs;
 
-use atomos_config::read;
+use atomos_config::schema::Config;
 use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -52,14 +52,19 @@ impl Shipped {
         self
     }
 
-    /// Build a configuration that ships these files, and say what went wrong.
+    /// Build `gw`'s file `source`, which ships these files, and say what
+    /// went wrong.
     fn try_build(&self, source: &str) -> Result<Rootfs, run::Error> {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+        self.try_build_config(&common::alone(source))
+    }
+
+    /// Build `config`, which ships these files, and say what went wrong.
+    fn try_build_config(&self, config: &Config) -> Result<Rootfs, run::Error> {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
-        let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
+        let aux = plan::gather(config, &registry, &sources, &Generated::unknown())
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+        let plan = plan::derive(config, &registry, &aux).expect("a plan");
 
         let mut image = common::image();
         run::run(
@@ -73,31 +78,20 @@ impl Shipped {
         .map(|_| image)
     }
 
-    /// Build a configuration that ships these files.
+    /// Build `gw`'s file `source`, which ships these files.
     fn build(&self, source: &str) -> Rootfs {
-        let config = read("gw.yaml", source).expect("the fixture parses");
-        let registry = atomos_modules::registry().expect("it registers");
-        let sources = Sources::new(self.path());
-        let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let plan = plan::derive(&config, &registry, &aux).expect("a plan");
+        self.build_config(&common::alone(source))
+    }
 
-        let mut image = common::image();
-        run::run(
-            &plan,
-            &registry,
-            &mut image,
-            &sources,
-            &common::sandboxes::Nothing,
-            &Cache::none(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        image
+    /// Build `config`, which ships these files.
+    fn build_config(&self, config: &Config) -> Rootfs {
+        self.try_build_config(config)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 }
 
 fn copy(what: &str) -> String {
-    format!("name: gw\nfiles:\n{what}")
+    format!("files:\n{what}")
 }
 
 // --- one file ----------------------------------------------------------
@@ -218,7 +212,7 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     shipped.file("thing", b"x\n", 0o644);
 
     let image = shipped.build(
-        "name: gw\nusers:\n  - name: ada\nfiles:\n  - from: thing\n    \
+        "users:\n  - name: ada\nfiles:\n  - from: thing\n    \
          to: /srv/thing\n    owner: ada\n    group: ada\n",
     );
     assert_eq!(
@@ -234,20 +228,22 @@ fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
     // open, and that is what the keys step would have found (Q-106).
     let shipped = Shipped::new("into-ssh");
     shipped.file("ssh_config", b"Host *\n", 0o600);
-    let source = "\
-name: gw
+    let project = "\
 domain: home.arpa
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 30
+  - name: wan
+    internet: exposed
+";
+    let source = "\
 vault:
   unlock: passphrase
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 30
-    address: 192.168.10.1/24
-  - name: wan
-    role: consumer
-    address: dhcp
-    internet: exposed
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
@@ -265,7 +261,7 @@ files:
     group: ada
 ";
 
-    let config = read("gw.yaml", source).expect("the fixture parses");
+    let config = common::on(project, source);
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -282,7 +278,7 @@ files:
         "the directory before what is in it"
     );
 
-    let image = shipped.build(source);
+    let image = shipped.build_config(&config);
     let ssh = image.entry("/home/ada/.ssh").expect("the directory");
     assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::user(36_398, 36_398)));
     assert!(image.exists("/home/ada/.ssh/config"));
@@ -373,7 +369,7 @@ fn a_tree_belongs_to_whoever_it_was_given_to() {
     shipped.file("site/index.html", b"page", 0o644);
 
     let image = shipped.build(
-        "name: gw\nusers:\n  - name: ada\nfiles:\n  - from: site\n    to: /srv/www\n    \
+        "users:\n  - name: ada\nfiles:\n  - from: site\n    to: /srv/www\n    \
          recursive: true\n    dot_files: false\n    owner: ada\n    group: ada\n",
     );
     for path in ["/srv/www", "/srv/www/index.html"] {
@@ -484,8 +480,8 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     let shipped = Shipped::new("moved");
     shipped.file("motd", b"hello\n", 0o644);
 
-    let config =
-        read("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
+    let config = common::projects::alone(&copy("  - from: motd\n    to: /etc/motd\n"))
+        .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -518,8 +514,7 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
     // knows the common paths; this is the build catching all the others.
     let shipped = Shipped::new("onto-a-module");
     shipped.file("target", b"vm\n", 0o644);
-    let Err(error) =
-        shipped.try_build("name: gw\nfiles:\n  - from: ./target\n    to: /etc/atomos/target\n")
+    let Err(error) = shipped.try_build("files:\n  - from: ./target\n    to: /etc/atomos/target\n")
     else {
         panic!("two writers for one file is not a build");
     };

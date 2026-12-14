@@ -147,7 +147,7 @@ pub(crate) fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
 pub(crate) fn the_backup_is_on_its_target_and_restores(said: &str, target: &SftpTarget) {
     assert!(
         said.contains("the dataset srv of data restores from the newest backup"),
-        "the restore did not say it verified the subvolume:\n{}",
+        "the restore did not say it verified the dataset:\n{}",
         tail(said)
     );
     assert!(

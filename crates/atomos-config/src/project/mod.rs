@@ -7,7 +7,7 @@
 //! networks and the list of machines; each machine's file holds that machine
 //! alone. Everything after the check reads one machine at a time, so a
 //! machine's configuration is **assembled** here from its entry, its file and
-//! the project's blocks it is on -- [`assemble`] -- and the rest of atomos
+//! the project's blocks it is on -- [`assemble_every`] -- and the rest of atomos
 //! reads it as it always read one.
 
 mod introduce;
@@ -21,7 +21,7 @@ use serde_saphyr::Spanned;
 
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
-use crate::schema::networks::{Clients, Dhcp, Internet, Network, Pppoe, Role, Wifi};
+use crate::schema::networks::{Dhcp, Internet, Isolation, Network, Pppoe, Role, Wifi};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
@@ -44,10 +44,6 @@ pub const DEVICE: &str = "-????????";
 pub struct Project {
     /// The project's name.
     pub name: Spanned<String>,
-    /// Every former spelling the project file was read with, translated
-    /// (Q-331), which each of its machines says.
-    #[serde(skip)]
-    pub translated: Vec<crate::schema::former::Translated>,
     /// For a human reader.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
@@ -57,7 +53,9 @@ pub struct Project {
     /// The one name the instance answers to, inside and out.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
-    /// The places the machines are.
+    /// The places the machines are: none in a project whose machines keep
+    /// UTC and say no country -- the world's radio rules.
+    #[serde(default)]
     pub sites: Vec<Site>,
     /// Every network, once.
     #[serde(default)]
@@ -120,27 +118,21 @@ pub struct ProjectNetwork {
     /// What the internet is to it, for every machine on it (Q-330).
     #[serde(default)]
     pub internet: Option<Spanned<Internet>>,
-    /// The old spelling of `internet`, read as it while the file is read.
-    #[serde(default)]
-    pub public: Option<Spanned<bool>>,
     /// Its VLAN id.
     #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
     /// Its names below the domain.
     #[serde(default)]
     pub subdomain: Option<Spanned<String>>,
-    /// Whether its clients reach each other.
+    /// What it keeps apart: its clients from each other, or nothing.
     #[serde(default)]
-    pub clients: Option<Spanned<Clients>>,
+    pub isolation: Option<Spanned<Isolation>>,
     /// The run of addresses its provider hands out.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
     /// A wireless network machines join.
     #[serde(default)]
     pub wifi: Option<Wifi>,
-    /// The former spelling of `wifi` (Q-337), read as it.
-    #[serde(default)]
-    pub wlan: Option<Wifi>,
     /// The devices that reach it through a tunnel, whose end is its
     /// provider; said at the tunnel's first line, the one below
     /// `wireguard:`.
@@ -221,30 +213,155 @@ impl Entry {
     }
 }
 
+/// A machine's file, `<name>.atomos.yaml`, as a person writes it: what the
+/// machine is and does. Its name, its site and how many there are are its
+/// entry's in the project file, and the networks it is on, the domain, the
+/// clock and the country the project's; none of them is a field here, so a
+/// file that writes one is refused at it, with the keys it takes.
+///
+/// What everything after the check reads is the [`Config`] [`assemble_every`]
+/// makes of this, its entry and the project's blocks: nothing reads a
+/// machine from any other text.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineFile {
+    /// Free text for a human reader, on one line: it becomes `PRETTY_NAME` in
+    /// `os-release`.
+    #[serde(default)]
+    pub description: Option<Spanned<String>>,
+    /// Values this file looks up once, before anything is built: each used
+    /// anywhere in it as `{{ name }}`, the file rendered with them before it
+    /// is read (§14b).
+    #[serde(default)]
+    pub variables: BTreeMap<String, Spanned<Variable>>,
+    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
+    #[serde(default)]
+    pub keyboard: Option<Spanned<String>>,
+    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
+    #[serde(default)]
+    pub locale: Option<Spanned<String>>,
+    /// Whether the machine may sleep: `allowed`, the default, or `never`.
+    #[serde(default)]
+    pub sleep: Option<Spanned<crate::schema::Sleep>>,
+    /// Debian packages to install. Recommends are never pulled in.
+    #[serde(default)]
+    pub packages: Vec<Spanned<String>>,
+    /// Files copied into the image at build time.
+    #[serde(default)]
+    pub files: Vec<crate::schema::FileCopy>,
+    /// Accounts and their groups.
+    #[serde(default)]
+    pub users: Vec<crate::schema::User>,
+    /// The project's networks the machine is on, and what is its own on each.
+    #[serde(default)]
+    pub networks: Vec<Attachment>,
+    /// Sockets bundled into one, for a network's `socket` to name (Q-119).
+    #[serde(default)]
+    pub bonds: Vec<crate::schema::bonds::Bond>,
+    /// Which hardware the machine has to work with, in coarse categories.
+    #[serde(default)]
+    pub hardware: Vec<Spanned<crate::schema::hardware::Hardware>>,
+    /// Where the machine forwards the names it does not serve.
+    #[serde(default)]
+    pub dns: Option<Spanned<crate::schema::dns::Dns>>,
+    /// What one network may reach of another through the machine.
+    #[serde(default)]
+    pub firewall: crate::schema::firewall::Firewall,
+    /// The operator's own tests (Q-186).
+    #[serde(default)]
+    pub tests: Vec<crate::schema::operator_tests::Test>,
+    /// One page or program, shown on the machine's screen as one user.
+    #[serde(default)]
+    pub kiosk: Option<Spanned<crate::schema::kiosk::Kiosk>>,
+    /// Remote access by SSH.
+    #[serde(default)]
+    pub ssh: Option<crate::schema::Ssh>,
+    /// The instance's domain kept pointing at the machine (Q-135).
+    #[serde(default)]
+    pub dyndns: Option<crate::schema::dyndns::Dyndns>,
+    /// Where the machine's pools are backed up, and how often.
+    #[serde(default)]
+    pub backup: Option<crate::schema::backup::Backup>,
+    /// The machine's PostgreSQL and its databases (Q-141, Q-257).
+    #[serde(default)]
+    pub postgres: Option<Spanned<crate::schema::postgres::Postgres>>,
+    /// Programs run as services of the operator's own (M3.22, Q-314).
+    #[serde(default)]
+    pub services: Vec<crate::schema::services::Service>,
+    /// How the vault opens (Q-123): required once anything needs a vault.
+    #[serde(default)]
+    pub vault: Option<Spanned<crate::schema::vault::Vault>>,
+    /// The ZFS pools, and the datasets mounted from them.
+    #[serde(default)]
+    pub pools: Vec<crate::schema::storage::Pool>,
+    /// Filesystems that exist already, mounted by their UUID or their label.
+    #[serde(default)]
+    pub mounts: Vec<crate::schema::mounts::Mount>,
+    /// How long the journal keeps what it is told, and how much room it
+    /// takes (Q-136).
+    #[serde(default)]
+    pub journal: Option<Spanned<crate::schema::journal::Journal>>,
+    /// Where the clock comes from (Q-150).
+    #[serde(default)]
+    pub time: Option<Spanned<crate::schema::time::Time>>,
+    /// How the image reaches the machine it runs on: an installation, the
+    /// default, or a virtual machine.
+    #[serde(default)]
+    pub target: Option<Spanned<crate::schema::Target>>,
+    /// The warnings the file's lines raise that it knows of, each with why
+    /// the machine is right anyway (Q-225).
+    #[serde(default)]
+    pub acknowledge: Vec<Acknowledgement>,
+    /// What a build produces.
+    #[serde(default)]
+    pub outputs: Vec<Spanned<crate::schema::Artefact>>,
+    /// A field the file writes with nothing in it: found as it is read
+    /// ([`machine`]) and said once the assembled machine's own fields are
+    /// checked -- a field's own check says more of an empty list it
+    /// requires. Never in the file.
+    #[serde(skip)]
+    pub written_empty: Option<Box<Error>>,
+}
+
+impl MachineFile {
+    /// What the file's fields settle once it is read, before anything is
+    /// checked: how a `dyndns` block keeps its record, from the one field of
+    /// two it writes.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::schema::dyndns::Dyndns::settle`].
+    fn settle(&mut self, path: &str) -> Result<(), Error> {
+        self.dyndns
+            .as_mut()
+            .map_or(Ok(()), |dyndns| dyndns.settle(path))
+    }
+}
+
 /// A machine's attachment to a network of the project: what is the
 /// machine's own on it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Attachment {
     /// The project's network.
-    #[serde(default = "crate::schema::former::unwritten")]
     pub network: Spanned<String>,
-    /// The former spelling of `network` (Q-331): read as it while the file
-    /// is read, and empty after.
+    /// Whether this machine runs it: `provider`, or `consumer`, the default
+    /// -- the lesser role, which opens nothing; read it through
+    /// [`Attachment::provides`] and [`Attachment::role`].
     #[serde(default)]
-    pub name: Option<Spanned<String>>,
-    /// Whether this machine runs it.
-    pub role: Spanned<Role>,
-    /// Its address on it; a provider's is the range's first host unless
-    /// written.
+    pub role: Option<Spanned<Role>>,
+    /// Its address on it, fixed: derived where nothing is written -- a
+    /// provider's the range's first host, a single machine's on a network
+    /// the project provides from its name, and DHCP everywhere else.
     #[serde(default)]
     pub address: Option<Spanned<String>>,
-    /// The session's login, with `address: pppoe`.
+    /// A `PPPoE` session, and what it logs in with: the address's source
+    /// where it is written, in place of `address`.
     #[serde(default)]
     pub pppoe: Option<Pppoe>,
     /// Its socket, where every machine of the entry has the same.
     #[serde(default)]
-    pub port: Option<Spanned<String>>,
+    pub socket: Option<Spanned<String>>,
     /// Whether the network arrives tagged on that socket.
     #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
@@ -262,25 +379,26 @@ pub struct Attachment {
     pub priority: Option<Spanned<u8>>,
 }
 
-impl crate::schema::former::Spelled for Attachment {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<crate::schema::former::Translated>,
-    ) -> Result<(), Error> {
-        crate::schema::former::read_as_successor(
-            path,
-            ("networks.name", self.name.take()),
-            ("networks.network", &mut self.network),
-            String::clone,
-            translated,
-        )?;
-        crate::schema::former::required(
-            path,
-            "networks.network",
-            &self.network,
-            (at(&self.role), "the project's network the machine is on"),
-        )
+impl Attachment {
+    /// Whether this machine runs the network: `role: provider`, written.
+    #[must_use]
+    pub fn provides(&self) -> bool {
+        self.role
+            .as_ref()
+            .is_some_and(|role| role.value == Role::Provider)
+    }
+
+    /// Its role, written -- or `consumer`, the default, at the line of the
+    /// network it is on.
+    #[must_use]
+    pub fn role(&self) -> Spanned<Role> {
+        self.role.clone().unwrap_or_else(|| {
+            Spanned::new(
+                Role::Consumer,
+                self.network.referenced,
+                self.network.defined,
+            )
+        })
     }
 }
 
@@ -312,7 +430,7 @@ fn refused(
 ///
 /// [`Error`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, Error> {
-    let mut project: Project = serde_saphyr::from_str(source).map_err(|error| {
+    let project: Project = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|at| Location {
             line: at.line(),
             column: at.column(),
@@ -323,51 +441,12 @@ pub fn read(path: &str, source: &str) -> Result<Project, Error> {
             message: crate::parser_said(&error),
         }
     })?;
-    project.read_former_spellings(path)?;
     project.check(path)?;
     crate::nothing_written(path, source)?;
     Ok(project)
 }
 
 impl Project {
-    /// Every former spelling the project file writes read as its successor
-    /// (Q-331): a network's `public`, a test's `from` naming one of its
-    /// machines, which `machine` says, and what a test's own fields were
-    /// written as -- a `dhcp` by a network's range; a network's `wlan`.
-    fn read_former_spellings(&mut self, path: &str) -> Result<(), Error> {
-        use crate::schema::former::Spelled as _;
-        for network in &mut self.networks {
-            crate::schema::networks::read_public(
-                path,
-                &mut network.public,
-                &mut network.internet,
-                &mut self.translated,
-            )?;
-            crate::schema::networks::read_wlan(
-                path,
-                &mut network.wlan,
-                &mut network.wifi,
-                &mut self.translated,
-            )?;
-        }
-        for test in &mut self.tests {
-            test.read_former_spellings(path, &mut self.translated)?;
-            let a_machine = test.from.take_if(|from| {
-                self.machines
-                    .iter()
-                    .any(|entry| entry.name.value == from.value)
-            });
-            crate::schema::former::read_as_successor(
-                path,
-                ("tests.from", a_machine),
-                ("tests.machine", &mut test.machine),
-                String::clone,
-                &mut self.translated,
-            )?;
-        }
-        Ok(())
-    }
-
     /// Its fields on their own terms.
     fn check(&self, path: &str) -> Result<(), Error> {
         units::named(path, "name", &self.name, NAME, "names the project")?;
@@ -398,8 +477,8 @@ impl Project {
         self.check_tests(path)
     }
 
-    /// A machine and a network of one name: a test's `from` named either,
-    /// and a name is one thing's (Q-331).
+    /// A machine and a network of one name: a name is one thing's, and a
+    /// reference to either is never in doubt (Q-331).
     fn names_apart(&self, path: &str) -> Result<(), Error> {
         let Some((machine, network)) = self.machines.iter().find_map(|entry| {
             Some((
@@ -445,13 +524,36 @@ impl Project {
                 .join(", ")
         };
         for test in &self.tests {
-            if let Some(asking) = &test.machine
+            // A machine and a network never share a name (`names_apart`), so
+            // a machine named where a network belongs is no guess.
+            if let Some(from) = test.from.as_ref().filter(|from| {
+                self.machines
+                    .iter()
+                    .any(|entry| entry.name.value == from.value)
+            }) {
+                return Err(refused(
+                    path,
+                    at(from),
+                    "tests.from",
+                    (
+                        "a machine where the network a test is asked from belongs",
+                        "a network of the project",
+                    ),
+                    format!("{:?}, a machine", from.value),
+                    &format!(
+                        "a test a machine asks names it with `by: {}`; `from` names the \
+                         network the prober stands on",
+                        from.value
+                    ),
+                ));
+            }
+            if let Some(asking) = &test.by
                 && self.asked_from_a_machine(test).is_none()
             {
                 return Err(refused(
                     path,
                     at(asking),
-                    "tests.machine",
+                    "tests.by",
                     ("a machine the project does not have", "one of its machines"),
                     format!("{:?}; its machines are {}", asking.value, machines()),
                     "name the machine of the project's `machines` that asks the test",
@@ -514,26 +616,13 @@ impl Project {
 
     /// The machine that asks a test, where its `machine` names one.
     fn asked_from_a_machine(&self, test: &crate::schema::operator_tests::Test) -> Option<&Entry> {
-        let asking = test.machine.as_ref()?;
+        let asking = test.by.as_ref()?;
         self.machines
             .iter()
             .find(|entry| entry.name.value == asking.value)
     }
 
     fn check_sites(&self, path: &str) -> Result<(), Error> {
-        if self.sites.is_empty() {
-            return Err(refused(
-                path,
-                Location { line: 1, column: 1 },
-                "sites",
-                (
-                    "a project at no place",
-                    "a site at least: its name and its timezone",
-                ),
-                "no site".to_owned(),
-                "every machine is somewhere, and its clock is its site's",
-            ));
-        }
         let names: Vec<Spanned<String>> = self.sites.iter().map(|site| site.name.clone()).collect();
         crate::schema::once(path, &names, "sites.name", "site")?;
         for site in &self.sites {
@@ -547,9 +636,7 @@ impl Project {
             // The machine's checks, said of the field as this file writes it.
             let site_s = |error: Error| match error {
                 Error::Invalid(mut invalid) => {
-                    if let Some(rest) = invalid.field.strip_prefix("system.") {
-                        invalid.field = format!("sites.{rest}");
-                    }
+                    invalid.field = format!("sites.{}", invalid.field);
                     Error::Invalid(invalid)
                 }
                 other => other,
@@ -725,12 +812,13 @@ impl Project {
         Ok(())
     }
 
-    /// The site a machine is at: its entry's, or the project's one.
+    /// The site a machine is at: its entry's, or the project's one -- none
+    /// in a project that declares none, whose machines keep UTC.
     ///
     /// # Errors
     ///
     /// A site no site of the project's is, or none where there are several.
-    pub fn site_of(&self, path: &str, machine: &Entry) -> Result<&Site, Error> {
+    pub fn site_of(&self, path: &str, machine: &Entry) -> Result<Option<&Site>, Error> {
         let known = || {
             self.sites
                 .iter()
@@ -742,6 +830,7 @@ impl Project {
             (Some(named), sites) => sites
                 .iter()
                 .find(|site| site.name.value == named.value)
+                .map(Some)
                 .ok_or_else(|| {
                     refused(
                         path,
@@ -755,7 +844,8 @@ impl Project {
                         "declare the site under `sites`, or name one that is there",
                     )
                 }),
-            (None, [one]) => Ok(one),
+            (None, []) => Ok(None),
+            (None, [one]) => Ok(Some(one)),
             (None, _) => Err(refused(
                 path,
                 at(&machine.name),
@@ -780,49 +870,16 @@ impl Project {
     }
 }
 
-/// Read a machine's file: everything a configuration has but its name, which
-/// is its entry's, and the project's blocks, which it is on rather than
-/// declares.
-///
-/// The name is given to the reader at the end of the text, where it moves no
-/// line, so that what is read is the configuration everything after the
-/// check knows -- with each network an [`Attachment`].
+/// Read a machine's file ([`MachineFile`]): what the machine is and does,
+/// with each network it is on an [`Attachment`].
 ///
 /// # Errors
 ///
-/// [`Error`] naming the file, the line and the column -- for a name, a
-/// domain, a tunnel or a clock written here, the project's to say.
-pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachment>, Error> {
-    if let Some(line) = source
-        .lines()
-        .position(|line| line.starts_with("name:") || line.starts_with("domain:"))
-    {
-        let key = source
-            .lines()
-            .nth(line)
-            .and_then(|line| line.split(':').next());
-        return Err(refused(
-            path,
-            Location {
-                line: u64::try_from(line + 1).unwrap_or(u64::MAX),
-                column: 1,
-            },
-            key.unwrap_or("name"),
-            (
-                "the project's to say, in a machine's file",
-                "the machine's own blocks alone",
-            ),
-            format!("{} written here", key.unwrap_or("name")),
-            "a machine's name is its entry's in the project, and the domain the project's: \
-             one thing said in one place",
-        ));
-    }
-    let named = format!(
-        "{}\nname: {}\n",
-        source.trim_end_matches('\n'),
-        entry.name.value
-    );
-    let machine: Config<Attachment> = serde_saphyr::from_str(&named).map_err(|error| {
+/// [`Error`] naming the file, the line and the column -- for a field the
+/// file does not take, among them what is its entry's or the project's to
+/// say, with the keys it takes.
+pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
+    let mut machine: MachineFile = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|at| Location {
             line: at.line(),
             column: at.column(),
@@ -833,66 +890,55 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
             message: crate::parser_said(&error),
         }
     })?;
-    if let Some(access) = machine.wireguard.first() {
-        return Err(refused(
-            path,
-            at(&access.network),
-            "wireguard",
-            (
-                "a tunnel declared by a machine",
-                "the tunnel on the project's network, with its peers",
-            ),
-            format!("an access to {:?}", access.network.value),
-            "a network devices reach through a tunnel says so in the project, where the \
-             network is declared",
-        ));
-    }
-    let mut machine = machine;
-    machine.read_former_spellings(path)?;
+    machine.settle(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
-    if let Some((field, written)) = machine.system.as_ref().and_then(|system| {
-        [
-            ("system.hostname", system.hostname.as_ref()),
-            ("system.timezone", system.timezone.as_ref()),
-            ("system.country", system.country.as_ref()),
-        ]
-        .into_iter()
-        .find_map(|(field, value)| Some((field, value?)))
-    }) {
-        return Err(refused(
-            path,
-            at(written),
-            field,
-            (
-                "the project's to say, in a machine's file",
-                "the machine's own fields alone",
-            ),
-            format!("{:?}", written.value),
-            "a machine's host name is its name in the project, and its clock and country its \
-             site's",
-        ));
-    }
     Ok(machine)
 }
 
-/// Assemble one machine of the project: its entry, its file, and what of the
-/// project it is on, into the configuration everything after the check
-/// reads -- and check that whole.
-///
-/// Alone, it derives no address from the machine's name: which hosts are
-/// free is the whole project's to say, and [`assemble_every`] says it.
+/// A machine's file `source`, read and assembled as the one machine of a
+/// project that declares nothing else: no site, no network, no domain --
+/// what atomos writes for itself, the prober's file, and a machine a test
+/// needs nothing of a project for. Called `name`, a single machine.
 ///
 /// # Errors
 ///
-/// [`Error`] at the line of whichever file says what is wrong.
-pub fn assemble(
-    project: &Project,
-    project_path: &str,
-    entry: &Entry,
-    machine: Config<Attachment>,
-    path: &str,
-) -> Result<Config, Error> {
-    assemble_one(project, project_path, entry, machine, path, Vec::new())
+/// As [`machine`] and [`assemble_every`].
+pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
+    let project = read(
+        FILE,
+        &format!("name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
+    )?;
+    let entry = &project.machines[0];
+    let mut assembled = assemble_every(
+        &project,
+        FILE,
+        vec![(entry, path.to_owned(), machine(path, source)?)],
+    )?;
+    let (_, _, config) = assembled.remove(0);
+    Ok(config)
+}
+
+/// The machine `gw`'s file `source`, `gw.atomos.yaml`, in a project whose
+/// file is `blocks` -- its domain, sites, networks, backups -- with its name
+/// and its one machine, `gw`, written after them, so that a line of `blocks`
+/// is the project file's line: a unit test's machine on a project's blocks,
+/// read as `atomos validate` reads it (the integration tests' `on`).
+///
+/// # Errors
+///
+/// As [`read`], [`machine`] and [`assemble_every`].
+#[cfg(test)]
+pub(crate) fn on(blocks: &str, source: &str) -> Result<Config, Error> {
+    let project = read(
+        FILE,
+        &format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n"),
+    )?;
+    let entry = &project.machines[0];
+    let path = entry.file();
+    let machine = machine(&path, source)?;
+    let mut assembled = assemble_every(&project, FILE, vec![(entry, path, machine)])?;
+    let (_, _, config) = assembled.remove(0);
+    Ok(config)
 }
 
 /// Every network a machine is on, as it is on it -- `named`, the addresses
@@ -913,9 +959,13 @@ fn networks(
             .iter()
             .position(|named| named.attachment == index)
             .map(|at| named.swap_remove(at));
-        let written = attachment.address.is_some();
         let network = network(project, path, attachment, many, from_its_name)?;
-        if !written {
+        // An address the project's file says: derived from the network's
+        // range or the machine's name. One the network hands out, or a
+        // session's, is said at the machine's own line.
+        let of_the_project =
+            network.from_the_name.is_some() || network.address_derived && network.written_address();
+        if of_the_project {
             derived.push(FromTheProject {
                 at: at(&network.address),
                 field: "networks.address",
@@ -937,7 +987,7 @@ fn assemble_one(
     project: &Project,
     project_path: &str,
     entry: &Entry,
-    machine: Config<Attachment>,
+    machine: MachineFile,
     path: &str,
     named: Vec<network_plan::FromAName>,
 ) -> Result<Config, Error> {
@@ -961,21 +1011,26 @@ fn assemble_one(
             })
         })
         .collect();
-    let mut system = machine.system.unwrap_or_default();
-    system.timezone = Some(site.timezone.clone());
-    system.country.clone_from(&site.country);
+    let (timezone, country) = site.map_or((None, None), |site| {
+        (Some(site.timezone.clone()), site.country.clone())
+    });
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
         description: machine.description,
         variables: machine.variables,
-        system: Some(system),
+        hostname: None,
+        timezone,
+        keyboard: machine.keyboard,
+        locale: machine.locale,
+        country,
+        sleep: machine.sleep,
         packages: machine.packages,
         files: machine.files,
         users: machine.users,
         networks,
         bonds: machine.bonds,
-        drivers: machine.drivers,
+        hardware: machine.hardware,
         dns: machine.dns,
         firewall: machine.firewall,
         tests: with_the_project_s(machine.tests, project, entry),
@@ -987,24 +1042,17 @@ fn assemble_one(
         postgres: machine.postgres,
         services: machine.services,
         vault: machine.vault,
-        storage: machine.storage,
+        pools: machine.pools,
         mounts: machine.mounts,
         journal: machine.journal,
         time: machine.time,
         target: machine.target,
-        vm: machine.vm,
         acknowledge: machine.acknowledge,
         project_acknowledge: project.acknowledge.clone(),
         outputs: machine.outputs,
-        machine: machine.machine,
+        machine: None,
         from_the_project: Vec::new(),
         written_empty: None,
-        translated: project
-            .translated
-            .iter()
-            .cloned()
-            .chain(machine.translated)
-            .collect(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
@@ -1016,6 +1064,7 @@ fn assemble_one(
     if many {
         nothing_of_one_in_a_class(path, &config)?;
     }
+    let mut config = config;
     let mut owned = from_the_project(&config);
     owned.extend(derived);
     owned.extend(written_there(project, entry, &config));
@@ -1028,7 +1077,6 @@ fn assemble_one(
     if let Some(empty) = machine.written_empty {
         return Err(*empty);
     }
-    let mut config = config;
     if many {
         owned.push(named_as_a_class(&mut config, entry));
     }
@@ -1112,15 +1160,14 @@ fn tests_named_once(path: &str, config: &Config) -> Result<(), Error> {
 /// once what a file may say is checked: nobody writes one. Answers where it
 /// is the project's.
 fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
-    let system = config.system.get_or_insert_with(Default::default);
-    system.hostname = Some(Spanned::new(
+    config.hostname = Some(Spanned::new(
         format!("{}{DEVICE}", entry.name.value),
         entry.instances.referenced,
         entry.instances.defined,
     ));
     FromTheProject {
         at: at(&entry.instances),
-        field: "system.hostname",
+        field: "hostname",
         written: "machines.instances",
     }
 }
@@ -1171,7 +1218,7 @@ fn asked_by<'a>(
 /// A value a machine of a project takes from the project: where it was
 /// written there, the field it is in the machine, and the field it is
 /// written as in the project file -- the clock is the machine's
-/// `system.timezone` and the project's `sites.timezone`.
+/// `timezone` and the project's `sites.timezone`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FromTheProject {
     /// Its place in the project file.
@@ -1199,12 +1246,12 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
     let card = config
         .networks
         .iter()
-        .filter_map(|network| Some((network.port.as_ref()?, "networks.port")))
+        .filter_map(|network| Some((network.socket.as_ref()?, "networks.socket")))
         .chain(
             config
                 .bonds
                 .iter()
-                .flat_map(|bond| bond.ports.iter().map(|port| (port, "bonds.ports"))),
+                .flat_map(|bond| bond.sockets.iter().map(|port| (port, "bonds.sockets"))),
         )
         .find(|(port, _)| crate::schema::bonds::is_hardware_address(&port.value));
     if let Some((port, field)) = card {
@@ -1271,13 +1318,11 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
     }
-    if let Some(system) = &config.system {
-        if let Some(zone) = &system.timezone {
-            take(at(zone), "system.timezone", "sites.timezone");
-        }
-        if let Some(country) = &system.country {
-            take(at(country), "system.country", "sites.country");
-        }
+    if let Some(zone) = &config.timezone {
+        take(at(zone), "timezone", "sites.timezone");
+    }
+    if let Some(country) = &config.country {
+        take(at(country), "country", "sites.country");
     }
     for network in &config.networks {
         if let Some(vlan) = &network.vlan {
@@ -1299,8 +1344,8 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         if let Some(dhcp) = &network.dhcp {
             take(at(&dhcp.range), "networks.dhcp.range", "networks.dhcp");
         }
-        if let Some(clients) = &network.clients {
-            take(at(clients), "networks.clients", "networks.clients");
+        if let Some(isolation) = &network.isolation {
+            take(at(isolation), "networks.isolation", "networks.isolation");
         }
         if let Some(wifi) = &network.wifi {
             take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
@@ -1317,7 +1362,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         .as_ref()
         .and_then(|backup| backup.target.as_ref())
     {
-        take(at(&target.to), "backup.target", "backups.to");
+        take(at(&target.url), "backup.target", "backups.url");
     }
     // A tunnel is its network's, every line of it.
     for access in &config.wireguard {
@@ -1339,7 +1384,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
 /// A refusal of the assembled configuration, said of the file each of its
 /// lines is in: a value the project gave is the project file's line, and
 /// its field the one written there -- `sites.timezone`, not the machine's
-/// `system.timezone`.
+/// `timezone`.
 fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromTheProject]) -> Error {
     let ours = |location: Location, field: &str| {
         owned
@@ -1416,10 +1461,10 @@ fn network(
             "declare the network once, in the project, and say here that the machine is on it",
         ));
     };
-    if many && attachment.role.value == Role::Provider {
+    if many && attachment.provides() {
         return Err(refused(
             path,
-            at(&attachment.role),
+            at(&attachment.role()),
             "networks.role",
             (
                 "a class that provides a network",
@@ -1433,7 +1478,7 @@ fn network(
              one provider, and a class is any number",
         ));
     }
-    a_way_out_where_one_can_be(declared, path, &attachment)?;
+    a_way_out_where_one_can_be(path, &attachment)?;
     let (address, from_the_name) = match from_its_name {
         Some(named) => (named.address, Some(named.told)),
         None => (address(declared, path, &attachment, many)?, None),
@@ -1441,11 +1486,14 @@ fn network(
     // What its provider does on it -- its names, its addresses handed out,
     // its clients kept apart -- is the provider's alone; every machine on it
     // is on its VLAN, and joins its radio.
-    let runs = attachment.role.value == Role::Provider;
+    let runs = attachment.provides();
     let handed = address.value == "dhcp";
+    let role = attachment.role();
+    let address_derived = attachment.address.is_none();
     Ok(Network {
+        address_derived,
         name: attachment.network,
-        role: attachment.role,
+        role,
         address,
         vlan: declared.vlan.clone(),
         subdomain: declared.subdomain.clone().filter(|_| runs),
@@ -1455,71 +1503,75 @@ fn network(
             .filter(|_| runs)
             .map(|range| Dhcp { range }),
         wifi: declared.wifi.clone(),
-        wlan: None,
         pppoe: attachment.pppoe,
         gateway: attachment.gateway,
         priority: attachment.priority,
-        port: attachment.port,
+        socket: attachment.socket,
         tagged: attachment.tagged,
-        clients: declared.clients.clone().filter(|_| runs),
+        isolation: declared.isolation.clone().filter(|_| runs),
         neighbours: Vec::new(),
         named_by: None,
         from_the_name,
-        way_out: attachment
-            .way_out
-            .as_ref()
-            .filter(|way_out| way_out.value)
-            .map(at),
-        internet: match attachment.way_out.filter(|way_out| way_out.value) {
-            // Its way out, as the machine says: a network the internet is
-            // behind, and does not reach in -- a router of the project's
-            // translates the addresses -- said at its own line.
-            Some(way_out) => Some(Spanned::new(
+        // Refused above where it is `false`: written, it is `true`.
+        way_out: attachment.way_out.as_ref().map(at),
+        internet: match (
+            attachment.way_out,
+            declared.internet.as_ref().map(|internet| internet.value),
+        ) {
+            // Its way out, as the machine says, where the project says the
+            // internet is not on the network: behind it, and not reaching in
+            // -- a router of the project's translates the addresses -- said
+            // at its own line. Where the project says the internet is there,
+            // the way out written states what that says (D8).
+            (Some(way_out), None | Some(Internet::None)) => Some(Spanned::new(
                 Internet::Outbound,
                 way_out.referenced,
                 way_out.defined,
             )),
-            None => declared.internet.clone(),
+            _ => declared.internet.clone(),
         },
-        public: None,
         // Its addresses, where somebody else's DHCP server hands this
         // machine one of them: what an inward service is accepted from.
         range: declared.range.clone().filter(|_| !runs && handed),
     })
 }
 
-/// A machine's `way_out` (Q-272), where it says one: on a network of
-/// somebody else's that the internet is not behind already (Q-330).
-fn a_way_out_where_one_can_be(
-    declared: &ProjectNetwork,
-    path: &str,
-    attachment: &Attachment,
-) -> Result<(), Error> {
-    let Some(way_out) = attachment.way_out.as_ref().filter(|way_out| way_out.value) else {
+/// A machine's `way_out` (Q-272), where it says one: `true`, on a network
+/// of somebody else's -- never one it provides. Where the internet is behind
+/// or reaches into the network already, it states that (D8). `false` says
+/// nothing (§11b): a network is no way out unless the project derives it as
+/// one or the file says it is, and the derivation is not withdrawn by it.
+fn a_way_out_where_one_can_be(path: &str, attachment: &Attachment) -> Result<(), Error> {
+    let Some(way_out) = attachment.way_out.as_ref() else {
         return Ok(());
     };
-    let why = match declared.internet.as_ref().map(|internet| internet.value) {
-        _ if attachment.role.value == Role::Provider => {
-            "this machine provides it: its way out is somebody else's network"
-        }
-        Some(Internet::Exposed) => {
-            "the internet reaches into the network already, and a machine on it goes out there"
-        }
-        Some(Internet::Outbound) => {
-            "the internet is behind the network already, and a machine on it goes out there"
-        }
-        Some(Internet::None) | None => return Ok(()),
-    };
+    if !way_out.value {
+        return Err(refused(
+            path,
+            at(way_out),
+            "networks.way_out",
+            (
+                "`way_out: false`, which says nothing",
+                "`way_out: true`, or no `way_out`",
+            ),
+            format!("way_out: false on {:?}", attachment.network.value),
+            "leave it out: a network is the machine's way out only where the project derives \
+             it or `way_out: true` says it, and `false` withdraws no derivation",
+        ));
+    }
+    if !attachment.provides() {
+        return Ok(());
+    }
     Err(refused(
         path,
         at(way_out),
         "networks.way_out",
         (
-            "a way out on a network that cannot be one",
-            "way_out on a network of somebody else's whose `internet` is none",
+            "a way out on a network this machine provides",
+            "way_out on a network of somebody else's",
         ),
         format!("way_out on {:?}", attachment.network.value),
-        why,
+        "this machine provides it: its way out is somebody else's network",
     ))
 }
 
@@ -1588,11 +1640,26 @@ fn address(
     attachment: &Attachment,
     many: bool,
 ) -> Result<Spanned<String>, Error> {
+    if let Some(session) = &attachment.pppoe {
+        return dialled(path, attachment, session, many);
+    }
     let prefix = declared
         .range
         .as_ref()
         .and_then(|range| crate::schema::networks::parse_cidr(&range.value));
     match (&attachment.address, prefix) {
+        (Some(written), _) if written.value == "pppoe" => Err(refused(
+            path,
+            at(written),
+            "networks.address",
+            (
+                "a session where an address belongs",
+                "dhcp, or the machine's fixed address",
+            ),
+            format!("{:?}", written.value),
+            "a PPPoE session is said by its block alone: take `address` out, and write \
+             `pppoe:` with the account the provider issued",
+        )),
         (Some(written), _) if many && written.value != "dhcp" => Err(refused(
             path,
             at(written),
@@ -1616,9 +1683,7 @@ fn address(
             format!("{:?}", written.value),
             "the project says the network's range once",
         )),
-        (Some(written), Some((octets, length)))
-            if written.value != "dhcp" && written.value != "pppoe" =>
-        {
+        (Some(written), Some((octets, length))) if written.value != "dhcp" => {
             a_host_of(declared, path, written, (octets, length))?;
             Ok(Spanned::new(
                 format!("{}/{length}", written.value),
@@ -1627,7 +1692,7 @@ fn address(
             ))
         }
         (Some(written), _) => Ok(written.clone()),
-        (None, Some((octets, length))) if attachment.role.value == Role::Provider => {
+        (None, Some((octets, length))) if attachment.provides() => {
             let range = declared.range.as_ref().unwrap_or(&declared.name);
             let first = std::net::Ipv4Addr::from(u32::from_be_bytes(octets).wrapping_add(1));
             Ok(Spanned::new(
@@ -1636,25 +1701,66 @@ fn address(
                 range.defined,
             ))
         }
-        (None, _) if many => Ok(Spanned::new(
+        // Nothing derives one: the network hands it out, as every network
+        // somebody else runs does unless told otherwise.
+        (None, _) => Ok(Spanned::new(
             "dhcp".to_owned(),
             attachment.network.referenced,
             attachment.network.defined,
         )),
-        (None, _) => Err(refused(
-            path,
-            at(&attachment.network),
-            "networks.address",
-            (
-                "a machine on a network with no address on it",
-                "dhcp, pppoe or an address -- a provider's is its range's first host, and a \
-                 single machine's is derived from its name only on a network with a range that \
-                 a machine of the project provides",
-            ),
-            format!("no address on {:?}", attachment.network.value),
-            "nothing derives one here: write how the machine gets its address on this network",
-        )),
     }
+}
+
+/// A machine's address where its `pppoe` block is written: the session's,
+/// at the block's account -- the one source of its address there, beside
+/// which `address` is refused, and which a class does not dial: every
+/// device would log in as one account.
+fn dialled(
+    path: &str,
+    attachment: &Attachment,
+    session: &Pppoe,
+    many: bool,
+) -> Result<Spanned<String>, Error> {
+    if let Some(written) = &attachment.address {
+        return Err(crate::error::Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "two sources of the address on {:?}",
+                attachment.network.value
+            ),
+            primary: crate::error::Anchor {
+                location: at(written),
+                field: "networks.address".to_owned(),
+                note: format!("address: {}", written.value),
+            },
+            related: vec![crate::error::Anchor {
+                location: at(&session.username),
+                field: "networks.pppoe".to_owned(),
+                note: "a PPPoE session, which hands the address".to_owned(),
+            }],
+            remedy: "the session hands the machine its address: take `address` out".to_owned(),
+        }
+        .at());
+    }
+    if many {
+        return Err(refused(
+            path,
+            at(&session.username),
+            "networks.pppoe",
+            (
+                "a PPPoE session on a class",
+                "a single machine's: `instances: one`",
+            ),
+            format!("a session of {:?}", session.username.value),
+            "every device of a class would dial as one account, and a provider lets one \
+             session in: make the machine that dials one of its own",
+        ));
+    }
+    Ok(Spanned::new(
+        "pppoe".to_owned(),
+        session.username.referenced,
+        session.username.defined,
+    ))
 }
 
 /// Every machine of a project, assembled, and each that runs a network told
@@ -1667,23 +1773,30 @@ fn address(
 /// Two machines that provide one network, a tunnel on a network no machine
 /// provides, a machine that does not assemble,
 /// a fixed address two hosts hold or one in the run its provider hands out,
-/// a network with no host left for an address derived from a name, one VLAN
+/// a network with no host left for an address derived from a name, an
+/// address asked of a provider that hands none out, one VLAN
 /// id on two networks of one site, a subdomain that hides a name of the
 /// project's, or a name a network would answer for two things.
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
-    read: Vec<(&'p Entry, String, Config<Attachment>)>,
+    read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
-    let all: Vec<(&str, &Config<Attachment>)> = read
-        .iter()
-        .map(|(_, path, machine)| (path.as_str(), machine))
-        .collect();
-    one_provider_each(&all)?;
-    network_plan::tunnels_ended(project, project_path, &all)?;
+    one_provider_each(&read)?;
+    // What only every machine says -- who provides a network, who ends its
+    // tunnel -- is asked where every machine of the project is read.
+    if read.len() == project.machines.len() {
+        the_internet_said_where_nobody_provides(project, project_path, &read)?;
+        let all: Vec<(&str, &MachineFile)> = read
+            .iter()
+            .map(|(_, path, machine)| (path.as_str(), machine))
+            .collect();
+        network_plan::tunnels_ended(project, project_path, &all)?;
+    }
     // Before any is assembled, as which hosts are free is every machine's
     // to say; checked with the rest after.
     let named = network_plan::addresses_from_names(project, project_path, &read)?;
+    network_plan::handed_where_handed_out(project, &read)?;
     let mut assembled = read
         .into_iter()
         .zip(named)
@@ -1703,6 +1816,84 @@ pub fn assemble_every<'p>(
     Ok(assembled)
 }
 
+/// A network no machine of the project provides says what only its
+/// provider can know, and nothing only its provider acts on.
+///
+/// What the internet is to it is said (D4, D5): only its provider can know
+/// it, and that is somebody else. Unsaid, `none` would be the less careful
+/// answer -- a machine's openings are narrowed to the network's subnet only
+/// where the internet is behind it -- and `outbound` would route the machine
+/// out where nothing may lead. Where a machine of the project provides the
+/// network, its absence means `none`: the provider's other networks are what
+/// lead out.
+///
+/// Its `subdomain`, `isolation` and `dhcp` are refused (§11b): its names,
+/// its clients kept apart and its addresses handed out are its provider's
+/// to serve, and no machine of the project is, so each would be read and
+/// dropped -- `isolation: clients` written, and clients isolated by nobody.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the network's name in the project file, or at the
+/// field only its provider acts on.
+fn the_internet_said_where_nobody_provides(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&Entry, String, MachineFile)],
+) -> Result<(), Error> {
+    for network in &project.networks {
+        let provided = machines.iter().any(|(_, _, machine)| {
+            machine.networks.iter().any(|attachment| {
+                attachment.network.value == network.name.value && attachment.provides()
+            })
+        });
+        if provided {
+            continue;
+        }
+        if network.internet.is_none() {
+            return Err(refused(
+                project_path,
+                at(&network.name),
+                "networks.internet",
+                (
+                    "a network nobody in the project provides, and nothing says what the \
+                     internet is to it",
+                    "`internet: none`, `outbound` or `exposed`",
+                ),
+                format!("{:?} with no `internet`", network.name.value),
+                "say it: `none` where the internet is not on it, `outbound` where it is \
+                 behind it -- a router of somebody else's -- and `exposed` where it reaches \
+                 into it. Only its provider knows, and that is not a machine of this project",
+            ));
+        }
+        let served = [
+            ("subdomain", network.subdomain.as_ref().map(at)),
+            ("isolation", network.isolation.as_ref().map(at)),
+            ("dhcp", network.dhcp.as_ref().map(at)),
+        ];
+        if let Some((field, location)) = served
+            .into_iter()
+            .find_map(|(field, location)| location.map(|location| (field, location)))
+        {
+            return Err(refused(
+                project_path,
+                location,
+                &format!("networks.{field}"),
+                (
+                    "a field only the network's provider acts on, on a network nobody in the \
+                     project provides",
+                    "no such field, or a machine of the project with `role: provider` on it",
+                ),
+                format!("`{field}` on {:?}", network.name.value),
+                "leave it out: its provider is somebody else, and no machine of this project \
+                 serves the network's names, keeps its clients apart or hands out its \
+                 addresses -- or give the network a provider among the project's machines",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// One provider of each network: two machines that both run one -- both
 /// hand out its addresses, both answer for its names -- are a riddle in
 /// operation, and refused here, naming both.
@@ -1710,30 +1901,33 @@ pub fn assemble_every<'p>(
 /// # Errors
 ///
 /// [`Error::Contradiction`] naming both machines' lines.
-pub fn one_provider_each(machines: &[(&str, &Config<Attachment>)]) -> Result<(), Error> {
+pub fn one_provider_each(machines: &[(&Entry, String, MachineFile)]) -> Result<(), Error> {
     let mut providers: BTreeMap<&str, (&str, &Attachment)> = BTreeMap::new();
-    for (path, machine) in machines {
-        let name = machine.name.value.as_str();
+    for (entry, path, machine) in machines {
+        let name = entry.name.value.as_str();
         for attachment in &machine.networks {
-            if attachment.role.value != Role::Provider {
+            if !attachment.provides() {
                 continue;
             }
+            // One machine on a network twice is that machine's file naming
+            // it twice, which its own check says.
             if let Some((first, earlier)) =
                 providers.insert(&attachment.network.value, (name, attachment))
+                && first != name
             {
                 return Err(crate::error::Contradiction {
-                    path: (*path).to_owned(),
+                    path: path.clone(),
                     problem: format!(
                         "two machines provide {:?}: {name} and {first}",
                         attachment.network.value
                     ),
                     primary: crate::error::Anchor {
-                        location: at(&attachment.role),
+                        location: at(&attachment.role()),
                         field: "networks.role".to_owned(),
                         note: format!("{name} provides it"),
                     },
                     related: vec![crate::error::Anchor {
-                        location: at(&earlier.role),
+                        location: at(&earlier.role()),
                         field: format!("{first}'s networks.role"),
                         note: "and so does this machine".to_owned(),
                     }],

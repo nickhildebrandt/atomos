@@ -1,0 +1,11 @@
+networks:
+  - network: a
+    role: provider
+  - network: b
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: a
+      to: b

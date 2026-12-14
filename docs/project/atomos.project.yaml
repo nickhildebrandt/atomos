@@ -3,7 +3,8 @@
 # A page shows a machine's file, its first line naming it -- `# gw01.atomos.yaml`
 # -- and the documentation's check reads it as that machine of this project.
 # A page that needs a network this project does not have adds it here, so that
-# two pages never declare one network two ways.
+# two pages never declare one network two ways -- or shows a project of its
+# own just before the machine's block, which the machine is then of.
 
 name: docs
 description: The machines the documentation's examples describe
@@ -32,7 +33,7 @@ networks:
   - name: visitors
     range: 192.168.60.0/24
     vlan: 60
-    clients: isolated
+    isolation: clients
     dhcp: 192.168.60.100-192.168.60.250
 
   # The workshop's bench, where the test machines are.
@@ -46,14 +47,12 @@ networks:
     range: 10.99.0.0/24
     vlan: 99
 
-  # The plant's, somebody else's: its clock is an appliance of its own.
-  - name: plant
-
   # Somebody else's network a machine joins: the office's, seen from a
   # machine that does not run it -- no VLAN of the project's, as no machine
-  # of it runs the network.
+  # of it runs the network, and the internet behind its router.
   - name: office
     range: 192.168.40.0/24
+    internet: outbound
 
   # A household's network behind somebody else's router, which translates
   # addresses: the internet is behind it and does not reach in. What answers
@@ -64,6 +63,7 @@ networks:
 
   # A wireless network machines join when their wire is gone.
   - name: fallback
+    internet: outbound
     wifi:
       ssid: Shop Floor 5GHz
       passphrase: vault:shop-wifi
@@ -76,29 +76,6 @@ networks:
   - name: uplink
     internet: exposed
     vlan: 7
-
-  # A network of the VPN's own: the devices that reach it through a tunnel
-  # are its only clients.
-  - name: vpn
-    range: 10.98.0.0/24
-    wireguard:
-      peers:
-        - name: sensor-hall
-          address: 10.98.0.2
-          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-
-  # The staff's network, with a wire, which a branch office's router joins
-  # through a tunnel as one of its clients.
-  - name: staff
-    range: 192.168.50.0/24
-    vlan: 50
-    dhcp: 192.168.50.100-192.168.50.200
-    wireguard:
-      port: 51821
-      peers:
-        - name: branch-office
-          address: 192.168.50.20    # outside the pool
-          key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 
 # Each machine a page shows, once: its name is its host name.
 machines:

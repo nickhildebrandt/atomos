@@ -1,5 +1,0 @@
-name: gw
-files:
-  - from: a
-    to: /a
-    mode: "rwsr-xr-x"

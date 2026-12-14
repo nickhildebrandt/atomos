@@ -5,7 +5,6 @@
 # which machine it asks about, and is also the DHCP server and the listeners. It declares no network:
 # its cards are the daemon's to put in namespaces of their own.
 
-name: prober
 target: vm
 
 packages:

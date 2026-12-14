@@ -1,7 +1,0 @@
-# A virtual machine with nothing else to it, written as a disk and as its UKI,
-# whose system the flipped-bit tests put into slot A as they choose -- one bit
-# flipped, or past what the parity repairs (decision 0061).
-
-name: flipped
-target: vm
-outputs: [qcow2, uki]

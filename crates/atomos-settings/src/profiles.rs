@@ -5,7 +5,7 @@
 //!
 //! The image declares **what** each network is -- its address, its VLAN id,
 //! its wireless network -- and the settings say **where** it is. A profile
-//! needs both: whether a network is the port itself, renamed, or a VLAN device
+//! needs both: whether a network is the socket itself, renamed, or a VLAN device
 //! on top of it decides its type as well as its parent, so the image cannot
 //! hold a finished one. This is the one function that puts the two together,
 //! pure, so that the installer runs it on the machine and the build runs it for
@@ -15,7 +15,7 @@
 //! which `systemd-udevd` reads at every boot to give the socket with that
 //! hardware address, or in that PCI slot, the name of the network that arrives
 //! on it untagged; and a NetworkManager keyfile per network, hanging off that
-//! name. A **bond** (Q-116) is the same port by other means: the network that
+//! name. A **bond** (Q-116) is the same socket by other means: the network that
 //! arrives on it untagged is the bond's device, of that name, and each of its
 //! sockets is a keyfile of its own that makes it a port of the bond, found by
 //! its hardware address or its slot and given no address of its own. Four
@@ -33,7 +33,7 @@
 //!   (Q-330). Every other one says `never-default`, so that a DHCP server on
 //!   a network somebody else runs cannot become this machine's way out.
 //!
-//! **A `PPPoE` network** (Q-112, Q-121) is a session over a port, and the
+//! **A `PPPoE` network** (Q-112, Q-121) is a session over a socket, and the
 //! device with the network's name is the session's: the one with the public
 //! address, which every rule names. What it runs over gets a name derived from
 //! it -- the socket `external_port`, and over a VLAN the VLAN device
@@ -286,12 +286,12 @@ const LINKS: &str = "etc/systemd/network";
 /// [`Unbound`], naming the network: one the settings leave out or invent, one
 /// tagged without an id, or one whose profile is not built yet.
 pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
-    if let Some(stranger) = settings
-        .networks
-        .iter()
-        .find(|wiring| !declared.iter().any(|network| network.name == wiring.name))
-    {
-        return Err(Unbound::NotDeclared(stranger.name.clone()));
+    if let Some(stranger) = settings.networks.iter().find(|wiring| {
+        !declared
+            .iter()
+            .any(|network| network.name == wiring.network)
+    }) {
+        return Err(Unbound::NotDeclared(stranger.network.clone()));
     }
     // Each profile is written for the machine by its name: a class's
     // device's, its image's, given before it is bound.
@@ -302,7 +302,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             if settings
                 .networks
                 .iter()
-                .any(|wiring| wiring.name == network.name)
+                .any(|wiring| wiring.network == network.name)
             {
                 return Err(Unbound::TunnelBound(network.name.clone()));
             }
@@ -312,7 +312,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
         let wiring = settings
             .networks
             .iter()
-            .find(|wiring| wiring.name == network.name)
+            .find(|wiring| wiring.network == network.name)
             .ok_or_else(|| Unbound::NotBound(network.name.clone()))?;
         let dialled = dialled(&network.address);
         if dialled.is_some() && network.wlan.is_some() {
@@ -328,7 +328,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             // The settings check has made sure the socket has an untagged
             // network, whose name the socket answers to -- or carries only
             // PPPoE sessions, and is named after the first.
-            let parent = device_of(declared, settings, &wiring.port);
+            let parent = device_of(declared, settings, &wiring.socket);
             if let Some((username, authentication)) = dialled {
                 let device = vlan_of(&network.name);
                 files.push(quiet(
@@ -344,15 +344,15 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             } else {
                 Kind::Vlan { id, parent }
             }
-        } else if let Some(bond) = settings.bond(&wiring.port) {
+        } else if let Some(bond) = settings.bond(&wiring.socket) {
             if network.wlan.is_some() {
                 return Err(Unbound::BondedWireless(network.name.clone()));
             }
-            let device = device_of(declared, settings, &wiring.port);
+            let device = device_of(declared, settings, &wiring.socket);
             files.extend(
-                bond.ports
+                bond.sockets
                     .iter()
-                    .map(|port| bonded(machine, &device, bond, port)),
+                    .map(|socket| bonded(machine, &device, bond, socket)),
             );
             if let Some((username, authentication)) = dialled {
                 files.push(quiet(machine, &device, &bonding(bond)));
@@ -365,8 +365,8 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 Kind::Bond(bond)
             }
         } else {
-            let device = device_of(declared, settings, &wiring.port);
-            files.push(link(&device, &wiring.port));
+            let device = device_of(declared, settings, &wiring.socket);
+            files.push(link(&device, &wiring.socket));
             if let Some((username, authentication)) = dialled {
                 files.push(quiet(machine, &device, ""));
                 Kind::Pppoe {
@@ -409,45 +409,46 @@ fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
 /// after the first, and up, for the VLAN devices on it, with no address of
 /// its own.
 fn sessions_only(declared: &[Declared], settings: &Settings, machine: &str) -> Vec<File> {
-    let mut ports: Vec<&str> = Vec::new();
+    let mut sockets: Vec<&str> = Vec::new();
     for wiring in &settings.networks {
         if wiring.tagged
-            && settings.port_is_called(&wiring.port).is_none()
-            && !ports.contains(&wiring.port.as_str())
+            && settings.socket_is_called(&wiring.socket).is_none()
+            && !sockets.contains(&wiring.socket.as_str())
         {
-            ports.push(&wiring.port);
+            sockets.push(&wiring.socket);
         }
     }
     let mut files = Vec::new();
-    for port in ports {
-        let device = device_of(declared, settings, port);
-        if let Some(bond) = settings.bond(port) {
+    for socket in sockets {
+        let device = device_of(declared, settings, socket);
+        if let Some(bond) = settings.bond(socket) {
             files.extend(
-                bond.ports
+                bond.sockets
                     .iter()
                     .map(|socket| bonded(machine, &device, bond, socket)),
             );
             files.push(quiet(machine, &device, &bonding(bond)));
         } else {
-            files.push(link(&device, port));
+            files.push(link(&device, socket));
             files.push(quiet(machine, &device, ""));
         }
     }
     files
 }
 
-/// The device a port is on this machine: the socket or bond, named after the
-/// network that arrives on it untagged -- `_port` after it, when that network
-/// is a PPPoE session, whose own name is the session's -- or, on a port that
-/// carries only PPPoE sessions, after the first of them the image declares.
-fn device_of(declared: &[Declared], settings: &Settings, port: &str) -> String {
+/// The device a network's `socket` is on this machine: the socket or bond,
+/// named after the network that arrives on it untagged -- `_port` after it,
+/// when that network is a PPPoE session, whose own name is the session's --
+/// or, on a socket that carries only PPPoE sessions, after the first of them
+/// the image declares.
+fn device_of(declared: &[Declared], settings: &Settings, socket: &str) -> String {
     let on_it = |network: &&Declared| {
         settings
             .networks
             .iter()
-            .any(|wiring| wiring.port == port && wiring.name == network.name)
+            .any(|wiring| wiring.socket == socket && wiring.network == network.name)
     };
-    match settings.port_is_called(port) {
+    match settings.socket_is_called(socket) {
         Some(native) => {
             let session = declared.iter().any(|network| {
                 network.name == native && matches!(network.address, Address::Pppoe { .. })
@@ -492,15 +493,15 @@ const LINK_CHECKED_EVERY: u32 = 100;
 /// address, under the bond's device -- which has the name of the network on
 /// it, or its port's -- and with no address of its own, which NetworkManager
 /// does not give a port.
-fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
-    let id = format!("{network}-port-{}", port.replace([':', '.'], ""));
+fn bonded(machine: &str, network: &str, bond: &Bond, socket: &str) -> File {
+    let id = format!("{network}-port-{}", socket.replace([':', '.'], ""));
     // Found by its hardware address, or by the slot it is in, which udev
     // calls the device's path -- a list to NetworkManager, written the way it
     // writes one back.
-    let found = if crate::check::pci_path(port) {
-        format!("[match]\npath={port};\n")
+    let found = if crate::check::pci_path(socket) {
+        format!("[match]\npath={socket};\n")
     } else {
-        format!("[ethernet]\nmac-address={}\n", port.to_ascii_uppercase())
+        format!("[ethernet]\nmac-address={}\n", socket.to_ascii_uppercase())
     };
     File {
         path: format!("{KEYFILES}/{id}.nmconnection"),
@@ -516,7 +517,7 @@ fn bonded(machine: &str, network: &str, bond: &Bond, port: &str) -> File {
              port-type=bond\n\
              \n\
              {found}",
-            uuid(&format!("atomos:{machine}:port:{port}")),
+            uuid(&format!("atomos:{machine}:port:{socket}")),
             bond = bond.name,
         ),
     }
@@ -578,11 +579,11 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
 }
 
 /// The `.link` file that gives a socket its network's name.
-fn link(name: &str, port: &str) -> File {
-    let (which, matched) = if crate::check::pci_path(port) {
-        ("in this PCI slot", format!("Path={port}"))
+fn link(name: &str, socket: &str) -> File {
+    let (which, matched) = if crate::check::pci_path(socket) {
+        ("in this PCI slot", format!("Path={socket}"))
     } else {
-        ("with this hardware address", format!("MACAddress={port}"))
+        ("with this hardware address", format!("MACAddress={socket}"))
     };
     File {
         path: format!("{LINKS}/10-atomos-{name}.link"),

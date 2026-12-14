@@ -311,11 +311,8 @@ fn members_key(
 ) -> Result<Option<atomos_engine::outputs::MembersKey>> {
     use secrecy::ExposeSecret as _;
     // A virtual machine is built as its disk, always.
-    let marks = config.target_or_default() == atomos_config::schema::Target::Vm
-        && config
-            .storage
-            .iter()
-            .any(|storage| !storage.pools.is_empty());
+    let marks =
+        config.target_or_default() == atomos_config::schema::Target::Vm && !config.pools.is_empty();
     if !marks {
         return Ok(None);
     }
@@ -1244,7 +1241,8 @@ mod tests {
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
         use atomos_engine::material::{Given, Kind, Material, Want};
-        let config = atomos_config::read("gw.yaml", "name: gw\ntarget: vm\n").expect("parses");
+        let config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
         let material = Material::produced(
             &[Want {
                 name: "ssh-nick".to_owned(),
@@ -1316,11 +1314,11 @@ mod tests {
         // project's keys, made once; and none for a disk that marks no
         // member.
         use secrecy::SecretBox;
-        let vm = atomos_config::read(
-            "runner.yaml",
-            "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-             mirrored: false\n      subvolumes: [{ name: work, path: /srv/work }]\nvm:\n  pools:\n    \
-             - pool: data\n      size: 1GiB\n",
+        let vm = atomos_config::project::alone(
+            "runner.atomos.yaml",
+            "runner",
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+             mirrored: false\n    capacity: 1GiB\n    datasets: [{ name: work, path: /srv/work }]\n",
         )
         .expect("parses");
         let directory = tempfile::tempdir().expect("a directory");
@@ -1392,11 +1390,12 @@ mod tests {
                 .ok()
         );
         for none in [
-            "name: runner\ntarget: vm\n",
-            "name: runner\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
-             disks: 1\n      mirrored: false\n      subvolumes: [{ name: work, path: /srv/work }]\n",
+            "target: vm\n",
+            "target: installation\npools:\n  - name: data\n    \
+             disks: 1\n    mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n",
         ] {
-            let config = atomos_config::read("runner.yaml", none).expect("parses");
+            let config = atomos_config::project::alone("runner.atomos.yaml", "runner", none)
+                .expect("parses");
             assert!(
                 super::members_key(&config, None, &place, &route)
                     .expect("none")
@@ -1408,10 +1407,11 @@ mod tests {
 
     #[test]
     fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {
-        let pooled = atomos_config::read(
-            "gw.yaml",
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-             mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n",
+        let pooled = atomos_config::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 1\n    \
+             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
         let program = std::path::PathBuf::from("/bin/true");
@@ -1427,7 +1427,7 @@ mod tests {
             "{}",
             atomos_journal::said(error.as_ref())
         );
-        let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        let bare = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         assert_eq!(
             super::pools_program(&bare, Some(&missing)).expect("none"),
             None
@@ -1436,8 +1436,9 @@ mod tests {
 
     #[test]
     fn a_machine_that_takes_updates_is_built_with_atomos_update_and_one_without_is_not() {
-        let bare = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
-        let mut published = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+        let bare = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let mut published =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
         published.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
             from: "https://a.example/".to_owned(),
@@ -1603,7 +1604,7 @@ mod tests {
 
     #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
-        let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki, raw]\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let made = Made::of(&config, &named, built());
@@ -1640,7 +1641,7 @@ mod tests {
 
     #[test]
     fn the_summary_names_every_file_and_what_a_raw_disk_of_an_installed_machine_is() {
-        let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki, raw]\n")
             .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let mut built = built();
@@ -1674,8 +1675,8 @@ mod tests {
 
     #[test]
     fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
-        let config =
-            atomos_config::read("gw.yaml", "name: gw\noutputs: [uki]\n").expect("a configuration");
+        let config = atomos_config::project::alone("gw.atomos.yaml", "gw", "outputs: [uki]\n")
+            .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let built = built();
         let beside = beside_the_images(&named, &built.manifest, &built.system);

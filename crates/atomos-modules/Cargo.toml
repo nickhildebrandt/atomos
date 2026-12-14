@@ -111,9 +111,6 @@ atomos-vault = { workspace = true }
 # Property tests of what the package facility takes back after an install,
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
-# A configuration read as the schema reads it and checked by nothing, which
-# the in-file tests hand a module to see it refuse what the check would.
-serde-saphyr = { workspace = true }
 serde_json = { workspace = true }
 # The derivation's source, read as Rust for the strings it writes claims'
 # ids with: the module contract's reverse check, exact where a text search

@@ -61,7 +61,7 @@ for more:
   machine's with an address of its own, an alias below;
 - the name of a project machine that takes its address there by DHCP only
   for the lease of the hardware address its file names its socket by
-  (`port:`, [Q-119](../QUESTIONS.md)) -- on that network; where the file
+  (`socket:`, [Q-119](../QUESTIONS.md)) -- on that network; where the file
   names none, the name is no client's at all;
 - one lease's: the one that holds a name keeps it while its lease lasts, and
   a free name goes to the first to ask for it. No two networks share a
@@ -98,7 +98,7 @@ documented on the [`networks`](networks.md#parameters) page:
 | `networks.address` | This machine's address **without** its prefix length: the router, the resolver and the clock a client is told; and the subnet |
 | `networks.dhcp` (the project's run) | The pool. Without it the network is served names and no addresses, and Kea never hears of it |
 | `networks.subdomain`, with `domain` -- or `networks.name` where there is no subdomain | The clients' `domain-name`, the suffix a client's name is qualified with, and the domain in the names file's `network` line |
-| `firewall.groups.clients.address` with `mac`, in a group on that network | A reservation: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `address` gets none |
+| `firewall.client_groups.clients.address` with `mac`, in a group on that network | A reservation: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `address` gets none |
 
 Decided here, and not fields:
 
@@ -289,18 +289,16 @@ to another machine, and the rule written for the first would then apply to the
 second -- so the check step refuses it. Give the client its `mac`, or an
 address outside the range:
 
-```yaml refused firewall.groups.clients.address
+```yaml refused firewall.client_groups.clients.address
 # gw01.atomos.yaml
 networks:
   - network: private
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       clients:
@@ -329,12 +327,10 @@ networks:
   - network: guests
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       clients:

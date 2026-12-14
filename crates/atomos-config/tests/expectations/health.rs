@@ -2,19 +2,18 @@
 
 //! The hardware's health: a sensor past its marks.
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::Check;
 
-use super::{check_of, config};
+use super::check_of;
+use super::common::claims::claims;
 
 #[test]
 fn a_sensor_past_a_critical_mark_breaks_the_claim_and_one_past_a_high_mark_does_not() {
     // The claim's own script, over a tree laid out as the kernel's `hwmon`:
     // a memory module's latched high-mark alarm is the journal's warning and
     // holds; a fan's alarm, or a temperature at its critical mark, does not.
-    let Check::CommandSucceeds { argv } = check_of(
-        &derive(&config("name: plain\n")),
-        "health:sensors_within_limits",
-    ) else {
+    let Check::CommandSucceeds { argv } = check_of(&claims(""), "health:sensors_within_limits")
+    else {
         panic!("a script");
     };
     let held = |tree: &[(&str, &str)]| {

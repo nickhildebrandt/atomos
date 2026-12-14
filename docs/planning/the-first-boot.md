@@ -39,7 +39,7 @@ this whole document is about.
 | 1 | `atomos-init` | Unpacks the image into RAM and hands over to systemd; before that, reads the machine ID from the ESP it booted from, or writes a random one there where there is none ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp), [how](../boot/atomos-init.md#the-machines-id)). Built |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
 | 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
-| 4 | The runtime vault is opened from the first pool's subvolume `atomos-keyring`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| 4 | The runtime vault is opened from the first pool's dataset `atomos-keyring`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | 5 | The host key is made — Ed25519 alone — and handed to the keyring, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
 | 6 | `sshd` starts, given its host key by systemd from the keyring, as a credential | Built |
 
@@ -119,7 +119,7 @@ undone for the other two:
 
 ## What is blocked on what
 
-Step 2 is the storage block, which a virtual machine has (its pools are made by
+Step 2 is the pools, which a virtual machine has (its pools are made by
 the build) and an installation waits for the installer to have. Step 1's
 machine ID is built: `atomos-init` reads it from the ESP, or makes it there,
 and the acceptance test boots a virtual machine twice and is shown the same ID

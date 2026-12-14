@@ -18,7 +18,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -119,7 +118,7 @@ fn the_install_of(sandbox: &Producing, package: &str) -> Vec<String> {
         .clone()
 }
 
-const TWO: &str = "name: gw\npackages:\n  - vim\n  - tcpdump\n";
+const TWO: &str = "packages:\n  - vim\n  - tcpdump\n";
 
 // --- what it asks for --------------------------------------------------
 
@@ -179,7 +178,7 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
 
     // The same set written the other way round is the same step, and therefore
     // the same cache key (§13).
-    let config = |source| read("gw.yaml", source).expect("the fixture parses");
+    let config = |source| common::projects::alone(source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let key = |source| {
         plan::derive(&config(source), &registry, &Auxiliary::new())
@@ -191,8 +190,8 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
             .key
     };
     assert_eq!(
-        key("name: gw\npackages:\n  - vim\n  - tcpdump\n"),
-        key("name: gw\npackages:\n  - tcpdump\n  - vim\n")
+        key("packages:\n  - vim\n  - tcpdump\n"),
+        key("packages:\n  - tcpdump\n  - vim\n")
     );
 }
 
@@ -415,7 +414,7 @@ fn what_the_sandbox_produced_is_what_the_image_became() {
 fn a_build_with_nothing_to_choose_packages_from_says_so_rather_than_installing_nothing() {
     use atomos_modulekit::sandbox::Refusing;
 
-    let config = read("gw.yaml", TWO).expect("the fixture parses");
+    let config = common::projects::alone(TWO).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -444,12 +443,12 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     // The firewall installs what it needs whatever the configuration says, so
     // "nothing" is about the block rather than about the build.
     let sandbox = Producing::default();
-    build("name: gw\n", &sandbox);
+    build("", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(!handed(&asked).contains(&"vim".to_owned()), "{asked:?}");
 
-    let config = read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::projects::alone("").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(

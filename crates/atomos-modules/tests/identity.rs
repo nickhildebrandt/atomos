@@ -4,7 +4,7 @@
 
 mod common;
 
-use atomos_config::{expectations, read};
+use atomos_config::expectations;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -44,21 +44,21 @@ fn build_on_debian(source: &str) -> Rootfs {
         )
         .expect("and a link to it");
 
-    let config = read("gw.yaml", source).expect("the fixture parses");
+    let config = common::alone(source);
     common::build_into(&mut image, &config, &common::sandboxes::Nothing);
     image
 }
 
 #[test]
 fn an_image_says_which_build_it_is() {
-    let written = text(&build_on_debian("name: gw\n"), OS_RELEASE);
+    let written = text(&build_on_debian(""), OS_RELEASE);
     assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
 }
 
 #[test]
 fn a_description_becomes_the_name_a_person_sees() {
     let written = text(
-        &build_on_debian("name: gw\ndescription: The one in the cupboard\n"),
+        &build_on_debian("description: The one in the cupboard\n"),
         OS_RELEASE,
     );
     assert!(
@@ -76,7 +76,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
     // os-release is read by shells as well as by systemd: an unescaped quote
     // would end the value early, and a `$` would be expanded.
     let written = text(
-        &build_on_debian("name: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
+        &build_on_debian("description: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
         OS_RELEASE,
     );
     assert!(
@@ -88,7 +88,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
 #[test]
 fn what_the_distribution_said_about_itself_is_kept() {
     // Still true, and still the answer to "whose packages am I holding".
-    let written = text(&build_on_debian("name: gw\n"), OS_RELEASE);
+    let written = text(&build_on_debian(""), OS_RELEASE);
     for line in [
         "ID=debian",
         "VERSION_ID=\"13\"",
@@ -108,8 +108,8 @@ fn every_claim_about_identity_is_a_line_something_writes() {
 
     // With a quote in it, so that the claim has to spell it the way the
     // module writes it.
-    let source = "name: gw\ndescription: The \"one\" in the cupboard\n";
-    let config = read("gw.yaml", source).expect("it parses");
+    let source = "description: The \"one\" in the cupboard\n";
+    let config = common::alone(source);
     let written = text(&build_on_debian(source), OS_RELEASE);
 
     let mut seen = 0;
@@ -170,7 +170,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         )
         .expect("the one the root holds");
 
-    let config = read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::alone("");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     run::run(
@@ -330,9 +330,9 @@ fn the_image_says_how_it_reaches_its_machine() {
     // update may assume of the machine: installed on its disks, or a
     // virtual machine's disk.
     for (source, expected) in [
-        ("name: gw\n", "installation\n"),
-        ("name: gw\ntarget: installation\n", "installation\n"),
-        ("name: gw\ntarget: vm\n", "vm\n"),
+        ("", "installation\n"),
+        ("target: installation\n", "installation\n"),
+        ("target: vm\n", "vm\n"),
     ] {
         let image = build_on_debian(source);
         assert_eq!(
@@ -356,7 +356,7 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
     use atomos_engine::plan::{self, Auxiliary};
 
     let key = |source: &str| {
-        let config = atomos_config::read("gw.yaml", source).expect("the fixture parses");
+        let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "identity")
@@ -364,8 +364,5 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
             .expect("the step")
             .key
     };
-    assert_ne!(
-        key("name: gw\ntarget: installation\n"),
-        key("name: gw\ntarget: vm\n")
-    );
+    assert_ne!(key("target: installation\n"), key("target: vm\n"));
 }

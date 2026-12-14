@@ -26,7 +26,7 @@ fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
         at.join("atomos.project.yaml"),
         format!(
             "name: test\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: wan\n    \
-             internet: exposed\n  - name: lte\nmachines:\n  - name: {name}\n    instances: one\n"
+             internet: exposed\n  - name: lte\n    internet: none\nmachines:\n  - name: {name}\n    instances: one\n"
         ),
     )
     .expect("a project");
@@ -42,9 +42,15 @@ fn runner() -> atomos_config::schema::Config {
     let read = |file: &str| std::fs::read_to_string(at(file)).expect("the example");
     let ci = project::read(&at(project::FILE), &read(project::FILE)).expect("it reads");
     let entry = &ci.machines[0];
-    let machine = project::machine(&at(&entry.file()), &read(&entry.file()), entry).expect("read");
-    project::assemble(&ci, &at(project::FILE), entry, machine, &at(&entry.file()))
-        .expect("it assembles")
+    let machine = project::machine(&at(&entry.file()), &read(&entry.file())).expect("read");
+    project::assemble_every(
+        &ci,
+        &at(project::FILE),
+        vec![(entry, at(&entry.file()), machine)],
+    )
+    .expect("it assembles")
+    .remove(0)
+    .2
 }
 
 #[test]
@@ -113,7 +119,7 @@ fn expectations_can_be_listed() {
     let out = atomos()
         .args([
             "validate",
-            "../../examples/office/gateway.atomos.yaml",
+            "../../examples/office/gw01.atomos.yaml",
             "--expectations",
         ])
         .output()
@@ -377,10 +383,8 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     one(
         at,
         "gw",
-        "networks:\n  - network: wan\n    role: consumer\n    \
-         address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:shared\n  - network: lte\n    role: consumer\n    \
-         address: pppoe\n    pppoe:\n      username: LTE-user\n      \
+        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+         password: vault:shared\n  - network: lte\n    pppoe:\n      username: LTE-user\n      \
          password: vault:shared\nvault:\n  unlock: passphrase\n",
     );
     let out = atomos()
@@ -426,14 +430,10 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         "target: vm
 networks:
   - network: wan
-    role: consumer
-    \
-         address: pppoe
     pppoe:
       username: isp
       password: vault:isp
-\
-         vault:
+vault:
   unlock: hypervisor
 ",
     );
@@ -653,8 +653,7 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     );
     assert!(out.status.success(), "{said}");
     assert!(
-        said.contains("Mars/Olympus_Mons is not a zone tzdata")
-            && said.contains("from system.timezone"),
+        said.contains("Mars/Olympus_Mons is not a zone tzdata") && said.contains("from timezone"),
         "{said}"
     );
 }
@@ -673,7 +672,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
             "{}acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
              keeps every port of the VLAN apart\n  - warning: dns-without-dnssec\n    because: \
              the provider's resolvers are trusted here\n",
-            project.replace("    vlan: 10\n", "    vlan: 10\n    clients: isolated\n")
+            project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: clients\n")
         ),
     )
     .expect("written");

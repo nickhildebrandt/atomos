@@ -6,12 +6,12 @@ target: vm
 networks:
   - network: lan-ber
     role: provider
-    port: "52:54:00:00:38:01"
+    socket: "52:54:00:00:38:01"
     tagged: false
   - network: uplink-ber
     role: consumer
     address: dhcp
-    port: "52:54:00:00:38:02"
+    socket: "52:54:00:00:38:02"
     tagged: false
 
 dns:

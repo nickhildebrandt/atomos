@@ -19,7 +19,8 @@
 //! engine's own reader, and `validate` runs that reader too before it says
 //! anything. One reader, so the two cannot disagree about what a source is.
 //!
-//! The boundary that stays: [`crate::read`] and
+//! The boundary that stays: [`crate::project::read`],
+//! [`crate::project::machine`], [`crate::project::assemble_every`] and
 //! [`crate::expectations::derive`] remain pure and touch no filesystem. §13
 //! requires a byte-identical expectation set from the same configuration, so
 //! nothing here may reach the derivation.

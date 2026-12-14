@@ -13,7 +13,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -60,7 +59,7 @@ impl Sandbox for Watching {
 /// `source` built with `sandbox`: the tree, and the modules of the plan's
 /// steps in their order.
 fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
-    let config = read("memory.yaml", source).expect("the fixture parses");
+    let config = common::projects::alone(source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let order = plan.steps.iter().map(|planned| planned.module).collect();
@@ -83,7 +82,7 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
     // sessions from the profiles there are: one written after it would be in
     // no login's session at all.
     let sandbox = Watching::default();
-    let (image, _) = build_in_order("name: gw\n", &sandbox);
+    let (image, _) = build_in_order("", &sandbox);
     assert_eq!(
         *sandbox.profile_there.lock().expect("ours"),
         [true],
@@ -101,7 +100,7 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
 #[test]
 fn each_login_has_its_own_temporary_directories_a_fifth_and_all_of_them_a_quarter() {
     let sandbox = Watching::default();
-    let (image, _) = build_in_order("name: gw\n", &sandbox);
+    let (image, _) = build_in_order("", &sandbox);
     // A tmpfs of its own on each, a tenth of the memory; root sees the
     // machine's, to clean up after the rest.
     let namespaces = text(&image, "/etc/security/namespace.conf");
@@ -144,7 +143,7 @@ fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
     // profile would be read by no script.
     let sandbox = Watching::default();
     let (_, order) = build_in_order(
-        "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
          url: https://intranet.example.com/lobby\n",
         &sandbox,
     );

@@ -8,63 +8,89 @@
 mod common;
 
 use atomos_config::error::Error;
-use atomos_config::read;
+use atomos_config::schema::Config;
 use atomos_config::warnings::{self, Warning};
 
-use common::refusals::expect_contradiction;
+use common::projects::{FILE, alone, on};
+use common::refusals::{expect_contradiction, expect_contradiction_on};
 
-/// Why `source` is refused, as a contradiction.
+/// A project whose `lan` keeps its clients apart, and whose `wan` the
+/// internet reaches into.
+const ISOLATING: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
+                         192.168.10.0/24\n    vlan: 10\n    isolation: clients\n  - name: wan\n    \
+                         internet: exposed\n";
+
+/// A project of the same two networks, `lan`'s clients reaching each other.
+const LAN_AND_WAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: \
+                           192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\n";
+
+/// The gateway's file that provides `lan` and goes out by `wan`, its
+/// resolvers last, which a line indented by two continues.
+const GATEWAY: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                       provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+
+/// Why the gateway of [`ISOLATING`], its file `source`, is refused, as a
+/// contradiction.
 fn refusal(source: &str) -> String {
-    expect_contradiction(source).to_string()
+    expect_contradiction_on(ISOLATING, source).to_string()
 }
 
-/// A gateway whose clients are isolated on a wire, which raises
-/// `clients-isolated-on-a-wire`, with `acknowledge` as given.
+/// The gateway's file in [`ISOLATING`], whose clients are isolated on a
+/// wire, which raises `clients-isolated-on-a-wire`, with `acknowledge` as
+/// given.
 fn isolated(acknowledge: &str) -> String {
-    format!(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-         192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         {acknowledge}"
-    )
+    format!("{GATEWAY}{acknowledge}")
+}
+
+/// The gateway of [`ISOLATING`], its file `source`, accepted.
+fn isolating(source: &str) -> Config {
+    on(ISOLATING, source)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
 }
 
 #[test]
 fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
-    let config = read(
-        "gw.yaml",
-        &isolated(
-            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
-             keeps every guest port apart\n",
-        ),
-    )
-    .expect("accepted");
+    let config = isolating(&isolated(
+        "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch keeps \
+         every guest port apart\n",
+    ));
+    // The one warning acknowledged; beside it, what a provider of a
+    // project is warned of besides -- its root not made yet -- as it is.
     let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].warning.id(), "clients-isolated-on-a-wire");
+    let isolated_said = |said: &[warnings::Said]| -> Vec<Option<String>> {
+        said.iter()
+            .filter(|said| said.warning.id() == "clients-isolated-on-a-wire")
+            .map(|said| said.because.clone())
+            .collect()
+    };
     assert_eq!(
-        said[0].because.as_deref(),
-        Some("the switch keeps every guest port apart")
+        isolated_said(&said),
+        [Some("the switch keeps every guest port apart".to_owned())]
+    );
+    assert!(
+        said.iter()
+            .filter(|said| said.warning.id() != "clients-isolated-on-a-wire")
+            .all(|said| said.because.is_none()),
+        "{said:?}"
     );
     // Without the acknowledgement, the same warning, said as one.
-    let config = read("gw.yaml", &isolated("")).expect("accepted");
+    let config = isolating(&isolated(""));
     let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
-    assert_eq!(said[0].because, None);
+    assert_eq!(isolated_said(&said), [None]);
 }
 
 #[test]
 fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known() {
-    let config = read(
-        "gw.yaml",
-        "name: gw\nacknowledge:\n  - warning: raw-image-is-only-the-esp\n    because: it is a \
-         boot stick and nothing more\n",
+    let config = alone(
+        "acknowledge:\n  - warning: raw-image-is-only-the-esp\n    because: it is a boot stick \
+         and nothing more\n",
     )
     .expect("accepted");
     let said = warnings::said(&config, Vec::new(), true);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].warning.id(), "acknowledged-but-not-raised");
     assert!(
-        said[0].warning.text.contains("line 3"),
+        said[0].warning.text.contains("line 2"),
         "{}",
         said[0].warning.text
     );
@@ -95,10 +121,10 @@ fn an_acknowledgement_is_refused_that_names_no_warning() {
 fn an_acknowledgement_of_a_warning_raised_no_more_is_refused_saying_why() {
     // The boot image's size, warned of while a machine's UKI could carry its
     // system: gone with the network boot (Q-404).
-    let said = refusal(
-        "name: gw\nacknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB of \
-         memory\n",
-    );
+    let said = expect_contradiction(
+        "acknowledge:\n  - warning: large-boot-image\n    because: it has 16 GiB of memory\n",
+    )
+    .to_string();
     for part in [
         "\"large-boot-image\" is raised no more",
         "Q-404",
@@ -139,8 +165,8 @@ fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     }
     // And `because` is not optional.
     assert!(
-        read(
-            "gw.yaml",
+        on(
+            ISOLATING,
             &isolated("acknowledge:\n  - warning: clients-isolated-on-a-wire\n")
         )
         .is_err()
@@ -162,23 +188,22 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
     // keeps them there, and there is nothing to say.
     let postgres = "postgres:\n  databases:\n    - name: notes\n";
     let warned = |source: &str| -> Vec<String> {
-        let config = read("gw.yaml", source).expect("accepted");
+        let config = alone(source).expect("accepted");
         atomos_config::caveats::derive(&config)
             .iter()
             .filter(|warning| warning.id() == "databases-in-memory")
             .map(|warning| warning.text.clone())
             .collect()
     };
-    let in_memory = warned(&format!("name: gw\n{postgres}"));
+    let in_memory = warned(postgres);
     assert_eq!(in_memory.len(), 1, "{in_memory:?}");
     assert!(
         in_memory[0].contains("keeps notes in memory"),
         "{in_memory:?}"
     );
     let pooled = format!(
-        "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         mirrored: false\n      subvolumes:\n        - name: srv\n          path: \
-         /srv\n{postgres}"
+        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+         name: srv\n        path: /srv\n{postgres}"
     );
     assert_eq!(warned(&pooled), Vec::<String>::new());
 }
@@ -188,46 +213,46 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     // Rule 3.1 of round 15: each of these is a build error at its setting
     // until the configuration acknowledges it, with a reason -- where the
     // factors on its own path weigh enough (M3.30), as each here does.
-    let lan = "domain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  - name: lan\n    \
-               role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
-               exposed\n";
-    for (id, body, field, line) in [
+    for (id, blocks, source, field, line) in [
         (
             "pool-without-integrity",
-            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
-             false\n      subvolumes:\n        - name: srv\n          path: /srv\n"
+            "",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: \
+             false\n    datasets:\n      - name: srv\n        path: /srv\n"
                 .to_owned(),
-            "storage.pools.mirrored",
-            6,
+            "pools.mirrored",
+            4,
         ),
         (
             "pool-on-external-disks",
-            "storage:\n  pools:\n    - name: data\n      disks: 2\n      external: true\n      \
-             subvolumes:\n        - name: srv\n          path: /srv\n"
+            "",
+            "pools:\n  - name: data\n    disks: 2\n    external: true\n    \
+             datasets:\n      - name: srv\n        path: /srv\n"
                 .to_owned(),
-            "storage.pools.external",
-            6,
+            "pools.external",
+            4,
         ),
         (
             "dns-without-dnssec",
-            format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n{PUBLIC}"),
+            LAN_AND_WAN,
+            format!("{GATEWAY}  dnssec: false\n{PUBLIC}"),
             "dns.dnssec",
-            16,
+            9,
         ),
         (
             "root-over-ssh",
+            LAN_AND_WAN,
             format!(
-                "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
-                 [lan, wan]\n  users:\n    - user: root\n      keys: [generate]\n"
+                "{GATEWAY}ssh:\n  reachable_from: [lan, wan]\n  users:\n    - user: root\n      \
+                 keys: [generate]\n"
             ),
             "ssh.users.user",
-            19,
+            12,
         ),
     ] {
-        let source = format!("name: gw\n{body}");
-        let config = read("gw.yaml", &source)
+        let config = on(blocks, &source)
             .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
-        let Err(Error::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
+        let Err(Error::Invalid(refused)) = warnings::weakening(FILE, &config) else {
             panic!("{id} builds unacknowledged");
         };
         assert_eq!(refused.field, field, "{id}");
@@ -236,8 +261,8 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         let acknowledged = format!(
             "{source}acknowledge:\n  - warning: {id}\n    because: this machine is right anyway\n"
         );
-        let config = read("gw.yaml", &acknowledged).expect("acknowledged");
-        warnings::weakening("gw.yaml", &config)
+        let config = on(blocks, &acknowledged).expect("acknowledged");
+        warnings::weakening(FILE, &config)
             .unwrap_or_else(|error| panic!("{id}: {}", atomos_journal::said(&error)));
     }
 }
@@ -251,16 +276,13 @@ fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_wh
     // Q-338, M3.30: weighed by the factors on its own path, never by the
     // machine's level -- root over SSH from the LAN alone, on a machine
     // with a public service, is not required.
-    let lan = "domain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  - name: lan\n    \
-               role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
-               exposed\n";
     let source = format!(
-        "name: gw\n{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
-         [lan]\n  users:\n    - user: root\n      keys: [generate]\n{PUBLIC}"
+        "{GATEWAY}ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: \
+         [generate]\n{PUBLIC}"
     );
     let config =
-        read("gw.yaml", &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    warnings::weakening("gw.yaml", &config)
+        on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    warnings::weakening(FILE, &config)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let root = atomos_config::caveats::derive(&config)
         .into_iter()
@@ -276,8 +298,8 @@ fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_wh
         root.text
     );
     // Acknowledged all the same: carried, and said to be no longer needed.
-    let acknowledged = read(
-        "gw.yaml",
+    let acknowledged = on(
+        LAN_AND_WAN,
         &format!(
             "{source}acknowledge:\n  - warning: root-over-ssh\n    because: this machine is \
              right anyway\n"
@@ -332,21 +354,21 @@ fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
     // warning, not required; a pool that says nothing raises none.
     let pool = |more: &str| {
         format!(
-            "name: gw\nvault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
-             disks: 2\n{more}      subvolumes:\n        - name: srv\n          path: /srv\n"
+            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    \
+             disks: 2\n{more}    datasets:\n      - name: srv\n        path: /srv\n"
         )
     };
     let raised = |source: &str| {
-        let config = read("gw.yaml", source)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        warnings::weakening("gw.yaml", &config)
+        let config =
+            alone(source).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        warnings::weakening(FILE, &config)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         atomos_config::caveats::derive(&config)
             .into_iter()
             .filter(|warning| warning.id() == "pool-on-external-disks")
             .collect::<Vec<_>>()
     };
-    let encrypted = raised(&pool("      encrypted: true\n      external: true\n"));
+    let encrypted = raised(&pool("    encrypted: true\n    external: true\n"));
     assert_eq!(encrypted.len(), 1, "{encrypted:?}");
     assert!(!encrypted[0].weakens());
     assert!(
@@ -357,9 +379,9 @@ fn a_pool_on_disks_anybody_can_take_out_is_a_warning_where_it_is_encrypted() {
         "{}",
         encrypted[0].text
     );
-    assert_eq!(raised(&pool("      encrypted: true\n")), []);
+    assert_eq!(raised(&pool("    encrypted: true\n")), []);
     assert_eq!(
-        raised(&pool("      encrypted: true\n      external: false\n")),
+        raised(&pool("    encrypted: true\n    external: false\n")),
         []
     );
 }
@@ -371,14 +393,14 @@ fn isolated_in_a_project(acknowledge: &str) -> String {
     format!(
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
-         range: 192.168.10.0/24\n    vlan: 10\n    clients: isolated\nmachines:\n  - name: gw\n    \
+         range: 192.168.10.0/24\n    vlan: 10\n    isolation: clients\nmachines:\n  - name: gw\n    \
          instances: one\n{acknowledge}"
     )
 }
 
 /// The project's router, with `more` in its file -- after its resolvers,
 /// which a line indented by two continues.
-fn isolating_router(project: &str, more: &str) -> Result<atomos_config::schema::Config, Error> {
+fn isolating_router(project: &str, more: &str) -> Result<Config, Error> {
     common::projects::machine(
         project,
         "gw",

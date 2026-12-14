@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `sleep` -- whether the machine may sleep (`system.sleep`).
+//! `sleep` -- whether the machine may sleep (`sleep`).
 //!
 //! A machine that works through the night -- a laptop running tests with its
 //! lid shut, a kiosk nobody touches, a box under a desk -- must not suspend
@@ -21,7 +21,7 @@
 //! the system it is built from does, and nothing of atomos's says otherwise.
 
 use atomos_config::expectations::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
-use atomos_config::schema::{Config, Sleep, System, at};
+use atomos_config::schema::{Config, Sleep, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -77,9 +77,7 @@ impl Module for SleepModule {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let default = System::default();
-        let system = config.system.as_ref().unwrap_or(&default);
-        if system.sleep_or_default() != Sleep::Never {
+        if config.sleep_or_default() != Sleep::Never {
             return Ok(Vec::new());
         }
         Ok(vec![
@@ -90,7 +88,7 @@ impl Module for SleepModule {
             )
             .writes(Place::path(SLEEP_LOGIND))
             .writes(Place::path(SLEEP_CONFIGURATION))
-            .declared("system.sleep", system.sleep.as_ref().map(at)),
+            .declared("sleep", config.sleep.as_ref().map(at)),
         ])
     }
 
@@ -100,7 +98,7 @@ impl Module for SleepModule {
             &SystemFile {
                 path: SLEEP_LOGIND.to_owned(),
                 contents: LOGIND_TEXT.to_owned(),
-                because: "system.sleep: the lid, the keys and idling".to_owned(),
+                because: "sleep: the lid, the keys and idling".to_owned(),
             },
         )?;
         systemfile::install(
@@ -108,7 +106,7 @@ impl Module for SleepModule {
             &SystemFile {
                 path: SLEEP_CONFIGURATION.to_owned(),
                 contents: SLEEP_TEXT.to_owned(),
-                because: "system.sleep: no kind of sleep, whoever asks".to_owned(),
+                because: "sleep: no kind of sleep, whoever asks".to_owned(),
             },
         )
     }

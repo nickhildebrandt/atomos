@@ -12,7 +12,7 @@ use common::sandboxes::Nothing;
 
 #[test]
 fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
-    let image = build("name: plain\n", &Nothing);
+    let image = build("", &Nothing);
     let watched = text(&image, "/etc/smartd.conf");
     for part in [
         "DEVICESCAN",
@@ -59,7 +59,7 @@ fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
 
 #[test]
 fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing() {
-    let image = build("name: plain\n", &Nothing);
+    let image = build("", &Nothing);
     let check = text(&image, "/etc/systemd/system/atomos-memory-errors.service");
     for line in [
         "Type=oneshot\n",
@@ -91,7 +91,7 @@ fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing()
 
 #[test]
 fn systemd_keeps_the_hardware_watchdog_a_minute() {
-    let image = build("name: plain\n", &Nothing);
+    let image = build("", &Nothing);
     let kept = text(&image, "/etc/systemd/system.conf.d/90-atomos-watchdog.conf");
     assert!(kept.contains("[Manager]\n"), "{kept}");
     assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
@@ -161,7 +161,7 @@ fn a_sensor_past_its_limit_is_said_at_its_level_and_one_within_it_not_at_all() {
 
 #[test]
 fn the_sensors_are_watched_by_a_service_granted_nothing() {
-    let image = build("name: plain\n", &Nothing);
+    let image = build("", &Nothing);
     let unit = text(&image, "/etc/systemd/system/atomos-sensors.service");
     for line in [
         "Type=simple\n",

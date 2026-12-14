@@ -52,7 +52,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     firewall::validate(path, config)?;
     wireguard::validate(path, config)?;
     ssh_reaches_declared_networks(path, config)?;
-    the_hostname_does_not_argue_with_the_domain(path, config)?;
 
     // Resolving once and reusing the pairs is not only tidier: it is what
     // keeps the later checks from having to handle an account that cannot be
@@ -61,7 +60,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 
     pools_are_named_once(path, config)?;
     integrity_has_something_to_heal_from(path, config)?;
-    subvolumes_are_named_once_per_pool(path, config)?;
+    datasets_are_named_once_per_pool(path, config)?;
     mount_points_are_not_shared(path, config)?;
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
@@ -491,44 +490,6 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
 
 // --- identity ----------------------------------------------------------
 
-/// Two ways to spell the fully qualified name, disagreeing.
-///
-/// `hostname: gw` plus `domain: example.com` gives `gw.example.com` and there
-/// is one answer. `hostname: gw.other.test` plus a domain gives two, and
-/// whichever one wins, the file says the other. Level one accepts dots in a
-/// hostname because a machine with no `domain` may legitimately carry its full
-/// name there; it is the pair that is wrong.
-fn the_hostname_does_not_argue_with_the_domain(path: &str, config: &Config) -> Result<(), Error> {
-    let (Some(system), Some(domain)) = (&config.system, &config.domain) else {
-        return Ok(());
-    };
-    let Some(hostname) = &system.hostname else {
-        return Ok(());
-    };
-    let Some((label, rest)) = hostname.value.split_once('.') else {
-        return Ok(());
-    };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: "the hostname carries a domain of its own, and so does `domain`".to_owned(),
-        primary: Anchor {
-            location: location(hostname),
-            field: "system.hostname".to_owned(),
-            note: format!("says the machine is under {rest:?}"),
-        },
-        related: vec![Anchor {
-            location: location(domain),
-            field: "domain".to_owned(),
-            note: format!("says it is under {:?}", domain.value),
-        }],
-        remedy: format!(
-            "the fully qualified name is the hostname below the domain. Write `hostname: \
-             {label}` and let `domain` say the rest"
-        ),
-    }
-    .at())
-}
-
 // --- services ----------------------------------------------------------
 
 /// A service user is not a person, and neither half of that is a default.
@@ -651,20 +612,17 @@ fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), Error> {
 
 // --- storage -----------------------------------------------------------
 
-/// Every subvolume that is mounted, with where, flattened, because most of
+/// Every dataset that is mounted, with where, flattened, because most of
 /// the storage contradictions are between pools rather than inside one.
 fn mounted(config: &Config) -> Vec<Mounted<'_>> {
-    config
-        .storage
-        .as_ref()
-        .map_or_default(crate::schema::storage::Storage::mounted)
+    config.mounted()
 }
 
 /// Two pools under one name: the label is how the installer and the settings
 /// file refer to a pool, and two filesystems cannot share one.
 fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+    for pool in &config.pools {
         let name = pool.name.value.as_str();
         let here = location(&pool.name);
         if let Some(there) = seen.get(name) {
@@ -673,12 +631,12 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
                 problem: format!("two pools are both called {name:?}"),
                 primary: Anchor {
                     location: here,
-                    field: "storage.pools.name".to_owned(),
+                    field: "pools.name".to_owned(),
                     note: format!("declares {name:?}"),
                 },
                 related: vec![Anchor {
                     location: *there,
-                    field: "storage.pools.name".to_owned(),
+                    field: "pools.name".to_owned(),
                     note: format!("already declared {name:?}"),
                 }],
                 remedy: "the name becomes the filesystem label, and two filesystems cannot \
@@ -697,7 +655,7 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
 /// enforcement against a single disk is therefore a request the hardware
 /// cannot satisfy, and it is worth refusing rather than silently downgrading.
 fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+    for pool in &config.pools {
         if !pool.mirrored.value || pool.disks.value >= 2 {
             continue;
         }
@@ -724,13 +682,13 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
             ),
             primary: Anchor {
                 location: location(&pool.disks),
-                field: "storage.pools.disks".to_owned(),
+                field: "pools.disks".to_owned(),
                 note: "one disk: an error can be detected and not repaired".to_owned(),
             },
             related: if declared {
                 vec![Anchor {
                     location: location(&pool.mirrored),
-                    field: "storage.pools.mirrored".to_owned(),
+                    field: "pools.mirrored".to_owned(),
                     note: "integrity enforcement is on".to_owned(),
                 }]
             } else {
@@ -743,42 +701,42 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
     Ok(())
 }
 
-/// Two subvolumes of one pool under one name are one subvolume.
-fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in config.storage.iter().flat_map(|s| &s.pools) {
+/// Two datasets of one pool under one name are one dataset.
+fn datasets_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), Error> {
+    for pool in &config.pools {
         let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-        for subvolume in &pool.subvolumes {
-            let name = subvolume.name.value.as_str();
+        for dataset in &pool.datasets {
+            let name = dataset.name.value.as_str();
             if let Some(there) = seen.get(name) {
                 return Err(Contradiction {
                     path: path.to_owned(),
                     problem: format!(
-                        "pool {:?} declares two subvolumes called {name:?}",
+                        "pool {:?} declares two datasets called {name:?}",
                         pool.name.value
                     ),
                     primary: Anchor {
-                        location: location(&subvolume.name),
-                        field: "storage.pools.subvolumes.name".to_owned(),
+                        location: location(&dataset.name),
+                        field: "pools.datasets.name".to_owned(),
                         note: format!("declares {name:?}"),
                     },
                     related: vec![Anchor {
                         location: *there,
-                        field: "storage.pools.subvolumes.name".to_owned(),
+                        field: "pools.datasets.name".to_owned(),
                         note: "already declared here".to_owned(),
                     }],
-                    remedy: "within a pool the name identifies the subvolume, so these are one \
-                             subvolume asked to be in two places"
+                    remedy: "within a pool the name identifies the dataset, so these are one \
+                             dataset asked to be in two places"
                         .to_owned(),
                 }
                 .at());
             }
-            seen.insert(name, location(&subvolume.name));
+            seen.insert(name, location(&dataset.name));
         }
     }
     Ok(())
 }
 
-/// One path, two subvolumes: whichever mounts second hides the first, and
+/// One path, two datasets: whichever mounts second hides the first, and
 /// which that is depends on ordering the file does not express.
 fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Error> {
     let all = mounted(config);
@@ -788,15 +746,15 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Error>
         if let Some(other) = seen.get(mount) {
             return Err(Contradiction {
                 path: path.to_owned(),
-                problem: format!("two subvolumes are both mounted at {mount}"),
+                problem: format!("two datasets are both mounted at {mount}"),
                 primary: Anchor {
                     location: one.said,
-                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                    field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                    field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "whichever mounts second hides the first, and the file does not say \
@@ -832,12 +790,12 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Er
                 problem: format!("{inner} is inside {outer}, and they are on different pools"),
                 primary: Anchor {
                     location: one.said,
-                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                    field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{inner}, from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                    field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{outer}, from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "if the outer pool is missing, the inner mount point is an empty \
@@ -852,7 +810,7 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Er
 }
 
 /// Data mounted over a path the image owns. The root filesystem is a read-only
-/// squashfs in RAM; mounting a subvolume at /usr hides the system that is
+/// squashfs in RAM; mounting a dataset at /usr hides the system that is
 /// running from it.
 fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), Error> {
     for one in mounted(config) {
@@ -865,7 +823,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
             problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
                 location: one.said,
-                field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                field: crate::schema::storage::DATASET_PATH.to_owned(),
                 note: if itself {
                     format!("{mount} belongs to the image")
                 } else {
@@ -883,10 +841,10 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
     Ok(())
 }
 
-/// A pool with no subvolumes is formatted, assigned a disk, and never mounted.
+/// A pool with no datasets is formatted, assigned a disk, and never mounted.
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in config.storage.iter().flat_map(|s| &s.pools) {
-        if !pool.subvolumes.is_empty() {
+    for pool in &config.pools {
+        if !pool.datasets.is_empty() {
             continue;
         }
         return Err(Contradiction {
@@ -894,12 +852,12 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
             problem: format!("pool {:?} is never mounted", pool.name.value),
             primary: Anchor {
                 location: location(&pool.name),
-                field: "storage.pools.name".to_owned(),
-                note: "declares a pool with no subvolumes".to_owned(),
+                field: "pools.name".to_owned(),
+                note: "declares a pool with no datasets".to_owned(),
             },
             related: Vec::new(),
             remedy: "the installer would claim disks for this pool and nothing would ever use \
-                     it. Add a subvolume with a mount point, or remove the pool"
+                     it. Add a dataset with a mount point, or remove the pool"
                 .to_owned(),
         }
         .at());
@@ -931,24 +889,20 @@ fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<
         related: Vec::new(),
         remedy: "without a pool the journal is kept in memory for the boot, at most 64 MiB, \
                  which is not a field: memory is the machine's. Take `size` out, or give the \
-                 machine a pool in `storage`"
+                 machine a pool under `pools`"
             .to_owned(),
     }
     .at())
 }
 
 /// A backup of a machine with no pool: what a backup backs up is the pools'
-/// subvolumes (round 15, V6), and a machine without one keeps nothing from
+/// datasets (round 15, V6), and a machine without one keeps nothing from
 /// one boot to the next to back up.
 fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), Error> {
     let Some(backup) = &config.backup else {
         return Ok(());
     };
-    if config
-        .storage
-        .as_ref()
-        .is_some_and(|storage| !storage.pools.is_empty())
-    {
+    if !config.pools.is_empty() {
         return Ok(());
     }
     Err(Contradiction {
@@ -960,7 +914,8 @@ fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), Err
             note: "backs the machine's pools up".to_owned(),
         },
         related: Vec::new(),
-        remedy: "a machine without a pool keeps nothing from one boot to the next, and has                  nothing to back up. Take `backup` out, or give the machine a pool in `storage`"
+        remedy: "a machine without a pool keeps nothing from one boot to the next, and has \
+                 nothing to back up. Take `backup` out, or give the machine a pool under `pools`"
             .to_owned(),
     }
     .at())
@@ -999,7 +954,7 @@ fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), 
     Ok(())
 }
 
-/// A file written into the image under a path that a subvolume is mounted at.
+/// A file written into the image under a path that a dataset is mounted at.
 /// The copy succeeds, the mount covers it, and the file is there in the image
 /// and absent on the running system.
 fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Error> {
@@ -1021,7 +976,7 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Er
                 },
                 related: vec![Anchor {
                     location: one.said,
-                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
+                    field: crate::schema::storage::DATASET_PATH.to_owned(),
                     note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
                 }],
                 remedy: "the copy would succeed and the running system would never see it. \
@@ -1141,34 +1096,15 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
 
 /// Which block, if any, already writes this path.
 fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
-    let system = config.system.as_ref();
     let line = |s: Option<&serde_saphyr::Spanned<String>>| s.map(|v| v.defined.line());
 
     match path {
-        "/etc/hostname" => Some((
-            "system.hostname",
-            line(system.and_then(|s| s.hostname.as_ref())),
-        )),
-        "/etc/localtime" => Some((
-            "system.timezone",
-            line(system.and_then(|s| s.timezone.as_ref())),
-        )),
-        "/etc/default/keyboard" => Some((
-            "system.keyboard",
-            line(system.and_then(|s| s.keyboard.as_ref())),
-        )),
-        "/etc/locale.conf" => Some((
-            "system.locale",
-            line(system.and_then(|s| s.locale.as_ref())),
-        )),
-        "/etc/hosts" => Some((
-            "system.hostname",
-            line(system.and_then(|s| s.hostname.as_ref())),
-        )),
-        "/etc/vconsole.conf" => Some((
-            "system.keyboard",
-            line(system.and_then(|s| s.keyboard.as_ref())),
-        )),
+        "/etc/hostname" | "/etc/hosts" => Some(("hostname", line(config.hostname.as_ref()))),
+        "/etc/localtime" => Some(("timezone", line(config.timezone.as_ref()))),
+        "/etc/default/keyboard" | "/etc/vconsole.conf" => {
+            Some(("keyboard", line(config.keyboard.as_ref())))
+        }
+        "/etc/locale.conf" => Some(("locale", line(config.locale.as_ref()))),
         "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
             Some(("name", Some(config.name.defined.line())))
         }
@@ -1249,7 +1185,7 @@ fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error
 /// level of the image; every other target's pools are sized by real disks
 /// (Q-070). Everything that would contradict that is refused here.
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
-    the_vm_block_belongs_to_a_vm(path, config)?;
+    a_pool_is_sized_on_a_vm_alone(path, config)?;
     the_outputs_fit_the_target(path, config)?;
     if config.target_or_default() == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
@@ -1279,13 +1215,12 @@ fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Resu
     };
     let name = &first.name.value;
     let least = config.least_member(name);
-    // The size `vm.pools` gives the first pool -- every pool of a virtual
-    // machine has one, or was refused before -- where it is short.
-    let Some(given) = config
-        .vm
-        .iter()
-        .filter_map(|vm| vm.value.size(name))
-        .find(|given| least.is_none_or(|least| given.value.bytes() < least))
+    // The capacity the first pool is given -- every pool of a virtual machine
+    // has one, or was refused before -- where it is short.
+    let Some(given) = first
+        .capacity
+        .as_ref()
+        .filter(|given| least.is_none_or(|least| given.value.bytes() < least))
     else {
         return Ok(());
     };
@@ -1310,7 +1245,7 @@ fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Resu
         },
         related: vec![Anchor {
             location: location(given),
-            field: "vm.pools.size".to_owned(),
+            field: "pools.capacity".to_owned(),
             note: format!("the partition of the pool {name}"),
         }],
         remedy: least.map_or_else(
@@ -1318,8 +1253,8 @@ fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Resu
             |least| {
                 format!(
                     "OpenZFS keeps back a thirty-second of a pool, at least 128 MiB, and only \
-                     whole metaslabs are room; give the pool {name} {} MiB at least in \
-                     `vm.pools`, or make `journal.size` smaller",
+                     whole metaslabs are room; give the pool {name} {} MiB at least as \
+                     its `capacity`, or make `journal.size` smaller",
                     mebibytes(least)
                 )
             },
@@ -1334,9 +1269,8 @@ fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Resu
 /// never does.
 fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
     let Some(external) = config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .find_map(|pool| pool.external.as_ref().filter(|external| external.value))
     else {
         return Ok(());
@@ -1344,7 +1278,7 @@ fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: location(external),
-        field: "storage.pools.external".to_owned(),
+        field: "pools.external".to_owned(),
         problem: "a virtual machine's pool is on the disk the build makes, which the hypervisor \
                   attaches as one of the machine's own"
             .to_owned(),
@@ -1356,19 +1290,19 @@ fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
     .at())
 }
 
-/// The most subvolumes a virtual machine's pool has: what one leaf of each of
+/// The most datasets a virtual machine's pool has: what one leaf of each of
 /// its trees holds with names as long as a name gets, which is the filesystem
 /// the build writes (Q-118).
-const VM_SUBVOLUMES: usize = 16;
+const VM_DATASETS: usize = 16;
 
 /// A virtual machine's pool is made by the build (Q-114, Q-118): an empty
-/// filesystem with its subvolumes, and no more subvolumes than the
+/// filesystem with its datasets, and no more datasets than the
 /// filesystem it writes holds. An encrypted one is the machine's to make, as
 /// every pool is since Q-370 -- with keys the vault derives and the early
 /// key the machine makes (Q-399), none of which the build ever holds -- and
 /// its keys reach it the way its vault opens, from the hypervisor.
 fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+    for pool in &config.pools {
         // The first pool holds atomos's own beside them: the journal's
         // (Q-136), and the runtime vault's where the vault opens at boot
         // (Q-128).
@@ -1382,18 +1316,18 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
         .into_iter()
         .flatten()
         .collect();
-        let most = VM_SUBVOLUMES - ours.len();
-        if pool.subvolumes.len() > most {
+        let most = VM_DATASETS - ours.len();
+        if pool.datasets.len() > most {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),
-                location: location(&pool.subvolumes[most].name),
-                field: "storage.pools.subvolumes".to_owned(),
-                problem: "more subvolumes than a virtual machine's pool is made with".to_owned(),
+                location: location(&pool.datasets[most].name),
+                field: "pools.datasets".to_owned(),
+                problem: "more datasets than a virtual machine's pool is made with".to_owned(),
                 expected: if ours.is_empty() {
-                    format!("at most {VM_SUBVOLUMES}")
+                    format!("at most {VM_DATASETS}")
                 } else {
                     format!(
-                        "at most {most}: of the {VM_SUBVOLUMES} the pool is made with, {} {} \
+                        "at most {most}: of the {VM_DATASETS} the pool is made with, {} {} \
                          atomos's",
                         match ours.split_last() {
                             Some((last, before)) if !before.is_empty() => {
@@ -1404,7 +1338,7 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
                         if ours.len() == 1 { "is" } else { "are" }
                     )
                 },
-                found: pool.subvolumes.len().to_string(),
+                found: pool.datasets.len().to_string(),
                 remedy: "the build makes the pool's filesystem with each of its trees in one \
                          block; put the rest in a second pool"
                     .to_owned(),
@@ -1442,14 +1376,13 @@ fn unless_written(config: &Config) -> String {
     }
 }
 
-/// The `vm` block only means something for a virtual machine.
-fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Error> {
-    let is_vm = config.target_or_default() == Target::Vm;
-
-    // The block only means something for a virtual machine.
-    if let Some(vm) = &config.vm
-        && !is_vm
-    {
+/// A pool's `capacity` only means something for a virtual machine, whose disk
+/// the build makes.
+fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Error> {
+    if config.target_or_default() == Target::Vm {
+        return Ok(());
+    }
+    if let Some(size) = config.pools.iter().find_map(|pool| pool.capacity.as_ref()) {
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
@@ -1457,9 +1390,9 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Error
                 unless_written(config)
             ),
             primary: Anchor {
-                location: location(vm),
-                field: "vm".to_owned(),
-                note: "how large each pool's partition is on a disk the build makes".to_owned(),
+                location: location(size),
+                field: "pools.capacity".to_owned(),
+                note: "how large the pool's partition is on a disk the build makes".to_owned(),
             },
             related: target_anchor(
                 config,
@@ -1468,9 +1401,10 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Error
                     config.target_or_default().word()
                 ),
             ),
-            remedy: "delete the block, or say `target: vm`. A real machine's pools are sized by \
+            remedy:
+                "delete the capacity, or say `target: vm`. A real machine's pools are sized by \
                      the disks the installer finds"
-                .to_owned(),
+                    .to_owned(),
         }
         .at());
     }
@@ -1551,16 +1485,9 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> 
     Ok(())
 }
 
-/// One partition per pool, each with a size, and no size without a pool.
+/// One partition per pool, each with a capacity, and no capacity without a pool.
 fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), Error> {
-    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
-    let pools: Vec<&crate::schema::storage::Pool> = config
-        .storage
-        .iter()
-        .flat_map(|storage| &storage.pools)
-        .collect();
-
-    for pool in &pools {
+    for pool in &config.pools {
         // One partition per pool: two "disks" on one virtual disk would be two
         // copies of the data on the same failing hardware.
         if pool.disks.value != 1 {
@@ -1569,7 +1496,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                 problem: "a pool on a virtual machine asks for more than one disk".to_owned(),
                 primary: Anchor {
                     location: location(&pool.disks),
-                    field: "storage.pools.disks".to_owned(),
+                    field: "pools.disks".to_owned(),
                     note: format!("{} disks", pool.disks.value),
                 },
                 related: target_anchor(config, "vm: one disk, one partition per pool"),
@@ -1579,62 +1506,25 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             }
             .at());
         }
-        if sizes.is_some_and(|sizes| {
-            sizes
-                .iter()
-                .any(|partition| partition.pool.value == pool.name.value)
-        }) {
+        if pool.capacity.is_some() {
             continue;
         }
         return Err(Contradiction {
             path: path.to_owned(),
-            problem: "a pool on a virtual machine has no size".to_owned(),
+            problem: "a pool on a virtual machine has no capacity".to_owned(),
             primary: Anchor {
                 location: location(&pool.name),
-                field: "storage.pools.name".to_owned(),
+                field: "pools.name".to_owned(),
                 note: format!("pool {:?} becomes a partition on the disk", pool.name.value),
             },
-            related: target_anchor(config, "vm: the build makes the disk, so it needs the size"),
-            remedy: format!(
-                "add it under `vm.pools`: `- pool: {}` with `size: 8GiB`. The size belongs to \
-                 the image, not the pool (Q-070)",
-                pool.name.value
+            related: target_anchor(
+                config,
+                "vm: the build makes the disk, so it needs the capacity",
             ),
+            remedy: "write the partition's capacity on the pool: `capacity: 8GiB`".to_owned(),
         }
         .at());
     }
 
-    // And a size for a pool nobody declared is a partition for nothing.
-    if let Some(sizes) = sizes
-        && let Some(partition) = sizes.iter().find(|partition| {
-            !pools
-                .iter()
-                .any(|pool| pool.name.value == partition.pool.value)
-        })
-    {
-        let name = &partition.pool.value;
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: location(&partition.pool),
-            field: "vm.pools.pool".to_owned(),
-            problem: "a size for a pool that does not exist".to_owned(),
-            expected: format!(
-                "one of the pools under `storage`: {}",
-                if pools.is_empty() {
-                    "there are none".to_owned()
-                } else {
-                    pools
-                        .iter()
-                        .map(|pool| pool.name.value.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                }
-            ),
-            found: format!("{name:?}"),
-            remedy: "a partition is made for a pool; declare the pool, or delete the size"
-                .to_owned(),
-        }
-        .at());
-    }
     Ok(())
 }

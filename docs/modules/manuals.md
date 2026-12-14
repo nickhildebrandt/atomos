@@ -22,7 +22,7 @@ a few megabytes and regrets at three in the morning
 ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)).
 
 What decides which pages are there is everything else the configuration
-installs: every package keeps its pages, so `packages`, `drivers` and the
+installs: every package keeps its pages, so `packages`, `hardware` and the
 modules that install software on their own account each bring theirs.
 
 ## Prerequisites

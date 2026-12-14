@@ -31,15 +31,13 @@ variables:
 # For a human reader, on one line: the image's PRETTY_NAME. Default: none.
 description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
 
-# The machine's own: its host name is its entry's, its clock and country its
-# site's. Default: none.
-system:
-  # The console's and the display's keyboard layout. Default: us.
-  keyboard: de
-  # The language, formats and character set. Default: C.UTF-8.
-  locale: de_DE.UTF-8
-  # `allowed`, or `never`: the lid, the keys and idling ignored. Default: allowed.
-  sleep: never
+# The machine's own -- its host name is its entry's, its clock and country its
+# site's. The console's and the display's keyboard layout. Default: us.
+keyboard: de
+# The language, formats and character set. Default: C.UTF-8.
+locale: de_DE.UTF-8
+# `allowed`, or `never`: the lid, the keys and idling ignored. Default: allowed.
+sleep: never
 
 # Debian packages to install, from trixie; recommends never. Default: none.
 packages:
@@ -91,27 +89,27 @@ users:
 networks:
   # The project's network, by its name. Required.
   - network: lan
-    # `provider`, this machine runs it, or `consumer`. Required.
+    # `provider`, this machine runs it, or `consumer`. Default: consumer.
     role: provider
-    # Its address: an address, `dhcp` or `pppoe`. Default: a provider's is
-    # the range's first host; a single machine's on a network the project
-    # provides is derived from its name.
+    # Its address: an address or `dhcp`. Default: a provider's is the
+    # range's first host; a single machine's on a network the project
+    # provides is derived from its name; any other `dhcp`. A PPPoE
+    # session's is the session's, and none is written beside it.
     address: 192.168.10.254
     # Its socket, where every machine of the entry has the same: a PCI slot,
     # a hardware address or a bond. Default: none, the installer's to bind.
-    port: trunk
-    # Whether the network arrives tagged with its VLAN there. Required with port.
+    socket: trunk
+    # Whether the network arrives tagged with its VLAN there. Required with
+    # socket.
     tagged: false
   - network: guests
     role: provider
-    port: trunk
+    socket: trunk
     tagged: true
   - network: vpn
     role: provider
   - network: fibre
-    role: consumer
-    address: pppoe
-    # The session's login, with `address: pppoe` alone. Default: none.
+    # The PPPoE session the address comes from, and its login. Default: none.
     pppoe:
       # The account the provider issued. Required.
       username: ISP-user-12345
@@ -120,22 +118,21 @@ networks:
       # `pap`, `chap` or `ms_chap_v2`, where the provider insists. Default:
       # negotiated.
       authentication: chap
-    port: pci-0000:01:00.0
+    socket: pci-0000:01:00.0
     tagged: true
     # Its place among several ways out, from 1. Default: none, and refused
     # on a machine's one way out.
     priority: 1
   - network: lte
-    role: consumer
     address: 100.64.20.10/29
     # The router, beside a fixed address on a network the internet is behind.
     # Default: none.
     gateway: 100.64.20.9
-    port: "a4:bb:6d:00:1f:01"
+    socket: "a4:bb:6d:00:1f:01"
     tagged: false
     priority: 2
 
-# Sockets bundled into one port a network's `port` names. Default: none.
+# Sockets bundled into one bond a network's `socket` names. Default: none.
 bonds:
   # The bond's name. Required.
   - name: trunk
@@ -143,11 +140,11 @@ bonds:
     # balance-alb. Default: lacp.
     mode: active-backup
     # The sockets it bundles, by PCI slot or hardware address. Required.
-    ports: [pci-0000:03:00.0, pci-0000:03:00.1]
+    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
 
 # Coarse hardware categories: amd_graphics, intel_graphics, nvidia_graphics,
 # audio, wifi. Default: none.
-drivers: [intel_graphics, audio]
+hardware: [intel_graphics, audio]
 
 # Where the machine asks about names it does not serve. Default: none;
 # required on a machine that serves a network and has a way out.
@@ -158,7 +155,7 @@ dns:
   # The name every resolver proves over TLS, where they are asked over TLS:
   # port 853, TLS 1.3 alone, checked against the machine's trust store.
   # Default: none, asked in the clear on port 53.
-  tls: dns.quad9.net
+  tls_name: dns.quad9.net
   # Whether every answer is checked against the root's keys; false passes
   # them on unchecked, and is acknowledged or refused. Default: true.
   dnssec: true
@@ -166,7 +163,7 @@ dns:
 # Who may reach whom through this machine. Default: nothing is permitted.
 firewall:
   # Clients named, for a route to narrow to. Default: none.
-  groups:
+  client_groups:
     # The group's name. Required.
     - name: printers
       # The network its clients are on. Required.
@@ -232,7 +229,7 @@ firewall:
     - from: lan
       to: guests
       # Whose traffic: groups on `from`. Default: the whole network.
-      only: [printers, scanners]
+      client_groups: [printers, scanners]
       ports: [tcp/631]
 
 # Remote access, by key alone. Default: none, and SSH off.
@@ -257,36 +254,36 @@ dyndns:
   # dyndns2's password, a vault reference. Required with dyndns2.
   password: vault:dyndns-password
 
-# How the vault opens at boot: `passphrase`, `tpm` (an installation's) or
-# `hypervisor` (a virtual machine's). Required once anything is a secret;
-# no default.
+# How the vault opens at boot: `tpm`, sealed to an installation's TPM by its
+# installer; `passphrase`, typed at the console; or `hypervisor`, a virtual
+# machine's. Required wherever something is kept in the vault, and
+# `atomos validate` says what needed it; no default.
 vault:
   unlock: passphrase
 
 # The machine's ZFS pools. Default: none, and a stateless machine.
-storage:
-  pools:
-    # The pool's name. Required.
-    - name: system
-      # How many disks it needs; the installer picks them. Required.
-      disks: 2
-      # What is mounted from it. Default: none.
-      subvolumes:
-        # The dataset's name, `<pool>/<name>`. Required.
-        - name: srv
-          # Where it is mounted. Required.
-          path: /srv
-    - name: archive
-      disks: 1
-      # Whether every block is kept twice, so an error is repaired. Default: true.
-      mirrored: false
-      # Encrypted by ZFS, its key derived from the vault. Default: false.
-      encrypted: true
-      # Whether its members may be on disks anybody can take out. Default: false.
-      external: true
-      subvolumes:
-        - name: archive
-          path: /srv-archive
+pools:
+  # The pool's name. Required.
+  - name: system
+    # How many disks it needs; the installer picks them. Required.
+    disks: 2
+    # What is mounted from it. Default: none.
+    datasets:
+      # The dataset's name, `<pool>/<name>`. Required.
+      - name: srv
+        # Where it is mounted. Required.
+        path: /srv
+  - name: archive
+    disks: 1
+    # Whether every block is kept twice, so an error is repaired. Default: true.
+    mirrored: false
+    # Encrypted by ZFS, its key derived from the vault. Default: false.
+    encrypted: true
+    # Whether its members may be on disks anybody can take out. Default: false.
+    external: true
+    datasets:
+      - name: archive
+        path: /srv-archive
 
 # Filesystems that exist already, mounted at every boot. Default: none.
 mounts:
@@ -325,7 +322,7 @@ postgres:
   # How long a statement may run. Default: unlimited.
   timeout: 30s
   # How long before a statement is logged with its text. Default: unlimited.
-  slow: 1s
+  logged_after: 1s
   # Who connects over a network, by a certificate alone. Default: nobody.
   clients:
     # The role it connects as. Required.
@@ -336,7 +333,8 @@ postgres:
       databases:
         # A database `databases` declares. Required.
         - database: notes
-          # `read` or `write`. Default: write.
+          # `read`, or `write` where the client changes the database. Default:
+          # read.
           access: read
 
 # Programs run as services of the operator's own, confined: each writes its
@@ -363,10 +361,12 @@ services:
 backup:
   # A target the project's `backups` declares, by its name. Required.
   to: offsite
-  # The SSH key the target is reached with, a vault reference. Required.
-  key: vault:backup-key
-  # The repository's password, a vault reference. Required.
-  repository: vault:backup-repository
+  # The SSH key the target is reached with, a vault reference. Default: one
+  # atomos makes and keeps in the vault, backup_login_<machine>.
+  login_key: vault:backup-key
+  # The repository's password, a vault reference. Default: one atomos makes
+  # and keeps in the vault, backup_repository_<machine>, and never renews.
+  repository_key: vault:backup-repository
   # How often, in whole days, 1d to 30d. Default: 1d.
   every: 7d
 
@@ -380,8 +380,9 @@ kiosk:
   allow: [https://cdn.example.com]
   # Where it may not go, though allowed. Default: none.
   deny: [https://intranet.reference.example.com/admin/]
-  # `weston`, or `console` for a program alone. Default: weston.
-  display: weston
+  # `graphical`, drawn by a display server, or `text`, a program alone on
+  # the console. Default: graphical.
+  display: graphical
 
 # The operator's own tests, each a claim the image carries: a name and one
 # kind. Default: none.
@@ -433,7 +434,7 @@ tests:
     # A path is a symbolic link...
     link: /etc/resolv.conf
     # ...to this. Required with link.
-    target: /run/atomos/resolv.conf
+    to: /run/atomos/resolv.conf
   - name: ssh-listens
     # Something listens on the port, in the machine's own network.
     listening: tcp/22
@@ -474,7 +475,7 @@ tests:
     # At its address on this network. Default: on `from`.
     network: lan
     # Marked authenticated. Default: false.
-    dnssec: true
+    authenticated: true
     from: lan
   - name: no-rebinding
     resolves: rebind.example.org
@@ -505,7 +506,7 @@ tests:
     from: lan
   - name: guests-see-nothing
     # Exactly these ports answer; [] for none.
-    exposed: []
+    reachable: []
     network: guests
     from: guests
   - name: clock-keys-encrypted
@@ -522,10 +523,6 @@ tests:
     # ...within this time, the middle of five. Required with latency.
     within: 50ms
     from: lan
-
-# How the image reaches its machine: `installation` or `vm`. Default:
-# installation.
-target: installation
 
 # Warnings the configuration knows it raises, each with why it is right
 # anyway. Default: none.

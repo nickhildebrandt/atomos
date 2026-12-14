@@ -232,15 +232,11 @@ fn root(origin: &Origin) -> Vec<Expectation> {
 /// does. The kernel counts in 512-byte sectors whatever the disk's own block
 /// size, which is why the claim is in sectors.
 fn partitions(config: &Config) -> Vec<Expectation> {
-    let Some(vm) = &config.vm else {
-        return Vec::new();
-    };
     config
-        .storage
+        .pools
         .iter()
-        .flat_map(|storage| &storage.pools)
         .filter_map(|pool| {
-            let size = vm.value.size(&pool.name.value)?;
+            let size = pool.capacity.as_ref()?;
             let sectors = size.value.bytes() / 512;
             let name = super::quoted(&format!("PARTNAME={}", member(&pool.name.value, 1)));
             Some(Expectation {
@@ -251,7 +247,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                 ),
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
-                origin: Origin::declared("vm.pools.size", size.defined.line()),
+                origin: Origin::declared("pools.capacity", size.defined.line()),
                 // The one partition of that name, among every block device
                 // the kernel has, as it says it -- each a line of its own,
                 // so that `data:1` is not `data:10`, and a partition, never

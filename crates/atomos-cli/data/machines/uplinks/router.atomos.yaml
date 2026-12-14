@@ -9,17 +9,17 @@ networks:
     address: 198.51.100.20/24
     gateway: 198.51.100.1
     priority: 1
-    port: "52:54:00:00:42:01"
+    socket: "52:54:00:00:42:01"
     tagged: false
   - network: lte
     role: consumer
     address: dhcp
     priority: 2
-    port: "52:54:00:00:42:02"
+    socket: "52:54:00:00:42:02"
     tagged: false
   - network: lan
     role: provider
-    port: "52:54:00:00:42:03"
+    socket: "52:54:00:00:42:03"
     tagged: false
 
 dns:

@@ -99,7 +99,7 @@ use atomos_config::schema::firewall::{
     Route, Way, bound_set, client_limit, group_limit, group_set, nft_named_limit, parse_port,
     route_limit,
 };
-use atomos_config::schema::networks::{Clients, Role};
+use atomos_config::schema::networks::{Isolation, Role};
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -349,7 +349,7 @@ fn ceiling_sets(config: &Config) -> String {
         "Each client's new forwarded connections, a second.",
         true,
     );
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let Some(connections) = &group.connections else {
             continue;
         };
@@ -382,7 +382,7 @@ fn ceilings(config: &Config) -> String {
     let raised = |part: Part| -> Vec<(&Group, u32)> {
         config
             .firewall
-            .groups
+            .client_groups
             .iter()
             .filter_map(|group| Some((group, part(&group.connections.as_ref()?.value)?)))
             .collect()
@@ -1086,7 +1086,7 @@ fn reached_over(config: &Config, opening: &Opening) -> Vec<String> {
 fn sets(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
 
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let (loose, bound) = split(group);
         let name = &group.name.value;
         let network = &group.network.value;
@@ -1395,7 +1395,7 @@ fn split(group: &Group) -> (Vec<&Client>, Vec<&Client>) {
 fn limits(config: &Config) -> String {
     let mut out: Vec<String> = Vec::new();
 
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let pairs_of_group = narrowed_to(config, group);
         let name = &group.name.value;
         for client in &group.clients {
@@ -1449,7 +1449,7 @@ fn limits(config: &Config) -> String {
         let Some(rated) = route.rated() else { continue };
         let carriage = Carriage::of(route);
         for (from, to) in pairs(config, &route.from.value, &route.to.value) {
-            let (sent, replied) = if route.only.is_empty() {
+            let (sent, replied) = if route.client_groups.is_empty() {
                 (vec![String::new()], vec![String::new()])
             } else {
                 let groups = groups_of(config, route);
@@ -1606,7 +1606,11 @@ fn addresses(clients: &[&Client]) -> String {
 fn narrowed_to(config: &Config, group: &Group) -> Vec<(String, String, Carriage)> {
     let mut pairs: Vec<(String, String, Carriage)> = Vec::new();
     for route in &config.firewall.routes {
-        if !route.only.iter().any(|only| only.value == group.name.value) {
+        if !route
+            .client_groups
+            .iter()
+            .any(|only| only.value == group.name.value)
+        {
             continue;
         }
         let carriage = Carriage::of(route);
@@ -1714,7 +1718,7 @@ fn named_limits(config: &Config) -> String {
             declared.push((name, nft_named_limit(&rate.value)));
         }
     };
-    for group in &config.firewall.groups {
+    for group in &config.firewall.client_groups {
         let name = &group.name.value;
         for client in &group.clients {
             if let Some(rated) = client.rated() {
@@ -1750,7 +1754,7 @@ fn named_limits(config: &Config) -> String {
 /// What may cross between networks, as the forward chain says it.
 ///
 /// Every route is a **permission** and nothing here denies (§11b, and the
-/// schema's own argument): an entry naming `only` or `ports` permits less than
+/// schema's own argument): an entry naming `groups` or `ports` permits less than
 /// one that does not, and cannot permit more. So there is no precedence to get
 /// wrong and nothing to reconcile while debugging.
 fn forwarding(config: &Config) -> String {
@@ -1821,7 +1825,8 @@ fn forwarding(config: &Config) -> String {
     // passes from one to another: what a wire's switch carries between them
     // never comes here.
     for network in &config.networks {
-        if network.role.value != Role::Provider || network.clients_or_default() == Clients::Isolated
+        if network.role.value != Role::Provider
+            || network.isolation_or_default() == Isolation::Clients
         {
             continue;
         }
@@ -1851,7 +1856,7 @@ fn forwarding(config: &Config) -> String {
 /// two clauses, because one rule cannot match both shapes — and two accepts
 /// permit exactly what the one would have, minus what the binding refuses.
 fn sources(config: &Config, route: &Route, wired: bool) -> Vec<String> {
-    if route.only.is_empty() {
+    if route.client_groups.is_empty() {
         // The whole source network, which is what naming no group means.
         return vec![String::new()];
     }
@@ -1864,12 +1869,12 @@ fn sources(config: &Config, route: &Route, wired: bool) -> Vec<String> {
 /// The groups a route names, in the order it named them.
 fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
     route
-        .only
+        .client_groups
         .iter()
         .filter_map(|named| {
             config
                 .firewall
-                .groups
+                .client_groups
                 .iter()
                 .find(|group| group.name.value == named.value)
         })

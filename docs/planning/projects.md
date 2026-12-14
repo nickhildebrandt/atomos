@@ -64,7 +64,7 @@ networks:
   - name: guests
     range: 192.168.30.0/24
     vlan: 30
-    clients: isolated
+    isolation: clients
   - name: vpn
     range: 10.99.0.0/24
     wireguard:
@@ -95,25 +95,26 @@ links:
 tests:
   - name: desks-reach-the-wiki
     http: https://wiki.office.example.com/health
-    machine: desk
+    by: desk
 ```
 
 | Block | Holds |
 | --- | --- |
 | `name`, `description` | The project's |
 | `domain` | The one name the instance answers to, inside and out; every site and machine below it |
-| `sites` | Each place: `name`, `timezone`, and `country` where the timezone does not settle it. A machine's clock is its site's: `system.timezone` goes from the machine's file |
+| `sites` | Each place: `name`, `timezone`, and `country` where the timezone does not settle it. A machine's clock is its site's: `timezone` goes from the machine's file |
 | `networks` | Each network, once ([below](#networks)) |
 | `machines` | Each machine: `name`, `file`, `site`, `instances` |
 | `links` | WireGuard between two sites' machines, declared once ([below](#links-between-sites)) |
-| `backups` | Where the machines back up, each target once: `name`, `to` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
+| `backups` | Where the machines back up, each target once: `name`, `url` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
 | `update` | Where the machines take a newer version of themselves from: `from`, the project's update address (`https://`), under which `atomos release` writes a directory of each machine's; refused without an admitted administrator to sign what is there ([updates](../modules/updates.md), [decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)) |
 | `tests` | Tests between machines ([below](#testing-a-project)) |
 | `variables` | As a machine's: looked up before the file is read, for this file alone |
 | `acknowledge` | What the project knows it is warned of: a warning raised at a line of the project's file, for any machine of it -- held to a machine's rules, and one no machine raises said by `atomos validate` of the whole project ([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)) |
 
 `site` on a machine is derived where the project has one site, and required
-where it has several; `sites` has at least one.
+where it has several. `sites` may be left out: a project without a site
+keeps every machine on UTC.
 
 ## Networks
 
@@ -126,7 +127,7 @@ On the project:
 | --- | --- |
 | `name` | The network's |
 | `range` | Its addresses, `192.168.10.0/24`; absent for a network somebody else runs and hands an address on |
-| `internet` | What the internet is to the network (Q-330): `none`, the default; `outbound`, behind it without reaching in -- a router of somebody else's translates the addresses, and an inward service is accepted from the network's `range` alone; `exposed`, reaching in -- PPPoE, a public address. `public: true` is its old spelling of `exposed` |
+| `internet` | What the internet is to the network (Q-330): `none`, the default; `outbound`, behind it without reaching in -- a router of somebody else's translates the addresses, and an inward service is accepted from the network's `range` alone; `exposed`, reaching in -- PPPoE, a public address |
 | `vlan` | Its id, which every machine on it and the switch agree on; required on a network a machine of the project provides with a wire. Unique among the networks the machines of one site are on: two sites' wires are apart, and each may use an id the other does (VLAN 7 of two lines of one provider) |
 | `subdomain` | Its names below the domain |
 | `clients` | `together` or `isolated` |
@@ -140,11 +141,9 @@ In a machine's file:
 networks:
   - network: lan
     role: provider            # this machine runs it
-    port: trunk
+    socket: trunk
     tagged: false
   - network: uplink-ber
-    role: consumer
-    address: pppoe
     pppoe:
       username: ISP-user
       password: vault:pppoe-isp
@@ -152,11 +151,11 @@ networks:
 
 | Field | |
 | --- | --- |
-| `network` | A network the project declares, by its name (its former spelling `name` is read as it, Q-331) |
-| `role` | `provider` — this machine runs it: addresses, DHCP, names, time — or `consumer` |
-| `address` | This machine's: an address on the network's range, `dhcp`, or `pppoe`. Derived where it can be ([addresses](#addresses)) |
-| `pppoe` | The session's login, with `address: pppoe` |
-| `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
+| `network` | A network the project declares, by its name |
+| `role` | `provider` — this machine runs it: addresses, DHCP, names, time — or `consumer`, the default |
+| `address` | This machine's: an address on the network's range, or `dhcp`. Derived where it can be ([addresses](#addresses)) |
+| `pppoe` | The session's login: the network dials its address, and an `address` beside the block is refused |
+| `socket`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
 | `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to an exposed network (Q-272) — and only there |
 | `gateway` | The provider's router, beside a fixed address on an exposed network (Q-275), and only there |
 | `priority` | Its place among the machine's several ways out (Q-272, multi-WAN), from 1, the one taken while it can be -- on each of several, and nowhere else ([networks](../modules/networks.md#parameters)) |
@@ -196,8 +195,8 @@ built. A class never provides.
   (`crates/atomos-config/src/project/network_plan.rs`), the decision
   `address`.
 - **A class gets its address by DHCP** and never a fixed one.
-- **On a network nobody in the project provides** the address is written:
-  `dhcp`, `pppoe` or an address.
+- **On a network nobody in the project provides** the address is taken by
+  DHCP unless an address is written, or dialled by a `pppoe` block.
 - **An address is one host's** on its network, across the project: two
   machines at one fixed address, a machine at its provider's -- the range's
   first host unless written -- or at a WireGuard peer's, and a fixed address
@@ -268,7 +267,7 @@ digits of its machine ID, filled by `atomos-init` at every boot from what the
 build writes -- `kiosk-????????` -- so that a class of virtual machines,
 which nothing installs, has it too ([Q-273](../QUESTIONS.md), built as
 recommended until answered). A class's file is refused a card's hardware
-address as a port, which is one device's card: its ports are slots, or a
+address as a socket, which is one device's card: its sockets are slots, or a
 bond's. A class is tested as a sample of two, the second device beside the
 one under test ([step 5](the-project-test-world.md#in-the-order-it-is-built)).
 Rule 4 (M3.9): a class's vault is reached only through a wireless network's
@@ -466,7 +465,7 @@ two — the second is what shows two devices of one class in each other's way.
 The claims between machines are derived as each machine's are: the desk
 reaches the wiki, the backup lands, the tunnel carries both networks, the
 client prints, the client's clock follows the router. Project `tests:` are a
-machine's kinds with a machine more: `machine` names the machine that asks (`from` a network, as
+machine's kinds with a machine more: `by` names the machine that asks (`from` a network, as
 on a machine) and `on` the machine asked, where the kind does not say.
 
 Machines boot as many at once as memory and cores allow (rule 3.3).
@@ -483,7 +482,7 @@ with `on`, and is that machine's test as its own file would write it --
 asked on the machine, or by the prober from the network `from` names --
 every refusal of it and its claim said of the project file's lines. `on` in a
 machine's own file is refused: its tests are its own. Asked by a machine,
-`machine: desk`, it is the claim of the machine that asks, asked on it as any
+`by: desk`, it is the claim of the machine that asks, asked on it as any
 client of the network asks, by the name its resolver answers, and asked once
 what the machine does has settled:
 

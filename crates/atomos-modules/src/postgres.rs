@@ -33,7 +33,7 @@
 //!   enables (Q-398).
 //! - **The data area is made at the first boot that finds it empty**, by
 //!   `initdb` -- the one thing a first boot makes that belongs nowhere else
-//!   (master prompt §14) -- on the first pool, in a subvolume of its own; and
+//!   (master prompt §14) -- on the first pool, in a dataset of its own; and
 //!   a data area of another major is left as it is, and the server is not
 //!   started, naming both (Q-141).
 //! - **What the package's scripts make in the build is taken out again**: the
@@ -106,7 +106,7 @@ const KEPT: &str = "kept_on";
 const MEMORY: &str = "memory";
 const CONNECTIONS: &str = "connections";
 const TIMEOUT: &str = "timeout";
-const SLOW: &str = "slow";
+const LOGGED_AFTER: &str = "logged_after";
 
 /// The step's input that names each client over a network (Q-264): its
 /// role, a database, `read` or `write`, and the ranges it connects from,
@@ -189,7 +189,7 @@ impl Module for Postgres {
         )
         .with(CONNECTIONS, block.value.connections().to_string())
         .with(TIMEOUT, limit(block.value.timeout()))
-        .with(SLOW, limit(block.value.slow()));
+        .with(LOGGED_AFTER, limit(block.value.logged_after()));
         let step = match postgres::served_names(config) {
             Some(names) => step
                 .with(CLIENTS, clients(config, &block.value))
@@ -278,7 +278,7 @@ impl Module for Postgres {
 const CHECKPOINTED: &str = "checkpointed";
 
 /// The unit that has the server write out every change it holds before the
-/// backup snapshots its databases' subvolume (round 15, V6): a `CHECKPOINT`,
+/// backup snapshots its databases' dataset (round 15, V6): a `CHECKPOINT`,
 /// which blocks nothing, as its superuser over the socket. The snapshot is
 /// then the state after a power cut with nothing left to replay but what came
 /// after it.
@@ -505,7 +505,7 @@ struct Settings {
     connections: u32,
     /// The two limits, in milliseconds; PostgreSQL's 0 and -1 for none.
     timeout: Option<u64>,
-    slow: Option<u64>,
+    logged_after: Option<u64>,
 }
 
 impl Settings {
@@ -540,7 +540,7 @@ impl Settings {
                 .parse()
                 .map_err(|_| unsupported(CONNECTIONS))?,
             timeout: number(TIMEOUT)?,
-            slow: number(SLOW)?,
+            logged_after: number(LOGGED_AFTER)?,
         })
     }
 }
@@ -640,7 +640,7 @@ fn configuration(major: u32, settings: &Settings, serves: bool) -> String {
         out,
         "log_min_duration_statement = {}",
         settings
-            .slow
+            .logged_after
             .map_or_else(|| "-1".to_owned(), |milliseconds| milliseconds.to_string())
     );
     out
@@ -868,13 +868,28 @@ mod tests {
         take_away_what_the_package_brought,
     };
 
+    /// The one machine of the project `project`, whose file is `machine`,
+    /// assembled as `atomos validate` assembles it.
+    fn one_of_a_project(project: &str, machine: &str) -> atomos_config::schema::Config {
+        use atomos_config::project;
+        let read = project::read(project::FILE, project)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let entry = &read.machines[0];
+        let file = project::machine(&entry.file(), machine)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .remove(0)
+            .2
+    }
+
     /// The settings where the configuration gives none.
     const DEFAULTS: Settings = Settings {
         share: Some(12),
         size: None,
         connections: 100,
         timeout: None,
-        slow: None,
+        logged_after: None,
     };
 
     #[test]
@@ -899,7 +914,7 @@ mod tests {
                 size: Some(512 * 1024),
                 connections: 40,
                 timeout: Some(30_000),
-                slow: Some(500),
+                logged_after: Some(500),
             },
             false,
         );
@@ -968,20 +983,19 @@ mod tests {
     fn a_client_from_the_internet_is_let_in_from_everywhere() {
         // Q-336: the network the internet reaches into is everywhere, over
         // both families; a network of one's own is its range.
-        let config = atomos_config::read(
-            "t.yaml",
-            "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\nnetworks:\n  - \
-             name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  - \
-             name: home\n    role: provider\n    vlan: 10\n    address: 192.168.1.1/24\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  databases:\n    - name: \
-             notes\n  clients:\n    - name: reporting\n      reachable_from: [home, uplink]\n      \
-             databases:\n        - database: notes\n",
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let config = one_of_a_project(
+            "name: gw\ndomain: example.org\nnetworks:\n  - name: uplink\n    internet: \
+             exposed\n  - name: home\n    range: 192.168.1.0/24\n    vlan: 10\nmachines:\n  \
+             - name: gw\n    instances: one\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: \
+             home\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
+             databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
+             reachable_from: [home, uplink]\n      databases:\n        - database: notes\n",
+        );
         let block = config.postgres.as_ref().expect("a postgres block");
         assert_eq!(
             clients(&config, &block.value),
-            "reporting\tnotes\twrite\t192.168.1.0/24,0.0.0.0/0,::/0"
+            "reporting\tnotes\tread\t192.168.1.0/24,0.0.0.0/0,::/0"
         );
     }
 
@@ -1078,8 +1092,10 @@ mod tests {
     fn a_size_the_planner_writes_is_the_size_the_module_reads() {
         use atomos_modulekit::module::Module as _;
 
-        let config: atomos_config::schema::Config = serde_saphyr::from_str(
-            "name: gw\npostgres:\n  memory: 512MiB\n  databases:\n    - name: notes\n",
+        let config = atomos_config::project::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "postgres:\n  memory: 512MiB\n  databases:\n    - name: notes\n",
         )
         .expect("a configuration");
         let steps = super::Postgres

@@ -6,15 +6,13 @@ description: The studio's database
 
 networks:
   - network: servers
-    role: consumer
 
-storage:
-  pools:
-    - name: data
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
 
 postgres:
   databases:
@@ -32,13 +30,14 @@ postgres:
   clients:
     - name: timesheets
       reachable_from: [servers]
+      # It records the hours, so it writes; a client only reads unless
+      # its database says `access: write`.
       databases:
         - database: hours
+          access: write
 
 backup:
   to: offsite
-  key: vault:db-backup-key
-  repository: vault:db-backup-repository
 
 # The keyring issues the server's certificate at every start from a vault
 # opened at boot: here by its passphrase, typed at the console. The TPM is to

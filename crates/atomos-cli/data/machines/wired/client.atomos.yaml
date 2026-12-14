@@ -15,15 +15,15 @@ networks:
     role: consumer
     address: dhcp
     way_out: true
-    port: trunk
+    socket: trunk
     tagged: false
   - network: guests
     role: consumer
     address: dhcp
-    port: trunk
+    socket: trunk
     tagged: true
 
 bonds:
   - name: trunk
     mode: lacp
-    ports: [pci-0000:00:10.0, pci-0000:00:11.0]
+    sockets: [pci-0000:00:10.0, pci-0000:00:11.0]

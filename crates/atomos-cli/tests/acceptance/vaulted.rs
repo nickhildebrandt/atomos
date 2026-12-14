@@ -17,7 +17,7 @@ use super::vm::in_its_project;
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
 /// card: the drivers module's scenario.
-pub(crate) const RADIO_CONFIGURATION: &str = "data/machines/radio.atomos.yaml";
+pub(crate) const RADIO_CONFIGURATION: &str = "data/machines/radio/radio.atomos.yaml";
 
 /// A virtual machine that opens its vault from its hypervisor.
 const VAULTED_CONFIGURATION: &str = "data/machines/vaulted/vaulted.atomos.yaml";

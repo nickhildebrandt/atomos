@@ -2355,14 +2355,14 @@ fn systemd_reads_a_change_as_it_was_written() {
 
 // --- mounts (Q-061) ----------------------------------------------------------
 
-/// A mount of the pool `system`'s subvolume `srv` at this path.
+/// A mount of the pool `system`'s dataset `srv` at this path.
 fn mount_at(path: &str) -> Mount {
     Mount {
         what: "/dev/disk/by-label/system".to_owned(),
         path: path.to_owned(),
         kind: "btrfs".to_owned(),
         options: vec!["subvol=/srv".to_owned()],
-        because: "The subvolume srv of the pool system".to_owned(),
+        because: "The dataset srv of the pool system".to_owned(),
     }
 }
 

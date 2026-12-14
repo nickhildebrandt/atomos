@@ -105,7 +105,14 @@ fn a_tunnel_no_machine_ends_is_refused() {
         "network: vpn\n    role: consumer\n    address: 10.99.0.1",
     );
     let files = "networks:\n  - network: vpn\n    role: consumer\n    address: 10.99.0.5\n";
-    let Err(Error::Contradiction(refused)) = assembled(TUNNELLED, &[&unended, files]) else {
+    // `vpn` then somebody else's, which the project says the internet is
+    // not on.
+    let unprovided = TUNNELLED.replacen(
+        "          key: generate\nmachines:",
+        "          key: generate\n    internet: none\nmachines:",
+        1,
+    );
+    let Err(Error::Contradiction(refused)) = assembled(&unprovided, &[&unended, files]) else {
         panic!("a tunnel no machine ends");
     };
     assert_eq!(refused.path, "atomos.project.yaml", "{refused}");
@@ -138,7 +145,7 @@ fn a_tunnel_no_machine_ends_is_refused() {
         "{refused}"
     );
     // A peer nothing would check is refused with it, rather than read.
-    let outside = TUNNELLED.replace("address: 10.99.0.2", "address: 10.98.0.2");
+    let outside = unprovided.replace("address: 10.99.0.2", "address: 10.98.0.2");
     let Err(Error::Contradiction(refused)) = assembled(&outside, &[&unended, files]) else {
         panic!("a tunnel no machine ends, with a peer outside its network");
     };

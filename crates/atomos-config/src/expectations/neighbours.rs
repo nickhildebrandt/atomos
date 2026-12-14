@@ -34,11 +34,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// machine of the project runs every network the device is on, as the
 /// prober hands its own one address to whoever asks.
 fn apart(config: &Config) -> Vec<Expectation> {
-    let Some(written) = config
-        .device_of()
-        .and(config.system.as_ref())
-        .and_then(|system| system.hostname.as_ref())
-    else {
+    let Some(written) = config.device_of().and(config.hostname.as_ref()) else {
         return Vec::new();
     };
     if config

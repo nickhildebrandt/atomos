@@ -25,7 +25,7 @@ Read from the packages themselves (`postgresql-17` 17.11-0+deb13u1,
   `/etc/postgresql-common/createcluster.conf` — a file `ucf` keeps — or another
   cluster already exists. In the build sandbox that is a cluster in the image:
   made by the package's script, identical in every image built from the
-  configuration, and under the pool's subvolume once that is mounted over it.
+  configuration, and under the pool's dataset once that is mounted over it.
 - **Access, as `pg_createcluster` writes it:** `peer` for the socket and
   `scram-sha-256` for TCP — no `trust` anywhere; `listen_addresses` is
   `localhost`, and `ssl = on` with the snakeoil certificate.
@@ -41,7 +41,7 @@ run by units of atomos's own, Debian's programs inside them (Q-257 d):
 `Type=notify`, its configuration and its access file written by the build
 under `/etc/atomos/postgresql/`, and every line it says in the journal --
 Debian's `pg_ctlcluster` writes a log file, which the journal rule forbids.
-The data area is a subvolume of atomos's on the first pool, mounted at
+The data area is a dataset of atomos's on the first pool, mounted at
 `/var/lib/postgresql`, as Caddy's is at `/var/lib/caddy`; without a pool it
 is in memory, and the build warns (Q-172).
 
@@ -55,7 +55,7 @@ is in memory, and the build warns (Q-172).
    at all, `ssl = off` until a network asks for it, the access file with
    `peer` over the socket and nothing else; the unit confined by a drop-in
    (§12), with its ceiling measured.
-3. **The data, at boot**: the cluster made on the pool's subvolume when it is
+3. **The data, at boot**: the cluster made on the pool's dataset when it is
    empty — the one thing a first boot does that belongs nowhere else (master
    prompt §14) — and refused, naming both majors, when a cluster of another
    major is there (Q-141). Then each declared database and its owner made

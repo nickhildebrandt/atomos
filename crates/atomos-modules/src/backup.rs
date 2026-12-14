@@ -403,9 +403,8 @@ impl Module for Backup {
         // Every pool holds a dataset: the first the journal's, and any other
         // one the configuration mounts, or the check step refuses it.
         let pools: Vec<&str> = config
-            .storage
+            .pools
             .iter()
-            .flat_map(|storage| &storage.pools)
             .map(|pool| pool.name.value.as_str())
             .collect();
         let mut step = apt::installing(
@@ -418,10 +417,10 @@ impl Module for Backup {
         )
         .declared("backup.to", at(&backup.to))
         .with("machine", repository_of(config).to_owned())
-        .with("to", target.to.value.clone())
+        .with("to", target.url.value.clone())
         .with("host_key", target.host_key.value.clone())
-        .with("key", backup.key.value.entry().to_owned())
-        .with("repository", backup.repository.value.entry().to_owned())
+        .with("key", backup.login(&config.name.value))
+        .with("repository", backup.repository(&config.name.value))
         .with("every", backup.calendar())
         .with("pools", pools.join(" "));
         for pool in &pools {

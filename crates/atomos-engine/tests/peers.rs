@@ -23,18 +23,19 @@ use atomos_engine::material::{Given, Material, WireGuardPair};
 /// A machine whose VPN has a device whose pair the build makes, reached at
 /// its public network's fixed address: an address the test's namespace needs
 /// no resolver for.
-const PEERED: &str = "name: gw\ndomain: home.arpa\n\
-                      networks:\n  - name: external\n    role: consumer\n    address: \
-                      203.0.113.7/24\n    gateway: 203.0.113.1\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
-                      address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                      wireguard:\n  - network: vpn\n    port: 51821\n    peers:\n      - name: \
-                      sensor-hall\n        address: 10.99.0.2\n        key: generate\nvault:\n  \
-                      unlock: passphrase\n";
+const PEERED: (&str, &str) = (
+    "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: vpn\n    \
+     range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+     sensor-hall\n          address: 10.99.0.2\n          key: generate\n",
+    "networks:\n  - network: external\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n  \
+     - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+     unlock: passphrase\n",
+);
 
 #[test]
 #[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
 fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
-    let config = atomos_config::read("gw.yaml", PEERED).expect("the fixture parses");
+    let config = common::on(PEERED.0, PEERED.1);
     let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
     let (_, device) = material.pairs().next().expect("the device's pair");
     let server = WireGuardPair::made().expect("the server's");

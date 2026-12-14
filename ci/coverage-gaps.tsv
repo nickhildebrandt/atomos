@@ -5,12 +5,12 @@
 crates/atomos-cli/src/build.rs	181
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	102
-crates/atomos-cli/src/machine.rs	46
+crates/atomos-cli/src/machine.rs	28
 crates/atomos-cli/src/main.rs	70
 crates/atomos-cli/src/material.rs	9
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/reading.rs	12
+crates/atomos-cli/src/reading.rs	9
 crates/atomos-cli/src/testing/booting.rs	526
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	73
@@ -27,10 +27,9 @@ crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	8
 crates/atomos-cli/src/vault.rs	39
 crates/atomos-cli/src/write_image.rs	133
-crates/atomos-config/src/coherence/postgres.rs	7
 crates/atomos-config/src/expectations/wire.rs	26
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	27
+crates/atomos-config/src/project/mod.rs	13
 crates/atomos-config/src/schema/units.rs	32
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	8
@@ -89,7 +88,7 @@ crates/atomos-modules/src/dyndns.rs	4
 crates/atomos-modules/src/files.rs	7
 crates/atomos-modules/src/identity.rs	2
 crates/atomos-modules/src/kernel.rs	2
-crates/atomos-modules/src/kiosk.rs	2
+crates/atomos-modules/src/kiosk.rs	1
 crates/atomos-modules/src/networkmanager.rs	1
 crates/atomos-modules/src/postgres.rs	11
 crates/atomos-modules/src/ssh.rs	2
@@ -133,7 +132,6 @@ crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	123
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/project.rs	3
 crates/atomos-testkit/src/qemu.rs	315
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3

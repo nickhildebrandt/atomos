@@ -67,8 +67,8 @@ which is what makes the oracles real rather than aspirational.
 
 `target: vm` in the schema, `/etc/atomos/target` saying `vm`, and the rules that
 follow: a VM is built as one `qcow2` and nothing else, and a `qcow2` is asked of
-nothing but a VM. Pools are sized under `vm.pools`, at the level of the image
-(Q-070); each is one partition, so `disks: 1`. First-boot work is remembered
+nothing but a VM. Each pool says its partition's `capacity`, which a VM requires
+and every other target refuses (Q-070); each is one partition, so `disks: 1`. First-boot work is remembered
 when there is a pool and repeats when there is none (Q-071) — derived, printed,
 and claimed on the running machine.
 

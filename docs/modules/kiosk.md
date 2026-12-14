@@ -10,7 +10,7 @@ freely:
   account, in a login session on the first console; in it **Chromium**, in kiosk
   mode, shows the page — and goes nowhere but the page's origin and what
   `allow` lists, and not to what `deny` lists. **Or an application**: Weston again, with the command in it
-  instead of the browser; or, on `display: console`, the command alone on the
+  instead of the browser; or, on `display: text`, the command alone on the
   first console, drawing in text. Weston starts what it shows itself and stops
   when it does, so a program that exits is a unit systemd starts again rather
   than an empty screen.
@@ -21,10 +21,10 @@ freely:
   that serves the page, when the block names one.
 
 It speaks the machine's language and types on the machine's keyboard: both are
-read from where they already live — `system.locale` and `system.keyboard` — and
+read from where they already live — `locale` and `keyboard` — and
 not written into the block a second time
 ([a block may require what another declares](../../CONTRIBUTING.md#a-block-may-require-what-another-declares)).
-Which graphics stack draws it is `drivers`' to say. On Wayland, always: nothing
+Which graphics stack draws it is `hardware`'s to say. On Wayland, always: nothing
 atomos ships brings an X server
 ([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)), which
 is the reason it is Weston rather than `cage` (Q-109); an application shown in
@@ -40,7 +40,7 @@ atomos's own (§12a).
 | `kiosk.allow` | list of entries | none | no | Where the page may go besides its own origin. An entry is a scheme, a host — with `*.` before it for the host and every name under it — a port if not the scheme's, and the start of a path: `https://cdn.example.com`, `https://*.example.com`, `https://example.com/docs/`. Only with `url` |
 | `kiosk.deny` | list of entries | none | no | Where it may not go, though `allow` or its own origin would let it: the same form, `https://intranet.example.com/admin/`. The entry that says the most about an address decides it ([below](#where-the-page-may-go)). Only with `url` |
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
-| `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
+| `kiosk.display` | `graphical` or `text` | `graphical` | no | What it is shown on: a graphical screen, Weston's kiosk shell, or text alone on the first console with no display server, for a command that draws in text. A page needs a graphical screen |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
 
 Absent, the machine shows nothing of its own accord.
@@ -49,9 +49,9 @@ What it takes from elsewhere, and what it decides from that:
 
 | Read from | What it decides |
 | --- | --- |
-| `system.keyboard` | Weston's layout (`keymap_layout`), on a `pc105` |
-| `system.locale` | The language Chromium speaks, which every service starts with; and whether Chromium's other languages are installed — `chromium-l10n`, a hundred megabytes, for every locale but American English and none |
-| `drivers` | Whether the unit may open the graphics card's render node: only when a graphics category is named, and only on Weston. Without one, Weston and Chromium draw with Mesa's software renderer |
+| `keyboard` | Weston's layout (`keymap_layout`), on a `pc105` |
+| `locale` | The language Chromium speaks, which every service starts with; and whether Chromium's other languages are installed — `chromium-l10n`, a hundred megabytes, for every locale but American English and none |
+| `hardware` | Whether the unit may open the graphics card's render node: only when a graphics category is named, and only on Weston. Without one, Weston and Chromium draw with Mesa's software renderer |
 
 ## Prerequisites
 
@@ -96,7 +96,7 @@ The session:
   to another.
 - **The screen and the input are logind's to hand over.** The unit's device
   policy is closed: the console is the one device it opens itself, and the
-  graphics card's render node the one more when `drivers` names a card. **On
+  graphics card's render node the one more when `hardware` names a card. **On
   the unit, and not on the session:** logind moves the session's processes
   into a scope of its own, which the unit's cgroup — and with it the device
   policy — does not reach, while everything systemd sets when it starts a
@@ -213,7 +213,7 @@ reaches is what it allows. Left out of its copy of the policy is one line,
 `DeveloperToolsAvailability`: headless Chromium hands back what it loaded
 through the developer tools, which the kiosk's policy takes away.
 
-On the console, `display: console`: the command has the first console as its
+On the console, `display: text`: the command has the first console as its
 terminal and writes to it (`StandardOutput=tty`), in a session logind knows; no
 compositor is installed or started.
 
@@ -321,7 +321,7 @@ process called `chromium` of the test's own account, with an address that holds
 a `'`: found for the right account and address, not for another of either.
 
 **Acceptance (L4).** `a_kiosk_starts_from_its_disk_into_the_page_it_shows`
-(`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/lobby/kiosk.atomos.yaml)
+(`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/lobby/kiosk01.atomos.yaml)
 showing a page the host serves, signed with the test's db key, starts it from
 its disk as an installed PC -- Secure Boot on firmware that enrols the key,
 a TPM (`swtpm`), a screen -- and reads the screen with QEMU's `screendump`:
@@ -397,7 +397,7 @@ kiosk:
   url: https://intranet.example.com/lobby
 ```
 
-Realistic: [the kiosk example](../../examples/lobby/kiosk.atomos.yaml) — an
+Realistic: [the kiosk example](../../examples/lobby/kiosk01.atomos.yaml) — an
 installed machine that keeps nothing, in German, on a German keyboard.
 
 ## See also

@@ -7,10 +7,11 @@ name: first-image
 # The one name the machines answer to, inside and out.
 # domain: example.com
 
-# Where the machines are; a machine's clock is its site's.
-sites:
-  - name: first-image
-    timezone: UTC
+# Where the machines are; a machine's clock is its site's, and UTC
+# without one.
+# sites:
+#   - name: first-image
+#     timezone: Europe/Berlin
 
 # Every network, once: a machine says only that it is on one.
 # networks:

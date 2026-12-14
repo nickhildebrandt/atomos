@@ -6,4 +6,6 @@ status: planned
 
 # Upgrading
 
-Former spellings of the configuration and how each is translated when you upgrade.
+What changes between releases and what you do about each. Until 1.0 the
+configuration's format may change without a translation; from 1.0 on, every
+earlier form of a file is still read.

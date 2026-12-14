@@ -14,7 +14,6 @@ description: The studio's intranet
 
 networks:
   - network: servers
-    role: consumer
 
 files:
   - from: ./intranet

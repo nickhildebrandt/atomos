@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from the `system` block.
+//! Expectations derived from the machine's identity: `hostname`,
+//! `timezone`, `keyboard`, `locale` and `sleep`.
 //!
 //! Each of the four settings produces at least two checks: one that the file
 //! carrying it says what it should, and one that the running system actually
@@ -10,19 +11,16 @@
 use serde_saphyr::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::{Config, Sleep, System};
+use crate::schema::{Config, Sleep};
 
-/// The `system` block, declared or entirely defaulted.
+/// The machine's identity, declared or entirely defaulted.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let default = System::default();
-    let system = config.system.as_ref().unwrap_or(&default);
-
-    let mut out = hostname(config, system);
+    let mut out = hostname(config);
     out.extend(fully_qualified_name(config));
-    out.extend(timezone(config, system));
-    out.extend(keyboard(system));
-    out.extend(locale(system));
-    out.extend(sleep(system));
+    out.extend(timezone(config));
+    out.extend(keyboard(config));
+    out.extend(locale(config));
+    out.extend(sleep(config));
     out.push(root_cannot_be_logged_into());
     out.push(no_policy_against_starting_services());
     out
@@ -92,10 +90,10 @@ fn root_cannot_be_logged_into() -> Expectation {
 /// -- and on a machine its settings name, it is theirs: what the hostname
 /// module writes is what is claimed (`Config::hostname_or_default`). Said of
 /// the line the name is written on: in a project, the machine's entry.
-fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
+fn hostname(config: &Config) -> Vec<Expectation> {
     let value = config.hostname_or_default().to_owned();
-    let origin = match &system.hostname {
-        Some(h) => Origin::declared("system.hostname", h.defined.line()),
+    let origin = match &config.hostname {
+        Some(h) => Origin::declared("hostname", h.defined.line()),
         None => Origin::declared("name", config.name.defined.line()),
     };
     if let Some(class) = config.device_of() {
@@ -172,8 +170,8 @@ fn device_named(class: &str, then: &str) -> String {
 
 /// With a domain, the machine has a fully qualified name, and it is one name.
 ///
-/// Coherence has already refused a hostname that carries a domain of its own
-/// beside `domain`, so the two compose without ambiguity. The claim is worth
+/// The host name is a machine's name, which holds no dot, so the two compose
+/// without ambiguity. The claim is worth
 /// making separately from the hostname because it is the one that fails when
 /// `/etc/hosts` is wrong: `hostname` reads a file, `hostname -f` resolves.
 fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
@@ -200,11 +198,11 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     }]
 }
 
-fn timezone(config: &Config, system: &System) -> Vec<Expectation> {
-    let value = system.timezone_or_default().to_owned();
-    let origin = system.timezone.as_ref().map_or_else(
-        || Origin::defaulted("system.timezone"),
-        |zone| super::system_or_site(config, ("system.timezone", "sites.timezone"), zone),
+fn timezone(config: &Config) -> Vec<Expectation> {
+    let value = config.timezone_or_default().to_owned();
+    let origin = config.timezone.as_ref().map_or_else(
+        || Origin::defaulted("timezone"),
+        |zone| super::system_or_site(config, ("timezone", "sites.timezone"), zone),
     );
     vec![
         Expectation {
@@ -227,9 +225,9 @@ fn timezone(config: &Config, system: &System) -> Vec<Expectation> {
     ]
 }
 
-fn keyboard(system: &System) -> Vec<Expectation> {
-    let value = system.keyboard_or_default().to_owned();
-    let origin = origin_of(system.keyboard.as_ref(), "system.keyboard");
+fn keyboard(config: &Config) -> Vec<Expectation> {
+    let value = config.keyboard_or_default().to_owned();
+    let origin = origin_of(config.keyboard.as_ref(), "keyboard");
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -260,7 +258,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "system:keyboard/live".to_owned(),
             level: Level::Three,
-            origin: origin_of(system.keyboard.as_ref(), "system.keyboard"),
+            origin: origin_of(config.keyboard.as_ref(), "keyboard"),
             check: Check::ConsoleKeymapIs { layout: value },
         },
         keymap_compiled_once(origin),
@@ -296,9 +294,9 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
     }
 }
 
-fn locale(system: &System) -> Vec<Expectation> {
-    let value = system.locale_or_default().to_owned();
-    let origin = origin_of(system.locale.as_ref(), "system.locale");
+fn locale(config: &Config) -> Vec<Expectation> {
+    let value = config.locale_or_default().to_owned();
+    let origin = origin_of(config.locale.as_ref(), "locale");
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -342,7 +340,7 @@ fn locale(system: &System) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::CommandOutputContains {
                 argv: argv(&["locale", "-a"]),
-                needle: as_compiled(system.locale_or_default()),
+                needle: as_compiled(config.locale_or_default()),
             },
         },
         // The other half: there is one file, under two names. systemd reads
@@ -408,11 +406,11 @@ pub const SLEEP_CONFIGURATION: &str = "/etc/systemd/sleep.conf.d/atomos.conf";
 /// itself, and asked to suspend it says it cannot. Nothing is claimed of one
 /// that may sleep: it is the system's own behaviour, which no file of
 /// atomos's says, and whether it can is the hardware's.
-fn sleep(system: &System) -> Vec<Expectation> {
-    if system.sleep_or_default() != Sleep::Never {
+fn sleep(config: &Config) -> Vec<Expectation> {
+    if config.sleep_or_default() != Sleep::Never {
         return Vec::new();
     }
-    let origin = origin_of(system.sleep.as_ref(), "system.sleep");
+    let origin = origin_of(config.sleep.as_ref(), "sleep");
     let property = |name: &str| {
         argv(&[
             "busctl",

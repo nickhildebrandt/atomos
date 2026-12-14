@@ -5,35 +5,38 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, Member, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Member};
 use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
-use super::config;
+use super::common::claims::claims_on;
 
 #[test]
 fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     // Three networks make six ordered pairs. One rule permits one of them;
     // the other five are claims that traffic does not pass.
-    let source = indoc! {"
-        name: gw
+    let blocks = indoc! {"
         domain: home.arpa
         networks:
           - name: private
-            role: provider
             vlan: 40
-            address: 192.168.10.1/24
+            range: 192.168.10.0/24
           - name: guest
-            role: provider
             vlan: 50
-            address: 192.168.20.1/24
+            range: 192.168.20.0/24
           - name: external
-            role: consumer
-            address: pppoe
+            internet: exposed
+    "};
+    let source = indoc! {"
+        networks:
+          - network: private
+            role: provider
+          - network: guest
+            role: provider
+          - network: external
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            internet: exposed
         firewall:
           routes:
             - from: private
@@ -43,7 +46,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
         vault:
           unlock: passphrase
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims_on(blocks, source);
 
     let routes: Vec<&str> = expectations
         .iter()
@@ -64,27 +67,29 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
 
 #[test]
 fn a_pair_with_no_rule_is_claimed_from_the_default() {
-    let source = indoc! {"
-        name: gw
+    let blocks = indoc! {"
         domain: home.arpa
         networks:
           - name: private
-            role: provider
             vlan: 60
-            address: 192.168.10.1/24
+            range: 192.168.10.0/24
           - name: external
-            role: consumer
-            address: pppoe
+            internet: exposed
+    "};
+    let source = indoc! {"
+        networks:
+          - network: private
+            role: provider
+          - network: external
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
           unlock: passphrase
     "};
-    let claim = derive(&config(source))
+    let claim = claims_on(blocks, source)
         .into_iter()
         .find(|expectation| expectation.id == "firewall:closed/external->private")
         .expect("the closed claim");
@@ -95,45 +100,50 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
     assert!(matches!(claim.check, Check::DoesNotRouteFrom { .. }));
 }
 
-/// A gateway whose way out is narrowed to its printers, on one port.
+/// The project blocks of a gateway whose way out is narrowed to its
+/// printers, on one port: [`NARROWED`].
+const NARROWED_ON: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: private
+        vlan: 80
+        range: 192.168.10.0/24
+      - name: external
+        internet: exposed
+"};
+
+/// [`NARROWED_ON`]'s gateway.
 const NARROWED: &str = indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 80
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        firewall:
-          groups:
-            - name: printers
-              network: private
-              clients:
-                - address: 192.168.10.50
-                  mac: \"aa:bb:cc:dd:ee:ff\"
-              rate: 100/min
-          routes:
-            - from: private
-              to: external
-              only: [printers]
-              ports: [tcp/443]
-              rate: 1000/s
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
+    networks:
+      - network: private
+        role: provider
+      - network: external
+        pppoe:
+          username: ISP-user
+          password: vault:pppoe-isp
+    firewall:
+      client_groups:
+        - name: printers
+          network: private
+          clients:
+            - address: 192.168.10.50
+              mac: \"aa:bb:cc:dd:ee:ff\"
+          rate: 100/min
+      routes:
+        - from: private
+          to: external
+          client_groups: [printers]
+          ports: [tcp/443]
+          rate: 1000/s
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
 "};
 
 #[test]
 fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
-    let expectations = derive(&config(NARROWED));
+    let expectations = claims_on(NARROWED_ON, NARROWED);
     // What a narrowed route lets through is a host on the far network, through
     // this machine -- not this machine's own address there -- for a client of
     // the group it is narrowed to, as the first of them; and for a host on the
@@ -186,7 +196,7 @@ fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
 
 #[test]
 fn a_narrowed_route_claims_each_of_its_narrowings() {
-    let expectations = derive(&config(NARROWED));
+    let expectations = claims_on(NARROWED_ON, NARROWED);
     // What a narrowed route lets through is a host on the far network, through
     // this machine -- not this machine's own address there.
     let forwarded = expectations
@@ -281,7 +291,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
          new: 10/s\n",
     );
     assert_ne!(raised, NARROWED, "the group's rate is where it was");
-    let expectations = derive(&config(&raised));
+    let expectations = claims_on(NARROWED_ON, &raised);
     let find = |id: &str| {
         expectations
             .iter()
@@ -311,11 +321,11 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     for (id, field) in [
         (
             "firewall:ceiling/printers/concurrent",
-            "firewall.groups.connections.concurrent",
+            "firewall.client_groups.connections.concurrent",
         ),
         (
             "firewall:ceiling/printers/new",
-            "firewall.groups.connections.new",
+            "firewall.client_groups.connections.new",
         ),
     ] {
         assert_eq!(find(id).origin.field, field, "{id}");
@@ -331,7 +341,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
         );
     }
     // A group that says nothing of its own claims nothing of its own.
-    let ids: Vec<String> = derive(&config(NARROWED))
+    let ids: Vec<String> = claims_on(NARROWED_ON, NARROWED)
         .into_iter()
         .map(|expectation| expectation.id)
         .collect();
@@ -345,7 +355,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
         "      rate: 100/min\n",
         "      rate: 100/min\n      connections:\n        concurrent: 20000\n",
     );
-    let ids: Vec<String> = derive(&config(&concurrent))
+    let ids: Vec<String> = claims_on(NARROWED_ON, &concurrent)
         .into_iter()
         .map(|expectation| expectation.id)
         .collect();
@@ -360,14 +370,18 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     );
 }
 
-/// A gateway whose `private` to `external` has the entries `routes` lists.
+/// The project blocks of [`routing`]'s gateway: `private` it provides,
+/// `external` it joins, and `wan` the internet reaches into.
+const ROUTING_ON: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 80\n    \
+                          range: 192.168.10.0/24\n  - name: external\n    internet: none\n  - \
+                          name: wan\n    internet: exposed\n";
+
+/// A gateway of [`ROUTING_ON`] whose `private` to `external` has the
+/// entries `routes` lists.
 fn routing(routes: &str) -> String {
     format!(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    \
-         vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         firewall:\n  groups:\n    - name: printers\n      network: private\n      \
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  - \
+         network: external\n  - network: wan\nfirewall:\n  client_groups:\n    - name: printers\n      network: private\n      \
          clients:\n        - address: 192.168.10.50\n    - name: admins\n      network: private\n      \
          clients:\n        - address: 192.168.10.60\n  routes:\n{routes}\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
@@ -381,7 +395,7 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
     // rule -- and a narrowed entry with no ports claims every port nothing
     // else on the pair answers for.
     let narrowings = |routes: &str| -> Vec<(String, Check)> {
-        derive(&config(&routing(routes)))
+        claims_on(ROUTING_ON, &routing(routes))
             .into_iter()
             .filter(|expectation| expectation.id.starts_with("firewall:narrowed/"))
             .map(|expectation| (expectation.id, expectation.check))
@@ -397,7 +411,7 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
 
     assert_eq!(
         narrowings(
-            "    - from: private\n      to: external\n      only: [printers]\n      \
+            "    - from: private\n      to: external\n      client_groups: [printers]\n      \
              ports: [tcp/443, udp/123]\n"
         ),
         [
@@ -412,7 +426,7 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
         ]
     );
     assert_eq!(
-        narrowings("    - from: private\n      to: external\n      only: [printers]\n"),
+        narrowings("    - from: private\n      to: external\n      client_groups: [printers]\n"),
         [(
             "firewall:narrowed/private->external/any".to_owned(),
             narrowed(None, &[], &["group.printers"])
@@ -425,8 +439,8 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
     assert_eq!(
         narrowings(
             "    - from: private\n      to: external\n      ports: [tcp/80]\n    \
-             - from: private\n      to: external\n      only: [admins]\n      ports: [tcp/22]\n    \
-             - from: private\n      to: external\n      only: [printers]\n"
+             - from: private\n      to: external\n      client_groups: [admins]\n      ports: [tcp/22]\n    \
+             - from: private\n      to: external\n      client_groups: [printers]\n"
         ),
         [
             (
@@ -452,18 +466,23 @@ fn a_narrowing_exempts_only_what_is_open_on_its_own_pair() {
     let lab = routing(
         "    - from: private\n      to: lab\n      ports: [tcp/8080]\n    - from: lab\n      \
          to: external\n      ports: [tcp/25]\n    - from: private\n      to: external\n      \
-         only: [printers]\n",
+         client_groups: [printers]\n",
     )
     .replace(
-        "  - name: external\n",
-        "  - name: lab\n    role: provider\n    vlan: 81\n    address: 192.168.11.1/24\n  - \
-         name: external\n",
+        "  - network: external\n",
+        "  - network: lab\n    role: provider\n  - network: external\n",
     );
-    let narrowed: Vec<(String, Check)> = derive(&config(&lab))
-        .into_iter()
-        .filter(|expectation| expectation.id.starts_with("firewall:narrowed/"))
-        .map(|expectation| (expectation.id, expectation.check))
-        .collect();
+    let narrowed: Vec<(String, Check)> = claims_on(
+        &ROUTING_ON.replace(
+            "  - name: external\n",
+            "  - name: lab\n    vlan: 81\n    range: 192.168.11.0/24\n  - name: external\n",
+        ),
+        &lab,
+    )
+    .into_iter()
+    .filter(|expectation| expectation.id.starts_with("firewall:narrowed/"))
+    .map(|expectation| (expectation.id, expectation.check))
+    .collect();
     assert_eq!(
         narrowed,
         [(
@@ -483,8 +502,8 @@ fn a_narrowing_exempts_only_what_is_open_on_its_own_pair() {
 fn a_group_is_claimed_by_the_set_its_clients_are_matched_by() {
     // By address alone where any client is, by hardware and address where
     // every client is bound: the set nftables lists the group as.
-    let set = |source: &str| -> String {
-        match derive(&config(source))
+    let set = |blocks: &str, source: &str| -> String {
+        match claims_on(blocks, source)
             .into_iter()
             .find(|expectation| expectation.id == "firewall:group/printers")
             .expect("the group is claimed")
@@ -494,11 +513,12 @@ fn a_group_is_claimed_by_the_set_its_clients_are_matched_by() {
             other => panic!("{other:?}"),
         }
     };
-    assert_eq!(set(NARROWED), "set group.printers.bound {");
+    assert_eq!(set(NARROWED_ON, NARROWED), "set group.printers.bound {");
     assert_eq!(
-        set(&routing(
-            "    - from: private\n      to: external\n      only: [printers]\n"
-        )),
+        set(
+            ROUTING_ON,
+            &routing("    - from: private\n      to: external\n      client_groups: [printers]\n")
+        ),
         "set group.printers {"
     );
 }
@@ -509,7 +529,7 @@ fn an_address_is_kept_for_a_bound_client_only_where_this_machine_hands_them_out(
     // has nobody here to keep an address for it, however many networks this
     // machine does serve.
     let ids = |source: &str| -> Vec<String> {
-        derive(&config(source))
+        claims_on(NARROWED_ON, source)
             .into_iter()
             .map(|expectation| expectation.id)
             .filter(|id| id.starts_with("firewall:reserved/"))
@@ -519,7 +539,7 @@ fn an_address_is_kept_for_a_bound_client_only_where_this_machine_hands_them_out(
     let theirs = NARROWED
         .replace("      network: private\n", "      network: external\n")
         .replace("      rate: 100/min\n", "")
-        .replace("      only: [printers]\n", "");
+        .replace("      client_groups: [printers]\n", "");
     assert_eq!(ids(&theirs), Vec::<String>::new());
 }
 
@@ -528,11 +548,14 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     // Two entries narrowed to two groups, on different ports and with
     // different ceilings: each rate is its entry's, the narrowing and a port
     // both name are the pair's, and no two claims share a name.
-    let expectations = derive(&config(&routing(
-        "    - from: private\n      to: external\n      only: [printers]\n      \
+    let expectations = claims_on(
+        ROUTING_ON,
+        &routing(
+            "    - from: private\n      to: external\n      client_groups: [printers]\n      \
          ports: [tcp/443]\n      rate: 10/s\n    - from: private\n      to: external\n      \
-         only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/s\n",
-    )));
+         client_groups: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/s\n",
+        ),
+    );
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -554,9 +577,10 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
 
     // An entry open to the whole network is the pair's only one, and its rate
     // is named by the pair alone.
-    let expectations = derive(&config(&routing(
-        "    - from: private\n      to: external\n      rate: 10/s\n",
-    )));
+    let expectations = claims_on(
+        ROUTING_ON,
+        &routing("    - from: private\n      to: external\n      rate: 10/s\n"),
+    );
     assert!(
         expectations
             .iter()
@@ -567,36 +591,40 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
 #[test]
 fn a_group_without_a_rate_or_a_mac_claims_neither() {
     // A claim follows from a declaration, not from the shape of the type.
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 90
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        firewall:
-          groups:
-            - name: printers
-              network: private
-              clients:
-                - address: 192.168.10.50
-          routes:
-            - from: private
-              to: external
-              only: [printers]
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "}));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 90
+                range: 192.168.10.0/24
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            firewall:
+              client_groups:
+                - name: printers
+                  network: private
+                  clients:
+                    - address: 192.168.10.50
+              routes:
+                - from: private
+                  to: external
+                  client_groups: [printers]
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -611,23 +639,27 @@ fn dhcp_is_only_claimed_where_it_serves() {
     // It is not routed by anybody, so "reachable from another network" is not
     // a state it can be in and a claim about it would be noise. Without a pool
     // there is nothing to serve, and the claim turns round.
-    let without = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        networks:
-          - name: private
-            role: provider
-            vlan: 110
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
+    let without = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 110
+                range: 192.168.10.0/24
+              - name: wan
+                internet: exposed
+        "},
+        indoc! {"
+            vault:
+              unlock: passphrase
+            networks:
+              - network: private
+                role: provider
+              - network: wan
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+        "},
+    );
     let ids: Vec<&str> = without
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -648,28 +680,31 @@ fn dhcp_is_only_claimed_where_it_serves() {
         }
     ));
 
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 110
-            address: 192.168.10.1/24
-            dhcp:
-              range: 192.168.10.100-192.168.10.200
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "}));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 110
+                range: 192.168.10.0/24
+                dhcp: 192.168.10.100-192.168.10.200
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -687,39 +722,43 @@ fn dhcp_is_only_claimed_where_it_serves() {
 fn a_client_may_carry_its_own_limit() {
     // The innermost of the three levels: a group limit caps the group
     // together, this catches one outlier inside it.
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 120
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        firewall:
-          groups:
-            - name: printers
-              network: private
-              rate: 1000/min
-              clients:
-                - address: 192.168.10.50
-                  rate: 100/min
-          routes:
-            - from: private
-              to: external
-              only: [printers]
-              rate: 10000/min
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "}));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 120
+                range: 192.168.10.0/24
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            firewall:
+              client_groups:
+                - name: printers
+                  network: private
+                  rate: 1000/min
+                  clients:
+                    - address: 192.168.10.50
+                      rate: 100/min
+              routes:
+                - from: private
+                  to: external
+                  client_groups: [printers]
+                  rate: 10000/min
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -738,9 +777,10 @@ fn a_client_may_carry_its_own_limit() {
 fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     // Q-124: a way left out is not held, so it is not claimed either; each
     // way that is, from the line it was written on.
-    let expectations = derive(&config(&routing(
-        "    - from: private\n      to: external\n      download: 10MiB/s\n",
-    )));
+    let expectations = claims_on(
+        ROUTING_ON,
+        &routing("    - from: private\n      to: external\n      download: 10MiB/s\n"),
+    );
     let ingress = expectations
         .iter()
         .find(|expectation| expectation.id == "firewall:rate/private->external/ingress")
@@ -752,7 +792,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         "and the way left out is not"
     );
     assert_eq!(ingress.origin.field, "firewall.routes.download");
-    assert_eq!(ingress.origin.line, Some(30), "the line `download:` is on");
+    assert_eq!(ingress.origin.line, Some(21), "the line `download:` is on");
     let Check::CommandOutputContains { argv, needle } = &ingress.check else {
         panic!("{:?}", ingress.check);
     };
@@ -763,16 +803,19 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     assert_eq!(needle, "rate over 10 mbytes/second");
 
     // And the way out from its own line, where both are given apart.
-    let expectations = derive(&config(&routing(
-        "    - from: private\n      to: external\n      download: 10MiB/s\n      \
+    let expectations = claims_on(
+        ROUTING_ON,
+        &routing(
+            "    - from: private\n      to: external\n      download: 10MiB/s\n      \
          upload: 1MiB/s\n",
-    )));
+        ),
+    );
     let egress = expectations
         .iter()
         .find(|expectation| expectation.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
     assert_eq!(egress.origin.field, "firewall.routes.upload");
-    assert_eq!(egress.origin.line, Some(31), "the line `upload:` is on");
+    assert_eq!(egress.origin.line, Some(22), "the line `upload:` is on");
 }
 
 #[test]
@@ -782,30 +825,33 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // approached would say "53 answers from guests" for the guests' resolver
     // and "53 does not answer from guests" for the private one -- and one of
     // the two would fail whatever the machine did.
-    let source = indoc! {"
-        name: gw
+    let blocks = indoc! {"
         domain: home.arpa
+        networks:
+          - name: private
+            vlan: 140
+            range: 192.168.10.0/24
+          - name: guests
+            vlan: 150
+            range: 192.168.20.0/24
+          - name: wan
+            internet: exposed
+    "};
+    let source = indoc! {"
         vault:
           unlock: passphrase
         networks:
-          - name: private
+          - network: private
             role: provider
-            vlan: 140
-            address: 192.168.10.1/24
-          - name: guests
+          - network: guests
             role: provider
-            vlan: 150
-            address: 192.168.20.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
+          - network: wan
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
     let mut open = std::collections::BTreeSet::new();
     let mut closed = std::collections::BTreeSet::new();
-    for expectation in derive(&config(source)) {
+    for expectation in claims_on(blocks, source) {
         match expectation.check {
             Check::PortReachableFrom { network, on, port } => {
                 open.insert((network, on, port));
@@ -828,24 +874,26 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
 fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
     // With every client bound, the ruleset has no set that ignores hardware,
     // so that it is absent is the claim -- after the bound set is there.
-    let source = indoc! {"
-        name: gw
+    let blocks = indoc! {"
         domain: home.arpa
+        networks:
+          - name: private
+            vlan: 20
+            range: 192.168.10.0/24
+          - name: external
+            internet: exposed
+    "};
+    let source = indoc! {"
         vault:
           unlock: passphrase
         networks:
-          - name: private
+          - network: private
             role: provider
-            vlan: 20
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: dhcp
-            internet: exposed
+          - network: external
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         firewall:
-          groups:
+          client_groups:
             - name: printers
               network: private
               clients:
@@ -854,9 +902,9 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
           routes:
             - from: private
               to: external
-              only: [printers]
+              client_groups: [printers]
     "};
-    let claim = derive(&config(source))
+    let claim = claims_on(blocks, source)
         .into_iter()
         .find(|claim| claim.id == "firewall:member_mac/printers/192.168.10.51")
         .expect("the bound-only claim");
@@ -877,7 +925,7 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
         "      clients:\n",
         "      clients:\n        - address: 192.168.10.50\n",
     );
-    let claim = derive(&config(&mixed))
+    let claim = claims_on(blocks, &mixed)
         .into_iter()
         .find(|claim| claim.id == "firewall:member_mac/printers/192.168.10.51")
         .expect("the bound-only claim");
@@ -913,10 +961,8 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     let groups: Vec<String> = (10..22)
         .map(|number| format!("a-group-whose-name-is-long-{number}"))
         .collect();
-    let mut source = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                      networks:\n  - name: private\n    role: provider\n    vlan: \
-                      80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
-                      consumer\n    address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\nfirewall:\n  groups:\n"
+    let mut source = "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                      provider\n  - network: external\n  - network: wan\nfirewall:\n  client_groups:\n"
         .to_owned();
     for (index, group) in groups.iter().enumerate() {
         let _ = write!(
@@ -931,11 +977,11 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     }
     let _ = write!(
         source,
-        "  routes:\n    - from: private\n      to: external\n      only: [{}]\n      rate: \
+        "  routes:\n    - from: private\n      to: external\n      client_groups: [{}]\n      rate: \
          10/s\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         groups.join(", ")
     );
-    let expectations = derive(&config(&source));
+    let expectations = claims_on(ROUTING_ON, &source);
     let needle = |prefix: &str| -> String {
         let claim = expectations
             .iter()

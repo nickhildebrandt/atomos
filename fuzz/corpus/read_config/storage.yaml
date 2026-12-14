@@ -1,9 +1,0 @@
-name: gw
-storage:
-  pools:
-    - name: p
-      disks: 2
-      layout: mirror
-      subvolumes:
-        - name: s
-          path: /srv

@@ -37,9 +37,9 @@ use atomos_modulekit::sources::Sources;
 const SENTINEL: &str = "__sandbox";
 
 /// A machine with one pool: what gets OpenZFS.
-const POOLED: &str = "name: pooled\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
-                      disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
-                      path: /srv\nvm:\n  pools:\n    - pool: data\n      size: 2GiB\nacknowledge:\n  \
+const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
+                      disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
+                      - name: srv\n        path: /srv\nacknowledge:\n  \
                       - warning: pool-without-integrity\n    because: a test of OpenZFS's build\n";
 
 /// The kernel's trailer on a signed module.
@@ -82,7 +82,8 @@ fn db_key() -> (String, String) {
 /// `POOLED`, built with `signer` in a store and a sandbox under `at`, the
 /// downloads shared under `downloads`.
 fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
-    let config = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+    let config =
+        atomos_config::project::alone("pooled.atomos.yaml", "pooled", POOLED).expect("it parses");
     let registry = atomos_modules::registry().expect("the standard library");
     for kept in ["blobs", "packages"] {
         std::fs::create_dir_all(downloads.join(kept)).expect("a place for the downloads");

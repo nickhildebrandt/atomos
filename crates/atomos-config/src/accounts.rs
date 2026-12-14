@@ -250,7 +250,7 @@ mod tests {
     };
 
     fn users(source: &str) -> Vec<crate::schema::User> {
-        crate::read("u.yaml", &format!("name: gw\nusers:\n{source}"))
+        crate::project::alone("gw.atomos.yaml", "gw", &format!("users:\n{source}"))
             .expect("parses")
             .users
     }

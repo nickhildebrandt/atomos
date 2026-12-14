@@ -23,6 +23,7 @@
 
 pub(crate) mod debian;
 pub(crate) mod files;
+pub(crate) mod projects;
 pub(crate) mod sandboxes;
 pub(crate) mod units;
 
@@ -158,13 +159,15 @@ pub(crate) fn nothing_to_read() -> Sources {
 /// The test laptop's release page (Q-332), as a machine of its own: Debian's
 /// nginx as a service, on port 80 of the home network behind somebody else's
 /// router, reading the directory the releases are kept in.
-pub(crate) const RELEASE_PAGE: &str = "name: laptop\nnetworks:\n  - name: home\n    role: \
-     consumer\n    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\nservices:\n  \
-     - name: releases\n    package: nginx\n    command: [/usr/sbin/nginx, -e, stderr, -c, \
-     /etc/releases/nginx.conf, -g, \"daemon off;\"]\n    ports: [tcp/80]\n    reachable_from: \
-     [home]\n    reads: [/srv/work/releases]\n";
+pub(crate) const RELEASE_PAGE: Case<'static> = (
+    "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+    "networks:\n  - network: home\nservices:\n  - name: releases\n    package: nginx\n    \
+     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, \"daemon \
+     off;\"]\n    ports: [tcp/80]\n    reachable_from: [home]\n    reads: \
+     [/srv/work/releases]\n",
+);
 
-/// A machine of one of the example projects -- `office/gateway.atomos.yaml`
+/// A machine of one of the example projects -- `office/gw01.atomos.yaml`
 /// -- assembled as `atomos validate` assembles it, and what it copies, read
 /// from its project's directory.
 pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Sources) {
@@ -182,7 +185,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
         .iter()
         .map(|entry| {
             let path = directory.join(entry.file());
-            let machine = project::machine(&path.display().to_string(), &read(&path), entry)
+            let machine = project::machine(&path.display().to_string(), &read(&path))
                 .expect("the machine reads");
             (entry, path.display().to_string(), machine)
         })
@@ -196,18 +199,34 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
 }
 
 /// The first machine a project file lists, assembled from `project` and its
-/// own file, `machine`: a case whose configuration reaches into the project
-/// -- a backup's target, say -- written as the two files it is.
+/// own file, `machine`, every other machine's file empty: a case whose
+/// configuration reaches into the project -- a backup's target, say --
+/// written as the two files it is.
 pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schema::Config {
-    use atomos_config::project;
-    let read = project::read(project::FILE, project)
+    let read = atomos_config::project::read(atomos_config::project::FILE, project)
         .unwrap_or_else(|error| panic!("the project reads: {}", atomos_journal::said(&error)));
-    let entry = read.machines.first().expect("a machine of the project");
-    let file = entry.file();
-    let machine = project::machine(&file, machine, entry)
-        .unwrap_or_else(|error| panic!("the machine reads: {}", atomos_journal::said(&error)));
-    project::assemble(&read, project::FILE, entry, machine, &file)
+    let name = &read
+        .machines
+        .first()
+        .expect("a machine of the project")
+        .name
+        .value;
+    projects::machine(project, name, machine)
         .unwrap_or_else(|error| panic!("the machine assembles: {}", atomos_journal::said(&error)))
+}
+
+/// `gw`'s file `source`, read as the one machine of a project that
+/// declares nothing else.
+pub(crate) fn alone(source: &str) -> atomos_config::schema::Config {
+    projects::alone(source)
+        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_journal::said(&error)))
+}
+
+/// `gw`'s file `source` in the project whose blocks are `blocks`
+/// ([`projects::on`]).
+pub(crate) fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
+    projects::on(blocks, source)
+        .unwrap_or_else(|error| panic!("the case reads: {}", atomos_journal::said(&error)))
 }
 
 /// One of the examples, built in process: what the modules write, without
@@ -236,11 +255,35 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
     (config, image)
 }
 
-/// `source`, one machine's configuration, built against the stand-in image
-/// with `sandbox`: the tree the modules wrote.
+/// `source`, one machine's file read [`alone`], built against the stand-in
+/// image with `sandbox`: the tree the modules wrote.
 pub(crate) fn build(source: &str, sandbox: &dyn Sandbox) -> Rootfs {
-    let config = atomos_config::read("gw.yaml", source).expect("the fixture parses");
-    build_config(&config, sandbox)
+    build_config(&alone(source), sandbox)
+}
+
+/// A machine as a test writes it: its project's blocks and its own file,
+/// read as [`on`] reads the two.
+pub(crate) type Case<'a> = (&'a str, &'a str);
+
+/// `case`, assembled ([`on`]).
+pub(crate) fn assembled_case((blocks, source): Case<'_>) -> atomos_config::schema::Config {
+    on(blocks, source)
+}
+
+/// `case`, built with `sandbox` ([`build_on`]).
+pub(crate) fn build_case((blocks, source): Case<'_>, sandbox: &dyn Sandbox) -> Rootfs {
+    build_on(blocks, source, sandbox)
+}
+
+/// `case`, built as [`built`] builds one ([`built_on`]).
+pub(crate) fn built_case((blocks, source): Case<'_>) -> Built {
+    built_on(blocks, source)
+}
+
+/// `source`, `gw`'s file in the project whose blocks are `blocks` ([`on`]),
+/// built as [`build`] builds one.
+pub(crate) fn build_on(blocks: &str, source: &str, sandbox: &dyn Sandbox) -> Rootfs {
+    build_config(&on(blocks, source), sandbox)
 }
 
 /// A configuration already read -- a machine of a project, say -- built as
@@ -287,10 +330,16 @@ pub(crate) struct Built {
     pub(crate) asked: Vec<Vec<String>>,
 }
 
-/// Build `source` -- a whole configuration -- as a build would, but for the
-/// sandbox, which runs nothing.
+/// Build `source` -- one machine's file read [`alone`] -- as a build would,
+/// but for the sandbox, which runs nothing.
 pub(crate) fn built(source: &str) -> Built {
-    built_from(source, &nothing_to_read())
+    built_config(alone(source), &nothing_to_read())
+}
+
+/// Build `source`, `gw`'s file in the project whose blocks are `blocks`
+/// ([`on`]), as [`built`] builds one.
+pub(crate) fn built_on(blocks: &str, source: &str) -> Built {
+    built_config(on(blocks, source), &nothing_to_read())
 }
 
 /// One of the examples, built as [`built`] builds a case, with what it
@@ -330,7 +379,6 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
 /// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
 /// behind it.
 pub(crate) fn linked_router() -> atomos_config::schema::Config {
-    use atomos_config::project;
     let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
                   timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
                   internet: exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - \
@@ -352,20 +400,9 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
             "198.51.100.20/24\n    gateway: 198.51.100.1",
         ),
     ];
-    let office = project::read("atomos.project.yaml", source).expect("the project");
-    let read = office
-        .machines
-        .iter()
-        .zip(&files)
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text, entry).expect("read");
-            (entry, entry.file(), machine)
-        })
-        .collect();
-    let mut berlin = project::assemble_every(&office, "atomos.project.yaml", read)
+    let mut berlin = projects::every(source, &[&files[0], &files[1]])
         .expect("assembled")
-        .swap_remove(0)
-        .2;
+        .swap_remove(0);
     // As the build reads it, from where the build that made the key wrote it.
     berlin.links[0].peer.key = Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned());
     berlin
@@ -376,7 +413,6 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
 /// where `named`, or both under the domain alone -- on a socket the router
 /// does not know the card of.
 pub(crate) fn router_of_two(named: bool) -> atomos_config::schema::Config {
-    use atomos_config::project;
     let subdomain = |name: &str| {
         if named {
             format!("    subdomain: {name}\n")
@@ -399,20 +435,9 @@ pub(crate) fn router_of_two(named: bool) -> atomos_config::schema::Config {
         "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
          guests\n    role: consumer\n    address: dhcp\n",
     ];
-    let office = project::read("atomos.project.yaml", &source).expect("the project");
-    let read = office
-        .machines
-        .iter()
-        .zip(files)
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text, entry).expect("read");
-            (entry, entry.file(), machine)
-        })
-        .collect();
-    project::assemble_every(&office, "atomos.project.yaml", read)
+    projects::every(&source, &files)
         .expect("assembled")
         .swap_remove(0)
-        .2
 }
 
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
@@ -423,7 +448,6 @@ fn office(named: bool) -> Vec<atomos_config::schema::Config> {
 
 /// [`office`], its project file ending in `tests`.
 fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config> {
-    use atomos_config::project;
     let source = format!(
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    \
@@ -443,35 +467,15 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config
         on("192.168.10.5"),
         // Its socket named by its card, which the router binds its name to
         // (decision 0076).
-        on("dhcp\n    port: \"02:00:00:00:00:0a\"\n    tagged: false"),
+        on("dhcp\n    socket: \"02:00:00:00:00:0a\"\n    tagged: false"),
     ];
-    let office = project::read("atomos.project.yaml", &source).expect("the project");
-    let read = office
-        .machines
-        .iter()
-        .zip(&files)
-        .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text, entry).expect("read");
-            (entry, entry.file(), machine)
-        })
-        .collect();
-    project::assemble_every(&office, "atomos.project.yaml", read)
-        .expect("assembled")
-        .into_iter()
-        .map(|(_, _, config)| config)
-        .collect()
+    projects::every(&source, &[&files[0], &files[1], &files[2]]).expect("assembled")
 }
 
 /// A configuration already read -- a machine of a project, assembled --
 /// built as [`built`] builds a case.
 pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
     built_config(config, &nothing_to_read())
-}
-
-fn built_from(source: &str, sources: &Sources) -> Built {
-    let config = atomos_config::read("case.yaml", source)
-        .unwrap_or_else(|error| panic!("the case parses: {}", atomos_journal::said(&error)));
-    built_config(config, sources)
 }
 
 fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {

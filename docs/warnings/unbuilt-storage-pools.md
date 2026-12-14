@@ -7,7 +7,7 @@ warning](README.md#acknowledging-a-warning).
 ## What it says
 
 The configuration declares an encrypted pool, and its vault is opened by a
-TPM (`vault.unlock: tpm`), on an installation.
+TPM on an installation (`vault.unlock: tpm`, the default there).
 
 ## Why it warns
 

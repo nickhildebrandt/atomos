@@ -18,11 +18,14 @@ brings the language to them block by block, and makes every undertaking a
 > **One must be able to see at a glance what is being built.**
 
 Everything below follows from it, and each rule exists because its absence
-makes a file harder to read rather than because it is tidier.
+makes a file harder to read rather than because it is tidier. The rules
+themselves, every one and where each is held, are [the rulebook](rules.md),
+and every field's kind and what leaving it out means is
+[the table of fields](fields.md); this page shows them at work, block by block.
 
 | Rule | Why |
 | --- | --- |
-| **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its subvolumes; a hostname belongs to nobody |
+| **Flat where possible** | Nesting only where it reflects a real belonging. A pool owns its datasets; a keyboard belongs to nobody, so it is written at the top, in no `system` block |
 | **One spelling per thing** | No convenience variants. A field that accepts both a string and a list is two syntaxes to learn and two code paths to test |
 | **Sensible defaults** | What is almost always the same does not appear in the file. A short file is a readable file |
 | **`snake_case` everywhere** | Keys, file names, and any enum value that is an English word (`consumer`, `installation`). One convention, no thinking required |
@@ -58,31 +61,30 @@ accident — which is how ports get left open.
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
-| `system` | map | `keyboard`, `locale` and `sleep` (`allowed`, the default, or `never`: the lid, the keys and idling ignored, [sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project |
+| `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block: the console's keyboard layout (default `us`), the locale (default `C.UTF-8`), and `sleep` (`allowed`, the default, or `never`: the lid, the keys and idling ignored, [sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
-| `storage` | map | `pools` of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `subvolumes` — each a dataset: a `name` and the `path` it is mounted at |
+| `pools` | list | Pools of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name` and the `path` it is mounted at — and, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out -- required wherever a machine serves a network (Q-278): `home.arpa` (RFC 8375) for a home, a subdomain of the company's own for an office |
-| `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer` or `provider`), `address` (`dhcp`, `pppoe` or an address; unwritten, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
-| `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
-| `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)) |
-| `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
+| `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
+| `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `sockets` |
+| `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. `tls_name`: the name every resolver proves over TLS, where they are asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)). The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)) |
+| `firewall` | map | `client_groups` naming clients, and `routes` saying what is permitted |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, the name of a target the project's `backups` declares with its SFTP address and its host key -- a name and nothing else: an address, or a `host_key`, written here is refused, as every machine is one of a project (Q-271) -- `key` and `repository` as `vault:` references, and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
+| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, the name of a target the project's `backups` declares with its SFTP address and its host key -- a name and nothing else: an address, or a `host_key`, written here is refused, as every machine is one of a project (Q-271) -- `login_key`, the SFTP login's, and `repository_key`, the repository's, as `vault:` references, each unwritten one made by atomos and kept in the vault as `backup_login_<machine>` and `backup_repository_<machine>` -- and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
-| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
-| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
+| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
+| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses, with `access` `read`, the default, or `write` -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
-| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
-| `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
@@ -176,6 +178,7 @@ does not, the difference has a name
 ([decision 0030](../decisions/0030-the-template-engine-is-ours.md)).
 
 ```yaml
+# gw01.atomos.yaml
 variables:
   admins:
     value:
@@ -255,14 +258,15 @@ a package version, and not a third exception to byte identity (§13).
 ## Hardware, in five words
 
 ```yaml
-drivers: [amd_graphics, audio]
+# workstation.atomos.yaml
+hardware: [amd_graphics, audio]
 ```
 
 Coarse on purpose. Whoever writes the file does not have the machine in front of
 them, so a chipset is not something they can name — and the build cannot look,
 because there is nothing to look at. A category says *there is an AMD card in
 this machine*, and what that means in packages is the
-[drivers module](../modules/README.md)'s to know.
+[drivers module](../modules/drivers.md)'s to know.
 
 | Category | What it means |
 | --- | --- |
@@ -304,10 +308,16 @@ is, and a clock is set for a place while a language is a preference: `en_US` on 
 machine in Berlin says nothing about Berlin.
 
 ```yaml
+# atomos.project.yaml
+name: lobby
 sites:
   - name: vaduz
     timezone: Europe/Zurich
     country: LI        # the clock is Swiss; the machine is in Liechtenstein
+machines:
+  - name: kiosk01
+    instances: one
+    site: vaduz
 ```
 
 A site's `country` exists for the case the derivation cannot settle — a zone that
@@ -321,25 +331,25 @@ actually using.
 ## A virtual machine is built as its disk
 
 ```yaml
+# runner.atomos.yaml
 target: vm
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: work
-          path: /srv/work
-vm:
-  pools:
-    - pool: data
-      size: 8GiB
+pools:
+  - name: data
+    capacity: 8GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: work
+        path: /srv/work
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
 `target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
-with the UKI on it, and **one partition per pool**, in the order `storage`
+with the UKI on it, and **one partition per pool**, in the order `pools`
 declares them, **each made a btrfs filesystem by the build** — the pool's name
-as its label, its subvolumes in it — so that the machine finds and mounts it at
+as its label, its datasets in it as subvolumes — so that the machine finds and mounts it at
 its first boot as an installed machine finds its pools (Q-114,
 [the pool's filesystem](../output/btrfs.md)). The ESP is at least 5 GiB — room
 for the largest UKI FAT32 can hold and a gibibyte — and three times half again
@@ -347,16 +357,17 @@ the UKI where that is more (Q-138); the disk is the sum.
 
 What the build cannot make is refused: a VM's pool is not `encrypted` — a key
 the build encrypted it with would be a key the build keeps, and the hypervisor
-encrypts the disk instead — and it has at most sixteen subvolumes, which is what
+encrypts the disk instead — and it has at most sixteen datasets, which is what
 the filesystem the build writes holds in one block per tree: fifteen of its own
 on the first pool where the machine keeps the vault's runtime half there
 ([decision 0033](../decisions/0033-the-runtime-vault.md)).
 
-The sizes are under `vm`, **at the level of the image and not on the pool**
-(Q-070): a real machine's pools are sized by disks the build never sees, so
-`storage` says how many disks a pool needs and nothing more; a virtual machine's
-disk is made by the build, and how large each partition is belongs to that one
-image. A size is a whole number and a binary unit — `512MiB`, `8GiB` — and at
+The capacity is the pool's own, **written on the pool and on a virtual
+machine's alone** (Q-070, placed on the pool by the owner on 2026-12-14): a real
+machine's pools are sized by disks the build never sees, so there a pool says
+how many disks it needs and nothing more, and a `capacity` is refused; a virtual
+machine's disk is made by the build, and every one of its pools says how large
+its partition is. A capacity is a whole number and a binary unit — `512MiB`, `8GiB` — and at
 least 512 MiB, because ZFS keeps back up to half of a small pool and the first
 pool keeps room for the journal and the runtime vault (Q-287); all the pools
 together are a pebibyte at most, because the disk is a qcow2 file and QEMU opens
@@ -382,8 +393,6 @@ networks:
   - network: visitors
     role: provider
   - network: external
-    role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
@@ -398,7 +407,7 @@ record keeps both. What is about one build rather than the configuration —
 the archive's answer, the cache — cannot be acknowledged, and an
 acknowledgement nothing answers is a warning of its own (Q-225). The
 project's file acknowledges what is raised at its own lines, for every
-machine of the project: `clients: isolated` on the project's network, once,
+machine of the project: `isolation: clients` on the project's network, once,
 rather than in each provider's file
 ([acknowledging a warning](../warnings/README.md#acknowledging-a-warning)).
 
@@ -426,9 +435,8 @@ domain, its clock and what is the networks' own are the project's.
 description: Gateway for the Berlin office
 
 
-system:
-  keyboard: de
-  locale: de_DE.UTF-8
+keyboard: de
+locale: de_DE.UTF-8
 
 packages:
   - vim
@@ -442,23 +450,20 @@ users:
   - name: nick
     groups: [sudo]
 
-storage:
-  pools:
-    - name: system
-      disks: 2
-      subvolumes:
-        - name: postgres
-          path: /var/lib/postgresql
-        - name: srv
-          path: /srv
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: postgres
+        path: /var/lib/postgresql
+      - name: srv
+        path: /srv
 
 networks:
   - network: private
     role: provider
 
   - network: external
-    role: consumer
-    address: pppoe
     pppoe:
       username: ISP-user
       password: vault:pppoe-isp
@@ -467,7 +472,7 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       rate: 1000/min
@@ -482,7 +487,7 @@ firewall:
       ports: [tcp/80, tcp/443]
     - from: private
       to: external
-      only: [printers]
+      client_groups: [printers]
       ports: [tcp/631]
 
 ssh:
@@ -494,12 +499,11 @@ ssh:
 
 vault:
   unlock: tpm
-
-target: installation
-
-outputs:
-  - uki
 ```
+
+What it does not write is the default, and said among the build's decisions:
+an installation, its UKI the one output, and the vault -- which the PPPoE
+password and the SSH host key are kept in -- opened by the TPM.
 
 ### WireGuard
 
@@ -532,8 +536,8 @@ code cannot drift.
 
 | | |
 | --- | --- |
-| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
-| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
+| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
+| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
 | [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml), a [database](../../examples/studio/db.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
 
@@ -560,9 +564,9 @@ never from a list kept by hand, into every block, list and variant that
 carries something -- and fails on a field the reference does not write in a
 file of its kind: a machine's field in a machine's file, the project's in
 the project's, so that a field is added there in the commit that adds it to
-the schema. The fields the types read and a file may not write -- a former
-spelling, what is the project's in a machine's file -- are each shown to be
-translated or refused by a file of that kind
+the schema. The fields the types read and a file may not write -- what is
+the project's, in a machine's file -- are each shown to be refused by a file
+of that kind
 ([`reference.rs`](../../crates/atomos-config/tests/reference.rs)). The
 reference passes the check with every example; the administrators' keys are
 a year's (Q-389), a test fails a month before their day, and
@@ -572,6 +576,7 @@ with the commands that write them in every project.
 ## A kiosk shows one thing
 
 ```yaml
+# kiosk01.atomos.yaml
 users:
   - name: kiosk
     service: true
@@ -605,11 +610,11 @@ kiosk:
   command: [/usr/bin/foot, --fullscreen]
 ```
 
-**On what.** `display: weston`, the default: Weston's kiosk shell on Wayland — a
+**On what.** `display: graphical`, the default: Weston's kiosk shell on Wayland — a
 graphical application there speaks Wayland, because nothing atomos ships brings
-an X server. Or `display: console`: no display server at all, the command alone
+an X server. Or `display: text`: no display server at all, the command alone
 on the first console, drawing in text. A page needs a browser, and a browser
-Weston: `url` with `display: console` is refused.
+Weston: `url` with `display: text` is refused.
 
 **As whom.** `user`, a reference and never a declaration: the account is
 declared under `users`, as a service's is — `service: true`, because the kiosk
@@ -624,9 +629,9 @@ host, a port — if one is written — from 1 to 65535, and a space or a charact
 beyond ASCII percent-encoded — not left for a browser to guess at.
 
 **The language and the keyboard are not fields.** They are the machine's,
-`system.locale` and `system.keyboard`, read from there; a kiosk in another
+`locale` and `keyboard`, read from there; a kiosk in another
 language than its machine would be two places saying one thing. Which graphics
-stack draws it is `drivers`'.
+stack draws it is `hardware`'s.
 
 ## SSH, because it is the case everything else follows
 
@@ -687,7 +692,12 @@ peer then sits beside, or **of the VPN's own**: a network with no `vlan`, no
 `dhcp` and no socket, which its access makes a tunnel.
 
 ```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
 networks:
+  - name: uplink
+    internet: exposed
   - name: vpn
     range: 10.99.0.0/24            # no vlan: a tunnel, because it has an access
     wireguard:
@@ -697,6 +707,24 @@ networks:
                                    # it names the files the build writes
           address: 10.99.0.2       # its address on the network, which its rules know it by
           key: generate            # or the device's public key, as `wg pubkey` prints it
+machines:
+  - name: gw01
+    instances: one
+```
+
+and its end, the machine that provides the network, whose vault keeps the
+server's key:
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - network: uplink
+  - network: vpn
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: tpm
 ```
 
 What the check holds an access to: a network a machine of the project runs; for a tunnel, no pool and no socket; peers — devices and sites,
@@ -731,18 +759,14 @@ postgres:
   databases:
     - name: notes
     - name: archive
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
-vm:
-  pools:
-    - pool: data
-      size: 4GiB
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    capacity: 4GiB
+    datasets:
+      - name: srv
+        path: /srv
 acknowledge:
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
@@ -760,7 +784,7 @@ Four of its settings may be given, as they differ between machines (Q-258):
 `25%`, 12% where nothing says, worked out at every start on the machine it
 runs on; `connections`, said as a firewall group's are -- `concurrent`, how
 many at once, 100 where nothing says; `timeout`, how long a
-statement may run, and `slow`, how long before one is logged with its text
+statement may run, and `logged_after`, how long before one is logged with its text
 -- each a duration, or `unlimited`, which both are where nothing says. Its
 JIT is off, always, and no field: it would need memory written and then
 run.
@@ -769,9 +793,8 @@ Over a network, only a client the block names connects (Q-264), and only
 with a certificate: `clients`, each a `name` -- the role it connects as,
 which no account of the machine's may be called -- the networks it connects
 from, `reachable_from`, and the `databases` it uses -- each a declared
-`database` and its `access`: `write`, the default, works as the
-database's owner, and `read` reads what is there and what is made there
-after. The server
+`database` and its `access`: `read`, the default, reads what is there and
+what is made there after, and `write` works as the database's owner. The server
 then listens on 5432 over TLS 1.3 alone, opened on those networks alone,
 with a certificate the internal CA issues at every start; `atomos vault
 postgres <client>` issues the client its own ([the
@@ -790,8 +813,6 @@ network, its configuration copied by `files`:
 # laptop.atomos.yaml
 networks:
   - network: home
-    role: consumer
-    address: dhcp
 files:
   - from: ./releases-nginx.conf
     to: /etc/releases/nginx.conf
@@ -862,14 +883,14 @@ will see it:
 
 ```
 error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
-  line 6: storage.pools.disks: one disk: an error can be detected and not repaired
+  line 6: pools.disks: one disk: an error can be detected and not repaired
   integrity enforcement is on by default, because detection without repair is not
   integrity. Give the pool two disks, or set mirrored: false to say in the
   file that errors will be found and not fixed
 ```
 
 Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
-`subvolumes` keeps its name, and each is a dataset `<pool>/<name>`, mounted at
+each of its `datasets` is the dataset `<pool>/<name>`, mounted at
 its `path` by a unit of atomos's (`mountpoint=legacy`). A pool's `name` is not
 one ZFS reads as a kind of device — `mirror`, `raidz`, `draid` or `spare`, or
 a name that begins with one, `log`, or `c` and a digit — which `zpool create`
@@ -917,8 +938,8 @@ path with a control character, a `%`, a space at either end or a backslash at
 the end, which a mount unit cannot say; a path the image owns (`/usr`, `/etc`,
 dpkg's `/var/lib/dpkg`, …) or a directory holding its files beside room for data
 — `/`, `/var`, `/var/lib` themselves, while a directory below them is a place
-for a mount; a path that is already a mount's or a pool's subvolume's; and a
-file copied where a mount would cover it. A pool's subvolume is held to the
+for a mount; a path that is already a mount's or a pool's dataset's; and a
+file copied where a mount would cover it. A pool's dataset is held to the
 same paths.
 
 ## Two levels of checking, both before anything is built
@@ -975,7 +996,7 @@ the check step refuses each, naming what the copy would fight:
 
 | Written | What would happen |
 | --- | --- |
-| A file under a path a subvolume mounts | The copy succeeds and the mount covers it |
+| A file under a path a dataset mounts | The copy succeeds and the mount covers it |
 | A file at `/etc/hostname`, which the machine's name decides | Both write it; which survives depends on builder order |
 | A file under `/run`, `/tmp`, `/proc`, `/sys`, `/dev` | The kernel replaces the filesystem at boot |
 
@@ -1016,8 +1037,8 @@ the expectation set would then depend on the machine that derived it (§13).
 
 Write it octally, and quoted: `"0644"` (Q-337). YAML reads an unquoted
 `0644` as octal or as decimal by its version, so a number is refused as the
-file is read. The absolute symbolic form `ls` prints, `rw-r--r--`, is the
-former spelling, read as the octal it means. Relative forms like `u+x` are an error: they
+file is read. The symbolic form `ls` prints, `rw-r--r--`, is refused: one
+spelling for one thing. Relative forms like `u+x` are an error besides: they
 need a starting value, and here that would be whatever the source file happens
 to have — a mode that means something different depending on a file nobody
 looked at.
@@ -1035,12 +1056,14 @@ in the configuration, and that is the dangerous case, not the loud one.
 
 An owner or group is a **name**, checked against the accounts this image
 creates (C-4, Q-337). A numeric id is refused: there is nothing in the
-configuration to check it against. `"0"`, the one id every system names alike,
-is the former spelling of `root`, read as it.
+configuration to check it against -- not even `"0"`, which is written
+`root`.
 
 ## Networks say what this machine is, not which socket
 
-A network has one **role**, and the role decides everything else.
+A network has one **role**, and the role decides everything else. Unwritten,
+it is `consumer`: a machine joins networks far more often than it runs one,
+and a network it does not run is the safe reading -- it serves nothing there.
 
 | Role | Means | Then it may have |
 | --- | --- | --- |
@@ -1053,9 +1076,9 @@ check step refuses a `provider` network without a `vlan`. The id belongs to the
 agree about the number, because that is what the switch between them is
 configured with, and this file is where they agree.
 
-Whether this machine's port carries it tagged or untagged is a different
+Whether this machine's socket carries it tagged or untagged is a different
 question and a hardware one, recorded by the installer against the machine in
-front of it — or here, beside the port, when every machine has the same one
+front of it — or here, beside the socket, when every machine has the same one
 (below). "Untagged here" is not the absence of an id.
 
 A network this machine only **joins** may leave it out, and often should: that
@@ -1063,7 +1086,7 @@ id is somebody else's to decide. It may also set one — with PPPoE a provider
 frequently insists on a particular id, which is VLAN 7 at most German ones.
 
 **Whether a network's clients reach each other is the network's** (Q-199):
-`clients: together`, the default, or `isolated`, on a network this machine
+`isolation: none`, the default, or `clients`, on a network this machine
 runs. It holds for whatever joins the network — a host on its wire, a
 WireGuard peer — because there is no such thing as a VPN network with rules of
 its own, only networks the peers join. This machine keeps apart only what
@@ -1072,12 +1095,22 @@ so on a wire isolation is the switch's job too, and the build says so at every
 build.
 
 ```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
 networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
   - name: guests
-    role: provider
+    range: 192.168.40.0/24
     vlan: 40
-    address: 192.168.40.1/24
-    clients: isolated          # nothing passes this machine from one guest to another
+    isolation: clients         # nothing passes this machine from one guest to another
+  - name: external
+    internet: exposed
+machines:
+  - name: gw01
+    instances: one
 ```
 
 Two networks on one VLAN id at one site are refused: one id is one broadcast
@@ -1115,73 +1148,85 @@ domain. A machine that only joins networks needs none.
 Which socket a network is on is a machine's, and usually the installer's to
 record. When every machine the file builds has the same sockets — identical
 machines, a fleet of one kind, a virtual machine's cards — the file may say
-it itself (Q-119): `port:` on the network, and `tagged:` beside it.
+it itself (Q-119): `socket:` on the network, and `tagged:` beside it.
 
 ```yaml
+# gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    port: trunk
+    socket: trunk
     tagged: false
-  - name: guests
+  - network: guests
     role: provider
-    vlan: 20
-    address: 192.168.20.1/24
-    port: trunk
+    socket: trunk
     tagged: true
-  - name: uplink
-    role: consumer
-    address: dhcp
-    internet: exposed
-    port: pci-0000:01:00.0
+  - network: external
+    socket: pci-0000:01:00.0
     tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
 
 bonds:
   - name: trunk
     mode: lacp
-    ports: [pci-0000:03:00.0, pci-0000:03:00.1]
+    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
+
+vault:
+  unlock: tpm
 ```
 
-A port is named by what does not change with the order the kernel found it in:
+A socket is named by what does not change with the order the kernel found it in:
 the **PCI slot**, as udev writes the device's `ID_PATH` (`pci-0000:03:00.0`) —
 the same slot on every machine of one build — or a **hardware address**, which
 is one card's and so one machine's; or a **bond** under `bonds`, as the settings
-file declares one. `tagged` comes with every `port` and never without one:
-exactly one network arrives untagged on a port, and which one is written rather
-than guessed. A WLAN's port is its radio, which joins one network and carries
+file declares one. `tagged` comes with every `socket` and never without one:
+exactly one network arrives untagged on a socket, and which one is written rather
+than guessed. A WLAN's socket is its radio, which joins one network and carries
 no tag, so a WLAN leaves `tagged` out.
 
 These bindings are the settings file's kind of thing, and held to the same
-rules — the port rule, a socket in one bond, no bond nothing uses — by the same
+rules — the socket rule, a socket in one bond, no bond nothing uses — by the same
 check, before anything is built. **A network is bound in one place**: one with
-a `port:` here, bound again in the settings, is refused, as is a bond declared
+a `socket:` here, bound again in the settings, is refused, as is a bond declared
 in both. What the file leaves unbound is the installer's; on a **stateless**
 image nothing installs it, so the build refuses one it leaves unbound unless
 `--settings` binds it, and names every network that is.
 
 ### Dialling a PPPoE connection
 
-`address: pppoe` is a session that logs in, so it comes with the two things a
-login needs — and one of them is a secret, which means a `vault:` reference and
-never a literal:
+A network with a `pppoe` block dials its address: a session that logs in, so
+the block holds the two things a login needs — and one of them is a secret,
+which means a `vault:` reference and never a literal. The block is the whole
+of it: no `address` beside it, which would be a second source of the same
+address, and no `role`, as a network one dials is one this machine consumes:
 
 ```yaml
+# atomos.project.yaml
+name: office
 networks:
-  - name: external
-    role: consumer
-    address: pppoe
+  - name: uplink
     vlan: 7
     internet: exposed
+machines:
+  - name: gw01
+    instances: one
+```
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - network: uplink
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
+vault:
+  unlock: tpm
 ```
 
-The check step refuses `address: pppoe` without the block and the block without
-`address: pppoe`: one without the other is half a thought, and both halves fail
-late — a session that cannot log in, or two fields nothing will ever read.
+The check step refuses an `address` beside the block: two sources of one
+address, of which one would be read and the other silently not.
 
 `vlan: 7` is there because German providers ask for it. The id is optional on a
 network this machine only joins, and this is the case where it usually is not.
@@ -1194,9 +1239,12 @@ statement that somebody found out rather than a default nobody chose.
 ### How the vault opens
 
 A `vault:` reference is a secret in the vault, and a vault nobody says how to
-open is one the machine cannot open. So a configuration that references one
-says how, and there is no default — which way is a decision about who can open
-this machine's secrets (Q-014, Q-123):
+open is one the machine cannot open. Which way is a decision about who can
+open this machine's secrets (Q-014, Q-123), so it has **no default**: a
+machine that keeps anything in the vault says how it opens, and with no
+`vault` block it is refused, naming the field that needed one. On an
+installation the one regular way is the **TPM's**, sealed to the boot's
+measurements, which needs nobody at the console (Q-405):
 
 ```yaml
 vault:
@@ -1240,20 +1288,32 @@ would be kept.
 
 A `consumer` network may be a wireless one. Two fields, and no more: the
 network's name as it is broadcast, and where the passphrase comes from. The
-machine has to say it has a wireless card — `wifi` under `drivers` — or the
+machine has to say it has a wireless card — `wifi` under `hardware` — or the
 block is refused: which hardware a machine has is something the configuration
 says, and `wifi` is what brings the firmware, what authenticates, and the table
 of where a card may transmit.
 
 ```yaml
-drivers: [wifi]
+# atomos.project.yaml
+name: office
 networks:
   - name: office
-    role: consumer
-    address: dhcp
+    internet: outbound
     wifi:
       ssid: Office 5GHz
       passphrase: vault:office-wifi
+machines:
+  - name: laptop
+    instances: one
+```
+
+```yaml
+# laptop.atomos.yaml
+hardware: [wifi]
+networks:
+  - network: office
+vault:
+  unlock: tpm
 ```
 
 `ssid` is what an access point announces, so it is taken as written —
@@ -1302,7 +1362,7 @@ resolver nobody chose. It asks them by how fast they answer, as Unbound
 measures it, not in the order they are written: neither is a fallback for the
 other.
 
-**Over TLS, where the resolvers prove a name.** `tls` names it, and every
+**Over TLS, where the resolvers prove a name.** `tls_name` names it, and every
 resolver is asked on port 853 and has to prove it against the machine's trust
 store, over TLS 1.3 alone (M5.4). One name for the list, as a public
 resolver's addresses all prove the same one; written in lower case, never an
@@ -1311,7 +1371,7 @@ address:
 ```yaml
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-  tls: dns.quad9.net
+  tls_name: dns.quad9.net
 ```
 
 Whether a resolver actually answers is checked twice, in two different places
@@ -1348,7 +1408,7 @@ One list, and everything not in it is denied.
 
 ```yaml
 firewall:
-  groups:
+  client_groups:
     - name: printers
       network: private
       rate: 1000/min             # the group together
@@ -1362,7 +1422,7 @@ firewall:
   routes:
     - from: private
       to: external
-      only: [printers]           # optional: whose traffic
+      client_groups: [printers]  # optional: whose traffic
       ports: [tcp/443]           # optional: which ports
       rate: 10000/min            # optional: what this entry permits, counted together
 ```
@@ -1443,7 +1503,7 @@ The specification asks for a network-to-network matrix as the upper bound, with
 ACLs and groups narrowing inside it and never widening. **That is achieved by
 having one layer rather than two.** Every entry is a permission and nothing
 anywhere denies, so there is no precedence to get wrong and nothing to
-reconcile while debugging. An entry naming `only`, `ports` or `rate` permits
+reconcile while debugging. An entry naming `client_groups`, `ports` or `rate` permits
 less than one that does not; it cannot permit more.
 
 **One pair, several entries, each for its own clients.** A pair may have an
@@ -1499,13 +1559,12 @@ and how much:
 
 ```yaml
 # archive.atomos.yaml
-storage:
-  pools:
-    - name: system
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
 journal:
   keep: 365d
   size: 4GiB
@@ -1527,8 +1586,8 @@ is refused there: memory is the machine's, and not a field.
 error: gw.yaml:3:9: the journal is given a size on a machine with no pool
   line 3: journal.size: says how much of a pool the journal may take
   without a pool the journal is kept in memory for the boot, at most 64 MiB, which is
-  not a field: memory is the machine's. Take `size` out, or give the machine a pool in
-  `storage`
+  not a field: memory is the machine's. Take `size` out, or give the machine a pool under
+  `pools`
 ```
 
 The build looks through what is installed before it packs anything, and a log
@@ -1574,7 +1633,7 @@ tests:
 | `user` | The machine knows the account |
 | `group` | The machine knows the group (Q-254) |
 | `package` | Debian's package of that name is installed -- with `version`, of a version that begins so: `version: "3.0"` |
-| `link` | The path is a symbolic link to `target`, as `readlink` prints it -- broken by moving it aside |
+| `link` | The path is a symbolic link to `to`, as `readlink` prints it -- broken by moving it aside |
 | `listening` | Something on the machine listens on the port, `tcp/22` or `udp/53`, in the machine's own network: asked of the kernel's sockets there, whatever the firewall lets through -- which `port` asks from outside |
 | `memory` | The machine has that much memory available at least (Q-256), `256MiB`, as the kernel counts what it can give without swapping |
 | `disk` | The filesystem the path is on has `free` space at least, `1GiB` |
@@ -1582,7 +1641,7 @@ tests:
 
 The project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
-said of the project file's lines -- or, with `machine` naming the machine
+said of the project file's lines -- or, with `by` naming the machine
 that asks it, is that machine's claim: a `port` over TCP of the machine `on` names, a
 site's certificate (`tls`), a page over TLS (`http`) or a name (`resolves`),
 asked on it as any client asks ([projects](../planning/projects.md#testing-a-project)).
@@ -1597,8 +1656,6 @@ stands on every wire with, from the network `from` names:
 # gw01.atomos.yaml
 networks:
   - network: uplink
-    role: consumer
-    address: dhcp
   - network: private
     role: provider
   - network: guests
@@ -1632,7 +1689,7 @@ tests:
     holds: false
   - name: the-wiki-is-found
     resolves: wiki.example.org
-    dnssec: true
+    authenticated: true
     from: private
   - name: no-rebinding
     resolves: intranet.example.org
@@ -1658,10 +1715,10 @@ tests:
     dhcp: 192.168.10.100-192.168.10.200
     from: private
   - name: the-internet-reaches-nothing
-    exposed: []
+    reachable: []
     from: uplink
   - name: no-remote-desktop
-    exposed: [tcp/3389, tcp/5900]
+    reachable: [tcp/3389, tcp/5900]
     from: private
     holds: false
   - name: the-clock-keys-are-encrypted
@@ -1682,11 +1739,11 @@ vault:
 | `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `network` -- on `from` where `network` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
-| `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one |
+| `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `authenticated: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one |
 | `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts. Turned round, it is served one the root does not trust; a port that serves none fails either way |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, or a run of addresses `first-last`, as a network's `dhcp` is written. Turned round, it is handed none within it |
-| `exposed` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
+| `reachable` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
 | `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer, or closes or resets the connection before any handshake with no alert, fails either way: neither is evidence of what it speaks |
 | `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as the machine's own server on that port is: a page on 443, its headers asked; PostgreSQL on 5432, its protocol named; the clock's key exchange on 4460; and bare on any other -- its key held to the post-quantum hybrid X25519MLKEM768, but to P-384 on 5432 and X25519 on 4460, what PostgreSQL 17 and chrony's GnuTLS agree instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)). Turned round, it finds something; an auditor that could not audit fails either way |
 | `latency` | A connection to the TCP port at the machine's address on `network`, made from `from`, is made `within` a time, `5ms`: the middle of five (Q-256). Turned round, it takes longer; one that is not made at all is neither. Broken by the port dropped there. A port the firewall holds one client to a rate on -- SSH's, thirty connections a minute -- counts the five, and whatever else that client opened: time a service's port |

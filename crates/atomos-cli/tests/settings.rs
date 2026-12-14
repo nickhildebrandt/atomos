@@ -37,10 +37,10 @@ fn check(path: &Path) -> (bool, String) {
 }
 
 const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
-     - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
-     - name: private\n    port: a4:bb:6d:00:1f:02\n    tagged: false\n  \
-     - name: guests\n    port: a4:bb:6d:00:1f:02\n    tagged: true\n\
-     storage:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n\
+     - network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+     - network: private\n    socket: a4:bb:6d:00:1f:02\n    tagged: false\n  \
+     - network: guests\n    socket: a4:bb:6d:00:1f:02\n    tagged: true\n\
+     pools:\n  - pool: data\n    disks: [SERIAL1, SERIAL2]\n\
      layout: 0e5c1d2b\n";
 
 #[test]
@@ -80,12 +80,12 @@ fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
         ("hostname: GW\n", "hostname"),
         (
             "hostname: gw\nnetworks:\n  \
-             - name: a\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
-             - name: b\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+             - network: a\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  \
+             - network: b\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
             "both untagged",
         ),
         (
-            "hostname: gw\nstorage:\n  \
+            "hostname: gw\npools:\n  \
              - pool: one\n    disks: [S1]\n  - pool: two\n    disks: [S1]\n",
             "one pool",
         ),
@@ -112,6 +112,25 @@ fn refuses_the_name(
     field: &str,
 ) -> bool {
     matches!(parsed, Err(atomos_config::error::Error::Invalid(invalid)) if invalid.field == field)
+}
+
+/// The machine `t` of the project `project`, its file `machine`, assembled
+/// as a build assembles it.
+fn assembled_from_text(
+    project: &str,
+    machine: &str,
+) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
+    use atomos_config::project;
+    let read = project::read(project::FILE, project)?;
+    let own = project::machine("t.atomos.yaml", machine)?;
+    let entry = &read.machines[0];
+    Ok(project::assemble_every(
+        &read,
+        project::FILE,
+        vec![(entry, "t.atomos.yaml".to_owned(), own)],
+    )?
+    .remove(0)
+    .2)
 }
 
 #[test]
@@ -142,16 +161,19 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
         "w\u{e4}n".to_owned(),
     ];
     for name in &names {
-        let image = atomos_config::read(
-            "image.yaml",
+        let image = assembled_from_text(
             &format!(
-                "name: t\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                 networks:\n  - name: {name:?}\n    role: provider\n    \
-                 vlan: 140\n    address: 192.168.10.1/24\n"
+                "name: t\ndomain: home.arpa\nnetworks:\n  - name: {name:?}\n    \
+                 range: 192.168.10.0/24\n    vlan: 140\nmachines:\n  - name: t\n    \
+                 instances: one\n"
+            ),
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: {name:?}\n    \
+                 role: provider\n"
             ),
         );
         let settings = atomos_settings::Settings::read(&format!(
-            "hostname: box\nnetworks:\n  - name: {name:?}\n    port: \
+            "hostname: box\nnetworks:\n  - network: {name:?}\n    socket: \
              a4:bb:6d:00:1f:01\n    tagged: false\n"
         ));
         assert_eq!(
@@ -160,19 +182,20 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             "the network {name:?}: the image says {image:?}, the settings {settings:?}"
         );
 
-        let image = atomos_config::read(
-            "image.yaml",
+        let image = atomos_config::project::alone(
+            "t.atomos.yaml",
+            "t",
             &format!(
-                "name: t\nstorage:\n  pools:\n    - name: {name:?}\n      disks: 2\n      \
-                 subvolumes:\n        - name: srv\n          path: /srv\n"
+                "pools:\n  - name: {name:?}\n    disks: 2\n    \
+                 datasets:\n      - name: srv\n        path: /srv\n"
             ),
         );
         let settings = atomos_settings::Settings::read(&format!(
-            "hostname: box\nstorage:\n  - pool: {name:?}\n    disks: [S1]\n\
+            "hostname: box\npools:\n  - pool: {name:?}\n    disks: [S1]\n\
              "
         ));
         assert_eq!(
-            refuses_the_name(&image, "storage.pools.name"),
+            refuses_the_name(&image, "pools.name"),
             settings.is_err(),
             "the pool {name:?}: the image says {image:?}, the settings {settings:?}"
         );

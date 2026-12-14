@@ -423,7 +423,7 @@ pub(crate) fn every_machine(
         let display = file.display().to_string();
         let source = hand_written(&file)?;
         let (_, rendered) = resolved(&file, &display, &source)?;
-        let machine = atomos_config::project::machine(&display, &rendered, entry)?;
+        let machine = atomos_config::project::machine(&display, &rendered)?;
         machines.push((entry, display, machine));
     }
     // Every one, though one is asked for: what a machine is told of the
@@ -448,6 +448,15 @@ fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The machine a file `<name>.atomos.yaml` describes: its name.
+fn named_by_its_file(file: &Path) -> String {
+    let name = file
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    name.strip_suffix(".atomos.yaml")
+        .map_or_else(|| name.clone(), str::to_owned)
+}
+
 /// Read a configuration, resolve it, and check it, as steps on `route`.
 ///
 /// Answers the configuration as the commands name it, and what was read.
@@ -470,8 +479,12 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
     // well formed".
     let (config, referred) = route.run(reading.check, || {
         let (config, referred) = match place {
-            Place::File(_) => (
-                atomos_config::read(&display, &rendered).map_err(|error| lines.of(error))?,
+            // A machine's file with no project beside it is atomos's own --
+            // the prober's -- read as the one machine of a project that
+            // declares nothing else, called as its file is named.
+            Place::File(file) => (
+                atomos_config::project::alone(&display, &named_by_its_file(file), &rendered)
+                    .map_err(|error| lines.of(error))?,
                 None,
             ),
             Place::Machine { project, name, .. } => {
@@ -983,7 +996,10 @@ mod tests {
 
     use atomos_config::warnings::{self, Said, Warning};
 
-    use super::{Place, Saying, assembled, hand_written, linking, places, saying, warned};
+    use super::{
+        Place, Reading, Saying, assembled, checked, hand_written, linking, named_by_its_file,
+        places, saying, warned,
+    };
 
     #[test]
     fn a_notice_is_said_as_a_note_and_a_warning_as_a_warning() {
@@ -1015,7 +1031,7 @@ mod tests {
         let machine = Place::Machine {
             project: PathBuf::from("office/atomos.project.yaml"),
             name: "gw01".to_owned(),
-            file: PathBuf::from("office/gateway.atomos.yaml"),
+            file: PathBuf::from("office/gw01.atomos.yaml"),
         };
         assert_eq!(machine.keys(), Path::new("office/atomos.project.keys/gw01"));
         assert_eq!(
@@ -1038,6 +1054,29 @@ mod tests {
     }
 
     #[test]
+    fn atomos_s_own_file_is_the_one_machine_of_a_project_of_nothing_else() {
+        // The prober's file, with no project beside it: read as the one
+        // machine of a project that declares nothing else, called as its
+        // file is named.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-own-file-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("prober.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        let place = Place::File(file.clone());
+        assert_eq!(place.home(), file);
+        let route = atomos_output::Output::new(false).route("Read atomos's own file");
+        let reading = Reading::on(&route);
+        let (_, read) = checked(&place, &route, &reading).expect("it reads");
+        assert_eq!(read.config.name.value, "prober");
+        assert!(read.unused.is_empty(), "{:?}", read.unused);
+        // A file not named as a machine's is called as it is named.
+        assert_eq!(named_by_its_file(Path::new("x/gw.yaml")), "gw.yaml");
+        assert_eq!(named_by_its_file(Path::new("/")), "");
+    }
+
+    #[test]
     fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-places-")
@@ -1047,7 +1086,7 @@ mod tests {
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
         let single = at.join("gw.atomos.yaml");
-        std::fs::write(&single, "name: gw\n").expect("a configuration");
+        std::fs::write(&single, "target: vm\n").expect("a configuration");
         let alone = places(Some(&image)).expect("an image alone");
         assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
         let refused = places(Some(&single)).map_err(|error| atomos_journal::said(error.as_ref()));

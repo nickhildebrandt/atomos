@@ -64,7 +64,7 @@ fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Error
 }
 
 /// Two filesystems at one path -- two mounts, or a mount and a pool's
-/// subvolume: whichever mounts second hides the first.
+/// dataset: whichever mounts second hides the first.
 fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), Error> {
     let pools = mounted(config);
     let mut seen: BTreeMap<&str, (Location, &'static str, String)> = pools
@@ -74,10 +74,10 @@ fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), Error> {
                 one.path.as_str(),
                 (
                     one.said,
-                    crate::schema::storage::SUBVOLUME_PATH,
+                    crate::schema::storage::DATASET_PATH,
                     format!(
-                        "the subvolume {} of the pool {}",
-                        one.subvolume.name.value, one.pool.name.value
+                        "the dataset {} of the pool {}",
+                        one.dataset.name.value, one.pool.name.value
                     ),
                 ),
             )

@@ -68,14 +68,7 @@ impl Module for Hostname {
             .writes(Place::path(PATH))
             .writes(Place::path(HOSTS))
             .with("hostname", name)
-            .declared(
-                "system.hostname",
-                config
-                    .system
-                    .as_ref()
-                    .and_then(|system| system.hostname.as_ref())
-                    .map(at),
-            );
+            .declared("hostname", config.hostname.as_ref().map(at));
         // The domain is part of this step rather than a step of its own: what
         // `/etc/hosts` says is one line, and a machine with a domain and a
         // machine without one differ in that line rather than in a file.
@@ -101,7 +94,7 @@ impl Module for Hostname {
             &SystemFile {
                 path: PATH.to_owned(),
                 contents: name.clone(),
-                because: "system.hostname".to_owned(),
+                because: "hostname".to_owned(),
             },
         )?;
 
@@ -120,7 +113,7 @@ impl Module for Hostname {
             &SystemFile {
                 path: HOSTS.to_owned(),
                 contents: hosts,
-                because: "system.hostname and domain, which is what `hostname -f` resolves \
+                because: "hostname and domain, which is what `hostname -f` resolves \
                           through"
                     .to_owned(),
             },

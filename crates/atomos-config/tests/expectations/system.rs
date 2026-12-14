@@ -9,13 +9,27 @@ use std::collections::BTreeSet;
 use atomos_config::expectations::{Check, Level, derive};
 use indoc::indoc;
 
-use super::config;
+use super::common::claims::{claims, claims_on};
+use super::common::projects::machine;
+
+/// The claims of the machine `gw01` of a project whose file writes `blocks`
+/// first, its file empty.
+fn of_gw01(blocks: &str) -> Vec<atomos_config::expectations::Expectation> {
+    derive(
+        &machine(
+            &format!("{blocks}name: office\nmachines:\n  - name: gw01\n    instances: one\n"),
+            "gw01",
+            "",
+        )
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error))),
+    )
+}
 
 #[test]
 fn a_minimal_file_still_makes_claims() {
     // Defaults are claims too. A file that declares no timezone still promises
     // the system is on UTC, and that promise is checkable.
-    let expectations = derive(&config("name: minimal\n"));
+    let expectations = claims("");
     let ids: BTreeSet<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -39,8 +53,8 @@ fn every_machine_is_asked_that_no_boot_compiled_its_keymap() {
     // wrote is younger than the image's time stamps, which are all 0. The
     // claim is made of a layout nobody wrote down as well: every image has a
     // console.
-    for source in ["name: minimal\n", "name: gw\nsystem:\n  keyboard: de\n"] {
-        let expectations = derive(&config(source));
+    for source in ["", "keyboard: de\n"] {
+        let expectations = claims(source);
         let claim = expectations
             .iter()
             .find(|expectation| expectation.id == "system:keyboard/compiled_once")
@@ -64,16 +78,16 @@ fn every_machine_is_asked_that_no_boot_compiled_its_keymap() {
 #[test]
 fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
     let ids = |source: &str| -> BTreeSet<String> {
-        derive(&config(source))
+        claims(source)
             .into_iter()
             .map(|expectation| expectation.id)
             .filter(|id| id.starts_with("system:sleep/"))
             .collect()
     };
-    assert!(ids("name: minimal\n").is_empty());
-    assert!(ids("name: minimal\nsystem:\n  sleep: allowed\n").is_empty());
+    assert!(ids("").is_empty());
+    assert!(ids("sleep: allowed\n").is_empty());
     assert_eq!(
-        ids("name: minimal\nsystem:\n  sleep: never\n"),
+        ids("sleep: never\n"),
         [
             "system:sleep/lid",
             "system:sleep/lid-file",
@@ -84,20 +98,20 @@ fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
         .into()
     );
     // Said of the line the field is on.
-    let never = derive(&config("name: minimal\nsystem:\n  sleep: never\n"));
+    let never = claims("sleep: never\n");
     let lid = never
         .iter()
         .find(|expectation| expectation.id == "system:sleep/lid")
         .expect("the claim");
     assert_eq!(
         (lid.origin.field.as_str(), lid.origin.line),
-        ("system.sleep", Some(3))
+        ("sleep", Some(1))
     );
 }
 
 #[test]
 fn the_hostname_defaults_to_the_build_name() {
-    let expectations = derive(&config("name: minimal\n"));
+    let expectations = claims("");
     let hostname = expectations
         .iter()
         .find(|expectation| expectation.id == "system:hostname/file")
@@ -106,33 +120,45 @@ fn the_hostname_defaults_to_the_build_name() {
         hostname.check,
         Check::FileEquals {
             path: "/etc/hostname".to_owned(),
-            content: "minimal".to_owned()
+            content: "gw".to_owned()
         }
     );
-    // Not written as a host name, and so said of the line its name is
-    // written on: the name is what it is.
-    assert_eq!(hostname.origin.field, "name");
-    assert_eq!(hostname.origin.line, Some(1));
+    // Said of the line its entry in the project file names it on: the name
+    // is what it is.
+    assert_eq!(
+        (
+            hostname.origin.file(),
+            hostname.origin.field.as_str(),
+            hostname.origin.line
+        ),
+        ("atomos.project.yaml: ".to_owned(), "machines.name", Some(3))
+    );
 }
 
 #[test]
-fn a_declared_value_carries_the_line_it_was_written_on() {
-    let source = indoc! {"
-        name: gw
-        system:
-          hostname: gw01
-    "};
-    let expectations = derive(&config(source));
+fn the_host_name_is_claimed_at_the_line_of_the_project_file_that_names_the_machine() {
+    let expectations = of_gw01("domain: office.example.com\n");
     let hostname = expectations
         .iter()
         .find(|expectation| expectation.id == "system:hostname/live")
         .expect("hostname claim");
     assert_eq!(
-        hostname.origin.line,
-        Some(3),
+        (
+            hostname.origin.file(),
+            hostname.origin.field.as_str(),
+            hostname.origin.line
+        ),
+        ("atomos.project.yaml: ".to_owned(), "machines.name", Some(4)),
         "a failure must be able to point at the declaration"
     );
-    assert_eq!(hostname.origin.field, "system.hostname");
+    assert_eq!(
+        hostname.check,
+        Check::CommandSucceeds {
+            argv: ["sh", "-c", "test \"$(hostname)\" = 'gw01'"]
+                .map(str::to_owned)
+                .to_vec()
+        }
+    );
 }
 
 #[test]
@@ -145,7 +171,7 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
     // check teaches people to ignore checks. It is not an exception any more:
     // console-setup applies it and the claim asks the console what it is
     // holding (Q-045).
-    let expectations = derive(&config("name: minimal\n"));
+    let expectations = claims("");
     for area in ["hostname", "timezone", "keyboard", "locale"] {
         let has_live = expectations.iter().any(|expectation| {
             expectation.id.starts_with(&format!("system:{area}"))
@@ -160,7 +186,7 @@ fn negative_claims_are_derived_too() {
     // Claims that fail on a machine where something is there that should
     // not be: root reachable by a password, the image's own filesystem
     // blocked, a policy that forbids starting a service (M15.30).
-    let expectations = derive(&config("name: minimal\n"));
+    let expectations = claims("");
     for id in [
         "system:root/no_password",
         "hardening:blocked/not_squashfs",
@@ -177,17 +203,14 @@ fn negative_claims_are_derived_too() {
 fn derivation_is_deterministic() {
     // §13: the same configuration yields a byte-identical expectation set. Two
     // separate parses, because a stray pointer or hash order would show here.
+    let site = "sites:\n  - name: here\n    timezone: Europe/Berlin\n";
     let source = indoc! {"
-        name: gw
         description: a gateway
-        system:
-          hostname: gw01
-          timezone: Europe/Berlin
-          keyboard: de
-          locale: de_DE.UTF-8
+        keyboard: de
+        locale: de_DE.UTF-8
     "};
-    let first = derive(&config(source));
-    let second = derive(&config(source));
+    let first = claims_on(site, source);
+    let second = claims_on(site, source);
     assert_eq!(first, second);
     assert_eq!(
         format!("{first:?}"),
@@ -200,16 +223,13 @@ fn derivation_is_deterministic() {
 fn identifiers_are_unique() {
     // Two claims sharing an identifier means one of them cannot be reported or
     // skipped by name.
+    let site = "sites:\n  - name: here\n    timezone: Europe/Berlin\n";
     let source = indoc! {"
-        name: gw
         description: a gateway
-        system:
-          hostname: gw01
-          timezone: Europe/Berlin
-          keyboard: de
-          locale: de_DE.UTF-8
+        keyboard: de
+        locale: de_DE.UTF-8
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims_on(site, source);
     let unique: BTreeSet<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -219,13 +239,13 @@ fn identifiers_are_unique() {
 
 #[test]
 fn a_description_is_claimed_when_present_and_not_when_absent() {
-    let with = derive(&config("name: gw\ndescription: a gateway\n"));
+    let with = claims("description: a gateway\n");
     assert!(
         with.iter()
             .any(|expectation| expectation.id == "identity:pretty_name")
     );
 
-    let without = derive(&config("name: gw\n"));
+    let without = claims("");
     assert!(
         !without
             .iter()
@@ -237,7 +257,7 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
 fn the_domain_is_claimed_to_be_the_machines_own_name() {
     // One claim, the whole name: the machine's own name under the domain,
     // which says the domain was adopted and says it of this machine.
-    let expectations = derive(&config("name: gw\ndomain: office.example.com\n"));
+    let expectations = claims_on("domain: office.example.com\n", "");
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "system:fqdn")
@@ -262,13 +282,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
     // Separate from the hostname on purpose: `hostname` reads a file and
     // `hostname -f` resolves, so this is the one that fails when /etc/hosts is
     // wrong -- which is the failure nobody notices until something else breaks.
-    let source = indoc! {"
-        name: gw
-        domain: office.example.com
-        system:
-          hostname: gw01
-    "};
-    let fqdn = derive(&config(source))
+    let fqdn = of_gw01("domain: office.example.com\n")
         .into_iter()
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
@@ -288,7 +302,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
 
 #[test]
 fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
-    let ids: BTreeSet<String> = derive(&config("name: gw\n"))
+    let ids: BTreeSet<String> = claims("")
         .into_iter()
         .map(|expectation| expectation.id)
         .collect();
@@ -297,11 +311,7 @@ fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
 
 #[test]
 fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
-    let source = indoc! {"
-        name: gw
-        domain: office.example.com
-    "};
-    let fqdn = derive(&config(source))
+    let fqdn = claims_on("domain: office.example.com\n", "")
         .into_iter()
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
@@ -390,23 +400,17 @@ fn found_wherever_it_is(check: &Check) {
 
 #[test]
 fn a_virtual_machine_claims_its_console_and_its_disk() {
-    let claims = derive(&config(indoc! {"
-        name: runner
+    let vm = claims(indoc! {"
         target: vm
-        storage:
-          pools:
-            - name: data
-              disks: 1
-              mirrored: false
-              subvolumes: [{ name: work, path: /srv/work }]
-        vm:
-          pools:
-            - pool: data
-              size: 8GiB
-    "}));
+        pools:
+          - name: data
+            capacity: 8GiB
+            disks: 1
+            mirrored: false
+            datasets: [{ name: work, path: /srv/work }]
+    "});
     let find = |id: &str| {
-        claims
-            .iter()
+        vm.iter()
             .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id} is missing"))
     };
@@ -428,30 +432,28 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     // today -- at the size the image gave it, in the kernel's 512-byte
     // sectors; and the claim points at the line the size was written on.
     let partition = find("target:vm/partition/data");
-    assert_eq!(partition.origin.field, "vm.pools.size");
-    assert_eq!(partition.origin.line, Some(12));
+    assert_eq!(partition.origin.field, "pools.capacity");
+    assert_eq!(partition.origin.line, Some(4));
     found_wherever_it_is(&partition.check);
 
     // And it claims no firmware blobs, which a virtual machine is built without
     // (Q-068) -- the booted machine is what found this claim being made of it.
     assert!(
-        !claims
-            .iter()
+        !vm.iter()
             .any(|expectation| expectation.id == "base:firmware")
     );
     assert!(
-        claims
-            .iter()
+        vm.iter()
             .any(|expectation| expectation.id == "base:microcode/intel")
     );
-    let real = derive(&config("name: gw\n"));
+    let real = claims("");
     assert!(
         real.iter()
             .any(|expectation| expectation.id == "base:firmware")
     );
 
     // A stateless one has no partitions to claim.
-    let stateless = derive(&config("name: runner\ntarget: vm\n"));
+    let stateless = claims("target: vm\n");
     assert!(
         !stateless
             .iter()
@@ -469,8 +471,8 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         ("C.UTF-8", "C.utf8"),
         ("sr_RS.UTF-8@latin", "sr_RS.utf8@latin"),
     ] {
-        let source = format!("name: gw\nsystem:\n  locale: {written}\n");
-        let compiled = derive(&config(&source))
+        let source = format!("locale: {written}\n");
+        let compiled = claims(&source)
             .into_iter()
             .find(|expectation| expectation.id == "system:locale/compiled")
             .expect("claimed");

@@ -35,10 +35,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let kiosk = &kiosk.value;
-    // A kiosk with no account is refused before anything is derived.
-    let Some(user) = &kiosk.user else {
-        return Vec::new();
-    };
+    let user = &kiosk.user;
     let account = user.value.as_str();
     let as_whom = Origin::declared("kiosk.user", user.defined.line());
     let mut out = vec![Expectation {
@@ -108,7 +105,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(hardened(as_whom, kiosk.url.is_some()));
     out.push(kept_in_memory_of_its_own());
     out.push(what_it_may_open(
-        kiosk.display_or_default() == crate::schema::kiosk::Display::Console,
+        kiosk.display_or_default() == crate::schema::kiosk::Display::Text,
     ));
     out
 }
@@ -234,8 +231,8 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         |display| Origin::declared("kiosk.display", display.defined.line()),
     );
     let script = match kiosk.display_or_default() {
-        Display::Weston => showing(account, "*/weston", None),
-        Display::Console => {
+        Display::Graphical => showing(account, "*/weston", None),
+        Display::Text => {
             let pattern = quoted(program);
             format!(
                 "for process in /proc/[0-9]*; do \
@@ -313,20 +310,22 @@ fn stopped() -> Breaker {
 #[cfg(test)]
 mod tests {
     use super::derive;
-    use crate::schema::Config;
 
     #[test]
-    fn a_kiosk_with_no_account_or_nothing_to_show_claims_no_more_than_it_has() {
-        // Read as written, before the file's checks refuse either.
-        let read = |kiosk: &str| -> Vec<String> {
-            let config: Config = serde_saphyr::from_str(&format!("name: lobby\nkiosk:\n{kiosk}"))
-                .expect("a configuration");
-            derive(&config).into_iter().map(|claim| claim.id).collect()
-        };
-        assert_eq!(
-            read("  url: https://intranet.example.com/\n"),
-            Vec::<String>::new()
-        );
-        assert_eq!(read("  user: kiosk\n"), ["kiosk:running"]);
+    fn a_kiosk_with_nothing_to_show_claims_no_more_than_that_it_runs() {
+        // The file's checks refuse a kiosk that shows nothing: the machine
+        // read is given one after them, to show what is left to claim.
+        let mut config = crate::project::alone(
+            "lobby.atomos.yaml",
+            "lobby",
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/app]\n",
+        )
+        .expect("a machine");
+        let kiosk = &mut config.kiosk.as_mut().expect("a kiosk").value;
+        kiosk.url = None;
+        kiosk.command = None;
+        let ids: Vec<String> = derive(&config).into_iter().map(|claim| claim.id).collect();
+        assert_eq!(ids, ["kiosk:running"]);
     }
 }

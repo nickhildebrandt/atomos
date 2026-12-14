@@ -745,10 +745,9 @@ mod tests {
     const SIGNED: &[u8] = b"~Module signature appended~\n";
 
     /// A machine with one pool, which is what gets OpenZFS.
-    const POOLED: &str = "name: pooled\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
-                          disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n\
-                          \x20         path: /srv\nvm:\n  pools:\n    - pool: data\n      \
-                          size: 2GiB\nacknowledge:\n  - warning: pool-without-integrity\n    \
+    const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
+                          disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
+                          - name: srv\n        path: /srv\nacknowledge:\n  - warning: pool-without-integrity\n    \
                           because: a test of the recipe\n";
 
     /// What says which release a tree is, which apt reads first.
@@ -1090,7 +1089,8 @@ mod tests {
         refusing: Option<&'static str>,
         image: &mut Rootfs,
     ) -> (Result<(), Error>, Vec<String>) {
-        let config = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+        let config = atomos_config::project::alone("pooled.atomos.yaml", "pooled", POOLED)
+            .expect("it parses");
         let step = Zfs
             .steps(&config, &Generated::default())
             .expect("its steps")
@@ -1173,7 +1173,8 @@ mod tests {
 
     #[test]
     fn a_machine_with_a_pool_builds_openzfs_and_one_without_builds_nothing() {
-        let pooled = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+        let pooled = atomos_config::project::alone("pooled.atomos.yaml", "pooled", POOLED)
+            .expect("it parses");
         let steps = Zfs
             .steps(&pooled, &Generated::default())
             .expect("its steps");
@@ -1182,7 +1183,8 @@ mod tests {
             steps[0].summary,
             format!("Build OpenZFS {VERSION} for the kernel, sign and install it")
         );
-        let bare = atomos_config::read("bare.yaml", "name: bare\ntarget: vm\n").expect("parses");
+        let bare = atomos_config::project::alone("bare.atomos.yaml", "bare", "target: vm\n")
+            .expect("parses");
         assert_eq!(
             Zfs.steps(&bare, &Generated::default()).expect("none"),
             Vec::new()

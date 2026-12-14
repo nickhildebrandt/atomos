@@ -11,7 +11,9 @@ use std::os::unix::ffi::OsStrExt as _;
 /// The input, whole: a path's bytes, and the same bytes as a reason's text.
 fn exercise(data: &[u8]) {
     let path = std::path::Path::new(std::ffi::OsStr::from_bytes(data));
-    let mut lines = vec![atomos_revision::directive::warning(&String::from_utf8_lossy(data))];
+    let mut lines = vec![atomos_revision::directive::warning(
+        &String::from_utf8_lossy(data),
+    )];
     match atomos_revision::directive::rerun_if_changed(path) {
         Ok(line) => {
             assert_eq!(
@@ -25,7 +27,10 @@ fn exercise(data: &[u8]) {
         Err(refused) => lines.push(atomos_revision::directive::warning(&refused.to_string())),
     }
     for line in lines {
-        assert!(line.starts_with("cargo:"), "a line that is no directive: {line:?}");
+        assert!(
+            line.starts_with("cargo:"),
+            "a line that is no directive: {line:?}"
+        );
         assert!(
             !line.chars().any(char::is_control),
             "a control character in a directive: {line:?}"

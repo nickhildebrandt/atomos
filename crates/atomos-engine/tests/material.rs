@@ -9,34 +9,44 @@
 //! when something goes wrong, because the one thing this must never do is
 //! replace a private key.
 
+mod common;
+
 use std::collections::BTreeMap;
 
-use atomos_config::read;
 use atomos_engine::material::{Error, Given, Material, Want};
 use zeroize::Zeroizing;
 
+/// The project [`GENERATED`] and [`DECLARED`] are machines of: a private
+/// network the machine serves, and the uplink.
+const SERVED: &str = "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 30\n    \
+     range: 192.168.10.0/24\n  - name: wan\n    internet: exposed\n";
+
 /// A configuration whose one account gets its key from the build.
-const GENERATED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-     networks:\n  - name: private\n    role: provider\n    vlan: \
-     30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-     149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-     [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
+const GENERATED: (&str, &str) = (
+    SERVED,
+    "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
+     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+     ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys: [generate]\n",
+);
 
 /// The same machine, with the key written in the file instead.
-const DECLARED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-     networks:\n  - name: private\n    role: provider\n    vlan: \
-     30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-     149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-     [private]\n  users:\n    - user: nick\n      keys:\n        - \"ssh-ed25519 \
-     AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs nick@somewhere\"\n";
+const DECLARED: (&str, &str) = (
+    SERVED,
+    "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
+     - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+     ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        - \
+     \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs \
+     nick@somewhere\"\n",
+);
 
-fn wanted(source: &str) -> Vec<Want> {
-    Material::wanted(&read("gw.yaml", source).expect("the fixture parses"))
+/// What the machine of the project `blocks` whose file is `source` wants.
+fn wanted((blocks, source): (&str, &str)) -> Vec<Want> {
+    Material::wanted(&common::on(blocks, source))
 }
 
 /// The material a configuration wants, made from nothing given.
-fn produced(source: &str) -> Material {
-    Material::produced(&wanted(source), &Given::new()).expect("a machine that can make a key")
+fn produced(machine: (&str, &str)) -> Material {
+    Material::produced(&wanted(machine), &Given::new()).expect("a machine that can make a key")
 }
 
 // --- what a configuration asks for -------------------------------------
@@ -56,7 +66,7 @@ fn only_an_account_that_asks_for_a_generated_key_gets_one() {
         "a declared key is in the file; there is nothing for a build to make"
     );
     assert_eq!(
-        wanted("name: gw\n"),
+        wanted(("", "")),
         Vec::<atomos_engine::material::Want>::new()
     );
 }
@@ -172,7 +182,7 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
     // The case that decides whether "reuse" is a property of the directory or
     // of each key in it. Adding an account to a machine is not a reason to
     // re-key the accounts that were already there.
-    let two = GENERATED.replace(
+    let two = GENERATED.1.replace(
         "users:\n  - name: nick\n",
         "users:\n  - name: nick\n  - name: ada\n",
     );
@@ -189,7 +199,8 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
         Zeroizing::new(pair.private().to_owned()),
     );
 
-    let second = Material::produced(&wanted(&two), &given).expect("one made, one kept");
+    let second =
+        Material::produced(&wanted((GENERATED.0, &two)), &given).expect("one made, one kept");
     let public: BTreeMap<&str, &str> = second
         .pairs()
         .map(|(name, pair)| (name, pair.public()))
@@ -317,12 +328,15 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
 
 /// A machine reached at its domain, whose VPN has a device whose pair the
 /// build makes, and one whose key is written.
-const PEERED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: external\n    \
-     role: consumer\n    address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
-     address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - \
-     network: vpn\n    peers:\n      - name: sensor-hall\n        address: 10.99.0.2\n        \
-     key: generate\n      - name: camera\n        address: 10.99.0.3\n        key: \
-     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n";
+const PEERED: (&str, &str) = (
+    "domain: office.example.com\nnetworks:\n  - name: external\n    internet: exposed\n  \
+     - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+     - name: sensor-hall\n          address: 10.99.0.2\n          key: generate\n        \
+     - name: camera\n          address: 10.99.0.3\n          key: \
+     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+    "networks:\n  - network: external\n  - network: vpn\n    role: provider\ndns:\n  \
+     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+);
 
 #[test]
 fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {

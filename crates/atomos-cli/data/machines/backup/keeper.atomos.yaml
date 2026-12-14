@@ -10,22 +10,17 @@ networks:
   - network: uplink
     role: consumer
     address: dhcp
-    port: pci-0000:00:10.0
+    socket: pci-0000:00:10.0
     tagged: false
 
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: srv
-          path: /srv
-
-vm:
-  pools:
-    - pool: data
-      size: 1GiB
+pools:
+  - name: data
+    capacity: 1GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
 
 vault:
   unlock: hypervisor
@@ -36,8 +31,8 @@ postgres:
 
 backup:
   to: host
-  key: vault:backup-ssh
-  repository: vault:backup-repository
+  login_key: vault:backup-ssh
+  repository_key: vault:backup-repository
 
 acknowledge:
   - warning: pool-without-integrity

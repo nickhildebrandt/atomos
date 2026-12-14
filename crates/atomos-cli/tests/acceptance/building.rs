@@ -17,7 +17,7 @@ use super::record::{
 /// The flagship example: two networks, a firewall with a route, packages, an
 /// account, SSH, and a clock. If anything in this project does not survive
 /// contact with a real kernel, it is in here.
-pub(crate) const CONFIGURATION: &str = "../../examples/office/gateway.atomos.yaml";
+pub(crate) const CONFIGURATION: &str = "../../examples/office/gw01.atomos.yaml";
 
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
@@ -521,5 +521,4 @@ pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
 
 /// A virtual machine with nothing else to it, written as a disk and as its
 /// UKI on its own.
-pub(crate) const SIGNED_CONFIGURATION: &str =
-    include_str!("../../data/machines/signed.atomos.yaml");
+pub(crate) const SIGNED_CONFIGURATION: &str = "data/machines/signed/signed.atomos.yaml";

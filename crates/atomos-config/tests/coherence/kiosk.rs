@@ -3,15 +3,15 @@
 //! A kiosk against what it can be shown on and the account it runs as.
 
 use super::accepts;
+use crate::common::projects::alone;
 use crate::common::refusals::expect_contradiction;
 
 #[test]
 fn a_kiosk_runs_as_a_declared_service_account() {
     // A requirement, named and never made up; and a service account, because
     // the kiosk is shown to whoever walks past.
-    let kiosk = |users: &str| {
-        format!("name: lobby\n{users}kiosk:\n  user: kiosk\n  url: https://example.com/\n")
-    };
+    let kiosk =
+        |users: &str| format!("{users}kiosk:\n  user: kiosk\n  url: https://example.com/\n");
     accepts(&kiosk("users:\n  - name: kiosk\n    service: true\n"));
 
     let error = expect_contradiction(&kiosk(""));
@@ -51,7 +51,7 @@ fn a_kiosk_runs_as_a_declared_service_account() {
 fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
     let kiosk = |body: &str| {
         format!(
-            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  \
              user: kiosk\n{body}"
         )
     };
@@ -60,7 +60,7 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
             "  url: https://example.com/\n  command: [/usr/bin/foot]\n",
             "shows a page and an application",
         ),
-        ("  display: weston\n", "the kiosk shows nothing"),
+        ("  display: graphical\n", "the kiosk shows nothing"),
         (
             "  command: [/usr/bin/foot]\n  allow: [https://cdn.example.com]\n",
             "where a page may go, for a kiosk that shows no page",
@@ -80,7 +80,7 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
             "the page the kiosk shows is one `deny` keeps it from",
         ),
         (
-            "  url: https://example.com/\n  display: console\n",
+            "  url: https://example.com/\n  display: text\n",
             "a web page on a console",
         ),
     ] {
@@ -91,7 +91,7 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
             refused.problem
         );
     }
-    accepts(&kiosk("  command: [/usr/bin/htop]\n  display: console\n"));
+    accepts(&kiosk("  command: [/usr/bin/htop]\n  display: text\n"));
     accepts(&kiosk(
         "  url: https://example.com/\n  allow: [https://cdn.example.com]\n",
     ));
@@ -100,30 +100,27 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
 #[test]
 fn a_kiosk_runs_as_its_account_and_never_as_root() {
     accepts(
-        "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
-         command: [/usr/bin/console-app]\n  display: console\n",
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+         command: [/usr/bin/console-app]\n  display: text\n",
     );
     // Root is no account a kiosk may name (Q-226): neither by the field that
     // once said so, which no longer exists, nor by its name.
-    let error = atomos_config::read(
-        "lobby.yaml",
-        "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n",
-    )
-    .expect_err("needs_root is gone");
+    let said = alone("kiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n")
+        .expect_err("needs_root is gone");
     assert!(
-        error.to_string().contains("needs_root"),
+        said.to_string().contains("needs_root"),
         "{}",
-        atomos_journal::said(&error)
+        atomos_journal::said(&said)
     );
-    let as_root = expect_contradiction(
-        "name: lobby\nkiosk:\n  user: root\n  command: [/usr/bin/console-app]\n",
-    );
+    let as_root = expect_contradiction("kiosk:\n  user: root\n  command: [/usr/bin/console-app]\n");
     assert!(as_root.problem.contains("\"root\""), "{}", as_root.problem);
-    let nobody = expect_contradiction("name: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
+    // Nor as nobody in particular: the account is a field the kiosk has.
+    let nobody = alone("kiosk:\n  command: [/usr/bin/console-app]\n")
+        .expect_err("a kiosk names its account");
     assert!(
-        nobody.problem.contains("as nobody in particular"),
+        matches!(&nobody, atomos_config::error::Error::Parse { message, .. }
+            if message.contains("missing field `user`")),
         "{}",
-        nobody.problem
+        atomos_journal::said(&nobody)
     );
-    assert_eq!(nobody.primary.field, "kiosk");
 }

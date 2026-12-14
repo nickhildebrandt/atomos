@@ -3,10 +3,10 @@
 //! The daemons a machine runs: measured, confined, and broken by stopping
 //! them.
 
-use atomos_config::expectations::{Breaker, Check, derive};
-use indoc::indoc;
+use atomos_config::expectations::{Breaker, Check};
 
-use super::{COHERENT, config};
+use super::common::claims::{claims, claims_on};
+use super::{COHERENT, HOME};
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
@@ -15,8 +15,8 @@ fn every_daemon_is_measured_where_it_runs() {
     // served, and Kea and the service naming its leases where one is handed
     // addresses: each held under its ceiling, and running -- smartd where it
     // runs, real hardware, which its own claim knows.
-    let confined = |source: &str| -> Vec<String> {
-        derive(&config(source))
+    let confined = |blocks: &str, source: &str| -> Vec<String> {
+        claims_on(blocks, source)
             .into_iter()
             .filter_map(|expectation| {
                 expectation
@@ -27,11 +27,11 @@ fn every_daemon_is_measured_where_it_runs() {
             .collect()
     };
     assert_eq!(
-        confined("name: minimal\n"),
+        confined("", ""),
         ["chrony.service", "smartmontools.service"]
     );
     assert_eq!(
-        confined(COHERENT),
+        confined(HOME, COHERENT),
         [
             "chrony.service",
             "smartmontools.service",
@@ -40,12 +40,12 @@ fn every_daemon_is_measured_where_it_runs() {
             "unbound.service"
         ]
     );
-    let pooled = COHERENT.replace(
-        "    address: 192.168.10.1/24\n",
-        "    address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+    let pooled = HOME.replace(
+        "    range: 192.168.10.0/24\n",
+        "    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n",
     );
     assert_eq!(
-        confined(&pooled),
+        confined(&pooled, COHERENT),
         [
             "chrony.service",
             "smartmontools.service",
@@ -57,27 +57,23 @@ fn every_daemon_is_measured_where_it_runs() {
         ]
     );
     assert!(
-        derive(&config(&pooled))
+        claims_on(&pooled, COHERENT)
             .iter()
             .any(|expectation| expectation.id == "hardening:running/kea-dhcp4-server.service"),
         "and running"
     );
-    let joins = indoc! {"
-        name: client
-        networks:
-          - name: lan
-            role: consumer
-            address: dhcp
-    "};
     assert_eq!(
-        confined(joins),
+        confined(
+            "networks:\n  - name: lan\n    internet: none\n",
+            "networks:\n  - network: lan\n"
+        ),
         [
             "chrony.service",
             "smartmontools.service",
             "NetworkManager.service"
         ]
     );
-    let gateway = derive(&config(COHERENT));
+    let gateway = claims_on(HOME, COHERENT);
     let measured = gateway
         .iter()
         .find(|expectation| expectation.id == "hardening:confined/chrony.service")
@@ -116,7 +112,7 @@ fn every_daemon_against(
     dropped_in: &[(&str, &str)],
 ) -> (bool, String) {
     use std::fmt::Write as _;
-    let claim = derive(&config("name: minimal\n"))
+    let claim = claims("")
         .into_iter()
         .find(|expectation| expectation.id == "hardening:every_daemon_confined_or_named")
         .expect("claimed on every machine");
@@ -212,12 +208,12 @@ fn every_running_service_is_confined_or_named_with_its_reason() {
 fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     // Q-230: stopped and started again -- but never the keyring holding the
     // vault open, which would want a passphrase nothing on the machine has.
-    let expectations = derive(&config(
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
-         vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-         internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-         passphrase\n",
-    ));
+    let expectations = claims_on(
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+         192.168.10.0/24\n  - name: wan\n    internet: exposed\n",
+        "networks:\n  - network: lan\n    role: provider\n  - network: wan\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+    );
     let breaker = |unit: &str| {
         expectations
             .iter()

@@ -169,7 +169,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// Where the journal is kept: on the first pool, its subvolume mounted
+/// Where the journal is kept: on the first pool, its dataset mounted
 /// `noexec` and as large as `size` says; or nowhere but in memory.
 fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -180,7 +180,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
             id: "journal:kept".to_owned(),
             level: Level::Three,
-            origin: Origin::defaulted("storage.pools"),
+            origin: Origin::defaulted("pools"),
             check: Check::CommandOutputExcludes {
                 argv: journald_said(),
                 needle: "System Journal (".to_owned(),
@@ -192,7 +192,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "journal:readable_by_adm".to_owned(),
             level: Level::Three,
-            origin: Origin::defaulted("storage.pools"),
+            origin: Origin::defaulted("pools"),
             check: Check::FileAcl {
                 path: VOLATILE_DIRECTORY.to_owned(),
                 entry: "group:adm:r-x".to_owned(),
@@ -201,7 +201,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         return out;
     };
 
-    let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
+    let on_the_pool = Origin::declared("pools.name", pool.name.defined.line());
     out.push(boot_kept(on_the_pool.clone()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),

@@ -224,7 +224,7 @@ fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -
             ID,
             format!(
                 "Configure DNS forwarding (Unbound){}: {}",
-                if block.value.tls.is_some() {
+                if block.value.tls_name.is_some() {
                     " over TLS"
                 } else {
                     ""
@@ -236,7 +236,7 @@ fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -
         unbound::PACKAGES.iter().copied(),
     )
     .with("upstream", resolvers.join(" "));
-    if let Some(name) = &block.value.tls {
+    if let Some(name) = &block.value.tls_name {
         step = step.with("tls", &name.value);
     }
     step.with(
@@ -859,7 +859,7 @@ fn reservations(config: &Config, network: &str) -> Vec<String> {
     // refuse to start on twice.
     config
         .firewall
-        .groups
+        .client_groups
         .iter()
         .filter(|group| group.network.value == network)
         .flat_map(|group| &group.clients)

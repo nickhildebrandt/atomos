@@ -7,7 +7,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
@@ -81,7 +80,7 @@ fn every_image_gets_a_kernel_and_the_program_that_starts_it() {
     // No field, and no configuration that can ask for none: a machine that
     // cannot start is not a machine this project builds.
     let sandbox = KernelPackaging::new(false);
-    build("name: gw\n", &sandbox);
+    build("", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
@@ -93,7 +92,7 @@ fn no_package_builds_an_initramfs_in_this_image() {
     // The one this system boots is built by atomos and lives inside the UKI.
     // The kernel's own hook reads INITRD and stops.
     let sandbox = KernelPackaging::new(false);
-    build("name: gw\n", &sandbox);
+    build("", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"INITRD=No".to_owned()), "{asked:?}");
 }
@@ -102,7 +101,7 @@ fn no_package_builds_an_initramfs_in_this_image() {
 fn an_initramfs_that_appeared_anyway_does_not_ship() {
     // The hook that makes it is a script in somebody else's package. Thirty-six
     // megabytes nothing reads is not something to find out about later.
-    let image = build("name: gw\n", &KernelPackaging::new(true));
+    let image = build("", &KernelPackaging::new(true));
     assert!(!image.exists("/boot/initrd.img-6.12.0-amd64"));
     assert!(
         image.exists("/boot/vmlinuz-6.12.0-amd64"),
@@ -112,8 +111,8 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
 
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
-    for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    for source in ["", "packages:\n  - vim\n"] {
+        let config = common::projects::alone(source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, "kernel");
@@ -127,7 +126,7 @@ fn every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware() {
     // §12c, Q-068: microcode is basic protection on every image; the general
     // firmware is for real hardware.
     let sandbox = KernelPackaging::new(false);
-    build("name: gw\n", &sandbox);
+    build("", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     for package in [
         "intel-microcode",
@@ -144,7 +143,7 @@ fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
     // Virtual hardware needs no firmware (Q-068); the microcode still ships,
     // because the image does not know what its host's processor will be.
     let sandbox = KernelPackaging::new(false);
-    build("name: runner\ntarget: vm\n", &sandbox);
+    build("target: vm\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
     for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {

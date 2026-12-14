@@ -88,14 +88,14 @@ leads here:
 | What | Module | Packages |
 | --- | --- | --- |
 | `packages` | [packages](packages.md) | The list, in one install |
-| `drivers` | [drivers](drivers.md) | What the named categories need, in one install |
+| `hardware` | [drivers](drivers.md) | What the named categories need, in one install |
 | every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, both microcode packages, and on real hardware the general firmware |
 | every image | [firewall](firewall.md) | `nftables` |
 | every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony` and `ca-certificates`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) | `network-manager`; `unbound`, `dns-root-data` and `bind9-dnsutils` on a machine that runs a network, `kea-dhcp4-server` where one has a pool |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
 | a site of the internal CA in the project | [trust](trust.md) | `ca-certificates` |
-| `system.locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |
+| `locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |
 
 ### The interface other modules call
 
@@ -174,7 +174,7 @@ image is the same whether a cache was used or not (Q-103):
 | `/var/cache/man`, `/var/cache/debconf` | Indexes and answers nothing on the machine reads |
 | `/etc/passwd-`, `/etc/group-`, `/etc/shadow-`, `/etc/gshadow-` | What `useradd` left when a maintainer script made a service account |
 | Every file under `/var/log` that no package ships, but `wtmp.db` | What maintainer scripts make there at install: the login records `base-files`' script makes, `wtmp`, `btmp` and `lastlog`, which what would write them writes only into a file that is there (Q-145); nginx-common's empty `access.log` and `error.log`, for a daemon that logs to the journal here. Everything logs to the journal; a file a package ships stays (§12a), and `wtmp.db` is the named exception (CONTRIBUTING §12d) |
-| `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one ([Q-023](../QUESTIONS.md)). On the target it is the journal's subvolume on the first pool, or not there at all, and the journal in memory ([`journal`](journal.md)) |
+| `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one ([Q-023](../QUESTIONS.md)). On the target it is the journal's dataset on the first pool, or not there at all, and the journal in memory ([`journal`](journal.md)) |
 
 What it **deliberately keeps**, against the answer of Docker's slim images:
 the manual pages and the documentation. An atomos machine is one where `man nft` works for
@@ -367,7 +367,7 @@ does what Debian's script does, and the module's own server is enabled,
 Debian's unit is not, and the notice is said only for the plain package.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
-`drivers:*/installed` ask the image's list of its packages,
+`hardware:*/installed` ask the image's list of its packages,
 `/usr/lib/atomos/packages` (L2) -- the finished image carries no dpkg to ask
 ([the package tooling](../build/packages.md#6-the-package-tooling-taken-out))
 -- and `hardening:not_periodic/<timer>` asks systemd whether each timer is
@@ -389,7 +389,7 @@ disabled, or gone with the tooling that shipped it (L3).
   [drivers](drivers.md) categories do exactly this for ALSA's routing
   configuration and for `wpasupplicant`.
 - **Program messages are in English.** `/usr/share/locale/*` is excluded from
-  every package, whatever `system.locale` says.
+  every package, whatever `locale` says.
 - **Every image's packages are the archive's.** The root is laid from the
   same verified indexes as every other package, so a package's version in
   the image is the one the lock list's state names.
@@ -422,15 +422,14 @@ one install, each under the same standards:
 
 ```yaml
 # workstation.atomos.yaml
-system:
-  locale: de_DE.UTF-8
+locale: de_DE.UTF-8
 
 packages:
   - vim
   - tcpdump
   - git
 
-drivers: [intel_graphics, audio]
+hardware: [intel_graphics, audio]
 ```
 
 ### Refused

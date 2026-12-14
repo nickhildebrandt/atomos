@@ -83,7 +83,7 @@ looked at closely, and a few were not:
   `DynamicUser=` implies `strict`, and systemd overrules the drop-in.
 - The journal's settings were asked of the file atomos wrote, which an
   override would not change: they are asked of the value in effect now.
-- A pool's mount, and a subvolume's, held with another filesystem laid over
+- A pool's mount, and a dataset's, held with another filesystem laid over
   it: `findmnt` lists both, and the claims now ask the one that is seen.
 - An exact answer held with an empty line after it — the shell drops every
   line break at the end of what a command says: the comparison now counts

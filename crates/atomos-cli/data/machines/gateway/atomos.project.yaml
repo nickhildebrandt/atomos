@@ -1,0 +1,28 @@
+# The project of the gateway asked from its networks: that machine, on the
+# world's network, which the internet reaches into, and the provider of
+# three of its own -- one with addresses to hand out, one without, and the
+# telephones', which arrives tagged on the first one's wire.
+
+name: gateway
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: office.example.com
+
+networks:
+  - name: uplink
+    internet: exposed
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: dmz
+    range: 172.16.20.0/24
+    vlan: 20
+  - name: voice
+    range: 10.30.0.0/24
+    vlan: 30
+    dhcp: 10.30.0.100-10.30.0.150
+
+machines:
+  - name: gateway
+    instances: one

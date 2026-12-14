@@ -260,10 +260,11 @@ fn project_file(name: &str) -> String {
          # The one name the machines answer to, inside and out.\n\
          # domain: example.com\n\
          \n\
-         # Where the machines are; a machine's clock is its site's.\n\
-         sites:\n\
-         \x20 - name: {name}\n\
-         \x20   timezone: UTC\n\
+         # Where the machines are; a machine's clock is its site's, and UTC\n\
+         # without one.\n\
+         # sites:\n\
+         #   - name: {name}\n\
+         #     timezone: Europe/Berlin\n\
          \n\
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
@@ -295,16 +296,14 @@ fn machine_file(name: &str) -> String {
          # How the image reaches its machine: installation or vm.\n\
          # target: installation\n\
          \n\
-         # system:\n\
-         #   keyboard: de\n\
-         #   locale: de_DE.UTF-8\n\
+         # The keyboard and the language: us and C.UTF-8 where nothing says.\n\
+         # keyboard: de\n\
+         # locale: de_DE.UTF-8\n\
          \n\
          # The project's networks this machine is on, and what it is on each.\n\
          # networks:\n\
-         #   - name: uplink\n\
-         #     role: consumer\n\
-         #     address: dhcp\n\
-         #   - name: office\n\
+         #   - network: uplink\n\
+         #   - network: office\n\
          #     role: provider\n\
          \n\
          # dns:\n\
@@ -323,7 +322,8 @@ fn machine_file(name: &str) -> String {
          # packages:\n\
          #   - htop\n\
          \n\
-         # How the machine opens the project's secrets it is given, at boot:\n\
+         # How the machine opens the project's secrets it is given, at boot: by\n\
+         # its TPM where nothing says otherwise.\n\
          # vault:\n\
          #   unlock: passphrase\n"
     )
@@ -485,16 +485,15 @@ mod tests {
         let entry = &project.machines[0];
         assert_eq!(entry.file(), "office.atomos.yaml");
         let machine =
-            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"), entry)
+            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
                 .expect("the machine reads");
-        let config = atomos_config::project::assemble(
+        let (_, _, config) = atomos_config::project::assemble_every(
             &project,
             "atomos.project.yaml",
-            entry,
-            machine,
-            "office.atomos.yaml",
+            vec![(entry, "office.atomos.yaml".to_owned(), machine)],
         )
-        .expect("it assembles");
+        .expect("it assembles")
+        .remove(0);
         assert_eq!(config.name.value, "office");
         assert!(config.users.is_empty() && config.networks.is_empty());
     }

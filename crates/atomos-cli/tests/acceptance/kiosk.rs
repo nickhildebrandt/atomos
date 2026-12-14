@@ -17,7 +17,7 @@ use super::booted::tail;
 use super::vm::in_its_project;
 
 /// The kiosk example: an installed machine that shows one page.
-const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk.atomos.yaml";
+const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
 
 /// The page the example shows, which the test serves in its place.
 const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
@@ -79,7 +79,7 @@ pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: 
         example.contains(KIOSK_PAGE),
         "the example shows {KIOSK_PAGE}"
     );
-    let configuration = at.join("kiosk.atomos.yaml");
+    let configuration = at.join("kiosk01.atomos.yaml");
     in_its_project(at, KIOSK_CONFIGURATION);
     let origin = |url: &str| {
         url.rsplit_once('/')

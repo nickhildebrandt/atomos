@@ -84,12 +84,11 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
     use atomos_config::expectations::{Breaker, Check};
 
     let machines = office_testing(
-        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    machine: desk\n  - \
+        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    by: desk\n  - \
          name: files-named\n    resolves: files.office.example.com\n    address: \
-         192.168.10.5\n    machine: desk\n  - name: wiki-trusted\n    tls: \
-         wiki.office.example.com\n    machine: desk\n  - name: wiki-answers\n    http: \
-         https://wiki.office.example.com:8443/status?full#top\n    status: 204\n    machine: \
-         desk\n",
+         192.168.10.5\n    by: desk\n  - name: wiki-trusted\n    tls: \
+         wiki.office.example.com\n    by: desk\n  - name: wiki-answers\n    http: \
+         https://wiki.office.example.com:8443/status?full#top\n    status: 204\n    by: desk\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),
@@ -178,12 +177,12 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     use atomos_config::expectations::{Breaker, Check};
 
     let machines = office_testing(
-        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    machine: desk\n    holds: \
-         false\n  - name: no-files\n    resolves: files.office.example.com\n    machine: desk\n    \
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    by: desk\n    holds: \
+         false\n  - name: no-files\n    resolves: files.office.example.com\n    by: desk\n    \
          holds: false\n  - name: not-there\n    resolves: files.office.example.com\n    address: \
-         192.168.10.9\n    machine: desk\n    holds: false\n  - name: untrusted\n    tls: \
-         wiki.office.example.com\n    machine: desk\n    holds: false\n  - name: queried\n    http: \
-         https://wiki.office.example.com?full\n    machine: desk\n",
+         192.168.10.9\n    by: desk\n    holds: false\n  - name: untrusted\n    tls: \
+         wiki.office.example.com\n    by: desk\n    holds: false\n  - name: queried\n    http: \
+         https://wiki.office.example.com?full\n    by: desk\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),
@@ -246,7 +245,7 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     ];
     let refused = |test: &str| {
         office_testing(
-            &format!("tests:\n  - name: t\n    machine: desk\n{test}"),
+            &format!("tests:\n  - name: t\n    by: desk\n{test}"),
             &files,
         )
         .expect_err("refused")
@@ -288,7 +287,7 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     // Its name is the asking machine's claim's, which the machine's own
     // file may have taken.
     let twice = office_testing(
-        "tests:\n  - name: t\n    machine: desk\n    on: gw\n    port: tcp/22\n",
+        "tests:\n  - name: t\n    by: desk\n    on: gw\n    port: tcp/22\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),

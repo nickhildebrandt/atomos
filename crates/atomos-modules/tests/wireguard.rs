@@ -11,30 +11,31 @@ mod common;
 
 use atomos_modulekit::sources::Sources;
 
-use common::build;
+use common::build_on;
 use common::sandboxes::Recording;
 
-/// A gateway with a `WireGuard` network of its own on `WireGuard`'s port, and
-/// an office network with a wire joined on another.
-const GATEWAY: &str = "name: gw\ndomain: home.arpa\n\
-     networks:\n  - name: uplink\n    role: consumer\n    \
-     address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
-     address: 10.99.0.1/24\n  - name: office\n    role: provider\n    vlan: 20\n    \
-     address: 10.98.0.1/24\n\
+/// The project of a gateway with a `WireGuard` network of its own on
+/// `WireGuard`'s port, and an office network with a wire joined on another.
+const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+     - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: \
+     branch-office\n          address: 10.99.0.2\n          key: \
+     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: office\n    range: \
+     10.98.0.0/24\n    vlan: 20\n    wireguard:\n      port: 51821\n      peers:\n        \
+     - name: sensor-hall\n          address: 10.98.0.2\n          key: \
+     +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
+
+/// The gateway's own file: it runs both networks.
+const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\n  \
+     - network: office\n    role: provider\n\
      dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-     vault:\n  unlock: passphrase\n\
-     wireguard:\n  - network: vpn\n    peers:\n      - name: branch-office\n        \
-     address: 10.99.0.2\n        \
-     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: 51821\n    \
-     peers:\n      - name: sensor-hall\n        address: 10.98.0.2\n        \
-     key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
+     vault:\n  unlock: passphrase\n";
 
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 
 #[test]
 fn an_access_brings_wg_loose_filtering_on_each_tunnel_and_an_answer_beside_a_wire() {
     let sandbox = Recording::default();
-    let image = build(GATEWAY, &sandbox);
+    let image = build_on(PROJECT, GATEWAY, &sandbox);
     let asked = sandbox.installed();
     assert!(asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
@@ -63,9 +64,9 @@ fn a_machine_with_no_access_has_none_of_it() {
     // Without an access the VPN's networks would be ordinary ones, with a
     // VLAN each, and its vault one opened for nothing: the machine keeps its
     // uplink and its users.
-    let image = build(
-        "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-         internet: exposed\nusers:\n  - name: nick\n",
+    let image = build_on(
+        "networks:\n  - name: uplink\n    internet: exposed\n",
+        "networks:\n  - network: uplink\nusers:\n  - name: nick\n",
         &sandbox,
     );
     assert!(!image.exists(SYSCTL));

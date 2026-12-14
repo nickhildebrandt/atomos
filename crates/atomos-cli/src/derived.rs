@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a project derives rather than a person types (round 16, M3.5): the
-//! internal CA's root (Q-134, as Q-201 changed it) and the `WireGuard` keys --
-//! each access's server key (Q-132 3a) and each end's of a link (Q-274).
+//! internal CA's root (Q-134, as Q-201 changed it), the `WireGuard` keys --
+//! each access's server key (Q-132 3a) and each end's of a link (Q-274) --
+//! and a machine's backup keys where its file names none: the key it is let
+//! in at its target with, and its repository's.
 //!
-//! Each is an entry of the project's vault and a public file beside the
-//! project's keys: the root's certificate, which a device is given to trust,
-//! or a key's public half, which its peers are configured with. A build makes
+//! Each is an entry of the project's vault, and most a public file beside
+//! the project's keys: the root's certificate, which a device is given to
+//! trust, or a key's public half, which its peers -- or the backup target --
+//! are configured with. A repository's key has no public part. A build makes
 //! what the machine it builds needs and the vault lacks, once, and says so in
 //! its summary; `atomos vault rotate` makes one anew in place of the one the
 //! vault holds. Nobody puts one in by hand -- `vault set` refuses their names
@@ -17,6 +20,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_config::project::LinkEnd;
 use atomos_config::schema::Config;
+use atomos_config::schema::backup;
 use atomos_config::schema::vault::CA_ROOT;
 use atomos_output::{Route, Summary};
 use secrecy::SecretBox;
@@ -27,19 +31,35 @@ use crate::reading::Place;
 /// device is given to trust.
 pub(crate) const CA_ROOT_FILE: &str = "ca-root.crt";
 
+/// What a key the project derives is, and so how it is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Form {
+    /// The internal CA's root: a certificate and its key.
+    Root,
+    /// A `WireGuard` pair.
+    WireGuard,
+    /// An SSH pair a machine is let in at its backup target with.
+    Login,
+    /// A repository's key: random, with no public part.
+    Repository,
+}
+
 /// One key the project derives: its entry in the vault, the file its public
 /// part is kept in, and the name a person rotates it by.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Key {
     /// Its entry in the project's vault.
     pub(crate) entry: String,
-    /// The file its public part is kept in, beside the project's keys.
-    pub(crate) file: String,
+    /// The file its public part is kept in, beside the project's keys:
+    /// none for a repository's key, which has none.
+    pub(crate) file: Option<String>,
     /// The name it is rotated by besides its entry's: the network an access
     /// is to, the link an end is of, or the entry itself for the root.
     pub(crate) by: String,
     /// What it is, as a person reads it.
     pub(crate) what: String,
+    /// How it is made.
+    form: Form,
 }
 
 impl Key {
@@ -47,9 +67,10 @@ impl Key {
     fn root() -> Self {
         Self {
             entry: CA_ROOT.to_owned(),
-            file: CA_ROOT_FILE.to_owned(),
+            file: Some(CA_ROOT_FILE.to_owned()),
             by: CA_ROOT.to_owned(),
             what: "the internal CA's root".to_owned(),
+            form: Form::Root,
         }
     }
 
@@ -57,9 +78,10 @@ impl Key {
     fn access(network: &str) -> Self {
         Self {
             entry: format!("wireguard_{network}"),
-            file: format!("wireguard-{network}.pub"),
+            file: Some(format!("wireguard-{network}.pub")),
             by: network.to_owned(),
             what: format!("the server key of the access to {network}"),
+            form: Form::WireGuard,
         }
     }
 
@@ -67,34 +89,87 @@ impl Key {
     fn end(link: &str, end: &str) -> Self {
         Self {
             entry: LinkEnd::entry_of(link, end),
-            file: LinkEnd::public_file(link, end),
+            file: Some(LinkEnd::public_file(link, end)),
             by: link.to_owned(),
             what: format!("{end}'s key of the link {link}"),
+            form: Form::WireGuard,
+        }
+    }
+
+    /// The key `machine` is let in at its backup target with: its public
+    /// half is what the target is told to admit.
+    fn login(machine: &str) -> Self {
+        let entry = backup::login_entry(machine);
+        Self {
+            file: Some(format!("backup-{machine}.pub")),
+            by: entry.clone(),
+            entry,
+            what: format!("the key {machine} is let in at its backup target with"),
+            form: Form::Login,
+        }
+    }
+
+    /// `machine`'s repository key, which restic encrypts its backups with.
+    fn repository(machine: &str) -> Self {
+        let entry = backup::repository_entry(machine);
+        Self {
+            file: None,
+            by: entry.clone(),
+            entry,
+            what: format!("the key {machine}'s backups are encrypted with"),
+            form: Form::Repository,
         }
     }
 
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
-        self.entry == CA_ROOT
+        self.form == Form::Root
+    }
+
+    /// Whether making it anew loses what it keeps: a repository's key, which
+    /// every backup in the repository is encrypted with.
+    pub(crate) fn keeps_data(&self) -> bool {
+        self.form == Form::Repository
     }
 
     /// A new one for the project whose file is `project`: what goes into the
     /// vault, and what goes into its public file.
     fn made(&self, project: &Path) -> Result<(SecretBox<Vec<u8>>, String)> {
-        if self.is_root() {
-            let (instance, domain) = instance(project)?;
-            let root = atomos_vault::authority::Root::made(
-                &instance,
-                &domain,
-                std::time::SystemTime::now(),
-            )?;
-            return Ok((root.entry()?, root.certificate()?));
+        match self.form {
+            Form::Root => {
+                let (instance, domain) = instance(project)?;
+                let root = atomos_vault::authority::Root::made(
+                    &instance,
+                    &domain,
+                    std::time::SystemTime::now(),
+                )?;
+                Ok((root.entry()?, root.certificate()?))
+            }
+            Form::WireGuard => {
+                let pair =
+                    atomos_engine::material::WireGuardPair::made().context("making the key")?;
+                Ok((
+                    SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
+                    format!("{}\n", pair.public()),
+                ))
+            }
+            Form::Login => {
+                let pair = atomos_engine::material::made(&self.entry).context("making the key")?;
+                Ok((
+                    SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
+                    format!("{}\n", pair.public()),
+                ))
+            }
+            Form::Repository => {
+                // 256 bits, written as text: restic reads its password from
+                // a file, a line of it.
+                let mut random = zeroize::Zeroizing::new([0u8; 32]);
+                atomos_cryptography::random::private(random.as_mut_slice())
+                    .context("randomness for the key")?;
+                let text = atomos_cryptography::base64::encode(random.as_slice());
+                Ok((SecretBox::new(Box::new(text.into_bytes())), String::new()))
+            }
         }
-        let pair = atomos_engine::material::WireGuardPair::made().context("making the key")?;
-        Ok((
-            SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
-            format!("{}\n", pair.public()),
-        ))
     }
 }
 
@@ -122,6 +197,15 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     for link in &config.links {
         out.push(Key::end(&link.name, &config.name.value));
         out.push(Key::end(&link.name, &link.peer.name));
+    }
+    if let Some(backup) = &config.backup {
+        let machine = config.name.value.as_str();
+        if backup.login_key.is_none() {
+            out.push(Key::login(machine));
+        }
+        if backup.repository_key.is_none() {
+            out.push(Key::repository(machine));
+        }
     }
     out
 }
@@ -166,7 +250,10 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
         if held.contains(&key.entry) || out.contains(&key) {
             continue;
         }
-        let file = keys.join(&key.file);
+        let Some(file) = key.file.as_ref().map(|file| keys.join(file)) else {
+            out.push(key);
+            continue;
+        };
         anyhow::ensure!(
             !file.exists(),
             "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
@@ -200,7 +287,8 @@ fn instance(project: &Path) -> Result<(String, String)> {
 /// Each of `keys` made anew for the project whose file is `project`: into
 /// its vault, opened with the administrator's key and written once, and its public part
 /// into the project's keys, in place of whatever is there. Answers each
-/// public file, in the order of `keys`.
+/// public file, in the order of `keys` -- none for a key that has no public
+/// part.
 ///
 /// # Errors
 ///
@@ -211,7 +299,7 @@ pub(crate) fn renewed(
     project: &Path,
     keys: &[Key],
     asking: &crate::vault::Asking,
-) -> Result<Vec<PathBuf>> {
+) -> Result<Vec<Option<PathBuf>>> {
     let path = crate::vault::beside(project);
     let directory = crate::material::beside(project);
     let entries = keys
@@ -233,8 +321,11 @@ pub(crate) fn renewed(
     keys.iter()
         .zip(public)
         .map(|(key, shown)| {
-            crate::material::replace_file(&directory, &key.file, &shown, 0o644)?;
-            Ok(directory.join(&key.file))
+            let Some(file) = &key.file else {
+                return Ok(None);
+            };
+            crate::material::replace_file(&directory, file, &shown, 0o644)?;
+            Ok(Some(directory.join(file)))
         })
         .collect()
 }
@@ -245,8 +336,8 @@ pub(crate) struct Made {
     key: Key,
     /// The vault its entry is in.
     vault: PathBuf,
-    /// Its public file.
-    file: PathBuf,
+    /// Its public file, where it has a public part.
+    file: Option<PathBuf>,
 }
 
 /// Of `wanted`, what the vault of the project whose file is `project` still
@@ -265,7 +356,7 @@ fn made_under_lock(
     keys: &Path,
     wanted: Vec<Key>,
     asking: &crate::vault::Asking,
-) -> Result<Vec<(Key, PathBuf)>> {
+) -> Result<Vec<(Key, Option<PathBuf>)>> {
     let vault = crate::vault::beside(project);
     let _lock = crate::vault::locked(&vault, crate::vault::LOCK_WAIT)?;
     let still = missing(&vault, keys, wanted)?;
@@ -395,14 +486,13 @@ pub(crate) fn told(made: &[Made], summary: &mut Summary) {
     }
     summary.section("Made by this build");
     for Made { key, vault, file } in made {
+        let public = file.as_ref().map_or_else(
+            || ", and nowhere else".to_owned(),
+            |file| format!(", its public part in {}", file.display()),
+        );
         summary.row([
             key.entry.clone(),
-            format!(
-                "{}, made now: in {}, its public part in {}",
-                key.what,
-                vault.display(),
-                file.display()
-            ),
+            format!("{}, made now: in {}{public}", key.what, vault.display()),
         ]);
     }
 }
@@ -458,11 +548,14 @@ mod tests {
         let files = renewed(&project, &lacking, &passphrase).expect("made");
         assert_eq!(
             files,
-            [keys.join(CA_ROOT_FILE), keys.join("wireguard-vpn.pub")]
+            [
+                Some(keys.join(CA_ROOT_FILE)),
+                Some(keys.join("wireguard-vpn.pub"))
+            ]
         );
-        let root = std::fs::read_to_string(&files[0]).expect("the root's certificate");
+        let root = std::fs::read_to_string(keys.join(CA_ROOT_FILE)).expect("the certificate");
         assert!(root.starts_with("-----BEGIN CERTIFICATE-----\n"), "{root}");
-        let public = std::fs::read_to_string(&files[1]).expect("the public half");
+        let public = std::fs::read_to_string(keys.join("wireguard-vpn.pub")).expect("the half");
         assert_eq!(public.trim_end().len(), 44, "{public}");
         let opened = opened(&vault, &key);
         assert!(opened.holds("ca_root") && opened.holds("wireguard_vpn"));
@@ -471,6 +564,62 @@ mod tests {
 
         // Found the second time: nothing more to make.
         assert_eq!(missing(&vault, &keys, wanted).expect("read"), []);
+    }
+
+    #[test]
+    fn a_backup_s_keys_are_made_where_its_file_names_none_and_the_login_s_public_half_beside() {
+        let (_at, project, passphrase, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let wanted = vec![Key::login("gw"), Key::repository("gw")];
+        // Both lacking before: the repository's key has no public half.
+        assert_eq!(
+            missing(&crate::vault::beside(&project), &keys, wanted.clone()).expect("read"),
+            wanted
+        );
+        let files = renewed(&project, &wanted, &passphrase).expect("made");
+        assert_eq!(files, [Some(keys.join("backup-gw.pub")), None]);
+        let public = std::fs::read_to_string(keys.join("backup-gw.pub")).expect("the half");
+        assert!(
+            public.starts_with("ssh-ed25519 ") && public.ends_with(" backup_login_gw\n"),
+            "the line the target admits: {public}"
+        );
+        let opened = opened(&crate::vault::beside(&project), &key);
+        let login = opened.get("backup_login_gw").expect("held");
+        assert!(
+            std::str::from_utf8(login.expose_secret())
+                .expect("text")
+                .starts_with("-----BEGIN OPENSSH PRIVATE KEY-----\n"),
+            "OpenSSH's private key file, which the SSH client reads"
+        );
+        let repository = opened.get("backup_repository_gw").expect("held");
+        assert_eq!(
+            repository.expose_secret().len(),
+            44,
+            "256 random bits as base64, a line restic reads"
+        );
+        // Nothing lacking a second time, and the repository's key is never
+        // made anew: every backup is encrypted with it.
+        assert_eq!(
+            missing(&crate::vault::beside(&project), &keys, wanted).expect("read"),
+            []
+        );
+        assert!(Key::repository("gw").keeps_data() && !Key::login("gw").keeps_data());
+        let mut summary = Summary::new("Build complete");
+        told(
+            &[Made {
+                key: Key::repository("gw"),
+                vault: "atomos.project.vault".into(),
+                file: None,
+            }],
+            &mut summary,
+        );
+        assert!(
+            format!("{summary:?}").contains(
+                "the key gw's backups are encrypted with, made now: in atomos.project.vault, \
+                 and nowhere else"
+            ),
+            "{summary:?}"
+        );
     }
 
     #[test]
@@ -488,7 +637,7 @@ mod tests {
     fn two_derivations_at_once_make_one_root_that_both_find() {
         let (_at, project, passphrase, key) = a_project();
         let keys = crate::material::beside(&project);
-        let made: Vec<Vec<(Key, std::path::PathBuf)>> = std::thread::scope(|both| {
+        let made: Vec<Vec<(Key, Option<std::path::PathBuf>)>> = std::thread::scope(|both| {
             let racing: Vec<_> = (0..2)
                 .map(|_| {
                     both.spawn(|| {
@@ -585,7 +734,7 @@ mod tests {
             &[Made {
                 key: Key::access("vpn"),
                 vault: "atomos.project.vault".into(),
-                file: "atomos.project.keys/wireguard-vpn.pub".into(),
+                file: Some("atomos.project.keys/wireguard-vpn.pub".into()),
             }],
             &mut summary,
         );
@@ -599,5 +748,38 @@ mod tests {
                 ),
             "{said}"
         );
+    }
+
+    /// A machine of a project with a backup target, `backup` as written.
+    fn backed_up(backup: &str) -> atomos_config::schema::Config {
+        let source = "name: office\nmachines:\n  - name: files\n    instances: one\nbackups:\n  \
+                      - name: nas\n    url: sftp://restic@nas.example.com/srv/restic\n    \
+                      host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+        let project = atomos_config::project::read("atomos.project.yaml", source).expect("reads");
+        let entry = &project.machines[0];
+        let file = entry.file();
+        let machine = format!(
+            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n{backup}"
+        );
+        let read = atomos_config::project::machine(&file, &machine).expect("the machine");
+        let (_, _, config) = atomos_config::project::assemble_every(
+            &project,
+            "atomos.project.yaml",
+            vec![(entry, file, read)],
+        )
+        .expect("assembles")
+        .remove(0);
+        config
+    }
+
+    #[test]
+    fn a_backup_needs_atomos_s_keys_where_its_file_names_none() {
+        let made = super::needed(&backed_up("backup:\n  to: nas\n"));
+        assert_eq!(made, [Key::login("files"), Key::repository("files")]);
+        let named = super::needed(&backed_up(
+            "backup:\n  to: nas\n  login_key: vault:nas-login\n  repository_key: vault:nas-repo\n",
+        ));
+        assert_eq!(named, []);
     }
 }

@@ -1114,7 +1114,7 @@ check_documented_schema_fields() {
     while IFS= read -r field; do
         [ -z "$field" ] && continue
         # The leaf: the documentation writes `hostname` under a heading about
-        # the system block rather than spelling out `system.hostname`.
+        # the system block rather than spelling out `hostname`.
         local leaf="${field##*.}"
         # A here-string rather than a pipe: `grep -q` stops at the first
         # match and closes the pipe, `printf` takes a SIGPIPE, and under
@@ -1138,20 +1138,19 @@ check_documented_schema_fields() {
 # ambiguous: `to` was "covered" by `files.to` while nothing claimed anything
 # about a route's destination.
 #
-# Walked from the files a user writes, each its entry point: a machine's file,
-# read as `Config<Attachment>` (atomos-config's project module), whose networks
-# are what the machine has on the project's; the project file, `Project`; and
-# the variables block, read on its own before the rest of a file can be
-# rendered. The project file's paths are not prefixed: the derivation names
-# its fields as a reader writes them, `networks.range`, `sites.timezone`. The
-# one path both files reach by different structs is `networks.name`: the
-# project's network's name, and the former spelling of a machine's
-# `network`.
+# Walked from the files a user writes, each its entry point: a machine's
+# file, read as `MachineFile` (atomos-config's project module), whose
+# networks are what the machine has on the project's; and the project file,
+# `Project`. What atomos assembles from them -- `Config`, a machine's
+# `Network` -- is read from no text, has no `Deserialize`, and is not walked.
+# Each path is the file's own, as that file writes it: `networks.range` is the
+# project's, `networks.socket` a machine's, and a path both files write --
+# `tests.on` -- is one row of each file's, never the two merged.
 #
 # A struct no entry point reaches fails the walk rather than being guessed
 # at: a struct read from text that no entry point names is a file a user
-# writes that nothing checks. What atomos assembles and never reads from a
-# user is named as such below.
+# writes that nothing checks. The variables block, read on its own before
+# the rest of a file can be rendered, is reached by both files' `variables`.
 schema_fields() {
     local src
     src="$(dirname "$1")"
@@ -1160,20 +1159,23 @@ import os, re, sys
 
 FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*([^=].*?),?\s*$")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
-SKIP = re.compile(r'#\[serde\(skip\)\]')
+SKIP = re.compile(r'#\[serde\([^\]]*\bskip(_deserializing)?\b')
+DEFAULT = re.compile(r'#\[serde\([^\]]*\bdefault\b')
+TEXT = re.compile(r'"(?:[^"\\]|\\.)*"')
+# With SCHEMA_FIELDS_REQUIRED set, each line is the file, the path and
+# whether the file has to write it, apart by tabs: `required` where serde
+# has no default for it and its type is no Option, else `optional`. Without,
+# each path once, whichever file writes it.
+REQUIRED = bool(os.environ.get("SCHEMA_FIELDS_REQUIRED"))
 
-# The files a user writes: each its struct, the prefix its paths take, and
-# what its type parameters stand for there.
+# The files a user writes: each its struct, and what the table calls it.
 ENTRIES = [
-    ("Config", "", {"N": "Attachment"}),
-    ("Project", "", {}),
-    ("JustTheBlock", "", {}),
+    ("MachineFile", "machine"),
+    ("Project", "project"),
 ]
-# Never written by a user since every machine is one of a project (Q-271):
-# the shape a machine's networks take once its project has been read into
-# them. `Config<Network>` is read from text only by `parse`, for what atomos
-# writes for itself -- the prober's own configuration -- and by tests.
-ASSEMBLED = {"Network", "Dhcp"}
+# Read on its own, before the file it is a block of can be rendered: the
+# variables block, which both files reach as `variables`.
+ALONE = {"JustTheBlock"}
 
 
 def sources(path):
@@ -1186,7 +1188,7 @@ def sources(path):
                 yield os.path.join(dirpath, name)
 
 
-structs, parameters = {}, {}
+structs, parameters, required = {}, {}, {}
 for root in sys.argv[1:]:
     for source in sources(root):
         try:
@@ -1197,13 +1199,20 @@ for root in sys.argv[1:]:
         # hand-written Deserialize -- or none at all -- has fields that never
         # appear in the YAML.
         for m in re.finditer(r"struct\s+(\w+)(<[^>]*>)?\s*\{(.*?)\n\}", text, re.S):
-            if "Deserialize" not in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]:
+            # What is above the struct, back to the item before it, its
+            # strings left out: an attribute's text may hold a brace.
+            above = TEXT.sub('""', text[max(0, m.start() - 400):m.start()]).rsplit("}", 1)[-1]
+            if not re.search(r"#\[derive\([^)]*\bDeserialize\b", above):
                 continue
             # A type parameter with a default stands for its default where an
             # entry point does not say what it stands for.
             parameters[m.group(1)] = dict(re.findall(r"(\w+)\s*=\s*(\w+)", m.group(2) or ""))
-            fields, pending, skipped = [], None, False
+            # A struct serde defaults as a whole has every field optional.
+            whole = DEFAULT.search(above)
+            fields, pending, skipped, defaulted = [], None, False, False
             for line in m.group(3).splitlines():
+                if DEFAULT.search(line):
+                    defaulted = True
                 r = RENAME.search(line)
                 if r:
                     pending = r.group(1)
@@ -1217,41 +1226,48 @@ for root in sys.argv[1:]:
                 if f:
                     if not skipped:
                         fields.append((pending or f.group(1), f.group(2)))
-                    pending, skipped = None, False
+                        required[(m.group(1), pending or f.group(1))] = not (
+                            whole or defaulted or f.group(2).startswith("Option<")
+                        )
+                    pending, skipped, defaulted = None, False, False
             structs[m.group(1)] = fields
 
-paths, reached = set(), set()
+rows, reached = [], set()
 
 
-def walk(name, prefix, chain, given):
+def walk(name, prefix, chain, given, file):
     reached.add(name)
     bound = {**parameters.get(name, {}), **given}
     for field, kind in structs.get(name, []):
         kind = re.sub(r"\b\w+\b", lambda w: bound.get(w.group(0), w.group(0)), kind)
         path = prefix + field
-        paths.add(path)
+        rows.append((file, path, bool(required.get((name, field)))))
         # The schema struct a field holds, through whatever wraps it:
         # `Vec<Spanned<Route>>` is a list of routes.
         inner = [t for t in re.findall(r"[A-Z]\w*", kind) if t in structs and t not in chain]
         if inner:
-            walk(inner[0], path + ".", chain | {inner[0]}, {})
+            walk(inner[0], path + ".", chain | {inner[0]}, {}, file)
 
 
 unread = False
-for name, prefix, given in ENTRIES:
+for name, file in ENTRIES:
     if name not in structs:
         print(f"the entry point {name} is no struct serde fills in", file=sys.stderr)
         unread = True
         continue
-    walk(name, prefix, {name}, given)
-for name in sorted(set(structs) - reached - ASSEMBLED):
+    walk(name, "", {name}, {}, file)
+for name in sorted(set(structs) - reached - ALONE):
     print(f"the struct {name} is read from text, and no file a user writes reaches it", file=sys.stderr)
     unread = True
 if unread:
     sys.exit(1)
 
-for path in sorted(paths):
-    print(path)
+if REQUIRED:
+    for file, path, needed in sorted(set(rows)):
+        print(f"{file}\t{path}\t{'required' if needed else 'optional'}")
+else:
+    for path in sorted({path for _, path, _ in rows}):
+        print(path)
 PYEOF
 }
 
@@ -1284,6 +1300,33 @@ for path in sys.stdin.read().split():
         return
     fi
     note "every key of the schema is a word of the rules'"
+}
+
+# The rulebook's defaults (docs/schema/rules.md, "Defaults and absence"):
+# every field of the schema is a row of docs/schema/fields.md with its kind
+# and what its absence means, a required one says why, and only what cannot
+# be guessed is required. ci/field-kinds.py asks itself its breakers first.
+check_field_kinds() {
+    have_python "the fields' kinds" || return
+    local schema="$REPO_ROOT/crates/atomos-config/src/schema"
+    local table="$REPO_ROOT/docs/schema/fields.md"
+    [ -d "$schema" ] || { note "no schema yet"; return; }
+    local walk said status=0 kind why
+    walk="$(SCHEMA_FIELDS_REQUIRED=1 schema_fields "$schema")" || {
+        fail "the schema fields could not be listed"
+        action "run the walk in schema_fields by hand to see why"
+        return
+    }
+    said="$(python3 -I "$REPO_ROOT/ci/field-kinds.py" check "$table" <<<"$walk")" || status=$?
+    if [ "$status" -ne 0 ]; then
+        while IFS=$'\t' read -r kind why; do
+            [ -z "$why" ] && continue
+            fail "docs/schema/fields.md: $why"
+        done <<<"$said"
+        action "one row per field, its kind of the rules', and Refused: with why where it must be written (docs/schema/rules.md#defaults-and-absence)"
+        return
+    fi
+    note "every field of the schema is a row of docs/schema/fields.md, with its kind and what its absence means"
 }
 
 check_expectation_coverage() {
@@ -1319,7 +1362,7 @@ import os, re, sys
 derivation_dir, exempt_file = sys.argv[1], sys.argv[2]
 
 # A field is covered when the derivation names its path in a string literal:
-# "system.hostname". That is the same string §6 requires an expectation to
+# "hostname". That is the same string §6 requires an expectation to
 # carry so a failure can point at the declaration, so the check binds to
 # something the code has to get right anyway -- rather than to the field name
 # appearing anywhere, which a `use` path or a comment would satisfy. The whole
@@ -4075,6 +4118,7 @@ stage_contract() {
     check_argon2_floor
     check_expectation_coverage
     check_schema_words
+    check_field_kinds
     check_documented_schema_fields
     check_core_paths
     check_test_kinds
@@ -5380,15 +5424,64 @@ networks = listed_by_name(section)
 JOINED = re.compile(r"^networks:\n((?:[ \t#].*\n|[ \t]*\n)*)", re.M)
 
 
+# One attachment of a machine's `networks`: the network it names, and the
+# lines up to the next.
+ATTACHMENT = re.compile(r"^\s*- network: (\S+)\n((?:[ \t]+[^-\s].*\n|[ \t]*\n)*)", re.M)
+
+
+def provided_by(joined):
+    """The networks a machine's `networks` says it provides."""
+    return {name for name, rest in ATTACHMENT.findall(joined) if re.search(r"role: provider", rest)}
+
+
+# What only a network's provider acts on: refused on a network no machine
+# of the project provides (§11b).
+SERVED = re.compile(r"^    (?:subdomain|isolation|dhcp):.*\n?", re.M)
+
+
+def as_its_project_has_it(entry, provides):
+    """A network of the documentation's project, as the project has it
+    beside the one machine a page shows: one without `internet` is the
+    office's own, run by a machine of the project -- where the page's
+    machine does not run it, another does, and the internet is not on it
+    (`none`, D5) unless that machine's file routes it out. What only that
+    other machine serves on it -- names, isolation, addresses handed out --
+    is its own to answer for, and left out."""
+    if provides:
+        return entry
+    entry = SERVED.sub("", entry).rstrip("\n")
+    if re.search(r"^    internet:", entry, re.M):
+        return entry
+    return entry + "\n    internet: none"
+
+
 def project_of(called, block):
     """The project of one machine, `called`, whose file is `block`."""
     joined = JOINED.search(block)
     names = set(re.findall(r"^\s*- (?:network|name): (\S+)", joined.group(1), re.M)) if joined else set()
-    kept = [entry for name, entry in networks.items() if name in names]
+    provides = provided_by(joined.group(1)) if joined else set()
+    kept = [as_its_project_has_it(entry, name in provides) for name, entry in networks.items() if name in names]
     lists = "\nnetworks:\n" + "\n".join(kept) if kept else ""
     return f"{head}{lists}{tail}\nmachines:\n{entries[called]}\n"
 # What the examples copy, placed before this ran -- not this index.
 inputs = [path for path in os.listdir(out) if path != "index"]
+
+def placed(slug, project_text, called, block, where):
+    """The example `block`, the file of `called`, written with its project
+    and the inputs beside it in a directory of its own, and its line of the
+    index printed."""
+    place = os.path.join(out, slug)
+    os.mkdir(place)
+    for path in inputs:
+        copy = shutil.copytree if os.path.isdir(os.path.join(out, path)) else shutil.copy
+        copy(os.path.join(out, path), os.path.join(place, path))
+    with open(os.path.join(place, "atomos.project.yaml"), "w", encoding="utf-8") as handle:
+        handle.write(project_text)
+    target = os.path.join(place, f"{called}.atomos.yaml")
+    with open(target, "w", encoding="utf-8") as handle:
+        handle.write(block)
+    print(f"{target}\t{where}\t")
+
 
 for dirpath, _, names in os.walk(docs):
     for name in sorted(names):
@@ -5400,29 +5493,26 @@ for dirpath, _, names in os.walk(docs):
         except (OSError, UnicodeDecodeError):
             continue
         relative = os.path.relpath(source, docs)
+        page_s = None
         for number, block in enumerate(FENCE.findall(text)):
             slug = f"{relative.replace('/', '_')[:-3]}.{number}"
-            # A project's file a page shows is read by the documented test
-            # of atomos-config: alone, it has no machine to validate.
+            # A project's file a page shows is the project of the machine
+            # whose file it shows next, where it lists it; alone, it has no
+            # machine to validate.
+            before, page_s = page_s, None
             if block.startswith("# atomos.project.yaml\n"):
+                page_s = block
                 continue
             machine = MACHINE.match(block)
             if machine:
                 called = machine.group(1)
+                if before and re.search(rf"^  - name: {re.escape(called)}\n", before, re.M):
+                    placed(slug, before, called, block, f"{relative}\t{number}")
+                    continue
                 if called not in entries:
                     print(f"-\t{relative}\t{number}\t{called}")
                     continue
-                place = os.path.join(out, slug)
-                os.mkdir(place)
-                for path in inputs:
-                    copy = shutil.copytree if os.path.isdir(os.path.join(out, path)) else shutil.copy
-                    copy(os.path.join(out, path), os.path.join(place, path))
-                with open(os.path.join(place, "atomos.project.yaml"), "w", encoding="utf-8") as handle:
-                    handle.write(project_of(called, block))
-                target = os.path.join(place, f"{called}.atomos.yaml")
-                with open(target, "w", encoding="utf-8") as handle:
-                    handle.write(block)
-                print(f"{target}\t{relative}\t{number}\t")
+                placed(slug, project_of(called, block), called, block, f"{relative}\t{number}")
                 continue
             # A fragment is not a configuration. One that starts with a
             # name, after any comment, is a configuration of a single file:
@@ -6190,9 +6280,9 @@ CORE_PATHS=(
     "crates/atomos-config/src/schema/variables.rs"
     "crates/atomos-config/src/schema/dns.rs"
     "crates/atomos-config/src/schema/time.rs"
-    "crates/atomos-config/src/schema/drivers.rs"
+    "crates/atomos-config/src/schema/hardware.rs"
     "crates/atomos-config/src/expectations/dns.rs"
-    "crates/atomos-config/src/expectations/drivers.rs"
+    "crates/atomos-config/src/expectations/hardware.rs"
     "crates/atomos-config/src/expectations/base.rs"
     "crates/atomos-config/src/advisories.rs"
     "crates/atomos-config/src/decisions.rs"

@@ -6,7 +6,7 @@
 
 use super::{Anchor, Contradiction, Error, Location, location};
 use crate::schema::Config;
-use crate::schema::networks::{Network, Role, mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::networks::{Network, mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 
 /// Check every access against the rest of the file.
@@ -15,8 +15,15 @@ use crate::schema::wireguard::{Tunnel, WireGuard};
 ///
 /// Returns the first [`Error::Contradiction`] found.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
-    for access in &config.wireguard {
-        let network = joined(path, config, access)?;
+    // Each access is assembled from a network this machine provides: the
+    // peers become its clients.
+    for (access, network) in config.wireguard.iter().filter_map(|access| {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == access.network.value)
+            .map(|network| (access, network))
+    }) {
         a_tunnel_has_no_wire(path, access, network)?;
         peers_sit_on_their_network(path, access, network)?;
         there_is_a_way_in(path, config, access)?;
@@ -82,9 +89,9 @@ fn way_out(config: &Config, network: &str, address: &str) -> bool {
         config.firewall.routes.iter().any(|route| {
             route.from.value == network
                 && route.to.value == public.name.value
-                && (route.only.is_empty()
-                    || route.only.iter().any(|only| {
-                        config.firewall.groups.iter().any(|group| {
+                && (route.client_groups.is_empty()
+                    || route.client_groups.iter().any(|only| {
+                        config.firewall.client_groups.iter().any(|group| {
                             group.name.value == only.value
                                 && group
                                     .clients
@@ -191,62 +198,6 @@ fn one_tunnel_an_interface(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-/// The network an access joins: declared, and one this machine runs — the
-/// peers become its clients, and only here is anything handed out or decided.
-fn joined<'a>(path: &str, config: &'a Config, access: &WireGuard) -> Result<&'a Network, Error> {
-    let Some(network) = config
-        .networks
-        .iter()
-        .find(|network| network.name.value == access.network.value)
-    else {
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "the WireGuard access joins {:?}, which no network is called",
-                access.network.value
-            ),
-            primary: anchor(
-                location(&access.network),
-                "wireguard.network",
-                "joined here",
-            ),
-            related: Vec::new(),
-            remedy: format!(
-                "an access joins a network and never creates one (Q-017): declare it under \
-                 `networks` — one with a wire, or one of the VPN's own with no vlan — or name \
-                 one that is there. {}",
-                super::firewall::known_networks(config)
-            ),
-        }
-        .at());
-    };
-    if network.role.value != Role::Provider {
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "the WireGuard access joins {:?}, a network this machine does not run",
-                network.name.value
-            ),
-            primary: anchor(
-                location(&access.network),
-                "wireguard.network",
-                "joined here",
-            ),
-            related: vec![anchor(
-                location(&network.role),
-                "networks.role",
-                "somebody else runs it",
-            )],
-            remedy: "the peers become the network's clients, and on a network somebody else \
-                     runs this machine hands out nothing and decides nothing: join one it runs, \
-                     or declare a network of the VPN's own"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(network)
-}
-
 /// A network of the VPN's own — the one an access joins with no VLAN — is no
 /// wire's: nothing hands out its addresses, and no socket carries it.
 fn a_tunnel_has_no_wire(path: &str, access: &WireGuard, network: &Network) -> Result<(), Error> {
@@ -259,9 +210,9 @@ fn a_tunnel_has_no_wire(path: &str, access: &WireGuard, network: &Network) -> Re
             location(&dhcp.range),
             "a pool on a network no wire carries: each peer's address is written with it",
         )
-    } else if let Some(port) = &network.port {
+    } else if let Some(port) = &network.socket {
         (
-            "networks.port",
+            "networks.socket",
             location(port),
             "a socket for a network no wire carries",
         )
@@ -471,23 +422,31 @@ fn anchor(location: Location, field: &str, note: &str) -> Anchor {
 #[cfg(test)]
 mod tests {
     use super::peers_sit_on_their_network;
-    use crate::schema::Config;
 
     #[test]
     fn what_level_one_refuses_is_left_to_it() {
-        // Read as written, before level one refuses a provider's address
-        // without a prefix and a peer's that is no address.
+        // Level one refuses a provider's address without a prefix and a
+        // peer's that is no address: the machine read is given each after it.
         for (network, peer) in [("dhcp", "10.99.0.2"), ("10.99.0.1/24", "a.b.c.d")] {
-            let config: Config = serde_saphyr::from_str(&format!(
-                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                 networks:\n  - name: vpn\n    role: provider\n    address: \
-                 {network}\nwireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
-                 address: {peer}\n        key: generate\n"
-            ))
-            .expect("a configuration");
+            let mut config = crate::project::on(
+                "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
+                 wireguard:\n      peers:\n        - name: phone\n          address: \
+                 10.99.0.2\n          key: \
+                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: uplink\n    internet: exposed\n",
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: vpn\n    role: \
+                 provider\n  - network: uplink\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\n",
+            )
+            .expect("a machine");
+            config.networks[0].address.value = network.to_owned();
+            config.wireguard[0].peers.value[0].address.value = peer.to_owned();
             assert!(
-                peers_sit_on_their_network("gw.yaml", &config.wireguard[0], &config.networks[0])
-                    .is_ok(),
+                peers_sit_on_their_network(
+                    "gw.atomos.yaml",
+                    &config.wireguard[0],
+                    &config.networks[0]
+                )
+                .is_ok(),
                 "{network}, {peer}"
             );
         }

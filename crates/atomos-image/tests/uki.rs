@@ -587,7 +587,7 @@ fn what_an_image_carries_is_read_back_out_of_it_exactly() {
         &[
             Payload {
                 section: Section::Claims,
-                data: b"area:facet\t2\tsystem.hostname:4\tfile-equals\t/etc/hostname\tgw\n",
+                data: b"area:facet\t2\thostname:4\tfile-equals\t/etc/hostname\tgw\n",
             },
             Payload {
                 section: Section::Networks,
@@ -602,7 +602,7 @@ fn what_an_image_carries_is_read_back_out_of_it_exactly() {
     .expect("assembled");
     assert_eq!(
         carried(&image, Section::Claims).expect("there"),
-        b"area:facet\t2\tsystem.hostname:4\tfile-equals\t/etc/hostname\tgw\n"
+        b"area:facet\t2\thostname:4\tfile-equals\t/etc/hostname\tgw\n"
     );
     assert_eq!(carried(&image, Section::Networks).expect("there"), b"");
     assert_eq!(

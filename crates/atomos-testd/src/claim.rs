@@ -186,7 +186,7 @@ mod tests {
             vec![Claim {
                 id: "area:facet".to_owned(),
                 live: false,
-                origin: "system.hostname:17".to_owned(),
+                origin: "hostname:17".to_owned(),
                 kind: "file-contains".to_owned(),
                 fields: vec!["/etc/hostname".to_owned(), "gw01".to_owned()],
             }]
@@ -197,7 +197,7 @@ mod tests {
     fn a_claim_about_what_the_machine_does_is_live_and_one_about_a_file_is_not() {
         let live = |level: &str| {
             read(&format!(
-                "area:facet\t{level}\tsystem.hostname:17\tcommand-succeeds\ttrue"
+                "area:facet\t{level}\thostname:17\tcommand-succeeds\ttrue"
             ))
             .0[0]
                 .live
@@ -210,9 +210,8 @@ mod tests {
 
     #[test]
     fn a_command_keeps_its_whole_argument_vector() {
-        let (claims, _) = read(
-            "area:facet\t2\tsystem.hostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn",
-        );
+        let (claims, _) =
+            read("area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn");
         assert_eq!(
             claims[0].fields,
             ["gw01.example", "hostname", "--fqdn"],

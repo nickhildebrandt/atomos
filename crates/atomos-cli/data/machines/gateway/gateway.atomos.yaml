@@ -1,0 +1,162 @@
+# A gateway asked from its networks (Q-144): what only a machine on each of
+# its wires can answer -- which of its ports answer from where, and what
+# crosses between its networks -- asked by the prober, a second machine with a
+# card on each wire. It joins the world by DHCP, runs a network with
+# addresses to hand out and one without, and lets the first out to the world
+# and to two ports of the second, one of them UDP -- and its administrators to
+# a third, and the cameras of the second out to the world, each group alone.
+# A fourth network, for telephones, arrives tagged on the first's wire: a
+# trunk, which the prober stands on as it stands on any other.
+
+target: vm
+
+# Never asleep: the claims that say so are broken and mended as every other.
+sleep: never
+
+users:
+  - name: ada
+  # The account a service runs as, and nobody logs in as.
+  - name: tidy
+    service: true
+
+networks:
+  - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: private
+    role: provider
+    socket: pci-0000:00:11.0
+    tagged: false
+  - network: dmz
+    role: provider
+    socket: pci-0000:00:12.0
+    tagged: false
+  - network: voice
+    role: provider
+    socket: pci-0000:00:11.0
+    tagged: true
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor
+
+firewall:
+  client_groups:
+    - name: admins
+      network: private
+      clients:
+        - address: 192.168.10.20
+          mac: "52:54:00:00:32:01"
+    - name: cameras
+      network: dmz
+      clients:
+        - address: 172.16.20.30
+  routes:
+    - from: private
+      to: uplink
+    - from: private
+      to: dmz
+      ports: [tcp/443, udp/5060]
+    - from: private
+      to: dmz
+      client_groups: [admins]
+      ports: [tcp/22]
+    - from: dmz
+      to: uplink
+      client_groups: [cameras]
+
+ssh:
+  reachable_from: [private]
+  users:
+    - user: ada
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
+
+# The operator's own tests asked from outside (Q-186): by the prober, from
+# the network each names, once the machine has answered for itself.
+tests:
+  - name: ssh-from-private
+    port: tcp/22
+    from: private
+  - name: no-telnet-from-private
+    port: tcp/23
+    from: private
+    holds: false
+  # The private network's address, asked from the DMZ: what answers on one
+  # network answers at no other network's address.
+  - name: no-ssh-at-private-from-dmz
+    port: tcp/22
+    network: private
+    from: dmz
+    holds: false
+  - name: private-goes-out
+    route: uplink
+    from: private
+  - name: private-reaches-dmz-on-https
+    route: dmz
+    port: tcp/443
+    from: private
+  - name: dmz-stays-out-of-private
+    route: private
+    from: dmz
+    holds: false
+  # A route that names no port carries an echo beside TCP and UDP; none
+  # crosses where there is no route (Q-255).
+  - name: private-pings-out
+    ping: uplink
+    from: private
+  - name: voice-pings-nothing-out
+    ping: uplink
+    from: voice
+    holds: false
+  # Names of the world's, asked of the resolver the private network is
+  # given: found and authenticated, found at the address the world has for
+  # it -- and one the world gives a private network's address, which the
+  # resolver refuses as a rebinding.
+  - name: the-world-is-found
+    resolves: wiki.example.org
+    authenticated: true
+    from: private
+  - name: a-shop-at-its-address
+    resolves: shop.example.net
+    address: 198.19.200.7
+    from: private
+  - name: no-rebinding
+    resolves: intranet.example.org
+    address: 192.168.50.5
+    from: private
+    holds: false
+  # The time and an address, as a client asks for them: told on the private
+  # network and not from the DMZ, an address within the range on one and
+  # none on the other.
+  - name: the-time-is-told
+    ntp: private
+    from: private
+  - name: the-dmz-is-not-told-the-time
+    ntp: private
+    from: dmz
+    holds: false
+  - name: private-clients-get-addresses
+    dhcp: 192.168.10.100-192.168.10.200
+    from: private
+  - name: the-dmz-hands-out-none
+    dhcp: any
+    from: dmz
+    holds: false
+  # What a stranger finds: from the internet nothing at all, from the
+  # private network no remote desktop, and an SSH server an auditor finds
+  # nothing weak in.
+  - name: the-internet-reaches-nothing
+    reachable: []
+    from: uplink
+  - name: no-remote-desktop
+    reachable: [tcp/3389, tcp/5900]
+    from: private
+    holds: false
+  - name: ssh-holds-up
+    audit: ssh
+    from: private

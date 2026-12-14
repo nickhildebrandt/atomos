@@ -2,13 +2,11 @@ hostname: gw01
 bonds:
   - name: uplink
     mode: active-backup
-    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
+    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]
 networks:
-  - name: wan
-    port: uplink
+  - network: wan
+    socket: uplink
     tagged: false
-  - name: guests
-    port: uplink
+  - network: guests
+    socket: uplink
     tagged: true
-vault:
-  unlock: tpm

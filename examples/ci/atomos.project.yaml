@@ -3,10 +3,6 @@
 
 name: ci
 
-sites:
-  - name: rack
-    timezone: UTC
-
 machines:
   - name: runner
     instances: one

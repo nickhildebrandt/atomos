@@ -2,10 +2,19 @@
 
 //! The clock: the servers a machine follows and the one it serves.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level};
 use atomos_config::schema::time::HYPERVISOR_CLOCK;
 
-use super::{COHERENT, argv, check_of, config};
+use super::common::claims::{claims, claims_on};
+use super::{COHERENT, HOME, argv, check_of};
+
+/// The project blocks of a router that provides `lan` and nothing else.
+const LAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+                   192.168.10.0/24\n";
+
+/// A router of [`LAN`]'s, alone on it.
+const LAN_ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                          provider\n";
 
 /// chrony's list of what it may select from, as chronyd 4.6.1 printed it
 /// with four NTS sources, one a network named that could not prove its
@@ -93,7 +102,7 @@ fn handed() -> (tempfile::TempDir, std::path::PathBuf) {
 fn the_clock_follows_only_what_proved_who_it_is() {
     // Q-150: every machine's servers speak NTS, and none that has not proven
     // who it is may set the clock.
-    let minimal = derive(&config("name: minimal\n"));
+    let minimal = claims("");
     let Check::CommandSucceeds { argv } = check_of(&minimal, "time:authenticated") else {
         panic!("a script");
     };
@@ -131,27 +140,22 @@ fn the_clock_follows_only_what_proved_who_it_is() {
 fn a_machine_with_a_way_to_its_servers_follows_one() {
     // Nothing to follow without a network: the prober, a machine with no
     // network of its own, keeps its clock and claims no more.
-    let minimal = derive(&config("name: minimal\n"));
+    let minimal = claims("");
     assert!(!minimal.iter().any(|claim| claim.id == "time:synchronised"));
     // Nor where it only runs networks and names no server: its way out is
     // nobody's here.
-    let served = derive(&config(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n",
-    ));
+    let served = claims_on(LAN, LAN_ROUTER);
     assert!(!served.iter().any(|claim| claim.id == "time:synchronised"));
     // Nor where it joins a network it does not mark public: no default
     // route is on it, and the internet is nowhere -- nor its resolvers.
-    let inward = derive(&config(
-        &COHERENT
-            .replace("    internet: exposed\n", "")
-            .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", ""),
-    ));
+    let inward = claims_on(
+        &HOME.replace("    internet: exposed\n", "    internet: none\n"),
+        &COHERENT.replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", ""),
+    );
     assert!(!inward.iter().any(|claim| claim.id == "time:synchronised"));
     // The network it marks public is its way out; servers it names are on
     // any network it has.
-    let joined = derive(&config(COHERENT));
+    let joined = claims_on(HOME, COHERENT);
     let Check::CommandSucceeds { argv } = check_of(&joined, "time:synchronised") else {
         panic!("a script");
     };
@@ -169,26 +173,25 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     assert!(!with_chronyc(&argv, Some(&offline)));
     assert!(!with_chronyc(&argv, None));
 
-    let named = derive(&config(&format!(
-        "{}time:\n  servers: [192.168.10.5]\n",
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-    )));
+    let named = claims_on(
+        &format!("{LAN}  - name: wan\n    internet: exposed\n"),
+        &format!(
+            "{LAN_ROUTER}  - network: wan\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\ntime:\n  servers: [192.168.10.5]\n"
+        ),
+    );
     let synchronised = named
         .iter()
         .find(|claim| claim.id == "time:synchronised")
         .expect("servers it names are on a network it has");
-    assert_eq!(synchronised.origin.line, Some(17));
+    assert_eq!(synchronised.origin.line, Some(10));
     // A name, though, is asked of the world's resolvers, which only the
     // network marked public reaches: on a machine with none, the clock it
     // names is claimed of nobody.
-    let by_name = derive(&config(&format!(
-        "{}time:\n  servers: [clock.example.net]\n",
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n"
-    )));
+    let by_name = claims_on(
+        LAN,
+        &format!("{LAN_ROUTER}time:\n  servers: [clock.example.net]\n"),
+    );
     assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));
 }
 
@@ -197,7 +200,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // Every machine keeps time; a machine that runs a network serves it, and
     // is asked for it on its own address there -- without the prefix, which
     // is how a client addresses it (Q-091).
-    let minimal = derive(&config("name: minimal\n"));
+    let minimal = claims("");
     let ids: Vec<&str> = minimal
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -223,7 +226,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     );
     assert_eq!(format!("{:04X}", 323), "0143");
 
-    let gateway = derive(&config(COHERENT));
+    let gateway = claims_on(HOME, COHERENT);
     let answers: Vec<_> = gateway
         .iter()
         .filter(|expectation| expectation.id.starts_with("time:answers/"))
@@ -252,7 +255,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     // Round 16, M5.7: the hypervisor's clock is a reference clock, which
     // proves nothing over NTS and stays selectable under `authselectmode
     // require`; where the unit handed it to chrony, it alone is spared.
-    let guest = derive(&config("name: guest\ntarget: vm\n"));
+    let guest = claims("target: vm\n");
     let Check::CommandSucceeds { argv } = check_of(&guest, "time:authenticated") else {
         panic!("a script");
     };
@@ -270,9 +273,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     let missing = handed_at(&argv, &link.with_file_name("none.conf"));
     assert!(!with_chronyc(&missing, Some(FOLLOWS_THE_HYPERVISOR)));
     // Nor on a machine that is not a virtual one, whatever it has under /run.
-    let Check::CommandSucceeds { argv } =
-        check_of(&derive(&config("name: minimal\n")), "time:authenticated")
-    else {
+    let Check::CommandSucceeds { argv } = check_of(&claims(""), "time:authenticated") else {
         panic!("a script");
     };
     assert!(!with_chronyc(
@@ -281,7 +282,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     ));
 
     // The clock it follows may be the hypervisor's, where it was handed it.
-    let joined = derive(&config(&format!("{COHERENT}target: vm\n")));
+    let joined = claims_on(HOME, &format!("{COHERENT}target: vm\n"));
     let synchronised = joined
         .iter()
         .find(|claim| claim.id == "time:synchronised")
@@ -324,17 +325,17 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
 fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
     // Round 16, M5.7: claimed of a virtual machine alone, from its target.
     assert!(
-        !derive(&config("name: minimal\n"))
+        !claims("")
             .iter()
             .any(|claim| claim.id == "time:hypervisor_clock")
     );
-    let guest = derive(&config("name: guest\ntarget: vm\n"));
+    let guest = claims("target: vm\n");
     let claim = guest
         .iter()
         .find(|claim| claim.id == "time:hypervisor_clock")
         .expect("claimed");
     assert_eq!(claim.level, Level::Three);
-    assert_eq!(claim.origin.line, Some(2), "the target's line");
+    assert_eq!(claim.origin.line, Some(1), "the target's line");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script");
     };

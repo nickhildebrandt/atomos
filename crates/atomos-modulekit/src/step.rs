@@ -26,7 +26,7 @@ use crate::sources::{Kind, Need};
 /// So [`Step::canonical`], which the cache key is computed over, leaves it out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
-    /// The field, as a configuration writes it: `services`, `system.locale`.
+    /// The field, as a configuration writes it: `services`, `locale`.
     pub field: String,
     /// Where it was written.
     pub at: Location,

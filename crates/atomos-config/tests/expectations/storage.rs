@@ -8,18 +8,17 @@ use atomos_config::expectations::{Breaker, Check, Expectation, derive};
 use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
-use super::{argv, check_of, config, decides, inside};
+use super::common::claims::claims;
+use super::{argv, built, check_of, decides, inside};
 
 /// One pool of two disks, mirrored, with one dataset.
 const MIRRORED: &str = indoc! {"
-    name: gw
-    storage:
-      pools:
-        - name: data
-          disks: 2
-          subvolumes:
-            - name: srv
-              path: /srv
+    pools:
+      - name: data
+        disks: 2
+        datasets:
+          - name: srv
+            path: /srv
 "};
 
 /// The claim `id` of `claims`.
@@ -38,7 +37,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     // surprise about where the capacity went.
     let mirror = "data\n  mirror-0\n    sda\n    sdb";
     let stripe = "data\n  sda\n  sdb";
-    let on = derive(&config(MIRRORED));
+    let on = claims(MIRRORED);
     let integrity = claim(&on, "storage:integrity/data");
     assert_eq!(
         integrity.origin.line, None,
@@ -54,12 +53,9 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     ));
     assert!(matches!(integrity.breaker, Breaker::Unbreakable(..)));
 
-    let off = derive(&config(&MIRRORED.replace(
-        "      disks: 2\n",
-        "      disks: 1\n      mirrored: false\n",
-    )));
+    let off = claims(&MIRRORED.replace("    disks: 2\n", "    disks: 1\n    mirrored: false\n"));
     let integrity = claim(&off, "storage:integrity/data");
-    assert_eq!(integrity.origin.line, Some(6), "it was written on line 6");
+    assert_eq!(integrity.origin.line, Some(4), "it was written on line 4");
     assert!(decides(inside(&integrity.check), "zpool", stripe));
     assert!(!decides(inside(&integrity.check), "zpool", mirror));
 }
@@ -69,7 +65,7 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
     // Q-370: atomos-pools asked as the import asks it, with the pool's
     // `external` -- the pool kept answered, a refusal or anything else not.
     let decided = |source: &str, word: &str, answer: &str| {
-        let claims = derive(&config(source));
+        let claims = claims(source);
         let carried = claim(&claims, "storage:carried/data");
         let Check::CommandSucceeds { argv } = inside(&carried.check) else {
             panic!("a yes or no: {:?}", carried.check);
@@ -95,17 +91,17 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         (None, false)
     );
     assert_eq!(decided(MIRRORED, "internal", ""), (None, false));
-    let external = MIRRORED.replace("disks: 2\n", "disks: 2\n      external: true\n");
+    let external = MIRRORED.replace("disks: 2\n", "disks: 2\n    external: true\n");
     assert_eq!(
         decided(&external, "external", "recorded 17"),
-        (Some(6), true)
+        (Some(4), true)
     );
-    assert_eq!(decided(&external, "external", "made 17"), (Some(6), false));
+    assert_eq!(decided(&external, "external", "made 17"), (Some(4), false));
 }
 
 #[test]
 fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
-    let claims = derive(&config(MIRRORED));
+    let claims = claims(MIRRORED);
     let imported = claim(&claims, "storage:imported/data");
     // Imported, by the GUID the machine keeps for it (Q-370): its record
     // stood in for by a file of the test's own.
@@ -131,7 +127,7 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     // Without the record, nothing is.
     assert!(!decides(inside(&imported.check), "zpool", "17"));
     assert!(matches!(imported.breaker, Breaker::Unbreakable(..)));
-    assert_eq!(imported.origin.field, "storage.pools.name");
+    assert_eq!(imported.origin.field, "pools.name");
 }
 
 #[test]
@@ -140,7 +136,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // where the pool is imported -- the scrub's and the trim's broken by a
     // drop-in that makes them fail, the check of the devices' health only by
     // a failing device, and the room only by filling the pool.
-    let expectations = derive(&config(MIRRORED));
+    let expectations = claims(MIRRORED);
     let active = |what: &str| {
         argv(&[
             "systemctl",
@@ -175,7 +171,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             "{id}"
         );
         let claim = claim(&expectations, id);
-        assert_eq!(claim.origin.field, "storage.pools.name", "{id}");
+        assert_eq!(claim.origin.field, "pools.name", "{id}");
         match (id, &claim.breaker) {
             ("storage:device_errors/data" | "storage:room/data", Breaker::Unbreakable(..)) => {}
             ("storage:scrubs/data" | "storage:trims/data", Breaker::Commands { breaks, .. }) => {
@@ -207,10 +203,10 @@ fn two_pools(encrypted: bool) -> String {
         "# A plain pool needs\n# no vault.\n"
     };
     format!(
-        "name: gw\n{vault}storage:\n  pools:\n    - name: data\n      \
-         disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
-         path: /srv\n    - name: safe\n      disks: 1\n      mirrored: false\n      \
-         encrypted: {encrypted}\n      subvolumes:\n        - name: papers\n          path: \
+        "{vault}pools:\n  - name: data\n    \
+         disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
+         path: /srv\n  - name: safe\n    disks: 1\n    mirrored: false\n    \
+         encrypted: {encrypted}\n    datasets:\n      - name: papers\n        path: \
          /var/papers\n"
     )
 }
@@ -219,7 +215,7 @@ fn two_pools(encrypted: bool) -> String {
 fn encryption_is_claimed_in_both_directions() {
     // Each dataset atomos mounts from the pool asked about itself: on, the
     // cipher, its key loaded, and a key rather than a passphrase; off, none.
-    let on = derive(&config(&two_pools(true)));
+    let on = claims(&two_pools(true));
     let encrypted = inside(&claim(&on, "storage:encrypted/safe").check).clone();
     assert!(decides(&encrypted, "zfs", "aes-256-gcm\navailable\nraw"));
     for not in [
@@ -230,14 +226,14 @@ fn encryption_is_claimed_in_both_directions() {
     ] {
         assert!(!decides(&encrypted, "zfs", not), "{not:?}");
     }
-    let off = derive(&config(&two_pools(false)));
+    let off = claims(&two_pools(false));
     let plain = inside(&claim(&off, "storage:encrypted/safe").check).clone();
     assert!(decides(&plain, "zfs", "off"));
     assert!(!decides(&plain, "zfs", "aes-256-gcm"));
     assert_eq!(
         claim(&off, "storage:encrypted/safe").origin.line,
-        Some(15),
-        "written on line 15"
+        Some(13),
+        "written on line 13"
     );
     // The first pool is not encrypted, and the journal on it is asked so.
     let journal = inside(&claim(&on, "storage:encrypted/data").check).clone();
@@ -246,7 +242,7 @@ fn encryption_is_claimed_in_both_directions() {
 
 #[test]
 fn an_encrypted_pool_s_key_is_claimed_written_nowhere() {
-    let on = derive(&config(&two_pools(true)));
+    let on = claims(&two_pools(true));
     let key = claim(&on, "storage:key_not_on_disk/safe");
     let Check::CommandSucceeds { argv } = inside(&key.check) else {
         panic!("{:?}", key.check);
@@ -270,7 +266,7 @@ fn an_encrypted_pool_s_key_is_claimed_written_nowhere() {
     assert!(breaks.contains("keylocation=file://"), "{breaks}");
     assert_eq!(mends, "zfs set keylocation=prompt 'safe/papers'");
     // A plain pool has no key, and no claim about one.
-    let off = derive(&config(&two_pools(false)));
+    let off = claims(&two_pools(false));
     assert!(
         !off.iter()
             .any(|expectation| expectation.id.starts_with("storage:key_not_on_disk"))
@@ -279,16 +275,14 @@ fn an_encrypted_pool_s_key_is_claimed_written_nowhere() {
 
 #[test]
 fn a_dataset_claims_both_its_filesystem_and_its_identity() {
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        storage:
-          pools:
-            - name: data
-              disks: 2
-              subvolumes:
-                - name: postgres
-                  path: /var/lib/postgresql
-    "}));
+    let expectations = claims(indoc! {"
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: postgres
+                path: /var/lib/postgresql
+    "});
     // Of the filesystem seen there, mounted last: one laid over the dataset
     // hides it. Its whole name: `data/postgres` is not `data/postgres_old`.
     let mounted = inside(&check_of(
@@ -318,7 +312,7 @@ fn a_dataset_claims_both_its_filesystem_and_its_identity() {
 
 #[test]
 fn the_declared_disk_count_is_claimed() {
-    let expectations = derive(&config(&MIRRORED.replace("disks: 2", "disks: 4")));
+    let expectations = claims(&MIRRORED.replace("disks: 2", "disks: 4"));
     let disks = claim(&expectations, "storage:disks/data");
     // At least four, as a number: the pool needs four and may be given more.
     let four = "data\n  mirror-0\n    /dev/sda1\n    /dev/sdb1\n  mirror-1\n    /dev/sdc1\n    \
@@ -334,22 +328,22 @@ fn the_declared_disk_count_is_claimed() {
         "zpool",
         "data\n  mirror-0\n    /dev/sda1\n    /dev/sdb1"
     ));
-    assert_eq!(disks.origin.field, "storage.pools.disks");
+    assert_eq!(disks.origin.field, "pools.disks");
 }
 
 #[test]
 fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
-    let claims = derive(&config(&two_pools(true)));
+    let pooled = claims(&two_pools(true));
     for id in ["storage:hostid", "storage:arc", "storage:zed_said"] {
         assert_eq!(
-            claims.iter().filter(|claim| claim.id == id).count(),
+            pooled.iter().filter(|claim| claim.id == id).count(),
             1,
             "{id}"
         );
     }
     // The host ID the C library reads is the machine ID's last group of
     // eight digits that is not all noughts: asked of this machine's own.
-    let hostid = claim(&claims, "storage:hostid");
+    let hostid = claim(&pooled, "storage:hostid");
     let id = std::fs::read_to_string("/etc/machine-id").expect("this machine has an ID");
     let id = id.trim();
     let group = (0..4)
@@ -364,7 +358,7 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
     );
     // The ARC's share as the module was loaded with it, worked out as the
     // load works it out.
-    let Check::CommandSucceeds { argv } = &claim(&claims, "storage:arc").check else {
+    let Check::CommandSucceeds { argv } = &claim(&pooled, "storage:arc").check else {
         panic!("a yes or no");
     };
     assert!(argv[2].contains("* 1024 * 50 / 100"), "{argv:?}");
@@ -372,7 +366,7 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         argv[2].contains("/sys/module/zfs/parameters/zfs_arc_max"),
         "{argv:?}"
     );
-    let Check::CommandOutputContains { argv, needle } = &claim(&claims, "storage:zed_said").check
+    let Check::CommandOutputContains { argv, needle } = &claim(&pooled, "storage:zed_said").check
     else {
         panic!("what zed said");
     };
@@ -383,10 +377,10 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         "hardening:confined/zfs-zed.service",
         "hardening:running/zfs-zed.service",
     ] {
-        claim(&claims, id);
+        claim(&pooled, id);
     }
     // A machine without a pool has none of it.
-    let none = derive(&config("name: gw\n"));
+    let none = claims("");
     assert!(
         !none
             .iter()
@@ -402,34 +396,31 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
     // pool is encrypted and its keys are in a vault a TPM opens (M8.4), but
     // the machine's own, which hold without one.
     let source = indoc! {"
-        name: gw
         target: installation
-        storage:
-          pools:
-            - name: data
-              disks: 1
-              mirrored: false
-              subvolumes:
-                - name: srv
-                  path: /srv
+        pools:
+          - name: data
+            disks: 1
+            mirrored: false
+            datasets:
+              - name: srv
+                path: /srv
         postgres:
           databases:
             - name: notes
     "};
-    let vm = format!(
-        "{}vm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
-        source.replace("target: installation", "target: vm")
-    );
+    let vm = source
+        .replace("target: installation", "target: vm")
+        .replace("mirrored: false\n", "mirrored: false\n    capacity: 8GiB\n");
     let sealed = source.replace(
-        "      mirrored: false\n",
-        "      mirrored: false\n      encrypted: true\n",
+        "    mirrored: false\n",
+        "    mirrored: false\n    encrypted: true\n",
     ) + "vault:\n  unlock: tpm\n";
     for (source, unbuilt) in [
         (source, false),
         (vm.as_str(), false),
         (sealed.as_str(), true),
     ] {
-        let claims = derive(&config(source));
+        let claims = claims(source);
         let pooled: Vec<&Expectation> = claims
             .iter()
             .filter(|claim| {
@@ -456,19 +447,12 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
 
 #[test]
 fn a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset() {
-    // No storage at all, and -- as a configuration built in code may have,
-    // where a file is refused for it -- a storage section with no pool left
-    // in it: no dataset is mounted, and nothing is claimed of ZFS -- no host
-    // ID, no ARC, no `zed` -- since a machine without a pool loads none of
-    // it.
-    let without = config("name: gw\n");
-    let mut emptied = config(MIRRORED);
-    emptied
-        .storage
-        .as_mut()
-        .expect("the fixture's storage")
-        .pools
-        .clear();
+    // No pool written, and one emptied in code: no dataset is mounted, and
+    // nothing is claimed of ZFS -- no host ID, no ARC, no `zed` -- since a
+    // machine without a pool loads none of it.
+    let without = built("");
+    let mut emptied = built(MIRRORED);
+    emptied.pools.clear();
     for config in [without, emptied] {
         assert!(config.datasets().is_empty(), "{config:?}");
         assert!(
@@ -484,25 +468,23 @@ fn a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset() {
 /// the journal's and the runtime vault's -- the early key's (Q-399); and a
 /// second pool encrypted beside it.
 const EARLY: &str = indoc! {"
-    name: gw
     vault:
       unlock: passphrase
-    storage:
-      pools:
-        - name: data
-          disks: 1
-          mirrored: false
-          encrypted: true
-          subvolumes:
-            - name: srv
-              path: /srv
-        - name: safe
-          disks: 1
-          mirrored: false
-          encrypted: true
-          subvolumes:
-            - name: papers
-              path: /var/papers
+    pools:
+      - name: data
+        disks: 1
+        mirrored: false
+        encrypted: true
+        datasets:
+          - name: srv
+            path: /srv
+      - name: safe
+        disks: 1
+        mirrored: false
+        encrypted: true
+        datasets:
+          - name: papers
+            path: /var/papers
 "};
 
 /// Whether `check` holds where each of `tools` is a script of its own, with
@@ -536,9 +518,9 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
 
 #[test]
 fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root() {
-    let claims = derive(&config(EARLY));
+    let claims = claims(EARLY);
     let early = claim(&claims, "storage:early_encrypted/data");
-    assert_eq!(early.origin.field, "storage.pools.encrypted");
+    assert_eq!(early.origin.field, "pools.encrypted");
     assert!(matches!(early.breaker, Breaker::Unbreakable(..)));
     let check = inside(&early.check);
     let Check::CommandSucceeds { argv } = check else {
@@ -575,7 +557,7 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
 
 #[test]
 fn the_early_key_is_claimed_sealed_where_the_pool_keeps_it_and_in_no_file() {
-    let claims = derive(&config(EARLY));
+    let claims = claims(EARLY);
     let sealed = claim(&claims, "storage:early_key_sealed/data");
     let check = inside(&sealed.check);
     let answering = |property: &str, location: &str| {
@@ -625,7 +607,7 @@ fn the_early_key_is_claimed_sealed_where_the_pool_keeps_it_and_in_no_file() {
 
 #[test]
 fn the_order_is_claimed_the_early_key_then_its_datasets_then_the_vault_then_the_rest() {
-    let claims = derive(&config(EARLY));
+    let claims = claims(EARLY);
     let order = claim(&claims, "storage:early_order/data");
     assert!(matches!(
         order.breaker,
@@ -710,11 +692,11 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vaul
             .iter()
             .any(|expectation| expectation.id.starts_with("storage:early_"))
     };
-    assert!(!early(&derive(&config(&two_pools(true)))));
-    assert!(!early(&derive(&config(MIRRORED))));
-    assert!(!early(&derive(&config(
+    assert!(!early(&claims(&two_pools(true))));
+    assert!(!early(&claims(MIRRORED)));
+    assert!(!early(&claims(
         &EARLY.replace("unlock: passphrase", "unlock: tpm")
-    ))));
+    )));
 }
 
 #[test]
@@ -722,9 +704,7 @@ fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
     // Q-287: what journal.size says for the journal -- where the machine
     // sizes it from the pool, a tenth of it, at most 4 GiB -- and 64 MiB for
     // the runtime vault, each its dataset's reservation.
-    let sized = derive(&config(
-        &EARLY.replace("\nstorage:\n", "\njournal:\n  size: 1GiB\nstorage:\n"),
-    ));
+    let sized = claims(&EARLY.replace("\npools:\n", "\njournal:\n  size: 1GiB\npools:\n"));
     let reserved = claim(&sized, "storage:reserved/data");
     let check = inside(&reserved.check);
     let zfs = |journal: u64, keyring: u64| {
@@ -754,7 +734,7 @@ fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
     );
     // Sized by the machine: a tenth of what `zpool get size` says, at most
     // 4 GiB -- the rule stated, so that a byte short of it fails.
-    let machine = derive(&config(MIRRORED));
+    let machine = claims(MIRRORED);
     let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
     let pool = |bytes: u64| {
         format!("case \"$*\" in 'get -Hp -o value size data') echo {bytes} ;; *) exit 2 ;; esac")
@@ -794,13 +774,11 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     // PostgreSQL's and the runtime vault's -- claims its root's owner and
     // mode, as its module makes them.
     let source = format!(
-        "{}postgres:\n  databases:\n    - name: notes\n",
-        MIRRORED
-            .replace("name: gw\n", "name: gw\nvault:\n  unlock: passphrase\n")
-            .replace("disks: 2\n", "disks: 2\n      encrypted: true\n")
+        "vault:\n  unlock: passphrase\n{}postgres:\n  databases:\n    - name: notes\n",
+        MIRRORED.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
-    let claims = derive(&config(&source));
-    let owned: Vec<&str> = claims
+    let asked = claims(&source);
+    let owned: Vec<&str> = asked
         .iter()
         .filter(|claim| claim.id.starts_with("storage:owned/"))
         .map(|claim| claim.id.as_str())
@@ -832,9 +810,9 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
             "root:root 755",
         ),
     ] {
-        let owned = claim(&claims, id);
-        assert_eq!(owned.origin.field, "storage.pools.name", "{id}");
-        assert_eq!(owned.origin.line, Some(6), "{id}");
+        let owned = claim(&asked, id);
+        assert_eq!(owned.origin.field, "pools.name", "{id}");
+        assert_eq!(owned.origin.line, Some(4), "{id}");
         let place = id.trim_start_matches("storage:owned");
         // Broken as a user of the moment that made it would have left it:
         // given to the first uid systemd hands one. Mended by giving it back
@@ -890,7 +868,7 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     }
 
     // A machine with no runtime vault on its pool claims none of it.
-    let without = derive(&config(MIRRORED));
+    let without = claims(MIRRORED);
     assert!(
         !without
             .iter()

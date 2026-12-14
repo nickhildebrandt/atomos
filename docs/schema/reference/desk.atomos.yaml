@@ -4,21 +4,17 @@
 
 networks:
   - network: lan
-    role: consumer
-    address: dhcp
     # That this network is the machine's way out, where it is on several a
     # provider routes out. Default: derived, and refused where it is.
     way_out: true
   - network: guests
-    role: consumer
-    address: dhcp
   - network: shopfloor
-    role: consumer
-    address: dhcp
     # A radio's socket carries no tag: `tagged` is left out.
-    port: pci-0000:02:00.0
+    socket: pci-0000:02:00.0
 
-drivers: [wifi]
+hardware: [wifi]
 
+# The wireless network's passphrase is kept in the vault, sealed to each
+# desk's TPM by the installer.
 vault:
   unlock: tpm

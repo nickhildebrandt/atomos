@@ -10,7 +10,6 @@
 mod common;
 
 use std::fmt::Write as _;
-use std::path::Path;
 
 use atomos_testkit::variants;
 
@@ -44,10 +43,11 @@ impl std::fmt::Display for Outcome {
     }
 }
 
-/// `source` read, planned, built in process and its claims derived -- twice
-/// for the claims, which have to be the same -- or refused.
-fn tried(source: &str) -> Result<Outcome, String> {
-    let config = match atomos_config::read("variant.yaml", source) {
+/// `variant` read as its project, planned, built in process and its
+/// claims derived -- twice for the claims, which have to be the same -- or
+/// refused.
+fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
+    let config = match common::projects::variant(variant) {
         Ok(config) => config,
         Err(atomos_config::error::Error::Invalid(invalid)) => {
             return Ok(Outcome::Refused(
@@ -115,7 +115,7 @@ fn tried(source: &str) -> Result<Outcome, String> {
             atomos_config::unbuilt::derive(&config)
                 .into_iter()
                 .map(|part| part.warning())
-                .filter(|warning| warning.id() != "unbuilt-network-ports"),
+                .filter(|warning| warning.id() != "unbuilt-network-sockets"),
         )
         .collect();
     let warned = atomos_config::warnings::said(&config, raised, true)
@@ -128,20 +128,26 @@ fn tried(source: &str) -> Result<Outcome, String> {
     Ok(Outcome::Built(plan.steps.len(), claims.len(), warned))
 }
 
+/// `variant` as it is written: its project's file, then its machine's.
+fn as_written(variant: &variants::Variant) -> String {
+    format!(
+        "{}:\n{}{}:\n{}",
+        atomos_config::project::FILE,
+        variant.project,
+        variant.file(),
+        variant.machine
+    )
+}
+
 #[test]
 fn every_variant_builds() {
     let rows = variants::rows();
     let mut golden = String::new();
     let mut wrong = Vec::new();
     for variant in &rows {
-        let source = variant.source.clone();
-        let name = source
-            .lines()
-            .next()
-            .and_then(|line| line.strip_prefix("name: "))
-            .unwrap_or_default()
-            .to_owned();
-        let outcome = match std::panic::catch_unwind(|| tried(&source)) {
+        let name = &variant.name;
+        let source = as_written(variant);
+        let outcome = match std::panic::catch_unwind(|| tried(variant)) {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(why)) => {
                 wrong.push(format!("{name}: {why}\n{source}"));
@@ -176,106 +182,13 @@ fn every_variant_builds() {
     common::golden_text("the pairwise variants", "pairwise/outcomes", &golden);
 }
 
-/// What a configuration claims, by what each claim asks and how it is
-/// broken -- not where it was written, which a project's two files say
-/// apart. But for what only a machine of a project claims: a vault of its
-/// own, which holds what its configuration names and nothing else.
-fn claimed(config: &atomos_config::schema::Config) -> Vec<String> {
-    let mut claims: Vec<String> = atomos_config::expectations::derive(config)
-        .into_iter()
-        .filter(|claim| claim.id != "vault:holds_only")
-        .map(|claim| {
-            format!(
-                "{} {:?} {:?} {:?}",
-                claim.id, claim.level, claim.check, claim.breaker
-            )
-        })
-        .collect();
-    claims.sort();
-    claims
-}
-
-#[test]
-fn every_variant_is_the_machine_of_the_project_it_splits_into() {
-    // A command reads a machine of a project alone (Q-271): the acceptance
-    // tests boot each variant, and each fixture, as the project of one
-    // machine `atomos_testkit::project` makes of it. That project is the
-    // same machine: it claims what the file claims, every claim asked alike.
-    use atomos_config::project;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-cli/data/machines");
-    let mut sources: Vec<(String, String)> = variants::rows()
-        .into_iter()
-        .map(|variant| (variant.levels.clone(), variant.source))
-        .collect();
-    for fixture in ["boxes", "dialing", "gateway", "radio"] {
-        let path = fixtures.join(format!("{fixture}.atomos.yaml"));
-        if let Ok(source) = std::fs::read_to_string(&path) {
-            sources.push((fixture.to_owned(), source));
-        }
-    }
-    let mut wrong = Vec::new();
-    for (named, source) in &sources {
-        // A machine's name is its host name in a project: a file whose host
-        // name is another than its name is read under the host name.
-        let hostname = source
-            .lines()
-            .find_map(|line| line.strip_prefix("  hostname: "));
-        let source = match hostname {
-            Some(hostname) => source
-                .lines()
-                .map(|line| {
-                    if line.starts_with("name: ") {
-                        format!("name: {hostname}")
-                    } else {
-                        line.to_owned()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-            None => source.clone(),
-        };
-        let source = &source;
-        let Ok(single) = atomos_config::read("single.yaml", source) else {
-            continue;
-        };
-        let (written, file) = atomos_testkit::project::split(source);
-        let assembled = project::read(project::FILE, &written).and_then(|read| {
-            let entry = &read.machines[0];
-            let machine = project::machine("machine.atomos.yaml", &file, entry)?;
-            project::assemble(&read, project::FILE, entry, machine, "machine.atomos.yaml")
-        });
-        match assembled {
-            Ok(assembled) if claimed(&assembled) == claimed(&single) => {}
-            Ok(assembled) => {
-                let (theirs, ours) = (claimed(&assembled), claimed(&single));
-                let only = |a: &[String], b: &[String]| -> Vec<String> {
-                    a.iter()
-                        .filter(|claim| !b.contains(claim))
-                        .cloned()
-                        .collect()
-                };
-                wrong.push(format!(
-                    "{named}: the project claims\n  {}\nand the file\n  {}\n{written}{file}",
-                    only(&theirs, &ours).join("\n  "),
-                    only(&ours, &theirs).join("\n  ")
-                ));
-            }
-            Err(error) => wrong.push(format!(
-                "{named}: {}\n{written}{file}",
-                atomos_journal::said(&error)
-            )),
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-}
-
 #[test]
 fn every_two_levels_apart_are_refused_with_what_they_say() {
     let mut golden = String::new();
     let mut wrong = Vec::new();
     for refusal in variants::apart() {
-        let source = &refusal.variant.source;
-        let outcome = tried(source);
+        let source = as_written(&refusal.variant);
+        let outcome = tried(&refusal.variant);
         match &outcome {
             Ok(Outcome::Refused(_, why)) if why.contains(refusal.says) => {}
             _ => wrong.push(format!(

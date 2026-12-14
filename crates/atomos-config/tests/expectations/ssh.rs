@@ -6,12 +6,26 @@ use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
-use super::{COHERENT, check_of, config, decides};
+use super::common::claims::{claim, claims_on};
+use super::common::projects::on;
+use super::{COHERENT, HOME, check_of, decides};
+
+/// The project blocks of a router that provides `private`, on VLAN 30, and
+/// reaches the internet by `wan`.
+const PRIVATE: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: private
+        vlan: 30
+        range: 192.168.10.0/24
+      - name: wan
+        internet: exposed
+"};
 
 #[test]
 fn reachability_is_claimed_from_both_sides() {
     // The canonical case: naming one network says something about all of them.
-    let expectations = derive(&config(COHERENT));
+    let expectations = claims_on(HOME, COHERENT);
     let reachable = expectations
         .iter()
         .find(|expectation| expectation.id == "ssh:reachable/private")
@@ -71,7 +85,7 @@ fn reachability_is_claimed_from_both_sides() {
 
 #[test]
 fn an_account_not_granted_access_is_claimed_to_be_denied() {
-    let expectations = derive(&config(COHERENT));
+    let expectations = claims_on(HOME, COHERENT);
     assert!(
         expectations
             .iter()
@@ -83,22 +97,15 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
 #[test]
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let source = indoc! {"
-        name: gw
-        domain: home.arpa
         vault:
           unlock: passphrase
         users:
           - name: nick
           - name: ada
         networks:
-          - name: private
+          - network: private
             role: provider
-            vlan: 30
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
+          - network: wan
         ssh:
           reachable_from: [private]
           users:
@@ -111,7 +118,7 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims_on(PRIVATE, source);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "ssh:security_key/nick")
@@ -135,27 +142,30 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
 
 #[test]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
-    let source = indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 20
-            address: 192.168.10.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "};
-    let expectations = derive(&config(source));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 20
+                range: 192.168.10.0/24
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
     for network in ["private", "external"] {
         let claim = expectations
             .iter()
@@ -168,21 +178,14 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
 #[test]
 fn generating_a_key_claims_none_of_it_reached_the_image() {
     let source = indoc! {"
-        name: gw
-        domain: home.arpa
         vault:
           unlock: passphrase
         users:
           - name: nick
         networks:
-          - name: private
+          - network: private
             role: provider
-            vlan: 30
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
+          - network: wan
         ssh:
           reachable_from: [private]
           users:
@@ -191,7 +194,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims_on(PRIVATE, source);
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "hardening:no_private_keys")
@@ -206,7 +209,7 @@ fn every_image_is_asked_for_private_keys_and_not_only_the_ones_that_made_one() {
     // there -- a package's example, a `files` copy, a module's mistake -- so it
     // is a standing promise beside the hardening ones rather than a consequence
     // of one declaration.
-    let expectations = derive(&config(COHERENT));
+    let expectations = claims_on(HOME, COHERENT);
     assert!(
         expectations
             .iter()
@@ -215,30 +218,30 @@ fn every_image_is_asked_for_private_keys_and_not_only_the_ones_that_made_one() {
     );
 }
 
+/// The project blocks of a router that provides `lan` and reaches the
+/// internet by `wan`.
+const LAN_AND_WAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    \
+                           range: 192.168.10.0/24\n  - name: wan\n    internet: exposed\n";
+
 #[test]
 fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     // Q-178: sshd's own reading of its file for root, either way.
     let source = |also: &str| {
         format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             users:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
-             provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
-             consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
+            "vault:\n  unlock: passphrase\nusers:\n  - name: nick\nnetworks:\n  - network: \
+             lan\n    role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              nick\n      keys: [generate]\n{also}"
         )
     };
     let read = |expectations: &[atomos_config::expectations::Expectation], id: &str| {
-        let claim = expectations
-            .iter()
-            .find(|expectation| expectation.id == id)
-            .unwrap_or_else(|| panic!("{id} claimed"));
+        let claim = claim(expectations, id);
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{claim:?}");
         };
         (argv[2].clone(), claim.level)
     };
-    let refused = derive(&config(&source("")));
+    let refused = claims_on(LAN_AND_WAN, &source(""));
     assert_eq!(
         read(&refused, "ssh:root_refused"),
         (
@@ -251,9 +254,10 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             .iter()
             .any(|expectation| expectation.id == "ssh:root_by_key_only")
     );
-    let rooted = derive(&config(&source(
-        "    - user: root\n      keys: [generate]\n",
-    )));
+    let rooted = claims_on(
+        LAN_AND_WAN,
+        &source("    - user: root\n      keys: [generate]\n"),
+    );
     assert_eq!(
         read(&rooted, "ssh:root_by_key_only").0,
         "sshd -T -C user=root | grep -qx 'permitrootlogin without-password'"
@@ -264,10 +268,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             .any(|expectation| expectation.id == "ssh:root_refused")
     );
     // Its key where root's home is, and let in by name.
-    let generated = rooted
-        .iter()
-        .find(|expectation| expectation.id == "ssh:generated_key/root")
-        .expect("claimed");
+    let generated = claim(&rooted, "ssh:generated_key/root");
     assert_eq!(
         generated.check,
         Check::FileContains {
@@ -314,10 +315,13 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         );
     }
     // A key the configuration writes is the operator's, which no test holds.
-    let declared = derive(&config(&source("").replace(
-        "keys: [generate]",
-        "keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@desk",
-    )));
+    let declared = claims_on(
+        LAN_AND_WAN,
+        &source("").replace(
+            "keys: [generate]",
+            "keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@desk",
+        ),
+    );
     assert!(
         !declared
             .iter()
@@ -334,18 +338,21 @@ fn a_chosen_authentication_method_refuses_the_others() {
         ("chap", "wan\nyes\nno\nyes"),
         ("ms_chap_v2", "wan\nyes\nyes\nno"),
     ] {
-        let claims = derive(&config(&format!(
-            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
-             address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-             password: vault:isp\n      authentication: {chosen}\nvault:\n  unlock: passphrase\n"
-        )));
+        let claims = claims_on(
+            "networks:\n  - name: wan\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
+                 password: vault:isp\n      authentication: {chosen}\nvault:\n  unlock: \
+                 passphrase\n"
+            ),
+        );
         let claim = claims
             .iter()
             .find(|claim| claim.id == "networks:pppoe_authentication/wan")
             .expect("derived");
         assert_eq!(
             claim.origin.line,
-            Some(9),
+            Some(6),
             "a declared method points at the line it was written on"
         );
         assert!(
@@ -361,27 +368,34 @@ fn a_chosen_authentication_method_refuses_the_others() {
 }
 
 /// The check a claim makes, by its id.
+/// Where `claim` is said: its file -- empty for the machine's own -- its
+/// field and its line.
+fn where_said(claim: &atomos_config::expectations::Expectation) -> (String, &str, Option<u64>) {
+    (
+        claim.origin.file(),
+        claim.origin.field.as_str(),
+        claim.origin.line,
+    )
+}
+
 #[test]
 fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     // Q-330: on a network the internet is behind and does not reach into,
     // an inward service is accepted from its own IPv4 subnet and its link's
     // IPv6 neighbours -- and from no source beyond them.
-    let source = |network: &str| {
+    // The machine on `home`, `attachment` what is its own there.
+    let source = |attachment: &str| {
         format!(
-            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - \
-             name: nick\nssh:\n  reachable_from: [home]\n  users:\n    - user: nick\n      \
-             keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
+            "networks:\n  - network: home\n{attachment}users:\n  - name: nick\nssh:\n  \
+             reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        - \
+             ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
         )
     };
-    let ranged = derive(&config(&source(
-        "    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n",
-    )));
-    let claim = |id: &str| {
-        ranged
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("no claim {id}"))
-    };
+    let outbound = "networks:\n  - name: home\n    internet: outbound\n";
+    let ranged = claims_on(
+        &format!("{outbound}    range: 192.168.1.0/24\n"),
+        &source(""),
+    );
     let nft = vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()];
     for (id, needle) in [
         (
@@ -393,7 +407,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
             "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 ",
         ),
     ] {
-        let within = claim(id);
+        let within = claim(&ranged, id);
         assert_eq!(
             within.check,
             Check::CommandOutputContains {
@@ -403,15 +417,19 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         );
         assert_eq!(within.level, Level::Two);
         assert_eq!(
-            (within.origin.field.as_str(), within.origin.line),
-            ("networks.range", Some(7))
+            where_said(within),
+            (
+                "atomos.project.yaml: ".to_owned(),
+                "networks.range",
+                Some(4)
+            )
         );
         let Breaker::Commands { breaks, .. } = &within.breaker else {
             panic!("{id} broken by a command");
         };
         assert!(breaks.contains("nft flush ruleset"), "{breaks}");
     }
-    let beyond = claim("firewall:not_beyond/home/tcp/22");
+    let beyond = claim(&ranged, "firewall:not_beyond/home/tcp/22");
     let everywhere = "iifname \"home\" tcp dport 22 update @";
     assert_eq!(
         beyond.check,
@@ -421,8 +439,12 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         }
     );
     assert_eq!(
-        (beyond.origin.field.as_str(), beyond.origin.line),
-        ("networks.internet", Some(6))
+        where_said(beyond),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "networks.internet",
+            Some(3)
+        )
     );
     let Breaker::Commands { breaks, mends } = &beyond.breaker else {
         panic!("the absence broken by a command");
@@ -435,31 +457,28 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     );
     assert!(mends.contains("nft -f"), "{mends}");
     // A fixed address says its subnet with its prefix length.
-    let fixed = derive(&config(&source(
-        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\ndns:\n  \
-         upstream: [192.168.1.1, 9.9.9.9]\n",
-    )));
-    let within = fixed
-        .iter()
-        .find(|claim| claim.id == "firewall:within/home/tcp/22")
-        .expect("claimed");
+    let fixed = claims_on(
+        outbound,
+        &source(
+            "    address: 192.168.1.20/24\n    gateway: 192.168.1.1\ndns:\n  upstream: \
+             [192.168.1.1, 9.9.9.9]\n",
+        ),
+    );
+    let within = claim(&fixed, "firewall:within/home/tcp/22");
     assert_eq!(
-        (within.origin.field.as_str(), within.origin.line),
-        ("networks.address", Some(5))
+        where_said(within),
+        (String::new(), "networks.address", Some(3))
     );
     // Where the internet is not behind it, nothing is narrowed: the
     // interface is what an opening is accepted on.
-    for network in [
-        "    address: dhcp\n",
-        "    address: dhcp\n    internet: none\n",
-    ] {
-        assert!(
-            !derive(&config(&source(network)))
-                .iter()
-                .any(|claim| claim.id.starts_with("firewall:within")),
-            "{network}"
-        );
-    }
+    assert!(
+        !claims_on(
+            "networks:\n  - name: home\n    internet: none\n",
+            &source("")
+        )
+        .iter()
+        .any(|claim| claim.id.starts_with("firewall:within"))
+    );
 }
 
 #[test]
@@ -468,12 +487,15 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
     // at every boot where it has no pool to keep it on. Decided on what `sshd
     // -T` prints, every `hostkey` line of it.
     let machine = |rest: &str| {
-        config(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
-             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
-             ada\n      keys:\n        - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
-        ))
+        on(
+            "networks:\n  - name: lan\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: lan\nusers:\n  - name: ada\nssh:\n  reachable_from: \
+                 [lan]\n  users:\n    - user: ada\n      keys:\n        - ssh-ed25519 \
+                 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
     };
     let made = "/etc/ssh/ssh_host_ed25519_key";
     let given = "/run/credentials/ssh.service/ssh_host_ed25519_key";
@@ -481,9 +503,8 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
         (machine(""), made, given),
         (
             machine(
-                "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
-                 - name: data\n      disks: 1\n      mirrored: false\n      \
-                 subvolumes:\n        - name: home\n          path: /srv/home\n\
+                "target: vm\npools:\n  - name: data\n    disks: 1\n    \
+                 mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: home\n        path: /srv/home\n\
                  vault:\n  unlock: hypervisor\n",
             ),
             given,

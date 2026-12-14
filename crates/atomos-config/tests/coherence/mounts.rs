@@ -11,9 +11,8 @@ use crate::common::refusals::expect_contradiction;
 #[test]
 fn a_mount_over_a_path_the_image_owns_is_refused() {
     for at in ["/usr", "/etc/ssl", "/", "/var", "/var/lib", "/var/lib/dpkg"] {
-        let refused = expect_contradiction(&format!(
-            "name: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
-        ));
+        let refused =
+            expect_contradiction(&format!("mounts:\n  - path: {at}\n    label: scratch\n"));
         assert!(
             refused.problem.contains("is mounted over"),
             "{at}: {}",
@@ -29,16 +28,14 @@ fn a_mount_over_a_path_the_image_owns_is_refused() {
         "/usrdata",
         "/var/lib/dpkgs",
     ] {
-        accepts(&format!(
-            "name: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
-        ));
+        accepts(&format!("mounts:\n  - path: {at}\n    label: scratch\n"));
     }
 }
 
 #[test]
 fn one_path_is_one_mount_whatever_mounts_it() {
     let twice = expect_contradiction(
-        "name: gw\nmounts:\n  - path: /srv\n    label: one\n  - path: /srv\n    \
+        "mounts:\n  - path: /srv\n    label: one\n  - path: /srv\n    \
          label: two\n",
     );
     assert!(
@@ -49,15 +46,13 @@ fn one_path_is_one_mount_whatever_mounts_it() {
         twice.problem
     );
     let with_a_pool = expect_contradiction(indoc! {"
-        name: gw
-        storage:
-          pools:
-            - name: data
-              disks: 1
-              mirrored: false
-              subvolumes:
-                - name: srv
-                  path: /srv
+        pools:
+          - name: data
+            disks: 1
+            mirrored: false
+            datasets:
+              - name: srv
+                path: /srv
         mounts:
           - path: /srv
             label: scratch
@@ -65,7 +60,7 @@ fn one_path_is_one_mount_whatever_mounts_it() {
     assert!(
         with_a_pool.related[0]
             .note
-            .contains("the subvolume srv of the pool data"),
+            .contains("the dataset srv of the pool data"),
         "{:?}",
         with_a_pool.related
     );
@@ -74,7 +69,6 @@ fn one_path_is_one_mount_whatever_mounts_it() {
 #[test]
 fn a_file_copied_where_a_mount_covers_it_is_refused() {
     let refused = expect_contradiction(indoc! {"
-        name: gw
         files:
           - from: ./motd
             to: /srv/cache/motd
@@ -94,7 +88,6 @@ fn a_file_copied_where_a_mount_covers_it_is_refused() {
     );
     // A path that only begins with the mount's name is beside it, not in it.
     accepts(indoc! {"
-        name: gw
         files:
           - from: ./motd
             to: /srv/cache-old/motd

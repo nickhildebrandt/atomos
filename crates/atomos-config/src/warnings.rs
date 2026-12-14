@@ -249,9 +249,6 @@ entries! {
     /// at every reboot (Q-172).
     DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
         "PostgreSQL keeps its databases in memory, and loses them at every reboot";
-    /// A field read in a former spelling and translated (Q-331).
-    FORMER_SPELLING = "former-spelling", Sense, false, false,
-        "A field is written in a former spelling, read as its successor";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";
@@ -262,9 +259,9 @@ entries! {
     /// the installer seals (M8.4).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
         "An encrypted pool's keys are not loaded at boot";
-    /// A network without `port:`, whose socket only the installer knows.
-    UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true, false,
-        "A network without a port does not come up";
+    /// A network without `socket:`, whose socket only the installer knows.
+    UNBUILT_NETWORK_SOCKETS = "unbuilt-network-sockets", Unbuilt, true, false,
+        "A network without a socket does not come up";
     /// A vault opened at boot by a TPM, which only the installer seals.
     UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true, false,
         "The vault is not opened at boot";

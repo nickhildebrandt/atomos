@@ -31,7 +31,7 @@ pub struct Decision {
 /// Every decision this configuration implies, in a settled order.
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Decision> {
-    let mut out = Vec::new();
+    let mut out = vec![host_name(config), timezone(config)];
     out.extend(resolver_and_forwarding(config));
     out.push(persistence(config));
     out.extend(filesystem(config));
@@ -39,15 +39,158 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(journal(config));
     out.push(clock(config));
     out.extend(addresses_from_names(config));
+    out.extend(addresses_derived(config));
+    out.extend(way_out(config));
     out.extend(neighbours(config));
     out.extend(trust(config));
     out.extend(ways_out(config));
     out.extend(exposure(config));
     out.extend(services(config));
+    out.extend(backup_keys(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
     out
+}
+
+/// The machine's host name, which no file writes: its name in the project,
+/// and for a class's device the digits of its machine ID after it (Q-273).
+fn host_name(config: &Config) -> Decision {
+    let host = config.hostname_or_default();
+    match config.device_of() {
+        Some(class) => Decision {
+            about: "host name",
+            decided: format!("{class}-<the first eight digits of its machine ID>"),
+            because: format!(
+                "{class} is a class, `instances: many`: each device is named at its first boot, \
+                 apart from the others"
+            ),
+        },
+        None => Decision {
+            about: "host name",
+            decided: host.to_owned(),
+            because: format!(
+                "its name in the project, line {}",
+                config.name.defined.line()
+            ),
+        },
+    }
+}
+
+/// The machine's clock's zone, which no machine's file writes: its site's,
+/// or UTC where it is at none.
+fn timezone(config: &Config) -> Decision {
+    match &config.timezone {
+        Some(zone) => Decision {
+            about: "timezone",
+            decided: zone.value.clone(),
+            because: format!(
+                "its site's `timezone`, line {} of the project file",
+                zone.defined.line()
+            ),
+        },
+        None => Decision {
+            about: "timezone",
+            decided: crate::schema::DEFAULT_TIMEZONE.to_owned(),
+            because: "the project names no site for it".to_owned(),
+        },
+    }
+}
+
+/// Each address no file writes and no name leads to (D8): a provider's, its
+/// range's first host; a session's, what the session is given; elsewhere
+/// asked of the network's own DHCP server (D5).
+fn addresses_derived(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.address_derived && network.from_the_name.is_none())
+        .map(|network| {
+            let on = &network.name.value;
+            let (decided, because) = if network.dials() {
+                (
+                    format!("the PPPoE session's on {on}"),
+                    "its `pppoe` block dials the session, which is given the address".to_owned(),
+                )
+            } else if network.address.value == "dhcp" {
+                (
+                    format!("asked of {on}'s DHCP server"),
+                    "nothing writes one, and the network hands its machines theirs".to_owned(),
+                )
+            } else {
+                (
+                    format!("{} on {on}", network.address.value),
+                    format!("this machine provides {on}: its range's first host"),
+                )
+            };
+            Decision {
+                about: "address",
+                decided,
+                because,
+            }
+        })
+}
+
+/// The network a machine goes out by, where the project derives it (Q-272):
+/// the one network it is on whose provider routes to a way out.
+fn way_out(config: &Config) -> Option<Decision> {
+    let derived = config
+        .from_the_project
+        .iter()
+        .find(|from| from.field == "networks.internet" && from.written == "machines.name")?;
+    let network = config.networks.iter().find(|network| {
+        network
+            .internet
+            .as_ref()
+            .is_some_and(|internet| crate::schema::at(internet) == derived.at)
+    })?;
+    // A fixed address there is given its router, the provider, with it.
+    let router = network
+        .gateway
+        .as_ref()
+        .filter(|gateway| crate::schema::at(gateway) == derived.at)
+        .map_or_else(String::new, |gateway| {
+            format!(", through its provider at {}", gateway.value)
+        });
+    Some(Decision {
+        about: "way out",
+        decided: format!("{}{router}", network.name.value),
+        because: format!(
+            "the one network {} is on whose provider routes it to the internet",
+            config.name.value
+        ),
+    })
+}
+
+/// The backup's two keys, where its file names neither (round 15, V6):
+/// atomos's own vault entries, made where the vault lacks them.
+fn backup_keys(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    let machine = config.name.value.as_str();
+    config.backup.iter().flat_map(move |backup| {
+        let login = backup.login_key.is_none().then(|| Decision {
+            about: "backup",
+            decided: format!(
+                "logs in with {}, a key atomos makes and keeps in the vault",
+                crate::schema::backup::login_entry(machine)
+            ),
+            because: format!(
+                "`backup.login_key` is not written: its public half is put beside the \
+                 project's keys, for the target `{}` to admit",
+                backup.to.value
+            ),
+        });
+        let repository = backup.repository_key.is_none().then(|| Decision {
+            about: "backup",
+            decided: format!(
+                "encrypts with {}, a key atomos makes, keeps in the vault and never renews",
+                crate::schema::backup::repository_entry(machine)
+            ),
+            because: "`backup.repository_key` is not written: the repository's data is \
+                      encrypted with it for as long as it is kept"
+                .to_owned(),
+        });
+        login.into_iter().chain(repository)
+    })
 }
 
 /// The files atomos writes that a copy replaces, as the configuration says
@@ -74,9 +217,9 @@ fn replaced_by_a_copy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
 /// Which country a wireless card is told it is in, when there is one (Q-067).
 fn wireless_country(config: &Config) -> Option<Decision> {
     let wifi = config
-        .drivers
+        .hardware
         .iter()
-        .any(|driver| driver.value == crate::schema::drivers::Driver::Wifi);
+        .any(|driver| driver.value == crate::schema::hardware::Hardware::Wifi);
     if !wifi {
         return None;
     }
@@ -166,10 +309,7 @@ fn persistence(config: &Config) -> Decision {
     } else {
         "an installation, which is the default target,".to_owned()
     };
-    let first = config
-        .storage
-        .as_ref()
-        .and_then(|storage| storage.pools.first());
+    let first = config.pools.first();
     if let Some(pool) = first.filter(|_| config.is_persistent()) {
         let on = if target == Target::Vm {
             "a data partition the build makes for it"
@@ -181,7 +321,7 @@ fn persistence(config: &Config) -> Decision {
             decided: format!("on the pool {}", pool.name.value),
             because: format!(
                 "{named} has {on}, so what it keeps there -- its journal, its runtime vault, the \
-                 subvolumes it mounts -- outlives a boot"
+                 datasets it mounts -- outlives a boot"
             ),
         };
     }

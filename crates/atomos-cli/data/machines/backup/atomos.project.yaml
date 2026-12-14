@@ -19,5 +19,5 @@ machines:
 
 backups:
   - name: host
-    to: sftp://atomos@10.0.2.2:2222/var/tmp/atomos-qemu-built-backup/repositories
+    url: sftp://atomos@10.0.2.2:2222/var/tmp/atomos-qemu-built-backup/repositories
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds

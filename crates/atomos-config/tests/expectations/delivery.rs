@@ -4,13 +4,13 @@
 
 use std::process::Command;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Expectation, Level};
 
-use super::config;
+use super::common::claims::claims;
 
 /// The claims of the root's, by their names after `target:root/`.
 fn of_the_root(source: &str) -> Vec<Expectation> {
-    derive(&config(source))
+    claims(source)
         .into_iter()
         .filter(|expectation| expectation.id.starts_with("target:root/"))
         .collect()
@@ -21,7 +21,7 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     // Decisions 0061 and 0063: every machine reads its system from its slot
     // through dm-verity -- that it does, the root hash the signed command
     // line's, the parity in use, a slot by the names it was laid out with.
-    for source in ["name: gw\n", "name: runner\ntarget: vm\n"] {
+    for source in ["", "target: vm\n"] {
         let claims = of_the_root(source);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
         assert_eq!(
@@ -91,7 +91,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
     // line as the build writes one: the word changed, and nothing else.
     let line = "atomos.upper_size=50% roothash=ab12 \
                 systemd.verity_root_options=superblock=false,fec-roots=2 quiet";
-    for claim in of_the_root("name: gw\n") {
+    for claim in of_the_root("") {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{}: a command", claim.id);
         };
@@ -161,12 +161,8 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
 fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     // Q-149: whatever the pools, a machine booted from a disk runs with the
     // ID atomos-init kept on its ESP -- asked at L3, of what atomos-init said.
-    for source in [
-        "name: gw\n",
-        "name: gw\ntarget: installation\n",
-        "name: runner\ntarget: vm\n",
-    ] {
-        let claims = derive(&config(source));
+    for source in ["", "target: installation\n", "target: vm\n"] {
+        let claims = claims(source);
         let claim = claims
             .iter()
             .find(|expectation| expectation.id == "boot:machine_id_kept")
@@ -177,7 +173,7 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     }
     // Nothing claims the first-boot unit any more: it never existed.
     assert!(
-        !derive(&config("name: gw\n"))
+        !claims("")
             .iter()
             .any(|expectation| expectation.id.starts_with("first_boot:"))
     );
@@ -185,7 +181,7 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
 
 #[test]
 fn the_default_output_is_claimed_as_a_default() {
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "output:built/uki")
@@ -203,10 +199,10 @@ fn the_default_output_is_claimed_as_a_default() {
 
 #[test]
 fn a_declared_output_carries_its_line() {
-    let expectations = derive(&config("name: gw\noutputs:\n  - live_installer\n"));
+    let expectations = claims("outputs:\n  - live_installer\n");
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "output:built/live_installer")
         .expect("the live installer claim");
-    assert_eq!(claim.origin.line, Some(3));
+    assert_eq!(claim.origin.line, Some(2));
 }

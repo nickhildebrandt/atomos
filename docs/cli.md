@@ -339,8 +339,8 @@ summary with its value and where it came from, because a command's output is an
 input and somebody will ask where a version number came from:
 
 ```
-$ atomos validate gateway.atomos.yaml
-Validate gateway.atomos.yaml · 6 steps
+$ atomos validate gw.atomos.yaml
+Validate ./gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                              0.0 s
  ✓ [2/6] Check schema and coherence                                                            0.0 s
  ✓ [3/6] Check build inputs on this machine                                                    0.0 s
@@ -348,17 +348,19 @@ Validate gateway.atomos.yaml · 6 steps
  ✓ [5/6] Gather the files and values the build reads                                           0.0 s
  ✓ [6/6] Derive build plan                                                                     0.0 s
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
-│ File          gateway.atomos.yaml                                                                │
+│ File          ./gw.atomos.yaml                                                                   │
 │ Name          gw                                                                                 │
-│ Description   gateway 2.4.1 (85b6c9c)                                                            │
+│ Description   gateway 2.4.1 (88c6e7ca)                                                           │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  63                                                                                 │
-│ Build steps   11                                                                                 │
+│ Expectations  134                                                                                │
+│ Build steps   17                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
-│ release   2.4.1    from a literal                                                                │
-│ revision  85b6c9c  from /usr/bin/git rev-parse --short HEAD                                      │
+│ release   2.4.1     from a literal                                                               │
+│ revision  88c6e7ca  from /usr/bin/git rev-parse --short HEAD                                     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ host name    gw                              because its name in the project, line 3             │
+│ timezone     UTC                             because the project names no site for it            │
 │ resolver     whatever the network hands out  because it is on no network of its own making       │
 │ forwarding   off                             because it is on no network of its own making       │
 │ persistence  none: a stateless image         because an installation, which is the default       │
@@ -375,20 +377,25 @@ Validate gateway.atomos.yaml · 6 steps
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
 │ outputs      uki                             because `outputs` is not written, and a machine is  │
 │                                              booted from that                                    │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    low                                                                                     │
+│ reach    no network the internet reaches into                                                    │
+│ traffic  it carries no other machine's traffic                                                   │
+│ data     it keeps no data an image does not make again                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ```
-$ atomos validate examples/office/gateway.atomos.yaml
-Validate examples/office/gateway.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables
- ✓ [2/6] Check schema and coherence
- ✓ [3/6] Check build inputs on this machine
- ✓ [4/6] Check secret references against the vault
- ✓ [5/6] Gather the files and values the build reads
- ✓ [6/6] Derive build plan
+$ atomos validate examples/office/gw01.atomos.yaml
+Validate examples/office/gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                              0.0 s
+ ✓ [2/6] Check schema and coherence                                                            0.0 s
+ ✓ [3/6] Check build inputs on this machine                                                    0.0 s
+ ✓ [4/6] Check secret references against the vault                                             0.0 s
+ ✓ [5/6] Gather the files and values the build reads                                           0.0 s
+ ✓ [6/6] Derive build plan                                                                     0.0 s
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
-│ File          examples/office/gateway.atomos.yaml                                                │
+│ File          examples/office/gw01.atomos.yaml                                                   │
 │ Name          gw01                                                                               │
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
@@ -398,13 +405,17 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ host name    gw01                            because its name in the project, line 33            │
+│ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
+│                                              project file                                        │
 │ resolver     this machine, on the loopback   because it serves private                           │
 │ forwarding   on                              because it serves private                           │
 │ dnssec       every answer checked against    because it serves private, and its clients ask it   │
 │              the root's keys                                                                     │
-│ persistence  on the pool system              because `target: installation` has a pool, so what  │
-│                                              it keeps there -- its journal, its runtime vault,   │
-│                                              the subvolumes it mounts -- outlives a boot         │
+│ persistence  on the pool system              because an installation, which is the default       │
+│                                              target, has a pool, so what it keeps there -- its   │
+│                                              journal, its runtime vault, the datasets it mounts  │
+│                                              -- outlives a boot                                  │
 │ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
 │              image's kernel                  compiles the OpenZFS release this atomos pins, once │
 │                                              per kernel, and signs its module with the machine's │
@@ -419,14 +430,26 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
+│                                              first host                                          │
+│ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
+│              external                        is given the address                                │
 │ names        on private: files as            because this machine runs private, and the          │
 │              192.168.10.5                    project's other machines on it are asked for there, │
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
+│ outputs      uki                             because `outputs` is not written, and a machine is  │
+│                                              booted from that                                    │
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level        elevated                                                                            │
+│ reach        the internet reaches nothing                                                        │
+│ traffic      it serves private, 1 route through it                                               │
+│ data         it keeps the pool system                                                            │
+│ recommended  backup: it keeps data, and nothing backs it up: `backup` sends it elsewhere         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
@@ -469,13 +492,13 @@ names are tried, with what this machine noticed printed and never a reason to
 fail.
 
 ```
-$ atomos validate examples/office/gateway.atomos.yaml --expectations
+$ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:32          │
-│ identity:pretty_name            level One    from description:10                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:32          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:32          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:33          │
+│ identity:pretty_name            level One    from description:12                                 │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:33          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:33          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```
@@ -484,11 +507,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        16b594d11788  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        3f666f5d08b1  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        106d28072fec  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   bb823b2bfc7f  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     7f55b9f110dc  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        ae7e71c31541  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   ed29325b4363  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     d509c2339e23  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -682,8 +705,8 @@ Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
 
 ```
-$ atomos build examples/office/gateway.atomos.yaml --output gw.efi
-Build examples/office/gateway.atomos.yaml · 53 steps
+$ atomos build examples/office/gw01.atomos.yaml --output gw.efi
+Build examples/office/gw01.atomos.yaml · 53 steps
  ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
  ✓ [ 2/53] Check schema and coherence                                                          0.0 s
  ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
@@ -738,7 +761,7 @@ Build examples/office/gateway.atomos.yaml · 53 steps
  ✓ [52/53] Write build record and SBOM                                                         0.2 s
  ✓ [53/53] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
-│ Configuration    examples/office/gateway.atomos.yaml                                             │
+│ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
@@ -755,13 +778,17 @@ Build examples/office/gateway.atomos.yaml · 53 steps
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
+│ host name    gw01                            because its name in the project, line 33            │
+│ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
+│                                              project file                                        │
 │ resolver     this machine, on the loopback   because it serves private                           │
 │ forwarding   on                              because it serves private                           │
 │ dnssec       every answer checked against    because it serves private, and its clients ask it   │
 │              the root's keys                                                                     │
-│ persistence  on the pool system              because `target: installation` has a pool, so what  │
-│                                              it keeps there -- its journal, its runtime vault,   │
-│                                              the subvolumes it mounts -- outlives a boot         │
+│ persistence  on the pool system              because an installation, which is the default       │
+│                                              target, has a pool, so what it keeps there -- its   │
+│                                              journal, its runtime vault, the datasets it mounts  │
+│                                              -- outlives a boot                                  │
 │ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
 │              image's kernel                  compiles the OpenZFS release this atomos pins, once │
 │                                              per kernel, and signs its module with the machine's │
@@ -776,11 +803,17 @@ Build examples/office/gateway.atomos.yaml · 53 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
+│                                              first host                                          │
+│ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
+│              external                        is given the address                                │
 │ names        on private: files as            because this machine runs private, and the          │
 │              192.168.10.5                    project's other machines on it are asked for there, │
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
+│ outputs      uki                             because `outputs` is not written, and a machine is  │
+│                                              booted from that                                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
 │ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
@@ -790,7 +823,7 @@ Build examples/office/gateway.atomos.yaml · 53 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
@@ -1364,7 +1397,7 @@ Test gw.qcow2 · 4 steps
 note: 136 claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.qcow2                                                                        0.0 s
-     ✓ system:hostname/live [system.hostname:4] 1 of 136
+     ✓ system:hostname/live [hostname:4] 1 of 136
      ✓ hardening:ptrace [hardening:-] 2 of 136
      ...
  ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
@@ -1657,7 +1690,7 @@ note: 131 claims, each said as it is broken
      ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
-     ✓ system:hostname/live [system.hostname:4] 31 of 131
+     ✓ system:hostname/live [hostname:4] 31 of 131
      ✗ hardening:running/chrony.service [hardening:-] 32 of 131: it held while it was broken
      - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
@@ -2065,7 +2098,7 @@ $ atomos validate gw.yaml
 Validate gw.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                              0.0 s
    [2/6] Check schema and coherence                                               failed after 0.0 s
-error: gw.yaml:6:11: system.locale: missing the codeset
+error: gw.yaml:6:11: locale: missing the codeset
          expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
          found:    "de_DE"
          a codeset is required, and it must be UTF-8

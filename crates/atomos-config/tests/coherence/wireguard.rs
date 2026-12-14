@@ -2,52 +2,74 @@
 
 //! `WireGuard` against the networks, the ways out and the wires beside it.
 
-use atomos_config::read;
 use indoc::indoc;
 
-use super::accepts;
-use crate::common::refusals::expect_contradiction;
+use super::accepts_on;
+use crate::common::projects::on;
+use crate::common::refusals::expect_contradiction_on;
 
-/// A gateway with an office network whose clients the laptop joins, and a
+/// A project with an office network whose clients the laptop joins, and a
 /// network of the VPN's own for the phone (Q-132).
-const WIREGUARD: &str = indoc! {"
-    name: gw
+const PROJECT: &str = indoc! {"
     domain: home.arpa
     networks:
       - name: uplink
-        role: consumer
-        address: dhcp
         internet: exposed
       - name: office
-        role: provider
+        range: 192.168.10.0/24
         vlan: 10
-        address: 192.168.10.1/24
-        dhcp:
-          range: 192.168.10.100-192.168.10.200
+        dhcp: 192.168.10.100-192.168.10.200
+        wireguard:
+          peers:
+            - name: branch-office
+              address: 192.168.10.201
+              key: generate
       - name: vpn
+        range: 10.99.0.0/24
+        wireguard:
+          port: 51821
+          peers:
+            - name: sensor-hall
+              address: 10.99.0.2
+              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+"};
+
+/// The gateway that runs both, and the tunnels to them.
+const GATEWAY: &str = indoc! {"
+    networks:
+      - network: uplink
+      - network: office
         role: provider
-        address: 10.99.0.1/24
+      - network: vpn
+        role: provider
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     users:
       - name: nick
-    wireguard:
-      - network: office
-        peers:
-          - name: branch-office
-            address: 192.168.10.201
-            key: generate
-      - network: vpn
-        port: 51821
-        peers:
-          - name: sensor-hall
-            address: 10.99.0.2
-            key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 "};
 
-fn wireguard_replacing(old: &str, new: &str) -> String {
-    assert_eq!(WIREGUARD.matches(old).count(), 1, "{old}");
-    WIREGUARD.replace(old, new)
+/// The gateway, its vault opened by a passphrase.
+const VAULTED: &str = indoc! {"
+    networks:
+      - network: uplink
+      - network: office
+        role: provider
+      - network: vpn
+        role: provider
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    users:
+      - name: nick
+    vault:
+      unlock: passphrase
+"};
+
+/// The branch office's key, written.
+const WRITTEN: &str = "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=";
+
+fn project_replacing(old: &str, new: &str) -> String {
+    assert_eq!(PROJECT.matches(old).count(), 1, "{old}");
+    PROJECT.replace(old, new)
 }
 
 #[test]
@@ -56,12 +78,10 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     // else by the public network's fixed address -- and with neither, the
     // file would lead nowhere, which is refused at the peer's key. A domain
     // set aside for inside, `home.arpa`, is no way in from the internet.
-    let vaulted = WIREGUARD.replace(
-        "users:\n  - name: nick\n",
-        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
-    );
-    let nowhere = expect_contradiction(&vaulted);
-    assert_eq!(nowhere.primary.field, "wireguard.peers.key");
+    let nowhere = expect_contradiction_on(PROJECT, VAULTED);
+    assert_eq!(nowhere.path, "atomos.project.yaml");
+    assert_eq!(nowhere.primary.field, "networks.wireguard.peers.key");
+    assert_eq!(nowhere.primary.location.line, 13);
     assert!(
         nowhere.problem.contains("\"branch-office\" on \"office\""),
         "{nowhere:?}"
@@ -80,30 +100,34 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
         );
     }
     // A public domain, or a fixed address on the public network: built.
-    accepts(&vaulted.replace("domain: home.arpa\n", "domain: office.example.com\n"));
-    accepts(&vaulted.replace(
-        "    role: consumer\n    address: dhcp\n",
-        "    role: consumer\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
-    ));
+    accepts_on(
+        &project_replacing("domain: home.arpa\n", "domain: office.example.com\n"),
+        VAULTED,
+    );
+    accepts_on(
+        PROJECT,
+        &VAULTED.replace(
+            "  - network: uplink\n",
+            "  - network: uplink\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
+        ),
+    );
     // And no domain at all is refused before, at the network it serves
     // (Q-278).
-    let unnamed = expect_contradiction(&vaulted.replace("domain: home.arpa\n", ""));
+    let unnamed = expect_contradiction_on(&project_replacing("domain: home.arpa\n", ""), VAULTED);
     assert_eq!(unnamed.primary.field, "networks.role");
     // Its peers' keys written, both are built without a way in: the network
     // with a wire the branch office joins, and the sensor's network of its
     // own -- its server key in the vault, which says how it opens.
-    let written = wireguard_replacing(
-        "key: generate",
-        "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
-    )
-    .replace(
-        "users:\n  - name: nick\n",
-        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+    let written = project_replacing("key: generate", WRITTEN);
+    accepts_on(&written, VAULTED);
+    // Without saying how the vault its server key is in opens: refused at
+    // the tunnel that needs it (Q-405).
+    let unsaid = expect_contradiction_on(&written, GATEWAY);
+    assert!(
+        unsaid.problem.contains("nothing says how the vault opens"),
+        "{unsaid:?}"
     );
-    accepts(&written);
-    // Without saying how the vault its server key is in opens, not.
-    let unsaid = expect_contradiction(&written.replace("vault:\n  unlock: passphrase\n", ""));
-    assert_eq!(unsaid.primary.field, "wireguard.network");
+    assert_eq!(unsaid.primary.field, "networks.name");
 }
 
 #[test]
@@ -111,20 +135,12 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     // Q-197: a device that sends everything through the tunnel is routed to
     // the public network -- by a route for its network, or for a group that
     // lists it -- or it would reach nothing.
-    let whole = wireguard_replacing(
-        "key: generate",
-        "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
-    )
-    .replace(
+    let whole = project_replacing("key: generate", WRITTEN).replace(
         "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
-        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n        tunnel: full\n",
-    )
-    .replace(
-        "users:\n  - name: nick\n",
-        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n          tunnel: full\n",
     );
-    let nowhere = expect_contradiction(&whole);
-    assert_eq!(nowhere.primary.field, "wireguard.peers.tunnel");
+    let nowhere = expect_contradiction_on(&whole, VAULTED);
+    assert_eq!(nowhere.primary.field, "networks.wireguard.peers.tunnel");
     assert!(
         nowhere.problem.contains("from \"vpn\" to uplink"),
         "{}",
@@ -132,8 +148,11 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     );
     // With no public network, the access itself is refused first: nothing
     // is reached from outside.
-    let private = expect_contradiction(&whole.replace("    internet: exposed\n", ""));
-    assert_eq!(private.primary.field, "wireguard.network");
+    let private = expect_contradiction_on(
+        &whole.replace("internet: exposed", "internet: none"),
+        VAULTED,
+    );
+    assert_eq!(private.primary.field, "networks.name");
     assert!(
         private
             .problem
@@ -141,28 +160,30 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
         "{}",
         private.problem
     );
-    let routed = |route: &str| format!("{whole}firewall:\n{route}");
-    accepts(&routed("  routes:\n    - from: vpn\n      to: uplink\n"));
+    let routed = |route: &str| format!("{VAULTED}firewall:\n{route}");
+    accepts_on(
+        &whole,
+        &routed("  routes:\n    - from: vpn\n      to: uplink\n"),
+    );
     // A route for a group the device is not in is no way out for it.
     let grouped = |client: &str| {
         routed(&format!(
-            "  groups:\n    - name: sensors\n      network: vpn\n      clients:\n        \
-             - address: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      only: \
+            "  client_groups:\n    - name: sensors\n      network: vpn\n      clients:\n        \
+             - address: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      client_groups: \
              [sensors]\n"
         ))
     };
-    accepts(&grouped("10.99.0.2"));
+    accepts_on(&whole, &grouped("10.99.0.2"));
     assert_eq!(
-        expect_contradiction(&grouped("10.99.0.3")).primary.field,
-        "wireguard.peers.tunnel"
+        expect_contradiction_on(&whole, &grouped("10.99.0.3"))
+            .primary
+            .field,
+        "networks.wireguard.peers.tunnel"
     );
     // Said as anything else, refused, naming the two it may be.
-    let sideways = read(
-        "gw.yaml",
-        &whole.replace("tunnel: full", "tunnel: sideways"),
-    )
-    .expect_err("refused")
-    .to_string();
+    let sideways = on(&whole.replace("tunnel: full", "tunnel: sideways"), VAULTED)
+        .expect_err("refused")
+        .to_string();
     assert!(sideways.contains("split, full"), "{sideways}");
 }
 
@@ -170,27 +191,12 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
 fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     // One access, to a network with a wire: its tunnel is beside that
     // network and no other.
-    let config = read(
-        "gw.yaml",
-        &wireguard_replacing(
-            "  - network: vpn\n    port: 51821\n    peers:\n      - name: sensor-hall\n        \
-             address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
-            "",
-        )
-        .replace(
-            "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n",
-            "",
-        )
-        .replace(
-            "key: generate",
-            "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
-        )
-        .replace(
-            "users:\n  - name: nick\n",
-            "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
-        ),
-    )
-    .expect("accepted");
+    let project = project_replacing("key: generate", WRITTEN);
+    let project = &project[..project.find("  - name: vpn\n").expect("the vpn")];
+    let config = accepts_on(
+        project,
+        &VAULTED.replace("  - network: vpn\n    role: provider\n", ""),
+    );
     let beside = |name: &str| {
         let network = config
             .networks
@@ -208,93 +214,110 @@ fn two_tunnels_beside_wires_are_two_interfaces() {
     // Fifteen characters for an interface's name: the tunnel beside a
     // network is its first twelve and -wg, and two networks alike that far
     // would be one interface.
-    let alike = |first: &str, second: &str| {
-        WIREGUARD
-            .replace(
-                "key: generate",
-                "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
-            )
-            .replace(
-                "users:\n  - name: nick\n",
-                "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
-            )
+    let named = |source: &str, first: &str, second: &str| {
+        source
             .replace("name: office", &format!("name: {first}"))
             .replace("network: office", &format!("network: {first}"))
             .replace("name: vpn", &format!("name: {second}"))
             .replace("network: vpn", &format!("network: {second}"))
-            .replace(
-                "address: 10.99.0.1/24\n",
-                "address: 10.99.0.1/24\n    vlan: 11\n",
-            )
     };
-    let one = expect_contradiction(&alike("headquarters1", "headquarters2"));
+    let alike = |first: &str, second: &str| {
+        named(
+            &project_replacing("key: generate", WRITTEN).replace(
+                "range: 10.99.0.0/24\n",
+                "range: 10.99.0.0/24\n    vlan: 11\n",
+            ),
+            first,
+            second,
+        )
+    };
+    let machine = |first: &str, second: &str| named(VAULTED, first, second);
+    let one = expect_contradiction_on(
+        &alike("headquarters1", "headquarters2"),
+        &machine("headquarters1", "headquarters2"),
+    );
     assert!(
         one.problem
             .contains("would both be the interface headquarters-wg"),
         "{one:?}"
     );
     assert_eq!(one.related.len(), 1, "both accesses named");
-    accepts(&alike("headquarters", "branch-office"));
+    accepts_on(
+        &alike("headquarters", "branch-office"),
+        &machine("headquarters", "branch-office"),
+    );
 
     // A wire no access joins has no tunnel beside it, alike or not.
-    accepts(&alike("headquarters1", "vpn").replace(
-        "dns:\n",
-        "  - name: headquarters2\n    role: provider\n    vlan: 12\n    address: \
-         192.168.12.1/24\ndns:\n",
-    ));
+    accepts_on(
+        &format!(
+            "{}  - name: headquarters2\n    range: 192.168.12.0/24\n    vlan: 12\n",
+            alike("headquarters1", "vpn")
+        ),
+        &machine("headquarters1", "vpn").replace(
+            "dns:\n",
+            "  - network: headquarters2\n    role: provider\ndns:\n",
+        ),
+    );
     // Nor has a network of the VPN's own: its interface is the tunnel, by
     // the network's whole name.
-    accepts(
+    accepts_on(
         &alike("headquarters1", "headquarters2")
             .replace("    vlan: 10\n", "")
             .replace("    vlan: 11\n", "")
-            .replace(
-                "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
-                "",
-            ),
+            .replace("    dhcp: 192.168.10.100-192.168.10.200\n", ""),
+        &machine("headquarters1", "headquarters2"),
     );
 }
 
 #[test]
-fn an_access_joins_a_declared_network_this_machine_runs() {
-    let nowhere = expect_contradiction(&wireguard_replacing(
-        "  - network: office\n",
-        "  - network: hall\n",
-    ));
-    assert!(
-        nowhere.problem.contains("no network is called"),
-        "{nowhere:?}"
+fn a_tunnel_is_ended_by_its_network_s_provider() {
+    // The peers become the network's clients, and only its provider hands
+    // anything out or decides anything: a tunnel on a network this machine
+    // only joins, and no machine of the project runs, ends nowhere.
+    let theirs = expect_contradiction_on(
+        &project_replacing(
+            "    internet: exposed\n",
+            "    internet: exposed\n    wireguard:\n      peers:\n        - name: laptop\n          \
+             address: 192.0.2.7\n          key: generate\n",
+        ),
+        VAULTED,
     );
+    assert_eq!(theirs.path, "atomos.project.yaml");
     assert!(
-        nowhere.remedy.contains("office"),
-        "names the networks there are"
+        theirs
+            .problem
+            .contains("\"uplink\" has a tunnel that no machine ends"),
+        "{theirs:?}"
     );
-    let theirs = expect_contradiction(&wireguard_replacing(
-        "  - network: office\n",
-        "  - network: uplink\n",
-    ));
-    assert!(theirs.problem.contains("does not run"), "{theirs:?}");
-    assert_eq!(theirs.related[0].field, "networks.role");
+    assert_eq!(theirs.primary.field, "networks.wireguard");
+    assert_eq!(theirs.related[0].field, "networks.name");
 }
 
 #[test]
 fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
-    let pooled = expect_contradiction(&wireguard_replacing(
-        "    address: 10.99.0.1/24\n",
-        "    address: 10.99.0.1/24\n    dhcp:\n      range: 10.99.0.100-10.99.0.200\n",
-    ));
+    let pooled = expect_contradiction_on(
+        &project_replacing(
+            "    range: 10.99.0.0/24\n",
+            "    range: 10.99.0.0/24\n    dhcp: 10.99.0.100-10.99.0.200\n",
+        ),
+        GATEWAY,
+    );
     assert!(
         pooled
             .problem
             .contains("a pool on a network no wire carries"),
         "{pooled:?}"
     );
-    let wired = expect_contradiction(&wireguard_replacing(
-        "    address: 10.99.0.1/24\n",
-        "    address: 10.99.0.1/24\n    port: pci-0000:00:12.0\n    tagged: false\n",
-    ));
+    let wired = expect_contradiction_on(
+        PROJECT,
+        &GATEWAY.replace(
+            "  - network: vpn\n    role: provider\n",
+            "  - network: vpn\n    role: provider\n    socket: pci-0000:00:12.0\n    \
+             tagged: false\n",
+        ),
+    );
     assert!(wired.problem.contains("a socket"), "{wired:?}");
-    assert_eq!(wired.related[0].field, "wireguard.network");
+    assert_eq!(wired.related[0].field, "atomos.project.yaml: networks.name");
 }
 
 #[test]
@@ -305,34 +328,43 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
         ("192.168.10.255", "broadcast address"),
         ("192.168.10.150", "in the pool"),
     ] {
-        let refused = expect_contradiction(&wireguard_replacing(
-            "address: 192.168.10.201\n",
-            &format!("address: {address}\n"),
-        ));
+        let refused = expect_contradiction_on(
+            &project_replacing(
+                "address: 192.168.10.201\n",
+                &format!("address: {address}\n"),
+            ),
+            GATEWAY,
+        );
         assert!(refused.problem.contains(said), "{address}: {refused:?}");
-        assert_eq!(refused.primary.field, "wireguard.peers.address");
+        assert_eq!(refused.primary.field, "networks.wireguard.peers.address");
     }
-    let twice = expect_contradiction(&wireguard_replacing(
-        "        key: generate\n",
-        "        key: generate\n      - name: camera-gate\n        \
-         address: 192.168.10.201\n        key: generate\n",
-    ));
+    let twice = expect_contradiction_on(
+        &project_replacing(
+            "          key: generate\n",
+            "          key: generate\n        - name: camera-gate\n          \
+             address: 192.168.10.201\n          key: generate\n",
+        ),
+        GATEWAY,
+    );
     assert!(twice.problem.contains("two peers' address"), "{twice:?}");
 }
 
 #[test]
 fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
-    let shut_in = expect_contradiction(&wireguard_replacing("    internet: exposed\n", ""));
+    let shut_in = expect_contradiction_on(
+        &project_replacing("internet: exposed", "internet: none"),
+        GATEWAY,
+    );
     assert!(
         shut_in
             .problem
             .contains("the internet reaches into no network"),
         "{shut_in:?}"
     );
-    let shared = expect_contradiction(&wireguard_replacing(
-        "    port: 51821\n",
-        "    port: 51820\n",
-    ));
+    let shared = expect_contradiction_on(
+        &project_replacing("    port: 51821\n", "    port: 51820\n"),
+        GATEWAY,
+    );
     assert!(
         shared.problem.contains("both answer on port 51820"),
         "{shared:?}"

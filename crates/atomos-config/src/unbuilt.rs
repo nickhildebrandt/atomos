@@ -62,15 +62,15 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     });
     if unbound {
         out.push(Unbuilt {
-            entry: &warnings::UNBUILT_NETWORK_PORTS,
+            entry: &warnings::UNBUILT_NETWORK_SOCKETS,
             about: "networks",
             instead: if config.is_persistent() {
-                "a network without `port:` does not come up: which socket it is on is the \
+                "a network without `socket:` does not come up: which socket it is on is the \
                  machine's settings', written by the installer, which is not built -- \
                  `--settings` builds the image for one machine whose wiring is known"
             } else {
                 "a stateless image is built with every network bound, and a network without \
-                 `port:` here is bound by `--settings` or the build refuses it"
+                 `socket:` here is bound by `--settings` or the build refuses it"
             },
         });
     }

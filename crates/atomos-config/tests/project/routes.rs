@@ -6,7 +6,7 @@
 use atomos_config::error::Error;
 use atomos_config::schema::networks::Internet;
 
-use super::routed;
+use super::{DESK, routed};
 
 #[test]
 fn a_router_of_a_project_goes_out_by_its_ways_in_the_order_its_file_says() {
@@ -64,8 +64,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     // from its entry in the project file -- a network the internet is
     // behind and does not reach into (Q-330), whose inward services are
     // accepted from its range.
-    let one = routed("networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n")
-        .expect("assembles");
+    let one = routed(DESK).expect("assembles");
     assert_eq!(way_out(&one[0]).as_deref(), Some("uplink"));
     assert_eq!(way_out(&one[1]).as_deref(), Some("lan"));
     assert_eq!(one[1].networks[0].internet(), Internet::Outbound);
@@ -91,7 +90,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         (
             "atomos.project.yaml: ".to_owned(),
             "machines.name",
-            Some(25)
+            Some(26)
         )
     );
 
@@ -127,14 +126,53 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         (String::new(), "networks.way_out", Some(5)),
         "said at its own line, of the field written there"
     );
+}
 
-    // Where the project knows it, it is not said.
-    let Err(Error::Invalid(twice)) = routed(
-        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n",
-    ) else {
-        panic!("a way out said twice");
+#[test]
+fn a_way_out_written_on_the_derived_one_states_it_and_on_another_is_refused() {
+    // `lan` is the desk's one way out, derived: written, it states that
+    // (D8), and the machine is as it is without it.
+    let derived = routed(DESK).expect("assembles");
+    let stated =
+        routed(&format!("{DESK}    way_out: true\n")).expect("the derived way out, stated");
+    assert_eq!(
+        stated[1]
+            .ways_out()
+            .iter()
+            .map(|network| network.name.value.as_str())
+            .collect::<Vec<_>>(),
+        ["lan"]
+    );
+    assert_eq!(stated[1].networks[0].internet(), Internet::Outbound);
+    assert_eq!(
+        stated[1].networks[0].inward_subnet(),
+        derived[1].networks[0].inward_subnet()
+    );
+    // Written on `lab` -- which nobody of the project routes out -- beside
+    // it, it names a way out other than the one there is: refused at its
+    // line in the desk's file.
+    let Err(Error::Invalid(other)) = routed(&format!(
+        "{DESK}  - network: lab\n    role: consumer\n    way_out: true\n"
+    )) else {
+        panic!("a way out other than the one there is");
     };
-    assert!(twice.problem.contains("already knows"), "{}", twice.problem);
+    assert_eq!(
+        (
+            other.path.as_str(),
+            other.field.as_str(),
+            other.location.line
+        ),
+        ("desk.atomos.yaml", "networks.way_out", 7),
+        "{other}"
+    );
+    assert_eq!(
+        other.problem, "a way out other than the one the project knows",
+        "{other}"
+    );
+    assert_eq!(
+        other.found, "way_out on \"lab\", where \"lan\" is its one way out",
+        "{other}"
+    );
 }
 
 #[test]
@@ -142,8 +180,8 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
     // Nor beside the network the internet is behind that it is on: its
     // own way out.
     let Err(Error::Invalid(beside)) = routed(
-        "networks:\n  - network: uplink\n    role: consumer\n    address: dhcp\n  - network: lan\n    \
-         role: consumer\n    address: dhcp\n    way_out: true\n  - network: guests\n    role: \
+        "networks:\n  - network: uplink\n    role: consumer\n  - network: lan\n    role: \
+         consumer\n    address: dhcp\n    way_out: true\n  - network: guests\n    role: \
          consumer\n    address: dhcp\n",
     ) else {
         panic!("a way out beside a network the internet is behind");
@@ -153,28 +191,59 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
         "{}",
         beside.found
     );
-    // And never on a network it provides, or on one the internet is behind.
-    for (desk, why) in [
+    // And never on a network it provides.
+    let desk = "networks:\n  - network: lab\n    role: provider\n    way_out: true\n";
+    let provided = match routed(desk) {
+        Err(Error::Invalid(invalid)) => *invalid,
+        other => panic!("refused, not {other:?}"),
+    };
+    assert_eq!(provided.field, "networks.way_out");
+    assert!(
+        provided.remedy.contains("provides it"),
+        "{}",
+        provided.remedy
+    );
+    // On one the internet reaches into or is behind, the project says it is
+    // a way out already: written, it states that (D8).
+    for (network, internet) in [("uplink", Internet::Exposed), ("home", Internet::Outbound)] {
+        let desk =
+            format!("networks:\n  - network: {network}\n    role: consumer\n    way_out: true\n");
+        let machines = routed(&desk)
+            .unwrap_or_else(|error| panic!("{network}: {}", atomos_journal::said(&error)));
+        assert_eq!(machines[1].networks[0].internet(), internet, "{network}");
+    }
+}
+
+#[test]
+fn a_way_out_written_false_says_nothing_and_is_refused() {
+    // `lan` is the desk's one way out, derived: `false` would neither
+    // withdraw that nor say anything else, on it or on another network.
+    for (desk, line) in [
+        (format!("{DESK}    way_out: false\n"), 5),
         (
-            "networks:\n  - network: lab\n    role: provider\n    way_out: true\n",
-            "provides it",
-        ),
-        (
-            "networks:\n  - network: uplink\n    role: consumer\n    address: dhcp\n    way_out: \
-             true\n",
-            "the internet reaches into the network already",
-        ),
-        (
-            "networks:\n  - network: home\n    role: consumer\n    address: dhcp\n    way_out: \
-             true\n",
-            "the internet is behind the network already",
+            format!("{DESK}  - network: lab\n    role: consumer\n    way_out: false\n"),
+            7,
         ),
     ] {
-        let refused = match routed(desk) {
-            Err(Error::Invalid(invalid)) => *invalid,
-            other => panic!("{desk}: refused, not {other:?}"),
+        let Err(Error::Invalid(refused)) = routed(&desk) else {
+            panic!("`way_out: false` read:\n{desk}");
         };
-        assert_eq!(refused.field, "networks.way_out", "{desk}");
-        assert!(refused.remedy.contains(why), "{desk}: {}", refused.remedy);
+        assert_eq!(
+            (
+                refused.path.as_str(),
+                refused.field.as_str(),
+                refused.location.line
+            ),
+            ("desk.atomos.yaml", "networks.way_out", line),
+            "{refused}"
+        );
+        assert_eq!(
+            refused.problem, "`way_out: false`, which says nothing",
+            "{refused}"
+        );
+        assert_eq!(
+            refused.expected, "`way_out: true`, or no `way_out`",
+            "{refused}"
+        );
     }
 }

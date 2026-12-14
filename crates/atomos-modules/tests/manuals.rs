@@ -13,7 +13,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
@@ -91,7 +90,7 @@ fn every_machine_can_read_its_own_documentation() {
     // work is not one this project builds, and an option for it is an option
     // somebody turns off to save four megabytes.
     let sandbox = Installing::default();
-    let image = build("name: gw\n", &sandbox);
+    let image = build("", &sandbox);
 
     assert!(
         sandbox
@@ -109,7 +108,7 @@ fn every_machine_can_read_its_own_documentation() {
 fn nothing_rebuilds_an_index_that_nothing_changes() {
     // The pages in a read-only image are the same at every boot, so a nightly
     // run can only write a fresh copy of the same index into a RAM overlay.
-    let image = build("name: gw\n", &Installing::default());
+    let image = build("", &Installing::default());
     assert!(
         !image.exists("/etc/systemd/system/timers.target.wants/man-db.timer"),
         "the timer the package enabled is off"
@@ -122,14 +121,14 @@ fn the_index_built_in_the_sandbox_does_not_travel() {
     // exist again -- the same shape as ldconfig's cache, which made every image
     // differ from the last one. The directory is man-db's own, so it stays
     // (§12a).
-    let image = build("name: gw\n", &Installing::default());
+    let image = build("", &Installing::default());
     assert!(!image.exists("/var/cache/man/index.db"));
     assert!(image.exists("/var/cache/man"));
 }
 
 #[test]
 fn the_step_says_what_it_is_for() {
-    let config = read("gw.yaml", "name: gw\n").expect("the fixture parses");
+    let config = common::projects::alone("").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let summaries: Vec<&str> = plan::steps_of(&plan, "manuals")

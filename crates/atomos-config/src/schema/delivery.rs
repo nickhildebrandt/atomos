@@ -39,7 +39,7 @@ impl Target {
 
 /// What `target: network_boot`, the way a machine was booted over the
 /// network until Q-404, is refused with: there is no network boot, and no
-/// target means the same, so nothing is translated (Q-331).
+/// target means the same.
 const NETWORK_BOOT_REMOVED: &str = "network_boot is no target any more: no machine boots \
      over the network (Q-404, decision 0063). A machine boots from its own disk -- write \
      `installation`, the default, and install it, or `vm` for a virtual machine";

@@ -107,10 +107,10 @@ fn declared_and_asked(
 #[test]
 fn every_example_installs_exactly_what_its_steps_declare() {
     for example in [
-        "office/gateway.atomos.yaml",
+        "office/gw01.atomos.yaml",
         "office/files.atomos.yaml",
         "ci/runner.atomos.yaml",
-        "lobby/kiosk.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
     ] {
         let (config, sources) = common::assembled(example);
         let [declared, asked] = declared_and_asked(example, &config, &sources);
@@ -125,10 +125,10 @@ fn every_example_lays_its_root_before_anything_is_installed() {
     // every step of every module that installs after it -- each of which
     // names the apt module in its `after`, which is what puts it there.
     for example in [
-        "office/gateway.atomos.yaml",
+        "office/gw01.atomos.yaml",
         "office/files.atomos.yaml",
         "ci/runner.atomos.yaml",
-        "lobby/kiosk.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
     ] {
         let (config, sources) = common::assembled(example);
         let registry = atomos_modules::registry().expect("it registers");
@@ -159,19 +159,24 @@ fn every_example_lays_its_root_before_anything_is_installed() {
 
 #[test]
 fn so_does_every_branch_the_examples_do_not_reach() {
-    for source in [
+    for (blocks, source) in [
         // A virtual machine's kernel, without the firmware of real hardware,
         // and the locale the C library carries, which installs nothing.
-        "name: vm\ntarget: vm\n",
-        // Every driver category, and a machine that only joins a network.
-        "name: desk\nsystem:\n  locale: fr_FR.UTF-8\n\
-         drivers: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
-         networks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
+        ("", "target: vm\n"),
+        // Every hardware category, and a machine that only joins a network.
+        (
+            "networks:\n  - name: office\n    internet: none\n",
+            "locale: fr_FR.UTF-8\n\
+             hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
+             networks:\n  - network: office\n",
+        ),
     ] {
-        let config = atomos_config::read("fixture.yaml", source)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let [declared, asked] =
-            declared_and_asked("fixture.yaml", &config, &Sources::new("/nonexistent"));
+        let config = common::on(blocks, source);
+        let [declared, asked] = declared_and_asked(
+            common::projects::FILE,
+            &config,
+            &Sources::new("/nonexistent"),
+        );
         assert_eq!(declared, asked, "{source}");
     }
 }

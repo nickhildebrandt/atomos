@@ -9,7 +9,6 @@
     reason = "every test binary compiles all of this and none uses all of it"
 )]
 
-pub(crate) mod caveats;
 pub(crate) mod claims;
 pub(crate) mod projects;
 pub(crate) mod refusals;
@@ -56,22 +55,23 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
         for file in files {
             let text = std::fs::read_to_string(&file).expect("readable");
             let name = file.file_name().unwrap_or_default().to_string_lossy();
-            let blocks: Vec<(usize, String)> = if extension == "yaml" {
-                vec![(1, text)]
+            let blocks: Vec<(usize, String, Option<String>)> = if extension == "yaml" {
+                vec![(1, text, None)]
             } else {
                 yaml_blocks(&text)
             };
             // Every one checks out: a pitfall a page shows is fenced
             // `yaml refused`, which is not read here.
             // A project's file a page shows is no machine.
-            for (line, block) in blocks
+            for (line, block, project) in blocks
                 .into_iter()
-                .filter(|(_, block)| !block.starts_with("# atomos.project.yaml\n"))
+                .filter(|(_, block, _)| !block.starts_with(PROJECT_FILE))
             {
                 let at = format!("{name}:{line}");
-                let config = documented(&at, &block).unwrap_or_else(|error| {
-                    panic!("{at} does not check out: {}", atomos_journal::said(&error))
-                });
+                let config =
+                    documented_in(&at, &block, project.as_deref()).unwrap_or_else(|error| {
+                        panic!("{at} does not check out: {}", atomos_journal::said(&error))
+                    });
                 found.push((at, config));
             }
         }
@@ -95,8 +95,9 @@ fn documentation() -> &'static atomos_config::project::Project {
 /// A block a page shows, read as what it is: a machine of the
 /// documentation's project where its first line names the machine's file --
 /// `# gw01.atomos.yaml` -- assembled as `atomos validate` assembles it, else
-/// a file read on its own: the prober's, or a fixture the acceptance tests
-/// make the project of one machine of (`atomos_testkit::project`).
+/// a machine's file read as the one machine of a project that declares
+/// nothing else: the prober's, called as its file is, or a block a page
+/// shows of a machine `gw`.
 ///
 /// # Errors
 ///
@@ -116,7 +117,9 @@ pub(crate) fn documented(
         .and_then(|line| line.strip_prefix("# "))
         .and_then(|line| line.strip_suffix(".atomos.yaml"))
     else {
-        return atomos_config::read(at, text);
+        let file = at.split(':').next().unwrap_or(at);
+        let name = file.strip_suffix(".atomos.yaml").unwrap_or(projects::NAME);
+        return project::alone(at, name, text);
     };
     let read = documentation();
     let entry = read
@@ -126,14 +129,59 @@ pub(crate) fn documented(
         .unwrap_or_else(|| {
             panic!("{at}: docs/project/atomos.project.yaml has no machine called {name:?}")
         });
-    let machine = project::machine(at, text, entry)?;
-    project::assemble(read, "atomos.project.yaml", entry, machine, at)
+    // The page's machine alone: the others are other pages'.
+    let machine = project::machine(at, text)?;
+    let (_, _, config) =
+        project::assemble_every(read, project::FILE, vec![(entry, at.to_owned(), machine)])?
+            .remove(0);
+    Ok(config)
+}
+
+/// The first line of a block that shows a project's file.
+pub(crate) const PROJECT_FILE: &str = "# atomos.project.yaml\n";
+
+/// A block a page shows, read as what it is: where the block just before it
+/// on the page shows a project's file, `project`, that has the machine, a
+/// machine of that project -- the page's own, shown whole -- with every
+/// other machine of it an empty file; else as [`documented`] reads it.
+///
+/// # Errors
+///
+/// Whatever reading or assembling it refuses it for.
+pub(crate) fn documented_in(
+    at: &str,
+    text: &str,
+    project: Option<&str>,
+) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
+    use atomos_config::project;
+    let name = text
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# "))
+        .and_then(|line| line.strip_suffix(".atomos.yaml"));
+    let (Some(project_text), Some(name)) = (project, name) else {
+        return documented(at, text);
+    };
+    let read = project::read(at, project_text)?;
+    if !read.machines.iter().any(|entry| entry.name.value == name) {
+        return documented(at, text);
+    }
+    let mut machines = Vec::new();
+    for entry in &read.machines {
+        let source = if entry.name.value == name { text } else { "" };
+        machines.push((entry, at.to_owned(), project::machine(at, source)?));
+    }
+    let config = project::assemble_every(&read, at, machines)?
+        .into_iter()
+        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+        .expect("the machine is the project's");
+    Ok(config)
 }
 
 /// Every machine of every project in a directory of `root` -- the examples,
 /// the acceptance tests' fixtures -- assembled as `atomos validate` assembles
 /// it, each called by its project's directory and its file:
-/// `office/gateway.atomos.yaml`.
+/// `office/gw01.atomos.yaml`.
 fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
@@ -161,7 +209,7 @@ fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
                 let at = format!("{name}/{}", entry.file());
                 let source =
                     std::fs::read_to_string(directory.join(entry.file())).expect("readable");
-                let machine = project::machine(&at, &source, entry).unwrap_or_else(|error| {
+                let machine = project::machine(&at, &source).unwrap_or_else(|error| {
                     panic!("{at} does not check out: {}", atomos_journal::said(&error))
                 });
                 (entry, at, machine)
@@ -178,20 +226,32 @@ fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     found
 }
 
-/// The ```` ```yaml ```` blocks of a page, each with the line it starts on.
-fn yaml_blocks(page: &str) -> Vec<(usize, String)> {
+/// The ```` ```yaml ```` blocks of a page, each with the line it starts on
+/// and, where the block just before it -- refused or not -- is a project's
+/// file the page shows as one that checks out, that project's text.
+fn yaml_blocks(page: &str) -> Vec<(usize, String, Option<String>)> {
     let mut blocks = Vec::new();
+    let mut before: Option<String> = None;
     let mut lines = page.lines().enumerate();
     while let Some((number, line)) = lines.next() {
-        if line.trim() != "```yaml" {
+        let fence = line.trim();
+        if !fence.starts_with("```yaml") {
             continue;
         }
-        let block: Vec<&str> = lines
+        let block = lines
             .by_ref()
             .map(|(_, line)| line)
             .take_while(|line| line.trim() != "```")
-            .collect();
-        blocks.push((number + 1, block.join("\n")));
+            .collect::<Vec<&str>>()
+            .join("\n");
+        let shown = fence == "```yaml";
+        let project = std::mem::replace(
+            &mut before,
+            (shown && block.starts_with(PROJECT_FILE)).then(|| block.clone()),
+        );
+        if shown {
+            blocks.push((number + 1, block, project));
+        }
     }
     blocks
 }

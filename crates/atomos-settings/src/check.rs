@@ -28,15 +28,6 @@ pub enum Error {
         at: Option<(u64, u64)>,
     },
 
-    /// A field another file says now.
-    #[error("{field} is not this file's any more: {now}")]
-    Moved {
-        /// Which field.
-        field: &'static str,
-        /// Where it is said now, and what to do.
-        now: &'static str,
-    },
-
     /// A single machine's settings that do not name it.
     #[error(
         "hostname is not written, and this is a single machine's: its settings name it, one \
@@ -80,26 +71,26 @@ pub enum Error {
 
     /// A socket with no network of its own.
     #[error(
-        "the socket {port} carries {tagged} tagged network(s) and none untagged. Every port \
+        "the socket {socket} carries {tagged} tagged network(s) and none untagged. Every socket \
          carries exactly one untagged network -- that is what gives the socket a name for the \
          tagged ones to sit on (§11c) -- unless it carries only PPPoE sessions, each tagged, \
          and is named after the first (Q-121)"
     )]
     NoNativeNetwork {
-        /// The port.
-        port: String,
+        /// The socket, or the bond.
+        socket: String,
         /// How many tagged networks are on it.
         tagged: usize,
     },
 
     /// A socket with two networks claiming to be its own.
     #[error(
-        "the socket {port} carries {first:?} and {second:?}, both untagged. Untagged traffic has \
+        "the socket {socket} carries {first:?} and {second:?}, both untagged. Untagged traffic has \
          no tag to tell it apart, so one socket cannot be two networks (§11c)"
     )]
     TwoNativeNetworks {
-        /// The port.
-        port: String,
+        /// The socket, or the bond.
+        socket: String,
         /// The first untagged network on it.
         first: String,
         /// And the second.
@@ -129,8 +120,8 @@ pub enum Error {
 
     /// A bond with the name of a network.
     #[error(
-        "the bond {name:?} has the name of a network. A network's `port` names a bond or a \
-         socket, so a bond's name and a network's are kept apart"
+        "the bond {name:?} has the name of a network. A network's `socket` names a bond or a \
+         hardware socket, so a bond's name and a network's are kept apart"
     )]
     BondLikeANetwork {
         /// The name both have.
@@ -139,24 +130,24 @@ pub enum Error {
 
     /// A bond of one socket, or of none.
     #[error(
-        "the bond {bond:?} bundles {ports} socket(s), and a bond is two or more: one socket is a \
-         port of its own, named by its hardware address or its PCI slot"
+        "the bond {bond:?} bundles {sockets} socket(s), and a bond is two or more: one socket is \
+         written on its own, by its hardware address or its PCI slot"
     )]
-    TooFewPorts {
+    TooFewSockets {
         /// The bond.
         bond: String,
         /// How many sockets it names.
-        ports: usize,
+        sockets: usize,
     },
 
     /// One socket in two places.
     #[error(
-        "the socket {port} is in {first:?} and in {second:?}. A socket in a bond carries the bond \
-         and nothing else, and belongs to one bond"
+        "the socket {socket} is in {first:?} and in {second:?}. A socket in a bond carries the \
+         bond and nothing else, and belongs to one bond"
     )]
-    PortTwice {
+    SocketTwice {
         /// The socket, by hardware address or PCI slot.
-        port: String,
+        socket: String,
         /// The bond that names it first.
         first: String,
         /// The bond, or the network, that names it again.
@@ -166,7 +157,7 @@ pub enum Error {
     /// A bond no network is on.
     #[error(
         "the bond {bond:?} carries no network: nothing would use the sockets it bundles. Bind a \
-         network to it with `port: {bond}`, or leave it out"
+         network to it with `socket: {bond}`, or leave it out"
     )]
     IdleBond {
         /// The bond.
@@ -227,7 +218,7 @@ pub(crate) fn named(settings: &Settings, naming: Naming) -> Result<(), Error> {
 pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
     bonds(settings)?;
     networks(settings)?;
-    storage(settings)?;
+    pools(settings)?;
     if let Some(layout) = &settings.layout
         && (layout.is_empty() || !printable(layout))
     {
@@ -330,8 +321,8 @@ fn lower_hex(text: &str, digits: usize) -> bool {
 }
 
 /// A socket, by either of the two things that name one.
-pub(crate) fn socket(port: &str) -> bool {
-    hardware(port) || pci_path(port)
+pub(crate) fn socket(written: &str) -> bool {
+    hardware(written) || pci_path(written)
 }
 
 /// What a socket is written as, for a refusal.
@@ -361,29 +352,29 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
         if settings
             .networks
             .iter()
-            .any(|wiring| wiring.name == bond.name)
+            .any(|wiring| wiring.network == bond.name)
         {
             return Err(Error::BondLikeANetwork {
                 name: bond.name.clone(),
             });
         }
-        if bond.ports.len() < 2 {
-            return Err(Error::TooFewPorts {
+        if bond.sockets.len() < 2 {
+            return Err(Error::TooFewSockets {
                 bond: bond.name.clone(),
-                ports: bond.ports.len(),
+                sockets: bond.sockets.len(),
             });
         }
-        for port in &bond.ports {
-            if !socket(port) {
+        for bundled in &bond.sockets {
+            if !socket(bundled) {
                 return Err(Error::Unusable {
-                    field: "bonds.ports",
-                    value: port.clone(),
+                    field: "bonds.sockets",
+                    value: bundled.clone(),
                     expected: A_SOCKET,
                 });
             }
-            if let Some(first) = sockets.insert(port.as_str(), bond.name.as_str()) {
-                return Err(Error::PortTwice {
-                    port: port.clone(),
+            if let Some(first) = sockets.insert(bundled.as_str(), bond.name.as_str()) {
+                return Err(Error::SocketTwice {
+                    socket: bundled.clone(),
                     first: first.to_owned(),
                     second: bond.name.clone(),
                 });
@@ -393,31 +384,31 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
     Ok(())
 }
 
-/// The wiring: one name per network, each on a socket or a bond, and the port
-/// rule -- for a bond as for a socket.
+/// The wiring: one entry per network, each on a socket or a bond, and the
+/// socket rule -- for a bond as for a socket.
 fn networks(settings: &Settings) -> Result<(), Error> {
     let mut seen: BTreeSet<&str> = BTreeSet::new();
-    // Per port: the untagged network if there is one. Whether a port with
-    // none is one only PPPoE sessions use is the image's to say, and `ports`
-    // asks.
-    let mut ports: BTreeMap<&str, Option<&str>> = BTreeMap::new();
+    // Per socket: the untagged network if there is one. Whether a socket with
+    // none is one only PPPoE sessions use is the image's to say, and
+    // `sockets` asks.
+    let mut sockets: BTreeMap<&str, Option<&str>> = BTreeMap::new();
 
     for wiring in &settings.networks {
         // Fifteen: the name becomes an interface's, and the kernel holds those
         // to fifteen bytes.
-        if !named_by_an_image(&wiring.name, 15) {
+        if !named_by_an_image(&wiring.network, 15) {
             return Err(Error::Unusable {
-                field: "networks.name",
-                value: wiring.name.clone(),
+                field: "networks.network",
+                value: wiring.network.clone(),
                 expected: "the name the image gave the network: lowercase letters, digits and \
                            hyphens, a letter first and no hyphen last, 15 characters at most",
             });
         }
-        if settings.bond(&wiring.port).is_none() {
-            if !socket(&wiring.port) {
+        if settings.bond(&wiring.socket).is_none() {
+            if !socket(&wiring.socket) {
                 return Err(Error::Unusable {
-                    field: "networks.port",
-                    value: wiring.port.clone(),
+                    field: "networks.socket",
+                    value: wiring.socket.clone(),
                     expected: "a hardware address as six lowercase hex pairs, \
                                a4:bb:6d:00:1f:01, the PCI slot as udev writes it, \
                                pci-0000:03:00.0, or the name of a bond under `bonds`",
@@ -426,40 +417,40 @@ fn networks(settings: &Settings) -> Result<(), Error> {
             if let Some(bond) = settings
                 .bonds
                 .iter()
-                .find(|bond| bond.ports.contains(&wiring.port))
+                .find(|bond| bond.sockets.contains(&wiring.socket))
             {
-                return Err(Error::PortTwice {
-                    port: wiring.port.clone(),
+                return Err(Error::SocketTwice {
+                    socket: wiring.socket.clone(),
                     first: bond.name.clone(),
-                    second: wiring.name.clone(),
+                    second: wiring.network.clone(),
                 });
             }
         }
-        if !seen.insert(wiring.name.as_str()) {
+        if !seen.insert(wiring.network.as_str()) {
             return Err(Error::Twice {
                 what: Named::Network,
-                name: wiring.name.clone(),
+                name: wiring.network.clone(),
             });
         }
 
-        let native = ports.entry(wiring.port.as_str()).or_insert(None);
+        let native = sockets.entry(wiring.socket.as_str()).or_insert(None);
         if wiring.tagged {
             continue;
         }
         if let Some(first) = native {
             return Err(Error::TwoNativeNetworks {
-                port: wiring.port.clone(),
+                socket: wiring.socket.clone(),
                 first: (*first).to_owned(),
-                second: wiring.name.clone(),
+                second: wiring.network.clone(),
             });
         }
-        *native = Some(wiring.name.as_str());
+        *native = Some(wiring.network.as_str());
     }
 
     if let Some(idle) = settings
         .bonds
         .iter()
-        .find(|bond| !ports.contains_key(bond.name.as_str()))
+        .find(|bond| !sockets.contains_key(bond.name.as_str()))
     {
         return Err(Error::IdleBond {
             bond: idle.name.clone(),
@@ -468,13 +459,16 @@ fn networks(settings: &Settings) -> Result<(), Error> {
     Ok(())
 }
 
-/// The port rule, with the image's declarations: a port that carries no
+/// The socket rule, with the image's declarations: a socket that carries no
 /// network untagged carries only `PPPoE` sessions (Q-121).
-pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Error> {
+pub(crate) fn sockets(settings: &Settings, declared: &[Declared]) -> Result<(), Error> {
     let mut tagged: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for wiring in &settings.networks {
         if wiring.tagged {
-            tagged.entry(&wiring.port).or_default().push(&wiring.name);
+            tagged
+                .entry(&wiring.socket)
+                .or_default()
+                .push(&wiring.network);
         }
     }
     let session = |name: &&str| {
@@ -482,10 +476,10 @@ pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Er
             network.name == *name && matches!(network.address, Address::Pppoe { .. })
         })
     };
-    for (port, networks) in &tagged {
-        if settings.port_is_called(port).is_none() && !networks.iter().all(session) {
+    for (socket, networks) in &tagged {
+        if settings.socket_is_called(socket).is_none() && !networks.iter().all(session) {
             return Err(Error::NoNativeNetwork {
-                port: (*port).to_owned(),
+                socket: (*socket).to_owned(),
                 tagged: networks.len(),
             });
         }
@@ -494,16 +488,16 @@ pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Er
 }
 
 /// The disks: one pool per name, one pool per disk, and no empty pools.
-fn storage(settings: &Settings) -> Result<(), Error> {
+fn pools(settings: &Settings) -> Result<(), Error> {
     let mut pools: BTreeSet<&str> = BTreeSet::new();
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
 
-    for pool in &settings.storage {
+    for pool in &settings.pools {
         // 32 at most, as the image's: each disk's partition is named for the
         // pool, and a GPT entry holds 36 characters (Q-370).
         if !named_by_an_image(&pool.pool, 32) {
             return Err(Error::Unusable {
-                field: "storage.pool",
+                field: "pools.pool",
                 value: pool.pool.clone(),
                 expected: "the name the image gave the pool: lowercase letters, digits and \
                            hyphens, a letter first and no hyphen last, 32 characters at most",
@@ -523,7 +517,7 @@ fn storage(settings: &Settings) -> Result<(), Error> {
         for disk in &pool.disks {
             if disk.is_empty() || !printable(disk) {
                 return Err(Error::Unusable {
-                    field: "storage.disks",
+                    field: "pools.disks",
                     value: disk.clone(),
                     expected: "a disk's serial number, which has no control characters in it",
                 });

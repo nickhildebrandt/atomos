@@ -54,12 +54,31 @@ networks:
     role: provider
   - network: uplink
     role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:
   unlock: passphrase
 ";
+
+/// The machine `name` of [`PROJECT`], read from `source`, beside its
+/// router `gw`, [`ROUTER`] -- which provides `lan` -- and the rest of the
+/// project's machines, each of whose files is empty.
+fn of_the_office(name: &str, source: &str) -> Result<atomos_config::schema::Config, Error> {
+    let project = read();
+    let mut files = Vec::new();
+    for entry in &project.machines {
+        let text = match entry.name.value.as_str() {
+            found if found == name => source,
+            "gw" => ROUTER,
+            _ => "",
+        };
+        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
+    }
+    Ok(project::assemble_every(&project, project::FILE, files)?
+        .into_iter()
+        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+        .unwrap_or_else(|| panic!("the office has no machine called {name:?}")))
+}
 
 fn read() -> project::Project {
     project::read("atomos.project.yaml", PROJECT).expect("the project reads")
@@ -105,7 +124,11 @@ fn office_testing(
     tests: &str,
     files: &[(&str, &str)],
 ) -> Result<Vec<atomos_config::schema::Config>, Error> {
-    let source = "\
+    office_of(&(OFFICE.to_owned() + tests), files)
+}
+
+/// The project file of [`office`].
+const OFFICE: &str = "\
 name: office
 domain: office.example.com
 sites:
@@ -128,10 +151,15 @@ machines:
     instances: one
   - name: kiosk
     instances: many
-"
-    .to_owned()
-        + tests;
-    let project = project::read("atomos.project.yaml", &source)?;
+";
+
+/// Every machine of the project `source` -- [`OFFICE`], or one written
+/// after it -- each machine's file by its name.
+fn office_of(
+    source: &str,
+    files: &[(&str, &str)],
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
+    let project = project::read("atomos.project.yaml", source)?;
     let read = project
         .machines
         .iter()
@@ -141,7 +169,7 @@ machines:
                 .iter()
                 .find(|(name, _)| *name == entry.name.value)
                 .expect("a file for every machine");
-            let machine = project::machine(&file, text, entry).expect("the machine reads");
+            let machine = project::machine(&file, text).expect("the machine reads");
             (entry, file, machine)
         })
         .collect();
@@ -156,12 +184,14 @@ networks:
     address: 192.168.10.5
 ";
 
+/// A single machine on `lan` handed its address by DHCP, which it writes:
+/// absent, one is derived from its name.
 const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n";
 
 /// [`DESK`], its socket named by its hardware address -- which the router
 /// binds its name to (decision 0076).
 const BOUND_DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    \
-                          port: \"52:54:00:00:32:01\"\n    tagged: false\n";
+                          socket: \"52:54:00:00:32:01\"\n    tagged: false\n";
 
 const KIOSK: &str = "networks:\n  - network: lan\n    role: consumer\n";
 
@@ -198,7 +228,6 @@ networks:
     role: provider
   - network: uplink
     role: consumer
-    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:
@@ -215,7 +244,7 @@ fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::schema::
         .iter()
         .zip(files)
         .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text, entry)?;
+            let machine = project::machine(&entry.file(), text)?;
             Ok((entry, entry.file(), machine))
         })
         .collect::<Result<Vec<_>, Error>>()?;
@@ -250,6 +279,7 @@ networks:
   - name: lab
     range: 10.0.0.0/24
     vlan: 30
+    internet: none
   - name: home
     internet: outbound
 machines:
@@ -262,7 +292,6 @@ machines:
 networks:
   - network: uplink
     role: consumer
-    address: dhcp
   - network: lan
     role: provider
   - network: guests
@@ -284,7 +313,7 @@ firewall:
         .iter()
         .zip([gw, desk])
         .map(|(entry, text)| {
-            let machine = project::machine(&entry.file(), text, entry)?;
+            let machine = project::machine(&entry.file(), text)?;
             Ok((entry, entry.file(), machine))
         })
         .collect::<Result<Vec<_>, Error>>()?;
@@ -299,7 +328,17 @@ fn two_sites_and(
     berlin: &str,
     hamburg: &str,
 ) -> Result<Vec<atomos_config::schema::Config>, Error> {
-    let source = format!(
+    assembled(
+        &two_sites_project(on_lan_ber, links),
+        &[berlin, hamburg, BERLIN_DESK],
+    )
+}
+
+/// The project file of [`two_sites_and`]: two sites, each with its way out
+/// and its network, a router at each and a class of desks in Berlin, and
+/// `links` after.
+fn two_sites_project(on_lan_ber: &str, links: &str) -> String {
+    format!(
         "\
 name: office
 domain: office.example.com
@@ -316,6 +355,7 @@ networks:
   - name: lan-ber
     range: 192.168.10.0/24
     vlan: 10
+    dhcp: 192.168.10.100-192.168.10.199
 {on_lan_ber}  - name: lan-ham
     range: 192.168.20.0/24
     vlan: 20
@@ -330,30 +370,11 @@ machines:
     site: berlin
     instances: many
 {links}"
-    );
-    let project = project::read("atomos.project.yaml", &source)?;
-    let files = [
-        berlin,
-        hamburg,
-        "networks:\n  - network: lan-ber\n    role: consumer\n",
-    ];
-    let read = project
-        .machines
-        .iter()
-        .zip(files)
-        .map(|(entry, text)| {
-            let file = entry.file();
-            let machine = project::machine(&file, text, entry).expect("the machine reads");
-            (entry, file, machine)
-        })
-        .collect();
-    Ok(
-        project::assemble_every(&project, "atomos.project.yaml", read)?
-            .into_iter()
-            .map(|(_, _, config)| config)
-            .collect(),
     )
 }
+
+/// The desks of [`two_sites_and`], on Berlin's network.
+const BERLIN_DESK: &str = "networks:\n  - network: lan-ber\n    role: consumer\n";
 
 /// A site's router: its network, and the internet by `uplink`, at `address`.
 fn router(lan: &str, uplink: &str, address: &str) -> String {

@@ -16,18 +16,58 @@
 //! the two lists to the schema's blocks. Built in process by
 //! `atomos-modules`' tests and booted by `atomos-cli`'s; the table is here,
 //! the harness's, so that both build the same.
+//!
+//! A variant is written as a person writes a machine (Q-271): the project of
+//! the one machine it is, whose file declares its networks, its site and its
+//! domain, and the machine's file, which says what it is on each network and
+//! everything else it is and does.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use crate::pairwise::{self, Pair};
 
-/// One variant: its levels, by name, and the configuration they write.
+/// The project file's name, as `atomos_config::project::FILE` says it: the
+/// harness depends on no crate whose tests it serves.
+const PROJECT_FILE: &str = "atomos.project.yaml";
+
+/// One variant: its levels, by name, and the two files they write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variant {
     /// Each factor's level, `factor=level`, in the factors' order.
     pub levels: String,
-    /// The configuration, named after the variant.
-    pub source: String,
+    /// The variant's name: its project's, and its one machine's.
+    pub name: String,
+    /// The project's file, `atomos.project.yaml`: its name, its domain, its
+    /// site and its networks, and its one machine.
+    pub project: String,
+    /// The machine's file, `<name>.atomos.yaml`.
+    pub machine: String,
+}
+
+impl Variant {
+    /// The machine's file's name, `<name>.atomos.yaml`, as its entry in the
+    /// project names it.
+    #[must_use]
+    pub fn file(&self) -> String {
+        format!("{}.atomos.yaml", self.name)
+    }
+
+    /// The variant written into the directory `at`, made where it is not:
+    /// its project's file and its machine's. Answers the machine's, which a
+    /// command reads.
+    ///
+    /// # Panics
+    ///
+    /// Where the directory or a file cannot be written.
+    #[must_use]
+    pub fn write(&self, at: &Path) -> PathBuf {
+        std::fs::create_dir_all(at).expect("a directory for the project");
+        std::fs::write(at.join(PROJECT_FILE), &self.project).expect("the project's file");
+        let machine = at.join(self.file());
+        std::fs::write(&machine, &self.machine).expect("the machine's file");
+        machine
+    }
 }
 
 /// Two levels the schema refuses together, in a variant of their own.
@@ -85,17 +125,36 @@ pub fn varied() -> BTreeSet<&'static str> {
     FACTORS
         .iter()
         .map(|factor| factor.name.split([':', ' ']).next().unwrap_or_default())
+        .flat_map(|name| {
+            if name == "identity" {
+                IDENTITY.to_vec()
+            } else {
+                vec![name]
+            }
+        })
         .collect()
 }
+
+/// The fields of the machine's identity, which the factor `identity` varies
+/// together: written each -- the clock and the country its site's in the
+/// project -- or each left to its default.
+const IDENTITY: &[&str] = &["timezone", "keyboard", "locale", "country", "sleep"];
 
 /// One configuration, being written: what each level adds to it.
 #[derive(Default)]
 struct Draft {
-    /// Whole top-level blocks, as written.
+    /// Whole top-level blocks of the machine's file, as written.
     top: Vec<String>,
+    /// The project's networks, each its item.
+    declared: Vec<String>,
+    /// The machine's attachments to them, each its item.
     networks: Vec<String>,
+    /// The site's lines below its name, where the identity is written.
+    site: Option<&'static str>,
+    /// Whether the project names the instance's domain.
+    domain: bool,
     users: Vec<String>,
-    drivers: BTreeSet<&'static str>,
+    hardware: BTreeSet<&'static str>,
     /// What a level installs: the program it runs, or the packages' level's.
     packages: BTreeSet<&'static str>,
     routes: Vec<String>,
@@ -114,41 +173,53 @@ struct Draft {
 }
 
 /// The served network, as the served factor and every level that names it
-/// declare it.
-const LAN: &str = "  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-                   192.168.10.1/24\n    port: pci-0000:00:11.0\n    tagged: false\n    dhcp:\n      \
-                   range: 192.168.10.100-192.168.10.200\n";
+/// declare it: the project's network, and the machine's attachment to it.
+const LAN: (&str, &str) = (
+    "  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+     192.168.10.100-192.168.10.200\n",
+    "  - network: lan\n    role: provider\n    socket: pci-0000:00:11.0\n    tagged: false\n",
+);
 
-/// The uplink, as a level that names it declares it.
-const WAN: &str = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n    port: \
-                   pci-0000:00:10.0\n    tagged: false\n";
+/// The uplink, as a level that names it declares it: the internet reaches
+/// into it, and somebody else hands the machine its address there.
+const WAN: (&str, &str) = (
+    "  - name: wan\n    internet: exposed\n",
+    "  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n",
+);
 
 impl Draft {
-    /// The configuration, whole: with what its levels need and do not bring
-    /// -- a network one names, a network served where resolvers are declared
-    /// and resolvers where one is, the domain where a network is served, a
-    /// vault where a secret is referenced, a host key kept or the CA's root
-    /// read, a pool's size on a virtual machine.
-    fn written(&mut self, name: &str) -> String {
-        for (network, declared) in [("lan", LAN), ("wan", WAN)] {
+    /// A network: the project's, and the machine's attachment to it.
+    fn on(&mut self, (declared, attached): (&str, &str)) {
+        self.declared.push(declared.to_owned());
+        self.networks.push(attached.to_owned());
+    }
+
+    /// The configuration, whole -- the project's file and the machine's --
+    /// with what its levels need and do not bring: a network one names, a
+    /// network served where resolvers are declared and resolvers where one
+    /// is, the domain where a network is served, a vault where a secret is
+    /// referenced, a host key kept or the CA's root read, a pool's size on a
+    /// virtual machine.
+    fn written(&mut self, name: &str) -> (String, String) {
+        for (network, both) in [("lan", LAN), ("wan", WAN)] {
             let there = self
                 .networks
                 .iter()
-                .any(|item| item.starts_with(&format!("  - name: {network}\n")));
+                .any(|item| item.starts_with(&format!("  - network: {network}\n")));
             if self.needs.contains(network) && !there {
-                self.networks.push(declared.to_owned());
+                self.on(both);
             }
         }
         let has = |top: &[String], start: &str| top.iter().any(|block| block.starts_with(start));
         let serves =
             |networks: &[String]| networks.iter().any(|item| item.contains("role: provider"));
         if has(&self.top, "dns:") && !serves(&self.networks) {
-            self.networks.push(LAN.to_owned());
+            self.on(LAN);
         }
         // A resolver to ask where there is a way out to ask through; a
         // machine with none answers its own names alone (Q-268).
         let out = self
-            .networks
+            .declared
             .iter()
             .any(|item| item.contains("internet: exposed"));
         if serves(&self.networks) && !has(&self.top, "dns:") && out {
@@ -157,10 +228,8 @@ impl Draft {
         }
         // A machine that serves a network has the instance's domain (Q-278).
         let serving = serves(&self.networks);
-        if serving && !has(&self.top, "domain:") {
-            self.top.push("domain: office.example.com\n".to_owned());
-        }
-        let pooled = has(&self.top, "storage:");
+        self.domain |= serving;
+        let pooled = has(&self.top, "pools:");
         // SSH on a machine with a pool keeps its host key in the vault, and
         // one that serves a network the CA's root its clock is certified
         // from (Q-263).
@@ -168,16 +237,44 @@ impl Draft {
             self.top
                 .push(format!("vault:\n  unlock: {}\n", self.unlock));
         }
+        // A virtual machine's pool is a partition of the disk the build
+        // makes, as large as the pool says (Q-070).
         if pooled && has(&self.top, "target: vm") {
-            self.top
-                .push("vm:\n  pools:\n    - pool: data\n      size: 8GiB\n".to_owned());
+            for block in self
+                .top
+                .iter_mut()
+                .filter(|block| block.starts_with("pools:"))
+            {
+                *block = block.replacen(
+                    "  - name: data\n",
+                    "  - name: data\n    capacity: 8GiB\n",
+                    1,
+                );
+            }
         }
         if self.databases && !pooled {
             self.acknowledge.push(
                 "  - warning: databases-in-memory\n    because: a variant's notes\n".to_owned(),
             );
         }
-        let mut out = format!("name: {name}\n");
+        let mut project = format!("name: {name}\n");
+        if self.domain {
+            project.push_str("domain: office.example.com\n");
+        }
+        if let Some(site) = self.site {
+            project.push_str("sites:\n  - name: here\n");
+            project.push_str(site);
+        }
+        if !self.declared.is_empty() {
+            project.push_str("networks:\n");
+            for network in &self.declared {
+                project.push_str(network);
+            }
+        }
+        project.push_str("machines:\n  - name: ");
+        project.push_str(name);
+        project.push_str("\n    instances: one\n");
+        let mut out = String::new();
         for block in &self.top {
             out.push_str(block);
         }
@@ -199,10 +296,10 @@ impl Draft {
             out.push_str(&packages.join(", "));
             out.push_str("]\n");
         }
-        if !self.drivers.is_empty() {
-            let drivers: Vec<&str> = self.drivers.iter().copied().collect();
-            out.push_str("drivers: [");
-            out.push_str(&drivers.join(", "));
+        if !self.hardware.is_empty() {
+            let hardware: Vec<&str> = self.hardware.iter().copied().collect();
+            out.push_str("hardware: [");
+            out.push_str(&hardware.join(", "));
             out.push_str("]\n");
         }
         if !self.routes.is_empty() {
@@ -211,7 +308,7 @@ impl Draft {
                 out.push_str(route);
             }
         }
-        out
+        (project, out)
     }
 }
 
@@ -242,20 +339,13 @@ const FACTORS: &[Factor] = &[
         name: "networks:uplink",
         levels: &[
             ("none", nothing),
-            ("dhcp", |d| {
-                d.networks.push(
-                    "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n    \
-                     port: pci-0000:00:10.0\n    tagged: false\n"
-                        .into(),
-                );
-            }),
+            ("dhcp", |d| d.on(WAN)),
             ("pppoe", |d| {
-                d.networks.push(
-                    "  - name: wan\n    role: consumer\n    address: pppoe\n    internet: exposed\n    \
-                     port: pci-0000:00:10.0\n    tagged: false\n    pppoe:\n      username: \
-                     office@isp.example\n      password: vault:isp\n"
-                        .into(),
-                );
+                d.on((
+                    WAN.0,
+                    "  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+                     pppoe:\n      username: office@isp.example\n      password: vault:isp\n",
+                ));
                 d.secrets = true;
             }),
         ],
@@ -269,11 +359,11 @@ const FACTORS: &[Factor] = &[
             }),
             ("two", |d| {
                 d.needs.insert("lan");
-                d.networks.push(
-                    "  - name: guests\n    role: provider\n    vlan: 20\n    address: \
-                     192.168.20.1/24\n    port: pci-0000:00:11.0\n    tagged: true\n"
-                        .into(),
-                );
+                d.on((
+                    "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n",
+                    "  - network: guests\n    role: provider\n    socket: pci-0000:00:11.0\n    \
+                     tagged: true\n",
+                ));
             }),
         ],
     },
@@ -281,14 +371,15 @@ const FACTORS: &[Factor] = &[
         name: "networks:wifi",
         levels: &[
             ("none", nothing),
+            // A wireless network of somebody else's, which the internet is
+            // not on.
             ("joined", |d| {
-                d.networks.push(
-                    "  - name: shop\n    role: consumer\n    address: dhcp\n    port: \
-                     3c:22:fb:5a:10:01\n    wifi:\n      ssid: Shop Floor\n      passphrase: \
-                     vault:wifi\n"
-                        .into(),
-                );
-                d.drivers.insert("wifi");
+                d.on((
+                    "  - name: shop\n    internet: none\n    wifi:\n      ssid: Shop Floor\n      \
+                     passphrase: vault:wifi\n",
+                    "  - network: shop\n    socket: 3c:22:fb:5a:10:01\n",
+                ));
+                d.hardware.insert("wifi");
                 d.secrets = true;
             }),
         ],
@@ -305,13 +396,13 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "storage",
+        name: "pools",
         levels: &[
             ("none", nothing),
             ("one disk", |d| {
                 d.top.push(
-                    "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                     mirrored: false\n      subvolumes:\n        - name: srv\n          \
+                    "pools:\n  - name: data\n    disks: 1\n    \
+                     mirrored: false\n    datasets:\n      - name: srv\n        \
                      path: /srv\n"
                         .into(),
                 );
@@ -321,8 +412,8 @@ const FACTORS: &[Factor] = &[
             }),
             ("two disks", |d| {
                 d.top.push(
-                    "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        \
-                     - name: srv\n          path: /srv\n"
+                    "pools:\n  - name: data\n    disks: 2\n    datasets:\n      \
+                     - name: srv\n        path: /srv\n"
                         .into(),
                 );
             }),
@@ -417,22 +508,22 @@ const FACTORS: &[Factor] = &[
             ("console", |d| {
                 d.users.push("  - name: kiosk\n    service: true\n".into());
                 d.top.push(
-                    "kiosk:\n  user: kiosk\n  command: [/usr/bin/top, -b]\n  display: console\n"
+                    "kiosk:\n  user: kiosk\n  command: [/usr/bin/top, -b]\n  display: text\n"
                         .into(),
                 );
             }),
         ],
     },
     Factor {
-        name: "drivers",
+        name: "hardware",
         levels: &[
             ("none", nothing),
             ("audio", |d| {
-                d.drivers.insert("audio");
+                d.hardware.insert("audio");
             }),
             ("graphics", |d| {
-                d.drivers.insert("amd_graphics");
-                d.drivers.insert("intel_graphics");
+                d.hardware.insert("amd_graphics");
+                d.hardware.insert("intel_graphics");
             }),
         ],
     },
@@ -440,15 +531,14 @@ const FACTORS: &[Factor] = &[
         name: "wireguard",
         levels: &[
             ("none", nothing),
+            // The network's tunnel, whose end is its provider.
             ("a network of its own", |d| {
-                d.networks
-                    .push("  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n".into());
-                d.top.push(
-                    "wireguard:\n  - network: vpn\n    peers:\n      - name: sensor-hall\n        \
-                     address: 10.99.0.2\n        key: \
-                     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
-                        .into(),
-                );
+                d.on((
+                    "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+                     - name: sensor-hall\n          address: 10.99.0.2\n          key: \
+                     AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+                    "  - network: vpn\n    role: provider\n",
+                ));
                 // Reached from outside, through the public network.
                 d.needs.insert("wan");
                 // Its server key, which the vault holds.
@@ -468,15 +558,13 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "system",
+        name: "identity",
         levels: &[
             ("default", nothing),
             ("written", |d| {
-                d.top.push(
-                    "system:\n  hostname: variant\n  timezone: Europe/Berlin\n  locale: \
-                     de_DE.UTF-8\n  keyboard: de\n"
-                        .into(),
-                );
+                d.site = Some("    timezone: Europe/Berlin\n    country: DE\n");
+                d.top
+                    .push("locale: de_DE.UTF-8\nkeyboard: de\nsleep: never\n".into());
             }),
         ],
     },
@@ -492,7 +580,7 @@ const FACTORS: &[Factor] = &[
                 );
                 d.needs.insert("wan");
                 d.secrets = true;
-                d.top.push("domain: office.example.com\n".into());
+                d.domain = true;
             }),
         ],
     },
@@ -538,10 +626,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "mounts",
         "filesystems somebody else made, which the runner's acceptance test mounts",
     ),
-    (
-        "vm",
-        "the sizes of a virtual machine's pools, given where a pool is",
-    ),
     ("acknowledge", "said beside each level that warns"),
     (
         "project_acknowledge",
@@ -556,6 +640,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "domain",
         "a name the networks' and dyndns' records are given under",
     ),
+    (
+        "hostname",
+        "a class's, derived from its entry as it is assembled, never written; a variant is one \
+         machine, named by its entry",
+    ),
     ("users", "brought by the users' and the kiosk's factors"),
     ("ssh", "brought by the users' factor"),
     ("networks", "four factors of their own"),
@@ -568,10 +657,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     (
         "written_empty",
         "a refusal a machine's file is read with, never written",
-    ),
-    (
-        "translated",
-        "the former spellings a file was read with, never written",
     ),
     ("trust", "derived as a project is assembled, never written"),
     (
@@ -604,12 +689,12 @@ const A_SECRET: &[(&str, &str)] = &[("networks:wifi", "joined")];
 /// Every two levels the schema refuses together.
 const APART: &[Apart] = &[
     Apart {
-        pair: [("target", "vm"), ("storage", "two disks")],
+        pair: [("target", "vm"), ("pools", "two disks")],
         with: &[],
         says: "a pool on a virtual machine asks for more than one disk",
     },
     Apart {
-        pair: [("storage", "none"), ("journal", "kept")],
+        pair: [("pools", "none"), ("journal", "kept")],
         with: &[],
         says: "the journal is given a size on a machine with no pool",
     },
@@ -637,7 +722,7 @@ const APART: &[Apart] = &[
     // Which follows from the first and the one before: a hypervisor is a
     // virtual machine's, which has one disk.
     Apart {
-        pair: [("vault", "hypervisor"), ("storage", "two disks")],
+        pair: [("vault", "hypervisor"), ("pools", "two disks")],
         with: &[("target", "vm")],
         says: "a pool on a virtual machine asks for more than one disk",
     },
@@ -678,9 +763,12 @@ fn drafted(row: &[usize], name: &str) -> Variant {
             format!("{}={name}", factor.name)
         })
         .collect();
+    let (project, machine) = draft.written(name);
     Variant {
         levels: named.join(" "),
-        source: draft.written(name),
+        name: name.to_owned(),
+        project,
+        machine,
     }
 }
 
@@ -688,7 +776,28 @@ fn drafted(row: &[usize], name: &str) -> Variant {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{FACTORS, NOT_VARIED, apart_by_index, pairwise, rows};
+    use super::{FACTORS, NOT_VARIED, PROJECT_FILE, apart_by_index, pairwise, rows};
+
+    #[test]
+    fn a_variant_is_written_as_its_project_s_file_and_its_machine_s() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-variant-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let variant = rows().remove(0);
+        // Made where it is not, and answered as the machine's file.
+        let at = temporary.path().join("written");
+        let machine = variant.write(&at);
+        assert_eq!(machine, at.join(variant.file()));
+        assert_eq!(
+            std::fs::read_to_string(&machine).expect("the machine's file"),
+            variant.machine
+        );
+        assert_eq!(
+            std::fs::read_to_string(at.join(PROJECT_FILE)).expect("the project's file"),
+            variant.project
+        );
+    }
 
     #[test]
     fn a_row_serves_networks_with_no_way_out_and_names_no_resolver() {
@@ -696,9 +805,9 @@ mod tests {
         // the pair of an uplink of none and a served network is in one, and a
         // resolver beside them is apart.
         let offline = rows().into_iter().find(|variant| {
-            variant.source.contains("role: provider")
-                && !variant.source.contains("internet: exposed")
-                && !variant.source.contains("dns:")
+            variant.machine.contains("role: provider")
+                && !variant.project.contains("internet: exposed")
+                && !variant.machine.contains("dns:")
         });
         assert!(offline.is_some(), "no row is a machine with no way out");
     }
@@ -711,7 +820,7 @@ mod tests {
         )
         .expect("the schema");
         let start = schema
-            .find("pub struct Config<N = Network> {")
+            .find("pub struct Config {")
             .expect("the configuration's struct");
         let body = &schema[start..start + schema[start..].find("\n}\n").expect("its end")];
         let blocks: Vec<&str> = body

@@ -21,17 +21,17 @@
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
 fn every_package_a_category_names_is_a_package_debian_has() {
-    use atomos_config::schema::drivers::Driver;
+    use atomos_config::schema::hardware::Hardware;
 
     let suite = atomos_config::debian::RELEASE;
     let index = Index::fetched(suite);
 
     let every = [
-        Driver::AmdGraphics,
-        Driver::IntelGraphics,
-        Driver::NvidiaGraphics,
-        Driver::Audio,
-        Driver::Wifi,
+        Hardware::AmdGraphics,
+        Hardware::IntelGraphics,
+        Hardware::NvidiaGraphics,
+        Hardware::Audio,
+        Hardware::Wifi,
     ];
     let names = atomos_modules::drivers::packages(&every);
     assert!(names.len() > 20, "the categories name more than {names:?}");

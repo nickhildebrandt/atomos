@@ -1,0 +1,91 @@
+# The office's router, gw01. Everything not written here
+# is a default -- the hardening, the journal, the kernel and the rate limits are
+# not options and so do not appear; it is installed on its own disks and built
+# as a UKI -- or the project's: its name, its domain, its clock and its networks are in
+# atomos.project.yaml beside this file. `atomos validate` prints every default
+# it took.
+#
+# This file grows with the schema: it contains exactly the blocks that are
+# implemented, and a test asserts that it reads. The shape it is growing
+# towards is in docs/schema/README.md.
+
+description: Gateway for the Berlin office
+
+keyboard: de
+locale: de_DE.UTF-8
+# A router routes day and night: no lid, key or idle time puts it to sleep.
+sleep: never
+
+packages:
+  - vim
+  - tcpdump
+
+files:
+  - from: ./motd
+    to: /etc/motd
+
+users:
+  - name: nick
+    groups: [sudo]
+
+# The project's networks it is on. It runs `private` -- its address there is
+# the range's first host, 192.168.10.1 -- and dials `external`: the PPPoE
+# session is where its address there comes from.
+networks:
+  - network: private
+    role: provider
+
+  - network: external
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe-isp
+
+# We answer for the names on the networks we run, and ask these about the rest.
+# Two of them, because one is a single point of failure that takes every name
+# with it -- and whose they are is a decision about this network rather than
+# something atomos picks.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# Who may reach whom. Everything not written is denied. A route from a network
+# we run out to one we merely join is what lets its clients out; the reverse
+# would expose this network's DNS, DHCP and NTP.
+firewall:
+  client_groups:
+    - name: printers
+      network: private
+      clients:
+        - address: 192.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+
+  routes:
+    - from: private
+      to: external
+
+# SSH is off unless this block exists, and access is never inferred from the
+# presence of keys on an account.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+        # On a security key: it signs only when touched.
+        - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
+
+# No device paths and no serial numbers: the pool says what it needs, and the
+# installer decides which disks those are against the machine in front of it.
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: postgres
+        path: /var/lib/postgresql
+      - name: srv
+        path: /srv
+
+# The vault keeps the PPPoE password and the SSH host key, and opens with a
+# key the installer seals to this machine's TPM. There is no default: how the
+# vault opens decides who can open the machine's secrets.
+vault:
+  unlock: tpm

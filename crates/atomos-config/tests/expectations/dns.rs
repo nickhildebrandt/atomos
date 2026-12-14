@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, derive};
-use atomos_config::read;
+use atomos_config::expectations::Check;
 use indoc::indoc;
 
-use super::{COHERENT, check_of, config};
+use super::common::claims::claims_on;
+use super::common::projects::on;
+use super::{COHERENT, HOME, check_of};
 
 #[test]
 fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
@@ -16,21 +17,26 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
     // on its own network, and the world only through it: one on the
     // internet it could not reach is refused (Q-268), and one it reaches
     // through its way out is the world's.
-    let source = indoc! {"
-        name: gw
+    let blocks = indoc! {"
         domain: home.arpa
+        networks:
+          - name: lan
+            vlan: 10
+            range: 192.168.10.0/24
+          - name: wan
+            internet: exposed
+    "};
+    let source = indoc! {"
         vault:
           unlock: passphrase
         networks:
-          - name: lan
+          - network: lan
             role: provider
-            vlan: 10
-            address: 192.168.10.1/24
         dns:
           upstream: [192.168.10.53, 192.168.10.54]
     "};
     let ids = |source: &str| -> Vec<String> {
-        derive(&config(source))
+        claims_on(blocks, source)
             .into_iter()
             .map(|claim| claim.id)
             .filter(|id| id.starts_with("dns:"))
@@ -48,14 +54,11 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
         assert!(asked.iter().any(|id| id == written), "{written}: {asked:?}");
     }
     // One on the internet, with no way to it, is no resolver of its.
-    assert!(read("test.yaml", &source.replace("192.168.10.54", "9.9.9.9")).is_err());
+    assert!(on(blocks, &source.replace("192.168.10.54", "9.9.9.9")).is_err());
     // Through the network it marks public, the world is reached.
     let public = ids(&source
         .replace("192.168.10.53, 192.168.10.54", "9.9.9.9, 149.112.112.112")
-        .replace(
-            "networks:\n",
-            "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n",
-        ));
+        .replace("networks:\n", "networks:\n  - network: wan\n"));
     for world in [
         "dns:reaches/9.9.9.9",
         "dns:answers_for_the_world",
@@ -71,7 +74,7 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     // private address; the machine's resolver must give nothing of it.
     // An answer, and not a resolver that reached nothing, whose empty answer
     // has no address in it either.
-    let gateway = derive(&config(COHERENT));
+    let gateway = claims_on(HOME, COHERENT);
     let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
         panic!("a command that succeeds");
     };
@@ -90,9 +93,10 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     );
     // An office's own resolver answers with private addresses as a matter of
     // course: no such claim where one is asked.
-    let office = derive(&config(
+    let office = claims_on(
+        HOME,
         &COHERENT.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
-    ));
+    );
     assert!(
         !office
             .iter()
@@ -106,7 +110,7 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
 fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
     // Q-151: every answer checked, and claimed so -- that one checked is
     // marked so, and the world's forged one refused.
-    let checked = derive(&config(COHERENT));
+    let checked = claims_on(HOME, COHERENT);
     let validates = checked
         .iter()
         .find(|claim| claim.id == "dns:validates")
@@ -118,10 +122,13 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
             .any(|claim| claim.id == "dns:refuses_forgeries")
     );
     // Said in so many words: the claims point there.
-    let said = derive(&config(&COHERENT.replace(
-        "  upstream: [9.9.9.9, 149.112.112.112]\n",
-        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
-    )));
+    let said = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
+        ),
+    );
     let validates = said
         .iter()
         .find(|claim| claim.id == "dns:validates")
@@ -134,10 +141,13 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         ("dns.dnssec", true)
     );
     // Off: nothing is claimed of the signatures; the warning says the rest.
-    let unchecked = derive(&config(&COHERENT.replace(
-        "  upstream: [9.9.9.9, 149.112.112.112]\n",
-        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
-    )));
+    let unchecked = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+        ),
+    );
     assert!(
         !unchecked
             .iter()
@@ -160,33 +170,37 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
     // interface. A route forwards between two networks; it does not open the
     // resolver on the private network's address to the guests, and the claim
     // says closed whatever the routes are.
-    let expectations = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 100
-            address: 192.168.10.1/24
-          - name: guest
-            role: consumer
-            address: dhcp
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-            internet: exposed
-        firewall:
-          routes:
-            - from: guest
-              to: private
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "}));
+    let expectations = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 100
+                range: 192.168.10.0/24
+              - name: guest
+                internet: none
+              - name: external
+                internet: exposed
+        "},
+        indoc! {"
+            networks:
+              - network: private
+                role: provider
+              - network: guest
+              - network: external
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            firewall:
+              routes:
+                - from: guest
+                  to: private
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            vault:
+              unlock: passphrase
+        "},
+    );
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -216,8 +230,8 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     // Q-053: a machine that runs a network asks its own resolver; one that
     // only joins asks whoever the network it joined told it of -- decided by
     // the first network it runs, whichever is written first.
-    let ids = |source: &str| -> BTreeSet<String> {
-        derive(&config(source))
+    let ids = |blocks: &str, source: &str| -> BTreeSet<String> {
+        claims_on(blocks, source)
             .into_iter()
             .map(|claim| claim.id)
             .filter(|id| id.starts_with("dns:"))
@@ -228,11 +242,13 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         "dns:the_machine_is_told_where_to_ask",
         "dns:everybody_may_read_where_to_ask",
     ];
-    let both = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
-                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-                dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-    let serving = ids(both);
+    let networks = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: none\n  \
+                    - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n  - name: wan\n    \
+                    internet: exposed\n";
+    let both = "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: \
+                lan\n    role: provider\n  - network: wan\ndns:\n  upstream: [9.9.9.9, \
+                149.112.112.112]\n";
+    let serving = ids(networks, both);
     for id in asks_itself {
         assert!(serving.contains(id), "{id}: {serving:?}");
     }
@@ -240,8 +256,10 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         assert!(!serving.contains(id), "{id}: {serving:?}");
     }
 
-    let joining =
-        ids("name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n");
+    let joining = ids(
+        "networks:\n  - name: uplink\n    internet: none\n",
+        "networks:\n  - network: uplink\n",
+    );
     for id in told {
         assert!(joining.contains(id), "{id}: {joining:?}");
     }
@@ -250,7 +268,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     }
 
     // On no network, nothing to say of either.
-    let alone = ids("name: gw\n");
+    let alone = ids("", "");
     for id in asks_itself.iter().chain(&told) {
         assert!(!alone.contains(*id), "{id}: {alone:?}");
     }
@@ -258,15 +276,15 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 
 #[test]
 fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
-    // `dns.tls`: written with the port and the name each proves, asked over
+    // `dns.tls_name`: written with the port and the name each proves, asked over
     // TLS 1.3 alone, and reached the way the resolver asks them -- on port
     // 853, the certificate checked for the name -- broken by dropping that.
     use atomos_config::expectations::Breaker;
     let tls = COHERENT.replace(
         "  upstream: [9.9.9.9, 149.112.112.112]\n",
-        "  upstream: [9.9.9.9, 149.112.112.112]\n  tls: dns.quad9.net\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: dns.quad9.net\n",
     );
-    let claims = derive(&config(&tls));
+    let claims = claims_on(HOME, &tls);
     assert_eq!(
         check_of(&claims, "dns:upstream/9.9.9.9"),
         Check::FileContains {
@@ -289,7 +307,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
                 needle: needle.to_owned(),
             }
         );
-        assert_eq!(claim.origin.field, "dns.tls");
+        assert_eq!(claim.origin.field, "dns.tls_name");
     }
     let reached = claims
         .iter()
@@ -318,7 +336,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     );
 
     // In the clear: none of it.
-    let plain = derive(&config(COHERENT));
+    let plain = claims_on(HOME, COHERENT);
     assert!(
         !plain
             .iter()

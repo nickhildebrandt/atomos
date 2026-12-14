@@ -1,0 +1,36 @@
+# A virtual machine with a pool, which gets OpenZFS, that root logs in to by
+# the key its build made. SSH on a machine with a pool keeps its host key in
+# the vault's runtime half, on the pool, so the vault opens at boot: by the
+# passphrase its hypervisor hands it, as every test machine's does.
+
+target: vm
+outputs: [qcow2]
+
+networks:
+  - network: lan
+    socket: pci-0000:00:10.0
+    tagged: false
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: root
+      keys: [generate]
+
+pools:
+  - name: data
+    capacity: 2GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: srv
+        path: /srv
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: root-over-ssh
+    because: the test logs in as root with the key its build made
+  - warning: pool-without-integrity
+    because: the test's disk is thrown away with the test

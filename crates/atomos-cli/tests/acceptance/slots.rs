@@ -31,14 +31,14 @@ use super::building::{
 };
 use super::kiosk::Secure;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
-use super::vm::as_a_project;
+use super::vm::changed_in_its_project;
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,
 /// whose system a test puts into a slot as it chooses.
-const SLOTTED: &str = include_str!("../../data/machines/flipped.atomos.yaml");
+const SLOTTED: &str = "data/machines/flipped/flipped.atomos.yaml";
 
 /// A machine with no pool, installed beside another system.
-const BESIDE: &str = include_str!("../../data/machines/beside.atomos.yaml");
+const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -50,9 +50,13 @@ const AFTER: &str = "description: the version after\n";
 const UPDATE_ADDRESS: &str = "10.0.2.100";
 
 /// What a machine that takes updates is wired with: a card on QEMU's
-/// network, in the slot its network names.
-const WIRED: &str = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    port: \
-                     pci-0000:00:10.0\n    tagged: false\n";
+/// network, in the slot its network names -- the network its project
+/// declares, somebody else's, which the internet is not on, and the
+/// machine's attachment to it.
+const WIRED: (&str, &str) = (
+    "networks:\n  - name: lan\n    internet: none\n",
+    "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n",
+);
 
 /// A sector, as the medium's table counts them.
 const SECTOR: u64 = 512;
@@ -157,16 +161,19 @@ fn taking_updates(at: &Path) {
     std::fs::write(&file, project).expect("the project, taking updates");
 }
 
-/// The test image of `configuration`, built into `at` -- of a project that
-/// takes its updates from an address where `update` says so -- signed with
-/// the build's db key, and the version its record names.
-fn version_built(
-    at: &Path,
-    configuration: &str,
-    (update, version): (bool, &str),
-) -> (Vec<u8>, String) {
-    let project = as_a_project(at, configuration);
+/// The test image of [`SLOTTED`] with `added` after it, built into `at`
+/// -- [`WIRED`], of a project that takes its updates from an address, where
+/// `update` says so -- signed with the build's db key, and the version its
+/// record names.
+fn version_built(at: &Path, added: &str, (update, version): (bool, &str)) -> (Vec<u8>, String) {
+    let project = changed_in_its_project(at, SLOTTED, |fixture| {
+        let wired = if update { WIRED.1 } else { "" };
+        format!("{fixture}{wired}{added}")
+    });
     if update {
+        let file = at.join(atomos_config::project::FILE);
+        let declared = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, format!("{declared}{}", WIRED.0)).expect("the project, wired");
         taking_updates(at);
     }
     built_as(at, &project.display().to_string(), version);
@@ -208,7 +215,7 @@ fn versions() -> [String; 2] {
 /// whose slot A holds the system with `spoiled` done to it: the UKI's
 /// command line, signed as it shipped, names the system as built.
 pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> PathBuf {
-    let (fitted, _) = version_built(at, SLOTTED, (false, &versions()[0]));
+    let (fitted, _) = version_built(at, "", (false, &versions()[0]));
     let beside = at.join("spoiled");
     std::fs::create_dir_all(&beside).expect("a directory for the spoiled system");
     let uki = beside.join("image.efi");
@@ -232,9 +239,9 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
 pub(crate) fn updated(at: &Path, served: Update) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [earlier, later] = versions();
-    let (fitted, before) = version_built(&first, &format!("{SLOTTED}{WIRED}"), (true, &earlier));
+    let (fitted, before) = version_built(&first, "", (true, &earlier));
     the_keys_of(&first, &second);
-    let (_, after) = version_built(&second, &format!("{SLOTTED}{WIRED}{AFTER}"), (true, &later));
+    let (_, after) = version_built(&second, AFTER, (true, &later));
     assert_eq!(
         (&before, &after),
         (&earlier, &later),
@@ -387,7 +394,7 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
 /// holding [`another_system`]: the disk, the keys the install signed it
 /// with, and that system's partition's bytes with where they start.
 pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, Vec<u8>, u64) {
-    let project = as_a_project(&at.join("beside"), BESIDE);
+    let project = changed_in_its_project(&at.join("beside"), BESIDE, |fixture| fixture);
     every_machine_keyed(&at.join("beside"));
     let settings = at.join("settings.yaml");
     std::fs::write(&settings, "hostname: beside\n").expect("the settings");

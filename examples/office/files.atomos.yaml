@@ -7,15 +7,13 @@ description: File server for the Berlin office
 
 networks:
   - network: private
-    role: consumer
     address: 192.168.10.5
 
 # What it keeps, on a pool of two disks that mirror each other: the shares
 # under /srv, which outlive every update of the image.
-storage:
-  pools:
-    - name: data
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv

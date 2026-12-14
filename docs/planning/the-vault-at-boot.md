@@ -108,7 +108,7 @@ because a socket with no client is a protocol nobody has held to anything.
 [`ssh`](../modules/ssh.md)), and proven on a booted machine: a virtual machine
 with a pool boots twice from one disk and is shown the same host key from
 outside both times, made once. Writes to the vault on the machine (Q-016): a
-subvolume of its own on the first pool, a master key wrapped by one derived
+dataset of its own on the first pool, a master key wrapped by one derived
 from the build-time vault's, and the host key — Ed25519 alone — handed to
 `sshd` as a systemd credential through the keyring's socket. An installed
 machine's pool waits for the installer.

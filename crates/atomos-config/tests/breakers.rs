@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use atomos_config::expectations::{Breaker, derive, wire};
 
 use common::configurations;
+use common::projects::on;
 
 const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
 
@@ -215,11 +216,8 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     // Run as they are written, against a copy of the four files: the account
     // gone, or its id or its home made another -- and every file put back
     // byte for byte. Nothing but the account named is touched.
-    let config = atomos_config::read(
-        "gw.yaml",
-        "name: gw\nusers:\n  - name: keeper\n    service: true\n",
-    )
-    .expect("accepted");
+    let config =
+        common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-accounts-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -298,6 +296,13 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     assert_eq!(seen.len(), 4, "{seen:?}");
 }
 
+/// A project's network a session is dialled on, the internet reaching in.
+const DIALLED: &str = "networks:\n  - name: external\n    internet: exposed\n";
+
+/// The machine's file that dials it.
+const SESSION: &str = "networks:\n  - network: external\n    pppoe:\n      username: ISP-user\n      \
+                       password: vault:isp\nvault:\n  unlock: passphrase\n";
+
 /// What a profile's mend asks of a NetworkManager written here, and whether
 /// it held: one that brings the profile up as it is loaded, where
 /// `autoconnects`, one that brings it up when asked, where `answers`, and
@@ -354,10 +359,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     // A PPPoE session's profile taken away is put back and loaded, which
     // NetworkManager brings up by itself: asked for at once besides, it raced
     // the activation already begun -- two of one session, both lost.
-    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                  pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
-                  vault:isp\nvault:\n  unlock: passphrase\n";
-    let config = atomos_config::read("gw.yaml", source).expect("it parses");
+    let config = on(DIALLED, SESSION).expect("it assembles");
     let claims = derive(&config);
     let Breaker::Commands { mends, .. } = &claims
         .iter()
@@ -439,10 +441,7 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
 
 #[test]
 fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
-    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                  pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
-                  vault:isp\nvault:\n  unlock: passphrase\n";
-    let config = atomos_config::read("gw.yaml", source).expect("it parses");
+    let config = on(DIALLED, SESSION).expect("it assembles");
     let Breaker::Commands { breaks, .. } = &derive(&config)
         .into_iter()
         .find(|claim| claim.id == "networks:configured/external")

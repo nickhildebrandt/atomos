@@ -1,0 +1,8 @@
+# The project of the virtual machine Secure Boot is tested with: that machine
+# alone.
+
+name: signed
+
+machines:
+  - name: signed
+    instances: one

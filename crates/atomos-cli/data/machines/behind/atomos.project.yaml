@@ -38,15 +38,15 @@ tests:
   - name: router-serves-nts
     on: router
     port: tcp/4460
-    machine: desk
+    by: desk
   - name: router-clock-is-trusted
     tls: router.behind.example.com:4460
-    machine: desk
+    by: desk
   - name: router-is-named
     resolves: router.behind.example.com
     address: 192.168.31.1
-    machine: desk
+    by: desk
   - name: status-page-answers
     http: https://status.example.net/health
     contains: all well
-    machine: desk
+    by: desk

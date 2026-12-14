@@ -1,54 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! System identity: hostname, timezone, keyboard and locale.
+//! System identity: `hostname`, `timezone`, `keyboard`, `locale`, `country`
+//! and `sleep`, each a field of the file's top level.
 //!
-//! Every field here has a default, because every system needs all four and
-//! almost every system wants the same ones. What is written in the file is what
-//! differs from that.
+//! Every one has a default, because every system needs them and almost every
+//! system wants the same ones. What is written in the file is what differs
+//! from that.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
-
-/// Hostname, timezone, keyboard layout and locale.
-///
-/// `Default` is every field absent, which is a real configuration: a file with
-/// no `system` block gets the defaults documented on the constants below.
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct System {
-    /// The hostname. Defaults to the build `name`.
-    #[serde(default)]
-    pub hostname: Option<Spanned<String>>,
-
-    /// IANA timezone, e.g. `Europe/Berlin`. Defaults to `UTC`.
-    #[serde(default)]
-    pub timezone: Option<Spanned<String>>,
-
-    /// Console and X keyboard layout, e.g. `de`. Defaults to `us`.
-    #[serde(default)]
-    pub keyboard: Option<Spanned<String>>,
-
-    /// Locale, e.g. `de_DE.UTF-8`. Defaults to `C.UTF-8`.
-    #[serde(default)]
-    pub locale: Option<Spanned<String>>,
-
-    /// The country this machine is in, as an ISO 3166 code: `DE`.
-    ///
-    /// **Optional, and normally absent**: it is derived from the timezone and
-    /// the locale ([`crate::country`]). It exists for the rare case the
-    /// derivation cannot settle — a zone that spans a border, a machine whose
-    /// clock is kept for somewhere else (Q-067). Today it decides one thing,
-    /// the wireless regulatory domain.
-    #[serde(default)]
-    pub country: Option<Spanned<String>>,
-
-    /// Whether the machine may sleep: `allowed`, the default, or `never`.
-    #[serde(default)]
-    pub sleep: Option<Spanned<Sleep>>,
-}
 
 /// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
 /// or idling.
@@ -72,16 +35,13 @@ pub const DEFAULT_KEYBOARD: &str = "us";
 /// The locale used when none is declared.
 pub const DEFAULT_LOCALE: &str = "C.UTF-8";
 
-impl System {
-    /// Check the declared values.
+impl super::Config {
+    /// Check the declared identity.
     ///
     /// # Errors
     ///
     /// Returns the first [`Error::Invalid`] found.
-    pub fn validate(&self, path: &str) -> Result<(), Error> {
-        if let Some(hostname) = &self.hostname {
-            validate_hostname(path, hostname)?;
-        }
+    pub(super) fn validate_identity(&self, path: &str) -> Result<(), Error> {
         if let Some(timezone) = &self.timezone {
             validate_timezone(path, timezone)?;
         }
@@ -126,39 +86,6 @@ impl System {
     }
 }
 
-/// The longest name the kernel holds for a machine.
-const HOST_NAME_MAX: usize = 64;
-
-/// RFC 1123: labels of letters, digits and hyphens, not starting or ending with
-/// a hyphen, at most 63 characters each -- and 64 in all, which is what the
-/// kernel holds as a name: a longer one is cut or ignored, and the machine
-/// answers to something else.
-fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Error> {
-    let value = &hostname.value;
-    let label_ok = |l: &str| {
-        !l.is_empty()
-            && l.len() <= 63
-            && !l.starts_with('-')
-            && !l.ends_with('-')
-            && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    };
-    if !value.is_empty() && value.len() <= HOST_NAME_MAX && value.split('.').all(label_ok) {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(hostname),
-        field: "system.hostname".to_owned(),
-        problem: "not a valid hostname".to_owned(),
-        expected: "dot-separated labels of letters, digits and hyphens (RFC 1123)".to_owned(),
-        found: format!("{value:?}"),
-        remedy: "a label may not be empty, start or end with a hyphen, or exceed 63 characters, \
-                 and the whole name is 64 characters at most"
-            .to_owned(),
-    }
-    .at())
-}
-
 /// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it
 /// exists is decided at build time against the real database; here we only
 /// reject shapes that cannot be a zone name.
@@ -175,7 +102,7 @@ pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Resul
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(timezone),
-        field: "system.timezone".to_owned(),
+        field: "timezone".to_owned(),
         problem: "not a usable timezone name".to_owned(),
         expected: "an IANA zone such as Europe/Berlin or UTC".to_owned(),
         found: format!("{value:?}"),
@@ -197,7 +124,7 @@ pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(country),
-        field: "system.country".to_owned(),
+        field: "country".to_owned(),
         problem: "not a country code".to_owned(),
         expected: "an ISO 3166 alpha-2 code in capitals, such as DE, AT or CH".to_owned(),
         found: format!("{value:?}"),
@@ -220,7 +147,7 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Error
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(keyboard),
-            field: "system.keyboard".to_owned(),
+            field: "keyboard".to_owned(),
             problem: "a list of keyboard layouts".to_owned(),
             expected: "one layout code, such as de".to_owned(),
             found: format!("{value:?}"),
@@ -236,7 +163,7 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Error
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(keyboard),
-        field: "system.keyboard".to_owned(),
+        field: "keyboard".to_owned(),
         problem: "not a keyboard layout code".to_owned(),
         expected: "a lowercase layout code such as de".to_owned(),
         found: format!("{value:?}"),
@@ -329,7 +256,7 @@ fn invalid_locale(path: &str, locale: &Spanned<String>, problem: &str, remedy: &
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(locale),
-        field: "system.locale".to_owned(),
+        field: "locale".to_owned(),
         problem: problem.to_owned(),
         expected: "language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier \
                    last, such as sr_RS.UTF-8@latin; or C.UTF-8"

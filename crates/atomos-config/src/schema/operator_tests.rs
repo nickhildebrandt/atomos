@@ -7,9 +7,9 @@
 //! An entry says its kind by the key it writes, and what it is asked of by
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
-//! shell. `not` turns any kind round, and `timeout` is a command's or a
+//! shell. `holds: false` turns any kind round, and `timeout` is a command's or a
 //! page's time limit. A kind asked from outside -- `port`, `route`, `ping`,
-//! `resolves`, `http`, `tls`, `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`
+//! `resolves`, `http`, `tls`, `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`
 //! -- says the network the prober asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
@@ -118,15 +118,14 @@ pub struct Test {
     pub ntp: Option<Spanned<String>>,
     /// Where an address the machine hands a client on `from` is: a run of
     /// addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is
-    /// written, or `any`. Its former spelling, a network's range,
-    /// `192.168.10.0/24`, is read as the run it spans (Q-331).
+    /// written, or `any`.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
     /// The ports that answer at the machine's address on `network`, asked from
     /// `from` -- of every TCP port, and the UDP ones a scanner can tell --
     /// and no others: `[tcp/443]`, or `[]` for none.
     #[serde(default)]
-    pub exposed: Option<Spanned<Vec<Spanned<String>>>>,
+    pub reachable: Option<Spanned<Vec<Spanned<String>>>>,
     /// A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.
     #[serde(default)]
     pub encrypted: Option<Spanned<String>>,
@@ -157,7 +156,7 @@ pub struct Test {
     pub version: Option<Spanned<String>>,
     /// Where a `link` points, as it is written.
     #[serde(default)]
-    pub target: Option<Spanned<String>>,
+    pub to: Option<Spanned<String>>,
     /// How much a `disk` has free, at least: a size, `1GiB`.
     #[serde(default)]
     pub free: Option<Spanned<Size>>,
@@ -172,11 +171,10 @@ pub struct Test {
     /// stands.
     #[serde(default)]
     pub from: Option<Spanned<String>>,
-    /// In a project's tests, the machine of the project that asks it of
-    /// another (round 15): never in a machine's own file. Its former
-    /// spelling is `from` naming the machine (Q-331).
+    /// In a project's tests, the machine of the project the test is asked
+    /// by, of another (round 15): never in a machine's own file.
     #[serde(default)]
-    pub machine: Option<Spanned<String>>,
+    pub by: Option<Spanned<String>>,
     /// The network whose address of the machine a `port`, a name or a page
     /// is asked at: `from`, where it names none.
     #[serde(default)]
@@ -187,7 +185,7 @@ pub struct Test {
     /// Whether the answer to a name `resolves` is to be authenticated: the
     /// resolver checked its signatures (DNSSEC) and says so.
     #[serde(default)]
-    pub dnssec: Option<Spanned<bool>>,
+    pub authenticated: Option<Spanned<bool>>,
     /// The status a page is answered with: 200 unless written.
     #[serde(default)]
     pub status: Option<Spanned<u16>>,
@@ -195,10 +193,6 @@ pub struct Test {
     /// there, the unit not active. Unwritten, it holds.
     #[serde(default)]
     pub holds: Option<Spanned<bool>>,
-    /// The former spelling of `holds` (Q-337): `not: true` is read as
-    /// `holds: false`, `not: false` as `holds: true`.
-    #[serde(default)]
-    pub not: Option<Spanned<bool>>,
     /// A command's or a page's time limit: `30s`, `2min`.
     #[serde(default)]
     pub timeout: Option<Spanned<Duration>>,
@@ -257,8 +251,8 @@ pub enum Kind<'a> {
     Ntp(&'a Spanned<String>),
     /// `dhcp`.
     Dhcp(&'a Spanned<String>),
-    /// `exposed`.
-    Exposed(&'a Spanned<Vec<Spanned<String>>>),
+    /// `reachable`.
+    Reachable(&'a Spanned<Vec<Spanned<String>>>),
     /// `encrypted`.
     Encrypted(&'a Spanned<String>),
     /// `audit`.
@@ -283,7 +277,7 @@ impl Kind<'_> {
             Self::Tls(site) => Some(("tls", at(site))),
             Self::Ntp(network) => Some(("ntp", at(network))),
             Self::Dhcp(within) => Some(("dhcp", at(within))),
-            Self::Exposed(ports) => Some(("exposed", at(ports))),
+            Self::Reachable(ports) => Some(("reachable", at(ports))),
             Self::Encrypted(port) => Some(("encrypted", at(port))),
             Self::Audit(target) => Some(("audit", at(target))),
             Self::Latency(port, _) => Some(("latency", at(port))),
@@ -327,7 +321,7 @@ impl Test {
             &self.listening,
             &self.disk,
             &self.version,
-            &self.target,
+            &self.to,
             &self.port,
             &self.route,
             &self.ping,
@@ -347,7 +341,7 @@ impl Test {
             &self.network,
             &self.address,
             &self.on,
-            &self.machine,
+            &self.by,
         ];
         let mut spans: Vec<Location> = std::iter::once(at(&self.name))
             .chain(texts.into_iter().flatten().map(at))
@@ -356,8 +350,8 @@ impl Test {
         spans.extend(self.memory.as_ref().map(at));
         spans.extend(self.free.as_ref().map(at));
         spans.extend(self.within.as_ref().map(at));
-        spans.extend(self.exposed.as_ref().map(at));
-        spans.extend(self.dnssec.as_ref().map(at));
+        spans.extend(self.reachable.as_ref().map(at));
+        spans.extend(self.authenticated.as_ref().map(at));
         spans.extend(self.status.as_ref().map(at));
         spans.extend(self.holds.as_ref().map(at));
         spans.extend(self.timeout.as_ref().map(at));
@@ -394,7 +388,7 @@ impl Test {
                 .map(|package| Kind::Package(package, self.version.as_ref())),
             self.link
                 .as_ref()
-                .map(|link| Kind::Link(link, self.target.as_ref())),
+                .map(|link| Kind::Link(link, self.to.as_ref())),
             self.listening.as_ref().map(Kind::Listening),
             self.memory.as_ref().map(Kind::Memory),
             self.disk
@@ -415,7 +409,7 @@ impl Test {
             self.tls.as_ref().map(Kind::Tls),
             self.ntp.as_ref().map(Kind::Ntp),
             self.dhcp.as_ref().map(Kind::Dhcp),
-            self.exposed.as_ref().map(Kind::Exposed),
+            self.reachable.as_ref().map(Kind::Reachable),
             self.encrypted.as_ref().map(Kind::Encrypted),
             self.audit.as_ref().map(Kind::Audit),
             self.latency
@@ -443,7 +437,9 @@ impl Test {
     /// Whether the answer to a name is to be authenticated.
     #[must_use]
     pub fn authenticated(&self) -> bool {
-        self.dnssec.as_ref().is_some_and(|dnssec| dnssec.value)
+        self.authenticated
+            .as_ref()
+            .is_some_and(|authenticated| authenticated.value)
     }
 
     /// Whether it is turned round: `holds: false`.
@@ -472,11 +468,11 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), Error> {
     let names: Vec<Spanned<String>> = tests.iter().map(|test| test.name.clone()).collect();
     super::once(path, &names, "tests.name", "test name")?;
     for test in tests {
-        if let Some(machine) = &test.machine {
+        if let Some(machine) = &test.by {
             return Err(invalid(
                 path,
                 at(machine),
-                "tests.machine",
+                "tests.by",
                 "a machine that asks, in a machine's own test",
                 "no `machine`: a machine's tests are its own, asked on it or from a network",
                 format!("{:?}", machine.value),
@@ -507,7 +503,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
         },
     )?;
     let from = test
-        .machine
+        .by
         .as_ref()
         .map_or_else(String::new, |machine| machine.value.clone());
     let refused = |location, field, (problem, expected): (&str, &str), found, remedy| {
@@ -518,7 +514,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
     for (field, location) in [
         ("tests.from", test.from.as_ref().map(at)),
         ("tests.network", test.network.as_ref().map(at)),
-        ("tests.dnssec", test.dnssec.as_ref().map(at)),
+        ("tests.authenticated", test.authenticated.as_ref().map(at)),
     ] {
         if let Some(location) = location {
             return refused(
@@ -526,10 +522,10 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
                 field,
                 (
                     "a field of a test the prober asks, in one a machine asks",
-                    "no from, no network and no dnssec: a machine asks by the name its resolver \
+                    "no from, no network and no authenticated: a machine asks by the name its resolver \
                      answers",
                 ),
-                format!("{field} beside machine: {from}"),
+                format!("{field} beside by: {from}"),
                 "take it out, or ask the test from a network",
             );
         }
@@ -577,7 +573,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
             let (key, location) = kind.from_outside().unwrap_or(("command", at(&test.name)));
             refused(
                 location,
-                "tests.machine",
+                "tests.by",
                 (
                     "a kind a machine does not ask of another",
                     "port, tls, http or resolves from a machine; every other kind from a \
@@ -629,7 +625,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
              package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
-             dhcp, exposed, encrypted, audit, latency, postgres",
+             dhcp, reachable, encrypted, audit, latency, postgres",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -676,7 +672,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         Some(Kind::Http(url, _)) => a_page(path, url),
         Some(Kind::Tls(site)) => a_site(path, site),
         Some(Kind::Dhcp(within)) => a_range(path, within),
-        Some(Kind::Exposed(ports)) => exposed(path, test, ports),
+        Some(Kind::Reachable(ports)) => reachable(path, test, ports),
         Some(Kind::Encrypted(port)) => encrypted(path, port),
         Some(Kind::Latency(port, _)) => latent(path, port),
         Some(Kind::Audit(target)) => audited(path, target),
@@ -800,76 +796,6 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
     ))
 }
 
-/// The run of addresses a network's range spans, first and last, as `dhcp`
-/// writes it: `192.168.10.0/24` is `192.168.10.0-192.168.10.255`, any host
-/// bit of what is written cleared. None for what is not a range.
-fn spanned_by(range: &str) -> Option<String> {
-    let (octets, prefix) = super::networks::parse_cidr(range)?;
-    let mask = super::networks::mask(prefix);
-    let first = u32::from_be_bytes(octets) & mask;
-    let last = first | !mask;
-    Some(format!(
-        "{}-{}",
-        std::net::Ipv4Addr::from(first),
-        std::net::Ipv4Addr::from(last)
-    ))
-}
-
-impl super::former::Spelled for Test {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        // A test's `dhcp` named a network by its range as well as a run
-        // (Q-331): one field, one type -- the range is read as its run.
-        let former = self.dhcp.as_ref().and_then(|within| {
-            let run = spanned_by(&within.value)?;
-            Some(Spanned::new(
-                Ranged {
-                    written: within.value.clone(),
-                    run,
-                },
-                within.referenced,
-                within.defined,
-            ))
-        });
-        if former.is_some() {
-            self.dhcp = None;
-        }
-        super::former::read_as_successor(
-            path,
-            ("tests.dhcp", former),
-            ("tests.dhcp", &mut self.dhcp),
-            |range| range.run.clone(),
-            translated,
-        )?;
-        // A test was turned round by `not: true` (Q-337): what a claim is
-        // asked is whether it holds, and the field says so.
-        super::former::read_as_successor(
-            path,
-            ("tests.not", self.not.take()),
-            ("tests.holds", &mut self.holds),
-            |not| !not,
-            translated,
-        )
-    }
-}
-
-/// A network's range a test's `dhcp` was written with, and the run it spans.
-struct Ranged {
-    /// As written: `192.168.10.0/24`.
-    written: String,
-    /// What it is read as: `192.168.10.0-192.168.10.255`.
-    run: String,
-}
-
-impl super::former::Said for Ranged {
-    fn said(&self) -> String {
-        self.written.clone()
-    }
-}
-
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
 /// is not the scheme's, and a path -- nothing a shell or a line would read
 /// as more than that.
@@ -922,7 +848,7 @@ fn a_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
 
 /// The ports a test says answer: each a port -- and, where none of them is
 /// to, at least one.
-fn exposed(path: &str, test: &Test, ports: &Spanned<Vec<Spanned<String>>>) -> Result<(), Error> {
+fn reachable(path: &str, test: &Test, ports: &Spanned<Vec<Spanned<String>>>) -> Result<(), Error> {
     for port in &ports.value {
         a_port(path, port)?;
     }
@@ -930,11 +856,11 @@ fn exposed(path: &str, test: &Test, ports: &Spanned<Vec<Spanned<String>>>) -> Re
         return Err(invalid(
             path,
             at(ports),
-            "tests.exposed",
+            "tests.reachable",
             "no port, turned round",
             "a port at least, where none of them is to answer",
-            "exposed: [] beside not".to_owned(),
-            "name the ports that are not to answer; that nothing answers is `exposed: []`",
+            "reachable: [] beside not".to_owned(),
+            "name the ports that are not to answer; that nothing answers is `reachable: []`",
         ));
     }
     Ok(())
@@ -1108,8 +1034,8 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
             "resolves",
         ),
         (
-            "tests.dnssec",
-            test.dnssec.as_ref().map(at),
+            "tests.authenticated",
+            test.authenticated.as_ref().map(at),
             test.resolves.is_none(),
             "resolves",
         ),
@@ -1164,8 +1090,8 @@ fn held_to(path: &str, test: &Test) -> Result<(), Error> {
             "package",
         ),
         (
-            "tests.target",
-            test.target.as_ref().map(at),
+            "tests.to",
+            test.to.as_ref().map(at),
             test.link.is_none(),
             "link",
         ),
@@ -1190,8 +1116,8 @@ fn held_to(path: &str, test: &Test) -> Result<(), Error> {
     for (kind, missing, field, expected, found, remedy) in [
         (
             test.link.as_ref(),
-            test.target.is_none(),
-            "tests.target",
+            test.to.is_none(),
+            "tests.to",
             "target beside link: where it points",
             "link without target",
             "write where it points, as `readlink` prints it",
@@ -1234,9 +1160,9 @@ fn held_to(path: &str, test: &Test) -> Result<(), Error> {
 fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
     let outside = test.kind().and_then(Kind::from_outside).is_none();
     // Where it is asked from: a network, or a machine of the project's.
-    let (asker, asked_from) = match (&test.from, &test.machine) {
+    let (asker, asked_from) = match (&test.from, &test.by) {
         (Some(from), _) => ("tests.from", Some(at(from))),
-        (None, machine) => ("tests.machine", machine.as_ref().map(at)),
+        (None, machine) => ("tests.by", machine.as_ref().map(at)),
     };
     let asked_at = matches!(
         test.kind(),
@@ -1245,7 +1171,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
                 | Kind::Resolves(_)
                 | Kind::Http(..)
                 | Kind::Tls(_)
-                | Kind::Exposed(_)
+                | Kind::Reachable(_)
                 | Kind::Encrypted(_)
                 | Kind::Audit(_)
                 | Kind::Latency(..)
@@ -1257,7 +1183,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
             "tests.network",
             test.network.as_ref().map(at),
             !asked_at,
-            "port, resolves, http, tls, exposed, encrypted, audit or latency",
+            "port, resolves, http, tls, reachable, encrypted, audit or latency",
         ),
     ] {
         if let (Some(location), true) = (location, alone) {
@@ -1303,17 +1229,17 @@ fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
             "write the status the server answers with",
         ));
     }
-    if let Some(dnssec) = &test.dnssec
+    if let Some(authenticated) = &test.authenticated
         && test.negated()
     {
         return Err(invalid(
             path,
-            at(dnssec),
-            "tests.dnssec",
+            at(authenticated),
+            "tests.authenticated",
             "a name asked to be authenticated and not to resolve",
-            "dnssec beside a name that resolves; a forged name is asked with `not` alone",
-            "dnssec beside not".to_owned(),
-            "take dnssec out: a resolver that refuses a forged answer answers with no address",
+            "authenticated beside a name that resolves; a forged name is asked with `not` alone",
+            "authenticated beside not".to_owned(),
+            "take authenticated out: a resolver that refuses a forged answer answers with no address",
         ));
     }
     Ok(())

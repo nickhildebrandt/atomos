@@ -1020,8 +1020,8 @@ mod tests {
         assert!(inside("192.168.10.100-192.168.10.200", "192.168.10.200"));
         assert!(!inside("192.168.10.100-192.168.10.200", "192.168.10.99"));
         assert!(!inside("192.168.10.100-192.168.10.200", "192.168.10.201"));
-        // A network's range is a test's former spelling, read as its run
-        // before a claim is made of it: none reaches the prober.
+        // A network's range is no run: the check refuses it in a test, and
+        // none reaches the prober.
         for none in ["some", "192.168.10.1-", "192.168.10.0/24", "192.168.10.0/x"] {
             assert!(range_of(none).is_none(), "{none}");
         }

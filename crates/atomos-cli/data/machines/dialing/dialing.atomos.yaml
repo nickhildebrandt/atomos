@@ -1,0 +1,18 @@
+# A virtual machine that dials its provider (Q-157): its uplink is a PPPoE
+# session, whose password is in the vault its hypervisor opens, and it asks the
+# name server its provider hands out. `atomos test` stands a provider in front
+# of the uplink, with the account and the password the vault holds, and the
+# prober beyond it: the world, and its name server.
+
+target: vm
+
+networks:
+  - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
+    pppoe:
+      username: atomos
+      password: vault:isp
+
+vault:
+  unlock: hypervisor

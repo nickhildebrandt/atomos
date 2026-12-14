@@ -236,13 +236,18 @@ fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
     })
 }
 
-/// A pair nobody has seen before.
+/// A pair nobody has seen before: an account's (Q-250), or the key a
+/// machine is let in at its backup target with, where its file names none.
 ///
 /// ed25519, and no choice of algorithm: it is what OpenSSH recommends, what
 /// the `ssh` module accepts, and one key type is one thing that can be wrong.
 /// OpenSSL makes the key (decision 0040); the file it is kept in is
 /// OpenSSH's own, written here.
-fn made(comment: &str) -> Result<Pair, Error> {
+///
+/// # Errors
+///
+/// [`Error::Unusable`] if the machine cannot produce the key or randomness.
+pub fn made(comment: &str) -> Result<Pair, Error> {
     fn unusable<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> Error {
         move |error| Error::Unusable {
             what,

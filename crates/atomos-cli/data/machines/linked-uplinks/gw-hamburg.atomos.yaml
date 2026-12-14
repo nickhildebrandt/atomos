@@ -7,13 +7,13 @@ target: vm
 networks:
   - network: lan-ham
     role: provider
-    port: "52:54:00:00:39:01"
+    socket: "52:54:00:00:39:01"
     tagged: false
   - network: uplink-ham
     role: consumer
     address: 198.51.100.20/24
     gateway: 198.51.100.1
-    port: "52:54:00:00:39:02"
+    socket: "52:54:00:00:39:02"
     tagged: false
 
 dns:

@@ -217,8 +217,7 @@ pub(crate) fn atomos_test_run(
 /// its label, and another found by its UUID: disks a machine of its own
 /// would be given, which `atomos test` stands in for (M3.24) -- one for each
 /// file system.
-pub(crate) const TESTED_CONFIGURATION: &str =
-    include_str!("../../data/machines/tested.atomos.yaml");
+pub(crate) const TESTED_CONFIGURATION: &str = "data/machines/tested/tested.atomos.yaml";
 
 /// Every claim about the file systems [`TESTED_CONFIGURATION`] mounts held,
 /// on the disks the test stood in for them (M3.24).
@@ -340,7 +339,7 @@ pub(crate) const KEPT_TESTS: &[&str] = &[
 ];
 
 /// A machine that dials its provider (Q-157).
-pub(crate) const DIALLING_CONFIGURATION: &str = "data/machines/dialing.atomos.yaml";
+pub(crate) const DIALLING_CONFIGURATION: &str = "data/machines/dialing/dialing.atomos.yaml";
 
 /// Wait until the provider saw `step`, or fail with what it saw.
 pub(crate) fn provider_saw(provider: &Concentrator, step: &str, patience: Duration) {
@@ -381,7 +380,7 @@ pub(crate) fn hung_up(seen: &[String]) -> Vec<String> {
 }
 
 /// A machine that serves its database to the office (Q-264).
-pub(crate) const DATABASE_CONFIGURATION: &str = "data/machines/database.atomos.yaml";
+pub(crate) const DATABASE_CONFIGURATION: &str = "data/machines/database/database.atomos.yaml";
 
 /// What the database's machine is claimed to do and was answered as doing.
 pub(crate) const DATABASE_HELD: &[&str] = &[

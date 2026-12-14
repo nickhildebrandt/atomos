@@ -12,7 +12,6 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -34,9 +33,20 @@ const THE_X_SERVER: &[&str] = &[
 /// `source` built with a sandbox that keeps what it was asked: the tree, and
 /// every word of every command apt was given.
 fn build_asking(source: &str) -> (Rootfs, Vec<String>) {
+    build_asking_on("", source)
+}
+
+/// `source`, `gw`'s file in the project whose blocks are `blocks`, built as
+/// [`build_asking`] builds one.
+fn build_asking_on(blocks: &str, source: &str) -> (Rootfs, Vec<String>) {
     let sandbox = Recording::default();
-    let image = common::build(source, &sandbox);
+    let image = common::build_on(blocks, source, &sandbox);
     (image, sandbox.installed())
+}
+
+/// The project blocks of one site, in `zone`: where a machine of it is.
+fn sited_in(zone: &str) -> String {
+    format!("sites:\n  - name: here\n    timezone: {zone}\n")
 }
 
 #[test]
@@ -45,7 +55,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // nobody asked for anything. A server that carries a Mesa stack because
     // somewhere a default said graphics is the failure this block exists to
     // avoid.
-    let (image, asked) = build_asking("name: gw\n");
+    let (image, asked) = build_asking("");
     assert!(!image.exists(MODULES_LOAD));
     for name in [
         "mesa-vulkan-drivers",
@@ -62,7 +72,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
 
 #[test]
 fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share() {
-    let (_, asked) = build_asking("name: gw\ndrivers: [amd_graphics]\n");
+    let (_, asked) = build_asking("hardware: [amd_graphics]\n");
 
     for name in [
         // The vendor's half.
@@ -93,7 +103,7 @@ fn no_graphics_category_brings_a_display_server() {
     // category names one or a driver that is nothing without one. The oracle
     // below checks the same thing against Debian's own dependency graph.
     let (image, asked) =
-        build_asking("name: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
+        build_asking("hardware: [amd_graphics, intel_graphics, nvidia_graphics]\n");
     for name in THE_X_SERVER {
         assert!(
             !asked.iter().any(|word| word == name),
@@ -124,7 +134,7 @@ fn audio_names_what_recommends_would_have_brought() {
     // The trap: recommends are never installed (§15.5), and ALSA's routing
     // configuration is a recommends of the sound library. Without it a modern
     // laptop has a sound card and no way to reach its speakers.
-    let (_, asked) = build_asking("name: gw\ndrivers: [audio]\n");
+    let (_, asked) = build_asking("hardware: [audio]\n");
     for name in [
         "pipewire",
         "wireplumber",
@@ -141,7 +151,7 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // Same trap, and this one is what makes a wireless network work at all:
     // network-manager *recommends* wpasupplicant and wireless-regdb, so both
     // are absent on a machine that installs only what it depends on.
-    let (_, asked) = build_asking("name: gw\ndrivers: [wifi]\n");
+    let (_, asked) = build_asking("hardware: [wifi]\n");
     for name in [
         "wpasupplicant",
         "wireless-regdb",
@@ -157,7 +167,7 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
     // §13: the step's key is its inputs, so two files that ask for the same
     // hardware differently must not be two builds.
     let key = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+        let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "drivers")
@@ -166,13 +176,10 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
             .key
     };
     assert_eq!(
-        key("name: gw\ndrivers: [audio, amd_graphics]\n"),
-        key("name: gw\ndrivers: [amd_graphics, audio]\n")
+        key("hardware: [audio, amd_graphics]\n"),
+        key("hardware: [amd_graphics, audio]\n")
     );
-    assert_ne!(
-        key("name: gw\ndrivers: [audio]\n"),
-        key("name: gw\ndrivers: [audio, wifi]\n")
-    );
+    assert_ne!(key("hardware: [audio]\n"), key("hardware: [audio, wifi]\n"));
 }
 
 #[test]
@@ -282,7 +289,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
             sandbox: &Recording::default(),
             written: &atomos_modulekit::written::Written::default(),
         },
-        &[atomos_config::schema::drivers::Driver::Wifi],
+        &[atomos_config::schema::hardware::Hardware::Wifi],
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -320,7 +327,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             sandbox: &Recording::default(),
             written: &atomos_modulekit::written::Written::default(),
         },
-        &[atomos_config::schema::drivers::Driver::AmdGraphics],
+        &[atomos_config::schema::hardware::Hardware::AmdGraphics],
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -342,8 +349,7 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 fn a_wireless_card_is_told_the_country_the_configuration_implies() {
     // Derived from the timezone (Q-067): the machine is in Germany, and the
     // card is told so when the regulatory core loads.
-    let (image, _) =
-        build_asking("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
+    let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [wifi]\n");
     let written =
         String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
     assert!(
@@ -354,8 +360,7 @@ fn a_wireless_card_is_told_the_country_the_configuration_implies() {
 
 #[test]
 fn nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card() {
-    let (image, _) =
-        build_asking("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
+    let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
     assert!(!image.exists(REGULATORY));
 }
 
@@ -364,8 +369,8 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
     // §13: a machine whose timezone moved has a different wireless file, so
     // its step must be a different step -- and a machine with no wireless card
     // must not be rebuilt for a country it never uses.
-    let key = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    let key = |(blocks, source): common::Case<'_>| {
+        let config = common::on(blocks, source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "drivers")
@@ -373,14 +378,12 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
             .expect("the step")
             .key
     };
-    let wifi = |zone: &str| format!("name: gw\nsystem:\n  timezone: {zone}\ndrivers: [wifi]\n");
-    let audio = |zone: &str| format!("name: gw\nsystem:\n  timezone: {zone}\ndrivers: [audio]\n");
+    let (brazil, germany) = (sited_in("America/Sao_Paulo"), sited_in("Europe/Berlin"));
+    let wifi = "hardware: [wifi]\n";
+    let audio = "hardware: [audio]\n";
 
-    assert_ne!(key(&wifi("America/Sao_Paulo")), key(&wifi("Europe/Berlin")));
-    assert_eq!(
-        key(&audio("America/Sao_Paulo")),
-        key(&audio("Europe/Berlin"))
-    );
+    assert_ne!(key((&brazil, wifi)), key((&germany, wifi)));
+    assert_eq!(key((&brazil, audio)), key((&germany, audio)));
 }
 
 #[test]

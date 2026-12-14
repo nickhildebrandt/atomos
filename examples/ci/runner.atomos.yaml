@@ -8,19 +8,14 @@ description: A pipeline runner
 
 target: vm
 
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: work
-          path: /srv/work
-
-vm:
-  pools:
-    - pool: data
-      size: 2GiB
+pools:
+  - name: data
+    capacity: 2GiB
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: work
+        path: /srv/work
 
 acknowledge:
   - warning: pool-without-integrity

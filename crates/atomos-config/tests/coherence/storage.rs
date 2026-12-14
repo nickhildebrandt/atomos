@@ -14,11 +14,11 @@ fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: data
               disks: 1
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
     "}));
-    assert_eq!(c.primary.field, "storage.pools.disks");
+    assert_eq!(c.primary.field, "pools.disks");
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
     assert!(
         c.remedy.contains("on by default"),
@@ -34,7 +34,7 @@ fn opting_out_of_integrity_explicitly_is_accepted() {
             - name: data
               disks: 1
               mirrored: false
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
     "}));
@@ -46,12 +46,12 @@ fn integrity_declared_against_one_disk_names_both_lines() {
             - name: data
               disks: 1
               mirrored: true
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
     "}));
     assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
-    assert_eq!(c.related[0].field, "storage.pools.mirrored");
+    assert_eq!(c.related[0].field, "pools.mirrored");
     assert!(c.remedy.contains("two disks"), "{}", c.remedy);
 }
 
@@ -59,9 +59,9 @@ fn integrity_declared_against_one_disk_names_both_lines() {
 fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
     // A virtual machine refuses a pool on two disks, so that remedy would lead
     // straight into the next refusal.
-    for integrity in ["      mirrored: true\n", ""] {
-        let c = expect_contradiction(&VM.replace("      mirrored: false\n", integrity));
-        assert_eq!(c.primary.field, "storage.pools.disks");
+    for integrity in ["    mirrored: true\n", ""] {
+        let c = expect_contradiction(&VM.replace("    mirrored: false\n", integrity));
+        assert_eq!(c.primary.field, "pools.disks");
         assert!(!c.remedy.contains("two disks"), "{}", c.remedy);
         assert!(c.remedy.contains("mirrored: false"), "{}", c.remedy);
     }
@@ -72,39 +72,39 @@ fn two_pools_under_one_name_are_rejected() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: data
               disks: 2
-              subvolumes:
+              datasets:
                 - name: a
                   path: /srv/a
             - name: data
               disks: 2
-              subvolumes:
+              datasets:
                 - name: b
                   path: /srv/b
     "}));
-    assert_eq!(c.primary.field, "storage.pools.name");
+    assert_eq!(c.primary.field, "pools.name");
     assert_eq!(c.related.len(), 1);
 }
 
 #[test]
-fn one_pool_cannot_declare_a_subvolume_name_twice() {
+fn one_pool_cannot_declare_a_dataset_name_twice() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: data
               disks: 2
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
                 - name: srv
                   path: /home
     "}));
-    assert_eq!(c.primary.field, "storage.pools.subvolumes.name");
+    assert_eq!(c.primary.field, "pools.datasets.name");
 }
 
 #[test]
-fn two_subvolumes_cannot_share_a_mount_point() {
+fn two_datasets_cannot_share_a_mount_point() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: data
               disks: 2
-              subvolumes:
+              datasets:
                 - name: a
                   path: /srv
                 - name: b
@@ -120,7 +120,7 @@ fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
     accepts(&pool(indoc! {"
             - name: data
               disks: 2
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
                 - name: archive
@@ -132,12 +132,12 @@ fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: system
               disks: 2
-              subvolumes:
+              datasets:
                 - name: srv
                   path: /srv
             - name: backup
               disks: 2
-              subvolumes:
+              datasets:
                 - name: archive
                   path: /srv/archive
     "}));
@@ -162,7 +162,7 @@ fn data_cannot_be_mounted_over_a_path_the_image_owns() {
         "/var/lib/dpkg/info",
     ] {
         let c = expect_contradiction(&pool(&format!(
-            "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      path: {mount}\n"
+            "- name: data\n  disks: 2\n  datasets:\n    - name: d\n      path: {mount}\n"
         )));
         assert!(
             c.remedy.contains("hides the running system"),
@@ -187,7 +187,7 @@ fn a_realistic_two_pool_layout_is_accepted() {
         pool(indoc! {"
             - name: system
               disks: 2
-              subvolumes:
+              datasets:
                 - name: postgres
                   path: /var/lib/postgresql
                 - name: srv
@@ -195,7 +195,7 @@ fn a_realistic_two_pool_layout_is_accepted() {
             - name: backup
               disks: 2
               encrypted: true
-              subvolumes:
+              datasets:
                 - name: archive
                   path: /var/backups
     "})
@@ -216,16 +216,16 @@ fn a_pool_is_not_named_as_zfs_names_a_kind_of_device() {
         ("c1t0", "Solaris disk's"),
     ] {
         let refused = crate::common::refusals::expect_invalid(&pool(&format!(
-            "- name: {name}\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
+            "- name: {name}\n  disks: 1\n  mirrored: false\n  datasets:\n    \
              - name: srv\n      path: /srv\n"
         )));
-        assert_eq!(refused.field, "storage.pools.name", "{name}");
+        assert_eq!(refused.field, "pools.name", "{name}");
         assert!(refused.problem.contains(why), "{name}: {}", refused.problem);
     }
     // A name that only resembles one is a name.
     for name in ["logs", "cache", "c", "data"] {
         accepts(&pool(&format!(
-            "- name: {name}\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
+            "- name: {name}\n  disks: 1\n  mirrored: false\n  datasets:\n    \
              - name: srv\n      path: /srv\n"
         )));
     }

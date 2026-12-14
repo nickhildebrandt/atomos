@@ -194,28 +194,48 @@ pub fn read(file: &str) -> Result<Joining, Error> {
 mod tests {
     use super::{Error, Joining, file, read};
 
-    /// A gateway whose VPN is a network of its own, reached at its domain.
-    const SOURCE: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: external\n    \
-                          role: consumer\n    address: dhcp\n    internet: exposed\n  - name: vpn\n    \
-                          role: provider\n    address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, \
-                          149.112.112.112]\nwireguard:\n  - network: vpn\n    port: 51821\n    \
-                          peers:\n      - name: sensor-hall\n        address: 10.99.0.2\n        \
-                          key: generate\nvault:\n  unlock: passphrase\n";
+    /// The project of a gateway whose VPN is a network of its own, reached
+    /// at its domain.
+    const PROJECT: &str = "domain: office.example.com\nnetworks:\n  - name: external\n    \
+                           internet: exposed\n  - name: vpn\n    range: 10.99.0.0/24\n    \
+                           wireguard:\n      port: 51821\n      peers:\n        - name: \
+                           sensor-hall\n          address: 10.99.0.2\n          key: generate\n";
+
+    /// The gateway's own file.
+    const SOURCE: &str = "networks:\n  - network: external\n  - network: vpn\n    role: \
+                          provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                          unlock: passphrase\n";
+
+    /// The machine `gw` whose file is `source`, in the project whose file
+    /// is `blocks` followed by its name and its one machine.
+    fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
+        use atomos_config::project;
+        let written = format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
+        let read = project::read(project::FILE, &written).expect("the project reads");
+        let entry = &read.machines[0];
+        let machine = project::machine(&entry.file(), source).expect("the machine reads");
+        project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
+            .expect("the machine assembles")
+            .remove(0)
+            .2
+    }
+
+    /// [`SOURCE`] at a fixed address on the exposed network.
+    fn fixed() -> String {
+        SOURCE.replace(
+            "  - network: external\n",
+            "  - network: external\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
+        )
+    }
 
     #[test]
     fn a_device_is_pointed_at_the_fixed_address_past_a_domain_for_inside() {
         // A domain set aside for inside, which nothing on the internet
         // answers: at the exposed network's fixed address instead.
-        let inside = atomos_config::read(
-            "gw.yaml",
-            &SOURCE
-                .replace("domain: office.example.com\n", "domain: home.arpa\n")
-                .replace(
-                    "    address: dhcp\n",
-                    "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
-                ),
-        )
-        .expect("parses");
+        let inside = on(
+            &PROJECT.replace("domain: office.example.com\n", "domain: home.arpa\n"),
+            &fixed(),
+        );
         let access = &inside.wireguard[0];
         let written = file(&inside, access, &access.peers.value[0], "a", "b").expect("a file");
         assert!(
@@ -223,14 +243,7 @@ mod tests {
             "{written}"
         );
         // A public domain beside the same fixed address: at the domain.
-        let public = atomos_config::read(
-            "gw.yaml",
-            &SOURCE.replace(
-                "    address: dhcp\n",
-                "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
-            ),
-        )
-        .expect("parses");
+        let public = on(PROJECT, &fixed());
         let access = &public.wireguard[0];
         let written = file(&public, access, &access.peers.value[0], "a", "b").expect("a file");
         assert!(
@@ -241,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_device_is_handed_its_key_the_server_s_and_where_it_is_reached() {
-        let config = atomos_config::read("gw.yaml", SOURCE).expect("parses");
+        let config = on(PROJECT, SOURCE);
         let access = &config.wireguard[0];
         let written = file(
             &config,
@@ -263,21 +276,16 @@ mod tests {
         }
         assert!(written.starts_with("# Written by atomos for the device sensor-hall"));
         // And what its network is routed to, but the internet.
-        let routed = atomos_config::read(
-            "gw.yaml",
+        let routed = on(
+            &format!("{PROJECT}  - name: lab\n    vlan: 20\n    range: 192.168.20.0/24\n"),
             &SOURCE
-                .replace(
-                    "dns:\n",
-                    "  - name: lab\n    role: provider\n    vlan: 20\n    address: \
-                     192.168.20.1/24\ndns:\n",
-                )
+                .replace("dns:\n", "  - network: lab\n    role: provider\ndns:\n")
                 .replace(
                     "vault:\n",
                     "firewall:\n  routes:\n    - from: vpn\n      to: lab\n    - from: vpn\n      \
                      to: external\nvault:\n",
                 ),
-        )
-        .expect("parses");
+        );
         let access = &routed.wireguard[0];
         let through = file(&routed, access, &access.peers.value[0], "a", "b").expect("a file");
         assert!(
@@ -296,19 +304,16 @@ mod tests {
             })
         );
         // A whole tunnel: everything, and names asked of the machine.
-        let whole = atomos_config::read(
-            "gw.yaml",
-            &SOURCE
-                .replace(
-                    "        key: generate\n",
-                    "        key: generate\n        tunnel: full\n",
-                )
-                .replace(
-                    "vault:\n",
-                    "firewall:\n  routes:\n    - from: vpn\n      to: external\nvault:\n",
-                ),
-        )
-        .expect("parses");
+        let whole = on(
+            &PROJECT.replace(
+                "          key: generate\n",
+                "          key: generate\n          tunnel: full\n",
+            ),
+            &SOURCE.replace(
+                "vault:\n",
+                "firewall:\n  routes:\n    - from: vpn\n      to: external\nvault:\n",
+            ),
+        );
         let access = &whole.wireguard[0];
         let written = file(&whole, access, &access.peers.value[0], "a", "b").expect("a file");
         for line in [

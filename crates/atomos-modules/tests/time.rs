@@ -9,42 +9,49 @@
 
 mod common;
 
-use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sources::Sources;
 
-use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
 
-const GATEWAY: &str = "\
-name: gw
-domain: home.arpa
-vault:
-  unlock: passphrase
+/// A router of two networks, beside an uplink of somebody else's and its
+/// way out.
+const GATEWAY: common::Case<'static> = (
+    "domain: home.arpa
 networks:
   - name: private
-    role: provider
+    range: 192.168.10.0/24
     vlan: 10
-    address: 192.168.10.1/24
   - name: guest
-    role: provider
+    range: 10.20.16.0/20
     vlan: 20
-    address: 10.20.30.1/20
   - name: external
-    role: consumer
-    address: dhcp
+    internet: none
   - name: wan
-    role: consumer
-    address: dhcp
     internet: exposed
+",
+    "vault:
+  unlock: passphrase
+networks:
+  - network: private
+    role: provider
+  - network: guest
+    role: provider
+    address: 10.20.30.1
+  - network: external
+  - network: wan
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-";
+",
+);
 
-const LAPTOP: &str = "name: laptop\nnetworks:\n  - name: office\n    \
-                      role: consumer\n    address: dhcp\n";
+/// A machine on a network it only uses.
+const LAPTOP: common::Case<'static> = (
+    "networks:\n  - name: office\n    internet: none\n",
+    "networks:\n  - network: office\n",
+);
 
 /// Where the time module writes what it decides: the whole of chrony's file.
 const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
@@ -56,7 +63,7 @@ fn every_machine_keeps_time_without_being_asked() {
     // There is no field for this, and the master prompt says there will not be
     // one: time is configured without the user having to do anything for it.
     let sandbox = Recording::default();
-    build(LAPTOP, &sandbox);
+    common::build_case(LAPTOP, &sandbox);
 
     let asked = sandbox.installed();
     assert!(asked.contains(&"chrony".to_owned()), "{asked:?}");
@@ -68,7 +75,7 @@ fn every_machine_keeps_time_without_being_asked() {
 #[test]
 fn what_keeps_the_clock_is_started() {
     let sandbox = Recording::default();
-    let image = build(LAPTOP, &sandbox);
+    let image = common::build_case(LAPTOP, &sandbox);
 
     assert_eq!(
         image
@@ -84,7 +91,10 @@ fn the_clock_comes_from_ptb_and_netnod_over_nts_and_from_nothing_unproven() {
     // Q-150: two servers each of two national time institutes, each proving
     // who it is -- and neither Debian's pool nor the servers DHCP names,
     // which chrony would ask over plain NTP.
-    let written = text(&build(LAPTOP, &Recording::default()), CONFIGURATION);
+    let written = text(
+        &common::build_case(LAPTOP, &Recording::default()),
+        CONFIGURATION,
+    );
     let servers: Vec<&str> = written
         .lines()
         .filter(|line| line.starts_with("server "))
@@ -117,10 +127,13 @@ fn the_clock_comes_from_ptb_and_netnod_over_nts_and_from_nothing_unproven() {
 #[test]
 fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     let named = text(
-        &build(
-            &LAPTOP.replace(
-                "address: dhcp\n",
-                "address: dhcp\ntime:\n  servers: [clock.example.net, 10.0.0.123]\n",
+        &common::build_case(
+            (
+                LAPTOP.0,
+                &format!(
+                    "{}time:\n  servers: [clock.example.net, 10.0.0.123]\n",
+                    LAPTOP.1
+                ),
             ),
             &Recording::default(),
         ),
@@ -136,11 +149,8 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     assert!(named.contains("\nnocerttimecheck 1\n"), "{named}");
 
     // And never over plain NTP (Q-243): there is no way to say it.
-    let plain = read(
-        "gw.yaml",
-        "name: lab\ntime:\n  servers: [10.0.0.123]\n  nts: false\n",
-    )
-    .expect_err("refused");
+    let plain = common::projects::alone("time:\n  servers: [10.0.0.123]\n  nts: false\n")
+        .expect_err("refused");
     assert!(
         plain.to_string().contains("unknown field `nts`"),
         "{}",
@@ -154,7 +164,7 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
 fn a_machine_serves_time_exactly_where_it_serves_addresses() {
     // The DHCP option says "the clock is here", so here is where it has to be.
     let sandbox = Recording::default();
-    let written = text(&build(GATEWAY, &sandbox), CONFIGURATION);
+    let written = text(&common::build_case(GATEWAY, &sandbox), CONFIGURATION);
 
     assert!(written.contains("allow 192.168.10.0/24"), "{written}");
     assert!(
@@ -176,7 +186,10 @@ fn no_account_but_root_drives_the_clock() {
     // The UDP command port on the loopback is every account's; the Unix
     // socket root's and _chrony's (cut to atomos, the module's page).
     for source in [GATEWAY, LAPTOP] {
-        let written = text(&build(source, &Recording::default()), CONFIGURATION);
+        let written = text(
+            &common::build_case(source, &Recording::default()),
+            CONFIGURATION,
+        );
         assert!(written.contains("\ncmdport 0\n"), "{written}");
     }
 }
@@ -188,11 +201,15 @@ fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
     // time server open to it is open to whoever else is on it.
     let sandbox = Recording::default();
     let written = text(
-        &build(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: private\n    role: provider\n    \
-             vlan: 10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-             address: 203.0.113.5/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        &common::build_case(
+            (
+                "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+                 vlan: 10\n  - name: external\n    internet: none\n  - name: wan\n    internet: \
+                 exposed\n",
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                 provider\n  - network: external\n    address: 203.0.113.5/24\n  - network: \
+                 wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            ),
             &sandbox,
         ),
         CONFIGURATION,
@@ -204,7 +221,7 @@ fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
 #[test]
 fn a_machine_that_serves_nothing_answers_nobody() {
     let sandbox = Recording::default();
-    let written = text(&build(LAPTOP, &sandbox), CONFIGURATION);
+    let written = text(&common::build_case(LAPTOP, &sandbox), CONFIGURATION);
 
     assert!(!written.contains("allow"), "{written}");
     assert!(!written.contains("ratelimit"), "nobody to limit: {written}");
@@ -224,7 +241,7 @@ fn the_step_says_which_of_the_two_it_is() {
              10.20.16.0/20",
         ),
     ] {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+        let config = common::assembled_case(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -273,7 +290,7 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
 // --- a virtual machine -------------------------------------------------
 
 /// A virtual machine and nothing else to it.
-const GUEST: &str = "name: guest\ntarget: vm\n";
+const GUEST: common::Case<'static> = ("", "target: vm\n");
 
 /// The unit that hands chrony the hypervisor's clock, where systemd reads it.
 const HANDING: &str = "/etc/systemd/system/atomos-ptp-kvm.service";
@@ -286,7 +303,7 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_first_where_that_is_kvm() {
     // Round 16, M5.7: PTP-KVM is chrony's reference clock on a virtual
     // machine, included first -- from where the unit links it, which a
     // machine whose hypervisor is not KVM never has.
-    let image = build(GUEST, &Recording::default());
+    let image = common::build_case(GUEST, &Recording::default());
     let written = text(&image, CONFIGURATION);
     let included = written
         .lines()
@@ -378,7 +395,7 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_first_where_that_is_kvm() {
 
 #[test]
 fn a_real_machine_reads_no_hypervisor_s_clock() {
-    let image = build(LAPTOP, &Recording::default());
+    let image = common::build_case(LAPTOP, &Recording::default());
     let written = text(&image, CONFIGURATION);
     assert!(!written.contains("include"), "{written}");
     assert!(!written.contains("refclock"), "{written}");
@@ -395,8 +412,8 @@ fn a_real_machine_reads_no_hypervisor_s_clock() {
 #[test]
 fn a_virtual_machine_s_step_is_not_a_real_machine_s() {
     // As the kernel's: what the step does differs, so its key does.
-    let input = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    let input = |source: common::Case<'_>| {
+        let config = common::assembled_case(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "time")[0]
@@ -524,7 +541,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         ("none", LAPTOP, "authselectmode require"),
         ("none", LAPTOP, "nocerttimecheck 1"),
     ] {
-        let image = build(source, &Recording::default());
+        let image = common::build_case(source, &Recording::default());
         let file = directory.join("chrony.conf");
         // The directory a test image fills, as an empty one of this test's:
         // this machine's own is not what is asked about.
@@ -558,7 +575,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
     // unit links it, in a directory of this test's own -- nothing, and
     // quietly, where the unit linked nothing, as on a hypervisor that is not
     // KVM; the line, where it did.
-    let image = build(GUEST, &Recording::default());
+    let image = common::build_case(GUEST, &Recording::default());
     let file = directory.join("chrony.conf");
     std::fs::write(
         &file,
@@ -626,13 +643,19 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
     let directory = temporary.path();
     the_world_in(directory);
     // A machine whose way out is the network it joins, as a laptop's is.
-    let roaming = LAPTOP.replace("address: dhcp\n", "address: dhcp\n    internet: exposed\n");
+    let roaming = (
+        "networks:\n  - name: office\n    internet: exposed\n",
+        LAPTOP.1,
+    );
     std::fs::write(
         directory.join("chrony.conf"),
-        text(&build(&roaming, &Recording::default()), CONFIGURATION),
+        text(
+            &common::build_case(roaming, &Recording::default()),
+            CONFIGURATION,
+        ),
     )
     .expect("written");
-    let config = read("laptop.yaml", &roaming).expect("the fixture parses");
+    let config = common::assembled_case(roaming);
     let claims: Vec<(String, String)> = derive(&config)
         .into_iter()
         .filter(|claim| claim.id.starts_with("time:"))

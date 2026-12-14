@@ -3,18 +3,14 @@
 //! Mounts (Q-114): a filesystem by its UUID or label, at a point a unit
 //! can say.
 
-use atomos_config::read;
-
-use super::{expect_invalid_body, with_preamble};
+use crate::common::projects::alone;
+use crate::common::refusals::expect_invalid;
 
 #[test]
 fn a_filesystem_is_mounted_by_its_uuid_or_its_label() {
-    let config = read(
-        "test.yaml",
-        &with_preamble(
-            "mounts:\n  - path: /srv/cache\n    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  \
-             - path: /mnt/scratch\n    label: scratch\n    subvolume: data/builds\n",
-        ),
+    let config = alone(
+        "mounts:\n  - path: /srv/cache\n    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  \
+         - path: /mnt/scratch\n    label: scratch\n    subvolume: data/builds\n",
     )
     .expect("two mounts");
     assert_eq!(
@@ -52,7 +48,7 @@ fn a_mount_names_its_filesystem_once_and_by_a_name_udev_links_as_it_is() {
             "mounts.path",
         ),
     ] {
-        let refused = expect_invalid_body(body);
+        let refused = expect_invalid(body);
         assert_eq!(refused.field, field, "{body}");
     }
 }
@@ -62,10 +58,10 @@ fn a_mount_point_is_one_a_unit_can_say() {
     for body in [
         "mounts:\n  - path: \"/srv/50%\"\n    label: scratch\n",
         "mounts:\n  - path: \"/srv/a\\\\\"\n    label: scratch\n",
-        "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
-         subvolumes:\n        - name: srv\n          path: \"/srv/50%\"\n",
+        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+         datasets:\n      - name: srv\n        path: \"/srv/50%\"\n",
     ] {
-        let refused = expect_invalid_body(body);
+        let refused = expect_invalid(body);
         assert!(
             refused.problem.contains("cannot say"),
             "{body}: {}",
@@ -88,24 +84,21 @@ fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
         ),
         (
             format!(
-                "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                 mirrored: false\n      subvolumes:\n        - name: srv\n          \
+                "pools:\n  - name: data\n    disks: 1\n    \
+                 mirrored: false\n    datasets:\n      - name: srv\n        \
                  path: {deep}\n"
             ),
-            "storage.pools.subvolumes.path",
+            "pools.datasets.path",
         ),
         (
             format!("mounts:\n  - path: /srv/cache\n    label: {hyphens}x\n"),
             "mounts.label",
         ),
     ] {
-        assert_eq!(expect_invalid_body(&body).field, field, "{body}");
+        assert_eq!(expect_invalid(&body).field, field, "{body}");
     }
     // And one that fits is a mount like any other.
     let fits = format!("/srv{}", "/a-b-c".repeat(5));
-    read(
-        "test.yaml",
-        &with_preamble(&format!("mounts:\n  - path: {fits}\n    label: scratch\n")),
-    )
-    .expect("a mount whose unit can be named");
+    alone(&format!("mounts:\n  - path: {fits}\n    label: scratch\n"))
+        .expect("a mount whose unit can be named");
 }

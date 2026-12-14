@@ -2379,12 +2379,13 @@ mod tests {
         fn the_early_unit_is_written_where_the_first_pool_is_encrypted_alone() {
             use atomos_modulekit::rootfs::Rootfs;
             let written = |encrypted: bool| {
-                let config = atomos_config::read(
-                    "gw.yaml",
+                let config = atomos_config::project::alone(
+                    "gw.atomos.yaml",
+                    "gw",
                     &format!(
-                        "name: gw\n{vault}storage:\n  pools:\n    \
-                         - name: data\n      disks: 1\n      mirrored: false\n      \
-                         encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          \
+                        "{vault}pools:\n  \
+                         - name: data\n    disks: 1\n    mirrored: false\n    \
+                         encrypted: {encrypted}\n    datasets:\n      - name: srv\n        \
                          path: /srv\n",
                         // A vault nothing reads is refused.
                         vault = if encrypted {
@@ -2394,7 +2395,7 @@ mod tests {
                         },
                     ),
                 )
-                .expect("parses");
+                .expect("it reads");
                 let mut rootfs = Rootfs::new();
                 early_written(&config, Unlock::Passphrase, &mut rootfs).expect("written");
                 rootfs
@@ -2563,10 +2564,29 @@ mod tests {
 
         use crate::build::{Error, deliver, fit_the_vault};
 
-        const KEEPING: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
-         role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
+        /// The project of a machine that keeps its domain: the domain, and
+        /// the uplink the record points at.
+        const KEPT: &str = "domain: office.example.com\nnetworks:\n  - name: wan\n    \
+         internet: exposed\n";
+
+        const KEEPING: &str = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n\
          dyndns:\n  rfc2136: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n";
+
+        /// The machine `gw` whose file is `source`, in the project whose
+        /// blocks are `blocks`.
+        fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
+            use atomos_config::project;
+            let written =
+                format!("{blocks}name: gw\nmachines:\n  - name: gw\n    instances: one\n");
+            let read = project::read(project::FILE, &written).expect("the project reads");
+            let entry = &read.machines[0];
+            let machine = project::machine(&entry.file(), source).expect("the machine reads");
+            project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), machine)])
+                .expect("the machine assembles")
+                .remove(0)
+                .2
+        }
 
         /// A program that needs nothing to start, as far as anything asks: a
         /// 64-bit ELF for x86-64 with no program headers.
@@ -2583,7 +2603,7 @@ mod tests {
         }
 
         fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
-            let config = atomos_config::read("gw.yaml", source).expect("parses");
+            let config = on(KEPT, source);
             let mut rootfs = Rootfs::new();
             fit_the_vault(
                 &config,
@@ -2611,9 +2631,8 @@ mod tests {
         fn a_build_handed_the_wrong_programs_is_refused() {
             assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
             // A vault that opens for a PPPoE password, and no domain kept.
-            let keeping_nothing = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
-             address: pppoe\n    internet: exposed\n    pppoe:\n      username: atomos\n      \
-             password: vault:isp\nvault:\n  unlock: passphrase\n";
+            let keeping_nothing = "networks:\n  - network: wan\n    pppoe:\n      \
+             username: atomos\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
             assert!(matches!(
                 fitted(keeping_nothing, Some(&program())),
                 Err(Error::Dyndns(false))
@@ -2631,12 +2650,13 @@ mod tests {
 
         use crate::build::{Error, checker_written};
 
-        const POOLED: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                              mirrored: false\n      subvolumes:\n        - name: srv\n          \
+        const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
+                              mirrored: false\n    datasets:\n      - name: srv\n        \
                               path: /srv\n";
 
         fn written(source: &str, pools: Option<&[u8]>) -> Result<Rootfs, Error> {
-            let config = atomos_config::read("gw.yaml", source).expect("parses");
+            let config =
+                atomos_config::project::alone("gw.atomos.yaml", "gw", source).expect("it reads");
             let mut rootfs = Rootfs::new();
             checker_written(&config, &mut rootfs, pools).map(|()| rootfs)
         }
@@ -2651,11 +2671,11 @@ mod tests {
                 Some(0o700)
             );
             // A machine without one carries nothing of it.
-            let rootfs = written("name: gw\n", None).expect("written");
+            let rootfs = written("", None).expect("written");
             assert_eq!(rootfs.read(CHECKER), None);
             // One handed for the other, or none for a pool: said.
             assert!(matches!(
-                written("name: gw\n", Some(&program)),
+                written("", Some(&program)),
                 Err(Error::Pools(false))
             ));
             let missing = written(POOLED, None).expect_err("none handed");
@@ -2673,7 +2693,8 @@ mod tests {
                 Err(Error::Deliver(_))
             ));
             // A directory where it goes is said.
-            let config = atomos_config::read("gw.yaml", POOLED).expect("parses");
+            let config =
+                atomos_config::project::alone("gw.atomos.yaml", "gw", POOLED).expect("it reads");
             let mut rootfs = Rootfs::new();
             rootfs
                 .directory(CHECKER, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
@@ -2854,11 +2875,12 @@ mod tests {
         #[test]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::rootfs::{Entry, Rootfs};
-            let config = atomos_config::read(
-                "u.yaml",
-                "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
+            let config = atomos_config::project::alone(
+                "gw.atomos.yaml",
+                "gw",
+                "users:\n  - name: ada\n  - name: grace\n",
             )
-            .expect("parses");
+            .expect("it reads");
             // ada's name leads to 36398, which a package's account holds here;
             // grace has her own.
             let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
@@ -2879,7 +2901,7 @@ mod tests {
             );
             assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
             // Nothing declared, or nothing made yet: nothing to say.
-            let none = atomos_config::read("u.yaml", "name: gw\n").expect("parses");
+            let none = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
             assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
             assert_eq!(
                 crate::build::about_the_accounts(&config, &Rootfs::default()),

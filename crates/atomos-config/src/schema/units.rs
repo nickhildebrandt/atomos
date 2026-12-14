@@ -281,15 +281,6 @@ impl Duration {
     pub const EXPECTED: &'static str =
         "a duration: a whole number and one unit, ms, s, min, h or d -- 30s, 5min, 90d";
 
-    /// So many days, written in days: `7d`.
-    #[must_use]
-    pub fn of_days(days: u64) -> Self {
-        Self {
-            milliseconds: days.saturating_mul(DAY),
-            written: format!("{days}d"),
-        }
-    }
-
     /// How many whole days, where it is a whole number of them.
     #[must_use]
     pub fn whole_days(&self) -> Option<u64> {

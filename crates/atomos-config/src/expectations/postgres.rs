@@ -6,7 +6,7 @@
 //! no other; no port answering for it from any network -- but, where a client
 //! connects over one (Q-264), TLS 1.3 alone there, with a certificate the
 //! instance's root vouches for, and a stranger without one refused -- and its
-//! data, where the machine has a pool, on the subvolume mounted for it.
+//! data, where the machine has a pool, on the dataset mounted for it.
 //!
 //! Asked as the server's own superuser asks, over the socket: what a
 //! database is, is what PostgreSQL says of it, and not what a file the build
@@ -534,7 +534,7 @@ fn settings(block: &serde_saphyr::Spanned<postgres::Postgres>) -> Vec<Expectatio
             changed("shared_buffers", "$$16MB$$", &restarted),
         ),
         (
-            "postgres.connections",
+            "postgres.connections.concurrent",
             "max_connections",
             postgres.connections().to_string(),
             line(
@@ -553,19 +553,24 @@ fn settings(block: &serde_saphyr::Spanned<postgres::Postgres>) -> Vec<Expectatio
             changed("statement_timeout", "4321", &reloaded),
         ),
         (
-            "postgres.slow",
+            "postgres.logged_after",
             "log_min_duration_statement",
-            milliseconds(postgres.slow(), "-1"),
-            line(postgres.slow.as_ref().map(|slow| &slow.defined)),
+            milliseconds(postgres.logged_after(), "-1"),
+            line(postgres.logged_after.as_ref().map(|after| &after.defined)),
             changed("log_min_duration_statement", "4321", &reloaded),
         ),
     ]
     .into_iter()
     .map(|(field, name, value, written, breaker)| Expectation {
         breaker,
+        // Named for the setting, its block's name for a block's one value:
+        // `postgres:connections`.
         id: format!(
             "postgres:{}",
-            field.strip_prefix("postgres.").unwrap_or(field)
+            field
+                .strip_prefix("postgres.")
+                .and_then(|setting| setting.split('.').next())
+                .unwrap_or(field)
         ),
         level: Level::Three,
         origin: origin(field, written),
@@ -595,17 +600,24 @@ fn asked(statement: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::clients_claims;
-    use crate::schema::Config;
 
     #[test]
     fn a_client_that_uses_no_database_is_claimed_reaching_none() {
-        // Read as written, before level one refuses a client with no
-        // database: nothing to connect to, so no connection is claimed.
-        let config: Config = serde_saphyr::from_str(
-            "name: gw\npostgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
-             reporting\n      reachable_from: [lan]\n      databases: []\n",
+        // Level one refuses a client with no database, so the machine read
+        // loses its client's after it: nothing to connect to, so no
+        // connection is claimed.
+        let mut config = crate::project::on(
+            "domain: office.example.com\nnetworks:\n  - name: lan\n    range: \
+             192.168.10.0/24\n    vlan: 10\n  - name: uplink\n    internet: exposed\n",
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nvault:\n  unlock: \
+             passphrase\npostgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
+             reporting\n      reachable_from: [lan]\n      databases:\n        - database: \
+             wiki\n",
         )
-        .expect("a configuration");
+        .expect("a machine");
+        let block = config.postgres.as_mut().expect("a block");
+        block.value.clients[0].databases.clear();
         let block = config.postgres.as_ref().expect("a block");
         let claims = clients_claims(&config, block, &["gw.office.example.com".to_owned()]);
         assert!(claims.is_empty(), "{claims:?}");

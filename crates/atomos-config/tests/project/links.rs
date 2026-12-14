@@ -5,7 +5,9 @@
 
 use atomos_config::error::Error;
 
-use super::{LINKED, origin, project_file, router, two_sites_and};
+use super::{
+    BERLIN_DESK, LINKED, assembled, origin, project_file, router, two_sites_and, two_sites_project,
+};
 
 /// A project of two sites, each a router running its site's network, with
 /// `links` at its end; `berlin` and `hamburg` the routers' files.
@@ -38,7 +40,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
         [LinkEnd {
             name: "ber-ham".to_owned(),
             entered: atomos_config::error::Location {
-                line: 30,
+                line: 31,
                 column: 11
             },
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
@@ -49,9 +51,9 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             keepalive: true,
             peer: LinkPeer {
                 name: "gw-hamburg".to_owned(),
-                // Where `between` names it: the project file's line 31.
+                // Where `between` names it: the project file's line 32.
                 named: atomos_config::error::Location {
-                    line: 31,
+                    line: 32,
                     column: 26
                 },
                 address: "192.168.20.1".to_owned(),
@@ -107,7 +109,7 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     use atomos_config::expectations::Check;
 
-    let mut machines = two_sites(
+    let machines = two_sites(
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
         &router(
@@ -163,7 +165,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
             carries.origin.field.as_str(),
             carries.origin.line
         ),
-        ("atomos.project.yaml: ".to_owned(), "links.name", Some(30))
+        ("atomos.project.yaml: ".to_owned(), "links.name", Some(31))
     );
     // And the key the end's vault is to hold, of the same line.
     assert!(
@@ -174,10 +176,21 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
     );
     // The tunnel is moved for a moment to a port nothing else of the
-    // machine's answers on: past an access's, the next free one.
-    machines[0].wireguard =
-        serde_saphyr::from_str("- network: lan-ber\n  port: 51821\n  peers: []\n").expect("one");
-    let claims = atomos_config::expectations::derive(&machines[0]);
+    // machine's answers on: past an access's -- `lan-ber`'s devices' tunnel
+    // at 51821 -- the next free one.
+    let accessed = two_sites_and(
+        "    wireguard:\n      port: 51821\n      peers:\n        - name: phone\n          \
+         address: 192.168.10.50\n          key: generate\n",
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&accessed[0]);
     let listens = claims
         .iter()
         .find(|claim| claim.id == "links:listens/ber-ham")
@@ -208,7 +221,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
     for id in ["links:peer/ber-ham", "links:routed/ber-ham"] {
         assert_eq!(
             origin(&claims, id),
-            project_file("links.between", Some(31)),
+            project_file("links.between", Some(32)),
             "{id}"
         );
     }
@@ -224,7 +237,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
                 &atomos_config::expectations::derive(machine),
                 "links:listens/ber-ham"
             ),
-            project_file("links.port", Some(32)),
+            project_file("links.port", Some(33)),
             "{}",
             machine.name.value
         );
@@ -297,19 +310,36 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
         inside.contains("an end of a link on no network the internet reaches into"),
         "{inside}"
     );
-    let running_none = refused(
-        LINKED,
-        &berlin,
-        "networks:\n  - network: uplink-ham\n    role: consumer\n    address: \
-         198.51.100.20/24\n    gateway: 198.51.100.1\nvault:\n  unlock: passphrase\n",
-    );
+    // Hamburg's network then somebody else's, which the project says the
+    // internet is not on.
+    let running_none = assembled(
+        &two_sites_project("", LINKED).replacen(
+            "    vlan: 20\n",
+            "    vlan: 20\n    internet: none\n",
+            1,
+        ),
+        &[
+            &berlin,
+            "networks:\n  - network: uplink-ham\n    role: consumer\n    address: \
+             198.51.100.20/24\n    gateway: 198.51.100.1\nvault:\n  unlock: passphrase\n",
+            BERLIN_DESK,
+        ],
+    )
+    .expect_err("refused")
+    .to_string();
     assert!(
         running_none.contains("an end of a link that runs no network"),
         "{running_none}"
     );
-    // Its key is a secret of its vault's, which a machine with none has
-    // nowhere to keep.
-    let unvaulted = refused(
+}
+
+#[test]
+fn a_link_s_end_whose_vault_does_not_say_how_it_opens_is_refused_at_the_link() {
+    // Its key is a secret of its vault's, and how the vault opens has no
+    // default: an end that writes nothing of it is refused at the link's
+    // line, which puts the key there.
+    let berlin = router("lan-ber", "uplink-ber", "dhcp");
+    let Err(Error::Contradiction(unopened)) = two_sites(
         LINKED,
         &berlin,
         &router(
@@ -318,10 +348,28 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
             "198.51.100.20/24\n    gateway: 198.51.100.1",
         )
         .replace("vault:\n  unlock: passphrase\n", ""),
+    ) else {
+        panic!("a link's end whose vault does not say how it opens");
+    };
+    assert_eq!(
+        (
+            unopened.path.as_str(),
+            unopened.primary.field.as_str(),
+            unopened.primary.location.line
+        ),
+        ("atomos.project.yaml", "links.name", 31),
+        "{unopened}"
+    );
+    assert_eq!(
+        unopened.problem,
+        "something here is kept in the vault, and nothing says how the vault opens"
     );
     assert!(
-        unvaulted.contains("wireguard_ber-ham_gw-hamburg") && unvaulted.contains("vault"),
-        "{unvaulted}"
+        unopened
+            .primary
+            .note
+            .contains("vault:wireguard_ber-ham_gw-hamburg"),
+        "{unopened}"
     );
 }
 

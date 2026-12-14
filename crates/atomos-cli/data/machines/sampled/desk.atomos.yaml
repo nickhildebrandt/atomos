@@ -7,5 +7,5 @@ networks:
   - network: lan
     role: consumer
     address: dhcp
-    port: pci-0000:00:10.0
+    socket: pci-0000:00:10.0
     tagged: false

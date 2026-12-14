@@ -44,7 +44,7 @@ fn link(directory: &TempDir, path: &str, target: &str) {
 fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
     let (name, need_again) = (need.name.clone(), need.clone());
     let gathered = plan::gather(
-        &common::config("name: gw\n"),
+        &common::config(""),
         &common::registry(vec![Box::new(Reads(vec![need]))]),
         &Sources::new(directory.path()),
         &Generated::unknown(),
@@ -165,7 +165,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     // should not touch one at all.
     let workspace = common::directory("nothing");
     let gathered = plan::gather(
-        &common::config("name: gw\n"),
+        &common::config(""),
         &Registry::new(),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
@@ -191,7 +191,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
         .expect("one module");
 
     let gathered = plan::gather(
-        &common::config("name: gw\n"),
+        &common::config(""),
         &registry,
         &Sources::new(workspace.path()),
         &Generated::unknown(),
@@ -206,7 +206,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     // almost always a file that moved between the check and the build.
     let workspace = common::directory("missing");
     let Err(error) = plan::gather(
-        &common::config("name: gw\n"),
+        &common::config(""),
         &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))]),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
@@ -286,7 +286,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
         .expect("two");
     let gathered = || {
         plan::gather(
-            &common::config("name: gw\n"),
+            &common::config(""),
             &registry,
             &Sources::new(workspace.path()),
             &Generated::unknown(),

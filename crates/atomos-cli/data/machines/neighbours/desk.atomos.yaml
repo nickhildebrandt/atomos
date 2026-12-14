@@ -6,5 +6,5 @@ networks:
   - network: lan
     role: consumer
     address: dhcp
-    port: "52:54:00:00:32:01"
+    socket: "52:54:00:00:32:01"
     tagged: false

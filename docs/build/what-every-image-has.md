@@ -62,10 +62,10 @@ found by name meanwhile (Q-232).
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |
 | `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
-| `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `system.keyboard` says | [`keyboard`](../modules/keyboard.md) |
-| `/etc/locale.conf`, `/etc/default/locale` | The locale — `C.UTF-8` unless `system.locale` says | [`locale`](../modules/locale.md) |
-| `/etc/localtime` | The zone — UTC unless `system.timezone` says | [`timezone`](../modules/timezone.md) |
-| `/etc/hostname`, `/etc/hosts` | The name — the configuration's `name` unless `system.hostname` says | [`hostname`](../modules/hostname.md) |
+| `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `keyboard` says | [`keyboard`](../modules/keyboard.md) |
+| `/etc/locale.conf`, `/etc/default/locale` | The locale — `C.UTF-8` unless `locale` says | [`locale`](../modules/locale.md) |
+| `/etc/localtime` | The zone — UTC unless `timezone` says | [`timezone`](../modules/timezone.md) |
+| `/etc/hostname`, `/etc/hosts` | The name — the configuration's `name` unless `hostname` says | [`hostname`](../modules/hostname.md) |
 | `/usr/lib/os-release`, `/etc/atomos/target` | What the image is and what it was built for; `/etc/machine-id` emptied, the D-Bus one a link to it | [`identity`](../modules/identity.md) |
 | `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf`, `/var/log/{dpkg,alternatives,fontconfig}.log` as links to `/dev/null` | How packages were installed, and logs of nothing | [`apt`](../modules/apt.md) |
 
@@ -125,7 +125,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `kiosk` | `weston` (or nothing, on the console), `chromium` for a page, `libpam-systemd`, its PAM file, `weston.ini`, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
 | a clock served over NTS from the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
 | `dyndns` | `atomos-dyndns` and its unit, `libssl3t64` it is linked against, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |
-| `drivers: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
+| `hardware: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
 
 ## On the build machine
 

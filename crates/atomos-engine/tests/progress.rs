@@ -53,7 +53,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             }))
             .expect("registers");
     }
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-progress-")
@@ -126,7 +126,7 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
     // stage that asks whether the sandbox can be made began, and did not end.
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
         (&config, &registry, &Sources::new("/nonexistent")),
@@ -182,7 +182,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
     // a sandbox.
     let mut registry = Registry::new();
     registry.add(Box::new(Signs)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
         (&config, &registry, &Sources::new("/nonexistent")),
@@ -199,8 +199,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw, live_installer]\n")
-        .expect("it parses");
+    let config = common::config("outputs: [uki, raw, live_installer]\n");
     let prepared = atomos_engine::build::prepare(
         &config,
         &registry,
@@ -249,15 +248,13 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         ("passphrase", "vm", true),
         ("tpm", "installation", false),
     ] {
-        let config = atomos_config::read(
-            "gw.yaml",
+        let config = common::on(
+            "networks:\n  - name: wan\n    internet: exposed\n",
             &format!(
-                "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
-                 address: pppoe\n    pppoe:\n      username: u\n      password: vault:isp\n\
-                 vault:\n  unlock: {unlock}\n"
+                "target: {target}\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
+                 password: vault:isp\nvault:\n  unlock: {unlock}\n"
             ),
-        )
-        .expect("it parses");
+        );
         let prepared = atomos_engine::build::prepare(
             &config,
             &Registry::new(),
@@ -285,14 +282,11 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
 
 #[test]
 fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
-    let config = atomos_config::read(
-        "gw.yaml",
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
-         role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
-         dyndns:\n  rfc2136: ns1.example.net\n  \
-         key_name: office-update.example.net\n  key: vault:tsig\n",
-    )
-    .expect("it parses");
+    let config = common::on(
+        "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
+        "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  \
+         rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+    );
     let prepared = atomos_engine::build::prepare(
         &config,
         &Registry::new(),

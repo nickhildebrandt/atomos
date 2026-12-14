@@ -67,12 +67,12 @@ pub fn gather(config: &Config) -> Vec<Advisory> {
 
 /// A timezone the copy of tzdata in this crate does not have.
 fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
-    let zone = config.system.as_ref()?.timezone.as_ref()?;
+    let zone = config.timezone.as_ref()?;
     if crate::country::is_a_known_zone(&zone.value) {
         return None;
     }
     Some(Advisory {
-        field: "system.timezone".to_owned(),
+        field: "timezone".to_owned(),
         line: Some(zone.defined.line()),
         noticed: format!(
             "{} is not a zone tzdata {} has",
@@ -305,11 +305,17 @@ mod tests {
     fn a_timezone_tzdata_does_not_have_is_noticed_and_not_refused() {
         // Q-105: a misspelling, said before the build finds it -- and only
         // said, because a zone newer than the copy is real.
-        let config = crate::read("t.yaml", "name: gw\nsystem:\n  timezone: Europe/Berlinn\n")
-            .expect("a note, never a refusal");
+        let sited = |zone: &str| {
+            crate::project::on(
+                &format!("sites:\n  - name: here\n    timezone: {zone}\n"),
+                "",
+            )
+        };
+        let config = sited("Europe/Berlinn").expect("a note, never a refusal");
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 1, "{noticed:?}");
-        assert_eq!(noticed[0].field, "system.timezone");
+        assert_eq!(noticed[0].field, "timezone");
+        // The site's line of the project file.
         assert_eq!(noticed[0].line, Some(3));
         assert!(
             noticed[0]
@@ -321,18 +327,14 @@ mod tests {
 
         // A zone with a country, one without, a link, and the default.
         for zone in ["Europe/Berlin", "Etc/GMT+1", "Europe/Kiev", "UTC"] {
-            let config = crate::read(
-                "t.yaml",
-                &format!("name: gw\nsystem:\n  timezone: {zone}\n"),
-            )
-            .expect("it parses");
+            let config = sited(zone).expect("it parses");
             assert_eq!(gather(&config), Vec::new(), "{zone}");
         }
     }
 
     #[test]
     fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
-        let config = crate::read("t.yaml", "name: gw\n").expect("it parses");
+        let config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("it parses");
         assert_eq!(gather(&config), Vec::new());
     }
 
@@ -340,12 +342,11 @@ mod tests {
     fn a_resolver_that_does_not_answer_is_noticed_and_not_refused() {
         // 192.0.2.0/24 is the range set aside for documentation, so nothing
         // answers there and nothing ever will.
-        let config = crate::read(
-            "t.yaml",
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-             internet: exposed\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
+        let config = crate::project::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n  - name: wan\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
+             - network: wan\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
         )
         .expect("it parses");
 

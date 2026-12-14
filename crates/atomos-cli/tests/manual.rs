@@ -185,8 +185,12 @@ fn configuration_fault(block: &Block) -> Option<String> {
                 "{at}: includes {included}, which its project names no machine of"
             ));
         };
-        project::machine(at, &text, entry)
-            .and_then(|machine| project::assemble(&read, project::FILE, entry, machine, at))
+        // This machine alone, as a command that builds it reads it: what
+        // only every machine of the project says is the project's listing's.
+        project::machine(at, &text)
+            .and_then(|machine| {
+                project::assemble_every(&read, project::FILE, vec![(entry, at.to_owned(), machine)])
+            })
             .map(drop)
     };
     match (checked, refused) {

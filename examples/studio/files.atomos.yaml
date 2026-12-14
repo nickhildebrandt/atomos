@@ -6,18 +6,16 @@ description: The studio's file server
 
 networks:
   - network: servers
-    role: consumer
 
 users:
   - name: lena
 
-storage:
-  pools:
-    - name: projects
-      disks: 2
-      subvolumes:
-        - name: projects
-          path: /srv/projects
+pools:
+  - name: projects
+    disks: 2
+    datasets:
+      - name: projects
+        path: /srv/projects
 
 # SFTP comes with SSH. It answers on `servers`; the desks and the laptops
 # reach it through the router, which routes them there.
@@ -28,11 +26,12 @@ ssh:
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk
 
-# The project's target, by its name.
+# The project's target, by its name. Its two keys -- the SFTP login's and the
+# repository's -- atomos makes in the vault, and keeps.
 backup:
   to: offsite
-  key: vault:files-backup-key
-  repository: vault:files-backup-repository
 
+# The backup's keys and the SSH host key are kept in the vault, which opens
+# with a key the installer seals to this machine's TPM.
 vault:
   unlock: tpm

@@ -2,7 +2,7 @@
 # Written by atomos: journal.keep and journal.size, and where the journal is kept.
 # Changes here are replaced on the next build; change the configuration instead.
 [Journal]
-# Kept on the pool system, in the subvolume mounted here.
+# Kept on the pool system, in the dataset mounted here.
 Storage=persistent
 RuntimeMaxUse=64M
 Compress=yes

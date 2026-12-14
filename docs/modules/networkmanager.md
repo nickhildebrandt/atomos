@@ -16,7 +16,7 @@ VLAN's parent both depend on which socket the cable is in, which is hardware and
 comes from outside the configuration
 ([Q-034](../QUESTIONS.md#settled)). They are [`networks`](networks.md)'s, from
 `atomos-settings`: written by the build for a machine whose wiring is known when
-it is built — `--settings`, or a `port:` in the configuration (Q-052, Q-119) —
+it is built — `--settings`, or a `socket:` in the configuration (Q-052, Q-119) —
 and by the installer for one whose wiring is found on the machine, which is not
 built; the design is [the network phase](../planning/the-network-phase.md).
 
@@ -29,8 +29,8 @@ None: the configuration cannot address this module. Three facts about the
 | --- | --- |
 | `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
 | At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`unbound`](unbound.md) listens on the loopback |
-| Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
-| A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, `dhcp` or `pppoe`, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |
+| Every network is a `consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
+| A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, by `dhcp` or a `pppoe` session, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |
 
 None is a field, because each is a fact about the configuration — a
 provider network is a provider network ([Q-053](../QUESTIONS.md#settled)), and
@@ -185,7 +185,7 @@ The claims about each profile — `networks:configured/…`, `networks:address/�
 kernel what came of it; they are listed on the
 [`networks`](networks.md#tests) page. The QEMU acceptance tests answer them on
 a router built with `--settings` and a client whose configuration binds its
-networks itself (`port:`), where each network has its keyfile; on the gateway,
+networks itself (`socket:`), where each network has its keyfile; on the gateway,
 built without either, they are excused by name, because there is no keyfile
 there. `networks:backend` is never excused.
 
@@ -208,7 +208,7 @@ cable is plugged in again is what `atomos test` asks after it pulls every cable
 ([the disturbed world](../cli.md#disturbing-it)).
 
 **A network nothing bound comes up nowhere.** The keyfiles are written for a
-machine whose wiring is known when it is built — `--settings`, or `port:` in the
+machine whose wiring is known when it is built — `--settings`, or `socket:` in the
 configuration — and `no-auto-default=*` stops NetworkManager making one of its
 own for any other. So a network of an image built without either gets no
 address on the machine booted from it, `address: dhcp` or not, until the
@@ -223,8 +223,6 @@ needs an address from somebody's DHCP server still declares that network:
 # laptop.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 ```
 
 **On a machine that provides a network, `/etc/resolv.conf` is ours and fixed.**
@@ -244,8 +242,6 @@ A machine that only joins a network: NetworkManager is installed and takes
 # workstation.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 ```
 
 A gateway: one network it runs, one it dials. Because `private` is a `provider`
@@ -259,8 +255,6 @@ networks:
     role: provider
 
   - network: uplink
-    role: consumer
-    address: pppoe
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -272,7 +266,6 @@ firewall:
   routes:
     - from: private
       to: uplink
-
 vault:
   unlock: tpm
 ```

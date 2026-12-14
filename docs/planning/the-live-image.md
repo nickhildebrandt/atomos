@@ -61,7 +61,7 @@ $ atomos flash --image live.efi --disk /dev/sdb
 ```
 
 **Needs first:** nothing that does not exist. The settings file is built, the
-image is one file, and what each verb does to a disk is the storage block
+image is one file, and what each verb does to a disk is the installer's storage step
 ([installer step 2](the-installer.md)).
 
 ### 2. The live image: a build output that carries other builds

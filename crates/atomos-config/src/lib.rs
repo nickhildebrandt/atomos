@@ -37,7 +37,6 @@ pub mod warnings;
 use std::borrow::Cow;
 
 use crate::error::{Error, Location};
-use crate::schema::Config;
 
 /// A value with where it is written. The parser's own type, re-exported here
 /// because every field of the schema is one, and a caller that hands a field
@@ -138,14 +137,14 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
-/// The fields where an empty list says something of its own: `exposed: []`,
+/// The fields where an empty list says something of its own: `reachable: []`,
 /// no port answers.
-const EMPTY_MEANS_SOMETHING: &[&str] = &["exposed"];
+const EMPTY_MEANS_SOMETHING: &[&str] = &["reachable"];
 
 /// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,
 /// `[]` or `{}` -- where leaving it out says the same: it is the absent field
 /// with more letters, and a reader cannot tell whether something was meant to
-/// be there ([the rules](../../../docs/schema/rules.md#present-absent-empty)).
+/// be there ([the rules](../../../docs/schema/rules.md#defaults-and-absence)).
 /// Read off the text, as the schema's types cannot tell a list written
 /// empty from one not written.
 fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
@@ -219,43 +218,6 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-/// Read a configuration and check it against itself.
-///
-/// This is levels one and two of the check step: the text is well formed, and
-/// it does not contradict itself. Level three — whether the inputs it names
-/// are actually there — is [`inputs::check`], and it is separate because it is
-/// the only part that touches the filesystem.
-///
-/// `path` is used only for error messages; it is not opened. Pass the path the
-/// source came from so that a failure names a file the reader can go and look
-/// at.
-///
-/// # Errors
-///
-/// Returns a [`Error`] when the YAML cannot be parsed into the schema, or
-/// when the resulting configuration is not valid. Either way the error names a
-/// line and column.
-pub fn read(path: &str, source: &str) -> Result<Config, Error> {
-    let mut config: Config = serde_saphyr::from_str(source).map_err(|error| {
-        let location = error.location().map(|l| Location {
-            line: l.line(),
-            column: l.column(),
-        });
-        Error::Parse {
-            path: path.to_owned(),
-            location,
-            message: parser_said(&error),
-        }
-    })?;
-    config.read_former_spellings(path)?;
-    config.validate(path)?;
-    coherence::told_a_resolver(path, &config)?;
-    // After the fields' own checks, which say more about an empty list where
-    // one is required: what is left is a field nobody needed to write.
-    nothing_written(path, source)?;
-    Ok(config)
 }
 
 #[cfg(test)]

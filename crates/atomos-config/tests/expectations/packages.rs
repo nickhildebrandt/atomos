@@ -3,20 +3,19 @@
 //! The packages a file declares, claimed on the image's list, and the
 //! package tooling no image carries (Q-402).
 
-use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST, derive};
+use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST};
 use indoc::indoc;
 
-use super::config;
+use super::common::claims::claims;
 
 #[test]
 fn every_declared_package_is_claimed_on_the_image_s_list() {
     let source = indoc! {"
-        name: gw
         packages:
           - vim
           - tcpdump
     "};
-    let expectations = derive(&config(source));
+    let expectations = claims(source);
     for package in ["vim", "tcpdump"] {
         let claim = expectations
             .iter()
@@ -60,7 +59,7 @@ fn every_declared_package_is_claimed_on_the_image_s_list() {
 
 #[test]
 fn a_dot_in_a_package_s_name_is_taken_as_itself_by_its_breaker() {
-    let expectations = derive(&config("name: gw\npackages:\n  - libapt-pkg7.0\n"));
+    let expectations = claims("packages:\n  - libapt-pkg7.0\n");
     let claim = expectations
         .iter()
         .find(|expectation| expectation.id == "packages:installed/libapt-pkg7.0")
@@ -78,7 +77,7 @@ fn a_dot_in_a_package_s_name_is_taken_as_itself_by_its_breaker() {
 fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
     // Derived from no declaration: a file with no packages makes it too, and
     // it is the only package claim such a file makes.
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     let package_claims: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -130,7 +129,7 @@ fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
 #[ignore = "an oracle: needs sh, grep and sed, and the mechanism stage runs it"]
 fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken() {
     // Asked of a tree of the test's own: the claim's paths moved under it.
-    let claim = derive(&config("name: gw\n"))
+    let claim = claims("")
         .into_iter()
         .find(|expectation| expectation.id == "packages:tooling_absent")
         .expect("the claim");

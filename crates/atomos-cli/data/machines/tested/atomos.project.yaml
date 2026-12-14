@@ -1,0 +1,8 @@
+# The project of the virtual machine that mounts file systems found by their
+# label and their UUID: that machine alone.
+
+name: tested
+
+machines:
+  - name: tested
+    instances: one

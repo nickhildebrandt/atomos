@@ -3,7 +3,7 @@
 //! What a machine is told of the project's others: the clock it asks,
 //! the machines on the networks it runs, and the root it trusts.
 
-use super::{DESK, KIOSK, ROUTER, SERVER, office};
+use super::{DESK, KIOSK, OFFICE, ROUTER, SERVER, office, office_of};
 
 #[test]
 fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
@@ -51,10 +51,7 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
     // follows nothing is one no client selects.
     // (and, with no way out, asks no resolver either: Q-268).
     let inward = ROUTER
-        .replace(
-            "  - network: uplink\n    role: consumer\n    address: dhcp\n",
-            "",
-        )
+        .replace("  - network: uplink\n    role: consumer\n", "")
         .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
     let inward = office(&[
         ("gw", &inward),
@@ -209,16 +206,25 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
 
     // No machine that serves a network -- which, with a domain, serves it
     // NTS from the CA (Q-263): nothing to trust.
-    let none = office(&[
-        (
-            "gw",
-            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
-             uplink\n    role: consumer\n    address: dhcp\n",
+    // `lan` is then somebody else's, which the project says the internet
+    // is not on; its names and its addresses are that provider's, not the
+    // project's to write.
+    let none = office_of(
+        &OFFICE.replace(
+            "    subdomain: lan\n    dhcp: 192.168.10.100-192.168.10.200\n",
+            "    internet: none\n",
         ),
-        ("files", SERVER),
-        ("desk", DESK),
-        ("kiosk", KIOSK),
-    ]);
+        &[
+            (
+                "gw",
+                "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    \
+                 role: consumer\n",
+            ),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    );
     assert!(
         none.expect("assembles")
             .iter()

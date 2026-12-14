@@ -10,7 +10,7 @@ The configuration declares PostgreSQL's databases (`postgres`, Q-141), and
 the machine has no pool to keep them on. The server runs all the same, its
 data in memory, as the rest of the machine's state is (Q-172): the databases
 are made empty at every boot. Said once, naming the block's line; a machine
-with a pool keeps them on the first one, in a subvolume of their own, and is
+with a pool keeps them on the first one, in a dataset of their own, and is
 not warned.
 
 ## Why it warns

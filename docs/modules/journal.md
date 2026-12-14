@@ -6,7 +6,7 @@ Everything an atomos machine runs logs to the journal — atomos's own services,
 every service a module enables, the kernel, everything — and nothing keeps a log
 file of its own beside it. That is the owner's rule (2026-10-17), and no field
 turns it off. This module decides where journald keeps what it is told and for
-how long: on the first pool, in a subvolume of its own, where the machine has a
+how long: on the first pool, in a dataset of its own, where the machine has a
 pool; in memory, at most 64 MiB, where it has none. Nothing is forwarded to a
 syslog daemon, because there is none, and a build that would bring one — or
 `logrotate` — stops.
@@ -32,7 +32,7 @@ for the law they operate under.
 
 | What decides | What follows |
 | --- | --- |
-| A pool in `storage` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
+| A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
 | Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no` |
 
@@ -47,9 +47,8 @@ journal      kept on the pool system, 90 days,   because it is the first pool, a
 ## Prerequisites
 
 None to install: journald is systemd's, and every image has it.
-[`storage`](storage.md) mounts the journal's subvolume with the pool's others,
-and a virtual machine's pool is made with it by the build; an installation's is
-made by the installer, which is not built yet. Until the pool is mounted,
+[`storage`](storage.md) mounts the journal's dataset with the pool's others,
+and the machine makes it with its pool at its first start. Until the pool is mounted,
 journald keeps what it is told in memory and moves it there afterwards — what
 happens at the very start of a boot is on the pool too.
 
@@ -61,9 +60,9 @@ None.
 
 journald is systemd's own and runs as systemd ships it. What this module adds:
 
-- **The subvolume is `noexec`**, besides `nodev` and `nosuid` as every mount
+- **The dataset is `noexec`**, besides `nodev` and `nosuid` as every mount
   here: nothing in the journal is ever run.
-- **Its mount point is atomos's.** A configuration that mounts a subvolume of
+- **Its mount point is atomos's.** A configuration that mounts a dataset of
   its own at `/var/log/journal` is refused, as one over `/usr` is.
 - **No syslog daemon and no log rotation.** Debian's systemd ships
   `/usr/lib/systemd/journald.conf.d/syslog.conf`, which has journald hand every
@@ -105,7 +104,7 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | Nothing forwarded to syslog | There is no syslog daemon and none may be installed (§12d); CIS 6.1.1.1.4 |
-| Security | The pool's subvolume `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
+| Security | The pool's dataset `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
 | Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal` | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
 | Security | Ninety days unless `keep` says otherwise | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer by default |
 | Stability | At most 64 MiB in memory; on a pool journald's share, 15 % always free | A machine never runs out of memory or of its pool for its own log; CIS 6.1.1.1.3 leaves the numbers to the site, and these are atomos's |
@@ -160,7 +159,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
 | `size` and `keep` are written as journald reads them | `2GiB` is `2G` to journald |
 | `/etc/systemd/journald.conf.d/syslog.conf` says `ForwardToSyslog=no` | Debian's file of that name is taken the place of, not changed |
-| The first pool's filesystem holds the subvolume, the second's does not | Made where the pool is made |
+| The first pool holds the dataset, the second does not | Made where the pool is made |
 | `keep` that is not days, `size` without a unit or under 64 MiB, `size` without a pool, a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
 | After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file no package ships | The package step keeps to the rule |
@@ -234,13 +233,12 @@ A machine with a pool: the journal on `system`, kept a year, and never more than
 
 ```yaml
 # archive.atomos.yaml
-storage:
-  pools:
-    - name: system
-      disks: 2
-      subvolumes:
-        - name: srv
-          path: /srv
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
 journal:
   keep: 365d
   size: 4GiB
@@ -248,7 +246,7 @@ journal:
 
 ## See also
 
-- [`storage`](storage.md) — the pools, and the mount of the journal's subvolume
+- [`storage`](storage.md) — the pools, and the mount of the journal's dataset
 - [`apt`](apt.md) — why apt and dpkg keep no log file
 - [`hardening`](hardening.md) — what every daemon atomos enables is confined to
 - [The test daemon](../boot/testd.md) — how a running machine is asked

@@ -528,12 +528,7 @@ fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Res
 /// members are whole partitions the machine creates it on (Q-370), and a
 /// disk shared with another system has none to give.
 fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<()> {
-    if let Some(pool) = config
-        .storage
-        .iter()
-        .flat_map(|storage| &storage.pools)
-        .next()
-    {
+    if let Some(pool) = config.pools.first() {
         anyhow::bail!(
             "the configuration declares the pool {}, whose members are disks of its own, and {} \
              holds another system: install the machine onto its pools' disks with --disk, or \
@@ -1671,8 +1666,8 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let (place, settings) = laptop(
             directory.path(),
-            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
-             subvolumes:\n        - name: srv\n          path: /srv\n",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             datasets:\n      - name: srv\n        path: /srv\n",
         );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");

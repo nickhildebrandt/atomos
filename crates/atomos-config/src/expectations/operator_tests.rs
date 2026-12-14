@@ -269,7 +269,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Tls(_)
         | Kind::Ntp(_)
         | Kind::Dhcp(_)
-        | Kind::Exposed(_)
+        | Kind::Reachable(_)
         | Kind::Encrypted(_)
         | Kind::Audit(_)
         | Kind::Latency(..) => return None,
@@ -351,7 +351,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             ),
         ),
         Kind::Tls(_) | Kind::Ntp(_) | Kind::Dhcp(_) => return served(test, kind, not),
-        Kind::Exposed(_) | Kind::Encrypted(_) | Kind::Audit(_) => {
+        Kind::Reachable(_) | Kind::Encrypted(_) | Kind::Audit(_) => {
             return secured(test, kind, not);
         }
         Kind::Command(_)
@@ -448,7 +448,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Ping(_)
         | Kind::Resolves(_)
         | Kind::Http(..)
-        | Kind::Exposed(_)
+        | Kind::Reachable(_)
         | Kind::Encrypted(_)
         | Kind::Audit(_)
         | Kind::Latency(..) => return None,
@@ -487,8 +487,8 @@ fn waited(
 fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     let (network, on) = (from(test)?, test.asked_at()?.value.clone());
     Some(match kind {
-        Kind::Exposed(ports) => (
-            "tests.exposed",
+        Kind::Reachable(ports) => (
+            "tests.reachable",
             ports.defined.line(),
             Level::Four,
             Check::Exposed {

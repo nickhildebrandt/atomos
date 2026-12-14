@@ -63,7 +63,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 // Over TLS, the port and the name the resolver proves follow.
                 needle: format!(
                     "forward-addr: {address}{}\n",
-                    dns.tls
+                    dns.tls_name
                         .as_ref()
                         .map_or_else(String::new, |name| format!("@{TLS_PORT}#{}", name.value))
                 ),
@@ -80,7 +80,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!(
                 "ip daddr {address} {}",
-                if dns.tls.is_some() {
+                if dns.tls_name.is_some() {
                     format!("tcp dport {TLS_PORT}")
                 } else {
                     "udp dport 53".to_owned()
@@ -90,7 +90,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Four,
             origin,
             check: Check::CommandOutputContains {
-                argv: dns.tls.as_ref().map_or_else(
+                argv: dns.tls_name.as_ref().map_or_else(
                     || {
                         vec![
                             "dig".to_owned(),
@@ -141,17 +141,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// Over TLS (`dns.tls`), nothing in the clear: every question to a resolver
+/// Over TLS (`dns.tls_name`), nothing in the clear: every question to a resolver
 /// goes to port 853, over TLS 1.3 alone.
 fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
-    let Some(name) = &dns.tls else {
+    let Some(name) = &dns.tls_name else {
         return Vec::new();
     };
     let written = |id: &str, needle: &str| Expectation {
         breaker: Breaker::OfItsKind,
         id: id.to_owned(),
         level: Level::One,
-        origin: Origin::declared("dns.tls", name.defined.line()),
+        origin: Origin::declared("dns.tls_name", name.defined.line()),
         check: Check::FileContains {
             path: CONFIGURATION.to_owned(),
             needle: needle.to_owned(),
@@ -276,7 +276,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
         // Nothing asked beyond the machine reaches anyone, and what the
         // resolver remembers forgotten.
         breaker: dropped_on_the_way_out_and(
-            &if dns.tls.is_some() {
+            &if dns.tls_name.is_some() {
                 format!("oifname != \"lo\" tcp dport {TLS_PORT}")
             } else {
                 "oifname != \"lo\" udp dport 53".to_owned()

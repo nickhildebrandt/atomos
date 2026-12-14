@@ -26,29 +26,53 @@ pub(crate) fn in_its_project(at: &Path, example: &str) {
     std::fs::copy(&project, at.join(atomos_config::project::FILE)).expect("the project");
 }
 
-/// A configuration written whole -- a fixture, a variant, a test's own --
-/// made the project of one machine it is (Q-271), in `at`: the machine's
-/// file, which a command reads. A fixture keeps a machine whole, as the
-/// tests compose it; booted, it is a machine of a project, as every one is
-/// (`atomos_testkit::project`, which a test of `atomos-modules` holds to
-/// claiming what the file claims).
-pub(crate) fn as_a_project(at: &Path, single: &str) -> PathBuf {
-    let (project, machine) = atomos_testkit::project::split(single);
-    let name = project
-        .lines()
-        .next()
-        .and_then(|line| line.strip_prefix("name: "))
-        .expect("the project's name, its machine's")
-        .to_owned();
+/// The fixture or example project whose machine's file is `machine` --
+/// its path below the crate -- copied into `at`, the machine's file as
+/// `changed` makes it of the fixture's own. Answers the machine's file,
+/// which a command reads.
+pub(crate) fn changed_in_its_project(
+    at: &Path,
+    machine: &str,
+    changed: impl FnOnce(String) -> String,
+) -> PathBuf {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(machine);
     std::fs::create_dir_all(at).expect("a directory for the project");
-    std::fs::write(at.join(atomos_config::project::FILE), project).expect("the project");
-    let file = at.join(format!("{name}.atomos.yaml"));
-    std::fs::write(&file, machine).expect("the machine");
+    in_its_project(at, machine);
+    let file = at.join(fixture.file_name().expect("the machine's file's name"));
+    std::fs::write(
+        &file,
+        changed(std::fs::read_to_string(&fixture).expect("the fixture")),
+    )
+    .expect("the machine");
+    file
+}
+
+/// The machine's file `machine` -- its path below the crate -- that has no
+/// project, as atomos's own prober has none, copied into `at` as the one
+/// machine of a project that declares nothing else, called as its file is
+/// named: what a command is given, which never reads a machine alone.
+/// Answers the machine's file.
+pub(crate) fn alone_in_a_project(at: &Path, machine: &str) -> PathBuf {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(machine);
+    let named = fixture.file_name().expect("the machine's file's name");
+    let name = named
+        .to_str()
+        .and_then(|name| name.strip_suffix(".atomos.yaml"))
+        .expect("a machine's file, named `<name>.atomos.yaml`");
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    let file = at.join(named);
+    std::fs::copy(&fixture, &file).expect("the machine");
+    std::fs::write(
+        at.join(atomos_config::project::FILE),
+        format!("name: {name}\nmachines:\n  - name: {name}\n    instances: one\n"),
+    )
+    .expect("the project");
     file
 }
 
 /// The machine whose file is `machine`, assembled with the project beside
-/// it as a build assembles it.
+/// it -- and every other machine of the project, each from its file -- as
+/// a build assembles it.
 pub(crate) fn assembled(machine: &Path) -> atomos_config::schema::Config {
     use atomos_config::project;
     let at = machine.with_file_name(project::FILE);
@@ -57,24 +81,25 @@ pub(crate) fn assembled(machine: &Path) -> atomos_config::schema::Config {
         &std::fs::read_to_string(&at).expect("the project"),
     )
     .expect("the project reads");
-    let file = machine
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let entry = read
+    let files = read
         .machines
         .iter()
-        .find(|entry| entry.file() == file)
-        .expect("the machine's entry");
+        .map(|entry| {
+            let path = machine.with_file_name(entry.file());
+            let own = project::machine(
+                &path.display().to_string(),
+                &std::fs::read_to_string(&path).expect("the machine"),
+            )
+            .expect("the machine reads");
+            (entry, path.display().to_string(), own)
+        })
+        .collect();
     let path = machine.display().to_string();
-    let own = project::machine(
-        &path,
-        &std::fs::read_to_string(machine).expect("the machine"),
-        entry,
-    )
-    .expect("the machine reads");
-    project::assemble(&read, &at.display().to_string(), entry, own, &path)
-        .expect("the machine assembles")
+    project::assemble_every(&read, &at.display().to_string(), files)
+        .expect("the machines assemble")
+        .into_iter()
+        .find_map(|(_, file, config)| (file == path).then_some(config))
+        .expect("the machine is one of its project's")
 }
 
 /// The UUID of the filesystem the virtual machine mounts by its UUID.

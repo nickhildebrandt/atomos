@@ -4,10 +4,9 @@
 
 description: The studio's router
 
-system:
-  keyboard: de
-  locale: de_DE.UTF-8
-  sleep: never
+keyboard: de
+locale: de_DE.UTF-8
+sleep: never
 
 networks:
   - network: staff
@@ -20,8 +19,6 @@ networks:
   - network: remote
     role: provider
   - network: uplink
-    role: consumer
-    address: pppoe
     pppoe:
       username: studio-hh-0042
       password: vault:uplink-login
@@ -70,5 +67,8 @@ dyndns:
   username: studio
   password: vault:dyndns-password
 
+# The line's login, the tunnel's key, the DynDNS password and the SSH host
+# key are kept in the vault, which opens with a key the installer seals to
+# this machine's TPM.
 vault:
   unlock: tpm

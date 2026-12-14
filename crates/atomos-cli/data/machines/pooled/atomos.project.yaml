@@ -1,0 +1,12 @@
+# The project of the virtual machine with a pool: that machine, on a network
+# somebody else runs, which the internet is not on.
+
+name: pooled
+
+networks:
+  - name: lan
+    internet: none
+
+machines:
+  - name: pooled
+    instances: one

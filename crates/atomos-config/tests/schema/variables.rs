@@ -3,10 +3,10 @@
 //! The variables block, read before the file can be rendered.
 
 use atomos_config::error::Error;
-use atomos_config::read;
 use indoc::indoc;
 
-use super::expect_invalid_body;
+use crate::common::projects::{FILE, alone};
+use crate::common::refusals::expect_invalid;
 
 #[test]
 fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
@@ -15,8 +15,6 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
     // The point of reading the block on its own: the rest of the file is still
     // full of tags and is not YAML anybody can parse.
     let source = indoc! {"
-        name: gw
-
         variables:
           release:
             value: 2.4.1
@@ -37,7 +35,7 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
         description: {{ release }}
         packages: [{{ release }}]
     "};
-    let variables = block_of("gw.yaml", source).expect("the block parses on its own");
+    let variables = block_of(FILE, source).expect("the block parses on its own");
     assert_eq!(variables.len(), 5);
     assert_eq!(
         variables["notes"].value.from(),
@@ -74,7 +72,7 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
 
     // And a file with no block at all is not an error; it has no variables.
     assert!(
-        block_of("gw.yaml", "name: gw\n")
+        block_of(FILE, "packages: [vim]\n")
             .expect("no block is fine")
             .is_empty()
     );
@@ -87,23 +85,22 @@ fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
     // The block is parsed out of the middle of a file, so its own line numbers
     // are useless unless they are the file's. They are.
     let source = indoc! {"
-        name: gw
         description: something
 
         variables:
           revision:
             command: [git, rev-parse]
     "};
-    let error = block_of("gw.yaml", source).expect_err("git is not an absolute path");
+    let error = block_of(FILE, source).expect_err("git is not an absolute path");
     let said = error.to_string();
-    assert!(said.contains("gw.yaml:6"), "{said}");
+    assert!(said.contains("gw.atomos.yaml:5"), "{said}");
     assert!(said.contains("PATH"), "and why: {said}");
 }
 
 #[test]
 fn a_variable_is_named_as_a_template_tag_can_hold_it() {
     use atomos_config::schema::variables::block_of;
-    let named = |name: &str| block_of("gw.yaml", &format!("variables:\n  {name}:\n    value: x\n"));
+    let named = |name: &str| block_of(FILE, &format!("variables:\n  {name}:\n    value: x\n"));
     for refused in ["Release", "1st", "_x", "a-b", "a.b", &"a".repeat(65)] {
         let error = named(refused).expect_err(refused);
         assert!(
@@ -128,7 +125,7 @@ fn a_variable_needs_exactly_one_source() {
         ),
         ("variables:\n  a: {}\n", "nothing to fill it"),
     ] {
-        let error = expect_invalid_body(body);
+        let error = expect_invalid(body);
         assert!(error.field.starts_with("variables"), "{}", error.field);
         assert!(error.problem.contains(expected), "{}", error.problem);
     }
@@ -139,8 +136,7 @@ fn a_working_directory_without_a_command_is_refused() {
     // Two fields that describe one thing, and one of them alone is a
     // misunderstanding worth naming: a file path is relative to the
     // configuration, so a directory to run in means nothing beside it.
-    let error =
-        expect_invalid_body("variables:\n  a:\n    file: VERSION\n    working_directory: src\n");
+    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
     assert!(
         error.remedy.contains("relative to the configuration"),
@@ -152,7 +148,7 @@ fn a_working_directory_without_a_command_is_refused() {
 #[test]
 fn a_time_limit_without_a_command_is_refused() {
     // Only a command can take long; a file is read and a value is written.
-    let error = expect_invalid_body("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
+    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
     assert_eq!(error.field, "variables.a.timeout");
     assert!(
         error.expected.contains("beside `command`"),
@@ -166,7 +162,7 @@ fn a_variable_that_refers_to_another_variable_is_refused_with_the_reason() {
     use atomos_config::schema::variables::block_of;
 
     let error = block_of(
-        "gw.yaml",
+        FILE,
         "variables:\n  a:\n    value: one\n  b:\n    value: \"{{ a }}\"\n",
     )
     .expect_err("one pass, no recursion");
@@ -174,7 +170,7 @@ fn a_variable_that_refers_to_another_variable_is_refused_with_the_reason() {
     assert!(said.contains("refers to another variable"), "{said}");
     assert!(said.contains("resolved once"), "{said}");
     assert!(
-        said.contains("gw.yaml:5:1:"),
+        said.contains("gw.atomos.yaml:5:1:"),
         "at the line with the tag: {said}"
     );
 }
@@ -186,9 +182,9 @@ fn a_comment_that_mentions_a_tag_is_not_a_variable() {
     use atomos_config::schema::variables::block_of;
 
     let variables = block_of(
-        "gw.yaml",
+        FILE,
         "variables:\n  # {{ a }} is the release\n  a:\n    value: one\n\
-         # use {{ a }} below\nname: gw\n",
+         # use {{ a }} below\npackages: [vim]\n",
     )
     .expect("comments are not variables");
     assert_eq!(variables.len(), 1);
@@ -209,8 +205,8 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
         ("9223372036854775808", "in quotes it is text"),
         ("-1e19", "in quotes it is text"),
     ] {
-        let source = format!("name: gw\nvariables:\n  v:\n    value: {value}\n");
-        let error = block_of("gw.yaml", &source).expect_err("no value a variable can hold");
+        let source = format!("variables:\n  v:\n    value: {value}\n");
+        let error = block_of(FILE, &source).expect_err("no value a variable can hold");
         let message = error.to_string();
         assert!(message.contains(said), "for {value}: {message}");
         assert!(
@@ -234,22 +230,22 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
         ("9223372036854775807", Datum::Number(i64::MAX)),
         ("-9223372036854775808", Datum::Number(i64::MIN)),
     ] {
-        let source = format!("name: gw\nvariables:\n  v:\n    value: {value}\n");
-        let variables = block_of("gw.yaml", &source).expect("a number a variable holds");
+        let source = format!("variables:\n  v:\n    value: {value}\n");
+        let variables = block_of(FILE, &source).expect("a number a variable holds");
         assert_eq!(variables["v"].value.from(), Some(From::Literal(held)));
     }
 }
 
 #[test]
 fn a_name_a_template_tag_could_not_hold_is_refused() {
-    let error = expect_invalid_body("variables:\n  Release Tag:\n    value: one\n");
+    let error = expect_invalid("variables:\n  Release Tag:\n    value: one\n");
     assert_eq!(error.field, "variables");
     assert!(error.found.contains("Release Tag"), "{}", error.found);
 }
 
 #[test]
 fn an_empty_command_is_refused() {
-    let error = expect_invalid_body("variables:\n  a:\n    command: []\n");
+    let error = expect_invalid("variables:\n  a:\n    command: []\n");
     assert_eq!(error.field, "variables.a.command");
     assert!(error.remedy.contains("absolute path"), "{}", error.remedy);
 }
@@ -262,17 +258,14 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     use atomos_config::schema::variables::block_of;
 
     for (block, line) in [
-        ("variables:\n  a: {}\n", 3),
-        ("variables:\n  a:\n    parse: yaml\n", 4),
-        ("variables:\n  a:\n    command: []\n", 4),
+        ("variables:\n  a: {}\n", 2),
+        ("variables:\n  a:\n    parse: yaml\n", 3),
+        ("variables:\n  a:\n    command: []\n", 3),
     ] {
-        let source = format!("name: gw\n{block}");
-        let Error::Invalid(through_the_block) = block_of("gw.yaml", &source).expect_err("refused")
-        else {
+        let Error::Invalid(through_the_block) = block_of(FILE, block).expect_err("refused") else {
             panic!("a variable on its own terms");
         };
-        let Error::Invalid(through_the_file) = read("gw.yaml", &source).expect_err("refused")
-        else {
+        let Error::Invalid(through_the_file) = alone(block).expect_err("refused") else {
             panic!("a variable on its own terms");
         };
         for error in [through_the_block, through_the_file] {
@@ -286,24 +279,20 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     }
 
     // And a working directory for something that does not run is its own line.
-    let error =
-        expect_invalid_body("variables:\n  a:\n    value: one\n    working_directory: src\n");
+    let error = expect_invalid("variables:\n  a:\n    value: one\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
-    assert_eq!(error.location.line, 5, "{}", atomos_journal::said(&error));
+    assert_eq!(error.location.line, 4, "{}", atomos_journal::said(&error));
 }
 
 #[test]
 fn yaml_the_block_itself_cannot_hold_is_reported_as_the_block() {
     use atomos_config::schema::variables::block_of;
 
-    let error = block_of(
-        "gw.yaml",
-        "name: gw\nvariables:\n  a:\n    value: [one, two\n",
-    )
-    .expect_err("an unclosed list");
+    let error =
+        block_of(FILE, "variables:\n  a:\n    value: [one, two\n").expect_err("an unclosed list");
     let said = error.to_string();
     assert!(said.contains("the variables block"), "{said}");
-    assert!(said.contains("gw.yaml:"), "and where it is: {said}");
+    assert!(said.contains("gw.atomos.yaml:"), "and where it is: {said}");
 }
 
 #[test]
@@ -316,7 +305,7 @@ fn a_value_may_be_anything_yaml_can_hold() {
     use atomos_config::schema::variables::{Datum, From, block_of};
 
     let variables = block_of(
-        "gw.yaml",
+        FILE,
         indoc! {"
             variables:
               on:
@@ -365,7 +354,7 @@ fn a_statement_inside_the_variables_block_is_refused_like_a_reference() {
     use atomos_config::schema::variables::block_of;
 
     let error = block_of(
-        "gw.yaml",
+        FILE,
         "variables:\n  a:\n    value: \"{% if true %}x{% endif %}\"\n",
     )
     .expect_err("a statement in the block");
@@ -381,15 +370,11 @@ fn only_output_is_parsed_and_only_as_yaml() {
     // A written value is already YAML; parsing it again is a misunderstanding
     // worth naming. And the format list is closed: a format nothing reads is a
     // refusal here rather than a surprise at a build.
-    let error = expect_invalid_body("variables:\n  a:\n    value: { x: 1 }\n    parse: yaml\n");
+    let error = expect_invalid("variables:\n  a:\n    value: { x: 1 }\n    parse: yaml\n");
     assert_eq!(error.field, "variables.a.parse");
 
     assert!(
-        read(
-            "gw.yaml",
-            "name: gw\nvariables:\n  a:\n    file: x.json\n    parse: json\n"
-        )
-        .is_err(),
+        alone("variables:\n  a:\n    file: x.json\n    parse: json\n").is_err(),
         "json is read as yaml, and has no key of its own"
     );
 }

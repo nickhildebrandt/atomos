@@ -1,0 +1,8 @@
+# The project of the machine installed beside another system: that machine
+# alone.
+
+name: beside
+
+machines:
+  - name: beside
+    instances: one

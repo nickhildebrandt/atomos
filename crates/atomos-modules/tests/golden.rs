@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{built, built_assembled, built_example};
+use common::{built, built_assembled, built_example, built_on};
 
 /// Every module that writes something for `built`, each held to its golden
 /// copy as the case `<module>/<case>`.
@@ -22,47 +22,53 @@ fn every_writer(built: &common::Built, case: &str) {
     }
 }
 
-/// A gateway's start: a name, and the domain it answers to.
-const NAMED: &str = "name: gw\ndomain: office.example.com\nsystem:\n  hostname: gate\n";
+/// A gateway's start: its name, `gate`, and the domain of its project.
+const NAMED: &str =
+    "name: office\ndomain: office.example.com\nmachines:\n  - name: gate\n    instances: one\n";
 
 #[test]
 fn hostname_writes_its_goldens() {
-    built(NAMED).golden("hostname", "hostname/named");
-    built("name: gw\n").golden("hostname", "hostname/unnamed");
+    built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
+        .golden("hostname", "hostname/named");
+    built("").golden("hostname", "hostname/unnamed");
 }
 
 #[test]
 fn timezone_writes_its_goldens() {
-    built("name: gw\nsystem:\n  timezone: Europe/Berlin\n").golden("timezone", "timezone/berlin");
+    built_on(
+        "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
+        "",
+    )
+    .golden("timezone", "timezone/berlin");
 }
 
 #[test]
 fn time_writes_its_goldens() {
     // A virtual machine's clock (round 16, M5.7): the hypervisor's first,
     // where that is KVM, and the unit that hands it to chrony.
-    built("name: guest\ntarget: vm\n").golden("time", "time/kvm-guest");
+    built("target: vm\n").golden("time", "time/kvm-guest");
 }
 
 #[test]
 fn memory_writes_its_goldens() {
-    built("name: gw\n").golden("memory", "memory/every-image");
+    built("").golden("memory", "memory/every-image");
 }
 
 #[test]
 fn locale_writes_its_goldens() {
-    built("name: gw\nsystem:\n  locale: de_DE.UTF-8\n").golden("locale", "locale/german");
+    built("locale: de_DE.UTF-8\n").golden("locale", "locale/german");
 }
 
 #[test]
 fn keyboard_writes_its_goldens() {
-    built("name: gw\nsystem:\n  keyboard: de\n").golden("keyboard", "keyboard/german");
+    built("keyboard: de\n").golden("keyboard", "keyboard/german");
 }
 
 #[test]
 fn sleep_writes_its_goldens() {
-    built("name: gw\nsystem:\n  sleep: never\n").golden("sleep", "sleep/never");
+    built("sleep: never\n").golden("sleep", "sleep/never");
     // Allowed, the default, said or not: nothing of atomos's about it.
-    for source in ["name: gw\n", "name: gw\nsystem:\n  sleep: allowed\n"] {
+    for source in ["", "sleep: allowed\n"] {
         let built = built(source);
         assert!(!built.writers().contains(&"sleep"), "{source}");
         assert!(built.written_by("sleep").is_empty(), "{source}");
@@ -73,8 +79,8 @@ fn sleep_writes_its_goldens() {
 fn updates_writes_its_goldens() {
     // Every machine, each on a disk with its slots (decisions 0061 and
     // 0063), the virtual machine's among them.
-    built("name: gw\n").golden("updates", "updates/on-a-disk");
-    let virtual_machine = built("name: runner\ntarget: vm\n");
+    built("").golden("updates", "updates/on-a-disk");
+    let virtual_machine = built("target: vm\n");
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
@@ -83,7 +89,7 @@ fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_addre
     // A machine whose project says where its updates come from (decision
     // 0067): the names the build's units and the program share, and what it is told --
     // each file read back by the program's own readers.
-    let mut config = atomos_config::read("gw.yaml", "name: gw\n").expect("parses");
+    let mut config = common::alone("");
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER";
     config.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
@@ -132,35 +138,41 @@ fn updates_writes_the_updater_for_a_machine_that_takes_its_updates_from_an_addre
 
 #[test]
 fn identity_writes_its_goldens() {
-    built("name: gw\ndescription: The office's gateway\n").golden("identity", "identity/described");
+    built("description: The office's gateway\n").golden("identity", "identity/described");
 }
 
 #[test]
 fn dyndns_writes_its_goldens() {
-    let keyed = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-                 consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
-                 dyndns:\n  rfc2136: ns1.example.net:5353\n  key_name: \
-                 office-update.example.net\n  key: vault:tsig\n";
-    built(keyed).golden("dyndns", "dyndns/rfc2136");
-    let behind = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
-                  consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndyndns:\n  \
-                  dyndns2: https://dyndns.example.net/nic/update\n  username: \
-                  office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
-                  every: 10min\n";
-    built(behind).golden("dyndns", "dyndns/behind-nat");
+    let keyed = "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n  \
+                 rfc2136: ns1.example.net:5353\n  key_name: office-update.example.net\n  key: \
+                 vault:tsig\n";
+    built_on(
+        "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n",
+        keyed,
+    )
+    .golden("dyndns", "dyndns/rfc2136");
+    let behind = "networks:\n  - network: lan\nvault:\n  unlock: passphrase\ndyndns:\n  \
+                  dyndns2: https://dyndns.example.net/nic/update\n  username: office\n  \
+                  password: vault:dyndns\n  address_from: https://checkip.example.net\n  every: \
+                  10min\n";
+    built_on(
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
+        behind,
+    )
+    .golden("dyndns", "dyndns/behind-nat");
 }
 
 #[test]
 fn backup_writes_its_goldens() {
     // The project's SFTP target, which the machine names.
     let project = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
-                   keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+                   keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
                    sftp://restic@nas.example.com/srv/restic\n    host_key: ssh-ed25519 \
                    AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
-    let keeper = "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
-                  disks: 1\n      mirrored: false\n      subvolumes:\n        - name: \
-                  srv\n          path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  \
-                  repository: vault:backup-repository\n";
+    let keeper = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    \
+                  disks: 1\n    mirrored: false\n    datasets:\n      - name: \
+                  srv\n        path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  \
+                  repository_key: vault:backup-repository\n";
     built_assembled(common::of_a_project(project, keeper)).golden("backup", "backup/sftp");
 }
 
@@ -168,14 +180,13 @@ fn backup_writes_its_goldens() {
 fn postgres_writes_its_goldens() {
     // Two databases on a machine with nothing to keep them on, and the same
     // on one with a pool, which the server waits for.
-    let declared = "name: gw\npostgres:\n  databases:\n    - name: wiki\n    - name: shop\n\
+    let declared = "postgres:\n  databases:\n    - name: wiki\n    - name: shop\n\
                     acknowledge:\n  - warning: databases-in-memory\n    because: a test \
                     bench, which begins empty\n";
     built(declared).golden("postgres", "postgres/in-memory");
-    let kept = "name: gw\ntarget: vm\npostgres:\n  databases:\n    - name: wiki\nstorage:\n  \
-                pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
-                subvolumes:\n        - name: srv\n          path: /srv\nvm:\n  pools:\n    \
-                - pool: data\n      size: 1GiB\n";
+    let kept = "target: vm\npostgres:\n  databases:\n    - name: wiki\n\
+                pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
     built(kept).golden("postgres", "postgres/kept");
 }
 
@@ -184,13 +195,11 @@ fn services_writes_its_goldens() {
     // The test laptop's release page (Q-332): Debian's nginx, on port 80 of
     // the home network, reading the releases' directory -- and a program the
     // image has already, on a port above 1024, reading nothing.
-    built(common::RELEASE_PAGE).golden("services", "services/release-page");
-    let unprivileged = "name: laptop\nnetworks:\n  - name: home\n    role: consumer\n    \
-                        address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n\
-                        services:\n  - name: echo\n    command: [/usr/bin/socat, \
-                        \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/7000]\n    \
-                        reachable_from: [home]\n";
-    built(unprivileged).golden("services", "services/unprivileged");
+    common::built_case(common::RELEASE_PAGE).golden("services", "services/release-page");
+    let unprivileged = "networks:\n  - network: home\nservices:\n  - name: echo\n    command: \
+                        [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    \
+                        ports: [tcp/7000]\n    reachable_from: [home]\n";
+    built_on(common::RELEASE_PAGE.0, unprivileged).golden("services", "services/unprivileged");
 }
 
 #[test]
@@ -198,10 +207,7 @@ fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall
     // -- and what every image has, the hardening, the journal, the kernel.
-    every_writer(
-        &built_example("office/gateway.atomos.yaml"),
-        "office-gateway",
-    );
+    every_writer(&built_example("office/gw01.atomos.yaml"), "office-gateway");
 }
 
 #[test]
@@ -250,28 +256,31 @@ fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
 
 #[test]
 fn kiosk_writes_its_goldens() {
-    built_example("lobby/kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
+    built_example("lobby/kiosk01.atomos.yaml").golden("kiosk", "kiosk/example");
 }
 
 #[test]
 fn drivers_writes_its_goldens() {
-    built("name: gw\ndrivers: [amd_graphics, intel_graphics, audio, wifi]\nsystem:\n  timezone: Europe/Berlin\n")
-        .golden("drivers", "drivers/four");
+    built_on(
+        "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
+        "hardware: [amd_graphics, intel_graphics, audio, wifi]\n",
+    )
+    .golden("drivers", "drivers/four");
 }
 
 #[test]
 fn wireguard_writes_its_goldens() {
-    let gateway = "name: gw\ndomain: home.arpa\n\
-                   networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-                   internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
-                   name: office\n    role: provider\n    vlan: 20\n    address: 10.98.0.1/24\ndns:\n  \
-                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
-                   wireguard:\n  - \
-                   network: vpn\n    peers:\n      - name: branch-office\n        address: 10.99.0.2\n        \
-                   key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: \
-                   51821\n    peers:\n      - name: sensor-hall\n        address: 10.98.0.2\n        key: \
+    let project = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
+                   name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                   name: branch-office\n          address: 10.99.0.2\n          key: \
+                   AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: office\n    range: \
+                   10.98.0.0/24\n    vlan: 20\n    wireguard:\n      port: 51821\n      \
+                   peers:\n        - name: sensor-hall\n          address: 10.98.0.2\n          key: \
                    +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
-    built(gateway).golden("wireguard", "wireguard/two-networks");
+    let gateway = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\n  - \
+                   network: office\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+                   149.112.112.112]\nvault:\n  unlock: passphrase\n";
+    built_on(project, gateway).golden("wireguard", "wireguard/two-networks");
 }
 
 /// The modules that write nothing in their own name, and why: what they
@@ -320,8 +329,8 @@ fn what_writes_nothing_of_its_own_writes_nothing() {
     // In every case here: a module on the list that started writing would
     // need golden cases of its own.
     for built in [
-        built_example("office/gateway.atomos.yaml"),
-        built_example("lobby/kiosk.atomos.yaml"),
+        built_example("office/gw01.atomos.yaml"),
+        built_example("lobby/kiosk01.atomos.yaml"),
     ] {
         for (module, why) in WRITE_NOTHING {
             assert_eq!(built.written_by(module), "", "{module}: {why}");

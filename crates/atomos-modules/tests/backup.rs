@@ -15,7 +15,7 @@ use common::sandboxes::Nothing;
 
 /// The project `keeper` is a machine of, and the target it declares once.
 const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - \
-                       name: keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+                       name: keeper\n    instances: one\nbackups:\n  - name: nas\n    url: \
                        sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
                        AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
 
@@ -23,9 +23,9 @@ const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\n
 /// the project's target.
 fn source(unlock: &str) -> String {
     format!(
-        "vault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         mirrored: false\n      subvolumes:\n        - name: srv\n          path: \
-         /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+        "vault:\n  unlock: {unlock}\npools:\n  - name: data\n    disks: 1\n    \
+         mirrored: false\n    datasets:\n      - name: srv\n        path: \
+         /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
          vault:backup-repository\n  every: 7d\n"
     )
 }

@@ -186,7 +186,6 @@ An installed display, with a name a person can read:
 ```yaml
 # kiosk01.atomos.yaml
 description: Display in the entrance hall
-target: installation
 ```
 
 A virtual machine built as its own disk. With no storage pool it has nowhere to

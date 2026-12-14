@@ -13,7 +13,7 @@ const NAMED: &str = "networks:\n  - network: lan\n    role: consumer\n";
 /// A project whose router `gw` provides `lan` -- 192.168.10.0/24, handing
 /// out .100 to .200 -- beside `lab`, which nobody in it provides, and the
 /// single machines `machines` after it, each with its file: entered from
-/// line 19 on, two lines each.
+/// line 20 on, two lines each.
 fn on_a_provided_lan(
     machines: &[(&str, &str)],
 ) -> Result<Vec<atomos_config::schema::Config>, Error> {
@@ -33,6 +33,7 @@ networks:
   - name: lab
     range: 10.0.0.0/24
     vlan: 30
+    internet: none
 machines:
   - name: gw
     instances: one
@@ -106,7 +107,7 @@ fn a_single_machine_s_address_is_derived_from_its_name_in_the_range_outside_the_
     // Said of the machine's entry in the project file, whose name it is.
     let desk = named(&machines, "desk");
     assert!(desk.from_the_project.iter().any(|owned| {
-        owned.field == "networks.address" && owned.written == "machines.name" && owned.at.line == 21
+        owned.field == "networks.address" && owned.written == "machines.name" && owned.at.line == 22
     }));
     // A machine that writes its address derives none.
     assert!(
@@ -263,33 +264,28 @@ fn a_class_on_a_provided_network_is_still_handed_its_address_by_dhcp() {
             .iter()
             .all(|network| network.from_the_name.is_none())
     );
-    assert!(
-        atomos_config::decisions::derive(&machines[3])
-            .iter()
-            .all(|decision| decision.about != "address")
-    );
+    // Its address is decided as handed out, never from its name (D8).
+    let decided: Vec<String> = atomos_config::decisions::derive(&machines[3])
+        .into_iter()
+        .filter(|decision| decision.about == "address")
+        .map(|decision| decision.decided)
+        .collect();
+    assert_eq!(decided, ["asked of lan's DHCP server"]);
 }
 
 #[test]
-fn an_absent_address_on_a_network_nobody_provides_is_still_refused() {
-    let refused = refused(on_a_provided_lan(&[(
-        "probe",
-        "networks:\n  - network: lab\n    role: consumer\n",
-    )]));
-    assert_eq!(refused.path, "probe.atomos.yaml");
-    assert_eq!(refused.field, "networks.address");
-    assert_eq!(
-        refused.problem,
-        "a machine on a network with no address on it"
-    );
-    assert!(
-        refused.expected.contains(
-            "derived from its name only on a network with a range that a machine of \
-                       the project provides"
-        ),
-        "{refused}"
-    );
-    assert_eq!(refused.found, "no address on \"lab\"");
+fn an_absent_address_on_a_network_nobody_provides_is_taken_by_dhcp() {
+    // Nothing derives one there, and DHCP is what a machine on somebody
+    // else's network does: the default, which nobody writes.
+    let machines = on_a_provided_lan(&[("probe", "networks:\n  - network: lab\n")])
+        .expect("the office assembles");
+    let lab = named(&machines, "probe")
+        .networks
+        .iter()
+        .find(|network| network.name.value == "lab")
+        .expect("probe is on lab");
+    assert_eq!(lab.address.value, "dhcp");
+    assert!(!lab.written_address());
 }
 
 #[test]

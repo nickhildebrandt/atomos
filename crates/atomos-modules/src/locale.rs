@@ -22,7 +22,7 @@
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
-use atomos_config::schema::{Config, System, at};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -79,12 +79,7 @@ impl Module for Locale {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let default = System::default();
-        let locale = config
-            .system
-            .as_ref()
-            .unwrap_or(&default)
-            .locale_or_default();
+        let locale = config.locale_or_default();
 
         // A locale other than the one the C library carries is a package to
         // install, and so a program run; the one it carries is two files.
@@ -101,14 +96,8 @@ impl Module for Locale {
             apt::installing(step.limited(crate::limits::INSTALLS), [PACKAGE])
         };
         Ok(vec![
-            step.with("locale", locale).declared(
-                "system.locale",
-                config
-                    .system
-                    .as_ref()
-                    .and_then(|system| system.locale.as_ref())
-                    .map(at),
-            ),
+            step.with("locale", locale)
+                .declared("locale", config.locale.as_ref().map(at)),
         ])
     }
 
@@ -128,7 +117,7 @@ impl Module for Locale {
             &SystemFile {
                 path: LOCALE_CONF.to_owned(),
                 contents: format!("LANG={locale}"),
-                because: "system.locale".to_owned(),
+                because: "locale".to_owned(),
             },
         )?;
 
@@ -145,7 +134,7 @@ impl Module for Locale {
                     // refused anything that is not UTF-8, so the second half
                     // is known rather than read off the first.
                     contents: format!("{locale} UTF-8"),
-                    because: "system.locale".to_owned(),
+                    because: "locale".to_owned(),
                 },
             )?;
         }
@@ -158,7 +147,7 @@ impl Module for Locale {
             &SystemLink {
                 path: DEFAULT_LOCALE.to_owned(),
                 target: "../locale.conf".to_owned(),
-                because: "system.locale, where PAM looks for it".to_owned(),
+                because: "locale, where PAM looks for it".to_owned(),
             },
         )?;
 

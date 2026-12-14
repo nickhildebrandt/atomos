@@ -48,7 +48,7 @@
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
-use atomos_config::schema::{Config, System, at};
+use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -118,9 +118,7 @@ impl Module for Keyboard {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let default = System::default();
-        let system = config.system.as_ref().unwrap_or(&default);
-        let layout = system.keyboard_or_default();
+        let layout = config.keyboard_or_default();
 
         Ok(vec![
             apt::installing(
@@ -131,7 +129,7 @@ impl Module for Keyboard {
                 ),
                 [APPLIES_IT],
             )
-            .declared("system.keyboard", system.keyboard.as_ref().map(at))
+            .declared("keyboard", config.keyboard.as_ref().map(at))
             .with("keyboard", layout),
         ])
     }
@@ -158,7 +156,7 @@ impl Module for Keyboard {
                     "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"{layout}\"\nXKBVARIANT=\"\"\n\
                      XKBOPTIONS=\"\"\nBACKSPACE=\"guess\"\nKEYMAP={layout}\n"
                 ),
-                because: "system.keyboard".to_owned(),
+                because: "keyboard".to_owned(),
             },
         )?;
 
@@ -169,7 +167,7 @@ impl Module for Keyboard {
             &SystemLink {
                 path: VCONSOLE.to_owned(),
                 target: "default/keyboard".to_owned(),
-                because: "system.keyboard, under the name systemd reads it".to_owned(),
+                because: "keyboard, under the name systemd reads it".to_owned(),
             },
         )?;
 

@@ -31,6 +31,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if !way.opens_at_boot() {
         return Vec::new();
     }
+    // Only a vault opened at boot is claimed, and none opens by itself yet:
+    // the TPM, the one default, is the installer's to seal (M8.4).
     let origin = || Origin::declared("vault.unlock", vault.value.unlock.defined.line());
     // What systemd shows of the keyring's `property`, holding `needle`.
     let shows = |property: &str, needle: String| Check::CommandOutputContains {
@@ -99,7 +101,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // says so once it opened the runtime vault there, and not where the pool
     // was not mounted -- and the pool's dataset is what is mounted there.
     if let Some(pool) = config.runtime_vault_pool() {
-        let origin = || Origin::declared("storage.pools", pool.name.defined.line());
+        let origin = || Origin::declared("pools", pool.name.defined.line());
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:runtime_kept".to_owned(),

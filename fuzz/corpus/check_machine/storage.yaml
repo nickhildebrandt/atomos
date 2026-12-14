@@ -1,0 +1,7 @@
+pools:
+  - name: p
+    disks: 2
+    layout: mirror
+    datasets:
+      - name: s
+        path: /srv

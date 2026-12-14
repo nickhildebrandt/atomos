@@ -7,13 +7,71 @@
 //! What is asserted is that each decision is there, that it says what it was
 //! derived from, and that it changes when what it was derived from does.
 
+mod common;
+
 use atomos_config::decisions::{Decision, derive};
-use atomos_config::read;
+use atomos_config::project;
 use indoc::indoc;
 
+use common::projects::{alone, machine, on};
+
+/// What the machine `gw`, its file `source` alone, decides.
 fn decided(source: &str) -> Vec<Decision> {
-    derive(&read("gw.yaml", source).expect("the fixture parses"))
+    derive(&alone(source).expect("the fixture assembles"))
 }
+
+/// What the machine `gw`, its file `source` in a project of `blocks`,
+/// decides.
+fn decided_on(blocks: &str, source: &str) -> Vec<Decision> {
+    derive(&on(blocks, source).expect("the fixture assembles"))
+}
+
+/// What the machine `name` decides, of a project `project_source` whose
+/// machines' files are `files`, each by its machine's name.
+fn decided_in(project_source: &str, files: &[(&str, &str)], name: &str) -> Vec<Decision> {
+    let read = project::read(project::FILE, project_source).expect("the project reads");
+    let machines = read
+        .machines
+        .iter()
+        .map(|entry| {
+            let (_, text) = files
+                .iter()
+                .find(|(file, _)| *file == entry.name.value)
+                .unwrap_or_else(|| panic!("no file for {}", entry.name.value));
+            let path = entry.file();
+            let file = project::machine(&path, text)
+                .unwrap_or_else(|error| panic!("{path} reads:\n{}", atomos_journal::said(&error)));
+            (entry, path, file)
+        })
+        .collect();
+    let assembled = project::assemble_every(&read, project::FILE, machines)
+        .unwrap_or_else(|error| panic!("the project assembles:\n{}", atomos_journal::said(&error)));
+    let (_, _, config) = assembled
+        .into_iter()
+        .find(|(entry, _, _)| entry.name.value == name)
+        .unwrap_or_else(|| panic!("no machine {name}"));
+    derive(&config)
+}
+
+/// Every decision about `what`.
+fn all_about<'a>(decisions: &'a [Decision], what: &str) -> Vec<&'a Decision> {
+    decisions
+        .iter()
+        .filter(|decision| decision.about == what)
+        .collect()
+}
+
+/// A project's private network `gw` provides, and an uplink the internet
+/// reaches into.
+const PRIVATE_AND_WAN: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: private
+        range: 192.168.10.0/24
+        vlan: 130
+      - name: wan
+        internet: exposed
+"};
 
 fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
     decisions
@@ -24,23 +82,17 @@ fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
 
 #[test]
 fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
-    let decisions = decided(indoc! {"
-        name: gw
-        domain: home.arpa
+    let source = indoc! {"
         vault:
           unlock: passphrase
         networks:
-          - name: private
+          - network: private
             role: provider
-            vlan: 130
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
+          - network: wan
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
-    "});
+    "};
+    let decisions = decided_on(PRIVATE_AND_WAN, source);
     let resolver = about(&decisions, "resolver");
     assert_eq!(resolver.decided, "this machine, on the loopback");
     assert!(resolver.because.contains("private"), "{resolver:?}");
@@ -53,30 +105,13 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
         "every answer checked against the root's keys"
     );
     assert!(dnssec.because.contains("its clients ask it"), "{dnssec:?}");
-    let unchecked = decided(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        networks:
-          - name: private
-            role: provider
-            vlan: 130
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-          dnssec: false
-    "});
+    let unchecked = decided_on(PRIVATE_AND_WAN, &format!("{source}  dnssec: false\n"));
     let dnssec = about(&unchecked, "dnssec");
     assert_eq!(dnssec.decided, "answers passed on unchecked");
-    assert_eq!(dnssec.because, "`dns.dnssec` at line 16 says so");
+    assert_eq!(dnssec.because, "`dns.dnssec` at line 9 says so");
     // A machine that runs no resolver decides nothing about it.
     assert!(
-        !decided("name: gw\n")
+        !decided("")
             .iter()
             .any(|decision| decision.about == "dnssec")
     );
@@ -84,13 +119,10 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
 
 #[test]
 fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
-    let decisions = decided(indoc! {"
-        name: laptop
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-    "});
+    let decisions = decided_on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    );
     assert_eq!(
         about(&decisions, "resolver").decided,
         "whatever the network hands out"
@@ -101,7 +133,7 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 
     // And a machine on no network of its own making says that instead, rather
     // than blaming a role nobody wrote.
-    let alone = decided("name: gw\n");
+    let alone = decided("");
     assert!(
         about(&alone, "forwarding").because.contains("no network"),
         "{alone:?}"
@@ -109,9 +141,8 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 }
 
 /// An installation with one pool, which is what makes it persistent.
-const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      \
-                           disks: 1\n      mirrored: false\n      subvolumes:\n        \
-                           - name: srv\n          path: /srv\n";
+const WITH_A_POOL: &str = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                           datasets:\n      - name: srv\n        path: /srv\n";
 
 #[test]
 fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
@@ -122,7 +153,7 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
     assert_eq!(kept.decided, "on the pool data");
     assert!(kept.because.contains("default"), "{kept:?}");
 
-    let written = decided(&WITH_A_POOL.replace("name: gw\n", "name: gw\ntarget: installation\n"));
+    let written = decided(&format!("target: installation\n{WITH_A_POOL}"));
     assert!(
         about(&written, "persistence")
             .because
@@ -131,7 +162,7 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
 
     // Persistence is the configuration's, not the delivery's (Q-114): an
     // installation without a pool keeps nothing either.
-    let nothing_kept = decided("name: gw\n");
+    let nothing_kept = decided("");
     assert_eq!(
         about(&nothing_kept, "persistence").decided,
         "none: a stateless image"
@@ -146,26 +177,23 @@ fn a_machine_with_a_pool_is_told_its_filesystem_is_zfs_and_one_without_is_told_n
     assert!(said.because.contains("decision 0054"), "{said:?}");
     assert!(said.because.contains("Secure Boot db key"), "{said:?}");
     assert!(
-        decided(
-            "name: gw
-"
-        )
-        .iter()
-        .all(|decision| decision.about != "filesystem"),
+        decided("")
+            .iter()
+            .all(|decision| decision.about != "filesystem"),
         "a stateless image has no filesystem of its own to decide"
     );
 }
 
 #[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
-    let stateless = decided("name: gw\n");
+    let stateless = decided("");
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
     assert!(said.because.contains("installer"), "{said:?}");
     assert!(!said.because.contains("mounts"), "{said:?}");
     // A filesystem somebody else made does outlive a boot, and the decision
     // does not say otherwise.
-    let mounting = decided("name: gw\nmounts:\n  - path: /srv/cache\n    label: cache\n");
+    let mounting = decided("mounts:\n  - path: /srv/cache\n    label: cache\n");
     let said = about(&mounting, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
     assert!(
@@ -182,7 +210,7 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
 fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
     // Q-136: on the first pool where there is one, in memory where there is
     // not -- and whether the days and the size are somebody's or atomos's.
-    let said = about(&decided("name: gw\n"), "journal").clone();
+    let said = about(&decided(""), "journal").clone();
     assert_eq!(said.decided, "in memory, at most 64 MiB, 90 days");
     assert!(said.because.contains("no pool"), "{said:?}");
     assert!(said.because.contains("atomos's own"), "{said:?}");
@@ -213,7 +241,7 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
     // Q-150: PTB's and Netnod's over NTS where nothing is written; the
     // configuration's own where it names them -- over NTS too, as atomos
     // never keeps its clock over plain NTP (Q-243).
-    let said = about(&decided("name: gw\n"), "clock").clone();
+    let said = about(&decided(""), "clock").clone();
     assert_eq!(
         said.decided,
         "kept from ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, \
@@ -221,53 +249,48 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
     );
     assert!(said.because.contains("is not written"), "{said:?}");
 
-    let said = about(
-        &decided("name: gw\ntime:\n  servers: [clock.example.net]\n"),
-        "clock",
-    )
-    .clone();
+    let said = about(&decided("time:\n  servers: [clock.example.net]\n"), "clock").clone();
     assert_eq!(said.decided, "kept from clock.example.net, over NTS");
-    assert_eq!(said.because, "`time.servers` names them at line 3");
+    assert_eq!(said.because, "`time.servers` names them at line 2");
 }
 
 #[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     // Q-336: what is named for it, service by service, and in so many words
     // nothing else -- or nothing at all.
-    let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-                  role: consumer\n    address: dhcp\n    internet: exposed\n  - name: lan\n    \
-                  role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
+    let project = "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: \
+                   exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n";
+    let public = "networks:\n  - network: uplink\n  - network: lan\n    role: provider\ndns:\n  \
                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
-    let said = about(&decided(public), "exposure").clone();
+    let said = about(&decided_on(project, public), "exposure").clone();
     assert_eq!(said.decided, "nothing");
     assert!(
         said.because
             .contains("the internet reaches into uplink, and reaches what is named for it"),
         "{said:?}"
     );
-    let exposed = format!(
-        "{public}wireguard:\n  - network: lan\n    peers:\n      - name: \
-         phone\n        address: 192.168.10.30\n        key: \
-         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+    let tunnelled = format!(
+        "{project}    wireguard:\n      peers:\n        - name: phone\n          address: \
+         192.168.10.30\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     );
-    let said = about(&decided(&exposed), "exposure").clone();
+    let said = about(&decided_on(&tunnelled, public), "exposure").clone();
     assert_eq!(
         said.decided,
         "WireGuard into lan on udp/51820, and nothing else"
     );
     // A public service is said beside it.
     let public_service = format!(
-        "{exposed}services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+        "{public}services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
          [tcp/443]\n    reachable_from: [uplink]\n"
     );
-    let said = about(&decided(&public_service), "exposure").clone();
+    let said = about(&decided_on(&tunnelled, &public_service), "exposure").clone();
     assert!(
         said.decided.contains("on tcp/443") && said.decided.ends_with(", and nothing else"),
         "{said:?}"
     );
     // A machine on no internet has nothing to say of it.
     assert!(
-        !decided("name: gw\n")
+        !decided("")
             .iter()
             .any(|decision| decision.about == "exposure")
     );
@@ -278,22 +301,22 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     // Multi-WAN (Q-272): fibre first, DSL next, each one the internet reaches
     // into -- its order said with the metrics its places derive, and what
     // the internet reaches said once, though it is opened on each.
-    let source = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: dsl\n    \
-                  role: consumer\n    address: dhcp\n    internet: exposed\n    priority: 2\n  \
-                  - name: fibre\n    role: consumer\n    address: dhcp\n    internet: exposed\n    \
-                  priority: 1\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-                  192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-                  unlock: passphrase\nwireguard:\n  - network: lan\n    peers:\n      - name: \
-                  phone\n        address: 192.168.10.30\n        key: \
-                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
-    let all = decided(source);
+    let project = "domain: office.example.com\nnetworks:\n  - name: dsl\n    internet: \
+                   exposed\n  - name: fibre\n    internet: exposed\n  - name: lan\n    range: \
+                   192.168.10.0/24\n    vlan: 10\n    wireguard:\n      peers:\n        - name: \
+                   phone\n          address: 192.168.10.30\n          key: \
+                   AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+    let source = "networks:\n  - network: dsl\n    priority: 2\n  - network: fibre\n    \
+                  priority: 1\n  - network: lan\n    role: provider\ndns:\n  upstream: \
+                  [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
+    let all = decided_on(project, source);
     let ways = about(&all, "ways out");
     assert!(
         ways.decided
             .starts_with("fibre (metric 100), then dsl (metric 200): the first while it is up"),
         "{ways:?}"
     );
-    assert!(ways.because.contains("at lines 13 and 8"), "{ways:?}");
+    assert!(ways.because.contains("at lines 5 and 3"), "{ways:?}");
     let exposure = about(&all, "exposure");
     assert_eq!(
         exposure.decided,
@@ -307,7 +330,7 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     );
     // One way out has no order to say.
     assert!(
-        !decided("name: gw\n")
+        !decided("")
             .iter()
             .any(|decision| decision.about == "ways out")
     );
@@ -315,12 +338,14 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
 
 #[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
-    let source = "name: gw\n";
+    let source = "";
     assert_eq!(decided(source), decided(source));
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
     assert_eq!(
         order,
         [
+            "host name",
+            "timezone",
             "resolver",
             "forwarding",
             "persistence",
@@ -333,18 +358,16 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
 
 #[test]
 fn a_wireless_card_says_which_country_it_was_given_and_why() {
-    let decisions = decided(indoc! {"
-        name: gw
-        system:
-          timezone: Europe/Vienna
-        drivers: [wifi]
-    "});
+    let decisions = decided_on(
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [wifi]\n",
+    );
     let country = about(&decisions, "wireless country");
     assert_eq!(country.decided, "AT");
     assert!(country.because.contains("Europe/Vienna"), "{country:?}");
 
     // A machine with no wireless card has no country to decide.
-    let wired = decided("name: gw\ndrivers: [audio]\n");
+    let wired = decided("hardware: [audio]\n");
     assert!(!wired.iter().any(|d| d.about == "wireless country"));
 }
 
@@ -352,26 +375,21 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
 fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     // Q-071: with a data partition it keeps like an installation, without
     // one nothing outlives a boot -- derived, and said.
-    let stateless = decided("name: runner\ntarget: vm\n");
+    let stateless = decided("target: vm\n");
     let kept = about(&stateless, "persistence");
     assert_eq!(kept.decided, "none: a stateless image");
     assert!(kept.because.contains("no pool"), "{kept:?}");
 
     let stateful = decided(indoc! {"
-        name: runner
         target: vm
-        storage:
-          pools:
-            - name: data
-              disks: 1
-              mirrored: false
-              subvolumes:
-                - name: work
-                  path: /srv/work
-        vm:
-          pools:
-            - pool: data
-              size: 8GiB
+        pools:
+          - name: data
+            capacity: 8GiB
+            disks: 1
+            mirrored: false
+            datasets:
+              - name: work
+                path: /srv/work
     "});
     let kept = about(&stateful, "persistence");
     assert_eq!(kept.decided, "on the pool data");
@@ -409,9 +427,237 @@ fn the_arc_s_share_of_the_memory_is_derived_from_what_else_the_machine_runs() {
         assert!(arc.because.contains(why), "{arc:?}");
     }
     assert!(
-        decided("name: gw\n")
-            .iter()
-            .all(|decision| decision.about != "arc"),
+        decided("").iter().all(|decision| decision.about != "arc"),
         "a machine without a pool has no ARC"
+    );
+}
+
+#[test]
+fn a_machine_s_host_name_is_its_name_in_the_project_and_a_class_s_device_s_is_derived() {
+    // No file writes a host name: a single machine's is its entry's name,
+    // said with the line it is at; a class's device's is the class's name
+    // and digits of its machine ID (Q-273).
+    let single = about(&decided(""), "host name").clone();
+    assert_eq!(single.decided, "gw");
+    assert_eq!(single.because, "its name in the project, line 3");
+    let class = machine(
+        "name: lobby\nmachines:\n  - name: kiosk\n    instances: many\n",
+        "kiosk",
+        "",
+    )
+    .expect("assembles");
+    let said = about(&derive(&class), "host name").clone();
+    assert_eq!(
+        said.decided,
+        "kiosk-<the first eight digits of its machine ID>"
+    );
+    assert_eq!(
+        said.because,
+        "kiosk is a class, `instances: many`: each device is named at its first boot, apart \
+         from the others"
+    );
+}
+
+#[test]
+fn a_machine_s_timezone_is_its_site_s_and_utc_at_none() {
+    let vienna = decided_on("sites:\n  - name: here\n    timezone: Europe/Vienna\n", "");
+    let said = about(&vienna, "timezone");
+    assert_eq!(said.decided, "Europe/Vienna");
+    assert_eq!(
+        said.because,
+        "its site's `timezone`, line 3 of the project file"
+    );
+    let nowhere = decided("");
+    let said = about(&nowhere, "timezone");
+    assert_eq!(said.decided, atomos_config::schema::DEFAULT_TIMEZONE);
+    assert_eq!(said.because, "the project names no site for it");
+}
+
+/// A project of a router, which provides `lan` and goes out by `wan`, and a
+/// desk on `lan`, neither of whose files writes an address.
+const ROUTED: &str = indoc! {"
+    name: office
+    domain: office.example.com
+    networks:
+      - name: wan
+        internet: exposed
+      - name: lan
+        range: 192.168.10.0/24
+        vlan: 10
+    machines:
+      - name: router
+        instances: one
+      - name: desk
+        instances: one
+"};
+
+/// The router's file in [`ROUTED`].
+const ROUTER: &str = indoc! {"
+    vault:
+      unlock: passphrase
+    networks:
+      - network: wan
+      - network: lan
+        role: provider
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+"};
+
+/// What [`ROUTER`] adds to route `lan` out by `wan`.
+const ROUTE: &str = "firewall:\n  routes:\n    - from: lan\n      to: wan\n";
+
+#[test]
+fn an_address_nothing_writes_and_no_name_leads_to_is_said_with_where_it_comes_from() {
+    // A provider's is its range's first host; one on somebody else's
+    // network is asked of its DHCP server (D5, D8).
+    let files = [
+        ("router", ROUTER),
+        ("desk", "networks:\n  - network: lan\n"),
+    ];
+    let router = decided_in(ROUTED, &files, "router");
+    let said: Vec<(&str, &str)> = all_about(&router, "address")
+        .into_iter()
+        .map(|decision| (decision.decided.as_str(), decision.because.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "asked of wan's DHCP server",
+                "nothing writes one, and the network hands its machines theirs"
+            ),
+            (
+                "192.168.10.1/24 on lan",
+                "this machine provides lan: its range's first host"
+            ),
+        ]
+    );
+    // The desk's on lan is its name's, which is said as that, once.
+    let desk = decided_in(ROUTED, &files, "desk");
+    let said = all_about(&desk, "address");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].decided.ends_with(" on lan, from its name"),
+        "{said:?}"
+    );
+    // A session's is the session's; an address written is no decision.
+    let dialled = decided_on(
+        "networks:\n  - name: external\n    internet: exposed\n  - name: office\n    range: \
+         192.168.20.0/24\n    internet: none\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: external\n    pppoe:\n      \
+         username: isp\n      password: vault:isp\n  - network: office\n    address: \
+         192.168.20.5\n",
+    );
+    let said: Vec<(&str, &str)> = all_about(&dialled, "address")
+        .into_iter()
+        .map(|decision| (decision.decided.as_str(), decision.because.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [(
+            "the PPPoE session's on external",
+            "its `pppoe` block dials the session, which is given the address"
+        )]
+    );
+}
+
+#[test]
+fn a_way_out_the_project_derives_is_said_and_one_of_the_machine_s_own_is_not() {
+    // The desk is on one network whose provider routes it to the internet:
+    // that is its way out, though nothing writes it (Q-272).
+    let router = format!("{ROUTER}{ROUTE}");
+    let desk = "networks:\n  - network: lan\n";
+    let files = [("router", router.as_str()), ("desk", desk)];
+    let desk = decided_in(ROUTED, &files, "desk");
+    let said = about(&desk, "way out");
+    // Its address is from its name, fixed: the provider is its router.
+    assert!(
+        said.decided.starts_with("lan, through its provider at "),
+        "{said:?}"
+    );
+    // Taken by DHCP from the run the router hands out, the router comes with
+    // the address.
+    let handing = ROUTED.replace(
+        "    vlan: 10\n",
+        "    vlan: 10\n    dhcp: 192.168.10.100-192.168.10.199\n",
+    );
+    let leased = [
+        ("router", router.as_str()),
+        ("desk", "networks:\n  - network: lan\n    address: dhcp\n"),
+    ];
+    assert_eq!(
+        about(&decided_in(&handing, &leased, "desk"), "way out").decided,
+        "lan"
+    );
+    assert_eq!(
+        said.because,
+        "the one network desk is on whose provider routes it to the internet"
+    );
+    // The router's own way out is the project's to say, not derived.
+    assert!(
+        all_about(&decided_in(ROUTED, &files, "router"), "way out").is_empty(),
+        "the router goes out by its own"
+    );
+    // Written, the way out is stated, and nothing is derived.
+    let written = [
+        ("router", router.as_str()),
+        (
+            "desk",
+            "networks:\n  - network: lan\n    address: dhcp\n    way_out: true\n",
+        ),
+    ];
+    assert_eq!(
+        all_about(&decided_in(&handing, &written, "desk"), "way out"),
+        Vec::<&Decision>::new()
+    );
+}
+
+#[test]
+fn each_backup_key_atomos_makes_is_said_with_the_entry_it_keeps_it_in() {
+    // Round 15, V6: a key the file does not name is atomos's own, made in
+    // the vault where it lacks it.
+    let project = "name: office\nmachines:\n  - name: files\n    instances: one\nbackups:\n  - \
+                   name: nas\n    url: sftp://restic@nas.example.com/srv/restic\n    host_key: \
+                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+    let pooled = |backup: &str| {
+        let source = format!(
+            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: \
+             false\n    datasets:\n      - name: srv\n        path: /srv\nbackup:\n  to: nas\n\
+             {backup}"
+        );
+        derive(&machine(project, "files", &source).expect("assembles"))
+    };
+    let neither = pooled("");
+    let said: Vec<(&str, &str)> = all_about(&neither, "backup")
+        .into_iter()
+        .map(|decision| (decision.decided.as_str(), decision.because.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                "logs in with backup_login_files, a key atomos makes and keeps in the vault",
+                "`backup.login_key` is not written: its public half is put beside the \
+                 project's keys, for the target `nas` to admit"
+            ),
+            (
+                "encrypts with backup_repository_files, a key atomos makes, keeps in the vault \
+                 and never renews",
+                "`backup.repository_key` is not written: the repository's data is encrypted \
+                 with it for as long as it is kept"
+            ),
+        ]
+    );
+    // A key the file names is the person's, and no decision.
+    let login = pooled("  login_key: vault:backup-ssh\n");
+    let said = all_about(&login, "backup");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].decided.starts_with("encrypts with "), "{said:?}");
+    assert_eq!(
+        all_about(
+            &pooled("  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n"),
+            "backup"
+        ),
+        Vec::<&Decision>::new()
     );
 }

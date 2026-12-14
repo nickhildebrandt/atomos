@@ -4,9 +4,10 @@
 //! out of text that is not YAML yet, the values rendered into it, and what
 //! comes out parsed (§7: every parser boundary; §14b).
 //!
-//! `read_config` starts where this ends. Between the two is a textual slice
-//! of the block, a template engine and a renderer -- three places a strange
-//! input could go wrong before the parser sees anything.
+//! `check_machine` starts where this ends, with the machine's file's parser,
+//! `project::machine`. Between the two is a textual slice of the block, a
+//! template engine and a renderer -- three places a strange input could go
+//! wrong before the parser sees anything.
 //!
 //! Only literal values are resolved. A `file:` or a `command:` is the build
 //! machine's to read and run, and a fuzzer that ran the commands its inputs
@@ -41,7 +42,7 @@ fn exercise(data: &[u8]) {
     let Ok(rendered) = atomos_engine::variables::rendered("fuzz.yaml", source, &resolved) else {
         return;
     };
-    let _ = atomos_config::read("fuzz.yaml", &rendered);
+    let _ = atomos_config::project::machine("fuzz.atomos.yaml", &rendered);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

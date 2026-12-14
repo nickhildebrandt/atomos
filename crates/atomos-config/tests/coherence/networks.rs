@@ -6,48 +6,58 @@
 
 use indoc::indoc;
 
-use super::accepts;
-use crate::common::refusals::{expect_contradiction, expect_invalid};
+use super::{accepts_on, gateway, providing};
+use crate::common::projects::on;
+use crate::common::refusals::{expect_contradiction_on, expect_invalid_on};
+
+/// The resolvers a machine that serves a network forwards to.
+const UPSTREAM: &str = "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
 #[test]
-fn two_networks_under_one_name_are_rejected_naming_both() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        networks:
-          - name: private
-            role: provider
-            vlan: 10
-            address: 192.168.10.1/24
-          - name: private
-            role: provider
-            vlan: 20
-            address: 192.168.20.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
-    assert_eq!(c.primary.location.line, 10);
-    assert_eq!(
-        c.related[0].location.line, 6,
-        "the first one must be named too"
+fn two_networks_under_one_name_are_rejected_at_the_second() {
+    let refused = expect_invalid_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                range: 192.168.10.0/24
+                vlan: 10
+              - name: private
+                range: 192.168.20.0/24
+                vlan: 20
+              - name: wan
+                internet: exposed
+        "},
+        &providing(UPSTREAM),
     );
+    assert_eq!(
+        (
+            refused.path.as_str(),
+            refused.field.as_str(),
+            refused.location.line
+        ),
+        ("atomos.project.yaml", "networks.name", 6)
+    );
+    assert_eq!(refused.problem, "the same network twice");
 }
 
 #[test]
 fn a_provider_that_asks_for_an_address_is_rejected() {
-    for address in ["dhcp", "pppoe"] {
-        let c = expect_contradiction(&format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
-        ));
+    // By DHCP, or by a PPPoE session, which is where its address would
+    // come from.
+    for asks in [
+        "    address: dhcp\n",
+        "    pppoe:\n      username: isp\n      password: vault:pppoe-isp\n",
+    ] {
+        let c = expect_contradiction_on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    \
+                 role: provider\n{asks}"
+            ),
+        );
         assert_eq!(c.primary.field, "networks.role");
-        assert_eq!(c.related[0].field, "networks.address");
+        assert_eq!(c.related[0].field, "networks.address", "{asks}");
         assert!(
             c.remedy.contains("nobody else on this network to ask"),
             "{}",
@@ -58,7 +68,11 @@ fn a_provider_that_asks_for_an_address_is_rejected() {
 
 #[test]
 fn a_consumer_may_ask_for_an_address() {
-    accepts("name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n");
+    let wan = "networks:\n  - name: wan\n    internet: none\n";
+    accepts_on(wan, "networks:\n  - network: wan\n    address: dhcp\n");
+    // Which is what it does where nothing is written.
+    let config = accepts_on(wan, "networks:\n  - network: wan\n");
+    assert_eq!(config.networks[0].address.value, "dhcp");
 }
 
 #[test]
@@ -66,7 +80,13 @@ fn no_interface_sits_on_an_address_no_host_holds() {
     // Whatever the role: a consumer on its network's broadcast address
     // answers every ARP query for the whole segment, and a provider there
     // has clients looking for it at an address nobody can answer from.
-    for role in ["role: provider\n    vlan: 20", "role: consumer"] {
+    for (project, role) in [
+        (
+            "networks:\n  - name: lan\n    vlan: 20\n",
+            "    role: provider\n",
+        ),
+        ("networks:\n  - name: lan\n    internet: none\n", ""),
+    ] {
         for (address, expected) in [
             ("192.168.10.0/24", "network's own address"),
             ("192.168.10.255/24", "broadcast address"),
@@ -78,9 +98,10 @@ fn no_interface_sits_on_an_address_no_host_holds() {
             // number: refused, and without a panic.
             ("10.0.0.5/0", "a /0"),
         ] {
-            let invalid = expect_invalid(&format!(
-                "name: gw\nnetworks:\n  - name: lan\n    {role}\n    address: {address}\n"
-            ));
+            let invalid = expect_invalid_on(
+                project,
+                &format!("networks:\n  - network: lan\n{role}    address: {address}\n"),
+            );
             assert_eq!(invalid.field, "networks.address", "for {address}");
             assert!(
                 invalid.problem.contains(expected),
@@ -91,32 +112,33 @@ fn no_interface_sits_on_an_address_no_host_holds() {
     }
     // The two ends of a point-to-point link, and one address alone.
     for address in ["100.64.0.0/31", "100.64.0.1/31", "100.64.0.7/32"] {
-        accepts(&format!(
-            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: {address}\n"
-        ));
+        accepts_on(
+            "networks:\n  - name: wan\n    internet: none\n",
+            &format!("networks:\n  - network: wan\n    address: {address}\n"),
+        );
     }
 }
 
 #[test]
 fn an_upstream_resolver_cannot_be_this_machine() {
     // Forwarding to ourselves is the loop the loopback refusal is about, by
-    // another address: every query waits for itself and times out.
+    // another address: every query waits for itself and times out. The
+    // machine's own is the first host of its network's range.
     for (resolver, expected) in [
         ("192.168.10.1", "this machine's own address"),
         ("192.168.10.255", "broadcast address"),
     ] {
-        let c = expect_contradiction(&format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
-        ));
+        let c = expect_contradiction_on(
+            &gateway(20),
+            &providing(&format!("dns:\n  upstream: [9.9.9.9, {resolver}]\n")),
+        );
         assert!(
             c.problem.contains(expected),
             "for {resolver}: {}",
             c.problem
         );
         assert_eq!(c.primary.field, "dns.upstream");
-        assert_eq!(c.related[0].field, "networks.address");
+        assert_eq!(c.related[0].field, "atomos.project.yaml: networks.range");
     }
 }
 
@@ -126,24 +148,26 @@ fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
     // across the link from 100.64.0.0, and often its resolver too.
     let file = |resolver: &str| {
         format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
-             address: 100.64.0.0/31\n    internet: exposed\n    gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
+             role: provider\n  - network: wan\n    address: 100.64.0.0/31\n    \
+             gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
         )
     };
-    accepts(&file("100.64.0.1"));
-    let c = expect_contradiction(&file("100.64.0.0"));
+    accepts_on(&gateway(20), &file("100.64.0.1"));
+    let c = expect_contradiction_on(&gateway(20), &file("100.64.0.0"));
     assert!(c.problem.contains("own address"), "{}", c.problem);
 }
 
 #[test]
 fn a_provider_needs_room_to_hand_out_addresses() {
     for address in ["192.168.10.1/31", "192.168.10.1/32"] {
-        let c = expect_contradiction(&format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
-        ));
+        let c = expect_contradiction_on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 30\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    \
+                 role: provider\n    address: {address}\n"
+            ),
+        );
         assert!(
             c.primary.note.contains("no room"),
             "for {address}: {}",
@@ -156,92 +180,59 @@ fn a_provider_needs_room_to_hand_out_addresses() {
 fn a_subnet_inside_another_network_is_an_overlap() {
     // The case a naive mask comparison misses: the second is contained in the
     // first, and they have different prefix lengths.
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        networks:
-          - name: private
-            role: provider
-            vlan: 30
-            address: 192.168.10.1/24
-          - name: guest
-            role: provider
-            vlan: 40
-            address: 192.168.10.129/25
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
+    let c = expect_contradiction_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                range: 192.168.10.0/24
+                vlan: 30
+              - name: guest
+                range: 192.168.10.128/25
+                vlan: 40
+              - name: wan
+                internet: exposed
+        "},
+        &providing("  - network: guest\n    role: provider\ndns:\n  upstream: [9.9.9.9]\n"),
+    );
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
-    assert_eq!(c.primary.location.line, 13);
-    assert_eq!(c.related[0].location.line, 9);
+    assert_eq!(c.path, "atomos.project.yaml");
+    assert_eq!(c.primary.location.line, 7);
+    assert_eq!(c.related[0].location.line, 4);
+}
+
+/// A project of two networks the machine runs, `private` and `guest`, each
+/// on VLAN `vlans`, the internet's, `wan`, and `more` after them.
+fn two_served(vlans: (u16, u16), more: &str) -> String {
+    format!(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: {}\n  - name: guest\n    range: 192.168.20.0/24\n    vlan: {}\n  - name: wan\n    \
+         internet: exposed\n{more}",
+        vlans.0, vlans.1
+    )
+}
+
+/// The machine that runs both, with `more` among its networks.
+fn serving_two(more: &str) -> String {
+    providing(&format!(
+        "  - network: guest\n    role: provider\n{more}{UPSTREAM}"
+    ))
 }
 
 #[test]
 fn networks_that_do_not_overlap_are_accepted() {
-    accepts(indoc! {"
-        name: gw
-        domain: home.arpa
-        networks:
-          - name: private
-            role: provider
-            vlan: 50
-            address: 192.168.10.1/24
-          - name: guest
-            role: provider
-            vlan: 60
-            address: 192.168.20.1/24
-          - name: external
-            role: consumer
-            address: pppoe
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
-    "});
-}
-
-fn nets(body: &str) -> String {
-    format!("name: gw\n{body}")
-}
-
-/// The same, on a machine that serves a network, which needs the instance's
-/// domain (Q-278) -- and with it the vault its CA's root is in.
-fn under_the_domain(body: &str) -> String {
-    format!("name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n{body}")
+    accepts_on(
+        &two_served((50, 60), "  - name: external\n    internet: none\n"),
+        &serving_two(
+            "  - network: external\n    pppoe:\n      username: ISP-user\n      \
+             password: vault:pppoe-isp\n",
+        ),
+    );
 }
 
 #[test]
 fn two_networks_on_one_vlan_are_refused() {
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            address: 192.168.10.1/24
-            vlan: 10
-          - name: guest
-            role: provider
-            address: 192.168.20.1/24
-            vlan: 10
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
+    let c = expect_contradiction_on(&two_served((10, 10), ""), &serving_two(""));
     assert_eq!(c.primary.field, "networks.vlan");
     assert!(c.remedy.contains("one broadcast domain"), "{}", c.remedy);
 }
@@ -250,18 +241,11 @@ fn two_networks_on_one_vlan_are_refused() {
 fn two_networks_the_internet_reaches_into_say_which_is_taken_first() {
     // Two places a public address comes from, and no priority (Q-272):
     // which one an opening or a peer's endpoint means is nobody's choice.
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: wan-a
-            role: consumer
-            address: dhcp
-            internet: exposed
-          - name: wan-b
-            role: consumer
-            address: dhcp
-            internet: exposed
-            priority: 2
-    "}));
+    let c = expect_contradiction_on(
+        "networks:\n  - name: wan-a\n    internet: exposed\n  - name: wan-b\n    \
+         internet: exposed\n",
+        "networks:\n  - network: wan-a\n  - network: wan-b\n    priority: 2\n",
+    );
     assert!(
         c.problem.contains(
             "two networks the internet reaches into, and no priority says which one the machine \
@@ -270,10 +254,11 @@ fn two_networks_the_internet_reaches_into_say_which_is_taken_first() {
         "{}",
         c.problem
     );
+    assert_eq!(c.path, "atomos.project.yaml");
     assert_eq!(c.primary.field, "networks.internet");
     assert_eq!(
         (c.primary.location.line, c.related[0].location.line),
-        (10, 6)
+        (5, 3)
     );
     assert!(
         c.remedy.contains("write `priority:` on each"),
@@ -282,43 +267,45 @@ fn two_networks_the_internet_reaches_into_say_which_is_taken_first() {
     );
 }
 
-/// A machine with two ways out: `first` and `second` are what each says
-/// beside its address.
+/// The project of a machine with two ways out: fibre the internet reaches
+/// into, and LTE it is behind.
+const TWO_WAYS: &str = "networks:\n  - name: fibre\n    internet: exposed\n  - name: lte\n    \
+                        internet: outbound\n";
+
+/// A machine with two ways out: `first` and `second` are what it says on
+/// each.
 fn two_ways_out(first: &str, second: &str) -> String {
-    nets(&format!(
-        "networks:\n  - name: fibre\n    role: consumer\n    address: dhcp\n    \
-         internet: exposed\n{first}  - name: lte\n    role: consumer\n    address: dhcp\n    \
-         internet: outbound\n{second}"
-    ))
+    format!("networks:\n  - network: fibre\n{first}  - network: lte\n{second}")
 }
 
 #[test]
 fn several_ways_out_each_with_its_own_place_are_multi_wan() {
-    accepts(&two_ways_out("    priority: 1\n", "    priority: 2\n"));
+    accepts_on(
+        TWO_WAYS,
+        &two_ways_out("    priority: 1\n", "    priority: 2\n"),
+    );
     // Two the internet reaches into, ordered.
-    accepts(&nets(indoc! {"
-        networks:
-          - name: fibre
-            role: consumer
-            address: dhcp
-            internet: exposed
-            priority: 1
-          - name: dsl
-            role: consumer
-            address: pppoe
-            internet: exposed
-            priority: 2
-            pppoe:
-              username: isp-user
-              password: vault:pppoe-isp
-        vault:
-          unlock: passphrase
-    "}));
+    accepts_on(
+        "networks:\n  - name: fibre\n    internet: exposed\n  - name: dsl\n    \
+         internet: exposed\n",
+        indoc! {"
+            networks:
+              - network: fibre
+                priority: 1
+              - network: dsl
+                priority: 2
+                pppoe:
+                  username: isp-user
+                  password: vault:pppoe-isp
+            vault:
+              unlock: passphrase
+        "},
+    );
 }
 
 #[test]
 fn a_way_out_among_several_with_no_priority_is_refused_naming_both() {
-    let c = expect_contradiction(&two_ways_out("    priority: 1\n", ""));
+    let c = expect_contradiction_on(TWO_WAYS, &two_ways_out("    priority: 1\n", ""));
     assert_eq!(
         c.problem,
         "2 ways out, and no priority says which one the machine goes out by first"
@@ -330,12 +317,16 @@ fn a_way_out_among_several_with_no_priority_is_refused_naming_both() {
 
 #[test]
 fn two_ways_out_at_one_place_are_refused_naming_both() {
-    let c = expect_contradiction(&two_ways_out("    priority: 1\n", "    priority: 1\n"));
+    let c = expect_contradiction_on(
+        TWO_WAYS,
+        &two_ways_out("    priority: 1\n", "    priority: 1\n"),
+    );
     assert_eq!(c.problem, "two ways out at priority 1");
+    assert_eq!(c.path, "gw.atomos.yaml");
     assert_eq!(c.primary.field, "networks.priority");
     assert_eq!(
         (c.primary.location.line, c.related[0].location.line),
-        (12, 7)
+        (5, 3)
     );
     assert!(
         c.remedy.contains("the default route is one"),
@@ -347,91 +338,80 @@ fn two_ways_out_at_one_place_are_refused_naming_both() {
 #[test]
 fn a_priority_where_there_is_nothing_to_order_is_refused_at_its_line() {
     // On the one way out.
-    let one = expect_invalid(&nets(indoc! {"
-        networks:
-          - name: fibre
-            role: consumer
-            address: dhcp
-            internet: exposed
-            priority: 1
-    "}));
+    let one = expect_invalid_on(
+        "networks:\n  - name: fibre\n    internet: exposed\n",
+        "networks:\n  - network: fibre\n    priority: 1\n",
+    );
     assert_eq!(one.field, "networks.priority");
-    assert_eq!(one.location.line, 7);
+    assert_eq!(
+        (one.path.as_str(), one.location.line),
+        ("gw.atomos.yaml", 3)
+    );
     assert!(
         one.problem.contains("the machine's one way out"),
         "{}",
         one.problem
     );
     // On a network the internet is not behind.
-    let none = expect_invalid(&two_ways_out(
-        "    priority: 1\n",
-        "    priority: 2\n  - name: office\n    role: consumer\n    address: dhcp\n    \
-         priority: 3\n",
-    ));
+    let none = expect_invalid_on(
+        &format!("{TWO_WAYS}  - name: office\n    internet: none\n"),
+        &two_ways_out(
+            "    priority: 1\n",
+            "    priority: 2\n  - network: office\n    priority: 3\n",
+        ),
+    );
     assert!(
         none.problem.contains("\"office\", which is no way out"),
         "{}",
         none.problem
     );
     // And at 0, which is no place.
-    let zero = expect_invalid(&two_ways_out("    priority: 0\n", "    priority: 1\n"));
+    let zero = expect_invalid_on(
+        TWO_WAYS,
+        &two_ways_out("    priority: 0\n", "    priority: 1\n"),
+    );
     assert_eq!(zero.problem, "priority 0 on \"fibre\"");
     assert!(zero.remedy.contains("count from 1"), "{}", zero.remedy);
 }
 
 #[test]
-fn the_internet_is_never_behind_a_network_we_run() {
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            vlan: 180
-            address: 192.168.10.1/24
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
-    assert_eq!(c.primary.field, "networks.role");
-    assert!(
-        c.remedy.contains("the network somebody else runs"),
-        "{}",
-        c.remedy
-    );
+fn the_internet_is_behind_no_network_this_machine_runs_reaching_in_or_not() {
+    for internet in ["exposed", "outbound"] {
+        let c = expect_contradiction_on(
+            &format!(
+                "networks:\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 180\n    \
+                 internet: {internet}\n"
+            ),
+            &format!("networks:\n  - network: private\n    role: provider\n{UPSTREAM}"),
+        );
+        assert_eq!(c.primary.field, "networks.role");
+        assert!(
+            c.remedy.contains("the network somebody else runs"),
+            "{}",
+            c.remedy
+        );
+        assert_eq!(
+            c.related[0].note,
+            format!("{internet}: and this machine would go out by it")
+        );
+    }
 }
 
 #[test]
-fn a_subdomain_needs_a_network_we_run_and_a_domain() {
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            subdomain: lan
-    "}));
-    assert_eq!(
-        c.related[0].note,
-        "consumer: somebody else answers DNS here"
+fn a_subdomain_needs_a_domain() {
+    // Said of the subdomain, in the project's file, whether a machine runs
+    // the network yet or not.
+    let refused = expect_invalid_on(
+        "networks:\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 190\n    \
+         subdomain: lan\n  - name: wan\n    internet: exposed\n",
+        &providing(UPSTREAM),
     );
-
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            vlan: 190
-            address: 192.168.10.1/24
-            subdomain: lan
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
-    assert!(c.problem.contains("no domain"), "{}", c.problem);
+    assert_eq!(refused.path, "atomos.project.yaml");
     assert_eq!(
-        c.primary.field, "networks.subdomain",
+        refused.field, "networks.subdomain",
         "said of the subdomain, not of the network served"
     );
+    assert!(refused.problem.contains("no domain"), "{}", refused.problem);
 }
 
 #[test]
@@ -439,22 +419,18 @@ fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
     // Q-278: the names it hands out there -- its own, its clients' -- and the
     // certificates the internal CA issues for them are under the instance's
     // domain; a name made up beside it would be one nobody owns.
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        networks:
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-          - name: private
-            role: provider
-            vlan: 10
-            address: 192.168.10.1/24
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
+    let networks = "networks:\n  - name: wan\n    internet: exposed\n  - name: private\n    \
+                    range: 192.168.10.0/24\n    vlan: 10\n";
+    let machine = format!(
+        "networks:\n  - network: wan\n  - network: private\n    role: provider\n{UPSTREAM}"
+    );
+    let c = expect_contradiction_on(networks, &machine);
     assert_eq!(c.primary.field, "networks.role");
-    assert_eq!(c.primary.location.line, 8, "the role of the network served");
+    assert_eq!(
+        (c.path.as_str(), c.primary.location.line),
+        ("gw.atomos.yaml", 4),
+        "the role of the network served"
+    );
     assert!(c.related.is_empty(), "{:?}", c.related);
     assert_eq!(
         c.problem,
@@ -466,52 +442,32 @@ fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
         c.remedy
     );
     // With the domain, and the vault its CA's root is read from, it holds.
-    accepts(&under_the_domain(
-        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
-         exposed\n  - name: private\n    role: provider\n    vlan: 10\n    address: \
-         192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-    ));
+    accepts_on(
+        &format!("domain: home.arpa\n{networks}"),
+        &format!("vault:\n  unlock: passphrase\n{machine}"),
+    );
 }
 
 #[test]
 fn a_machine_that_only_joins_networks_needs_no_domain() {
     // Somebody else's names on each: nothing of the instance's is handed out.
-    accepts(indoc! {"
-        name: desk
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            internet: outbound
-          - name: lab
-            role: consumer
-            address: 10.0.0.5/24
-    "});
+    accepts_on(
+        "networks:\n  - name: office\n    internet: outbound\n  - name: lab\n    \
+         internet: none\n",
+        "networks:\n  - network: office\n  - network: lab\n    address: 10.0.0.5/24\n",
+    );
 }
 
 #[test]
 fn two_networks_cannot_answer_under_one_subdomain() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        domain: office.example.com
-        networks:
-          - name: private
-            role: provider
-            vlan: 200
-            address: 192.168.10.1/24
-            subdomain: lan
-          - name: guest
-            role: provider
-            vlan: 210
-            address: 192.168.20.1/24
-            subdomain: lan
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
+    let c = expect_contradiction_on(
+        &two_served((200, 210), "")
+            .replace("domain: home.arpa", "domain: office.example.com")
+            .replace("vlan: 200\n", "vlan: 200\n    subdomain: lan\n")
+            .replace("vlan: 210\n", "vlan: 210\n    subdomain: lan\n"),
+        &serving_two(""),
+    );
+    assert_eq!(c.path, "atomos.project.yaml");
     assert_eq!(c.primary.field, "networks.subdomain");
 }
 
@@ -520,76 +476,71 @@ fn a_network_that_hands_addresses_out_answers_under_its_name() {
     // Decision 0076: private declares no subdomain and hands addresses out,
     // so its clients are named under private -- which guest declares too,
     // before it or after it.
-    let private = "  - name: private\n    role: provider\n    vlan: 200\n    \
-                   address: 192.168.10.1/24\n    dhcp:\n      \
-                   range: 192.168.10.100-192.168.10.200\n";
-    let guest = "  - name: guest\n    role: provider\n    vlan: 210\n    \
-                 address: 192.168.20.1/24\n    subdomain: private\n";
-    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
+    let private = "  - name: private\n    range: 192.168.10.0/24\n    vlan: 200\n    \
+                   dhcp: 192.168.10.100-192.168.10.200\n";
+    let guest = "  - name: guest\n    range: 192.168.20.0/24\n    vlan: 210\n    \
+                 subdomain: private\n";
     let with = |networks: &str| {
         format!(
-            "name: gw\ndomain: office.example.com\nnetworks:\n{networks}{wan}dns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\n"
+            "domain: office.example.com\nnetworks:\n{networks}  - name: wan\n    \
+             internet: exposed\n"
         )
     };
-    let after = expect_contradiction(&with(&format!("{private}{guest}")));
-    assert_eq!(after.problem, "two networks answer under \"private\"");
+    let after = expect_contradiction_on(&with(&format!("{private}{guest}")), &serving_two(""));
+    assert_eq!(
+        after.problem,
+        "two networks answer under \"private\": \"private\" and \"guest\""
+    );
     assert_eq!(
         (after.primary.field.as_str(), after.primary.location.line),
-        ("networks.subdomain", 14)
+        ("networks.subdomain", 10)
     );
     assert_eq!(
         (
             after.related[0].field.as_str(),
             after.related[0].location.line
         ),
-        ("networks.name", 4)
+        ("networks.name", 3)
     );
     assert!(after.remedy.contains("answers under its name"), "{after}");
-    let before = expect_contradiction(&with(&format!("{guest}{private}")));
+    let before = expect_contradiction_on(&with(&format!("{guest}{private}")), &serving_two(""));
     assert_eq!(
         (before.primary.field.as_str(), before.primary.location.line),
-        ("networks.name", 9)
+        ("networks.name", 7)
     );
     assert_eq!(before.related[0].field, "networks.subdomain");
 }
 
-#[test]
-fn we_do_not_hand_out_addresses_on_somebody_elses_network() {
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            dhcp:
-              range: 192.168.1.100-192.168.1.200
-    "}));
-    assert!(c.remedy.contains("two DHCP servers"), "{}", c.remedy);
+/// A project whose network `private` this machine runs hands out `dhcp`
+/// from its range, written as `range`.
+fn handing_out(range: &str, dhcp: &str) -> String {
+    format!(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: {range}\n    vlan: 220\n    \
+         dhcp: {dhcp}\n  - name: wan\n    internet: exposed\n"
+    )
 }
 
 #[test]
 fn a_dhcp_range_outside_its_own_network_is_refused() {
-    // Wholly outside, or reaching out of it at either end.
-    for range in [
+    // Wholly outside, or reaching out of it at either end: refused in the
+    // project's file, which says both.
+    for dhcp in [
         "192.168.99.100-192.168.99.200",
         "192.168.10.100-192.168.11.20",
         "192.168.9.250-192.168.10.20",
     ] {
-        let c = expect_contradiction(&under_the_domain(&format!(
-            "networks:\n  - name: private\n    role: provider\n    vlan: 220\n    \
-             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        )));
-        assert!(
-            c.problem.contains("not inside it"),
-            "{range}: {}",
-            c.problem
+        let refused =
+            expect_invalid_on(&handing_out("192.168.10.0/24", dhcp), &providing(UPSTREAM));
+        assert_eq!(
+            (refused.path.as_str(), refused.field.as_str()),
+            ("atomos.project.yaml", "networks.dhcp"),
+            "{dhcp}"
         );
-        assert!(
-            c.remedy.contains("cannot reach its gateway"),
-            "{}",
-            c.remedy
+        assert_eq!(
+            refused.problem, "addresses handed out that are not the network's",
+            "{dhcp}"
         );
+        assert!(refused.found.contains(dhcp), "{}", refused.found);
     }
 }
 
@@ -598,83 +549,77 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
     // Some client would be handed the gateway's own address, and the network
     // would work until it did not -- at either end of the range as anywhere
     // in it.
-    for (address, range) in [
-        ("192.168.10.1", "192.168.10.1-192.168.10.200"),
-        ("192.168.10.254", "192.168.10.100-192.168.10.254"),
-        ("192.168.10.150", "192.168.10.100-192.168.10.200"),
+    for (address, dhcp) in [
+        ("", "192.168.10.1-192.168.10.200"),
+        (
+            "    address: 192.168.10.254\n",
+            "192.168.10.100-192.168.10.254",
+        ),
+        (
+            "    address: 192.168.10.150\n",
+            "192.168.10.100-192.168.10.200",
+        ),
     ] {
-        let c = expect_contradiction(&under_the_domain(&format!(
-            "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-             address: {address}/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        )));
-        assert!(c.problem.contains("own address"), "{range}: {}", c.problem);
+        let c = expect_contradiction_on(
+            &handing_out("192.168.10.0/24", dhcp),
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    \
+                 role: provider\n{address}  - network: wan\n{UPSTREAM}"
+            ),
+        );
+        assert!(c.problem.contains("own address"), "{dhcp}: {}", c.problem);
     }
 }
 
 #[test]
 fn a_dhcp_range_holds_no_network_or_broadcast_address() {
     // Inside the network by its mask, and still nobody's to be handed.
-    for (range, expected) in [
-        (
-            "192.168.10.0-192.168.10.200",
-            "starts at the network's own address",
-        ),
-        (
-            "192.168.10.100-192.168.10.255",
-            "ends at the network's broadcast address",
-        ),
+    for dhcp in [
+        "192.168.10.0-192.168.10.200",
+        "192.168.10.100-192.168.10.255",
     ] {
-        let c = expect_contradiction(&under_the_domain(&format!(
-            "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        )));
-        assert!(c.problem.contains(expected), "for {range}: {}", c.problem);
-        assert_eq!(c.primary.field, "networks.dhcp.range");
+        let refused =
+            expect_invalid_on(&handing_out("192.168.10.0/24", dhcp), &providing(UPSTREAM));
+        assert_eq!(refused.field, "networks.dhcp", "{dhcp}");
+        assert_eq!(
+            refused.expected, "a run of host addresses inside the network's range",
+            "{dhcp}"
+        );
     }
-    accepts(&under_the_domain(
-        "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.2-192.168.10.254\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-    ));
+    accepts_on(
+        &handing_out("192.168.10.0/24", "192.168.10.2-192.168.10.254"),
+        &providing(UPSTREAM),
+    );
 }
 
 #[test]
 fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
-    let c = expect_contradiction(&under_the_domain(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            vlan: 240
-            address: 192.168.10.1/24
-            wifi:
-              ssid: OfficeNet
-              passphrase: vault:office-wifi
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
+    let c = expect_contradiction_on(
+        &gateway(240).replace(
+            "vlan: 240\n",
+            "vlan: 240\n    wifi:\n      ssid: OfficeNet\n      passphrase: vault:office-wifi\n",
+        ),
+        &providing(UPSTREAM),
+    );
     assert!(c.remedy.contains("does not run one"), "{}", c.remedy);
 }
 
+/// The project of a machine that joins a wireless network, `office`.
+const WIRELESS: &str = indoc! {"
+    networks:
+      - name: office
+        internet: none
+        wifi:
+          ssid: OfficeNet
+          passphrase: vault:office-wifi
+"};
+
 #[test]
 fn joining_a_wireless_network_is_accepted() {
-    accepts(&nets(indoc! {"
-        drivers: [wifi]
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: OfficeNet
-              passphrase: vault:office-wifi
-        vault:
-          unlock: passphrase
-    "}));
+    accepts_on(
+        WIRELESS,
+        "hardware: [wifi]\nnetworks:\n  - network: office\nvault:\n  unlock: passphrase\n",
+    );
 }
 
 #[test]
@@ -682,22 +627,13 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     // Q-096: the hardware a machine has is something the configuration says.
     // Without `wifi` nothing installs the firmware, what authenticates, or the
     // table of where a card may transmit.
-    let wifi = indoc! {"
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: OfficeNet
-              passphrase: vault:office-wifi
-        vault:
-          unlock: passphrase
-    "};
+    let wifi = "networks:\n  - network: office\nvault:\n  unlock: passphrase\n";
 
     // With other hardware named, that line is pointed at as the one to add to.
-    let refused = expect_contradiction(&nets(&format!("drivers: [audio]\n{wifi}")));
+    let refused = expect_contradiction_on(WIRELESS, &format!("hardware: [audio]\n{wifi}"));
+    assert_eq!(refused.path, "atomos.project.yaml");
     assert_eq!(refused.primary.field, "networks.wifi.ssid");
-    assert_eq!(refused.primary.location.line, 8);
+    assert_eq!(refused.primary.location.line, 5);
     assert!(
         refused.problem.contains("\"office\""),
         "{}",
@@ -705,21 +641,25 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     );
     assert!(refused.remedy.contains("`wifi`"), "{}", refused.remedy);
     assert_eq!(refused.related.len(), 1);
-    assert_eq!(refused.related[0].field, "drivers");
-    assert_eq!(refused.related[0].location.line, 2);
+    assert_eq!(refused.related[0].field, "gw.atomos.yaml: hardware");
+    assert_eq!(refused.related[0].location.line, 1);
 
-    // With no `drivers` at all, there is no line to point at but the network.
-    let refused = expect_contradiction(&nets(wifi));
+    // With no `hardware` at all, there is no line to point at but the network.
+    let refused = expect_contradiction_on(WIRELESS, wifi);
     assert_eq!(refused.primary.field, "networks.wifi.ssid");
     assert_eq!(refused.related, []);
 }
 
-/// A desk behind somebody else's router, answering SSH there (Q-330).
-fn behind(network: &str) -> String {
-    format!(
-        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - name: \
-         nick\nssh:\n  reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        \
-         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
+/// A desk behind somebody else's router, answering SSH there (Q-330): the
+/// network `home`, as the project says it, and what the desk says on it.
+fn behind(home: &str, on_it: &str) -> (String, String) {
+    (
+        format!("networks:\n  - name: home\n{home}"),
+        format!(
+            "networks:\n  - network: home\n{on_it}users:\n  - name: nick\nssh:\n  \
+             reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        \
+             - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
+        ),
     )
 }
 
@@ -727,50 +667,62 @@ fn behind(network: &str) -> String {
 fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
     // Behind somebody else's router at a fixed address: no DHCP server and
     // no provider of the project tells it a resolver, so it writes them.
-    let fixed = "name: files\nnetworks:\n  - name: home\n    role: consumer\n    address: \
-                 192.168.1.20/24\n    gateway: 192.168.1.1\n    internet: outbound\n";
-    let c = expect_contradiction(fixed);
+    let home = "networks:\n  - name: home\n    internet: outbound\n";
+    let fixed = "networks:\n  - network: home\n    address: 192.168.1.20/24\n    \
+                 gateway: 192.168.1.1\n";
+    let c = expect_contradiction_on(home, fixed);
     assert_eq!(c.problem, "nothing tells this machine a resolver to ask");
     assert_eq!(
-        (c.primary.field.as_str(), c.primary.location.line),
-        ("networks.address", 5)
+        (
+            c.path.as_str(),
+            c.primary.field.as_str(),
+            c.primary.location.line
+        ),
+        ("gw.atomos.yaml", "networks.address", 3)
     );
     assert!(c.remedy.contains("`dns.upstream`"), "{}", c.remedy);
-    accepts(&format!(
-        "{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n"
-    ));
+    accepts_on(
+        home,
+        &format!("{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n"),
+    );
     // A fixed address with no way out asks nothing beyond its network.
-    accepts(
-        "name: files\nnetworks:\n  - name: storage\n    role: consumer\n    address: \
-         10.0.0.2/24\n",
+    accepts_on(
+        "networks:\n  - name: storage\n    internet: none\n",
+        "networks:\n  - network: storage\n    address: 10.0.0.2/24\n",
     );
 }
 
 #[test]
 fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written() {
     // An inward network: SSH answers there, from the network's own subnet.
-    for network in [
-        "    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n",
-        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\ndns:\n  \
-         upstream: [192.168.1.1, 9.9.9.9]\n",
+    for (home, on_it) in [
+        ("    internet: outbound\n    range: 192.168.1.0/24\n", ""),
+        (
+            "    internet: outbound\n",
+            "    address: 192.168.1.20/24\n    gateway: 192.168.1.1\ndns:\n  \
+             upstream: [192.168.1.1, 9.9.9.9]\n",
+        ),
         // Where the internet is not behind it, the interface is enough.
-        "    address: dhcp\n",
+        ("    internet: none\n", ""),
     ] {
-        accepts(&behind(network));
+        let (project, machine) = behind(home, on_it);
+        accepts_on(&project, &machine);
     }
-    let c = expect_contradiction(&behind("    address: dhcp\n    internet: outbound\n"));
+    let (project, machine) = behind("    internet: outbound\n", "");
+    let c = expect_contradiction_on(&project, &machine);
     assert_eq!(
         c.problem,
         "\"home\", which the internet is behind, opens tcp/22 -- ssh, which this file asked for \
          -- and nothing says the subnet it is accepted from"
     );
+    assert_eq!(c.path, "atomos.project.yaml");
     assert_eq!(
         (c.primary.field.as_str(), c.primary.location.line),
-        ("networks.internet", 6)
+        ("networks.internet", 3)
     );
     assert_eq!(
         (c.related[0].field.as_str(), c.related[0].location.line),
-        ("networks.address", 5)
+        ("gw.atomos.yaml: networks.address", 2)
     );
     assert!(
         c.remedy
@@ -782,84 +734,53 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written()
 
 #[test]
 fn a_network_behind_somebody_else_s_router_with_nothing_inward_needs_no_range() {
-    accepts(
-        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-         internet: outbound\n",
+    accepts_on(
+        "networks:\n  - name: home\n    internet: outbound\n",
+        "networks:\n  - network: home\n",
     );
 }
 
 #[test]
-fn the_internet_is_behind_no_network_this_machine_runs_reaching_in_or_not() {
-    for internet in ["exposed", "outbound"] {
-        let c = expect_contradiction(&nets(&format!(
-            "networks:\n  - name: private\n    role: provider\n    vlan: 180\n    address: \
-             192.168.10.1/24\n    internet: {internet}\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\n"
-        )));
-        assert_eq!(c.primary.field, "networks.role");
-        assert_eq!(
-            c.related[0].note,
-            format!("{internet}: and this machine would go out by it")
-        );
-    }
-}
-
-#[test]
-fn dialling_pppoe_without_saying_who_is_logging_in_is_refused() {
-    // A session that cannot log in, and nothing finds out until the machine is
-    // on somebody's desk.
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        networks:
-          - name: wan
-            role: consumer
-            address: pppoe
-    "});
-    assert_eq!(c.primary.field, "networks.address");
-    assert!(
-        c.problem.contains("does not say who is logging in"),
-        "{}",
-        c.problem
+fn an_address_written_beside_a_session_is_refused() {
+    // A PPPoE session hands the machine its address: a second source of it
+    // is a field somebody will later believe.
+    let c = expect_contradiction_on(
+        "networks:\n  - name: wan\n    internet: none\n",
+        indoc! {"
+            networks:
+              - network: wan
+                address: dhcp
+                pppoe:
+                  username: ISP-user
+                  password: vault:pppoe-isp
+            vault:
+              unlock: passphrase
+        "},
     );
-    assert!(c.remedy.contains("vault:"), "{}", c.remedy);
-}
-
-#[test]
-fn saying_who_is_logging_in_without_dialling_is_refused_too() {
-    // Two fields nothing reads are two fields somebody will later believe.
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        networks:
-          - name: wan
-            role: consumer
-            address: dhcp
-            pppoe:
-              username: ISP-user
-              password: vault:pppoe-isp
-        vault:
-          unlock: passphrase
-    "});
-    assert_eq!(c.primary.field, "networks.pppoe.username");
-    assert_eq!(c.related[0].field, "networks.address");
-    assert!(c.related[0].note.contains("dhcp"), "{}", c.related[0].note);
+    assert_eq!(c.problem, "two sources of the address on \"wan\"");
+    assert_eq!(
+        (c.primary.field.as_str(), c.primary.location.line),
+        ("networks.address", 3)
+    );
+    assert_eq!(c.related[0].field, "networks.pppoe");
+    assert!(c.remedy.contains("take `address` out"), "{}", c.remedy);
 }
 
 #[test]
 fn a_pppoe_connection_with_its_credentials_is_accepted() {
-    accepts(indoc! {"
-        name: gw
-        networks:
-          - name: wan
-            role: consumer
-            address: pppoe
-            vlan: 7
-            pppoe:
-              username: ISP-user-12345
-              password: vault:pppoe-isp
-              authentication: ms_chap_v2
-        vault:
-          unlock: passphrase
-    "});
+    accepts_on(
+        "networks:\n  - name: wan\n    vlan: 7\n    internet: none\n",
+        indoc! {"
+            networks:
+              - network: wan
+                pppoe:
+                  username: ISP-user-12345
+                  password: vault:pppoe-isp
+                  authentication: ms_chap_v2
+            vault:
+              unlock: passphrase
+        "},
+    );
 }
 
 #[test]
@@ -868,58 +789,71 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
     // their own, and a name is one device's. No network's name has the
     // underscore they end in; two sessions whose names are cut alike to fit
     // the kernel's fifteen characters would still share one.
-    let source = "name: gw\nnetworks:\n  - name: uplink-office-a\n    role: consumer\n    \
-                  address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  internet: exposed\n  - name: uplink-office-b\n    role: consumer\n    address: \
-                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n\
-                  vault:\n  unlock: passphrase\n";
-    let error = atomos_config::read("gw.yaml", source).expect_err("one name, two devices");
+    let project = "networks:\n  - name: uplink-office-a\n    internet: exposed\n  \
+                   - name: uplink-office-b\n    internet: none\n";
+    let source = "networks:\n  - network: uplink-office-a\n    pppoe:\n      username: isp\n      \
+                  password: vault:isp\n  - network: uplink-office-b\n    pppoe:\n      \
+                  username: isp\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
+    let error = on(project, source).expect_err("one name, two devices");
     let said = error.to_string();
     assert!(
         said.contains("the PPPoE session \"uplink-office-b\" runs over \"uplink-off_port\""),
         "{said}"
     );
-    atomos_config::read("gw.yaml", &source.replace("uplink-office-b", "branch"))
-        .expect("named apart");
+    accepts_on(
+        &project.replace("uplink-office-b", "branch"),
+        &source.replace("uplink-office-b", "branch"),
+    );
 }
 
 #[test]
 fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network() {
-    // Q-199: a property of a network this machine runs; on one it only joins,
-    // nothing between its clients passes here.
-    let joined = expect_contradiction(
-        "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-         clients: isolated\n",
-    );
-    assert_eq!(joined.primary.field, "networks.clients");
-    assert!(joined.problem.contains("we do not run it"), "{joined:?}");
-    for clients in ["together", "isolated"] {
-        accepts(&format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n    clients: {clients}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
-        ));
+    // Q-199: a property of a network its provider runs.
+    for (isolation, said) in [
+        ("none", atomos_config::schema::networks::Isolation::None),
+        (
+            "clients",
+            atomos_config::schema::networks::Isolation::Clients,
+        ),
+    ] {
+        let machine = accepts_on(
+            &gateway(10).replace(
+                "vlan: 10\n",
+                &format!("vlan: 10\n    isolation: {isolation}\n"),
+            ),
+            &providing(UPSTREAM),
+        );
+        assert_eq!(
+            machine.networks[0].isolation_or_default(),
+            said,
+            "{isolation}"
+        );
     }
 }
 
-/// A router under `office.example.com` that hands addresses out on `lan`,
-/// a network named so and declaring `subdomain` where that is written, with
-/// `rest` after its blocks.
-fn naming(lan: &str, subdomain: &str, rest: &str) -> String {
+/// A project under `office.example.com` whose router hands addresses out on
+/// `lan`, a network named so and declaring `subdomain` where that is
+/// written.
+fn naming_project(lan: &str, subdomain: &str) -> String {
     format!(
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-         consumer\n    address: dhcp\n    internet: exposed\n  - name: {lan}\n    role: \
-         provider\n    vlan: 10\n    address: 192.168.10.1/24\n{subdomain}    dhcp:\n      \
-         range: 192.168.10.100-192.168.10.200\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nvault:\n  unlock: passphrase\n{rest}"
+        "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+         - name: {lan}\n    range: 192.168.10.0/24\n    vlan: 10\n{subdomain}    \
+         dhcp: 192.168.10.100-192.168.10.200\n"
+    )
+}
+
+/// The router that runs `lan`, with `rest` after its blocks.
+fn router_of(lan: &str, rest: &str) -> String {
+    format!(
+        "networks:\n  - network: uplink\n  - network: {lan}\n    role: provider\n{UPSTREAM}\
+         vault:\n  unlock: passphrase\n{rest}"
     )
 }
 
 /// One test of the router's, asked from `lan`.
 fn testing(lan: &str, kind: &str) -> String {
-    naming(
+    router_of(
         lan,
-        "",
         &format!("tests:\n  - name: named\n    {kind}\n    from: {lan}\n"),
     )
 }
@@ -928,25 +862,30 @@ fn testing(lan: &str, kind: &str) -> String {
 fn a_network_named_as_a_public_page_is_refused_naming_both() {
     // Decision 0076: www's clients are named under www.office.example.com,
     // which the router's own test says it serves a certificate for.
-    let refused = expect_contradiction(&testing("www", "tls: www.office.example.com"));
+    let refused = expect_contradiction_on(
+        &naming_project("www", ""),
+        &testing("www", "tls: www.office.example.com"),
+    );
     assert_eq!(
         refused.problem,
         "\"www\" names its clients under www.office.example.com, which is a name a test says \
          is served a certificate: www.office.example.com"
     );
+    // Said of the machine's file: the network it runs, and its test.
+    assert_eq!(refused.path, "gw.atomos.yaml");
     assert_eq!(
         (
             refused.primary.field.as_str(),
             refused.primary.location.line
         ),
-        ("networks.name", 8)
+        ("networks.name", 3)
     );
     assert_eq!(
         (
             refused.related[0].field.as_str(),
             refused.related[0].location.line
         ),
-        ("tests.tls", 20)
+        ("tests.tls", 11)
     );
     assert!(
         refused.remedy.contains("hidden from the network's clients")
@@ -954,14 +893,19 @@ fn a_network_named_as_a_public_page_is_refused_naming_both() {
         "{refused}"
     );
     // A network named lan is told of another subdomain than its own name.
-    let lan = expect_contradiction(&testing("lan", "tls: lan.office.example.com"));
+    let lan = expect_contradiction_on(
+        &naming_project("lan", ""),
+        &testing("lan", "tls: lan.office.example.com"),
+    );
     assert!(lan.remedy.contains("`subdomain: private`"), "{lan}");
     // A declared subdomain is the line, and the fix another one.
-    let declared = expect_contradiction(&naming(
-        "private",
-        "    subdomain: www\n",
-        "tests:\n  - name: named\n    tls: www.office.example.com\n    from: private\n",
-    ));
+    let declared = expect_contradiction_on(
+        &naming_project("private", "    subdomain: www\n"),
+        &router_of(
+            "private",
+            "tests:\n  - name: named\n    tls: www.office.example.com\n    from: private\n",
+        ),
+    );
     assert_eq!(declared.primary.field, "networks.subdomain");
     assert!(
         declared
@@ -970,7 +914,10 @@ fn a_network_named_as_a_public_page_is_refused_naming_both() {
         "{declared}"
     );
     // Next to it, a network named by what it is.
-    accepts(&testing("private", "tls: www.office.example.com"));
+    accepts_on(
+        &naming_project("private", ""),
+        &testing("private", "tls: www.office.example.com"),
+    );
 }
 
 #[test]
@@ -985,7 +932,7 @@ fn a_name_the_machine_serves_under_a_network_s_subdomain_is_refused() {
             "tests.http",
         ),
     ] {
-        let refused = expect_contradiction(&testing("lan", kind));
+        let refused = expect_contradiction_on(&naming_project("lan", ""), &testing("lan", kind));
         assert_eq!(
             refused.problem,
             "\"lan\" names its clients under lan.office.example.com, which holds {what}: \
@@ -1008,14 +955,20 @@ fn a_name_the_machine_serves_under_a_network_s_subdomain_is_refused() {
     }
     // Its own name there is the zone's to answer, and an audit of its SSH
     // server names nothing.
-    accepts(&testing("lan", "tls: gw.lan.office.example.com"));
-    accepts(&testing("lan", "audit: ssh"));
+    accepts_on(
+        &naming_project("lan", ""),
+        &testing("lan", "tls: gw.lan.office.example.com"),
+    );
+    accepts_on(&naming_project("lan", ""), &testing("lan", "audit: ssh"));
 }
 
 #[test]
 fn a_name_the_machine_reaches_is_refused_at_a_subdomain_and_free_below_it() {
     // A name asked of the resolver is hidden where it is the zone ...
-    let refused = expect_contradiction(&testing("www", "resolves: WWW.office.example.com."));
+    let refused = expect_contradiction_on(
+        &naming_project("www", ""),
+        &testing("www", "resolves: WWW.office.example.com."),
+    );
     assert_eq!(refused.related[0].field, "tests.resolves");
     assert!(
         refused
@@ -1024,32 +977,44 @@ fn a_name_the_machine_reaches_is_refused_at_a_subdomain_and_free_below_it() {
         "{refused}"
     );
     // ... and a client's lease below it, which is what the zone answers.
-    accepts(&testing("www", "resolves: laptop.www.office.example.com"));
+    accepts_on(
+        &naming_project("www", ""),
+        &testing("www", "resolves: laptop.www.office.example.com"),
+    );
     // A test that holds where the name is not answered names none in use.
-    accepts(&testing(
-        "www",
-        "resolves: www.office.example.com\n    holds: false",
-    ));
+    accepts_on(
+        &naming_project("www", ""),
+        &testing("www", "resolves: www.office.example.com\n    holds: false"),
+    );
 }
 
 #[test]
 fn a_network_named_as_the_machine_is_refused() {
-    let named = expect_contradiction(&naming("gw", "", ""));
+    // A name is one thing's (Q-331): never a machine's and a network's.
+    let named_alike = expect_contradiction_on(&naming_project("gw", ""), &router_of("gw", ""));
+    assert_eq!(named_alike.problem, "\"gw\" names a machine and a network");
+    assert_eq!(named_alike.primary.field, "machines.name");
+    assert_eq!(named_alike.related[0].field, "networks.name");
+    // Nor is the machine's name hidden under a subdomain called so.
+    let hidden = expect_contradiction_on(
+        &naming_project("private", "    subdomain: gw\n"),
+        &router_of("private", ""),
+    );
+    assert_eq!(hidden.path, "atomos.project.yaml");
+    assert_eq!(hidden.primary.field, "networks.subdomain");
     assert_eq!(
         (
-            named.related[0].field.as_str(),
-            named.related[0].location.line
+            hidden.related[0].field.as_str(),
+            hidden.related[0].location.line
         ),
-        ("name", 1)
+        ("machines.name", 12)
     );
     assert!(
-        named
+        hidden
             .problem
             .ends_with("which is this machine's name: gw.office.example.com"),
-        "{named}"
+        "{hidden}"
     );
-    let hostname = expect_contradiction(&naming("www", "", "system:\n  hostname: www\n"));
-    assert_eq!(hostname.related[0].field, "system.hostname");
 }
 
 #[test]
@@ -1067,8 +1032,132 @@ fn a_network_named_as_a_server_the_machine_reaches_is_refused() {
         (dyndns2, "dyndns.dyndns2"),
         (rfc2136, "dyndns.rfc2136"),
     ] {
-        let refused = expect_contradiction(&naming("www", "", rest));
+        let refused = expect_contradiction_on(&naming_project("www", ""), &router_of("www", rest));
         assert_eq!(refused.related[0].field, field, "{refused}");
-        accepts(&naming("private", "", rest));
+        accepts_on(&naming_project("private", ""), &router_of("private", rest));
     }
+}
+
+#[test]
+fn two_networks_a_machine_is_on_that_cover_one_address_are_refused() {
+    // A network of somebody else's says no range: the address this machine
+    // writes there says its network, and that one is the one it runs.
+    let refused = expect_contradiction_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: lan
+                range: 192.168.10.0/24
+                vlan: 10
+              - name: office
+                internet: none
+        "},
+        "networks:\n  - network: lan\n    role: provider\n  - network: office\n    address: \
+         192.168.10.200/24\n",
+    );
+    assert_eq!(
+        refused.problem,
+        "networks \"lan\" and \"office\" cover the same addresses"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.address", 5)
+    );
+    // Apart, both are the machine's.
+    on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: lan
+                range: 192.168.10.0/24
+                vlan: 10
+              - name: office
+                internet: none
+        "},
+        "networks:\n  - network: lan\n    role: provider\n  - network: office\n    address: \
+         192.168.20.200/24\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("two networks apart");
+}
+
+/// The project file of a network, `hall`, that no machine of the project
+/// provides -- somebody else's router does -- with `served`, a field only
+/// its provider acts on, written at line 6; `gw` joins it.
+fn hall_with(served: &str) -> String {
+    format!(
+        "domain: home.arpa\nnetworks:\n  - name: hall\n    range: 192.168.40.0/24\n    \
+         internet: outbound\n{served}"
+    )
+}
+
+/// `gw`, joining `hall` and asking it for an address.
+const ON_HALL: &str = "networks:\n  - network: hall\n    address: dhcp\n";
+
+/// The refusal of `served` on `hall`: at its value, line 6 and `column`,
+/// naming the field and the network, and saying who would act on it.
+fn refused_on_hall(served: &str, field: &str, column: u64) {
+    let refused = expect_invalid_on(&hall_with(served), ON_HALL);
+    assert_eq!(
+        (
+            refused.path.as_str(),
+            refused.field.as_str(),
+            refused.location.line,
+            refused.location.column
+        ),
+        ("atomos.project.yaml", field, 6, column),
+        "{refused}"
+    );
+    let leaf = field.trim_start_matches("networks.");
+    assert_eq!(refused.found, format!("`{leaf}` on \"hall\""), "{refused}");
+    assert!(
+        refused.remedy.contains("its provider is somebody else"),
+        "{refused}"
+    );
+    // Where gw provides the network -- on its VLAN, the internet beyond
+    // `wan` -- the field is the provider's own and is read.
+    let provider = accepts_on(
+        &format!(
+            "domain: home.arpa\nnetworks:\n  - name: hall\n    range: 192.168.40.0/24\n    \
+             vlan: 40\n{served}  - name: wan\n    internet: exposed\n"
+        ),
+        &format!(
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: hall\n    role: provider\n  \
+             - network: wan\n{UPSTREAM}"
+        ),
+    );
+    let hall = &provider.networks[0];
+    let read = match leaf {
+        "subdomain" => hall.subdomain.is_some(),
+        "isolation" => hall.isolation.is_some(),
+        _ => hall.dhcp.is_some(),
+    };
+    assert!(read, "{leaf} read where gw provides hall");
+}
+
+#[test]
+fn a_subdomain_on_a_network_nobody_of_the_project_provides_is_refused() {
+    // Its names are served by its provider, which is nobody here: the
+    // subdomain would name nothing.
+    refused_on_hall("    subdomain: hall\n", "networks.subdomain", 16);
+}
+
+#[test]
+fn clients_isolated_on_a_network_nobody_of_the_project_provides_is_refused() {
+    // Only its provider can keep its clients apart: `isolation: clients`
+    // here, and they would reach each other while the file said otherwise.
+    refused_on_hall("    isolation: clients\n", "networks.isolation", 16);
+}
+
+#[test]
+fn a_dhcp_run_on_a_network_nobody_of_the_project_provides_is_refused() {
+    // Its addresses are handed out by its provider, not by a machine of
+    // the project.
+    refused_on_hall(
+        "    dhcp: 192.168.40.100-192.168.40.200\n",
+        "networks.dhcp",
+        11,
+    );
 }

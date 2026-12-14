@@ -400,7 +400,7 @@ mod tests {
         done, every_broken, held, junit, left_to_the_prober, summed_up, tests_in,
     };
 
-    const CLAIMS: &str = "system:hostname/live\t4\tsystem.hostname:4\tcommand-contains\tgw\thostname\n\
+    const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
         ssh:reachable/private\t4\tssh.reachable_from:20\tport-open\tprivate\ttcp/22\tprivate\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
@@ -412,7 +412,7 @@ mod tests {
     /// What the image said, as the document shows it, with what a console
     /// puts around it: the kernel's time, the journal's line again.
     const IMAGE: &str = "[    3.1] Welcome to gw!\n\
-        TESTD ok system:hostname/live [system.hostname:4]\n\
+        TESTD ok system:hostname/live [hostname:4]\n\
         [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched\n\
         TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
@@ -424,7 +424,7 @@ mod tests {
 
     /// The prober's report, with its own machine's claims before it, which
     /// are about the prober and not counted.
-    const PROBER: &str = "TESTD ok system:hostname/live [system.hostname:2]\n\
+    const PROBER: &str = "TESTD ok system:hostname/live [hostname:2]\n\
         TESTD failed dns:reaches/9.9.9.9 [dns.upstream:1]\tthe prober's own\n\
         TESTD summary 1 answered, 1 failed\n\
         TESTD probing: on every wire, waiting for the machine\n\
@@ -548,8 +548,8 @@ mod tests {
 
     #[test]
     fn a_claim_answered_twice_is_answered_by_its_last_line() {
-        let said = "TESTD failed system:hostname/live [system.hostname:4]\tnot yet\n\
-                    TESTD ok system:hostname/live [system.hostname:4]\n";
+        let said = "TESTD failed system:hostname/live [hostname:4]\tnot yet\n\
+                    TESTD ok system:hostname/live [hostname:4]\n";
         assert_eq!(
             answer(
                 &answers(
@@ -615,7 +615,7 @@ mod tests {
             })
         );
         assert_eq!(
-            said("TESTD ok system:hostname/live [system.hostname:4]").map(|claim| claim.answer),
+            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.answer),
             Some(Answer::Held)
         );
         assert_eq!(
@@ -778,7 +778,7 @@ mod tests {
                     "hardening:-",
                     Broken::Held("it held while it was broken".to_owned())
                 ),
-                claim("system:hostname/live", "system.hostname:4", Broken::Failed),
+                claim("system:hostname/live", "hostname:4", Broken::Failed),
                 claim(
                     "system:root/no_password",
                     "(always):-",

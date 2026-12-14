@@ -1,0 +1,23 @@
+# The project of the machine on the office's wire that joins the shop floor's
+# WLAN too: that machine, at a site in Berlin, on two networks somebody else
+# runs -- the office's, which the internet reaches into, and the shop floor's
+# wireless one, which it is not on.
+
+name: radio
+
+sites:
+  - name: lab
+    timezone: Europe/Berlin
+
+networks:
+  - name: office
+    internet: exposed
+  - name: shop
+    internet: none
+    wifi:
+      ssid: Shop Floor
+      passphrase: vault:shop-wifi
+
+machines:
+  - name: radio
+    instances: one

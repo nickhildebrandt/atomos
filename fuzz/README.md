@@ -5,7 +5,7 @@ parser boundary):
 
 | Target | What it reads | From |
 | --- | --- | --- |
-| `read_config` | A configuration file | The person writing it |
+| `check_machine` | A machine's file, read and checked as the one machine of a project | The person writing it |
 | `read_metadata` | A squashfs metadata block | An image on a disk |
 | `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
 | `read_layer` | A layer: gzip, then tar, then folded | A registry |
@@ -54,8 +54,8 @@ inherit.
 ```sh
 cargo install cargo-afl                       # once
 cargo afl build --manifest-path fuzz/Cargo.toml --target-dir fuzz/target-afl
-AFL_SKIP_CPUFREQ=1 cargo afl fuzz -i fuzz/corpus/read_config \
-    -o fuzz/out/read_config fuzz/target-afl/debug/read_config
+AFL_SKIP_CPUFREQ=1 cargo afl fuzz -i fuzz/corpus/check_machine \
+    -o fuzz/out/check_machine fuzz/target-afl/debug/check_machine
 ```
 
 The instrumented build goes into a target directory of its own: the same
@@ -81,7 +81,7 @@ entry and a regression test, which then runs in stages 2 and 3.
 Every target also compiles without AFL, reading one input from stdin:
 
 ```sh
-cargo run --manifest-path fuzz/Cargo.toml --bin read_config < fuzz/out/read_config/crashes/id:000000,...
+cargo run --manifest-path fuzz/Cargo.toml --bin check_machine < fuzz/out/check_machine/crashes/id:000000,...
 ```
 
 That is the form to use under a debugger, and it is why the fuzz stage can

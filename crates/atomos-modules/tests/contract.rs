@@ -13,6 +13,8 @@
 //! journal, came with the radio fixture and the kept machine's power lost, and
 //! a module added now comes with all of it.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -115,7 +117,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "drivers",
-        claims: Claimed::Ids(&["drivers:"]),
+        claims: Claimed::Ids(&["hardware:"]),
         oracle: Tests(&[
             "every_package_a_category_names_is_a_package_debian_has",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
@@ -787,16 +789,17 @@ fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
 }
 
 /// Every configuration there is to derive claims from, by where it is
-/// from: the pairwise variants, the single machines the CLI's tests
-/// build, and every machine of each example and fixture project.
+/// from: the pairwise variants, each as the project of one machine it
+/// splits into, a single machine's file the CLI's tests build, and every
+/// machine of each example and fixture project.
 fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
+    use atomos_config::project;
     let mut found: Vec<(String, atomos_config::schema::Config)> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
-            let config =
-                atomos_config::read("variant.yaml", &variant.source).unwrap_or_else(|error| {
-                    panic!("{}: {}", variant.levels, atomos_journal::said(&error))
-                });
+            let config = common::projects::variant(&variant).unwrap_or_else(|error| {
+                panic!("{}: {}", variant.levels, atomos_journal::said(&error))
+            });
             (variant.levels, config)
         })
         .collect();
@@ -817,9 +820,13 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
             let shown = path.display().to_string();
             if path.join(atomos_config::project::FILE).is_file() {
                 found.extend(machines_of(&path));
-            } else if shown.ends_with(".atomos.yaml") {
+            } else if let Some(name) = shown
+                .rsplit('/')
+                .next()
+                .and_then(|file| file.strip_suffix(".atomos.yaml"))
+            {
                 let source = std::fs::read_to_string(&path).expect("readable");
-                let config = atomos_config::read(&shown, &source)
+                let config = project::alone(&shown, name, &source)
                     .unwrap_or_else(|error| panic!("{shown}: {}", atomos_journal::said(&error)));
                 found.push((shown, config));
             }
@@ -846,7 +853,7 @@ fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)>
         .iter()
         .map(|entry| {
             let path = directory.join(entry.file());
-            let machine = project::machine(&path.display().to_string(), &read(&path), entry)
+            let machine = project::machine(&path.display().to_string(), &read(&path))
                 .expect("the machine reads");
             (entry, path.display().to_string(), machine)
         })

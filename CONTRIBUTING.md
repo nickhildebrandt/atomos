@@ -2351,8 +2351,9 @@ Every thing has exactly **one** place where it is created, declared, and its
 behaviour described. That place is its **home zone**. Everywhere else in the
 configuration, the thing is *referenced* by name and nothing more.
 
-A network is created under `networks`, with its address range, its role and its
-VLAN. A firewall rule mentions it by name. A WireGuard block joins one by name.
+A network is created under the project's `networks`, with its address range and
+its VLAN; a machine's file says it is on it, and its role there. A firewall rule
+mentions it by name. A WireGuard block joins one by name.
 None of those may bring one into being, and none of them may say anything about
 how it behaves.
 
@@ -2360,7 +2361,7 @@ how it behaves.
 | --- | --- | --- |
 | A network | `networks` | A name |
 | A user | `users` | A name |
-| A storage pool | `storage.pools` | A name |
+| A storage pool | `pools` | A name |
 | A secret | The vault | `vault:<entry>` |
 | A variable | `variables` | `{{ name }}`, anywhere in the file |
 
@@ -2371,6 +2372,17 @@ field, in a file the operator ships as a template, in a value a third module
 reads. The block is the home zone; every `{{ name }}` in the file is a
 reference. A template module that owned the concept would be a module every
 other module had to know about.
+
+**What is written and what is assembled are types apart.** A person writes a
+project file and a machine's file; each is read into a type of its own
+(`project::Project`, `project::MachineFile`), and what atomos assembles from
+them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
+nothing reads it from text and no second dialect of the language can grow. A
+test writes the two files, or a machine's file read as the one machine of a
+project that declares nothing else (`project::alone`); never a third shape.
+**Enforcement:** the types; and the contract stage's walk of the schema
+(`schema_fields`) starts at the two written types and fails a struct read from
+text that neither reaches.
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say
@@ -2401,7 +2413,7 @@ rule for every module, not a habit of one. What it presupposes falls into two
 kinds, and the module's page names both:
 
 - **A requirement** is a reference the block cannot do without — the kiosk's
-  user, the subvolume a service keeps its state on. The block names it, and the
+  user, the backup target a machine's `backup` sends to. The block names it, and the
   check step refuses the block when the reference is missing or names nothing a
   home zone declares: at the reference, saying what to declare and where.
 - **A fallback** is a setting the module takes from where it already lives when

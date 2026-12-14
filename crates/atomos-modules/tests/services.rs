@@ -26,15 +26,16 @@ const RELEASES: &str = "/etc/systemd/system/releases.service";
 
 /// A service of a program the image has already, on a port above 1024,
 /// reading nothing.
-const UNPRIVILEGED: &str = "name: laptop\nnetworks:\n  - name: home\n    role: consumer\n    \
-                            address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n\
-                            services:\n  - name: echo\n    command: [/usr/bin/socat, \
-                            \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: \
-                            [tcp/7000]\n    reachable_from: [home]\n";
+const UNPRIVILEGED: common::Case<'static> = (
+    common::RELEASE_PAGE.0,
+    "networks:\n  - network: home\nservices:\n  - name: echo\n    command: [/usr/bin/socat, \
+     \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/7000]\n    \
+     reachable_from: [home]\n",
+);
 
 #[test]
 fn a_service_runs_its_program_as_a_user_of_its_own_with_no_device_and_nothing_to_write() {
-    let unit = common::built(common::RELEASE_PAGE).text(RELEASES);
+    let unit = common::built_case(common::RELEASE_PAGE).text(RELEASES);
     for line in [
         "ExecStart=/usr/sbin/nginx -e stderr -c /etc/releases/nginx.conf -g \"daemon off;\"\n",
         "Type=exec\n",
@@ -58,7 +59,7 @@ fn a_service_runs_its_program_as_a_user_of_its_own_with_no_device_and_nothing_to
 
 #[test]
 fn a_port_below_1024_is_the_one_capability_granted_and_none_is_above_it() {
-    let unit = common::built(common::RELEASE_PAGE).text(RELEASES);
+    let unit = common::built_case(common::RELEASE_PAGE).text(RELEASES);
     assert!(
         unit.contains("CapabilityBoundingSet=CAP_NET_BIND_SERVICE\n"),
         "{unit}"
@@ -67,14 +68,14 @@ fn a_port_below_1024_is_the_one_capability_granted_and_none_is_above_it() {
         unit.contains("AmbientCapabilities=CAP_NET_BIND_SERVICE\n"),
         "{unit}"
     );
-    let unit = common::built(UNPRIVILEGED).text("/etc/systemd/system/echo.service");
+    let unit = common::built_case(UNPRIVILEGED).text("/etc/systemd/system/echo.service");
     assert!(unit.contains("CapabilityBoundingSet=\n"), "{unit}");
     assert!(!unit.contains("AmbientCapabilities"), "{unit}");
 }
 
 #[test]
 fn what_it_reads_it_cannot_start_without_and_waits_for() {
-    let unit = common::built(common::RELEASE_PAGE).text(RELEASES);
+    let unit = common::built_case(common::RELEASE_PAGE).text(RELEASES);
     assert!(
         unit.contains("ReadOnlyPaths=/srv/work/releases\n"),
         "{unit}"
@@ -83,7 +84,7 @@ fn what_it_reads_it_cannot_start_without_and_waits_for() {
         unit.contains("RequiresMountsFor=/srv/work/releases\n"),
         "{unit}"
     );
-    let unit = common::built(UNPRIVILEGED).text("/etc/systemd/system/echo.service");
+    let unit = common::built_case(UNPRIVILEGED).text("/etc/systemd/system/echo.service");
     assert!(!unit.contains("ReadOnlyPaths"), "{unit}");
     assert!(!unit.contains("RequiresMountsFor"), "{unit}");
 }
@@ -94,9 +95,9 @@ fn its_package_is_installed_once_however_many_services_run_it() {
         "{}  - name: mirror\n    package: nginx\n    command: [/usr/sbin/nginx, -c, \
          /etc/mirror/nginx.conf, -g, \"daemon off;\"]\n    ports: [tcp/8080]\n    \
          reachable_from: [home]\n",
-        common::RELEASE_PAGE
+        common::RELEASE_PAGE.1
     );
-    let built = common::built(&two);
+    let built = common::built_on(common::RELEASE_PAGE.0, &two);
     let installing: Vec<&str> = built
         .plan
         .steps
@@ -107,7 +108,7 @@ fn its_package_is_installed_once_however_many_services_run_it() {
     assert_eq!(installing, ["Install nginx, which releases, mirror runs"]);
     assert!(built.installs("nginx"));
     // And a service of a program the image has installs nothing.
-    let built = common::built(UNPRIVILEGED);
+    let built = common::built_case(UNPRIVILEGED);
     assert!(
         built
             .plan
@@ -272,8 +273,10 @@ fn a_step_with_nothing_in_it_says_so() {
 
 #[test]
 fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_client() {
-    let both = UNPRIVILEGED.replace("ports: [tcp/7000]", "ports: [tcp/7000, udp/7001]");
-    let rules = common::built(&both).text("/etc/nftables.conf");
+    let both = UNPRIVILEGED
+        .1
+        .replace("ports: [tcp/7000]", "ports: [tcp/7000, udp/7001]");
+    let rules = common::built_on(UNPRIVILEGED.0, &both).text("/etc/nftables.conf");
     for line in [
         "\t# On home: connections from one client, counted per new connection at 300/second \
          burst 50 packets.\n\tset service.echo.tcp7000.home {\n",
@@ -325,7 +328,7 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
         ),
         (UNPRIVILEGED, "echo", ("/usr/bin/socat", "/usr/bin/env")),
     ] {
-        let (_directory, file) = unit_file(&common::built(source), name, Some(program));
+        let (_directory, file) = unit_file(&common::built_case(source), name, Some(program));
         let out = std::process::Command::new("systemd-analyze")
             .args(["verify", "--man=no"])
             .arg(&file)
@@ -355,7 +358,7 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
         (common::RELEASE_PAGE, "releases", "usr/sbin/nginx"),
         (UNPRIVILEGED, "echo", "usr/bin/socat"),
     ] {
-        let built = common::built(source);
+        let built = common::built_case(source);
         let temporary = tempfile::Builder::new()
             .prefix(&format!("atomos-services-root-{name}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

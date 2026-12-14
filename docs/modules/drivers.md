@@ -29,7 +29,7 @@ All the categories a configuration names are **one build step**, for the reason
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `drivers` | list of categories | empty | no | The kinds of hardware this machine has. Each category at most once; the order does not matter |
+| `hardware` | list of categories | empty | no | The kinds of hardware this machine has. Each category at most once; the order does not matter |
 
 The categories, and what each one installs:
 
@@ -58,7 +58,7 @@ from them ([Q-067](../QUESTIONS.md),
 | --- | --- |
 | `country` of the site | When written, it is the answer: an ISO 3166 code in capitals |
 | `timezone` of the site | Otherwise, the country tzdata places the zone in: `Europe/Vienna` is Austria |
-| `system.locale` of the machine | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
+| `locale` of the machine | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
 | — | When nothing says, `00`, the world domain: the most restrictive there is, and legal everywhere |
 
 The country is an input of the step only when `wifi` is named, so a machine with
@@ -165,9 +165,9 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `drivers:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
-| `drivers:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
-| `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
+| `hardware:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
+| `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 
 **Deliberately not claimed: that any hardware works.** A configuration names
 categories, not cards, and a claim that a card of an unknown chipset works is
@@ -212,7 +212,7 @@ a minute, after which the machine joins again within twenty seconds
 
 ```yaml
 # render01.atomos.yaml
-drivers: [amd_graphics]
+hardware: [amd_graphics]
 ```
 
 ### Realistic
@@ -222,18 +222,17 @@ the radio is told `DE`:
 
 ```yaml
 # laptop.atomos.yaml
-system:
-  keyboard: de
-  locale: de_DE.UTF-8
+keyboard: de
+locale: de_DE.UTF-8
 
-drivers: [intel_graphics, audio, wifi]
+hardware: [intel_graphics, audio, wifi]
 ```
 
 A workstation with an NVIDIA card:
 
 ```yaml
 # workstation.atomos.yaml
-drivers: [nvidia_graphics, audio]
+hardware: [nvidia_graphics, audio]
 ```
 
 And a kiosk whose clock is kept for Zurich while it stands in Liechtenstein —
@@ -255,16 +254,16 @@ and the kiosk's file what it has:
 
 ```yaml
 # kiosk01.atomos.yaml
-drivers: [intel_graphics, wifi]
+hardware: [intel_graphics, wifi]
 ```
 
 ### Refused
 
 A category twice:
 
-```yaml refused drivers
+```yaml refused hardware
 # laptop.atomos.yaml
-drivers: [audio, wifi, audio]
+hardware: [audio, wifi, audio]
 ```
 
 A country written as a language:

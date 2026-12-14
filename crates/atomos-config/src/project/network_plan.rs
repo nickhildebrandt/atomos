@@ -28,7 +28,7 @@ use std::net::Ipv4Addr;
 
 use serde_saphyr::Spanned;
 
-use super::{Attachment, Entry, Instances, Project, ProjectNetwork};
+use super::{Attachment, Entry, Instances, MachineFile, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::{Config, NameInUse, at};
@@ -242,7 +242,7 @@ pub(super) fn subdomains_hide_no_name(
 pub(super) fn tunnels_ended(
     project: &Project,
     project_path: &str,
-    machines: &[(&str, &Config<Attachment>)],
+    machines: &[(&str, &MachineFile)],
 ) -> Result<(), Error> {
     for network in &project.networks {
         let Some(tunnelled) = &network.wireguard else {
@@ -250,8 +250,7 @@ pub(super) fn tunnels_ended(
         };
         let name = network.name.value.as_str();
         if machines.iter().any(|(_, machine)| {
-            attachment_on(machine, name)
-                .is_some_and(|(_, attachment)| attachment.role.value == Role::Provider)
+            attachment_on(machine, name).is_some_and(|(_, attachment)| attachment.provides())
         }) {
             continue;
         }
@@ -384,7 +383,7 @@ impl Hosts {
 pub(super) fn addresses_from_names(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, Config<Attachment>)],
+    machines: &[(&Entry, String, MachineFile)],
 ) -> Result<Vec<Vec<FromAName>>, Error> {
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
@@ -396,10 +395,10 @@ pub(super) fn addresses_from_names(
         else {
             continue;
         };
-        let Some(provider) = machines.iter().find_map(|(_, _, machine)| {
+        let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
             attachment_on(machine, on)
-                .filter(|(_, attachment)| attachment.role.value == Role::Provider)
-                .map(|_| machine.name.value.as_str())
+                .filter(|(_, attachment)| attachment.provides())
+                .map(|_| entry.name.value.as_str())
         }) else {
             continue;
         };
@@ -417,8 +416,10 @@ pub(super) fn addresses_from_names(
             .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
             .filter_map(|(index, (entry, _, machine))| {
                 let (there, attachment) = attachment_on(machine, on)?;
-                (attachment.role.value == Role::Consumer && attachment.address.is_none())
-                    .then_some((index, there, *entry))
+                (!attachment.provides()
+                    && attachment.address.is_none()
+                    && attachment.pppoe.is_none())
+                .then_some((index, there, *entry))
             })
             .collect();
         named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
@@ -468,6 +469,65 @@ pub(super) fn addresses_from_names(
     Ok(derived)
 }
 
+/// Each machine that asks for its address on a network the project
+/// provides, and whose provider hands none out: a class, which is told its
+/// addresses, or `address: dhcp` -- where the project gives the network no
+/// `dhcp` run, nobody answers, and the machine has no address there. Asked
+/// where the provider is among `machines`; a network somebody else runs
+/// hands out what it does.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the machine's attachment.
+pub(super) fn handed_where_handed_out(
+    project: &Project,
+    machines: &[(&Entry, String, MachineFile)],
+) -> Result<(), Error> {
+    for network in project
+        .networks
+        .iter()
+        .filter(|network| network.dhcp.is_none())
+    {
+        let on = network.name.value.as_str();
+        let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
+            attachment_on(machine, on)
+                .filter(|(_, attachment)| attachment.provides())
+                .map(|_| entry.name.value.as_str())
+        }) else {
+            continue;
+        };
+        for (entry, path, machine) in machines {
+            let Some((_, attachment)) = attachment_on(machine, on) else {
+                continue;
+            };
+            if attachment.provides() || attachment.pppoe.is_some() {
+                continue;
+            }
+            let (location, field) = match &attachment.address {
+                Some(written) if written.value == "dhcp" => (at(written), "networks.address"),
+                None if entry.instances.value == Instances::Many => {
+                    (at(&attachment.network), "networks.network")
+                }
+                _ => continue,
+            };
+            return Err(super::refused(
+                path,
+                location,
+                field,
+                (
+                    "an address asked of a network that hands none out",
+                    "a network whose provider hands out addresses, a `dhcp` run in the project",
+                ),
+                format!("{on:?}, which {provider} provides and the project gives no `dhcp` run"),
+                "give the network a `dhcp` run in the project, which its provider then hands \
+                 out of; a single machine may instead write its address, or none and be given \
+                 one by its name",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Every host of `network` held before a name leads anywhere, and whose it
 /// is, as a reader is told: each machine's own on it -- its provider's the
 /// range's first host, `first`, unless written -- and each peer's of its
@@ -475,15 +535,15 @@ pub(super) fn addresses_from_names(
 fn held_before_the_names(
     network: &ProjectNetwork,
     first: u32,
-    machines: &[(&Entry, String, Config<Attachment>)],
+    machines: &[(&Entry, String, MachineFile)],
 ) -> BTreeMap<u32, String> {
     let mut taken: BTreeMap<u32, String> = BTreeMap::new();
-    for (_, _, machine) in machines {
+    for (entry, _, machine) in machines {
         let Some((_, attachment)) = attachment_on(machine, &network.name.value) else {
             continue;
         };
-        let name = &machine.name.value;
-        let runs = attachment.role.value == Role::Provider;
+        let name = &entry.name.value;
+        let runs = attachment.provides();
         let host = match &attachment.address {
             Some(written) => parse_octets(&written.value).map(u32::from_be_bytes),
             None => runs.then_some(first),
@@ -514,10 +574,7 @@ fn held_before_the_names(
 
 /// A machine's attachment to `network`, as its file writes it, and which of
 /// its attachments that is.
-fn attachment_on<'a>(
-    machine: &'a Config<Attachment>,
-    network: &str,
-) -> Option<(usize, &'a Attachment)> {
+fn attachment_on<'a>(machine: &'a MachineFile, network: &str) -> Option<(usize, &'a Attachment)> {
     machine
         .networks
         .iter()
@@ -766,7 +823,10 @@ pub(super) fn vlans_apart_on_each_site(
     // network, and the line the id is written at.
     let mut seen: BTreeMap<(&str, u16), (&str, &str, Location)> = BTreeMap::new();
     for (entry, _, config) in machines {
-        let site = project.site_of(project_path, entry)?.name.value.as_str();
+        // A project of no site is at one place.
+        let site = project
+            .site_of(project_path, entry)?
+            .map_or("", |site| site.name.value.as_str());
         let machine = config.name.value.as_str();
         for network in &config.networks {
             let Some(vlan) = &network.vlan else {
@@ -783,8 +843,13 @@ pub(super) fn vlans_apart_on_each_site(
             return Err(Contradiction {
                 path: project_path.to_owned(),
                 problem: format!(
-                    "VLAN {} is two networks' at the site {site}: {other:?} and {name:?}",
-                    vlan.value
+                    "VLAN {} is two networks'{}: {other:?} and {name:?}",
+                    vlan.value,
+                    if site.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" at the site {site}")
+                    }
                 ),
                 primary: Anchor {
                     location: at(vlan),

@@ -80,8 +80,6 @@ the keyring, OpenSSL and libdbus:
 # gw01.atomos.yaml
 networks:
   - network: external
-    role: consumer
-    address: pppoe
     pppoe:
       username: isp
       password: vault:isp

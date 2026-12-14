@@ -5,15 +5,20 @@
 use atomos_config::expectations::{Check, Level, derive};
 use indoc::indoc;
 
-use super::{check_of, config};
+use super::check_of;
+use super::common::claims::{claims, claims_on};
+use super::common::projects::on;
 
 /// A machine with one secret in its vault, opened `unlock` on `target`.
 fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
-    config(&format!(
-        "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
-         address: pppoe\n    pppoe:\n      username: u\n      password: vault:isp\n\
-         vault:\n  unlock: {unlock}\n"
-    ))
+    on(
+        "networks:\n  - name: wan\n    internet: none\n",
+        &format!(
+            "target: {target}\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
+             password: vault:isp\nvault:\n  unlock: {unlock}\n"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
 }
 
 #[test]
@@ -36,12 +41,13 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 format!("vault:not_opened_halts/{unlock}"),
                 "vault:known_to_networkmanager".to_owned(),
                 "vault:holds/isp".to_owned(),
+                "vault:holds_only".to_owned(),
             ],
             "{unlock}"
         );
         // The entry it refers to is in the vault the image carries, asked by
-        // its name, which the file keeps in the clear; a single file's vault
-        // is the configuration's whole, so nothing is claimed of what else.
+        // its name, which the file keeps in the clear -- and, the machine one
+        // of a project, nothing else.
         assert_eq!(vault[4].origin.field, "networks.pppoe.password");
         let Check::CommandSucceeds { argv } = &vault[4].check else {
             panic!("{:?}", vault[4].check);
@@ -88,7 +94,7 @@ fn a_vault_nothing_opens_at_boot_yet_makes_no_claim_it_could_not_keep() {
             .map(|expectation| &expectation.id)
             .collect::<Vec<_>>()
     );
-    let derived = derive(&config("name: gw\n"));
+    let derived = claims("");
     assert!(
         derived
             .iter()
@@ -121,20 +127,24 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         "NetworkManager was given the secret of wan, pppoe.password\n"
     );
 
-    let wireless = derive(&config(indoc! {"
-        name: laptop
-        target: vm
-        drivers: [wifi]
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-            wifi:
-              ssid: Office
-              passphrase: vault:office-wifi
-        vault:
-          unlock: passphrase
-    "}));
+    let wireless = claims_on(
+        indoc! {"
+            networks:
+              - name: office
+                internet: none
+                wifi:
+                  ssid: Office
+                  passphrase: vault:office-wifi
+        "},
+        indoc! {"
+            target: vm
+            hardware: [wifi]
+            networks:
+              - network: office
+            vault:
+              unlock: passphrase
+        "},
+    );
     let Check::CommandOutputContains { needle, .. } =
         check_of(&wireless, "networks:secret_from_vault/office")
     else {
@@ -154,11 +164,11 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
             .all(|expectation| !expectation.id.starts_with("networks:secret_from_vault/")),
         "a TPM's vault is opened by nothing yet"
     );
-    let two = derive(&config(
-        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - \
-         name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: u\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
-    ));
+    let two = claims_on(
+        "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
+        "networks:\n  - network: lan\n  - network: wan\n    pppoe:\n      username: u\n      \
+         password: vault:isp\nvault:\n  unlock: passphrase\n",
+    );
     let given: Vec<&str> = two
         .iter()
         .map(|expectation| expectation.id.as_str())

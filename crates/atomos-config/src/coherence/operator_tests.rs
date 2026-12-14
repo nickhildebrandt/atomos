@@ -40,7 +40,7 @@ fn authenticated_where_checked(
     test: &crate::schema::operator_tests::Test,
 ) -> Result<(), Error> {
     let (Some(asked), Some(unchecked)) = (
-        test.dnssec.as_ref().filter(|asked| asked.value),
+        test.authenticated.as_ref().filter(|asked| asked.value),
         config
             .dns
             .as_ref()
@@ -58,7 +58,7 @@ fn authenticated_where_checked(
         ),
         primary: Anchor {
             location: location(asked),
-            field: "tests.dnssec".to_owned(),
+            field: "tests.authenticated".to_owned(),
             note: "asks for an authenticated answer".to_owned(),
         },
         related: vec![Anchor {
@@ -66,9 +66,10 @@ fn authenticated_where_checked(
             field: "dns.dnssec".to_owned(),
             note: "passes answers on unchecked, and marks none authenticated".to_owned(),
         }],
-        remedy: "take `dnssec: true` out of the test, or let the resolver check the signatures: \
+        remedy:
+            "take `authenticated: true` out of the test, or let the resolver check the signatures: \
                  `dns.dnssec` is true by default"
-            .to_owned(),
+                .to_owned(),
     }
     .at())
 }

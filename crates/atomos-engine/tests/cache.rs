@@ -644,7 +644,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     let cache = cache_at(&workspace);
     let mut registry = atomos_modulekit::registry::Registry::new();
     registry.add(Box::new(Undeclared)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
     // What the step is kept as: a file under /opt removed. Put back into an
@@ -792,7 +792,7 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     let cache = cache_at(&workspace);
     let mut registry = atomos_modulekit::registry::Registry::new();
     registry.add(Box::new(Noting)).expect("registers");
-    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let built = || {
         let mut image = Rootfs::new();

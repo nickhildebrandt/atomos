@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::read;
+use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -19,6 +19,81 @@ use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::sandboxes::Recording;
+
+/// A case of a machine in a project: the project file's blocks and `gw`'s
+/// file, read as [`common::on`] reads them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Case {
+    project: String,
+    machine: String,
+}
+
+impl Case {
+    fn new(project: &str, machine: &str) -> Self {
+        Self {
+            project: project.to_owned(),
+            machine: machine.to_owned(),
+        }
+    }
+
+    /// The case, `from` in the project's blocks written `to`.
+    fn project_with(mut self, from: &str, to: &str) -> Self {
+        assert!(
+            self.project.contains(from),
+            "{from:?} in:\n{}",
+            self.project
+        );
+        self.project = self.project.replace(from, to);
+        self
+    }
+
+    /// The case, `from` in the machine's file written `to`.
+    fn machine_with(mut self, from: &str, to: &str) -> Self {
+        assert!(
+            self.machine.contains(from),
+            "{from:?} in:\n{}",
+            self.machine
+        );
+        self.machine = self.machine.replace(from, to);
+        self
+    }
+
+    /// The machine, assembled.
+    fn config(&self) -> Config {
+        common::on(&self.project, &self.machine)
+    }
+
+    /// The machine, built with `sandbox`.
+    fn build(&self, sandbox: &dyn atomos_modulekit::sandbox::Sandbox) -> Rootfs {
+        common::build_on(&self.project, &self.machine, sandbox)
+    }
+
+    /// The ruleset the machine's build writes.
+    fn rules(&self) -> String {
+        rules(&self.build(&Recording::default()))
+    }
+}
+
+/// A router of `private`, `192.168.10.0/24` on VLAN `vlan` -- handing out
+/// addresses where `pool` -- and out by the public network `out`, its file
+/// ending in `rest`.
+fn serving(vlan: u16, pool: bool, out: &str, rest: &str) -> Case {
+    let pool = if pool {
+        "    dhcp: 192.168.10.100-192.168.10.200\n"
+    } else {
+        ""
+    };
+    Case {
+        project: format!(
+            "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+             vlan: {vlan}\n{pool}  - name: {out}\n    internet: exposed\n"
+        ),
+        machine: format!(
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  \
+             - network: {out}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{rest}"
+        ),
+    }
+}
 
 fn rules(image: &Rootfs) -> String {
     String::from_utf8(
@@ -36,14 +111,14 @@ fn rules(image: &Rootfs) -> String {
 fn a_configuration_that_never_mentions_a_firewall_still_gets_one() {
     // There is no field, no switch and no way to ask for none.
     let sandbox = Recording::default();
-    let image = build("name: gw\n", &sandbox);
+    let image = build("", &sandbox);
     assert!(image.exists("/etc/nftables.conf"));
 }
 
 #[test]
 fn nothing_comes_in_that_was_not_asked_for() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("name: gw\n", &sandbox));
+    let baseline = rules(&build("", &sandbox));
 
     assert!(
         baseline.contains("hook input priority filter; policy drop"),
@@ -64,7 +139,7 @@ fn a_reply_to_something_this_machine_asked_for_comes_back() {
     // nftables has to be told this. A system that does it invisibly is one
     // where nobody knows it is happening.
     let sandbox = Recording::default();
-    let baseline = rules(&build("name: gw\n", &sandbox));
+    let baseline = rules(&build("", &sandbox));
 
     assert_eq!(
         baseline
@@ -82,7 +157,7 @@ fn the_loopback_s_addresses_come_from_the_loopback_alone() {
     // CIS's anti-spoofing rule: the kernel drops such a packet only while
     // nothing has set route_localnet, and a container runtime does.
     let sandbox = Recording::default();
-    let baseline = rules(&build("name: gw\n", &sandbox));
+    let baseline = rules(&build("", &sandbox));
     let local = baseline
         .find("iif lo accept")
         .expect("the loopback accepted");
@@ -100,8 +175,9 @@ fn the_network_does_not_come_up_without_the_firewall() {
     // A ruleset that fails to load leaves the machine on no network, rather
     // than on every network with nothing in front of it.
     let sandbox = Recording::default();
-    let image = build(
-        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+    let image = common::build_on(
+        "networks:\n  - name: lan\n    internet: none\n",
+        "networks:\n  - network: lan\n",
         &sandbox,
     );
     let drop_in = image.read(DROP_IN).expect("NetworkManager is told");
@@ -114,7 +190,7 @@ fn the_network_does_not_come_up_without_the_firewall() {
         assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
     }
     // A machine with no network has no NetworkManager to tell.
-    let alone = build("name: gw\n", &Recording::default());
+    let alone = build("", &Recording::default());
     assert!(
         !alone.exists(DROP_IN),
         "nothing for a unit that is not there"
@@ -129,19 +205,14 @@ fn no_rule_names_an_address() {
     // A rule that named a public address would be stale the moment the address
     // moved, and there would be a window in which it was wrong.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = rules(&serving(10, false, "wan", "").build(&sandbox));
     assert!(!baseline.contains("192.168"), "{baseline}");
 }
 
 #[test]
 fn icmp_from_outside_is_an_absence_rather_than_a_rule() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("name: gw\n", &sandbox));
+    let baseline = rules(&build("", &sandbox));
     assert!(
         !baseline.contains("icmp type"),
         "there is no accept for it, which is how it is refused:\n{baseline}"
@@ -156,7 +227,7 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     // without it. A configuration that never mentions a firewall still gets
     // one, which is what "always on" means.
     let sandbox = Recording::default();
-    build("name: gw\n", &sandbox);
+    build("", &sandbox);
 
     let asked = sandbox.installed();
     assert!(asked.contains(&"nftables".to_owned()), "{asked:?}");
@@ -168,7 +239,7 @@ fn what_reads_the_rules_at_boot_is_enabled() {
     // is this project's business, and an image is built rather than installed
     // so nothing else would decide it.
     let sandbox = Recording::default();
-    let image = build("name: gw\n", &sandbox);
+    let image = build("", &sandbox);
 
     assert_eq!(
         image
@@ -182,8 +253,8 @@ fn what_reads_the_rules_at_boot_is_enabled() {
 
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
-    for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    for source in ["", "packages:\n  - vim\n"] {
+        let config = common::alone(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         assert_eq!(plan::steps_of(&plan, "firewall").len(), 1, "{source}");
@@ -193,25 +264,26 @@ fn the_step_is_there_whatever_the_configuration_says() {
 #[test]
 fn the_step_says_what_the_ruleset_lets_in() {
     // In the build's log: nothing at all, or what is open and what crosses.
-    let said = |source: &str| {
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    let said = |config: &Config| {
         let registry = atomos_modules::registry().expect("it registers");
-        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "firewall")[0].step.summary.clone()
     };
     assert_eq!(
-        said("name: gw\n"),
+        said(&common::alone("")),
         "Configure firewall (nftables): deny everything"
     );
-    let routed = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                  networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-                  internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-                  192.168.10.1/24\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n\
-                  dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let routed = common::on(
+        "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
+         range: 192.168.10.0/24\n    vlan: 10\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: wan\n  - network: lan\n    role: \
+         provider\nfirewall:\n  routes:\n    - from: lan\n      to: wan\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\n",
+    );
     // The network it serves has its resolver, its clock and the clock's NTS
     // keys open, and the one route crosses.
     assert_eq!(
-        said(routed),
+        said(&routed),
         "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route"
     );
 }
@@ -248,7 +320,7 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
 
 #[test]
 fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
-    let config = read("gw.yaml", "name: gw\n").expect("the fixture parses");
+    let config = common::alone("");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -390,30 +462,61 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
 /// A machine that routes, with everything a route can say on it: a group, a
 /// client bound to its hardware, ports, and a limit at each of the three
 /// levels.
-const ROUTER: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                      networks:\n  - name: private\n    \
-                      role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n    dhcp:\n      \
-                      range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
-                      role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
-                      upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
-                      - name: printers\n      network: private\n      rate: 100/min\n      \
-                      clients:\n        - address: 192.168.10.50\n        - address: 192.168.10.51\n          \
-                      mac: \"aa:bb:cc:dd:ee:ff\"\n          rate: 10/s\n  routes:\n    \
-                      - from: private\n      to: external\n      only: [printers]\n      \
-                      ports: [tcp/443, udp/123]\n      rate: 1000/s\n";
+fn router() -> Case {
+    Case::new(
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: private\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 20\n",
+            "    dhcp: 192.168.10.100-192.168.10.200\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+        ),
+        concat!(
+            "vault:\n",
+            "  unlock: passphrase\n",
+            "networks:\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "  - network: external\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "firewall:\n",
+            "  client_groups:\n",
+            "    - name: printers\n",
+            "      network: private\n",
+            "      rate: 100/min\n",
+            "      clients:\n",
+            "        - address: 192.168.10.50\n",
+            "        - address: 192.168.10.51\n",
+            "          mac: \"aa:bb:cc:dd:ee:ff\"\n",
+            "          rate: 10/s\n",
+            "  routes:\n",
+            "    - from: private\n",
+            "      to: external\n",
+            "      client_groups: [printers]\n",
+            "      ports: [tcp/443, udp/123]\n",
+            "      rate: 1000/s\n",
+        ),
+    )
+}
 
 /// The router, its private network joined by a `WireGuard` access (Q-132):
 /// a branch office's router beside the wire, at an address of the network's.
-fn joined_router() -> String {
-    format!(
-        "{ROUTER}wireguard:\n  - network: private\n    peers:\n      - name: branch-office\n        \
-         address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+fn joined_router() -> Case {
+    router().project_with(
+        "    dhcp: 192.168.10.100-192.168.10.200\n",
+        "    dhcp: 192.168.10.100-192.168.10.200\n    wireguard:\n      peers:\n        - name: \
+         branch-office\n          address: 192.168.10.20\n          key: \
+         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     )
 }
 
 #[test]
 fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
-    let baseline = rules(&build(&joined_router(), &Recording::default()));
+    let baseline = joined_router().rules();
     for rule in [
         // A packet for the machine is for the network's address, whether it
         // came over the wire or the tunnel: the kernel keeps that address
@@ -464,13 +567,10 @@ fn an_isolated_network_s_clients_reach_nothing_of_each_other_here() {
     // Q-199: isolated, nothing passes this machine from one client of the
     // network to another -- not between the peers, not between a peer and
     // the wire's hosts, not back out of the wire it came in on.
-    let isolated = joined_router().replacen(
-        "    role: provider\n",
-        "    role: provider\n    clients: isolated\n",
-        1,
-    );
+    let isolated =
+        joined_router().project_with("    vlan: 20\n", "    vlan: 20\n    isolation: clients\n");
     assert_ne!(isolated, joined_router(), "the setting is written");
-    let baseline = rules(&build(&isolated, &Recording::default()));
+    let baseline = isolated.rules();
     for (from, to) in [
         ("private", "private"),
         ("private-wg", "private-wg"),
@@ -489,14 +589,7 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // Two networks, no routes: the forward chain has a policy and nothing
     // else. This is the half that goes wrong quietly, so it is asserted on
     // its own rather than as the absence of something in a larger test.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
-         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(30, false, "external", "").rules();
 
     // What is forwarded at all is the private network's clients to each
     // other, which is the network's own and crosses to no other (Q-199).
@@ -518,7 +611,7 @@ fn nothing_crosses_between_networks_that_no_route_named() {
 
 /// The router, its route narrowed to eight groups whose names are long: a
 /// named limit whose name, joined, would be longer than nftables takes.
-fn many_groups() -> String {
+fn many_groups() -> Case {
     let mut groups = String::new();
     let mut names = Vec::new();
     for i in 0..8 {
@@ -533,11 +626,11 @@ fn many_groups() -> String {
         );
         names.push(name);
     }
-    ROUTER
-        .replace("  routes:\n", &format!("{groups}  routes:\n"))
-        .replace(
-            "only: [printers]",
-            &format!("only: [printers, {}]", names.join(", ")),
+    router()
+        .machine_with("  routes:\n", &format!("{groups}  routes:\n"))
+        .machine_with(
+            "client_groups: [printers]",
+            &format!("client_groups: [printers, {}]", names.join(", ")),
         )
 }
 
@@ -545,8 +638,7 @@ fn many_groups() -> String {
 fn a_limit_s_name_fits_what_nftables_takes() {
     // Longer than 255 characters, nftables refuses the whole ruleset, and the
     // machine boots with none.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(&many_groups(), &sandbox));
+    let baseline = many_groups().rules();
     let names: Vec<&str> = baseline
         .split("limit name \"")
         .skip(1)
@@ -565,11 +657,10 @@ fn a_limit_s_name_fits_what_nftables_takes() {
 }
 
 /// The router, its way out a PPPoE session.
-fn dialling_router() -> String {
-    ROUTER.replace(
-        "  - name: external\n    role: consumer\n    address: dhcp\n",
-        "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n",
+fn dialling_router() -> Case {
+    router().machine_with(
+        "  - network: external\n",
+        "  - network: external\n    pppoe:\n      username: isp\n      password: vault:isp\n",
     )
 }
 
@@ -578,21 +669,18 @@ fn what_is_forwarded_out_over_a_session_is_told_what_fits_its_line() {
     // Q-112: the provider's line carries eight bytes of the session's own,
     // so a forwarded connection's first segment says so -- on the session's
     // device, which is the network's name, and nowhere else.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(&dialling_router(), &sandbox));
+    let baseline = dialling_router().rules();
     assert!(
         baseline.contains("oifname \"external\" tcp flags syn tcp option maxseg size set rt mtu"),
         "{baseline}"
     );
     assert!(!baseline.contains("external_port"), "{baseline}");
-    let sandbox = Recording::default();
-    assert!(!rules(&build(ROUTER, &sandbox)).contains("maxseg"));
+    assert!(!router().rules().contains("maxseg"));
 }
 
 #[test]
 fn a_route_permits_one_direction_between_two_named_networks() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     assert!(
         baseline.contains("iifname \"private\" oifname \"external\""),
@@ -617,8 +705,7 @@ fn a_route_permits_one_direction_between_two_named_networks() {
 fn a_group_is_a_named_set_rather_than_a_list_repeated_in_every_rule() {
     // What somebody reading the running ruleset sees is the group's name, not
     // a list of addresses they have to recognise.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     assert!(baseline.contains("set group.printers {"), "{baseline}");
     assert!(baseline.contains("type ipv4_addr"), "{baseline}");
@@ -634,8 +721,7 @@ fn a_client_bound_to_its_hardware_has_to_come_from_it() {
     // One set of addresses would permit a bound client whatever hardware it
     // came from, which is the thing the field exists to refuse. So the bound
     // clients are a set of their own, and the rule matches on both halves.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     assert!(
         baseline.contains("set group.printers.bound {"),
@@ -669,8 +755,8 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
     // comment above the set has to read as a sentence in each of them, since
     // it is what somebody finds when they go looking on a running machine.
     let sandbox = Recording::default();
-    let loose = rules(&build(
-        &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+    let loose = rules(&Case::build(
+        &router().machine_with("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
         &sandbox,
     ));
     assert!(!loose.contains(".bound"), "{loose}");
@@ -684,8 +770,8 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
     );
 
     let sandbox = Recording::default();
-    let bound = rules(&build(
-        &ROUTER.replace("        - address: 192.168.10.50\n", ""),
+    let bound = rules(&Case::build(
+        &router().machine_with("        - address: 192.168.10.50\n", ""),
         &sandbox,
     ));
     assert!(
@@ -700,8 +786,7 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
 
 #[test]
 fn a_route_that_names_ports_carries_those_and_nothing_else() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
     assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
@@ -712,19 +797,21 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
 }
 
 /// A router of one network it serves, out to a public one.
-const SERVED_AND_OUT: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-     networks:\n  - name: private\n    role: provider\n    \
-     vlan: 40\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-     address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-     firewall:\n  routes:\n    - from: private\n      to: external\n";
+fn served_and_out() -> Case {
+    serving(
+        40,
+        false,
+        "external",
+        "firewall:\n  routes:\n    - from: private\n      to: external\n",
+    )
+}
 
 #[test]
 fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else() {
     // "Everything else is forbidden in principle" written down rather than
     // assumed: of ICMP an echo crosses, which asks whether the other side is
     // there (Q-255), and nothing else; there is no field for it.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(SERVED_AND_OUT, &sandbox));
+    let baseline = served_and_out().rules();
 
     for carried in ["meta l4proto { tcp, udp }", "icmp type echo-request"] {
         assert!(
@@ -751,8 +838,7 @@ fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else()
 fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_publicly() {
     // Q-255: a client asks whether the machine that gave it its address is
     // there, and is answered; nobody on the internet is.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(SERVED_AND_OUT, &sandbox));
+    let baseline = served_and_out().rules();
     let input = baseline
         .split("chain input")
         .nth(1)
@@ -784,8 +870,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
 
 #[test]
 fn the_three_levels_of_limit_are_three_rules_that_each_count_on_their_own() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     for rule in [
         // One client: what it sends on the routes narrowed to its group, and
@@ -822,8 +907,8 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
     // Q-124: ten megabytes a second down and one up, and a route held only on
     // the way back has nothing counted on the way out.
     let sandbox = Recording::default();
-    let apart = rules(&build(
-        &ROUTER.replace("rate: 1000/s", "download: 10MiB/s\n      upload: 1MiB/s"),
+    let apart = rules(&Case::build(
+        &router().machine_with("rate: 1000/s", "download: 10MiB/s\n      upload: 1MiB/s"),
         &sandbox,
     ));
     for limit in [
@@ -832,8 +917,8 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
     ] {
         assert!(apart.contains(limit), "{limit} is missing:\n{apart}");
     }
-    let back_only = rules(&build(
-        &ROUTER.replace("rate: 1000/s", "download: 10MiB/s"),
+    let back_only = rules(&Case::build(
+        &router().machine_with("rate: 1000/s", "download: 10MiB/s"),
         &sandbox,
     ));
     assert!(back_only.contains("route.private.external.for.printers.ingress"));
@@ -847,16 +932,13 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
 fn an_open_route_counts_its_whole_network_each_way() {
     // No group: what the network sends to the other, and every reply to a
     // conversation it began there.
-    let sandbox = Recording::default();
-    let open = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
-         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         firewall:\n  routes:\n    - from: private\n      to: external\n      \
-         rate: 1MiB/s\n",
-        &sandbox,
-    ));
+    let open = serving(
+        50,
+        false,
+        "external",
+        "firewall:\n  routes:\n    - from: private\n      to: external\n      rate: 1MiB/s\n",
+    )
+    .rules();
     for rule in [
         "iifname \"private\" oifname \"external\" meta l4proto { tcp, udp } \
          limit name \"route.private.external.egress\" drop",
@@ -873,8 +955,8 @@ fn the_replies_to_clients_bound_to_hardware_are_told_by_their_addresses() {
     // hardware: the bound clients are matched by address, in the order
     // nftables lists them -- by number, so .9 before .10.
     let sandbox = Recording::default();
-    let bound = rules(&build(
-        &ROUTER.replace(
+    let bound = rules(&Case::build(
+        &router().machine_with(
             "        - address: 192.168.10.50\n",
             "        - address: 192.168.10.10\n          mac: \"aa:bb:cc:dd:ee:01\"\n        \
              - address: 192.168.10.9\n          mac: \"aa:bb:cc:dd:ee:02\"\n",
@@ -897,11 +979,11 @@ fn a_group_narrowed_in_two_routes_is_one_bucket_each_way() {
     // takes -- declared once, and every rule of both routes counts through
     // it. Without it, each route was a bucket of its own.
     let sandbox = Recording::default();
-    let two = rules(&build(
-        &with_admins(&ROUTER.replace(
+    let two = rules(&Case::build(
+        &with_admins(router().machine_with(
             "      rate: 1000/s\n",
             "      rate: 1000/s\n    - from: private\n      to: external\n      \
-             only: [printers, admins]\n      ports: [tcp/22]\n",
+             client_groups: [printers, admins]\n      ports: [tcp/22]\n",
         )),
         &sandbox,
     ));
@@ -939,17 +1021,20 @@ fn a_group_narrowed_on_two_pairs_is_counted_on_each_by_what_each_carries() {
     // From the same network to two others: each pair counted by what its own
     // routes carry, not one pair's ports on the other's wire.
     let sandbox = Recording::default();
-    let two = rules(&build(
-        &ROUTER
-            .replace(
+    let two = rules(&Case::build(
+        &router()
+            .project_with(
                 "  - name: external\n",
-                "  - name: lab\n    role: provider\n    vlan: 21\n    address: \
-                 192.168.11.1/24\n  - name: external\n",
+                "  - name: lab\n    range: 192.168.11.0/24\n    vlan: 21\n  - name: external\n",
             )
-            .replace(
+            .machine_with(
+                "  - network: external\n",
+                "  - network: lab\n    role: provider\n  - network: external\n",
+            )
+            .machine_with(
                 "      rate: 1000/s\n",
                 "      rate: 1000/s\n    - from: private\n      to: lab\n      \
-                 only: [printers]\n      ports: [tcp/8080]\n",
+                 client_groups: [printers]\n      ports: [tcp/8080]\n",
             ),
         &sandbox,
     ));
@@ -976,11 +1061,11 @@ fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
     // port: together they carry every TCP and UDP port and an echo (Q-255),
     // which is one rule per set and kind rather than one per route.
     let sandbox = Recording::default();
-    let open = rules(&build(
-        &with_admins(&ROUTER.replace(
+    let open = rules(&Case::build(
+        &with_admins(router().machine_with(
             "      rate: 1000/s\n",
             "      rate: 1000/s\n    - from: private\n      to: external\n      \
-             only: [printers, admins]\n",
+             client_groups: [printers, admins]\n",
         )),
         &sandbox,
     ));
@@ -1007,8 +1092,7 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
     // Below the state check almost every packet has already been accepted as
     // part of an established conversation, and a limit there would be a limit
     // on new conversations wearing the name of a limit on traffic.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     let forward = baseline
         .split_once("chain forward")
@@ -1028,7 +1112,7 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     // clients alone -- by their addresses, the one bound to its hardware as
     // well -- and everyone's ceiling no more for them.
     let sandbox = Recording::default();
-    let everyone = rules(&build(ROUTER, &sandbox));
+    let everyone = router().rules();
     assert!(
         everyone.contains(
             "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop"
@@ -1037,8 +1121,8 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     );
     // And whom the ruleset says the ceiling is for, to whoever reads it.
     assert!(everyone.contains("# Every client: "), "{everyone}");
-    let image = build(
-        &ROUTER.replace(
+    let image = Case::build(
+        &router().machine_with(
             "      rate: 100/min\n",
             "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
         ),
@@ -1075,19 +1159,19 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
 
     // Two groups that say their own, one client in both: held by each of
     // theirs, and left out of everyone's once.
-    let two = rules(&build(
-        &ROUTER
-            .replace(
+    let two = rules(&Case::build(
+        &router()
+            .machine_with(
                 "      rate: 100/min\n",
                 "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
             )
-            .replace(
+            .machine_with(
                 "  routes:\n",
                 "    - name: scanners\n      network: private\n      connections: { concurrent: \
                  100 }\n      clients:\n        - address: 192.168.10.52\n        - address: 192.168.10.51\n  \
                  routes:\n",
             )
-            .replace("only: [printers]", "only: [printers, scanners]"),
+            .machine_with("client_groups: [printers]", "client_groups: [printers, scanners]"),
         &sandbox,
     ));
     for line in [
@@ -1101,8 +1185,8 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
 
     // Fewer new ones a second for the printers, four seconds' worth at once,
     // in a set of their own that forgets them; their count stays everyone's.
-    let fewer = rules(&build(
-        &ROUTER.replace(
+    let fewer = rules(&Case::build(
+        &router().machine_with(
             "      rate: 100/min\n",
             "      rate: 100/min\n      connections: { new: 10/s }\n",
         ),
@@ -1127,7 +1211,7 @@ fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     // kernel's, a sixteenth of which is not the ceiling the ruleset says.
     use atomos_modulekit::rootfs::Owner;
 
-    let config = read("gw.yaml", ROUTER).expect("the fixture parses");
+    let config = router().config();
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = common::image();
@@ -1167,15 +1251,13 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     // What crosses between networks is limited where somebody said so. What is
     // *served* is limited whether or not anybody said so (§12), so the absence
     // is asserted in the chain it belongs to rather than in the whole file.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
-         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         firewall:\n  routes:\n    - from: private\n      to: external\n",
-        &sandbox,
-    ));
+    let baseline = serving(
+        50,
+        false,
+        "external",
+        "firewall:\n  routes:\n    - from: private\n      to: external\n",
+    )
+    .rules();
     let forward = baseline
         .split_once("chain forward")
         .expect("there is one")
@@ -1195,8 +1277,7 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
 
 #[test]
 fn what_leaves_through_a_public_network_leaves_as_this_machine() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     assert!(
         baseline.contains("type nat hook postrouting priority srcnat; policy accept;"),
@@ -1217,8 +1298,8 @@ fn what_leaves_behind_somebody_else_s_router_leaves_as_this_machine_too() {
     // Q-330: the router beyond a network the internet is behind knows
     // nothing of the networks behind this machine either.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        &ROUTER.replace("internet: exposed", "internet: outbound"),
+    let baseline = rules(&Case::build(
+        &router().project_with("internet: exposed", "internet: outbound"),
         &sandbox,
     ));
     assert!(
@@ -1231,14 +1312,13 @@ fn what_leaves_behind_somebody_else_s_router_leaves_as_this_machine_too() {
 fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     // Q-330: from the network's own IPv4 subnet and its link's IPv6
     // neighbours -- never from any source the interface carries.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
-         internet: outbound\n    range: 192.168.1.0/24\nusers:\n  - name: nick\nssh:\n  \
-         reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        - \
-         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
-        &sandbox,
-    ));
+    let baseline = Case::new(
+        "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+        "networks:\n  - network: home\nusers:\n  - name: nick\nssh:\n  reachable_from: [home]\n  \
+         users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
+    )
+    .rules();
     assert!(
         baseline.contains(
             "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 update @ssh.home.seen { ip saddr } accept\t# ssh"
@@ -1262,32 +1342,37 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     // Two networks this machine runs itself: the addresses on both sides are
     // this operator's, and translating between them would hide which machine
     // asked from the machine that answered.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
-         address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    vlan: 70\n    \
-         address: 192.168.20.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         firewall:\n  routes:\n    - from: guests\n      to: private\n",
-        &sandbox,
-    ));
+    let baseline = serving(
+        60,
+        false,
+        "wan",
+        "firewall:\n  routes:\n    - from: guests\n      to: private\n",
+    )
+    .project_with(
+        "  - name: wan\n",
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 70\n  - name: wan\n",
+    )
+    .machine_with(
+        "  - network: wan\n",
+        "  - network: guests\n    role: provider\n  - network: wan\n",
+    )
+    .rules();
     assert!(!baseline.contains("masquerade"), "{baseline}");
     assert!(!baseline.contains("chain translation"), "{baseline}");
 }
 
 #[test]
 fn the_step_says_how_many_of_each_it_wrote() {
-    for (source, summary) in [
+    for (config, summary) in [
         (
-            "name: gw\n",
+            common::alone(""),
             "Configure firewall (nftables): deny everything",
         ),
         (
-            ROUTER,
+            router().config(),
             "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route",
         ),
     ] {
-        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         assert_eq!(plan::steps_of(&plan, "firewall")[0].step.summary, summary);
@@ -1302,14 +1387,7 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     // machine serves that network" means, and a served network whose clients
     // cannot reach the server is a network that was configured and does not
     // work.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(80, true, "wan", "").rules();
 
     for rule in [
         "iifname \"private\" udp dport 53 ",
@@ -1326,13 +1404,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     // Names and the clock follow from running the network; handing out
     // addresses needs a pool as well, and a port opened where nothing hands
     // anything out is an opening nobody asked for.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(85, false, "wan", "").rules();
     assert!(!baseline.contains("dport 67"), "{baseline}");
     assert!(!baseline.contains("served.dhcp.private"), "{baseline}");
     for rule in [
@@ -1347,14 +1419,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
 fn every_opening_says_why_it_is_there() {
     // Somebody reading a running machine's firewall finds out why a port is
     // open, not only that it is.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(90, true, "wan", "").rules();
     assert!(
         baseline.contains("# the clock this machine keeps"),
         "{baseline}"
@@ -1366,32 +1431,62 @@ fn every_opening_says_why_it_is_there() {
 }
 
 /// A gateway with a `WireGuard` network of its own on a port of its own.
-const TUNNELLED: &str = "name: gw\ndomain: home.arpa\n\
-     networks:\n  - name: external\n    role: consumer\n    \
-     address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
-     address: 10.99.0.1/24\n  - name: private\n    role: provider\n    vlan: 160\n    \
-     address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-     users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    \
-     port: 51821\n    peers:\n      - name: sensor-hall\n        \
-     address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+fn tunnelled() -> Case {
+    Case::new(
+        concat!(
+            "domain: home.arpa\n",
+            "networks:\n",
+            "  - name: external\n",
+            "    internet: exposed\n",
+            "  - name: vpn\n",
+            "    range: 10.99.0.0/24\n",
+            "    wireguard:\n",
+            "      port: 51821\n",
+            "      peers:\n",
+            "        - name: sensor-hall\n",
+            "          address: 10.99.0.2\n",
+            "          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "  - name: private\n",
+            "    range: 192.168.10.0/24\n",
+            "    vlan: 160\n",
+        ),
+        concat!(
+            "networks:\n",
+            "  - network: external\n",
+            "  - network: vpn\n",
+            "    role: provider\n",
+            "  - network: private\n",
+            "    role: provider\n",
+            "dns:\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "users:\n",
+            "  - name: nick\n",
+            "vault:\n",
+            "  unlock: passphrase\n",
+        ),
+    )
+}
 
 #[test]
 fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
     // Multi-WAN (Q-272): the access is reached by whichever way out the
     // internet reaches the machine by, and what the network behind sends
     // leaves as this machine by whichever is taken.
-    let ordered = TUNNELLED
-        .replace(
+    let ordered = tunnelled()
+        .project_with(
             "internet: exposed\n",
-            "internet: exposed\n    priority: 1\n  - name: dsl\n    role: consumer\n    \
-             address: dhcp\n    internet: exposed\n    priority: 2\n",
+            "internet: exposed\n  - name: dsl\n    internet: exposed\n",
         )
-        .replace(
-            "wireguard:",
+        .machine_with(
+            "  - network: external\n",
+            "  - network: external\n    priority: 1\n  - network: dsl\n    priority: 2\n",
+        )
+        .machine_with(
+            "vault:",
             "firewall:\n  routes:\n    - from: private\n      to: external\n    - from: \
-             private\n      to: dsl\nwireguard:",
+             private\n      to: dsl\nvault:",
         );
-    let baseline = rules(&build(&ordered, &Recording::default()));
+    let baseline = ordered.rules();
     for rule in [
         "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
         "iifname \"dsl\" udp dport 51821 accept\t# WireGuard into vpn",
@@ -1404,7 +1499,7 @@ fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
 
 #[test]
 fn a_wireguard_access_is_reached_from_the_public_network_alone() {
-    let baseline = rules(&build(TUNNELLED, &Recording::default()));
+    let baseline = tunnelled().rules();
     for rule in [
         // Counted by the flows one address starts: a peer's handshakes and
         // everything its tunnel carries ride the one it started.
@@ -1432,7 +1527,7 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
 #[test]
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
-    let baseline = rules(&build("name: gw\n", &sandbox));
+    let baseline = rules(&build("", &sandbox));
     assert!(!baseline.contains("iifname"), "{baseline}");
     assert!(!baseline.contains("accept\t#"), "{baseline}");
 }
@@ -1444,19 +1539,21 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     let one = Recording::default();
     let other = Recording::default();
     let source = |reached_from: &str| {
-        format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
-             address: 192.168.10.1/24\n  - name: lab\n    role: provider\n    vlan: 120\n    \
-             address: 192.168.20.1/24\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-             {reached_from}\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
+        Case::new(
+            "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+             vlan: 110\n  - name: lab\n    range: 192.168.20.0/24\n    vlan: 120\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                 provider\n  - network: lab\n    role: provider\nusers:\n  - name: nick\nssh:\n  \
+                 reachable_from: {reached_from}\n  users:\n    - user: nick\n      keys:\n        \
+                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
+            ),
         )
     };
     // SSH from both networks, named in either order.
     assert_eq!(
-        rules(&build(&source("[private, lab]"), &one)),
-        rules(&build(&source("[lab, private]"), &other))
+        rules(&source("[private, lab]").build(&one)),
+        rules(&source("[lab, private]").build(&other))
     );
 }
 
@@ -1501,13 +1598,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 fn every_service_this_machine_offers_has_a_ceiling() {
     // §12: every service is rate limited and nobody has to switch it on. The
     // configuration below says nothing about rates at all.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(120, false, "wan", "").rules();
 
     for rule in [
         "iifname \"private\" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop",
@@ -1524,15 +1615,15 @@ fn every_service_this_machine_offers_has_a_ceiling() {
 fn postgresql_is_opened_for_its_clients_networks_and_counted_by_address() {
     // Q-264: 5432 on the network a client connects from, with a ceiling of
     // its own there, and on no other.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: office.example.com\nvault:\n  unlock: passphrase\nnetworks:\n  - name: \
-         private\n    role: provider\n    vlan: 140\n    address: 192.168.10.1/24\n  - name: \
-         guests\n    role: provider\n    vlan: 141\n    address: 192.168.20.1/24\npostgres:\n  \
-         databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
-         reachable_from: [private]\n      databases:\n        - database: notes\n",
-        &sandbox,
-    ));
+    let baseline = Case::new(
+        "domain: office.example.com\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: 140\n  - name: guests\n    range: 192.168.20.0/24\n    vlan: 141\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: provider\n  - \
+         network: guests\n    role: provider\npostgres:\n  databases:\n    - name: notes\n  \
+         clients:\n    - name: reporting\n      reachable_from: [private]\n      databases:\n        \
+         - database: notes\n",
+    )
+    .rules();
     assert!(
         baseline.contains(
             "iifname \"private\" tcp dport 5432 ct state new update @postgres.private { ip saddr \
@@ -1551,14 +1642,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // A DHCP discover comes from 0.0.0.0, so counting by address would put
     // every client in the world into one bucket -- and the first machine to
     // misbehave would take the address service away from the whole network.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        &sandbox,
-    ));
+    let baseline = serving(130, true, "wan", "").rules();
 
     assert!(
         baseline.contains(
@@ -1574,8 +1658,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
 
 #[test]
 fn a_limit_counts_per_client_rather_than_for_everybody_together() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     // Every guard adds to a set keyed by the client, and none of them is a
     // bare `limit rate` that one machine could exhaust for the others.
@@ -1651,8 +1734,7 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
     // Below it, conntrack calls the second query of a client that reused its
     // source port "established", and the limit would count the first packet of
     // each conversation while calling itself a limit on requests.
-    let sandbox = Recording::default();
-    let baseline = rules(&build(ROUTER, &sandbox));
+    let baseline = router().rules();
 
     let input = baseline
         .split_once("chain input")
@@ -1670,16 +1752,14 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
 
 #[test]
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: \
-         140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-         [private]\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
-         AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
-        &sandbox,
-    ));
+    let baseline = serving(
+        140,
+        false,
+        "wan",
+        "users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      \
+         keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
+    )
+    .rules();
 
     // TCP: what a flood looks like is connections, and counting packets would
     // put a ceiling on a transfer somebody wanted.
@@ -1705,11 +1785,11 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     // nftables lists it once loaded -- in the largest unit that divides it,
     // 1024 to the next -- so that the file and the running ruleset agree.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        &ROUTER
-            .replace("rate: 100/min", "rate: 10MiB/s")
-            .replace("rate: 10/s", "rate: 500KiB/min")
-            .replace("rate: 1000/s", "rate: 4096B/s"),
+    let baseline = rules(&Case::build(
+        &router()
+            .machine_with("rate: 100/min", "rate: 10MiB/s")
+            .machine_with("rate: 10/s", "rate: 500KiB/min")
+            .machine_with("rate: 1000/s", "rate: 4096B/s"),
         &sandbox,
     ));
 
@@ -1741,81 +1821,82 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
-    let serving = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                   networks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
-                   address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-
-    for (what, source) in [
+    nftables_accepts(
+        "a machine that serves nothing and opens nothing",
+        &rules(&build("", &Recording::default())),
+    );
+    for (what, case) in [
         (
-            "a machine that serves nothing and opens nothing",
-            "name: gw\n",
+            "a machine that serves a network",
+            serving(150, false, "wan", ""),
         ),
-        ("a machine that serves a network", serving),
         (
             "a machine reached over SSH from the network it serves",
-            &format!(
-                "{serving}users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+            serving(
+                150,
+                false,
+                "wan",
+                "users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
                  - user: nick\n      keys:\n        - ssh-ed25519 \
-                 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
+                 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
             ),
         ),
-        ("a gateway with a WireGuard network of its own", TUNNELLED),
+        ("a gateway with a WireGuard network of its own", tunnelled()),
         (
             "a router whose private network WireGuard peers join",
-            &joined_router(),
+            joined_router(),
         ),
-        ("a router, with groups, limits and translation", ROUTER),
-        ("a router whose way out is a PPPoE session", &dialling_router()),
-        ("a route narrowed to eight long-named groups", &many_groups()),
+        ("a router, with groups, limits and translation", router()),
+        ("a router whose way out is a PPPoE session", dialling_router()),
+        ("a route narrowed to eight long-named groups", many_groups()),
         (
             "a router whose limits are in bytes",
-            &ROUTER
-                .replace("rate: 100/min", "rate: 10MiB/s")
-                .replace("rate: 10/s", "rate: 500KiB/min"),
+            router()
+                .machine_with("rate: 100/min", "rate: 10MiB/s")
+                .machine_with("rate: 10/s", "rate: 500KiB/min"),
         ),
         (
             "a group nobody bound to hardware",
-            &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+            router().machine_with("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
         ),
         (
             "a group whose clients may have more connections, and start more",
-            &ROUTER.replace(
+            router().machine_with(
                 "      rate: 100/min\n",
                 "      rate: 100/min\n      connections: { concurrent: 20000, new: 1000/s }\n",
             ),
         ),
         (
             "a group whose clients may start fewer, and have as many as everyone",
-            &ROUTER.replace(
+            router().machine_with(
                 "      rate: 100/min\n",
                 "      rate: 100/min\n      connections: { new: 10/s }\n",
             ),
         ),
         (
             "rates held each way apart, one way left out",
-            &ROUTER
-                .replace(
+            router()
+                .machine_with(
                     "rate: 1000/s",
                     "download: 10MiB/s\n      upload: 1MiB/s",
                 )
-                .replace("rate: 100/min", "upload: 100/min"),
+                .machine_with("rate: 100/min", "upload: 100/min"),
         ),
         (
             // Names that, joined with `_`, were the names of other sets: the
             // DHCP limit on private, and the bound half of printers.
             "groups named like the ruleset's own sets",
-            &ROUTER
-                .replace(
+            router()
+                .machine_with(
                     "  routes:\n",
                     "    - name: dhcp-private\n      network: private\n      clients:\n        \
                      - address: 192.168.10.60\n    - name: printers-bound\n      network: private\n      \
                      clients:\n        - address: 192.168.10.61\n  routes:\n",
                 )
-                .replace("only: [printers]", "only: [printers, dhcp-private, printers-bound]"),
+                .machine_with("client_groups: [printers]", "client_groups: [printers, dhcp-private, printers-bound]"),
         ),
     ] {
-        let sandbox = Recording::default();
-        nftables_accepts(what, &rules(&build(source, &sandbox)));
+        nftables_accepts(what, &case.rules());
     }
     nftables_accepts(
         "an end of a link between sites",
@@ -1895,8 +1976,7 @@ fn nftables_accepts(what: &str, written: &str) {
 #[test]
 #[ignore = "an oracle: needs nftables, ip, python3 and ping, and the mechanism stage runs it"]
 fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
-    let sandbox = Recording::default();
-    let written = rules(&build(ROUTER, &sandbox));
+    let written = router().rules();
     let asked = |ruleset: &str, mode: &str| {
         let temporary = tempfile::Builder::new()
             .suffix(".conf")
@@ -1949,8 +2029,8 @@ fn a_group_nobody_limited_gets_no_limit_invented_for_it() {
     // a group without one differ in one rule, and nothing here fills the gap
     // in with a number somebody would then have to discover.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        &ROUTER.replace("      rate: 100/min\n", ""),
+    let baseline = rules(&Case::build(
+        &router().machine_with("      rate: 100/min\n", ""),
         &sandbox,
     ));
 
@@ -1965,8 +2045,8 @@ fn a_group_nobody_limited_gets_no_limit_invented_for_it() {
 fn an_hour_is_a_window_like_the_other_two() {
     // For something that should happen a handful of times a day at most.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        &ROUTER.replace("rate: 1000/s", "rate: 500/h"),
+    let baseline = rules(&Case::build(
+        &router().machine_with("rate: 1000/s", "rate: 500/h"),
         &sandbox,
     ));
     assert!(baseline.contains("\t\trate over 500/hour\n"), "{baseline}");
@@ -2035,9 +2115,9 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
         .collect()
 }
 
-/// A configuration with a second group, `admins`, on `private`.
-fn with_admins(source: &str) -> String {
-    source.replace(
+/// A case with a second group, `admins`, on `private`.
+fn with_admins(case: Case) -> Case {
+    case.machine_with(
         "  routes:\n",
         "    - name: admins\n      network: private\n      clients:\n        \
          - address: 192.168.10.60\n  routes:\n",
@@ -2159,28 +2239,25 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     // whole network beside it, it says no.
     use atomos_config::expectations;
 
-    let config = read("gw.yaml", ROUTER).expect("the fixture parses");
+    let config = router().config();
     let claimed = expectations::derive(&config)
         .into_iter()
         .find(|claim| claim.id == "firewall:narrowed/private->external/tcp/443")
         .expect("a narrowed port is claimed narrowed");
 
-    let sandbox = Recording::default();
     let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned);
-    let narrowed = rules(&build(ROUTER, &sandbox));
+    let narrowed = router().rules();
     let answers = answered(&narrowed, "narrowed", &[listing.as_slice()]);
     narrowing_holds(&answers[0].0, &claimed.check).unwrap_or_else(|why| panic!("{why}"));
 
     for (n, written) in [
         // The route left open, and with it the group's rates, which would
         // limit nothing and are refused without a route narrowed to them.
-        rules(&build(
-            &ROUTER
-                .replace("      only: [printers]\n", "")
-                .replace("      rate: 100/min\n", "")
-                .replace("          rate: 10/s\n", ""),
-            &sandbox,
-        )),
+        router()
+            .machine_with("      client_groups: [printers]\n", "")
+            .machine_with("      rate: 100/min\n", "")
+            .machine_with("          rate: 10/s\n", "")
+            .rules(),
         narrowed.replace(
             "\t\tiifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } accept",
             "\t\tiifname \"private\" oifname \"external\" tcp dport { 443 } accept",
@@ -2208,45 +2285,45 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     use atomos_config::expectations::{self, Check};
 
     let fixtures = [
-        ROUTER.to_owned(),
-        ROUTER
-            .replace("rate: 100/min", "rate: 10MiB/s")
-            .replace("rate: 10/s", "rate: 2048KiB/min")
-            .replace("rate: 1000/s", "rate: 5MiB/min"),
+        router(),
+        router()
+            .machine_with("rate: 100/min", "rate: 10MiB/s")
+            .machine_with("rate: 10/s", "rate: 2048KiB/min")
+            .machine_with("rate: 1000/s", "rate: 5MiB/min"),
         // Each way apart, and one way left out (Q-124).
-        ROUTER
-            .replace(
+        router()
+            .machine_with(
                 "rate: 1000/s",
                 "download: 10MiB/s\n      upload: 1MiB/s",
             )
-            .replace("rate: 10/s", "download: 20/s"),
+            .machine_with("rate: 10/s", "download: 20/s"),
         // Every client bound to its hardware, so the group is one set.
-        ROUTER.replace(
+        router().machine_with(
             "        - address: 192.168.10.50\n",
             "        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:01\"\n",
         ),
         // A route that names no port, so its narrowing is over any protocol.
-        ROUTER.replace("      ports: [tcp/443, udp/123]\n", ""),
+        router().machine_with("      ports: [tcp/443, udp/123]\n", ""),
         // The web for everyone, SSH for the administrators, and everything
         // else for the printers, each entry with a ceiling of its own (Q-095).
-        with_admins(&ROUTER.replace(
-            "      only: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/s\n",
+        with_admins(router().machine_with(
+            "      client_groups: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/s\n",
             "      ports: [tcp/80]\n      rate: 50/s\n    - from: private\n      to: external\n      \
-             only: [admins]\n      ports: [tcp/22]\n    - from: private\n      to: external\n      \
-             only: [printers]\n      rate: 1000/s\n",
+             client_groups: [admins]\n      ports: [tcp/22]\n    - from: private\n      to: external\n      \
+             client_groups: [printers]\n      rate: 1000/s\n",
         )),
         // Two entries for the pair, one for each set of groups, each with a
         // ceiling of its own.
-        with_admins(&format!(
-            "{ROUTER}    - from: private\n      to: external\n      only: [admins, printers]\n      \
-             ports: [tcp/22, tcp/443]\n      rate: 500/s\n"
+        with_admins(router().machine_with(
+            "      rate: 1000/s\n",
+            "      rate: 1000/s\n    - from: private\n      to: external\n      client_groups: [admins, \
+             printers]\n      ports: [tcp/22, tcp/443]\n      rate: 500/s\n",
         )),
     ];
     let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned).to_vec();
-    for (n, source) in fixtures.iter().enumerate() {
-        let sandbox = Recording::default();
-        let written = rules(&build(source, &sandbox));
-        let config = read("gw.yaml", source).expect("the fixture parses");
+    for (n, case) in fixtures.iter().enumerate() {
+        let written = case.rules();
+        let config = case.config();
 
         // A needle and whether it is there, or `None` for a claim that is
         // the command's yes or no.

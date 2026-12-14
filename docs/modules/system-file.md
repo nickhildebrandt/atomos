@@ -50,11 +50,11 @@ each field:
 | Field | Module | What it writes here |
 | --- | --- | --- |
 | `name`, `description` | [identity](identity.md) | `/usr/lib/os-release` |
-| `system.hostname`, `domain` | [hostname](hostname.md) | `/etc/hostname` (a value), `/etc/hosts` |
-| `system.timezone` | [timezone](timezone.md) | `/etc/localtime` (a link) |
-| `system.keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |
-| `system.locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
-| `drivers: [wifi]`, `system.country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
+| `hostname`, `domain` | [hostname](hostname.md) | `/etc/hostname` (a value), `/etc/hosts` |
+| `timezone` | [timezone](timezone.md) | `/etc/localtime` (a link) |
+| `keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |
+| `locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
+| `hardware: [wifi]`, `country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
 | `networks`, `dns` | [networks](networks.md), [unbound](unbound.md), [kea](kea.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/unbound/unbound.conf` and `/etc/unbound/atomos.d/*.conf`, `/etc/kea/kea-dhcp4.conf` and its parts, `/etc/NetworkManager/conf.d/90-atomos.conf` |
 | `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
 | `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
@@ -109,7 +109,7 @@ the modules that call it, at the level where the system reads the file.
 
 | Test | Level | What it proves |
 | --- | --- | --- |
-| `a_system_file_says_where_it_came_from` | L1 | `/etc/hosts` starts with `# Written by atomos:`, names `system.hostname`, and says to change the configuration instead |
+| `a_system_file_says_where_it_came_from` | L1 | `/etc/hosts` starts with `# Written by atomos:`, names `hostname`, and says to change the configuration instead |
 | `a_file_that_is_a_value_is_the_value_and_nothing_else` | L1 | `/etc/hostname` is exactly the name and a newline — the defect it guards against was found by a daemon asking a machine whose name began with a hash mark |
 | `a_system_file_has_the_one_mode_a_system_file_has` | L1 | Both kinds of file are `0644` |
 | `building_twice_gives_the_same_tree` | L1 | A second run over the same tree writes the same bytes rather than appending |
@@ -129,7 +129,7 @@ the system read what this module wrote belong to its callers — for example
 - **A copy under `files` does not go through this module.** It keeps the mode,
   owner and group the configuration gave it, and it is refused when it lands on
   a path a module writes — [the complete list](files.md#pitfalls) is on the
-  `files` page. `/etc/hostname` is refused even without `system.hostname`,
+  `files` page. `/etc/hostname` is refused even without `hostname`,
   because the hostname defaults to `name` and is always written. A copy onto
   any other file a module writes is stopped by the build, which names both
   writers.
@@ -156,7 +156,8 @@ the firewall's ruleset and the package sources:
 
 ### Realistic
 
-Every field of the `system` block and the description each become a file or
+Every one of the machine's identity fields — `keyboard`, `locale`, `sleep` —
+and the description each become a file or
 a link written through this module — and so do the name, the domain and the
 clock the [project](../project/atomos.project.yaml) gives the machine:
 
@@ -164,9 +165,8 @@ clock the [project](../project/atomos.project.yaml) gives the machine:
 # gw01.atomos.yaml
 description: Gateway for the Berlin office
 
-system:
-  keyboard: de
-  locale: de_DE.UTF-8
+keyboard: de
+locale: de_DE.UTF-8
 ```
 
 ### Refused

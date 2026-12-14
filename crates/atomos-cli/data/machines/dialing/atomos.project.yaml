@@ -1,0 +1,12 @@
+# The project of the virtual machine that dials its provider: that machine,
+# on the provider's line, which the internet reaches into.
+
+name: dialing
+
+networks:
+  - name: uplink
+    internet: exposed
+
+machines:
+  - name: dialing
+    instances: one

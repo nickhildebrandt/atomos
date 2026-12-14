@@ -1,0 +1,5 @@
+# A virtual machine with nothing else to it, written as a disk and as its UKI
+# on its own: the image Secure Boot is tested with, signed by the db key.
+
+target: vm
+outputs: [qcow2, uki]

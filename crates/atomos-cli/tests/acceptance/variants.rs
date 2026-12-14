@@ -8,7 +8,6 @@ use std::path::Path;
 use super::atomos_test::{atomos_test_told, release_tier};
 use super::booted::tail;
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use super::vm::as_a_project;
 
 /// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
@@ -39,6 +38,26 @@ fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
     )
 }
 
+/// `variant`'s one machine, assembled with its project as a build
+/// assembles it.
+fn assembled_variant(variant: &atomos_testkit::variants::Variant) -> atomos_config::schema::Config {
+    use atomos_config::project;
+    let read = project::read(project::FILE, &variant.project)
+        .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)));
+    let file = variant.file();
+    let machine = project::machine(&file, &variant.machine)
+        .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)));
+    project::assemble_every(
+        &read,
+        project::FILE,
+        vec![(&read.machines[0], file, machine)],
+    )
+    .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)))
+    .pop()
+    .map(|(_, _, config)| config)
+    .expect("the project's one machine")
+}
+
 /// The variants this run boots (round 14, A1), of those `atomos test` can:
 /// every one in the release tier (Q-189); otherwise the one `ATOMOS_VARIANT`
 /// names, to boot again one that failed, or one a day -- the day since the
@@ -51,11 +70,7 @@ pub(crate) fn to_boot(
     let bootable: Vec<_> = variants
         .into_iter()
         .filter(|(variant, name)| {
-            let config =
-                atomos_config::read("variant.yaml", &variant.source).unwrap_or_else(|error| {
-                    panic!("{}: {}", variant.levels, atomos_journal::said(&error))
-                });
-            let Some(why) = unbootable(&config) else {
+            let Some(why) = unbootable(&assembled_variant(variant)) else {
                 return true;
             };
             // The line the effect stage reports as a skip -- written past the
@@ -95,12 +110,9 @@ pub(crate) fn booted(
     variant: &atomos_testkit::variants::Variant,
     name: &str,
 ) -> Result<(), String> {
-    let source = variant.source.clone();
     let directory = at.join(name);
-    std::fs::create_dir_all(&directory).expect("a directory for the variant");
-    let configuration = as_a_project(&directory, &source);
-    let config = atomos_config::read(&configuration.to_string_lossy(), &source)
-        .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
+    let configuration = variant.write(&directory);
+    let config = assembled_variant(variant);
     if config.vault.is_some() {
         let named = configuration.as_os_str();
         atomos_typed(

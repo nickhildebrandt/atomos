@@ -2,16 +2,21 @@
 
 //! A PostgreSQL client over a network: its range, domain, vault and name.
 
-use super::accepts;
-use crate::common::refusals::{expect_contradiction, expect_invalid};
+use super::accepts_on;
+use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid_on};
 
-/// A machine with an inward network, `lan`, a public one, a domain and a
-/// vault, and `body` after it.
+/// A project under a domain, with an inward network, `lan`, and a public
+/// one, `wan`.
+const PROJECT: &str = "domain: office.example.com\nnetworks:\n  - name: lan\n    \
+                       range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    \
+                       internet: exposed\n";
+
+/// A machine that runs `lan` and is on `wan`, with a vault, and `body`
+/// after it.
 fn served(body: &str) -> String {
     format!(
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
-         vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-         unlock: passphrase\n{body}"
+        "networks:\n  - network: lan\n    role: provider\n  - network: wan\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n{body}"
     )
 }
 
@@ -29,7 +34,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
              bench\n"
         ))
     };
-    accepts(&with("reporting", "notes", "lan", ""));
+    accepts_on(PROJECT, &with("reporting", "notes", "lan", ""));
     let keeper = "users:\n  - name: keeper\n    service: true\n";
     for (client, uses, from, more, field, said) in [
         (
@@ -65,7 +70,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "not declared",
         ),
     ] {
-        let refused = expect_contradiction(&with(client, uses, from, more));
+        let refused = expect_contradiction_on(PROJECT, &with(client, uses, from, more));
         assert_eq!(refused.primary.field, field, "{client} {from}");
         assert!(
             refused.problem.contains(said),
@@ -73,10 +78,10 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
         );
     }
     // From the internet, like any network (Q-336): the build warns.
-    accepts(&with("reporting", "notes", "wan", ""));
+    accepts_on(PROJECT, &with("reporting", "notes", "wan", ""));
     // On a machine with no network at all, it is told so.
     let nowhere = expect_contradiction(
-        "name: gw\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
+        "postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
          reporting\n      reachable_from: [lan]\n      databases:\n        - database: notes\n\
          acknowledge:\n  - warning: databases-in-memory\n    because: a test bench\n",
     );
@@ -100,8 +105,11 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
              bench\n"
         ))
     };
-    let given = with("reporting", "notes", "wan", "").replace("    internet: exposed\n", "");
-    let refused = expect_contradiction(&given);
+    let given = with("reporting", "notes", "wan", "");
+    let refused = expect_contradiction_on(
+        &PROJECT.replace("internet: exposed", "internet: none"),
+        &given,
+    );
     assert!(
         refused
             .problem
@@ -112,10 +120,14 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
     // No domain to vouch under: on a machine that only joins its networks,
     // since one that serves a network has the domain anyway (Q-278).
     let joined = with("reporting", "notes", "lan", "")
-        .replace("domain: office.example.com\n", "")
-        .replace("    role: provider\n", "    role: consumer\n")
+        .replace("    role: provider\n", "")
         .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
-    let refused = expect_contradiction(&joined);
+    let refused = expect_contradiction_on(
+        &PROJECT
+            .replace("domain: office.example.com\n", "")
+            .replace("vlan: 10\n", "vlan: 10\n    internet: none\n"),
+        &joined,
+    );
     assert_eq!(refused.primary.field, "postgres.clients.name");
     assert!(refused.problem.contains("no domain"), "{refused:?}");
     // No vault to issue from, or one opened only after the boot.
@@ -132,7 +144,7 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
         ),
     ] {
         let source = with("reporting", "notes", "lan", "").replace(from, to);
-        let refused = expect_contradiction(&source);
+        let refused = expect_contradiction_on(PROJECT, &source);
         assert_eq!(refused.primary.field, "postgres.clients.name", "{to}");
         assert!(refused.problem.contains(said), "{to}: {refused:?}");
     }
@@ -156,7 +168,7 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
         ),
     ] {
         let source = with("reporting", "notes", "lan", "").replacen(replaced, by, 1);
-        let refused = expect_invalid(&source);
+        let refused = expect_invalid_on(PROJECT, &source);
         assert_eq!(refused.field, field, "{by}");
     }
 }

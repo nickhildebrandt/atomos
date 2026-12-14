@@ -1,13 +1,11 @@
 hostname: gw01
 bonds:
   - name: trunk
-    ports: [pci-0000:03:00.0, pci-0000:03:00.1]
+    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
 networks:
-  - name: private
-    port: trunk
+  - network: private
+    socket: trunk
     tagged: false
-  - name: uplink
-    port: pci-0000:01:00.0
+  - network: uplink
+    socket: pci-0000:01:00.0
     tagged: false
-vault:
-  unlock: tpm

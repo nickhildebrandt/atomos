@@ -4,16 +4,29 @@
 
 use atomos_config::expectations::{Breaker, Check, Speaks, TlsFrom, derive};
 
-use super::config;
+use super::common::claims::claims_on;
+use super::common::projects::on;
+
+/// The project blocks of the office's server, which provides `lan`, its
+/// names under `lan.office.example.com`, and is on the internet by `wan`.
+const OFFICE: &str = "domain: office.example.com\nnetworks:\n  - name: lan\n    vlan: 10\n    \
+                      range: 192.168.10.0/24\n    subdomain: lan\n  - name: wan\n    internet: \
+                      exposed\n";
+
+/// A server of [`OFFICE`]'s, its PostgreSQL's block after it.
+const SERVER: &str = "networks:\n  - network: lan\n    role: provider\n  - network: wan\ndns:\n  \
+                      upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
 
 #[test]
 fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     // Q-141, Q-257: what the server says over its socket, as its superuser.
-    let declared = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-                    networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                    postgres:\n  databases:\n    - name: wiki\n";
-    let claims = derive(&config(declared));
+    let claims = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+         192.168.10.0/24\n  - name: wan\n    internet: exposed\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  - \
+         network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  databases:\n    \
+         - name: wiki\n",
+    );
     let claim = |id: &str| {
         claims
             .iter()
@@ -53,15 +66,14 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
 fn a_network_two_postgresql_clients_reach_the_server_from_is_named_and_audited_once() {
     // Q-264: the certificate is for the machine's name on each network a
     // client reaches it from, once however many clients are there.
-    let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
-                    provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
-                    - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
-                    upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
-                    postgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
-                    reporting\n      reachable_from: [lan]\n      databases:\n        - database: \
-                    wiki\n    - name: audit\n      reachable_from: [lan]\n      databases:\n        \
-                    - database: wiki\n";
-    let config = config(declared);
+    let declared = format!(
+        "{SERVER}postgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
+         reporting\n      reachable_from: [lan]\n      databases:\n        - database: wiki\n    \
+         - name: audit\n      reachable_from: [lan]\n      databases:\n        - database: \
+         wiki\n"
+    );
+    let config = on(OFFICE, &declared)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)));
     assert_eq!(
         atomos_config::schema::postgres::served_names(&config),
         Some(vec![
@@ -84,14 +96,15 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
     // client's network, the server audited over its direct TLS for the
     // machine's name there, and a stranger refused; its port shut on every
     // other network; and the client's role given what it uses.
-    let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
-                    provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
-                    - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
-                    upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
-                    postgres:\n  databases:\n    - name: wiki\n    - name: shop\n  clients:\n    \
-                    - name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
-                    database: wiki\n          access: read\n        - database: shop\n";
-    let claims = derive(&config(declared));
+    let claims = claims_on(
+        OFFICE,
+        &format!(
+            "{SERVER}postgres:\n  databases:\n    - name: wiki\n    - name: shop\n  clients:\n    \
+             - name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
+             database: wiki\n          access: read\n        - database: shop\n          \
+             access: write\n"
+        ),
+    );
     let claim = |id: &str| {
         claims
             .iter()
@@ -186,11 +199,14 @@ fn postgresql_s_settings_are_asked_of_the_running_server() {
     // Q-258: each as the server holds it, by its line or as the default --
     // its share of the memory worked out as the server's start works it out.
     let declared = |settings: &str| {
-        derive(&config(&format!(
-            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
-             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\npostgres:\n  databases:\n    - name: wiki\n{settings}"
-        )))
+        claims_on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+             192.168.10.0/24\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
+                 provider\npostgres:\n  databases:\n    - name: wiki\n{settings}"
+            ),
+        )
     };
     let shown = |claims: &[atomos_config::expectations::Expectation], id: &str| {
         let claim = claims
@@ -219,24 +235,29 @@ fn postgresql_s_settings_are_asked_of_the_running_server() {
     for (id, value) in [
         ("postgres:connections", "100"),
         ("postgres:timeout", "0"),
-        ("postgres:slow", "-1"),
+        ("postgres:logged_after", "-1"),
     ] {
         let (asked, _, line) = shown(&defaults, id);
         assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");
         assert_eq!(line, None, "{id}");
     }
     let given = declared(
-        "  memory: 512MiB\n  connections: {concurrent: 40}\n  timeout: 30s\n  slow: 500ms\n",
+        "  memory: 512MiB\n  connections: {concurrent: 40}\n  timeout: 30s\n  logged_after: 500ms\n",
     );
-    for (id, value, at) in [
-        ("postgres:memory", "65536", 13),
-        ("postgres:connections", "40", 14),
-        ("postgres:timeout", "30000", 15),
-        ("postgres:slow", "500", 16),
+    for (id, value, written, at) in [
+        ("postgres:memory", "65536", "postgres.memory", 9),
+        (
+            "postgres:connections",
+            "40",
+            "postgres.connections.concurrent",
+            10,
+        ),
+        ("postgres:timeout", "30000", "postgres.timeout", 11),
+        ("postgres:logged_after", "500", "postgres.logged_after", 12),
     ] {
-        let (asked, _, line) = shown(&given, id);
+        let (asked, field, line) = shown(&given, id);
         assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");
-        assert_eq!(line, Some(at), "{id}");
+        assert_eq!((field.as_str(), line), (written, Some(at)), "{id}");
     }
     // Broken by another set where the server keeps its own: started anew for
     // what it reads only when it starts.

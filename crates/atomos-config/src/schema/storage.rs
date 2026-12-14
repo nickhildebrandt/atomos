@@ -5,9 +5,8 @@
 //! ZFS only ([decision 0054]), and no swap. The root filesystem is a RAM
 //! overlay from the UKI and is not described here at all: this block is about
 //! the data that has to survive an image being replaced. What a pool holds is
-//! a dataset, mounted where atomos mounts it (`mountpoint=legacy`); the
-//! configuration still calls one a `subvolume`, a word that goes with Btrfs
-//! (M19.12).
+//! a dataset, `datasets` in the configuration, mounted where atomos mounts
+//! it (`mountpoint=legacy`).
 //!
 //! **No device paths and no serial numbers.** A pool says how many disks it
 //! needs; which disks those are is decided by the installer against the machine
@@ -21,14 +20,6 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
-
-/// Everything persistent.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Storage {
-    /// The pools. More than one is normal: `system` and `backup`, say.
-    pub pools: Vec<Pool>,
-}
 
 /// A set of disks managed as one ZFS pool.
 #[derive(Debug, Deserialize)]
@@ -52,11 +43,6 @@ pub struct Pool {
     #[serde(default = "default_mirrored")]
     pub mirrored: Spanned<bool>,
 
-    /// The former spelling of `mirrored` (Q-337), read as it: what was
-    /// asked for is a second copy, and the field says so.
-    #[serde(default)]
-    pub enforce_integrity: Option<Spanned<bool>>,
-
     /// ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the
     /// pool's own derived from the vault (Q-131), loaded as a credential and
     /// written nowhere. Off unless asked for. Kept with where it was written,
@@ -77,7 +63,15 @@ pub struct Pool {
 
     /// What is mounted from this pool, and where.
     #[serde(default)]
-    pub subvolumes: Vec<Subvolume>,
+    pub datasets: Vec<Dataset>,
+
+    /// The room the pool's partition offers, on a virtual machine's disk,
+    /// which the build makes (Q-070) -- sparse, so that it costs the host
+    /// what is written alone: required there, as only the operator knows
+    /// what the machine will hold, and refused on any other target, whose
+    /// pools are as large as the disks the installer finds.
+    #[serde(default)]
+    pub capacity: Option<Spanned<super::units::Size>>,
 }
 
 impl Pool {
@@ -115,62 +109,19 @@ impl Pool {
 }
 
 /// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
-/// `path`. Called a subvolume, as the configuration still writes it.
+/// `path`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Subvolume {
+pub struct Dataset {
     /// The dataset's name inside the pool.
     pub name: Spanned<String>,
 
     /// Absolute path it is mounted at: `path`, as a mount's is.
-    #[serde(default = "super::former::unwritten")]
     pub path: Spanned<String>,
-
-    /// The former spelling of `path` (Q-331): read as it while the file is
-    /// read, and empty after.
-    #[serde(default)]
-    pub mount: Option<Spanned<String>>,
 }
 
-/// The field that says where a subvolume is mounted.
-pub const SUBVOLUME_PATH: &str = "storage.pools.subvolumes.path";
-
-impl super::former::Spelled for Storage {
-    fn read_former_spellings(
-        &mut self,
-        path: &str,
-        translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), Error> {
-        for pool in &mut self.pools {
-            super::former::read_as_successor(
-                path,
-                (
-                    "storage.pools.enforce_integrity",
-                    pool.enforce_integrity.take(),
-                ),
-                ("storage.pools.mirrored", &mut pool.mirrored),
-                bool::clone,
-                translated,
-            )?;
-        }
-        for subvolume in self.pools.iter_mut().flat_map(|pool| &mut pool.subvolumes) {
-            super::former::read_as_successor(
-                path,
-                ("storage.pools.subvolumes.mount", subvolume.mount.take()),
-                (SUBVOLUME_PATH, &mut subvolume.path),
-                String::clone,
-                translated,
-            )?;
-            super::former::required(
-                path,
-                SUBVOLUME_PATH,
-                &subvolume.path,
-                (at(&subvolume.name), "the absolute path it is mounted at"),
-            )?;
-        }
-        Ok(())
-    }
-}
+/// The field that says where a dataset is mounted.
+pub const DATASET_PATH: &str = "pools.datasets.path";
 
 /// The cipher every encrypted dataset is written with (Q-369): AES-256 in
 /// Galois/Counter Mode, which authenticates what it decrypts.
@@ -455,7 +406,7 @@ pub fn dataset(pool: &str, name: &str) -> String {
 /// A dataset of a pool's that atomos mounts at boot: one the configuration
 /// declares, or one of atomos's own (the journal's, PostgreSQL's).
 #[derive(Debug)]
-pub struct Dataset<'a> {
+pub struct MountedDataset<'a> {
     /// The pool it is in.
     pub pool: &'a Pool,
     /// Its name inside the pool.
@@ -537,7 +488,7 @@ impl Key {
     }
 }
 
-impl Dataset<'_> {
+impl MountedDataset<'_> {
     /// Its name as ZFS says it: `<pool>/<name>`.
     #[must_use]
     pub fn zfs_name(&self) -> String {
@@ -545,31 +496,31 @@ impl Dataset<'_> {
     }
 }
 
-/// A subvolume, and the path it is mounted at: where its own `path` says.
+/// A dataset, and the path it is mounted at: where its own `path` says.
 #[derive(Debug)]
 pub struct Mounted<'a> {
     /// The pool it is in.
     pub pool: &'a Pool,
-    /// The subvolume.
-    pub subvolume: &'a Subvolume,
+    /// The dataset.
+    pub dataset: &'a Dataset,
     /// Where it is mounted.
     pub path: String,
-    /// Where the configuration says so, in [`SUBVOLUME_PATH`].
+    /// Where the configuration says so, in [`DATASET_PATH`].
     pub said: crate::error::Location,
 }
 
-impl Storage {
-    /// Every subvolume, with where it is mounted.
+impl super::Config {
+    /// Every dataset the configuration declares, with where it is mounted.
     #[must_use]
     pub fn mounted(&self) -> Vec<Mounted<'_>> {
         self.pools
             .iter()
             .flat_map(|pool| {
-                pool.subvolumes.iter().map(move |subvolume| Mounted {
+                pool.datasets.iter().map(move |dataset| Mounted {
                     pool,
-                    subvolume,
-                    path: subvolume.path.value.clone(),
-                    said: at(&subvolume.path),
+                    dataset,
+                    path: dataset.path.value.clone(),
+                    said: at(&dataset.path),
                 })
             })
             .collect()
@@ -587,30 +538,27 @@ impl super::Config {
     /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
     /// which has the early key too ([`Self::early_datasets`]).
     #[must_use]
-    pub fn datasets(&self) -> Vec<Dataset<'_>> {
-        let Some(storage) = &self.storage else {
-            return Vec::new();
-        };
-        let mut out: Vec<Dataset<'_>> = storage
+    pub fn datasets(&self) -> Vec<MountedDataset<'_>> {
+        let mut out: Vec<MountedDataset<'_>> = self
             .pools
             .iter()
             .flat_map(|pool| {
-                pool.subvolumes.iter().map(move |subvolume| Dataset {
+                pool.datasets.iter().map(move |dataset| MountedDataset {
                     pool,
-                    name: &subvolume.name.value,
-                    path: &subvolume.path.value,
+                    name: &dataset.name.value,
+                    path: &dataset.path.value,
                     noexec: false,
                     encrypted: pool.is_encrypted().then_some(Key::Pool),
                     owner: MADE,
                     because: format!(
                         "The dataset {} of the pool {}",
-                        subvolume.name.value, pool.name.value
+                        dataset.name.value, pool.name.value
                     ),
                 })
             })
             .collect();
         if let Some(pool) = self.journal_pool() {
-            out.push(Dataset {
+            out.push(MountedDataset {
                 pool,
                 name: super::journal::DATASET,
                 path: super::journal::DIRECTORY,
@@ -629,7 +577,7 @@ impl super::Config {
             });
         }
         if let Some(pool) = self.postgres_pool() {
-            out.push(Dataset {
+            out.push(MountedDataset {
                 pool,
                 name: super::postgres::DATASET,
                 path: super::postgres::DIRECTORY,
@@ -839,7 +787,7 @@ fn default_mirrored() -> Spanned<bool> {
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
 /// record and every claim about one is read from. And the two places atomos
-/// mounts subvolumes of its own, the journal's (Q-136) and the runtime
+/// mounts datasets of its own, the journal's (Q-136) and the runtime
 /// vault's (Q-128).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
@@ -886,15 +834,15 @@ pub(crate) fn hides_the_system(mount: &str) -> Option<(&'static str, bool)> {
 /// # Errors
 ///
 /// Returns the first [`Error::Invalid`] found.
-pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), Error> {
-    for pool in &storage.pools {
+pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
+    for pool in pools {
         validate_pool_name(path, &pool.name)?;
         validate_disk_count(path, pool)?;
-        for subvolume in &pool.subvolumes {
-            validate_subvolume_name(path, &subvolume.name)?;
-            let mounted_at = &subvolume.path;
-            super::validate_absolute_path(path, mounted_at, SUBVOLUME_PATH)?;
-            super::mounts::validate_mount_point(path, mounted_at, SUBVOLUME_PATH)?;
+        for dataset in &pool.datasets {
+            validate_dataset_name(path, &dataset.name)?;
+            let mounted_at = &dataset.path;
+            super::validate_absolute_path(path, mounted_at, DATASET_PATH)?;
+            super::mounts::validate_mount_point(path, mounted_at, DATASET_PATH)?;
         }
     }
     Ok(())
@@ -909,7 +857,7 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), Error> {
 fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
-        "storage.pools.name",
+        "pools.name",
         name,
         LONGEST_POOL_NAME,
         "becomes the pool's name, in zpool list, and its disks' partitions are named for it, \
@@ -932,7 +880,7 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
-        field: "storage.pools.name".to_owned(),
+        field: "pools.name".to_owned(),
         problem,
         expected: "a name that is no word of a pool's layout and does not begin with one"
             .to_owned(),
@@ -951,10 +899,10 @@ const RESERVED_POOL_NAMES: &[&str] = &["mirror", "raidz", "draid", "spare"];
 /// A name by the one grammar, and none of atomos's own: the journal,
 /// PostgreSQL and the vault's runtime half keep datasets named `atomos-` on
 /// the first pool.
-fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
+fn validate_dataset_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
-        "storage.pools.subvolumes.name",
+        "pools.datasets.name",
         name,
         super::units::NAME,
         "names the dataset <pool>/<name>, which is mounted",
@@ -965,7 +913,7 @@ fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Err
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
-        field: "storage.pools.subvolumes.name".to_owned(),
+        field: "pools.datasets.name".to_owned(),
         problem: "a name atomos keeps for its own datasets".to_owned(),
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
@@ -986,7 +934,7 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(&pool.disks),
-        field: "storage.pools.disks".to_owned(),
+        field: "pools.disks".to_owned(),
         problem: if pool.disks.value == 0 {
             "a pool with no disks".to_owned()
         } else {
@@ -1019,12 +967,12 @@ mod tests {
         journal: Option<&str>,
         vault: bool,
     ) -> crate::schema::Config {
-        let encrypted = if vault { "      encrypted: true\n" } else { "" };
+        let encrypted = if vault { "    encrypted: true\n" } else { "" };
         let mut source = format!(
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: {disks}\n      \
-             mirrored: {mirrored}\n{encrypted}      subvolumes:\n        - name: srv\n          \
-             path: /srv\n    - name: tank\n      disks: 1\n      mirrored: false\n      \
-             subvolumes:\n        - name: more\n          path: /more\n"
+            "pools:\n  - name: data\n    disks: {disks}\n    \
+             mirrored: {mirrored}\n{encrypted}    datasets:\n      - name: srv\n        \
+             path: /srv\n  - name: tank\n    disks: 1\n    mirrored: false\n    \
+             datasets:\n      - name: more\n        path: /more\n"
         );
         if let Some(size) = journal {
             source.push_str("journal:\n  size: ");
@@ -1034,7 +982,7 @@ mod tests {
         if vault {
             source.push_str("vault:\n  unlock: passphrase\n");
         }
-        crate::read("gw.yaml", &source).expect("the fixture reads")
+        crate::project::alone("gw.atomos.yaml", "gw", &source).expect("the fixture reads")
     }
 
     /// [`pooled`] of one disk.
@@ -1158,7 +1106,7 @@ mod tests {
         assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB);
         assert_eq!(config(None, false).reserved_on(512 * MIB), 496 * MIB / 10);
         // Without a pool, nothing is reserved and any pool is the least.
-        let none = crate::read("gw.yaml", "name: gw\n").expect("reads");
+        let none = crate::project::alone("gw.atomos.yaml", "gw", "").expect("reads");
         assert_eq!(none.reserved_on(GIB), 0);
         assert_eq!(
             none.least_member("data"),

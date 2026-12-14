@@ -7,7 +7,7 @@ a category, and a page here that says what it says, why it warns and what to
 do. A command says each with its identifier --
 
 ```
-warning[clients-isolated-on-a-wire]: the clients of "lan" are isolated (networks.clients, line 9), and this machine keeps apart only what passes through it: ...
+warning[clients-isolated-on-a-wire]: the clients of "lan" are isolated (networks.isolation, line 9), and this machine keeps apart only what passes through it: ...
 ```
 
 -- all of them together at the end of what it says, and the build's record
@@ -146,11 +146,10 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
 | [`databases-in-memory`](databases-in-memory.md) | configuration sense | PostgreSQL keeps its databases in memory, and loses them at every reboot | yes |
-| [`former-spelling`](former-spelling.md) | configuration sense | A field is written in a former spelling, read as its successor | no |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An encrypted pool's keys are not loaded at boot | yes |
-| [`unbuilt-network-ports`](unbuilt-network-ports.md) | not built yet | A network without a port does not come up | yes |
+| [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | yes |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
 | [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | yes |
 | [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | yes |

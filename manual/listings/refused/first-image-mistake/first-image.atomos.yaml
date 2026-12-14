@@ -5,9 +5,8 @@
 target: vm
 
 # The keyboard and the language of the console.
-system:
-  keyboard: gb
-  locale: en_GB.UTF-8
+keyboard: gb
+locale: en_GB.UTF-8
 
 # The files the build writes: the disk, in QEMU's format.
 outputs: [qcow3]

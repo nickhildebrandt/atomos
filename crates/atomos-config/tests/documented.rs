@@ -15,17 +15,19 @@
 //! A block whose first line names a machine's file -- `# gw01.atomos.yaml` --
 //! is that machine of the documentation's project, `docs/project/`: read as
 //! a machine's file and assembled with the project, as `atomos validate`
-//! reads it (docs/planning/projects.md#the-documentations-project). One whose
-//! first line is `# atomos.project.yaml` is a project's file, read as one.
+//! reads it (docs/planning/projects.md#the-documentations-project) -- unless
+//! the block just before it on the page shows a project's file that checks
+//! out and has the machine: then it is a machine of that project, the
+//! page's own, shown whole,
+//! and read with every check a whole project is held to. One whose first
+//! line is `# atomos.project.yaml` is a project's file, read as one.
 
 mod common;
 
 use std::path::{Path, PathBuf};
 
+use common::PROJECT_FILE;
 use common::refusals::refused_at;
-
-/// The first line of a block that shows a project's file.
-const PROJECT_FILE: &str = "# atomos.project.yaml\n";
 
 /// One block, and where it is.
 struct Example {
@@ -35,6 +37,9 @@ struct Example {
     /// when the fence does not say.
     refused: Option<String>,
     text: String,
+    /// The project's file the block just before it shows, where that is
+    /// one the page shows as checking out.
+    project: Option<String>,
 }
 
 /// Every fenced YAML block in the module pages.
@@ -51,6 +56,7 @@ fn examples() -> Vec<Example> {
 
     for page in files {
         let text = std::fs::read_to_string(&page).expect("readable");
+        let mut before: Option<String> = None;
         let mut lines = text.lines().enumerate();
         while let Some((number, line)) = lines.next() {
             let fence = line.trim();
@@ -66,11 +72,17 @@ fn examples() -> Vec<Example> {
                 .map(|(_, line)| line)
                 .take_while(|line| line.trim() != "```")
                 .collect();
+            let text = block.join("\n");
+            let project = std::mem::replace(
+                &mut before,
+                (refused.is_none() && text.starts_with(PROJECT_FILE)).then(|| text.clone()),
+            );
             found.push(Example {
                 page: page.clone(),
                 line: number + 1,
                 refused,
-                text: block.join("\n"),
+                text,
+                project,
             });
         }
     }
@@ -100,7 +112,7 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
         let checked = if example.text.starts_with(PROJECT_FILE) {
             atomos_config::project::read(&at, &example.text).map(drop)
         } else if named {
-            common::documented(&at, &example.text).map(drop)
+            common::documented_in(&at, &example.text, example.project.as_deref()).map(drop)
         } else {
             wrong.push(format!(
                 "{at}: names no file on its first line -- `# <machine>.atomos.yaml` or \

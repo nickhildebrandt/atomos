@@ -14,7 +14,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | --- | --- | --- | --- | --- |
 | `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
-| `files[].mode` | string | the source's | no | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The absolute symbolic form `ls` prints, `rw-r--r--`, is the former spelling, read as the octal it means. Relative forms such as `u+x` are refused |
+| `files[].mode` | string | the source's | no | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
 | `files[].owner` | name or numeric id | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is taken as it is |
 | `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
@@ -131,8 +131,8 @@ step refuses them, naming every line involved:
 | Written | Why it is refused |
 | --- | --- |
 | Two copies to one `to` | The second wins, and the file does not say which is second |
-| A `to` at or under a subvolume's mount point | The copy succeeds and the mount covers it |
-| `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the `system` block, and which one survives would depend on the order of the steps |
+| A `to` at or under a dataset's mount point | The copy succeeds and the mount covers it |
+| `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the machine's identity fields, and which one survives would depend on the order of the steps |
 | `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf` | Every image has them, written by a module |
 | Anything in `/etc/ssh/sshd_config.d/`, `sysctl.d/`, `modprobe.d/` (`/usr/local/lib`'s included), systemd's unit directories — `system.control` and `system.attached`, which outrank `/etc/systemd/system`, and `/usr/local/lib/systemd` among them — its generator directories or its `*.conf.d` directories, and `/etc/ssh/sshd_config` or `/etc/sysctl.conf` themselves, and the account database — `/etc/passwd`, `group`, `shadow`, `gshadow`, which `users` puts together with root locked and no password anywhere — in a tree as well | Where the hardening lives: these are read in name order, so a file there undoes the baseline, and the hardening has no switch (§12, Q-099). The refusal names the field that says what is wanted there instead — `ssh`, `drivers`, `apps`, `users` — and there is no exception for these |
 | Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |

@@ -4,16 +4,16 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, KERNEL_COMMAND_LINE, derive};
+use atomos_config::expectations::{Breaker, Check, KERNEL_COMMAND_LINE};
 use indoc::indoc;
 
-use super::config;
+use super::common::claims::{claims, claims_on};
 
 #[test]
 fn every_image_claims_the_standing_hardening() {
     // None of it is configurable, which is exactly why it needs claiming: an
     // unchecked promise is a sentence in a document.
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     let ids: Vec<&str> = expectations
         .iter()
         .map(|expectation| expectation.id.as_str())
@@ -49,7 +49,7 @@ fn every_image_claims_the_standing_hardening() {
 
 #[test]
 fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     let find = |id: &str| {
         expectations
             .iter()
@@ -93,7 +93,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     // Asked of what the kernel reports, says or does -- never of
     // `/proc/cmdline`, which keeps a word the kernel did not understand as
     // faithfully as one it did.
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     let find = |id: &str| {
         expectations
             .iter()
@@ -164,13 +164,10 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
 #[test]
 fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     // A consumer-only machine that forwards is a router nobody asked for.
-    let laptop = derive(&config(indoc! {"
-        name: laptop
-        networks:
-          - name: office
-            role: consumer
-            address: dhcp
-    "}));
+    let laptop = claims_on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\n",
+    );
     let claim = laptop
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
@@ -183,23 +180,27 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         "a machine that runs no network does not forward"
     );
 
-    let router = derive(&config(indoc! {"
-        name: gw
-        domain: home.arpa
-        vault:
-          unlock: passphrase
-        networks:
-          - name: private
-            role: provider
-            vlan: 130
-            address: 192.168.10.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            internet: exposed
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
+    let router = claims_on(
+        indoc! {"
+            domain: home.arpa
+            networks:
+              - name: private
+                vlan: 130
+                range: 192.168.10.0/24
+              - name: wan
+                internet: exposed
+        "},
+        indoc! {"
+            vault:
+              unlock: passphrase
+            networks:
+              - network: private
+                role: provider
+              - network: wan
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+        "},
+    );
     let claim = router
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
@@ -212,7 +213,7 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
 
 /// The claim that no snakeoil pair is there, as every image derives it.
 fn no_snakeoil() -> atomos_config::expectations::Expectation {
-    derive(&config("name: gw\n"))
+    claims("")
         .into_iter()
         .find(|expectation| expectation.id == "hardening:no_snakeoil")
         .expect("every image claims there is no snakeoil pair")
@@ -342,7 +343,7 @@ fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
     // Q-402: apt's and dpkg's timers go with the package tooling, and
     // systemd then knows no such unit; where the image keeps its tooling,
     // the timer is disabled. Broken where it is there and where it is not.
-    let expectations = derive(&config("name: gw\n"));
+    let expectations = claims("");
     for unit in [
         "apt-daily.timer",
         "apt-daily-upgrade.timer",
@@ -388,7 +389,7 @@ fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
 /// The claim that every unit of root's written for the machine runs in a
 /// PID namespace of its own.
 fn root_in_its_own_pids() -> atomos_config::expectations::Expectation {
-    derive(&config("name: gw\n"))
+    claims("")
         .into_iter()
         .find(|expectation| expectation.id == "hardening:root_in_its_own_pids")
         .expect("every image claims it")

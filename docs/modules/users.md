@@ -186,8 +186,6 @@ the build makes, and a service user for a nightly job:
 # gw01.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 users:
   - name: nick
     groups: [sudo]
@@ -205,19 +203,17 @@ ssh:
     - user: ada
       keys: [generate]
 
-# SSH and a pool: the host key is to be kept in the vault (Q-128), so the
-# configuration says how it opens. A TPM opens it once the installer seals it.
+# SSH and a pool: the host key is kept in the vault (Q-128), which opens
+# with a key the installer seals to the machine's TPM.
+pools:
+  - name: data
+    disks: 1
+    mirrored: false
+    datasets:
+      - name: nightly
+        path: /srv/nightly
 vault:
   unlock: tpm
-
-storage:
-  pools:
-    - name: data
-      disks: 1
-      mirrored: false
-      subvolumes:
-        - name: nightly
-          path: /srv/nightly
 acknowledge:
   - warning: pool-without-integrity
     because: its one disk is backed up every night, and that copy is the repair

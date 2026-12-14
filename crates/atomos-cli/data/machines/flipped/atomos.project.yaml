@@ -1,0 +1,8 @@
+# The project of the virtual machine the flipped-bit tests write: that
+# machine alone.
+
+name: flipped
+
+machines:
+  - name: flipped
+    instances: one

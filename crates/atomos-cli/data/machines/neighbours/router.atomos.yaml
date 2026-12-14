@@ -7,7 +7,7 @@ target: vm
 networks:
   - network: lan
     role: provider
-    port: "52:54:00:00:31:01"
+    socket: "52:54:00:00:31:01"
     tagged: false
 
 # A machine that serves a network says where it asks about names it does

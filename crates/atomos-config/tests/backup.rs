@@ -23,7 +23,7 @@ machines:
     instances: one
 backups:
   - name: nas
-    to: sftp://restic@nas.example.com/srv/restic
+    url: sftp://restic@nas.example.com/srv/restic
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
 ";
 
@@ -31,8 +31,8 @@ backups:
 /// as `written` says.
 fn files(written: &str) -> String {
     format!(
-        "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n\
+        "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+         mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n\
          {written}"
     )
 }
@@ -45,8 +45,7 @@ fn refused_field(result: Result<atomos_config::schema::Config, Error>) -> String
     }
 }
 
-const NAMED: &str =
-    "backup:\n  to: nas\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n";
+const NAMED: &str = "backup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n";
 
 #[test]
 fn a_machine_backs_up_to_the_target_its_project_names() {
@@ -59,7 +58,7 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
     assert_eq!(
         (
             target.name.value.as_str(),
-            target.to.value.as_str(),
+            target.url.value.as_str(),
             target.host_key.value.as_str()
         ),
         (
@@ -74,8 +73,11 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
         .iter()
         .map(|reference| reference.field)
         .collect();
-    assert!(referenced.contains(&"backup.key"), "{referenced:?}");
-    assert!(referenced.contains(&"backup.repository"), "{referenced:?}");
+    assert!(referenced.contains(&"backup.login_key"), "{referenced:?}");
+    assert!(
+        referenced.contains(&"backup.repository_key"),
+        "{referenced:?}"
+    );
     // Built where the vault opens at boot: it takes ZFS's snapshots (M19.6).
     assert!(
         !atomos_config::unbuilt::derive(&config)
@@ -90,8 +92,11 @@ fn a_backup_s_keys_are_references_to_entries_a_person_names() {
     // atomos keeps for one machine -- the CA's key -- each refused at its
     // field, the secret not repeated.
     for (written, field) in [
-        ("key: vault:backup-ssh", "backup.key"),
-        ("repository: vault:backup-repository", "backup.repository"),
+        ("login_key: vault:backup-ssh", "backup.login_key"),
+        (
+            "repository_key: vault:backup-repository",
+            "backup.repository_key",
+        ),
     ] {
         let (name, _) = written.split_once(": ").unwrap_or_default();
         for (instead, problem) in [
@@ -116,28 +121,23 @@ fn a_backup_s_keys_are_references_to_entries_a_person_names() {
 }
 
 #[test]
-fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
+fn a_target_the_project_does_not_declare_is_refused_at_the_name() {
+    // A host key beside the name is no field of a machine's backup at all:
+    // the target's, in the project (tests/spellings.rs).
     let elsewhere = NAMED.replace("to: nas", "to: offsite");
     assert_eq!(
         refused_field(machine(PROJECT, "files", &files(&elsewhere))),
         "backup.to"
-    );
-    let beside = format!("{NAMED}  host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly\n");
-    assert_eq!(
-        refused_field(machine(PROJECT, "files", &files(&beside))),
-        "backup.host_key"
     );
 }
 
 #[test]
 fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_target() {
     // As a machine's file wrote it before every machine was one of a project
-    // (Q-271): the address, and its host key beside it. Refused at the
-    // address, whose line comes first, with what to write instead -- the
+    // (Q-271): the address. Refused at it, with what to write instead -- the
     // target in the project, the name here.
-    let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  host_key: \
-                   ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
-                   vault:backup-ssh\n  repository: vault:backup-repository\n";
+    let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  login_key: \
+                   vault:backup-ssh\n  repository_key: vault:backup-repository\n";
     let refused = |source: &str| match machine(PROJECT, "files", &files(source)) {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("expected a refusal, got {other:?}"),
@@ -149,7 +149,7 @@ fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_ta
             invalid.location.line,
             invalid.location.column
         ),
-        ("backup.to", 12, 7),
+        ("backup.to", 11, 7),
         "at the address"
     );
     assert_eq!(invalid.problem, "an address where a target's name belongs");
@@ -169,19 +169,17 @@ fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_ta
         invalid.remedy
     );
     assert!(invalid.remedy.contains("`to: nas`"), "{}", invalid.remedy);
-    // Without the host key, and with an address of another scheme alike:
-    // an address is never a name.
+    // Without the keys, and with an address of another scheme alike: an
+    // address is never a name.
     for to in [
         "sftp://restic@nas.example.com/srv/restic",
         "rest:https://backup.example.com/files",
     ] {
-        let bare = format!(
-            "backup:\n  to: {to}\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n"
-        );
+        let bare = format!("backup:\n  to: {to}\n");
         let invalid = refused(&bare);
         assert_eq!(
             (invalid.field.as_str(), invalid.location.line),
-            ("backup.to", 12),
+            ("backup.to", 11),
             "{to}"
         );
         assert_eq!(invalid.problem, "an address where a target's name belongs");
@@ -201,9 +199,9 @@ fn a_backup_of_a_machine_with_no_pool_is_a_contradiction() {
 fn a_project_s_target_is_held_to_an_address_a_host_key_and_one_name() {
     for (from, to, field) in [
         (
-            "to: sftp://restic@nas.example.com/srv/restic",
-            "to: https://nas.example.com/restic",
-            "backups.to",
+            "url: sftp://restic@nas.example.com/srv/restic",
+            "url: https://nas.example.com/restic",
+            "backups.url",
         ),
         (
             "host_key: ssh-ed25519",
@@ -218,7 +216,7 @@ fn a_project_s_target_is_held_to_an_address_a_host_key_and_one_name() {
         }
     }
     let twice = format!(
-        "{PROJECT}  - name: nas\n    to: sftp://restic@other.example.com/srv\n    host_key: \
+        "{PROJECT}  - name: nas\n    url: sftp://restic@other.example.com/srv\n    host_key: \
          ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly\n"
     );
     assert!(project::read("atomos.project.yaml", &twice).is_err());
@@ -363,7 +361,7 @@ fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_o
             target.origin.line,
             target.origin.file()
         ),
-        ("backups.to", Some(10), "atomos.project.yaml: ".to_owned())
+        ("backups.url", Some(10), "atomos.project.yaml: ".to_owned())
     );
     // The host key is the target's, said of its line in the project file.
     let pinned = opened
@@ -537,4 +535,41 @@ fn a_backup_takes_every_dataset_atomos_makes_on_its_pool_and_breaks_each_new_cla
                 .contains("snapshots alone, each mounted read-only at /run/atomos-backup/data:"),
         "{asked}"
     );
+}
+
+#[test]
+fn a_backup_is_made_every_whole_day_to_every_thirtieth_and_at_no_other_interval() {
+    for every in ["7d", "30d"] {
+        let written = format!("backup:\n  to: nas\n  every: {every}\n");
+        assert!(
+            machine(PROJECT, "files", &files(&written)).is_ok(),
+            "{every}"
+        );
+    }
+    for every in ["12h", "31d", "36h"] {
+        let written = format!("backup:\n  to: nas\n  every: {every}\n");
+        let refused = machine(PROJECT, "files", &files(&written));
+        assert_eq!(refused_field(refused), "backup.every", "{every}");
+    }
+}
+
+#[test]
+fn a_key_atomos_would_keep_under_a_name_the_vault_cannot_take_is_refused() {
+    // Fifty characters: `backup_login_` and the name fit the vault's 64,
+    // `backup_repository_` and the name do not; fifty-two, neither does.
+    for (length, field) in [(50, "backup.repository_key"), (52, "backup.login_key")] {
+        let long = format!("files-{}", "x".repeat(length - 6));
+        let project = PROJECT.replace("  - name: files\n", &format!("  - name: {long}\n"));
+        let refused = machine(&project, &long, &files("backup:\n  to: nas\n"));
+        let Err(Error::Invalid(invalid)) = refused else {
+            panic!("expected a refusal, got {refused:?}");
+        };
+        assert_eq!(invalid.field, field, "{length}");
+        assert!(
+            invalid.to_string().contains("shorten the machine's name"),
+            "{invalid}"
+        );
+        // Written by a person, the entry is theirs to name.
+        assert!(machine(&project, &long, &files(NAMED)).is_ok());
+    }
 }

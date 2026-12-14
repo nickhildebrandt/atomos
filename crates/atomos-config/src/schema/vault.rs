@@ -2,12 +2,12 @@
 
 //! How the vault opens (Q-123).
 //!
-//! Whoever builds the image decides it, and the image says it (Q-014): a
-//! passphrase somebody types at every boot, a key the installer sealed to this
-//! machine's TPM, or -- for a virtual machine alone -- the passphrase the
-//! hypervisor hands it as a credential. No default: which one is a decision
-//! about who can open this machine's secrets, so a configuration that
-//! references one says it, and the check step names the three until it does.
+//! The image says it (Q-014): a key the installer sealed to this machine's
+//! TPM -- the one regular way since Q-405 -- a passphrase somebody types at
+//! every boot, or, for a virtual machine alone, the passphrase the
+//! hypervisor hands it as a credential. A machine that needs a vault says
+//! how it opens: no way is the default while the TPM's opens nothing at boot
+//! (M8.4).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -67,7 +67,11 @@ pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 /// the build makes them where the vault lacks them (M3.5).
 pub const CA_ROOT: &str = "ca_root";
 
-/// The `vault` block.
+/// The `vault` block: how the machine's vault opens (Q-123). Required
+/// wherever something needs a vault, and without a default: the one regular
+/// way, the TPM (Q-405), opens nothing at boot until the installer seals a
+/// vault to it (M8.4), and a default that opened nothing would leave a
+/// machine whose host key, clock and pools silently fall back.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vault {

@@ -7,31 +7,30 @@
 
 mod common;
 
-use atomos_config::read;
+use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 
 use common::sandboxes::Recording;
 
-/// What apt was asked for in a build of `source`, and the plan's steps of
+/// What apt was asked for in a build of `config`, and the plan's steps of
 /// this module.
-fn asked_and_steps(source: &str) -> (Vec<String>, usize) {
-    let config = read("keyring.yaml", source).expect("the fixture parses");
+fn asked_and_steps(config: &Config) -> (Vec<String>, usize) {
     let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
     let steps = plan::steps_of(&plan, atomos_modules::keyring::ID).len();
     let sandbox = Recording::default();
-    common::build_config(&config, &sandbox);
+    common::build_config(config, &sandbox);
     (sandbox.installed(), steps)
 }
 
 #[test]
 fn every_library_the_keyring_links_comes_with_a_vault() {
     // A machine that dials its uplink with a password from the vault.
-    let (asked, steps) = asked_and_steps(
-        "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: pppoe\n    \
-         pppoe:\n      username: isp\n      password: vault:isp\n    internet: exposed\nvault:\n  \
-         unlock: passphrase\n",
-    );
+    let (asked, steps) = asked_and_steps(&common::on(
+        "networks:\n  - name: external\n    internet: exposed\n",
+        "networks:\n  - network: external\n    pppoe:\n      username: isp\n      password: \
+         vault:isp\nvault:\n  unlock: passphrase\n",
+    ));
     assert_eq!(steps, 1);
     for package in atomos_modules::keyring::LINKS {
         assert!(
@@ -43,7 +42,7 @@ fn every_library_the_keyring_links_comes_with_a_vault() {
 
 #[test]
 fn a_machine_without_a_vault_has_no_keyring_and_none_of_its_libraries() {
-    let (_, steps) = asked_and_steps("name: gw\n");
+    let (_, steps) = asked_and_steps(&common::alone(""));
     assert_eq!(steps, 0);
 }
 

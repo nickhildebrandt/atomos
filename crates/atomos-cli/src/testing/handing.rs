@@ -656,18 +656,30 @@ mod tests {
     /// A gateway whose lab is a network of its own, with a camera whose key
     /// is `camera`'s public half -- and the claims its image carries.
     fn a_lab(camera: &str) -> (atomos_config::schema::Config, String) {
-        let config = atomos_config::read(
-            "gw.yaml",
+        use atomos_config::project;
+        let read = project::read(
+            project::FILE,
             &format!(
-                "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-                 consumer\n    address: dhcp\n    internet: exposed\n  - name: lab\n    role: \
-                 provider\n    address: 10.98.0.1/24\ndns:\n  upstream: [9.9.9.9, \
-                 149.112.112.112]\nwireguard:\n  - network: lab\n    port: 51822\n    peers:\n      \
-                 - name: camera\n        address: 10.98.0.2\n        key: {camera}\nvault:\n  \
-                 unlock: passphrase\n"
+                "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    internet: \
+                 exposed\n  - name: lab\n    range: 10.98.0.0/24\n    wireguard:\n      port: \
+                 51822\n      peers:\n        - name: camera\n          address: 10.98.0.2\n          \
+                 key: {camera}\nmachines:\n  - name: gw\n    instances: one\n"
             ),
         )
-        .expect("parses");
+        .expect("the project reads");
+        let machine = project::machine(
+            "gw.atomos.yaml",
+            "networks:\n  - network: uplink\n  - network: lab\n    role: provider\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("the machine reads");
+        let (_, _, config) = project::assemble_every(
+            &read,
+            project::FILE,
+            vec![(&read.machines[0], "gw.atomos.yaml".to_owned(), machine)],
+        )
+        .expect("it assembles")
+        .remove(0);
         let claims =
             atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
         (config, claims)

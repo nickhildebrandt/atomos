@@ -7,11 +7,9 @@ use atomos_config::error::Error;
 use atomos_config::project;
 
 use super::{
-    DESK, KIOSK, LINKED, PROJECT, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office,
-    office_testing, on_lan, read, router, two_sites_and,
+    DESK, KIOSK, LINKED, OFFICE, PROJECT, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office,
+    office_of, office_testing, on_lan, refused, router, two_sites_and,
 };
-use crate::common::caveats::former_spellings;
-use crate::common::projects::machine;
 
 /// What a project was refused for, where it was a contradiction.
 fn contradicted<T: std::fmt::Debug>(
@@ -457,100 +455,7 @@ fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
 }
 
 #[test]
-fn a_machine_s_network_named_by_name_is_read_as_its_network() {
-    // Q-331: a machine's file names the project's network it is on as
-    // `network`; `name`, its former spelling, is read as it.
-    let old = machine(
-        PROJECT,
-        "desk",
-        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
-    )
-    .expect("the former spelling reads");
-    assert_eq!(
-        (
-            old.networks[0].name.value.as_str(),
-            old.networks[0].name.defined.line()
-        ),
-        ("lan", 2),
-        "at the line it is written on"
-    );
-    assert_eq!(
-        former_spellings(&old),
-        [
-            "networks.name, line 2: `name: lan` is a former spelling, read as `network: lan`; \
-          write that instead"
-        ]
-    );
-    let new = machine(PROJECT, "desk", DESK).expect("the spelling it is read as");
-    assert_eq!(new.translated, []);
-    assert_eq!(former_spellings(&new), Vec::<String>::new());
-    // Both, refused as the machine's file is read, naming both lines.
-    let project = read();
-    let entry = project
-        .machines
-        .iter()
-        .find(|entry| entry.name.value == "desk")
-        .expect("an entry");
-    let Err(Error::Contradiction(both)) = project::machine(
-        "desk.atomos.yaml",
-        "networks:\n  - name: lan\n    network: lan\n    role: consumer\n    address: dhcp\n",
-        entry,
-    ) else {
-        panic!("both spellings refused");
-    };
-    assert_eq!(
-        (
-            (both.primary.field.as_str(), both.primary.location.line),
-            (
-                both.related[0].field.as_str(),
-                both.related[0].location.line
-            )
-        ),
-        (("networks.name", 2), ("networks.network", 3))
-    );
-    // Neither: said at what the entry does write.
-    let Err(Error::Invalid(neither)) = project::machine(
-        "desk.atomos.yaml",
-        "networks:\n  - role: consumer\n    address: dhcp\n",
-        entry,
-    ) else {
-        panic!("a network of no name refused");
-    };
-    assert_eq!(
-        (neither.field.as_str(), neither.location.line),
-        ("networks.network", 2)
-    );
-    // The project's own former spellings and the machine's, each said.
-    let project = project::read(
-        "atomos.project.yaml",
-        &PROJECT.replace("    internet: exposed\n", "    public: true\n"),
-    )
-    .expect("the former spelling reads");
-    let entry = project
-        .machines
-        .iter()
-        .find(|entry| entry.name.value == "desk")
-        .expect("an entry");
-    let file = entry.file();
-    let read = project::machine(
-        &file,
-        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
-        entry,
-    )
-    .expect("the machine reads");
-    let both = project::assemble(&project, "atomos.project.yaml", entry, read, &file)
-        .expect("it assembles");
-    assert_eq!(
-        both.translated
-            .iter()
-            .map(|translated| translated.written.as_str())
-            .collect::<Vec<_>>(),
-        ["public: true", "name: lan"]
-    );
-}
-
-#[test]
-fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
+fn a_test_a_machine_asks_names_it_by_machine_and_from_names_a_network() {
     let files = [
         ("gw", ROUTER),
         ("files", SERVER),
@@ -564,35 +469,24 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
             .position(|machine| machine.name.value == "desk")
             .expect("the desk")
     };
-    // Q-331: `from` named a network or a machine, and a machine is named by
-    // `machine` now; `from` naming one of the project's is read as it.
-    let old = asked("    from: desk\n    on: gw\n    port: tcp/22\n").expect("the former spelling");
-    let desk = &old[desk_of(&old)];
+    // The machine that asks is `by`, and the network the prober stands on
+    // is `from` (Q-331).
+    let new = asked("    by: desk\n    on: gw\n    port: tcp/22\n").expect("the spelling");
+    let desk = &new[desk_of(&new)];
     assert_eq!(
         desk.asks
             .iter()
             .map(|test| (
                 test.name.value.as_str(),
-                test.machine.as_ref().map(|machine| machine.value.as_str()),
+                test.by.as_ref().map(|by| by.value.as_str()),
                 test.from.is_none()
             ))
             .collect::<Vec<_>>(),
         [("t", Some("desk"), true)],
         "asked by the desk"
     );
-    assert_eq!(
-        former_spellings(desk),
-        [
-            "tests.from, line 25: `from: desk` is a former spelling, read as `machine: desk`; \
-          write that instead"
-        ]
-    );
-    let new = asked("    machine: desk\n    on: gw\n    port: tcp/22\n").expect("the spelling");
-    assert_eq!(new[desk_of(&new)].asks.len(), 1);
-    assert_eq!(former_spellings(&new[desk_of(&new)]), Vec::<String>::new());
     // A network is what `from` names, and stays so.
     let prober = asked("    from: lan\n    on: gw\n    port: tcp/22\n").expect("from a network");
-    assert!(prober.iter().all(|machine| machine.translated.is_empty()));
     assert_eq!(
         prober[0]
             .tests
@@ -602,31 +496,15 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
         [Some("lan")],
         "the router's own test, asked from the network"
     );
-    // Both, refused naming both lines.
-    let Err(Error::Contradiction(both)) =
-        asked("    from: desk\n    machine: desk\n    on: gw\n    port: tcp/22\n")
-    else {
-        panic!("both spellings refused");
-    };
-    assert_eq!(
-        (
-            (both.primary.field.as_str(), both.primary.location.line),
-            (
-                both.related[0].field.as_str(),
-                both.related[0].location.line
-            )
-        ),
-        (("tests.from", 25), ("tests.machine", 26))
-    );
     // A machine the project does not have, and a network beside a machine.
     for (test, field, problem) in [
         (
-            "    machine: lan\n    on: gw\n    port: tcp/22\n",
-            "tests.machine",
+            "    by: lan\n    on: gw\n    port: tcp/22\n",
+            "tests.by",
             "a machine the project does not have",
         ),
         (
-            "    machine: desk\n    from: lan\n    on: gw\n    port: tcp/22\n",
+            "    by: desk\n    from: lan\n    on: gw\n    port: tcp/22\n",
             "tests.from",
             "a field of a test the prober asks, in one a machine asks",
         ),
@@ -640,63 +518,20 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
             "{test}"
         );
     }
-    // A machine's own test asks on it or from a network: `machine` is the
+    // A machine's own test asks on it or from a network: `by` is the
     // project's.
     let Err(Error::Invalid(own)) = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
         (
             "desk",
-            &format!("{DESK}tests:\n  - name: t\n    machine: desk\n    file: /etc/hostname\n"),
+            &format!("{DESK}tests:\n  - name: t\n    by: desk\n    file: /etc/hostname\n"),
         ),
         ("kiosk", KIOSK),
     ]) else {
         panic!("a machine that asks, in its own file");
     };
-    assert_eq!(
-        (own.field.as_str(), own.location.line),
-        ("tests.machine", 7)
-    );
-}
-
-#[test]
-fn a_project_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
-    // Q-331: a test's `dhcp` is `any` or a run of addresses; a network's
-    // range, in a project's test as in a machine's, is read as its run and
-    // said on the machine it is a test of.
-    let files = [
-        ("gw", ROUTER),
-        ("files", SERVER),
-        ("desk", DESK),
-        ("kiosk", KIOSK),
-    ];
-    let asked = |dhcp: &str| {
-        office_testing(
-            &format!("tests:\n  - name: t\n    on: gw\n    dhcp: {dhcp}\n    from: lan\n"),
-            &files,
-        )
-    };
-    let old = asked("192.168.10.0/24").expect("the former spelling");
-    let gw = old
-        .iter()
-        .find(|machine| machine.name.value == "gw")
-        .expect("the router");
-    assert_eq!(
-        gw.tests
-            .iter()
-            .map(|test| test.dhcp.as_ref().map(|within| within.value.as_str()))
-            .collect::<Vec<_>>(),
-        [Some("192.168.10.0-192.168.10.255")]
-    );
-    assert_eq!(
-        former_spellings(gw),
-        [
-            "tests.dhcp, line 26: `dhcp: 192.168.10.0/24` is a former spelling, read as `dhcp: \
-             192.168.10.0-192.168.10.255`; write that instead"
-        ]
-    );
-    let new = asked("192.168.10.100-192.168.10.200").expect("the spelling");
-    assert!(new.iter().all(|machine| machine.translated.is_empty()));
+    assert_eq!((own.field.as_str(), own.location.line), ("tests.by", 7));
 }
 
 #[test]
@@ -751,17 +586,22 @@ fn a_subdomain_that_is_a_machine_s_name_is_refused_across_the_project() {
         ),
         ("machines.name", 17)
     );
-    // A subdomain no machine provides is no zone, and hides nothing.
-    assembled(
+    // A subdomain no machine of the project provides is no zone of the
+    // project's: refused where it is written, before it could hide a name.
+    let unserved = super::refused(assembled(
         &PROJECT.replacen(
             "machines:\n",
             "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    subdomain: \
-             files\nmachines:\n",
+             files\n    internet: outbound\nmachines:\n",
             1,
         ),
         &[ROUTER, SERVER, DESK],
-    )
-    .expect("a subdomain nobody serves");
+    ));
+    assert_eq!(
+        (unserved.field.as_str(), unserved.location.line),
+        ("networks.subdomain", 17),
+        "{unserved}"
+    );
 }
 
 #[test]
@@ -839,7 +679,7 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
     // is at the subdomain: said of the project's line.
     let asked = contradicted(office(
         "tests:\n  - name: lan-named\n    resolves: lan.office.example.com\n    address: \
-         192.168.10.1\n    machine: desk\n",
+         192.168.10.1\n    by: desk\n",
         SERVER,
         DESK,
     ));
@@ -853,8 +693,7 @@ fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
     // A site one machine asks of another, below the subdomain, is reached
     // by a lease's name, which is what the zone answers.
     office(
-        "tests:\n  - name: wiki-trusted\n    tls: wiki.lan.office.example.com\n    machine: \
-         desk\n",
+        "tests:\n  - name: wiki-trusted\n    tls: wiki.lan.office.example.com\n    by: desk\n",
         SERVER,
         DESK,
     )
@@ -868,16 +707,16 @@ fn a_backup_target_at_a_subdomain_is_refused_naming_the_project_s_line() {
             "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
              Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
              range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
-             192.168.10.100-192.168.10.200\nbackups:\n  - name: nas\n    to: \
+             192.168.10.100-192.168.10.200\nbackups:\n  - name: nas\n    url: \
              sftp://restic@{host}/srv/restic\n    host_key: ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\nmachines:\n  - name: gw\n    \
              instances: one\n  - name: files\n    instances: one\n"
         )
     };
     let files = format!(
-        "{SERVER}vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
-         disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
-         path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+        "{SERVER}vault:\n  unlock: passphrase\npools:\n  - name: data\n    \
+         disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        \
+         path: /srv\nbackup:\n  to: nas\n  login_key: vault:backup-ssh\n  repository_key: \
          vault:backup-repository\n"
     );
     let refused = contradicted(assembled(
@@ -889,7 +728,7 @@ fn a_backup_target_at_a_subdomain_is_refused_naming_the_project_s_line() {
             refused.related[0].field.as_str(),
             refused.related[0].location.line
         ),
-        ("backups.to", 15),
+        ("backups.url", 15),
         "{refused}"
     );
     assert!(
@@ -900,4 +739,243 @@ fn a_backup_target_at_a_subdomain_is_refused_naming_the_project_s_line() {
     );
     assembled(&project("nas.office.example.com"), &[ROUTER, &files])
         .expect("a target beside the subdomain");
+}
+
+#[test]
+fn a_network_nobody_of_the_project_provides_is_refused_until_it_says_what_the_internet_is_to_it() {
+    // `hall`, declared after [`PROJECT`]'s others at line 14: no machine of
+    // the project runs it, so only its provider -- somebody else -- knows
+    // whether the internet is behind it.
+    let with_hall = |hall: &str| {
+        PROJECT.replacen(
+            "machines:\n",
+            &format!("  - name: hall\n    range: 192.168.40.0/24\n    vlan: 40\n{hall}machines:\n"),
+            1,
+        )
+    };
+    let on_hall = format!("{SERVER}  - network: hall\n");
+    let unsaid = super::refused(assembled(&with_hall(""), &[ROUTER, &on_hall, DESK]));
+    assert_eq!(
+        (
+            unsaid.path.as_str(),
+            unsaid.field.as_str(),
+            unsaid.location.line,
+            unsaid.location.column
+        ),
+        ("atomos.project.yaml", "networks.internet", 14, 11),
+        "{unsaid}"
+    );
+    assert_eq!(unsaid.found, "\"hall\" with no `internet`", "{unsaid}");
+    assert_eq!(
+        unsaid.expected, "`internet: none`, `outbound` or `exposed`",
+        "{unsaid}"
+    );
+    // Each answer is one, and the machine on it has the network as said.
+    for (said, internet) in [
+        ("none", atomos_config::schema::networks::Internet::None),
+        (
+            "outbound",
+            atomos_config::schema::networks::Internet::Outbound,
+        ),
+        (
+            "exposed",
+            atomos_config::schema::networks::Internet::Exposed,
+        ),
+    ] {
+        let machines = assembled(
+            &with_hall(&format!("    internet: {said}\n")),
+            &[ROUTER, &on_hall, DESK],
+        )
+        .unwrap_or_else(|error| panic!("internet: {said}: {}", atomos_journal::said(&error)));
+        let hall = machines[1]
+            .networks
+            .iter()
+            .find(|network| network.name.value == "hall")
+            .expect("files is on hall");
+        assert_eq!(hall.internet(), internet, "{said}");
+    }
+    // Where a machine of the project provides it, it is not asked: the
+    // provider's other networks are what lead out.
+    let providing = ROUTER.replacen(
+        "networks:\n",
+        "networks:\n  - network: hall\n    role: provider\n",
+        1,
+    );
+    assembled(&with_hall(""), &[&providing, &on_hall, DESK]).expect("a network its provider runs");
+}
+
+/// [`ROUTER`] dialling `uplink`, its session's block beside what `beside`
+/// writes on that network.
+fn dialling(beside: &str) -> String {
+    ROUTER.replacen(
+        "  - network: uplink\n    role: consumer\n",
+        &format!(
+            "  - network: uplink\n{beside}    pppoe:\n      username: isp\n      password: \
+             vault:isp\n"
+        ),
+        1,
+    )
+}
+
+#[test]
+fn a_network_with_a_pppoe_block_takes_the_session_s_address() {
+    let machines = assembled(PROJECT, &[&dialling(""), SERVER, DESK]).expect("assembles");
+    let uplink = machines[0]
+        .networks
+        .iter()
+        .find(|network| network.name.value == "uplink")
+        .expect("gw is on uplink");
+    assert_eq!(uplink.address.value, "pppoe");
+}
+
+#[test]
+fn an_address_beside_a_pppoe_block_is_a_second_source_and_refused() {
+    let refused = contradicted(assembled(
+        PROJECT,
+        &[&dialling("    address: dhcp\n"), SERVER, DESK],
+    ));
+    assert_eq!(refused.problem, "two sources of the address on \"uplink\"");
+    assert_eq!(refused.primary.field, "networks.address");
+    assert_eq!(refused.related[0].field, "networks.pppoe");
+    assert!(refused.remedy.contains("take `address` out"), "{refused}");
+}
+
+#[test]
+fn an_address_written_as_pppoe_without_its_block_is_refused() {
+    // The session's word where the address is written: a spelling that
+    // says nothing a `pppoe` block does not.
+    let written = ROUTER.replacen(
+        "  - network: uplink\n    role: consumer\n",
+        "  - network: uplink\n    role: consumer\n    address: pppoe\n",
+        1,
+    );
+    let refused = super::refused(assembled(PROJECT, &[&written, SERVER, DESK]));
+    assert_eq!(refused.field, "networks.address");
+    assert!(
+        refused
+            .to_string()
+            .contains("a PPPoE session is said by its block alone"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_class_does_not_dial_one_account_from_every_device() {
+    let desks = format!(
+        "{DESK}  - network: uplink\n    pppoe:\n      username: isp\n      password: \
+         vault:isp\nvault:\n  unlock: passphrase\n"
+    );
+    let refused = super::refused(assembled(PROJECT, &[ROUTER, SERVER, &desks]));
+    assert_eq!(refused.field, "networks.pppoe");
+    assert!(refused.to_string().contains("one of its own"), "{refused}");
+}
+
+#[test]
+fn one_vlan_on_two_networks_of_a_project_without_sites_is_refused() {
+    // No site: every machine on UTC, and the project one place its VLANs
+    // are counted in.
+    let unsited = PROJECT
+        .replacen(
+            "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n",
+            "",
+            1,
+        )
+        .replacen(
+            "machines:\n",
+            "  - name: lab\n    range: 192.168.30.0/24\n    vlan: 10\nmachines:\n",
+            1,
+        );
+    let lab = ROUTER.replacen("  - network: lan\n", "  - network: lab\n", 1);
+    let refused = contradicted(assembled(&unsited, &[ROUTER, &lab, DESK]));
+    assert_eq!(
+        refused.problem,
+        "VLAN 10 is two networks': \"lan\" and \"lab\""
+    );
+    assert_eq!(refused.primary.field, "networks.vlan");
+}
+
+#[test]
+fn an_address_asked_of_a_provider_that_hands_none_out_is_refused() {
+    // The office's lan, its `dhcp` run taken out: gw runs it and hands
+    // nothing out.
+    let unhanded = OFFICE.replacen("    dhcp: 192.168.10.100-192.168.10.200\n", "", 1);
+    let with = |desk: &str| {
+        office_of(
+            &unhanded,
+            &[
+                ("gw", ROUTER),
+                ("files", SERVER),
+                ("desk", desk),
+                ("kiosk", KIOSK),
+            ],
+        )
+    };
+    // A class is told its addresses: there, by nobody.
+    let class = refused(with(SERVER));
+    assert_eq!(
+        (
+            class.path.as_str(),
+            class.field.as_str(),
+            class.location.line
+        ),
+        ("kiosk.atomos.yaml", "networks.network", 2),
+        "{class}"
+    );
+    assert!(class.found.contains("which gw provides"), "{class}");
+    // A single machine that writes `address: dhcp` is refused at it, before
+    // the class.
+    let written = refused(with(DESK));
+    assert_eq!(
+        (
+            written.path.as_str(),
+            written.field.as_str(),
+            written.location.line
+        ),
+        ("desk.atomos.yaml", "networks.address", 4),
+        "{written}"
+    );
+    // With the run, both are handed theirs.
+    office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the run hands out both");
+    // A network nobody in the project provides hands out what it does,
+    // and names what it does: neither is the project's to write.
+    let elsewhere = unhanded
+        .replacen("  - name: kiosk\n    instances: many\n", "", 1)
+        .replacen("    subdomain: lan\n", "    internet: none\n", 1);
+    office_of(
+        &elsewhere,
+        &[
+            ("gw", "networks:\n  - network: uplink\n"),
+            ("files", SERVER),
+            ("desk", DESK),
+        ],
+    )
+    .expect("somebody else's network");
+}
+
+#[test]
+fn one_machine_providing_a_network_twice_is_told_it_names_it_twice() {
+    // Not two providers: one file naming one network twice, which that
+    // file's own check says.
+    let doubled = ROUTER.replacen(
+        "  - network: uplink\n",
+        "  - network: lan\n    role: provider\n  - network: uplink\n",
+        1,
+    );
+    let named = contradicted(office(&[
+        ("gw", &doubled),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ]));
+    assert!(
+        named.problem.contains("both called \"lan\""),
+        "{}",
+        named.problem
+    );
 }

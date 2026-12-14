@@ -160,7 +160,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Ping(_)
         | Kind::Ntp(_)
         | Kind::Dhcp(_)
-        | Kind::Exposed(_)
+        | Kind::Reachable(_)
         | Kind::Encrypted(_)
         | Kind::Audit(_)
         | Kind::Latency(..) => return None,
@@ -353,7 +353,6 @@ fn pointed(host: &str, address: &str) -> Breaker {
 #[cfg(test)]
 mod tests {
     use super::{CERTIFICATE, PAGE, PORT, asked, whole_name};
-    use crate::schema::Config;
     use crate::schema::operator_tests::Test;
 
     #[test]
@@ -439,15 +438,15 @@ mod tests {
     fn what_no_client_asks_is_no_claim_of_the_machine_that_asks() {
         // Read as written, before the project refuses a file asked from a
         // machine: only a port, a certificate, a page or a name is asked.
-        let config: Config = serde_saphyr::from_str("name: desk\n").expect("a configuration");
-        let test: Test = serde_saphyr::from_str("name: t\nfile: /etc/hostname\nmachine: desk\n")
-            .expect("a test");
+        let config = crate::project::alone("desk.atomos.yaml", "desk", "").expect("a machine");
+        let test: Test =
+            serde_saphyr::from_str("name: t\nfile: /etc/hostname\nby: desk\n").expect("a test");
         assert!(asked(&config, &test).is_none());
     }
 
     #[test]
     fn a_machine_is_asked_by_its_name_alone_where_the_instance_has_no_domain() {
-        let config: Config = serde_saphyr::from_str("name: desk\n").expect("a configuration");
+        let config = crate::project::alone("desk.atomos.yaml", "desk", "").expect("a machine");
         assert_eq!(whole_name(&config, "gw"), "gw");
     }
 }

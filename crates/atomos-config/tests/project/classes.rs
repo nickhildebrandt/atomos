@@ -4,9 +4,10 @@
 //! apart, and what its file may not say -- nothing one device makes for
 //! itself, each refusal of rule 4 a test of its own.
 
+use atomos_config::error::Error;
 use atomos_config::project;
 
-use super::{DESK, KIOSK, ROUTER, SERVER, office};
+use super::{DESK, KIOSK, ROUTER, SERVER, TUNNEL_END, office};
 use crate::common::projects::machine;
 
 #[test]
@@ -27,7 +28,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
     let named = kiosk
         .from_the_project
         .iter()
-        .find(|owned| owned.field == "system.hostname")
+        .find(|owned| owned.field == "hostname")
         .expect("the project's");
     assert_eq!((named.written, named.at.line), ("machines.instances", 22));
     // Claimed as the device has it: the class's name and its ID's digits.
@@ -63,7 +64,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
 
 #[test]
 fn a_class_s_file_is_refused_a_card_s_hardware_address() {
-    let card = "networks:\n  - network: lan\n    role: consumer\n    port: \"52:54:00:00:36:01\"\n    \
+    let card = "networks:\n  - network: lan\n    role: consumer\n    socket: \"52:54:00:00:36:01\"\n    \
                 tagged: false\n";
     let refused = office(&[
         ("gw", ROUTER),
@@ -167,6 +168,7 @@ fn a_class_s_name_leaves_room_for_its_devices_digits() {
 /// refused (round 15, a single machine or a class, rule 4).
 const SHARED: &str = "\
 name: office
+domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -182,12 +184,13 @@ networks:
           address: 10.99.0.2
           key: generate
   - name: air
+    internet: outbound
     wifi:
       ssid: OfficeAir
       passphrase: vault:office-air
 backups:
   - name: nas
-    to: sftp://restic@192.0.2.10/srv/restic
+    url: sftp://restic@192.0.2.10/srv/restic
     host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
 machines:
   - name: gw
@@ -196,14 +199,37 @@ machines:
     instances: many
 ";
 
+/// The machine `name` of `shared` -- [`SHARED`] or one written after it --
+/// read from `source`, beside its router `gw`, the end of `vpn`'s tunnel.
+fn of_shared(
+    shared: &str,
+    name: &str,
+    source: &str,
+) -> Result<atomos_config::schema::Config, Error> {
+    let project = project::read(project::FILE, shared)?;
+    let mut files = Vec::new();
+    for entry in &project.machines {
+        let text = if entry.name.value == name {
+            source
+        } else {
+            TUNNEL_END
+        };
+        files.push((entry, entry.file(), project::machine(&entry.file(), text)?));
+    }
+    Ok(project::assemble_every(&project, project::FILE, files)?
+        .into_iter()
+        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+        .unwrap_or_else(|| panic!("no machine called {name:?}")))
+}
+
 /// A kiosk of [`SHARED`]: on the wireless network, with a pool its vault
 /// opens at boot for, backed up -- and `rest` after.
 fn kiosk(rest: &str) -> String {
     format!(
-        "drivers: [wifi]\nnetworks:\n  - network: air\n    role: consumer\nvault:\n  unlock: \
-         passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
-         false\n      subvolumes:\n        - name: srv\n          path: /srv\nbackup:\n  to: \
-         nas\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n{rest}"
+        "hardware: [wifi]\nnetworks:\n  - network: air\n    role: consumer\nvault:\n  unlock: \
+         passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: \
+         false\n    datasets:\n      - name: srv\n        path: /srv\nbackup:\n  to: \
+         nas\n  login_key: vault:backup-ssh\n  repository_key: vault:backup-repository\n{rest}"
     )
 }
 
@@ -212,7 +238,7 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
     // Rule 4: the passphrase of the network every device joins, and the
     // backup's credentials, with which each device keeps a repository of its
     // own (rule 5) -- nothing one device makes for itself.
-    let class = machine(SHARED, "kiosk", &kiosk("")).expect("a class that shares");
+    let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("a class that shares");
     let fields: Vec<(&str, String)> = class
         .references()
         .into_iter()
@@ -222,8 +248,8 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
         fields,
         [
             ("networks.wifi.passphrase", "office-air".to_owned()),
-            ("backup.key", "backup-ssh".to_owned()),
-            ("backup.repository", "backup-repository".to_owned()),
+            ("backup.login_key", "backup-ssh".to_owned()),
+            ("backup.repository_key", "backup-repository".to_owned()),
         ]
     );
     // No tunnel's key and no link's, which the build would derive.
@@ -238,14 +264,14 @@ fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
     // project's lines it takes.
     for entry in ["ca_root", "wireguard_vpn", "passphrase_kiosk"] {
         let source = kiosk("").replace("vault:backup-ssh", &format!("vault:{entry}"));
-        let refused = super::refused(machine(SHARED, "kiosk", &source));
+        let refused = super::refused(of_shared(SHARED, "kiosk", &source));
         assert_eq!(
             (refused.field.as_str(), refused.problem.as_str()),
-            ("backup.key", "not a usable entry name"),
+            ("backup.login_key", "not a usable entry name"),
             "{entry}"
         );
     }
-    let refused = super::refused(machine(
+    let refused = super::refused(of_shared(
         &SHARED.replace("vault:office-air", "vault:wireguard_vpn"),
         "kiosk",
         &kiosk(""),
@@ -258,8 +284,9 @@ fn a_class_is_refused_a_tunnel_s_key() {
     // Rule 4 by rule 1: a tunnel's key is its end's, and its end is the
     // network's provider -- which a class never is.
     let ending = "networks:\n  - network: vpn\n    role: provider\n  - network: uplink\n    role: \
-                  consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9]\nvault:\n  unlock: \
-                  passphrase\n";
+                  consumer\ndns:\n  upstream: [9.9.9.9]\nvault:\n  unlock: passphrase\n";
+    // Its file the only one that provides `vpn`: refused for the class's
+    // role, before any other machine's is weighed.
     let refused = super::refused(machine(SHARED, "kiosk", ending));
     assert_eq!(refused.field, "networks.role");
     assert!(refused.problem.contains("class"), "{}", refused.problem);
@@ -269,12 +296,17 @@ fn a_class_is_refused_a_tunnel_s_key() {
 fn a_class_s_file_is_refused_a_host_name_of_its_own() {
     // Rule 4: a class's host name is each device's, its class's and its
     // machine ID's, made at boot -- never one the build writes.
-    let refused = super::refused(machine(
-        SHARED,
-        "kiosk",
-        &kiosk("system:\n  hostname: kiosk01\n"),
-    ));
-    assert_eq!(refused.field, "system.hostname");
-    let class = machine(SHARED, "kiosk", &kiosk("")).expect("named by the project");
+    let Err(Error::Parse {
+        path,
+        location,
+        message,
+    }) = of_shared(SHARED, "kiosk", &kiosk("hostname: kiosk01\n"))
+    else {
+        panic!("a host name in a class's file");
+    };
+    assert_eq!(path, "kiosk.atomos.yaml");
+    assert_eq!(location.map(|at| at.line), Some(18));
+    assert!(message.contains("unknown field `hostname`"), "{message}");
+    let class = of_shared(SHARED, "kiosk", &kiosk("")).expect("named by the project");
     assert_eq!(class.hostname_or_default(), "kiosk-????????");
 }

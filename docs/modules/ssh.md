@@ -288,7 +288,7 @@ level is the one the code assigns:
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
-[the office gateway](../../examples/office/gateway.atomos.yaml) and requires
+[the office gateway](../../examples/office/gw01.atomos.yaml) and requires
 `Finished sshd-keygen.service` and `Started ssh.service` on the console — a key
 made on the machine, and a server that started with it. And
 `a_machine_keeps_the_host_key_its_first_boot_made` boots a virtual machine with
@@ -344,8 +344,6 @@ signed with SHA-2.
 # gw01.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 users:
   - name: nick
 ssh:
@@ -373,8 +371,6 @@ block.
 # gw01.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 ssh:
   reachable_from: [office]
   users: []
@@ -395,8 +391,6 @@ refused: it would be in the file and locked out of the machine.
 # gw01.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 users:
   - name: nick
 ssh:
@@ -425,8 +419,6 @@ One account, its declared key, reachable from the one network the machine is on:
 # workstation.atomos.yaml
 networks:
   - network: office
-    role: consumer
-    address: dhcp
 users:
   - name: nick
 ssh:
@@ -451,8 +443,6 @@ networks:
     role: provider
 
   - network: external
-    role: consumer
-    address: dhcp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

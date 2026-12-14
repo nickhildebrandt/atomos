@@ -7,11 +7,11 @@ networks:
   - network: uplink
     role: consumer
     address: dhcp
-    port: "52:54:00:00:33:01"
+    socket: "52:54:00:00:33:01"
     tagged: false
   - network: lan
     role: provider
-    port: "52:54:00:00:33:02"
+    socket: "52:54:00:00:33:02"
     tagged: false
 
 dns:
