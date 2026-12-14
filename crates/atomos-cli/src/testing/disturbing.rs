@@ -14,10 +14,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Result;
+use atomos_cli::arguments::LeftOut;
 use atomos_output::{Output, Summary};
 
 use super::failing_over;
-use super::leaving::LeftOut;
 use super::plan::World;
 use super::qemu::{self, Running};
 use super::report;

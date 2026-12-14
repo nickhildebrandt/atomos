@@ -1239,9 +1239,6 @@ pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Outp
 /// root it checks the server's certificate against.
 pub(crate) const POSTGRES_FILES: [&str; 3] = ["postgresql.crt", "postgresql.key", "root.crt"];
 
-/// How long a client's certificate is good for where nobody says, and at
-/// most, in days.
-pub(crate) const POSTGRES_DAYS: i64 = 365;
 const POSTGRES_MOST_DAYS: i64 = 3650;
 
 /// Issue the client `client` of the PostgreSQL of the machines `places` --

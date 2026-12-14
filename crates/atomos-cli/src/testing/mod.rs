@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_cli::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
@@ -49,62 +50,8 @@ use self::running::tested;
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
-pub(crate) use self::leaving::{LeftOut, Unbroken};
 /// What a build says of the memory its image needs to boot and run in (Q-289).
 pub(crate) use plan::memory_said;
-
-/// A report of a test for something else to read, and the file it is written
-/// to (`--report`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Report {
-    /// JUnit's XML, which a CI reads.
-    Junit(PathBuf),
-}
-
-impl std::str::FromStr for Report {
-    type Err = String;
-
-    fn from_str(text: &str) -> std::result::Result<Self, String> {
-        match text.split_once('=') {
-            Some(("junit", file)) if !file.is_empty() => Ok(Self::Junit(PathBuf::from(file))),
-            _ => Err(format!(
-                "{text:?} is no report: there is one, junit=<file>, JUnit's XML written to that \
-                 file"
-            )),
-        }
-    }
-}
-
-/// A device's own file, borrowed for the prober to stand on its network as
-/// that device (Q-251): `<network>/<name>=<file>`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Borrowed {
-    network: String,
-    name: String,
-    file: PathBuf,
-}
-
-impl std::str::FromStr for Borrowed {
-    type Err = String;
-
-    fn from_str(text: &str) -> std::result::Result<Self, String> {
-        text.split_once('=')
-            .and_then(|(device, file)| {
-                let (network, name) = device.split_once('/')?;
-                (!network.is_empty() && !name.is_empty() && !file.is_empty()).then(|| Self {
-                    network: network.to_owned(),
-                    name: name.to_owned(),
-                    file: PathBuf::from(file),
-                })
-            })
-            .ok_or_else(|| {
-                format!(
-                    "{text:?} is no device's file: <network>/<name>=<file>, the file as wg-quick \
-                     reads it -- vpn/camera=camera.conf"
-                )
-            })
-    }
-}
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;

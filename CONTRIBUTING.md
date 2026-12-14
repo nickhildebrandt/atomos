@@ -296,13 +296,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All twenty-nine crates are created on day one, even while empty. Cutting a grown
+All thirty crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -319,7 +319,9 @@ which PID 1, linking the C library alone, cannot carry, and [decision
 0068](docs/decisions/0068-every-program-names-its-commit.md), which made
 what every program says of the commit it was built from a leaf every
 program may reach, and the reading of that commit from Git's own files,
-which no program may carry, a build dependency of its own).
+which no program may carry, a build dependency of its own), and decision
+0070, which gave the workspace's own tasks -- the manual built and checked --
+a program of their own that is never shipped).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -365,6 +367,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository's own files without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
+| `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -435,6 +438,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   is only ever a build dependency: no program reads a repository. The
   `contract` stage holds both build-only crates, it and `atomos-epoch`, to
   `[build-dependencies]`.
+- `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
+  reference is written from and whose manual pages it holds to that grammar
+  (decision 0071), and on `atomos-output`, and nothing depends on it. It runs in the repository,
+  never on a machine atomos builds, and nothing it links is shipped.
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -700,8 +707,9 @@ fails a table of dependencies out of the order of their names.
 ### A crate
 
 4. **A program is `src/main.rs`.** A `src/lib.rs` beside it exists only for
-   what a fuzz target or an integration test must link, and its `//!` says
-   which. There is no `src/bin/`.
+   what a fuzz target, an integration test or the workspace's own tasks
+   (`atomos-xtask`) must link, and its `//!` says which. There is no
+   `src/bin/`.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds.
@@ -1497,9 +1505,14 @@ committed corpus.
 
 ## §8 Documentation
 
-Documentation lives entirely under `docs/` and is a **densely cross-linked
-Markdown brain**: walkable front to back, extremely detailed, every page
-reachable from another. It is part of the product, not an appendix.
+Documentation is two things, each in one place. **The brain**, under
+`docs/`, is the builders': a **densely cross-linked Markdown brain**,
+walkable front to back, extremely detailed, every page reachable from
+another -- the decisions, the questions, the plans, every module in full.
+**The manual**, under `manual/`, is the users': what they need to do a
+thing with atomos and to look one up, written for them and nothing else
+(§8a). Both are part of the product, not an appendix. What follows binds
+the brain; §8a binds the manual.
 
 - Every module has its own human-readable page: what it does, which fields it
   accepts, what it requires, which ports it declares, which tests it brings,
@@ -1531,6 +1544,80 @@ reachable from another. It is part of the product, not an appendix.
 **Enforcement:** `cargo doc` with warnings as errors.
 The `docs` stage verifies module-page coverage and link integrity; the
 `contract` stage, that every schema field appears in `docs/schema/`.
+
+## §8a The manual
+
+The manual is the atomos Manual, built from `manual/` by mdBook linked into
+the workspace's own task runner (decision 0070): `cargo xtask manual build`
+writes it, `cargo xtask manual check` holds it to every rule below. Its
+text, theme and generated pages are licensed Apache-2.0, as the code is.
+How it is written -- the voice, the templates of each kind of page, the
+markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
+
+- **Every page is one kind**, from the Diataxis framework, and says so in
+  its front matter: `tutorial`, `how-to`, `reference`, `explanation`,
+  `overview` or `troubleshooting`, with its `area` where it has one. A
+  tutorial, a how-to and an explanation have the sections their template
+  names, in that order; every page has one H1, first, and no level skipped.
+- **Every planned page exists** in `manual/src/SUMMARY.md` from the start,
+  as its title and one paragraph saying what it will hold, marked `status:
+  planned`; the build marks it as planned for the reader. A feature is done
+  when its pages are written and pass these rules, and its roadmap row says
+  so.
+- **The reference is generated, never written**: a page and a manual page
+  for `atomos` and each of its commands, from the grammar in
+  `atomos-cli`'s library (decision 0071) -- the manual pages by one
+  generator, `atomos __manual`, which the Debian package is made with; the
+  configuration reference from the configuration types (roadmap M14.7);
+  the glossary from `manual/terminology.yaml`. Generated pages are made at
+  build time and are never in the source tree; their prose is held to the
+  style as `src/` is.
+- **Every example is run or read.** A block is fenced `console`, `yaml` or
+  `text` -- run, read, or shown as it is -- and read by one reader of the
+  manual's blocks, the CommonMark parser with mdBook's extensions, for
+  every test that reads them. The configuration a page shows is one
+  `{{#include}}` of a whole file in `manual/listings/`, each directory there
+  a whole project that `atomos validate` reads; a mistake a page shows is a
+  project under `manual/listings/refused/`, fenced `yaml refused <field>`.
+  A transcript -- a ```` ```console ```` block, in trycmd's format, `...`
+  where it leaves output out -- is run in a project made as its reader
+  makes it, `atomos init` and the listing its page names over it, and held
+  to what it shows, status and all (decision 0072). One that builds or
+  boots is fenced `console,ignore`, with `<!-- stage 3: <why not here> -->`
+  above it; stage 3 follows every page that has one, every transcript in
+  its order, each command as the page writes it, on an atomos installed as
+  the package installs it.
+- **One style, one vocabulary.** Vale holds the prose to the Google
+  developer documentation style as `manual/.vale.ini` adapts it -- British
+  English, no Oxford comma, no contractions -- and to the terminology:
+  `manual/terminology.yaml` names each term once, with its definition, the
+  words not to use for it and how the code writes it, and generates Vale's
+  vocabulary and the glossary (decision 0073).
+- **The manual asks nothing of anyone else.** No font, script, stylesheet,
+  image or import -- in a page or in a style sheet -- is loaded from another
+  site, no analytics, nothing a reader's browser fetches beyond the
+  manual's own files. Its palettes, the code's highlighting among them,
+  meet WCAG 2.2 AA on every background their text is set on. A link out of
+  the manual is counted, not followed, by the build.
+- **The same sources give the same manual**, to the byte and the mode,
+  wherever they are.
+- **A build empties only what is its own**: `--into` is read from the
+  working directory, and a destination in or above the sources, or one of
+  files no build made outside a cache directory, is refused.
+
+**Enforcement:** the `docs` stage (stage 1) runs the pinned Vale on
+`manual/src` and fails on every warning. The `docbuild` stage (stage 2) runs
+`cargo xtask manual check` -- the vocabulary current, every command, argument
+and option with its page and manual page, every page's front matter and
+shape, a directive mdBook left unresolved, two builds from two copies of the
+sources compared to the byte and the mode, every link and anchor of the
+built pages and their style sheets followed and a request to a third party
+refused, the theme's contrast and its highlighting -- then Vale on the pages
+the build generates, and the manual's examples (`atomos-cli`'s
+`tests/manual.rs`). Stage 3 follows the pages (`tests/qemu.rs`). The
+mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
+stage holds every crate excepted from the licence policy fenced in to
+`atomos-xtask`.
 
 ## §9 Commits and Git
 
@@ -1598,6 +1685,7 @@ The pipeline runs at least:
 | Coverage | Every line, but for the two lists (§7) |
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
+| The manual | §8a: Vale in stage 1; `cargo xtask manual check`, Vale on the generated pages and the manual's examples in stage 2; its pages followed in stage 3 |
 | Commit format | §9 |
 | Fuzzing | `afl.rs` on the server around the clock, `proptest` in stage 2, corpus committed |
 
@@ -1855,12 +1943,20 @@ BSD-3-Clause, ISC, Unicode-3.0, Zlib — and
 GPL-2.0-or-later and is taken under the first: a permissive licence that asks
 nothing of the code that links it but its notices. Nothing copyleft.
 
+One exception is scoped and open (Q-407): the tool that builds the manual,
+mdBook, is MPL-2.0 -- copyleft per file, touching nothing of ours -- and
+writes Font Awesome's icons, CC-BY-4.0, into the built pages. `deny.toml`
+names each of those crates, and `bans` keeps them under `atomos-xtask`,
+which is never shipped (decision 0070). Nothing else may take the
+exception, and nothing is published under it until Q-407 is answered.
+
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
 
 **Enforcement:** the `contract` stage fails on a source file without the
 header. `cargo-deny` verifies that no pulled-in dependency carries an
-incompatible licence.
+incompatible licence, and the `deps` stage that every crate the exception
+lets in is fenced in where it was granted.
 
 ## §11a What ranks above what
 

@@ -54,6 +54,7 @@ fn unknown(found: &Found) -> &str {
     assert_eq!(found.built_from, BuiltFrom::Unknown);
     assert_eq!(found.built_from.to_string(), "unknown");
     assert_eq!(found.built_from.commit(), None);
+    assert_eq!(found.built_from.day(), None);
     found.reason.as_deref().expect("why")
 }
 
@@ -73,6 +74,7 @@ fn a_clean_checkout_names_its_commit_and_the_day_it_was_committed() {
     let found = read(&repository.manifest());
     is(&found, &commit, false);
     assert_eq!(found.built_from.commit(), Some(hex::encode(commit)));
+    assert_eq!(found.built_from.day().as_deref(), Some("2025-12-12"));
     let git = repository.git();
     // A directory with nothing ignored beneath it is watched whole; the
     // top, which holds `.git`, by its entries.

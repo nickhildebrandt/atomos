@@ -14,3 +14,9 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
+
+# `cargo xtask`: the workspace's own tasks (decision 0045), the convention
+# Rust projects follow -- a program of the workspace, run by cargo, so that no
+# script of another language and no tool beyond the toolchain is needed.
+[alias]
+xtask = "run --quiet --package atomos-xtask --"

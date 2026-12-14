@@ -6,81 +6,7 @@
 
 use std::collections::BTreeMap;
 
-/// One `--leave-out`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum LeftOut {
-    /// The breaking run (Q-239): the image not booted again to break what
-    /// it claims.
-    Breaking,
-    /// Every disturbance.
-    Disturbing,
-    /// A day and a half of its own passing, on the virtual clock (Q-266).
-    Time,
-    /// Its cables pulled out and plugged back.
-    Cables,
-    /// Its provider hanging up, its line dead.
-    Provider,
-    /// Its access points off the air.
-    Air,
-    /// The first of its several ways out gone and back (Q-272).
-    Uplink,
-    /// DHCP gone.
-    Dhcp,
-    /// The world's resolvers gone.
-    Dns,
-    /// Its writable layer and each pool full (Q-265).
-    Disk,
-    /// Its reset button.
-    Reset,
-    /// A clean reboot.
-    Reboot,
-    /// Claims: the one of this id, or -- ending in `:` or `/` -- every one
-    /// whose id begins so, a kind (`time:`) or a family (`time:nts_audited/`).
-    Claims(String),
-}
-
-/// The words that leave out the breaking run or a disturbance, and what
-/// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 12] = [
-    ("breaking", LeftOut::Breaking),
-    ("disturbing", LeftOut::Disturbing),
-    ("time", LeftOut::Time),
-    ("cables", LeftOut::Cables),
-    ("provider", LeftOut::Provider),
-    ("air", LeftOut::Air),
-    ("uplink", LeftOut::Uplink),
-    ("dhcp", LeftOut::Dhcp),
-    ("dns", LeftOut::Dns),
-    ("disk", LeftOut::Disk),
-    ("reset", LeftOut::Reset),
-    ("reboot", LeftOut::Reboot),
-];
-
-impl std::str::FromStr for LeftOut {
-    type Err = String;
-
-    /// A disturbance's word, or -- with a colon, as every claim's id has
-    /// one -- claims.
-    fn from_str(word: &str) -> Result<Self, String> {
-        if let Some((_, left_out)) = DISTURBANCES.iter().find(|(known, _)| *known == word) {
-            return Ok(left_out.clone());
-        }
-        if word.contains(':') && !word.contains(char::is_whitespace) {
-            return Ok(Self::Claims(word.to_owned()));
-        }
-        Err(format!(
-            "{word:?} is neither the breaking run nor a disturbance -- {} -- nor claims, which \
-             have a colon: an id as \
-             `tests:<name>`, or every claim of a kind or a family as `time:` or \
-             `time:nts_audited/`",
-            DISTURBANCES
-                .iter()
-                .map(|(known, _)| *known)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ))
-    }
-}
+use atomos_cli::arguments::{LeftOut, Unbroken};
 
 /// The claims `left_out` leaves out of `claims` -- the claims file, a line
 /// each with its id first -- each by its id, with why it is not asked: the
@@ -107,26 +33,6 @@ pub(crate) fn left_claims(
             .map(|(id, selector)| (id, format!("left out: --leave-out {selector}")))
             .collect()
     })
-}
-
-/// Claims answered, and not broken again (measurement 0073): an id, or --
-/// ending in `:` or `/` -- every claim whose id begins so, as `--leave-out`
-/// names them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unbroken(pub(crate) String);
-
-impl std::str::FromStr for Unbroken {
-    type Err = String;
-
-    fn from_str(word: &str) -> Result<Self, String> {
-        if word.contains(':') && !word.contains(char::is_whitespace) {
-            return Ok(Self(word.to_owned()));
-        }
-        Err(format!(
-            "{word:?} is no claims: an id as `firewall:answers/office`, or every claim of a kind \
-             or a family as `time:` or `firewall:answers/`"
-        ))
-    }
 }
 
 /// The claims `unbroken` says, of `claims`, each by its id with the

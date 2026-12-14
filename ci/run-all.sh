@@ -557,7 +557,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-nine crates. The table lives here, in one
+    # §5: the direction between the thirty crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
     # atomos-testkit is on no line's right-hand side: the harness is only ever
@@ -623,6 +623,10 @@ check_dependency_direction() {
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
+        # The workspace's own tasks, never shipped (decision 0070): the
+        # manual built from atomos-cli's grammar (decision 0071), shown as
+        # every tool shows what it does. Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -4006,10 +4010,68 @@ stage_secrets() {
     note "$scanned file(s) read, no key, password or token in them, every vault sealed"
 }
 
+# §11 and decision 0070: a crate let in by a licence exception goes no
+# further than where it was granted. cargo-deny's exception is a crate's, not
+# its dependent's, so the fence is `[bans] deny` with `wrappers`: every
+# excepted crate denied, but where atomos-xtask or another excepted crate
+# reaches it. This holds the two lists to each other, and breaks a copy of
+# them twice -- an exception left unfenced, a shipped crate let in as a
+# wrapper -- to show that it would see each.
+check_licence_fence() {
+    have_python "the licence fence" || return
+    local said
+    if ! said="$(python3 -I - "$REPO_ROOT/deny.toml" <<'PYEOF'
+import copy, sys, tomllib
+
+with open(sys.argv[1], "rb") as file:
+    config = tomllib.load(file)
+
+def faults(config):
+    excepted = {entry["crate"] for entry in config.get("licenses", {}).get("exceptions", [])}
+    fenced = {entry["crate"]: entry.get("wrappers") for entry in config.get("bans", {}).get("deny", [])}
+    for crate in sorted(excepted):
+        if crate not in fenced or not fenced[crate]:
+            yield f"deny.toml: {crate} is excepted from the licence policy and not fenced in: [bans] deny names it with no wrappers"
+            continue
+        for wrapper in fenced[crate]:
+            if wrapper != "atomos-xtask" and wrapper not in excepted:
+                yield f"deny.toml: {crate} may be reached through {wrapper}, which is neither atomos-xtask nor excepted itself"
+
+for fault in faults(config):
+    print(f"FAIL\t{fault}")
+excepted = config.get("licenses", {}).get("exceptions", [])
+if excepted:
+    first = excepted[0]["crate"]
+    unfenced = copy.deepcopy(config)
+    unfenced["bans"]["deny"] = [e for e in unfenced["bans"]["deny"] if e["crate"] != first]
+    widened = copy.deepcopy(config)
+    for entry in widened["bans"]["deny"]:
+        if entry["crate"] == first:
+            entry["wrappers"] = entry.get("wrappers", []) + ["atomos-cli"]
+    for name, broken in (("an exception unfenced", unfenced), ("a shipped crate as a wrapper", widened)):
+        if not any(True for _ in faults(broken)):
+            print(f"FAIL\tthe licence fence's breaker: {name} went unseen")
+print(f"NOTE\t{len(excepted)} crate(s) excepted from the licence policy, each fenced in to atomos-xtask")
+PYEOF
+)"; then
+        fail "the licence fence: deny.toml could not be read"
+        return
+    fi
+    local line wrong=0
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    [ "$wrong" -eq 0 ] || action "name the crate in [bans] deny, its wrappers atomos-xtask or crates of the same exception (decision 0070)"
+}
+
 stage_deps() {
     check_manifests
     check_dependency_docs
     check_linked_from_debian
+    check_licence_fence
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
@@ -4410,6 +4472,55 @@ stage_docs() {
 
     check_cut_to_atomos
     check_links
+    check_manual_style
+}
+
+# §8a: the manual's prose, held to its style by Vale -- the Google developer
+# documentation style as manual/.vale.ini adapts it, the British rule and the
+# terminology manual/terminology.yaml generates. Every warning is a finding:
+# a page the style lets through with a warning is one a reader stumbles on.
+# The Vale this runs is the one ci/install-vale.sh pins (decision 0073); any
+# other could read the same rules differently, so another version fails.
+check_manual_style() {
+    manual_style_of "src" "every page of the manual reads in its style"
+}
+
+# Vale on the text under <directory> -- a path from manual/, where its
+# configuration is -- every warning a finding, as check_manual_style says;
+# <said> is said where there is none.
+manual_style_of() {
+    local directory="$1" said_clean="$2"
+    [ -f "$REPO_ROOT/manual/.vale.ini" ] || return
+    if ! command -v vale >/dev/null 2>&1; then
+        skip "the manual's style: Vale is not installed"
+        action "bash ci/install-vale.sh ~/.local (or /usr/local, as ci/host-setup.sh does)"
+        return
+    fi
+    local pinned found
+    pinned="$(sed -n 's/^VERSION=//p' "$REPO_ROOT/ci/install-vale.sh")"
+    found="$(vale --version)"
+    if [ "$found" != "vale version $pinned" ]; then
+        fail "the manual's style: $found, and ci/install-vale.sh pins $pinned (§8a)"
+        action "bash ci/install-vale.sh ~/.local"
+        return
+    fi
+    local said status
+    said="$(cd "$REPO_ROOT/manual" && vale --config .vale.ini --minAlertLevel=warning --output line --no-exit "$directory" 2>&1)"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "the manual's style: Vale did not run: $said (§8a)"
+        return
+    fi
+    if [ -z "$said" ]; then
+        note "$said_clean"
+        return
+    fi
+    local line
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        fail "manual/$line (§8a)"
+    done <<<"$said"
+    action "write it as the rule asks -- in the help of the command, where the page is generated from it -- or, where the rule is wrong for the manual, change manual/.vale.ini or manual/terminology.yaml and say why there"
 }
 
 # The documentation built (stage 2): rustdoc without a warning, every
@@ -4418,8 +4529,35 @@ stage_docbuild() {
     check_documented_examples
     check_documented_transcripts
     check_version_identity
+    check_manual
 
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
+}
+
+# §8a: the manual built twice, the second time from a copy of its sources
+# elsewhere, and the same to the byte and the mode; every page in its shape,
+# every link in it followed, every command and option of the grammar with its
+# page and its manual page; the pages the build generates read by Vale; then
+# every example a page shows run or read, by the one reader of its blocks.
+check_manual() {
+    [ -f "$REPO_ROOT/manual/book.toml" ] || return
+    cargo_step "the manual, checked" cargo \
+        nice -n 19 cargo xtask manual check
+    # What the build generates -- the command reference from the program's
+    # help, the glossary from the terminology -- is the manual's prose as
+    # much as src/ is, and `check` wrote it under the target directory,
+    # which cargo names: the configuration may have put it anywhere.
+    local target
+    if target="$(cargo metadata --format-version 1 --no-deps --offline 2>/dev/null \
+        | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')" \
+        && [ -d "$target/manual/check/generated" ]; then
+        manual_style_of "$target/manual/check/generated" \
+            "every page the manual's build generates reads in its style"
+    else
+        fail "the manual's generated pages: not where cargo xtask manual check writes them (§8a)"
+    fi
+    cargo_test_step --nothing-fails "the manual's examples" "no example was run or read" \
+        cargo test --quiet -p atomos-cli --test manual
 }
 
 # §8: an example that goes stale fails the build.
@@ -4462,7 +4600,9 @@ check_documented_transcripts() {
                 '$ atomos '*) in_block=1; command="${line#$ }"; block="" ;;
             esac
         done <"$doc"
-    done < <(tracked_files '*.md')
+    # The manual's own are run by crates/atomos-cli/tests/manual.rs, each in
+    # a project made as its reader makes one (check_manual).
+    done < <(tracked_files '*.md' ':(exclude)manual/')
     note "$checked documented transcript(s) still say what the tool says"
     if [ "$transcripts_shown" -gt 0 ]; then
         note "$transcripts_shown more show a command that builds, which this does not run"
@@ -4966,6 +5106,9 @@ oracle_tests() {
         "atomos-oci:python3:tarfile_and_this_reader_agree"
         "atomos-oci:tar python3:gnu_tar_s_archives_read_as_tarfile_reads_them"
         "atomos-engine:ssh-keygen"
+        # The manual pages clap_mangen writes, read by mandoc's lint and by
+        # groff, the two readers of man(7) on a Debian machine (decision 0071).
+        "atomos-cli:mandoc groff:mandoc_and_groff_read"
         # The signed PCR policy (decision 0065): held byte for byte to
         # systemd-measure's on Debian's own stub, and to a software TPM opening
         # what systemd-creds sealed to it, and refusing it after sysinit,

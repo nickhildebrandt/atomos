@@ -29,7 +29,8 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # that opens what is sealed to it (decision 0065). dpkg-dev's
 # dpkg-shlibdeps reads the release package's dependencies from the command
 # line's ELF, and mmdebstrap lays the new Debian 13 the package is installed
-# on and lintian runs in (decision 0069).
+# on and lintian runs in (decision 0069). mandoc and groff read
+# the manual pages atomos writes (decision 0071).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
@@ -38,12 +39,16 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
     chromium restic swtpm tpm2-tools systemd-boot-efi \
-    cargo-mutants dpkg-dev mmdebstrap
+    cargo-mutants dpkg-dev mmdebstrap mandoc groff
 
 # cargo-deb, which makes the release's Debian package, is not one of
 # Debian's: the version ci/release-package.sh is held to, from crates.io with
 # its own lock, into the user's cargo (decision 0069).
 runuser -l "$who" -c 'cargo install --locked cargo-deb --version 3.8.0'
+
+# Vale, which Debian does not package, at the version and hash the manual's
+# style check is pinned to (decision 0073).
+bash "$(dirname "$0")/install-vale.sh" /usr/local
 
 # The build sandbox maps a range of subordinate ids through newuidmap and
 # newgidmap (decision 0055): 65536 of each for the user, past every range

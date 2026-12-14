@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The manual's pages followed as their reader follows them, in stage 3:
+//! every transcript of a page that shows one stage 3 runs -- a build, a
+//! boot -- in the page's order, as the page writes it (decision 0072).
+//!
+//! Nothing is added to a command. The reader's computer is made as an
+//! installed atomos makes it: the program in a directory with the programs
+//! it puts into images beside it, as the Debian package lays them out
+//! (Q-042), a home of the reader's own, and the cache every acceptance test
+//! shares where the reader's would be, `$XDG_CACHE_HOME/atomos`. `atomos
+//! init` gets the passphrase typed twice, as the page says it asks; every
+//! other command gets nothing on its standard input and no terminal, so
+//! that one that asks for anything the page does not say fails here.
+//! `mkdir` and `cd` are done as a shell does them. Before a block, where the
+//! reader has a project, the files of the block's listing are written over
+//! it -- what the prose around the block has the reader write. Every
+//! command's status and output are held to what the page shows, by the
+//! same reader of the page and the same comparison as stage 2's.
+
+use std::path::{Path, PathBuf};
+
+use atomos_testkit::qemu::workspace;
+use atomos_testkit::timeout::Timeout;
+
+use super::atomos_test::shared_with_every_test;
+use super::building::shipped;
+use crate::common::manual::{PASSPHRASE, blocks, held, overlaid, pages, reader};
+
+/// The programs a release puts beside `atomos` (decision 0069): what an
+/// installed atomos finds there.
+const BESIDE: [&str; 5] = [
+    "atomos-init",
+    "atomos-testd",
+    "atomos-keyring",
+    "atomos-dyndns",
+    "atomos-pools",
+];
+
+/// A page followed: what went other than it says, and what each command
+/// said.
+struct Followed {
+    /// What the page shows that did not happen, a line each.
+    wrong: Vec<String>,
+    /// Each command run, with what it said.
+    said: Vec<(Vec<String>, String)>,
+    /// The directory the reader is in at the end.
+    reader: PathBuf,
+}
+
+/// Every page of the manual with a transcript stage 3 runs, followed, each
+/// in a workspace of its own; and of *Your first image*, the three files
+/// its build names beside the project and a test that passed with its
+/// breakers.
+pub(crate) fn every_page_followed() {
+    let pages = pages_for_stage_3();
+    assert!(
+        !pages.is_empty(),
+        "no page of the manual has a step for stage 3"
+    );
+    for page in pages {
+        let name = page
+            .file_stem()
+            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+        let at = workspace(&format!("manual-{name}"));
+        let followed = followed(&page, &at);
+        assert!(
+            followed.wrong.is_empty(),
+            "{}:\n{}",
+            page.display(),
+            followed.wrong.join("\n")
+        );
+        if page.ends_with("get-started/first-image.md") {
+            for file in [
+                "first-image.qcow2",
+                "first-image.manifest.json",
+                "first-image.cdx.json",
+            ] {
+                assert!(followed.reader.join(file).is_file(), "{file}");
+            }
+            let (_, tested) = followed
+                .said
+                .iter()
+                .find(|(command, _)| command.get(1).map(String::as_str) == Some("test"))
+                .expect("the page tests the machine");
+            assert!(
+                tested.contains("Test passed") && tested.contains("Breaking passed"),
+                "{tested}"
+            );
+        }
+    }
+}
+
+/// Every page of the manual with a transcript stage 3 runs.
+#[must_use]
+fn pages_for_stage_3() -> Vec<PathBuf> {
+    pages()
+        .into_iter()
+        .filter(|page| {
+            blocks(page)
+                .iter()
+                .any(|block| block.is_transcript() && !block.run_here())
+        })
+        .collect()
+}
+
+/// `page`, followed in `at` as its reader follows it.
+#[must_use]
+fn followed(page: &Path, at: &Path) -> Followed {
+    let home = at.join("home");
+    let installed = at.join("lib/atomos");
+    let cache_home = at.join("cache");
+    let start = at.join("reader");
+    for directory in [&home, &installed, &start] {
+        std::fs::create_dir_all(directory).expect("a directory of the reader's");
+    }
+    std::fs::copy(env!("CARGO_BIN_EXE_atomos"), installed.join("atomos"))
+        .expect("atomos, installed");
+    for program in BESIDE {
+        std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
+    }
+    shared_with_every_test(&cache_home.join("atomos"));
+
+    let mut followed = Followed {
+        wrong: Vec::new(),
+        said: Vec::new(),
+        reader: start,
+    };
+    for block in blocks(page)
+        .into_iter()
+        .filter(crate::common::manual::Block::is_transcript)
+    {
+        if let Some(listing) = &block.listing
+            && followed.reader.join("atomos.project.yaml").is_file()
+        {
+            overlaid(listing, &followed.reader);
+        }
+        for shown in block.shown() {
+            let Some((program, arguments)) = shown.command.split_first() else {
+                continue;
+            };
+            let named = || {
+                let [name] = arguments else {
+                    panic!("{}: `{program}` takes one directory", block.at);
+                };
+                followed.reader.join(name)
+            };
+            match program.as_str() {
+                "mkdir" => std::fs::create_dir(named()).expect("the reader's directory"),
+                "cd" => {
+                    let into = named();
+                    assert!(
+                        into.is_dir(),
+                        "{}: no directory {}",
+                        block.at,
+                        into.display()
+                    );
+                    followed.reader = into;
+                }
+                "atomos" => {
+                    let typed = if arguments == ["init"] {
+                        format!("{PASSPHRASE}\n{PASSPHRASE}\n")
+                    } else {
+                        String::new()
+                    };
+                    let ran = reader(installed.join("atomos"), &followed.reader, &home)
+                        .env("XDG_CACHE_HOME", &cache_home)
+                        .args(arguments)
+                        .stdin(typed)
+                        .timeout(Timeout::Scenario.duration())
+                        .output()
+                        .expect("atomos runs");
+                    followed.wrong.extend(held(&block.at, &shown, &ran));
+                    followed.said.push((
+                        shown.command.clone(),
+                        String::from_utf8_lossy(&ran.stdout).into_owned(),
+                    ));
+                    continue;
+                }
+                other => {
+                    followed.wrong.push(format!(
+                        "{}: `{other}` is no command stage 3 follows",
+                        block.at
+                    ));
+                    continue;
+                }
+            }
+            if !shown.output.is_empty() {
+                followed.wrong.push(format!(
+                    "{}: `{}` prints nothing, and the page shows it printing",
+                    block.at,
+                    shown.command.join(" ")
+                ));
+            }
+        }
+    }
+    followed
+}

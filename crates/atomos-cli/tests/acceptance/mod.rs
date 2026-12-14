@@ -13,6 +13,7 @@ pub(crate) mod building;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod login;
+pub(crate) mod manual;
 pub(crate) mod prober;
 pub(crate) mod projects;
 pub(crate) mod record;

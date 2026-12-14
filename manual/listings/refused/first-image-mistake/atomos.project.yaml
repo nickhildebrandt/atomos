@@ -1,0 +1,30 @@
+# first-image -- made by `atomos init`: what the project's machines share. The
+# rules every block follows are in docs/schema/rules.md, the project in
+# docs/planning/projects.md.
+
+name: first-image
+
+# The one name the machines answer to, inside and out.
+# domain: example.com
+
+# Where the machines are; a machine's clock is its site's.
+sites:
+  - name: first-image
+    timezone: UTC
+
+# Every network, once: a machine says only that it is on one.
+# networks:
+#   - name: uplink
+#     internet: exposed
+#   - name: office
+#     range: 192.168.10.0/24
+#     vlan: 10
+
+# Every machine: one of its own, or `instances: many` for a class of
+# devices alike. Its file is <name>.atomos.yaml beside this one.
+machines:
+  - name: first-image
+    instances: one
+
+# The secrets the blocks name as vault:<entry> are in atomos.project.vault
+# beside this file -- `atomos vault set <entry>` puts one in.

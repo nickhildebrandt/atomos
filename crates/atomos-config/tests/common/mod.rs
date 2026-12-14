@@ -17,8 +17,8 @@ pub(crate) mod refusals;
 use std::path::{Path, PathBuf};
 
 /// Every configuration there is to read: each example, the reference, each
-/// the acceptance tests boot, the prober's, and each block a module's page
-/// shows.
+/// the acceptance tests boot, the prober's, each project of the manual's
+/// listings, and each block a module's page shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     // Each by its path, which ci/affected.py reads to test this crate
     // again when one of them changes (M0.27).
@@ -29,6 +29,18 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     found.extend(projects(
         &here.join("../../crates/atomos-cli/data/machines"),
     ));
+    // The manual's listings, a directory of projects for each part of it;
+    // those under `refused/` are mistakes a page shows refused (§8a).
+    let mut listings: Vec<PathBuf> = std::fs::read_dir(here.join("../../manual/listings"))
+        .expect("the manual's listings")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir() && !path.ends_with("refused"))
+        .collect();
+    listings.sort();
+    for directory in listings {
+        found.extend(projects(&directory));
+    }
     for (directory, extension) in [
         ("../../crates/atomos-cli/data/machines", "yaml"),
         ("../../crates/atomos-cli/data", "yaml"),

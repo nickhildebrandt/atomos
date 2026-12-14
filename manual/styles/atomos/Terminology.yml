@@ -1,0 +1,17 @@
+# Written by `cargo xtask manual vocabulary` from manual/terminology.yaml.
+# Not edited by hand: `cargo xtask manual check` fails where the two differ.
+extends: substitution
+message: "Use '%s' rather than '%s': the manual's word for it (manual/terminology.yaml)."
+level: error
+ignorecase: true
+swap:
+  'A/B partition': 'system slot'
+  'WAN port': 'uplink'
+  'admin user': 'administrator'
+  'firewall hole': 'reachable from'
+  'host system': 'machine'
+  'password safe': 'vault'
+  'secret store': 'vault'
+  'suppression': 'acknowledgement'
+  'waiver': 'acknowledgement'
+  'way out': 'uplink'

@@ -1,0 +1,4 @@
+/* The manual ships no font and fetches none: its pages are set in the
+   reader's own system fonts (theme/atomos.css), so that the copy on a disk
+   and the website are the same, and no page makes a request to a third
+   party. mdBook links this file from every page; it is empty on purpose. */

@@ -58,6 +58,10 @@ fn main() {
         "cargo:rustc-env=ATOMOS_VERSION_COMMIT={}",
         found.built_from.commit().unwrap_or_default()
     );
+    println!(
+        "cargo:rustc-env=ATOMOS_VERSION_DAY={}",
+        found.built_from.day().unwrap_or_default()
+    );
 }
 
 /// The variable `name`, where it is set: one that is not text states

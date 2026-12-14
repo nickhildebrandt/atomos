@@ -1,0 +1,31 @@
+# The atomos Manual (decision 0070): built by `cargo xtask manual build`,
+# checked by `cargo xtask manual check`. mdBook reads this file; the task
+# refuses one that names a preprocessor or a renderer of its own, which mdBook
+# would start as a program (§3).
+
+[book]
+title = "The atomos Manual"
+description = "How to build, deliver and test machines with atomos"
+authors = ["The atomos project"]
+language = "en-GB"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+theme = "theme"
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["theme/atomos.css"]
+smart-punctuation = true
+definition-lists = true
+admonitions = true
+no-section-label = true
+mathjax-support = false
+
+[output.html.search]
+enable = true
+
+[output.html.playground]
+runnable = false

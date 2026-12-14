@@ -51,6 +51,20 @@ pub enum Error {
     Contradiction(#[from] Box<Contradiction>),
 }
 
+impl Error {
+    /// The field the configuration is refused at: the one the error names
+    /// first, `syntax` where the parser refused it -- what a page that shows
+    /// a refused configuration names in its fence (`yaml refused syntax`).
+    #[must_use]
+    pub fn field(&self) -> &str {
+        match self {
+            Self::Parse { .. } => "syntax",
+            Self::Invalid(invalid) => &invalid.field,
+            Self::Contradiction(contradiction) => &contradiction.primary.field,
+        }
+    }
+}
+
 /// One place in the file that a contradiction involves.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anchor {
@@ -160,7 +174,7 @@ impl fmt::Display for Opt {
 mod tests {
     use std::fmt::{self, Write as _};
 
-    use super::{Anchor, Contradiction, Error, Location};
+    use super::{Anchor, Contradiction, Error, Invalid, Location};
 
     #[test]
     fn a_parse_error_the_parser_could_not_place_is_said_without_a_place() {
@@ -170,6 +184,35 @@ mod tests {
             message: "not YAML".to_owned(),
         };
         assert_eq!(error.to_string(), "gw.yaml: not YAML");
+        assert_eq!(error.field(), "syntax");
+    }
+
+    #[test]
+    fn an_error_names_the_field_it_is_refused_at_first() {
+        let place = Location { line: 3, column: 5 };
+        let invalid = Invalid {
+            path: "gw.yaml".to_owned(),
+            location: place,
+            field: "system.hostname".to_owned(),
+            problem: "too long".to_owned(),
+            expected: "a name".to_owned(),
+            found: "x".to_owned(),
+            remedy: "shorten it".to_owned(),
+        }
+        .at();
+        assert_eq!(invalid.field(), "system.hostname");
+        let contradiction = Error::Contradiction(Box::new(Contradiction {
+            path: "gw.yaml".to_owned(),
+            problem: "two things".to_owned(),
+            primary: Anchor {
+                location: place,
+                field: "outputs".to_owned(),
+                note: "one".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "say one".to_owned(),
+        }));
+        assert_eq!(contradiction.field(), "outputs");
     }
 
     #[test]

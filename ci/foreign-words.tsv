@@ -29,3 +29,4 @@ crates/atomos-jinja/src/defaults.rs:capitalize	Jinja2's filter capitalize, which
 crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a template writes by that name; the function is registered under it
 crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
 crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a template writes by that name
+tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)

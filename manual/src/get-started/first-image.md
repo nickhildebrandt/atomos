@@ -1,0 +1,220 @@
+---
+type: tutorial
+area: building
+listing: get-started/first-image
+---
+
+# Your first image
+
+In this tutorial, you make an atomos project, describe one machine, check the
+description, build an image of Debian 13 for the machine, and start that image
+in a virtual machine that atomos tests for you. Every command you type here is
+one that atomos's own pipeline runs too, and every output shown is the output
+it compares.
+
+## What you build
+
+You build a project called `first-image` with one machine of the same name.
+The machine is a virtual machine: atomos delivers it as a disk in QEMU's
+format, with a British keyboard and British English at its console. It has no
+network of its own and keeps nothing between boots, which makes it the
+smallest machine atomos builds.
+
+At the end, you have the following:
+
+- A project directory that holds the configuration, the project's vault and
+  the keys that sign the machine's image.
+- `first-image.qcow2`, the machine's disk, its system signed for Secure Boot.
+- A test report: every claim the configuration implies, each asked of the
+  running machine.
+
+## Before you begin
+
+You need the following:
+
+- A build machine with Debian 13 and atomos installed, as
+  [Install atomos](install.md) describes.
+- QEMU, its UEFI firmware and a software TPM for the last step. These are the
+  Debian packages `qemu-system-x86`, `ovmf` and `swtpm`, with access to
+  `/dev/kvm`.
+- Network access to Debian's archive, and about 10 GB of free disk space for
+  the build cache.
+
+The tutorial takes about half an hour. The first build takes most of it,
+because it fetches Debian's packages. A second build reuses them.
+
+## 1. Make a project
+
+Make a directory for the project, go into it, and let atomos write the first
+files:
+
+<!-- stage 3: atomos init asks for a passphrase at the terminal and prints a recovery key of its own; stage 3 follows the page and types it -->
+```console,ignore
+$ mkdir first-image
+$ cd first-image
+$ atomos init
+...
+```
+
+`atomos init` asks you twice for a passphrase. The passphrase protects your
+administrator key, the key that opens the project's vault. Then it prints the
+project's recovery key, once. Write the recovery key down and keep the paper
+where you keep other important documents. atomos does not store it anywhere,
+and it is the only way back in if you lose your administrator key.
+
+The last table `atomos init` prints lists what it made:
+
+| File | What it is |
+| --- | --- |
+| `atomos.project.yaml` | The project file: what the project's machines share, such as their site and their networks. It also lists you as the project's administrator. |
+| `first-image.atomos.yaml` | The machine file: what this one machine is. `atomos init` writes every block in it as a comment. |
+| `atomos.project.vault` | The project's vault, sealed to your key and to the recovery key. It holds the project's secrets. |
+| `atomos.project.keys/` | The keys that sign the machine's image for Secure Boot, and its PCR policy key. They stay on this computer: `atomos init` adds the directory to `.gitignore`. |
+
+## 2. Describe the machine
+
+Open `first-image.atomos.yaml` in an editor and replace its content with
+these lines:
+
+```yaml
+{{#include ../../listings/get-started/first-image/first-image.atomos.yaml}}
+```
+
+Each block says one thing about the machine:
+
+- `target: vm` makes the image reach its machine as the disk of a virtual
+  machine. The other target is `installation`, for a computer that atomos
+  installs onto its own disks.
+- `system` sets the console's keyboard layout and language.
+- `outputs` names the files the build writes. `qcow2` is the disk format
+  QEMU reads.
+
+Everything you leave out has a default. The next step shows which defaults
+atomos took, and why.
+
+## 3. Check the configuration
+
+Check what you wrote:
+
+```console
+$ atomos validate
+Validate ./first-image.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..]
+ ✓ [2/6] Check schema and coherence [..]
+ ✓ [3/6] Check build inputs on this machine [..]
+ ✓ [4/6] Check secret references against the vault [..]
+ ✓ [5/6] Gather the files and values the build reads [..]
+ ✓ [6/6] Derive build plan [..]
+┌─ Configuration valid ─[..]
+│ File          ./first-image.atomos.yaml [..]
+│ Name          first-image [..]
+│ Packages      0 [..]
+│ Users         0 [..]
+│ Expectations  133 [..]
+│ Build steps   17 [..]
+├─ Decisions ─[..]
+...
+├─ Risk ─[..]
+│ level    low [..]
+│ reach    no network the internet reaches into [..]
+│ traffic  it carries no other machine's traffic [..]
+│ data     it keeps no data an image does not make again [..]
+└─[..]
+```
+
+`atomos validate` reads the project and the machine, checks every field, and
+works out the build without running it. The summary shows three things to
+read:
+
+- **Expectations** are the claims the configuration implies about the running
+  machine. atomos asks each one of the machine in the last step.
+- **Decisions** are what atomos decided for you, each with its reason. For
+  example, the machine keeps nothing between boots, because `target: vm`
+  declares no pool to keep it on.
+- **Risk** says how exposed the machine is. This one is not reachable from
+  the internet at all.
+
+## 4. See a mistake caught
+
+atomos refuses a configuration that it cannot build exactly as written,
+before it builds anything. To see this, make a typing mistake in the last
+line of the machine file, so that it reads:
+
+```yaml refused syntax
+{{#include ../../listings/refused/first-image-mistake/first-image.atomos.yaml}}
+```
+
+Then check again:
+
+<!-- listing: refused/first-image-mistake -->
+```console
+$ atomos validate
+? failed
+Validate ./first-image.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..]
+   [2/6] Check schema and coherence [..]failed after [..]
+error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
+```
+
+The error names the file, the line and the column of the mistake, and what
+atomos expected there. Correct the line to `outputs: [qcow2]` before you go
+on.
+
+## 5. Build the image
+
+Build the machine's image:
+
+<!-- stage 3: a build fetches Debian's packages and takes minutes; stage 3 follows the page and builds it -->
+```console,ignore
+$ atomos build
+...
+```
+
+The build first shows its route, every step it is going to take, and then
+works through them one line each. The first build fetches Debian's packages
+into the build cache, so it takes several minutes. The next build of the same
+project reuses what it can. At the end, the summary names the files the build
+wrote beside the project:
+
+| File | What it is |
+| --- | --- |
+| `first-image.qcow2` | The machine's disk. Its system is in a slot of its own, which the kernel verifies as it reads it, and the project's Secure Boot key signs its boot image. |
+| `first-image.manifest.json` | The build record: every input of the build, every package with its version and checksum, and the time of the build. |
+| `first-image.cdx.json` | The bill of materials, in CycloneDX format, for scanners and audits. |
+
+## 6. Start the machine and test it
+
+Start the image in QEMU and ask it every claim it carries:
+
+<!-- stage 3: a test starts the image in QEMU, which only stage 3 does; stage 3 follows the page and starts it -->
+```console,ignore
+$ atomos test first-image.qcow2
+...
+```
+
+`atomos test` starts the machine with its own Secure Boot keys enrolled and a
+software TPM, waits for it to boot, and then asks each claim from inside the
+machine and from a second machine beside it. After every claim holds, it
+breaks each claim on purpose and checks that the test notices, so that a
+claim that cannot fail does not count as proof. The summary lists every claim
+with its answer. A claim that does not hold fails the test and says why.
+
+## What you learned
+
+- `atomos init` makes a project: its files, its vault, your administrator
+  key and the recovery key.
+- A machine file says what a machine is in a few lines. atomos derives the
+  rest, and says what it derived.
+- `atomos validate` checks a configuration before any build, and names the
+  line and column of a mistake.
+- `atomos build` makes a signed image, with a record of every input.
+- `atomos test` proves that the running machine does what the configuration
+  says.
+
+## Next
+
+- [Add a network and a service](network-and-service.md) gives the machine a
+  network of its own and SSH that answers on it.
+- [How atomos works](../overview/how-atomos-works.md) explains the path from
+  configuration to tested machine.
+- [Commands](../reference/commands.md) lists every command and option.

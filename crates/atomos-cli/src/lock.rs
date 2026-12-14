@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result};
+use atomos_cli::arguments::Pins;
 use atomos_engine::lock::{Changes, Lock, Locking, Mode};
 use atomos_output::{Output, Route, Summary};
-use clap::Subcommand;
 
 use crate::build::{Afterwards, Made};
 use crate::reading::Place;
@@ -31,54 +31,6 @@ use crate::{Inputs, Wanted, Where};
 /// distinct from a success, which says it changed and there is something to
 /// build, and from a failure (1) and a usage error (2, clap's).
 pub(crate) const UNCHANGED: u8 = 3;
-
-/// The things that can be done with the lock list.
-#[derive(Debug, Subcommand)]
-pub(crate) enum Pins {
-    /// Raise the project's lock list to the archive as it is now, within the
-    /// one Debian release this atomos builds on: every machine of the
-    /// project built against it -- the images into the cache, not beside
-    /// the project -- the file written again, and what changed said.
-    ///
-    /// Exits with 0 when the lock list changed and was written, and with 3
-    /// when nothing changed: a daily job builds and rolls out on 0 alone.
-    Update {
-        /// The project -- by its file, its directory or one of its
-        /// machines' -- the one in the working directory where none is
-        /// named. Every machine of it is built: the lock list is the
-        /// project's.
-        config: Option<PathBuf>,
-
-        /// The init that becomes PID 1 inside the images. Defaults to
-        /// `atomos-init` beside this program.
-        #[arg(long)]
-        init: Option<PathBuf>,
-
-        /// The keyring that opens a machine's vault at boot. Defaults to
-        /// `atomos-keyring` beside this program.
-        #[arg(long)]
-        keyring: Option<PathBuf>,
-
-        /// The program that keeps the instance's domain. Defaults to
-        /// `atomos-dyndns` beside this program.
-        #[arg(long)]
-        dyndns: Option<PathBuf>,
-
-        /// The program that looks at a pool's disks before the machine creates
-        /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
-        /// this program.
-        #[arg(long)]
-        pools: Option<PathBuf>,
-
-        /// Where results are kept between builds. Defaults to the user cache.
-        #[arg(long)]
-        cache: Option<PathBuf>,
-
-        /// How much the cache may keep, all of it together: a size, `80GiB`.
-        #[arg(long, value_parser = crate::a_cache_size)]
-        cache_size: Option<u64>,
-    },
-}
 
 /// How a build takes the project's lock list.
 #[derive(Debug, Clone, Copy)]

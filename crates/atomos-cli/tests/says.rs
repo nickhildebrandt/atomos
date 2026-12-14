@@ -172,39 +172,61 @@ fn operands_of(page: &str) -> (Vec<String>, Vec<String>) {
     (synopsis, described)
 }
 
+/// The pages `atomos __manual` writes into a directory of its own, by
+/// name, with `environment` added to the test's own.
+fn manual_pages(
+    name: &str,
+    environment: &[(&str, &str)],
+) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let pages = Workspace::new(name);
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .arg("__manual")
+        .arg(&*pages)
+        .envs(environment.iter().copied())
+        .output()
+        .expect("run");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(out.stdout.is_empty(), "the pages go into their files alone");
+    std::fs::read_dir(&*pages)
+        .expect("read")
+        .map(|entry| {
+            let entry = entry.expect("entry");
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                std::fs::read(entry.path()).expect("a page"),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() {
-    let pages = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    let out = ran(&["__manual", &pages.path().display().to_string()]);
-    assert!(out.status.success(), "{}", stderr(&out));
-    let page = |name: &str| std::fs::read_to_string(pages.path().join(name));
-    let root = page("atomos.1").expect("the page of atomos itself");
+    let written = manual_pages("manual", &[]);
+    let page = |name: &str| String::from_utf8_lossy(&written[name]).into_owned();
+    let root = page("atomos.1");
+    let day = atomos_version::DAY.expect("a test is built in its repository");
     assert!(
-        root.starts_with(".ie \\n(.g .ds Aq \\(aq") && root.contains(".TH atomos 1"),
-        "a manual page of section 1: {root}"
+        root.starts_with(".ie \\n(.g .ds Aq \\(aq")
+            && root.contains(&format!(
+                ".TH ATOMOS 1 {day} \"atomos {}\"",
+                env!("CARGO_PKG_VERSION")
+            )),
+        "a manual page of section 1, dated by the commit's day: {root}"
     );
     for command in every_command() {
         let name = format!("atomos-{}.1", command.join("-"));
-        let written = page(&name).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(written.contains_key(&name), "{name} is written");
         assert!(
-            written.contains(&format!(".TH atomos-{} 1", command.join("-"))),
+            page(&name).contains(&format!(
+                ".TH ATOMOS-{} 1",
+                command.join("-").to_uppercase()
+            )),
             "{name} is the page of its command"
         );
         // Listed as roff writes a hyphen: `atomos\-write\-image(1)`.
         let listed = format!("atomos\\-{}(1)", command[0].replace('-', "\\-"));
         assert!(root.contains(&listed), "atomos.1 lists {listed}");
     }
-    let mut written: Vec<String> = std::fs::read_dir(pages.path())
-        .expect("read")
-        .map(|entry| {
-            entry
-                .expect("entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    written.sort();
     // Exactly one page for atomos, one for every command for people, and
     // one for each command of a command: no page for `help`, for
     // `__sandbox` or for `__manual`.
@@ -217,14 +239,17 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
         .collect();
     expected.sort();
     expected.dedup();
-    assert_eq!(written, expected, "the pages written");
+    assert_eq!(
+        written.keys().cloned().collect::<Vec<_>>(),
+        expected,
+        "the pages written"
+    );
     assert!(
         !root.contains("__sandbox") && !root.contains("__manual"),
         "atomos.1 lists no command that is not for people"
     );
-    for name in &written {
-        let text = page(name).expect("a page");
-        let (synopsis, operands) = operands_of(&text);
+    for name in written.keys() {
+        let (synopsis, operands) = operands_of(&page(name));
         for operand in &synopsis {
             assert!(
                 operands.contains(operand),
@@ -233,17 +258,60 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
         }
     }
 
-    let nowhere = pages.path().join("not-there");
+    let closed = Workspace::new("manual-closed");
+    std::fs::set_permissions(
+        &*closed,
+        std::os::unix::fs::PermissionsExt::from_mode(0o500),
+    )
+    .expect("closed");
+    let out = ran(&["__manual", &closed.display().to_string()]);
+    std::fs::set_permissions(
+        &*closed,
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .expect("opened again");
+    assert!(
+        !out.status.success() && stderr(&out).contains("writing the manual page "),
+        "a directory it cannot write into: {}",
+        stderr(&out)
+    );
+
+    let nowhere = Workspace::new("manual-nowhere").join("not-there");
     let out = ran(&["__manual", &nowhere.display().to_string()]);
     assert!(
         !out.status.success(),
         "a directory that is not there is refused"
     );
     assert!(
-        stderr(&out).contains("writing the manual pages into"),
+        stderr(&out).contains("writing the manual pages into")
+            && stderr(&out).contains("no directory"),
         "{}",
         stderr(&out)
     );
+}
+
+#[test]
+fn the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language() {
+    // Two runs in two directories, with what a build machine's environment
+    // could differ in: the time a packager states, the zone, the language.
+    let first = manual_pages(
+        "manual-first",
+        &[
+            ("TZ", "UTC"),
+            ("LC_ALL", "C.UTF-8"),
+            ("SOURCE_DATE_EPOCH", "0"),
+        ],
+    );
+    let second = manual_pages(
+        "manual-second",
+        &[
+            ("TZ", "Pacific/Kiritimati"),
+            ("LC_ALL", "de_DE.UTF-8"),
+            ("SOURCE_DATE_EPOCH", "4102444800"),
+        ],
+    );
+    assert!(!first.is_empty());
+    assert_eq!(first, second);
 }
 
 #[test]

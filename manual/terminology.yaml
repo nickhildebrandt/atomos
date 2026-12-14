@@ -1,0 +1,137 @@
+# The manual's one terminology (CONTRIBUTING §8a). Each term with its
+# definition, one sentence; `not`, the words the manual does not use for it,
+# which Vale replaces with the term; `also`, the words a reader may search
+# for it by; `code`, how the configuration or the command line writes it,
+# where that is not the term; `exact`, a term written only as it is.
+#
+# From this file `cargo xtask manual vocabulary` writes what Vale reads, and
+# the build writes the glossary's entries. The words are the schema's and the
+# command line's, so that the manual cannot name a thing other than atomos
+# does.
+
+- term: atomos
+  definition: The tool that builds, delivers and tests machines from a declarative project, and the system those machines run.
+  exact: true
+
+- term: atomos Manual
+  definition: This manual, atomos's documentation for the people who build and run its machines, made from `manual/` in atomos's repository.
+  exact: true
+
+- term: PostgreSQL
+  definition: The database server a machine runs when its configuration has a `postgres` block.
+  exact: true
+
+- term: Debian
+  definition: The Linux distribution every atomos image is made of, release 13, trixie, and nothing but its official archive.
+  exact: true
+
+- term: Secure Boot
+  definition: The firmware's check that the boot image it starts is signed by a key it trusts, the project's own.
+  exact: true
+
+- term: TPM
+  definition: The Trusted Platform Module, the chip that measures what a machine boots and keeps secrets sealed to those measurements.
+  also: [Trusted Platform Module]
+  exact: true
+
+- term: QEMU
+  definition: The emulator `atomos test` starts an image in, with KVM, UEFI firmware and a software TPM.
+  exact: true
+
+- term: project
+  definition: The directory that holds a project file, the machine files beside it, the vault and the keys, and so everything atomos needs to build its machines.
+
+- term: project file
+  definition: The file `atomos.project.yaml`, which says what the machines of a project share, such as its sites, its networks, its domain and its administrators.
+
+- term: machine
+  definition: One computer, physical or virtual, that atomos builds an image for and that its project lists by name.
+  not: [host system]
+  also: [host, node]
+
+- term: machine file
+  definition: The file `<machine>.atomos.yaml`, which says what one machine of the project is.
+
+- term: settings file
+  definition: The file that binds a machine's image to its hardware, such as which socket carries which network and which disks make a pool, written when the machine is installed.
+
+- term: image
+  definition: What a build makes of a machine file, a signed system that boots, delivered as a disk or as a boot image.
+
+- term: unified kernel image
+  definition: The one signed file the firmware starts, which holds the kernel, its command line and the initial file system.
+  also: [UKI]
+
+- term: system slot
+  definition: One of the two partitions a machine's system is written to, so that an update goes into the slot not in use and the machine can roll back.
+  not: [A/B partition]
+
+- term: verity
+  definition: The kernel's check of every block of the system against a hash tree whose root the signed boot image carries.
+  also: [dm-verity]
+
+- term: vault
+  definition: The project's sealed file of secrets, `atomos.project.vault`, which only its administrators and the recovery key can open.
+  not: [secret store, password safe]
+
+- term: recovery key
+  definition: The key atomos prints once when it makes a project, which opens the vault and admits an administrator when none is left.
+
+- term: administrator
+  definition: A person the project file lists with their key, who signs the project's changes and can open its vault.
+  not: [admin user]
+
+- term: claim
+  definition: One property of a running machine that follows from its configuration, which `atomos test` asks the machine and shows to fail when it is broken.
+  also: [assertion]
+
+- term: expectation
+  definition: A claim as atomos derives it from the configuration, before any machine runs.
+
+- term: breaker
+  definition: What `atomos test` does to a running machine to break one claim on purpose, to show that the claim can fail.
+
+- term: warning
+  definition: A finding of `atomos validate` or `atomos build` with an identifier of its own, which a project may acknowledge with a reason.
+
+- term: acknowledgement
+  definition: An entry of the configuration's `acknowledge` block that accepts one warning by its identifier and gives the reason.
+  not: [suppression, waiver]
+  code: acknowledge
+
+- term: lock list
+  definition: The file `atomos.project.lock`, which pins every Debian package the project's images install, with its version and checksum.
+  also: [lockfile]
+
+- term: build record
+  definition: The file `<image>.manifest.json` a build writes beside the image, which lists every input of the build.
+  also: [manifest]
+
+- term: bill of materials
+  definition: The file `<image>.cdx.json` a build writes in CycloneDX format, which lists every component of the image.
+  also: [SBOM]
+
+- term: uplink
+  definition: A network a machine reaches the internet over.
+  not: [way out, WAN port]
+  also: [WAN]
+
+- term: network
+  definition: A network the project declares once, by name, and its machines say they are on.
+
+- term: site
+  definition: A place the project's machines are at, which gives them their time zone.
+
+- term: domain
+  definition: The one DNS name a project's machines answer to, inside and out.
+
+- term: reachable from
+  definition: The networks from which a service answers, every other network refused by the firewall.
+  not: [firewall hole]
+  code: reachable_from
+
+- term: module
+  definition: The part of atomos that builds one block of the configuration into the image, with its own tests and claims.
+
+- term: derived decision
+  definition: A choice atomos makes from the configuration where the configuration says nothing, printed with its reason by `atomos validate` and `atomos build`.

@@ -113,7 +113,9 @@ How it is built (the builder's, within those):
   file, below. No maintainer script. The manual pages show every operand a
   command takes, with what it is, where `--help` leaves out the operands its
   usage line names already. There is one generator of manual pages,
-  `atomos __manual`; the manual's own work (feat/manual) adopts it.
+  `atomos __manual`, which writes `atomos_cli::man`'s pages, the manual's
+  too, dated by the day of the program's commit ([0071](0071-the-command-reference-from-the-grammar.md),
+  [0070](0070-the-manual-built-by-mdbook-as-a-library.md)).
 - **Depends**, read from the command line's ELF: `libc6 (>= 2.39)`,
   `libjemalloc2`, `liblzma5`, `libssl3t64 (>= 3.2.0)`, `libzstd1`,
   `zlib1g`. cargo-deb leaves out `libgcc-s1`, which `libc6` depends on.
@@ -199,7 +201,8 @@ How it is built (the builder's, within those):
   `clap_complete` ([0023](0023-the-command-line-shows-and-says.md)), and like the
   completion scripts the pages are made from the parser itself, so that a
   page never describes what the parser does not take. Its one dependency,
-  `roff`, is small and under the same licences.
+  `roff`, is small and under the same licences, and writes the sections
+  clap_mangen does not (EXIT STATUS, SEE ALSO; decision 0071).
 - **The alternative:** `help2man` at packaging time, which reads `--help`
   and writes one page for the top command alone; or pages written by hand,
   which drift from the parser the day a flag changes.

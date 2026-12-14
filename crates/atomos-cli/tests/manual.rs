@@ -1,0 +1,527 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every example the manual shows is run or read (CONTRIBUTING §8a,
+//! decision 0072): each block of `manual/src/`, read by the one reader of
+//! the manual's blocks, `common::manual`.
+//!
+//! - **Its language.** A block is fenced as `console`, `yaml` or `text`:
+//!   what is run, what is read, and what is shown as it is. Any other --
+//!   `yml`, a fence that names nothing, a block indented and not fenced --
+//!   would be checked by nothing, and is refused.
+//! - **A configuration** (`yaml`) is one `{{#include}}` of a whole file in
+//!   `manual/listings/`, read as `atomos validate` reads it: a machine's file
+//!   as a machine of its project; and `yaml refused <field>` is refused at
+//!   that field.
+//! - **A transcript** (`console`) shows a command and its output as trycmd
+//!   writes one: `$ ` before each command, `? failed` or `? <status>` after
+//!   it where it does not succeed, then what it prints -- standard output
+//!   and standard error together, as a terminal shows them. `[..]` stands
+//!   for what changes from run to run within a line, `...` on a line of its
+//!   own for lines left out. Each is run here, in a project made as its
+//!   reader makes one -- `atomos init`, then the listing the page or the
+//!   comment above the block names -- and what the program says is held to
+//!   what the page shows.
+//! - A transcript fenced ```` ```console,ignore ```` is not run here: it
+//!   builds, boots or asks a person, and the line above it says why, after
+//!   `stage 3:`. Stage 3 follows its page (`tests/acceptance/manual.rs`),
+//!   and each is named in this test's output, so that what is not run here
+//!   is never a silent count.
+
+#[expect(
+    dead_code,
+    reason = "the manual's reader alone: this target runs nothing through `run`"
+)]
+mod common;
+
+use std::path::Path;
+
+use atomos_config::project;
+use atomos_testkit::timeout::Timeout;
+
+use common::manual::{
+    Block, LANGUAGES, MANUAL, STAGE_3, Shown, Status, blocks, blocks_of, held, listing_fault,
+    pages, prepared, reader, shown,
+};
+
+/// The programs a transcript run in stage 3 may run: atomos, and how its
+/// reader makes and enters the project's directory.
+const FOLLOWED: [&str; 3] = ["atomos", "mkdir", "cd"];
+
+/// What is wrong with a block's shape: its language, and for a
+/// transcript, its listing, its commands and where it is run.
+fn shape_faults(block: &Block) -> Vec<String> {
+    let at = &block.at;
+    let Some(language) = block.language().filter(|_| block.fenced) else {
+        return vec![format!(
+            "{at}: a block of the manual is fenced and names its language, one of {LANGUAGES:?}"
+        )];
+    };
+    if language == "yml" {
+        return vec![format!("{at}: `yml` is written `yaml`, which is read")];
+    }
+    if !LANGUAGES.contains(&language) {
+        return vec![format!(
+            "{at}: `{language}` is shown and checked by nothing: one of {LANGUAGES:?}"
+        )];
+    }
+    if !block.is_transcript() {
+        return Vec::new();
+    }
+    let mut faults = Vec::new();
+    let commands = block.shown();
+    if commands.is_empty() {
+        faults.push(format!(
+            "{at}: a transcript shows its commands, each after `$ `, and this one shows none"
+        ));
+    }
+    if block.run_here() {
+        match block.listing.as_deref() {
+            None => faults.push(format!(
+                "{at}: a transcript that is run needs the project it runs in: `listing: \
+                 <directory in manual/listings>` in the front matter, or `<!-- listing: \
+                 <directory> -->` just above it"
+            )),
+            Some(listing) => {
+                faults.extend(listing_fault(listing).map(|why| format!("{at}: {why}")));
+            }
+        }
+        faults.extend(
+            commands
+                .iter()
+                .filter(|shown| shown.command.first().map(String::as_str) != Some("atomos"))
+                .map(|shown| {
+                    format!(
+                        "{at}: runs `{}`, and a transcript that is run here runs atomos alone",
+                        shown.command.join(" ")
+                    )
+                }),
+        );
+    } else {
+        let said = block.said_above.as_deref().unwrap_or_default();
+        if !said.starts_with(STAGE_3) || said.len() <= STAGE_3.len() + 1 {
+            faults.push(format!(
+                "{at}: a transcript nobody runs here says where it is run, just above it: \
+                 `<!-- {STAGE_3} <what runs it, and why not here> -->`"
+            ));
+        }
+        if let Some(listing) = block.listing.as_deref() {
+            faults.extend(listing_fault(listing).map(|why| format!("{at}: {why}")));
+        }
+        faults.extend(
+            commands
+                .iter()
+                .filter(|shown| {
+                    !shown
+                        .command
+                        .first()
+                        .is_some_and(|program| FOLLOWED.contains(&program.as_str()))
+                })
+                .map(|shown| {
+                    format!(
+                        "{at}: runs `{}`, and stage 3 follows a page's {FOLLOWED:?} alone",
+                        shown.command.join(" ")
+                    )
+                }),
+        );
+    }
+    faults
+}
+
+/// What is wrong with one configuration the manual shows: anything but a
+/// single `{{#include}}` of a listing's file that is what the fence says.
+fn configuration_fault(block: &Block) -> Option<String> {
+    let at = &block.at;
+    let refused = match block.info.get(1..) {
+        Some([word, field]) if word == "refused" => Some(field.as_str()),
+        Some([]) | None => None,
+        Some(other) => {
+            return Some(format!(
+                "{at}: a configuration's fence is `yaml`, or `yaml refused <field>`, not \
+                 `yaml {}`",
+                other.join(" ")
+            ));
+        }
+    };
+    let Some(included) = block
+        .text
+        .trim()
+        .strip_prefix("{{#include ")
+        .and_then(|rest| rest.strip_suffix("}}"))
+        .filter(|path| !path.contains(':') && !path.contains('\n'))
+    else {
+        return Some(format!(
+            "{at}: shows configuration of its own -- a block of the manual is one \
+             {{{{#include <file>}}}} of a whole file in manual/listings/"
+        ));
+    };
+    let file = block
+        .page
+        .parent()
+        .unwrap_or(Path::new(MANUAL))
+        .join(included.trim());
+    let listings = Path::new(MANUAL).join("listings");
+    let (Ok(file), Ok(listings)) = (file.canonicalize(), listings.canonicalize()) else {
+        return Some(format!("{at}: includes {included}, which is not there"));
+    };
+    if !file.starts_with(&listings) {
+        return Some(format!("{at}: includes {included}, which is no listing"));
+    }
+    let directory = file.parent().unwrap_or(&listings);
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let text = std::fs::read_to_string(&file).expect("readable");
+    let checked = if name == project::FILE {
+        project::read(at, &text).map(drop)
+    } else {
+        let source = std::fs::read_to_string(directory.join(project::FILE))
+            .unwrap_or_else(|_| panic!("{at}: {included} is in no project"));
+        let read = project::read(project::FILE, &source)
+            .unwrap_or_else(|error| panic!("{at}: the project of {included}: {error}"));
+        let Some(entry) = read.machines.iter().find(|entry| entry.file() == name) else {
+            return Some(format!(
+                "{at}: includes {included}, which its project names no machine of"
+            ));
+        };
+        project::machine(at, &text, entry)
+            .and_then(|machine| project::assemble(&read, project::FILE, entry, machine, at))
+            .map(drop)
+    };
+    match (checked, refused) {
+        (Ok(()), None) => None,
+        (Err(error), None) => Some(format!("{at}: does not check out: {error}")),
+        (Ok(()), Some(_)) => Some(format!("{at}: is marked refused and checks out")),
+        (Err(error), Some(expected)) => (expected != error.field()).then(|| {
+            format!(
+                "{at}: refused at {}, and the fence says {expected:?}",
+                error.field()
+            )
+        }),
+    }
+}
+
+/// What is wrong with running one transcript, a line each: in a project
+/// made as its reader makes it, every command as the page writes it.
+fn run(block: &Block) -> Vec<String> {
+    let Some(listing) = &block.listing else {
+        return vec![format!("{}: runs in no listing", block.at)];
+    };
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let home = directory.path().join("home");
+    std::fs::create_dir(&home).expect("a home of the reader's own");
+    let project = prepared(listing, directory.path(), &home);
+    let mut wrong = Vec::new();
+    for shown in block.shown() {
+        let Some((program, arguments)) = shown.command.split_first() else {
+            continue;
+        };
+        if program != "atomos" {
+            wrong.push(format!(
+                "{}: runs `{program}`, and a transcript that is run here runs atomos alone",
+                block.at
+            ));
+            continue;
+        }
+        let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, &home)
+            .args(arguments)
+            .timeout(Timeout::Start.duration())
+            .output()
+            .expect("atomos runs");
+        wrong.extend(held(&block.at, &shown, &ran));
+    }
+    wrong
+}
+
+#[test]
+fn every_block_the_manual_shows_is_run_or_read() {
+    let mut wrong = Vec::new();
+    let (mut run_here, mut read, mut elsewhere) = (0, 0, Vec::new());
+    for page in pages() {
+        for block in blocks(&page) {
+            let faults = shape_faults(&block);
+            if !faults.is_empty() {
+                wrong.extend(faults);
+                continue;
+            }
+            if block.language() == Some("yaml") {
+                read += 1;
+                wrong.extend(configuration_fault(&block));
+            } else if block.run_here() {
+                run_here += 1;
+                wrong.extend(run(&block));
+            } else if block.is_transcript() {
+                elsewhere.push(format!(
+                    "{}: {}",
+                    block.at,
+                    block.said_above.as_deref().unwrap_or_default()
+                ));
+            }
+        }
+    }
+    // What is run elsewhere, by name: never a silent count (§10).
+    for named in &elsewhere {
+        println!("not run here: {named}");
+    }
+    assert!(run_here > 0, "the manual shows no transcript to run");
+    assert!(read > 0, "the manual shows no configuration to read");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The blocks of a page of the test's own, `text`.
+fn read_as_a_page(text: &str) -> Vec<Block> {
+    blocks_of(&Path::new(MANUAL).join("src/test/page.md"), text)
+}
+
+#[test]
+fn a_block_is_what_mdbook_renders_indented_in_a_list_fenced_with_tildes_or_under_a_blank_line() {
+    let found = read_as_a_page(
+        "---\ntype: tutorial\nlisting: get-started/first-image\n---\n\n# A page\n\n\
+         1. A step:\n\n   ```console\n   $ atomos validate\n   ```\n\n\
+         <!-- listing: refused/first-image-mistake -->\n\n~~~console\n$ atomos validate\n~~~\n\n\
+         \x20   an indented block\n\n<div>no comment</div>\n\n```console,ignore\n$ atomos build\n```\n\n\
+         ```\nnothing named\n```\n",
+    );
+    assert_eq!(found.len(), 5, "{found:#?}");
+    let indented = &found[0];
+    assert_eq!(indented.at, "test/page.md:10");
+    assert!(indented.run_here());
+    assert_eq!(
+        indented.text, "$ atomos validate\n",
+        "the list's indentation is gone"
+    );
+    assert_eq!(
+        indented.shown()[0].command,
+        ["atomos", "validate"],
+        "an indented command is a command"
+    );
+    assert_eq!(indented.listing.as_deref(), Some("get-started/first-image"));
+    let tildes = &found[1];
+    assert!(tildes.run_here(), "a fence of tildes is a fence");
+    assert_eq!(
+        tildes.listing.as_deref(),
+        Some("refused/first-image-mistake"),
+        "a comment above a blank line is the block's"
+    );
+    assert!(!found[2].fenced && found[2].language().is_none());
+    assert_eq!(
+        found[3].said_above, None,
+        "an HTML block that is no comment says nothing of the block under it"
+    );
+    assert!(found[3].is_transcript() && !found[3].run_here());
+    assert_eq!(found[4].language(), None);
+}
+
+#[test]
+fn a_block_of_no_language_it_checks_is_refused() {
+    let found = read_as_a_page(
+        "# A page\n\n```yml\nname: x\n```\n\n```toml\nx = 1\n```\n\n    indented\n\n```\nbare\n\
+         ```\n\n```text\nshown as it is\n```\n",
+    );
+    let faults: Vec<Vec<String>> = found.iter().map(shape_faults).collect();
+    assert_eq!(
+        faults[0],
+        ["test/page.md:3: `yml` is written `yaml`, which is read"]
+    );
+    assert!(
+        faults[1][0].contains("`toml` is shown and checked by nothing"),
+        "{faults:?}"
+    );
+    assert!(
+        faults[2][0].contains("is fenced and names its language"),
+        "{faults:?}"
+    );
+    assert!(
+        faults[3][0].contains("is fenced and names its language"),
+        "{faults:?}"
+    );
+    assert!(faults[4].is_empty(), "{faults:?}");
+}
+
+#[test]
+fn a_transcript_runs_commands_in_a_listing_or_says_where_it_is_run() {
+    let found = read_as_a_page(
+        "# A page\n\n```console\nno command\n```\n\n```console\n$ atomos validate\n```\n\n\
+         <!-- listing: ../../etc -->\n```console\n$ ls\n```\n\n<!-- listing: nowhere -->\n\
+         ```console\n$ atomos validate\n```\n\n```console,ignore\n$ atomos build\n```\n\n\
+         <!-- stage 3: it builds -->\n```console,ignore\n$ rm -rf build\n```\n\n\
+         <!-- stage 3: it builds -->\n```console,ignore\n$ mkdir a\n$ cd a\n$ atomos build\n```\n",
+    );
+    let faults: Vec<Vec<String>> = found.iter().map(shape_faults).collect();
+    assert_eq!(
+        faults[0],
+        [
+            "test/page.md:3: a transcript shows its commands, each after `$ `, and this one shows \
+             none",
+            "test/page.md:3: a transcript that is run needs the project it runs in: `listing: \
+             <directory in manual/listings>` in the front matter, or `<!-- listing: <directory> \
+             -->` just above it",
+        ]
+    );
+    assert!(
+        faults[1][0].contains("needs the project it runs in"),
+        "{faults:?}"
+    );
+    assert!(
+        faults[2][0].contains("\"../../etc\" is no path of names under manual/listings/"),
+        "{faults:?}"
+    );
+    assert!(faults[2][1].contains("runs `ls`"), "{faults:?}");
+    assert!(
+        faults[3][0].contains("manual/listings/nowhere is no project"),
+        "{faults:?}"
+    );
+    assert!(faults[4][0].contains("says where it is run"), "{faults:?}");
+    assert!(
+        faults[5][0].contains("stage 3 follows a page's [\"atomos\", \"mkdir\", \"cd\"] alone"),
+        "{faults:?}"
+    );
+    assert!(faults[6].is_empty(), "{faults:?}");
+}
+
+#[test]
+fn a_block_reads_as_its_commands_each_with_its_status_and_its_output() {
+    let block = "$ atomos validate\n? failed\nerror: here\n$ atomos lock update\n? 3\nnothing \
+                 changed\n$ atomos completions bash\n? not a status\ncomplete\n";
+    assert_eq!(
+        shown(block),
+        [
+            Shown {
+                command: vec!["atomos".into(), "validate".into()],
+                status: Status::Fails,
+                output: "error: here\n".into(),
+            },
+            Shown {
+                command: vec!["atomos".into(), "lock".into(), "update".into()],
+                status: Status::Exits(3),
+                output: "nothing changed\n".into(),
+            },
+            Shown {
+                command: vec!["atomos".into(), "completions".into(), "bash".into()],
+                status: Status::Fails,
+                output: "complete\n".into(),
+            },
+        ]
+    );
+    assert_eq!(shown("output before any command\n"), Vec::<Shown>::new());
+}
+
+#[test]
+fn a_transcript_without_a_listing_or_of_another_program_is_refused() {
+    let page = |text: &str| read_as_a_page(text).remove(0);
+    let nowhere = page("# A\n\n```console\n$ atomos validate\n```\n");
+    assert_eq!(run(&nowhere), ["test/page.md:3: runs in no listing"]);
+    let other = page("---\nlisting: get-started/first-image\n---\n# A\n\n```console\n$ ls\n```\n");
+    assert_eq!(
+        run(&other),
+        ["test/page.md:6: runs `ls`, and a transcript that is run here runs atomos alone"]
+    );
+}
+
+#[test]
+fn a_transcript_that_says_another_status_or_another_output_is_named() {
+    let page = |listing: &str, block: &str| {
+        read_as_a_page(&format!(
+            "---\nlisting: {listing}\n---\n# A\n\n```console\n{block}```\n"
+        ))
+        .remove(0)
+    };
+    let found = run(&page(
+        "get-started/first-image",
+        "$ atomos validate\n? 3\nsomething else\n",
+    ));
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert_eq!(
+        found[0],
+        "test/page.md:6: `atomos validate` exits with Some(0), and the page says 3"
+    );
+    assert!(found[1].starts_with("test/page.md:6: `atomos validate` says something else"));
+    assert_eq!(
+        run(&page(
+            "refused/first-image-mistake",
+            "$ atomos validate\n...\nerror: [..]\n"
+        )),
+        ["test/page.md:6: `atomos validate` exits with Some(1), and the page says it succeeds"]
+    );
+    assert_eq!(
+        run(&page(
+            "get-started/first-image",
+            "$ atomos validate\n? failed\n...\n"
+        )),
+        ["test/page.md:6: `atomos validate` exits with Some(0), and the page says it fails"]
+    );
+}
+
+#[test]
+fn a_transcript_runs_where_its_reader_is_after_atomos_init() {
+    // The reader's project after `atomos init`: an administrator, the
+    // vault, the keys -- which the listing does not show, and what the
+    // program says depends on.
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let home = directory.path().join("home");
+    std::fs::create_dir(&home).expect("a home");
+    let project = prepared("get-started/first-image", directory.path(), &home);
+    assert!(project.ends_with("first-image"), "named as its project is");
+    assert!(project.join("atomos.project.vault").is_file());
+    assert!(project.join("atomos.project.keys").is_dir());
+    let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
+    let listing = Path::new(MANUAL).join("listings/get-started/first-image");
+    let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
+    assert!(
+        file.starts_with(&shown) && file.contains("\nadministrators:\n  - name: reader\n"),
+        "the listing, and the reader's administrator after it:\n{file}"
+    );
+    assert_eq!(
+        std::fs::read(project.join("first-image.atomos.yaml")).expect("written"),
+        std::fs::read(listing.join("first-image.atomos.yaml")).expect("listed"),
+        "the listing's machine, over the one init wrote"
+    );
+    // And a listing's machine for a mistake, over the same project.
+    common::manual::overlaid("refused/first-image-mistake", &project);
+    let mistake = std::fs::read_to_string(project.join("first-image.atomos.yaml")).expect("read");
+    assert!(mistake.contains("qcow3"), "{mistake}");
+    let again = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
+    assert_eq!(again.matches("administrators:").count(), 1, "{again}");
+}
+
+#[test]
+fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
+    // The tutorial's project is what `atomos init` writes in a directory of
+    // its name, up to the administrator it lists, which is each reader's
+    // own: the listing goes stale the moment init writes another file.
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let project = directory.path().join("first-image");
+    std::fs::create_dir(&project).expect("the project's directory");
+    let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, directory.path())
+        .arg("init")
+        .stdin(format!("{0}\n{0}\n", common::manual::PASSPHRASE))
+        .timeout(Timeout::Start.duration())
+        .output()
+        .expect("atomos runs");
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(ran.status.success(), "{said}");
+    let listing = Path::new(MANUAL).join("listings/get-started/first-image");
+    let written = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
+    let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
+    assert!(
+        written.starts_with(&format!("{shown}\nadministrators:")),
+        "manual/listings/get-started/first-image/atomos.project.yaml is not what atomos init \
+         writes before the administrator; it writes:\n{written}"
+    );
+    assert!(project.join("first-image.atomos.yaml").is_file(), "{said}");
+}
+
+#[test]
+#[should_panic(expected = "is a link, and a listing holds files alone")]
+fn a_listing_that_holds_a_link_is_refused() {
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let listing = directory.path().join("listing");
+    std::fs::create_dir(&listing).expect("made");
+    std::os::unix::fs::symlink("/", listing.join("root")).expect("linked");
+    common::manual::copied(&listing, &directory.path().join("copy"));
+}

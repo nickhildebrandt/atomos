@@ -58,6 +58,7 @@ use acceptance::kiosk::{
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
 };
 use acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
+use acceptance::manual::every_page_followed;
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
@@ -2985,4 +2986,13 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
             "{claim}:\n{said}"
         );
     }
+}
+
+// --- the manual --------------------------------------------------------------
+
+#[test]
+fn every_page_of_the_manual_with_steps_for_stage_3_is_followed_as_written() {
+    // Each page whose transcripts build or boot, every transcript of it in
+    // its order, each command as the page writes it (decision 0072).
+    every_page_followed();
 }

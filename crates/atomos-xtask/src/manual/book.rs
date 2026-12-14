@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The book: `manual/book.toml` loaded, the pages read and checked, the
+//! generated reference put in its place, and the HTML written -- by mdBook
+//! as a library, with nothing run beside it (§3).
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use mdbook_driver::MDBook;
+use mdbook_driver::book::{Book, BookItem, Chapter};
+use mdbook_driver::config::Config;
+use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
+use serde::de::IgnoredAny;
+
+use super::{Error, commands, configuration, pages, read, terminology, terms, write};
+
+/// The chapter the command reference is put under, one page a command.
+const COMMANDS: &str = "reference/commands.md";
+
+/// The chapter the glossary's entries are put into.
+const GLOSSARY: &str = "reference/glossary.md";
+
+/// The chapter the configuration reference is put under.
+const CONFIGURATION: &str = "reference/configuration.md";
+
+/// What the preprocessor found and did, for the build to say.
+#[derive(Debug, Default)]
+struct Found {
+    /// Every page that breaks a rule, a line each.
+    faults: Vec<String>,
+    /// The pages read from `src/`.
+    written: usize,
+    /// The pages generated.
+    generated: usize,
+}
+
+/// atomos's preprocessor: every page's front matter read, held to its
+/// type's shape and taken out; the generated reference put in.
+struct Atomos {
+    /// The manual's root, where `listings/` and the terminology are.
+    root: PathBuf,
+    /// What it found, read again after the build.
+    found: Rc<RefCell<Found>>,
+}
+
+impl Preprocessor for Atomos {
+    fn name(&self) -> &'static str {
+        "atomos"
+    }
+
+    fn run(&self, _: &PreprocessorContext, mut book: Book) -> mdbook_driver::errors::Result<Book> {
+        let terms = terms(&self.root)?;
+        let mut found = self.found.borrow_mut();
+        let grammar = atomos_cli::command();
+        book.for_each_chapter_mut(|chapter| {
+            let Some(source) = chapter.source_path.clone() else {
+                return;
+            };
+            found.written += 1;
+            match pages::page(&source, &chapter.content, &self.root) {
+                Ok(page) => chapter.content = page,
+                Err(faults) => found.faults.extend(faults),
+            }
+            let generated = match chapter.path.as_deref().and_then(Path::to_str) {
+                Some(COMMANDS) => commands::pages(&grammar),
+                Some(CONFIGURATION) => configuration::pages(),
+                Some(GLOSSARY) => {
+                    chapter.content.push_str(&terminology::glossary(&terms));
+                    BTreeMap::new()
+                }
+                _ => BTreeMap::new(),
+            };
+            found.generated += generated.len();
+            let mut parents = chapter.parent_names.clone();
+            parents.push(chapter.name.clone());
+            chapter
+                .sub_items
+                .extend(generated.into_iter().map(|(path, page)| {
+                    let mut made = Chapter::new(&page.title, page.content, path, parents.clone());
+                    made.source_path = None;
+                    BookItem::Chapter(made)
+                }));
+        });
+        if found.faults.is_empty() {
+            Ok(book)
+        } else {
+            Err(Error::Faults(found.faults.clone()).into())
+        }
+    }
+}
+
+/// The file a build leaves in the directory it built into: what says that
+/// the next build may empty it.
+pub(super) const MARK: &str = ".atomos-manual-build";
+
+/// What [`MARK`] says, to whoever finds it.
+const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this directory and \
+                      builds the manual into it again.\n";
+
+/// The manual built from `root` into `into`: how many pages it has.
+///
+/// `into` is read from the working directory, as every path a person
+/// names is; mdBook would read it from the book's root, and empties it
+/// before it writes. So it is refused where that would lose anything: in
+/// the manual's sources, above them, or a directory that holds files no
+/// build of the manual made and that is in no cache directory.
+///
+/// # Errors
+///
+/// A page that breaks a rule, every one of them named; a destination that
+/// is refused; a `book.toml` that asks for a program to be run; or what
+/// mdBook says when it cannot build.
+pub(super) fn build(root: &Path, into: &Path) -> Result<usize, Error> {
+    let mut config: Config = read(&root.join("book.toml"))?
+        .parse()
+        .map_err(|error| Error::Book(format!("{error:#}")))?;
+    runs_nothing(&config)?;
+    let into = destination(root, into)?;
+    write(&into.join(MARK), MARKED.as_bytes())?;
+    into.clone_into(&mut config.build.build_dir);
+    let mut book = MDBook::load_with_config(root, config)
+        .map_err(|error| Error::Book(format!("{error:#}")))?;
+    let found = Rc::new(RefCell::new(Found::default()));
+    book.with_preprocessor(Atomos {
+        root: root.to_owned(),
+        found: Rc::clone(&found),
+    });
+    let built = book.build();
+    let found = found.borrow();
+    if !found.faults.is_empty() {
+        return Err(Error::Faults(found.faults.clone()));
+    }
+    built.map_err(|error| Error::Book(format!("{error:#}")))?;
+    // mdBook emptied the directory before it wrote the pages.
+    write(&into.join(MARK), MARKED.as_bytes())?;
+    Ok(found.written + found.generated)
+}
+
+/// Where the manual of `root` may be built, `into` named: absolute, and
+/// neither in the sources nor above them, nor a directory of other files.
+fn destination(root: &Path, into: &Path) -> Result<PathBuf, Error> {
+    let refused = |why| Error::Destination {
+        path: into.to_owned(),
+        why,
+    };
+    let (absolute, sources) = (resolved(into)?, resolved(root)?);
+    if absolute.starts_with(&sources) {
+        return Err(refused(
+            "it is in the manual's sources, which a build would empty it of",
+        ));
+    }
+    if sources.starts_with(&absolute) {
+        return Err(refused(
+            "it holds the manual's sources, which a build would empty",
+        ));
+    }
+    match std::fs::read_dir(&absolute) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(absolute),
+        Err(source) => Err(Error::File {
+            doing: "listing",
+            path: absolute,
+            source,
+        }),
+        Ok(mut entries) => {
+            if entries.next().is_none() || absolute.join(MARK).is_file() || cached(&absolute) {
+                Ok(absolute)
+            } else {
+                Err(refused(
+                    "it holds files no build of the manual made, and a build empties it first",
+                ))
+            }
+        }
+    }
+}
+
+/// Whether `directory` is in a cache directory -- one tagged with
+/// `CACHEDIR.TAG`, as cargo tags its target directory -- whose contents can
+/// all be made again, by the tag's own definition.
+fn cached(directory: &Path) -> bool {
+    directory
+        .ancestors()
+        .skip(1)
+        .any(|above| above.join("CACHEDIR.TAG").is_file())
+}
+
+/// `path` as it is on the disk: absolute from the working directory, with
+/// its links and `..` resolved as far as it exists, and the rest after it.
+fn resolved(path: &Path) -> Result<PathBuf, Error> {
+    let absolute = std::path::absolute(path).map_err(|source| Error::File {
+        doing: "finding",
+        path: path.to_owned(),
+        source,
+    })?;
+    let mut existing = absolute.as_path();
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(real) = existing.canonicalize() {
+            return Ok(rest.iter().rev().fold(real, |path, name| path.join(name)));
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                existing = parent;
+            }
+            _ => return Ok(absolute),
+        }
+    }
+}
+
+/// Refused: a `book.toml` with a preprocessor or a renderer of its own,
+/// which mdBook would start as a program -- the manual is built by this
+/// task and the HTML renderer alone (§3).
+fn runs_nothing(config: &Config) -> Result<(), Error> {
+    let said = |error: mdbook_driver::errors::Error| Error::Book(format!("{error:#}"));
+    let preprocessors = config
+        .preprocessors::<IgnoredAny>()
+        .map_err(said)?
+        .into_keys();
+    let renderers = config
+        .outputs::<IgnoredAny>()
+        .map_err(said)?
+        .into_keys()
+        .filter(|name| name != "html");
+    let named: Vec<String> = preprocessors
+        .map(|name| format!("[preprocessor.{name}]"))
+        .chain(renderers.map(|name| format!("[output.{name}]")))
+        .collect();
+    if named.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Faults(vec![format!(
+            "book.toml: {} would have mdBook run a program; the manual is built by `cargo xtask \
+             manual` alone, with the HTML renderer (§3)",
+            named.join(", ")
+        )]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    use mdbook_driver::book::{Book, BookItem, Chapter};
+    use mdbook_driver::config::Config;
+    use mdbook_preprocessor::{Preprocessor as _, PreprocessorContext};
+
+    use super::{Atomos, Error, Found, MARK, build, resolved, runs_nothing};
+
+    /// A book of its own in a directory of the test's own: `book.toml`,
+    /// the terminology and the pages given.
+    fn book(toml: &str, pages: &[(&str, &str)]) -> tempfile::TempDir {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        std::fs::write(root.join("book.toml"), toml).expect("written");
+        std::fs::write(
+            root.join("terminology.yaml"),
+            "- term: machine\n  definition: One computer atomos builds an image for.\n",
+        )
+        .expect("written");
+        for (path, text) in pages {
+            let at = root.join("src").join(path);
+            std::fs::create_dir_all(at.parent().expect("a page's directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        }
+        directory
+    }
+
+    /// A directory of the test's own to build into, outside the book.
+    fn elsewhere() -> tempfile::TempDir {
+        tempfile::tempdir().expect("a directory of the test's own")
+    }
+
+    const TOML: &str = "[book]\ntitle = \"A test\"\n[output.html]\n";
+
+    #[test]
+    fn a_book_whose_pages_keep_the_rules_builds_with_its_generated_reference() {
+        let directory = book(
+            TOML,
+            &[
+                (
+                    "SUMMARY.md",
+                    "# Summary\n\n[The manual](index.md)\n\n- [Commands](reference/commands.md)\n- \
+                     [Glossary](reference/glossary.md)\n- [Configuration](reference/configuration.md)\n",
+                ),
+                (
+                    "index.md",
+                    "---\ntype: overview\n---\n\n# The manual\n\nWhat is in it.\n",
+                ),
+                (
+                    "reference/commands.md",
+                    "---\ntype: reference\n---\n\n# Commands\n\nEvery command.\n",
+                ),
+                (
+                    "reference/glossary.md",
+                    "---\ntype: reference\n---\n\n# Glossary\n\nEvery term.\n",
+                ),
+                (
+                    "reference/configuration.md",
+                    "---\ntype: reference\n---\n\n# Configuration\n\nEvery block.\n",
+                ),
+            ],
+        );
+        let out = tempfile::tempdir().expect("a directory of the test's own");
+        let into = out.path().join("html");
+        let pages = build(directory.path(), &into).expect("it builds");
+        assert!(pages > 5, "the written pages and every command's: {pages}");
+        let glossary =
+            std::fs::read_to_string(into.join("reference/glossary.html")).expect("built");
+        assert!(glossary.contains("One computer atomos builds an image for."));
+        assert!(into.join("reference/commands/atomos-build.html").is_file());
+        let index = std::fs::read_to_string(into.join("index.html")).expect("built");
+        assert!(
+            !index.contains("type: overview"),
+            "the front matter is taken out"
+        );
+    }
+
+    #[test]
+    fn a_page_that_breaks_a_rule_stops_the_build_naming_it() {
+        let directory = book(
+            TOML,
+            &[
+                ("SUMMARY.md", "# Summary\n\n[The manual](index.md)\n"),
+                ("index.md", "# No front matter\n"),
+            ],
+        );
+        let refused =
+            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        let Error::Faults(faults) = refused else {
+            panic!("the page's fault, not {refused:?}");
+        };
+        assert!(faults[0].starts_with("index.md: "), "{faults:?}");
+    }
+
+    #[test]
+    fn a_book_toml_that_would_run_a_program_is_refused_before_anything_is_built() {
+        let directory = book(
+            "[book]\ntitle = \"A test\"\n[preprocessor.mermaid]\ncommand = \"mdbook-mermaid\"\n\
+             [output.html]\n[output.pdf]\n",
+            &[("SUMMARY.md", "# Summary\n")],
+        );
+        let into = directory.path().join("out");
+        let refused = build(directory.path(), &into).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the manual breaks 1 of its rules (CONTRIBUTING §8a):\n  book.toml: \
+             [preprocessor.mermaid], [output.pdf] would have mdBook run a program; the manual is \
+             built by `cargo xtask manual` alone, with the HTML renderer (§3)"
+        );
+        assert!(!into.exists());
+    }
+
+    #[test]
+    fn a_book_mdbook_cannot_read_is_said_in_mdbooks_words() {
+        let directory = book("[book\n", &[]);
+        let refused = build(directory.path(), Path::new("unused")).expect_err("refused");
+        assert!(matches!(refused, Error::Book(_)), "{refused:?}");
+        let missing = tempfile::tempdir().expect("a directory of the test's own");
+        let refused = build(missing.path(), Path::new("unused")).expect_err("no book.toml");
+        assert!(matches!(
+            refused,
+            Error::File {
+                doing: "reading",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_draft_chapter_is_left_alone_and_a_terminology_it_cannot_read_stops_the_build() {
+        let pages = [
+            (
+                "SUMMARY.md",
+                "# Summary\n\n[The manual](index.md)\n\n- [A draft]()\n",
+            ),
+            (
+                "index.md",
+                "---\ntype: overview\n---\n\n# The manual\n\nWhat is in it.\n",
+            ),
+        ];
+        let directory = book(TOML, &pages);
+        assert_eq!(
+            build(directory.path(), &elsewhere().path().join("html")).expect("it builds"),
+            1
+        );
+        std::fs::write(
+            directory.path().join("terminology.yaml"),
+            "- term: machine\n",
+        )
+        .expect("written");
+        // mdBook says what its preprocessor said, in its own words.
+        let refused =
+            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        let Error::Book(said) = refused else {
+            panic!("the terminology's fault, not {refused:?}");
+        };
+        assert!(
+            said.contains("terminology.yaml: it does not read"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_preprocessor_or_output_table_that_is_no_table_is_said_in_mdbooks_words() {
+        for key in ["preprocessor", "output"] {
+            let mut config = Config::default();
+            config.set(key, 1).expect("set");
+            let refused = runs_nothing(&config).expect_err("refused");
+            assert!(
+                matches!(&refused, Error::Book(said) if said.starts_with("Failed to read")),
+                "{refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chapter_no_file_was_read_for_is_left_as_it_is() {
+        // A chapter of no file of `src/` -- one another step made -- is no
+        // page of the manual's to check.
+        let directory = book(TOML, &[]);
+        let found = Rc::new(RefCell::new(Found::default()));
+        let atomos = Atomos {
+            root: directory.path().to_owned(),
+            found: Rc::clone(&found),
+        };
+        let mut made = Chapter::new("Made", "made elsewhere".into(), "made.md", Vec::new());
+        made.source_path = None;
+        let context = PreprocessorContext::new(
+            directory.path().to_owned(),
+            Config::default(),
+            "html".into(),
+        );
+        let book = atomos
+            .run(
+                &context,
+                Book::new_with_items(vec![BookItem::Chapter(made)]),
+            )
+            .expect("run");
+        let Some(BookItem::Chapter(chapter)) = book.items.first() else {
+            panic!("the chapter, kept: {book:?}");
+        };
+        assert_eq!(chapter.content, "made elsewhere");
+        assert_eq!(found.borrow().written, 0);
+    }
+
+    #[test]
+    fn a_summary_naming_a_page_that_is_not_there_is_said_by_mdbook() {
+        let directory = book(
+            "[book]\ntitle = \"A test\"\n[build]\ncreate-missing = false\n[output.html]\n",
+            &[("SUMMARY.md", "# Summary\n\n- [Gone](gone.md)\n")],
+        );
+        let refused =
+            build(directory.path(), &elsewhere().path().join("html")).expect_err("refused");
+        assert!(matches!(refused, Error::Book(_)), "{refused:?}");
+    }
+
+    #[test]
+    fn a_destination_in_above_or_beside_other_files_is_refused_and_its_own_is_built_again() {
+        let pages = [
+            ("SUMMARY.md", "# Summary\n\n[The manual](index.md)\n"),
+            (
+                "index.md",
+                "---\ntype: overview\n---\n\n# The manual\n\nWhat is in it.\n",
+            ),
+        ];
+        let directory = book(TOML, &pages);
+        let root = directory.path();
+        let refused = |into: &Path| match build(root, into) {
+            Err(Error::Destination { why, .. }) => why,
+            other => panic!("{into:?}: refused, not {other:?}"),
+        };
+        assert!(refused(root).starts_with("it is in the manual's sources"));
+        assert!(refused(&root.join("src")).starts_with("it is in the manual's sources"));
+        assert!(refused(&root.join("out/../src/new")).starts_with("it is in the manual's sources"));
+        assert!(refused(&root.join("..")).starts_with("it holds the manual's sources"));
+        assert!(root.join("src/index.md").is_file(), "nothing was emptied");
+
+        let out = elsewhere();
+        std::fs::write(out.path().join("notes.txt"), "mine").expect("written");
+        assert!(refused(out.path()).starts_with("it holds files no build of the manual made"));
+        assert!(
+            out.path().join("notes.txt").is_file(),
+            "nothing was emptied"
+        );
+
+        let into = out.path().join("html");
+        assert_eq!(build(root, &into).expect("built"), 1);
+        assert!(into.join(MARK).is_file(), "the build marks what it made");
+        std::fs::write(into.join("stale.html"), "old").expect("written");
+        assert_eq!(build(root, &into).expect("built again"), 1);
+        assert!(
+            !into.join("stale.html").exists(),
+            "its own directory, emptied"
+        );
+
+        // In a cache directory -- cargo's target directory -- whatever is
+        // there can be made again.
+        std::fs::write(
+            out.path().join("CACHEDIR.TAG"),
+            "Signature: 8a477f597d28d172789f06886806bc55\n",
+        )
+        .expect("tagged");
+        let kept = out.path().join("kept");
+        std::fs::create_dir(&kept).expect("made");
+        std::fs::write(kept.join("old.html"), "old").expect("written");
+        assert_eq!(build(root, &kept).expect("built over a cache's files"), 1);
+
+        let file = out.path().join("notes.txt");
+        assert!(matches!(
+            build(root, &file),
+            Err(Error::File {
+                doing: "listing",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_destination_is_read_from_the_working_directory_through_its_links() {
+        let here = std::env::current_dir().expect("the working directory");
+        assert_eq!(
+            resolved(Path::new("relative/out")).expect("resolved"),
+            here.canonicalize().expect("real").join("relative/out")
+        );
+        let directory = elsewhere();
+        let real = directory.path().canonicalize().expect("real");
+        std::fs::create_dir(real.join("sources")).expect("made");
+        std::os::unix::fs::symlink(real.join("sources"), real.join("link")).expect("linked");
+        assert_eq!(
+            resolved(&real.join("link/html")).expect("resolved"),
+            real.join("sources/html")
+        );
+        assert!(matches!(
+            resolved(Path::new("")),
+            Err(Error::File {
+                doing: "finding",
+                ..
+            })
+        ));
+        // A climb out of what is not there stays as it is written.
+        assert_eq!(
+            resolved(Path::new("/nowhere-the-test-made/../x")).expect("resolved"),
+            Path::new("/nowhere-the-test-made/../x")
+        );
+    }
+}

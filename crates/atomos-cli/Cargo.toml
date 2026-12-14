@@ -88,11 +88,13 @@ clap = { workspace = true, features = ["derive"] }
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
 # The manual pages, one a command, from the parser itself as the completion
-# scripts are: what the Debian package installs (decision 0069).
+# scripts are, with `roff` for the sections it does not write: what
+# `atomos __manual` writes for the Debian package (decision 0071).
 clap_mangen = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+roff = { workspace = true }
 rustix = { workspace = true, features = ["fs", "process"] }
 secrecy = { workspace = true }
 zeroize = { workspace = true }
@@ -104,9 +106,17 @@ atomos-testkit = { workspace = true }
 # A db key and its certificate, made for the test of the firmware that
 # enrols it, as an operator makes them (Q-163).
 openssl = { workspace = true }
+# The manual's pages read as mdBook reads them -- the CommonMark parser
+# mdBook renders with, with its extensions -- by the one reader of the
+# manual's blocks its tests share (decision 0072).
+pulldown-cmark = { workspace = true }
 # The acceptance test reads the record a build writes, as anything reading it
 # would. Already in the build through atomos-engine.
 serde_json = { workspace = true }
+# The manual's transcripts: each command a page shows run, under a time
+# limit, and what it says held to what the page shows, `[..]` and `...`
+# standing for what changes from run to run (decision 0072).
+snapbox = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

@@ -1,0 +1,45 @@
+[package]
+name = "atomos-xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped"
+
+[[bin]]
+name = "atomos-xtask"
+path = "src/main.rs"
+
+[dependencies]
+# The grammar of the command line, which the manual's command reference and
+# the manual pages are rendered from (decision 0071).
+atomos-cli = { workspace = true }
+# How the task shows what it does, as every atomos tool does (§6b).
+atomos-output = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+# The built manual's links and anchors, read by the HTML tokenizer mdBook
+# itself writes the pages with (decision 0070).
+html5ever = { workspace = true }
+# The manual: mdBook 0.5 as a library, with its offline search (decision
+# 0070); the parser it reads Markdown with, so that a page is checked as it
+# is rendered; and the interface a preprocessor implements.
+mdbook-driver = { workspace = true }
+mdbook-markdown = { workspace = true }
+mdbook-preprocessor = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+# A page's front matter and the terminology, YAML as every file of the
+# project is (decision 0070).
+serde-saphyr = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Every front matter, page and terminology the reader is given, arbitrary.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

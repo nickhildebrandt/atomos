@@ -175,6 +175,16 @@ impl BuiltFrom {
             Self::Unknown => None,
         }
     }
+
+    /// The day the commit was made, `YYYY-MM-DD` at UTC, where it is known:
+    /// what a manual page made from the build is dated by.
+    #[must_use]
+    pub fn day(&self) -> Option<String> {
+        match self {
+            Self::Revision(revision) => Some(revision.committed.to_string()),
+            Self::Unknown => None,
+        }
+    }
 }
 
 impl std::fmt::Display for BuiltFrom {

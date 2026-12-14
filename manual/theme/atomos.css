@@ -1,0 +1,261 @@
+/* The atomos theme: mdBook's layout, atomos's colours and type.
+
+   Two palettes, light and dark, each held to WCAG 2.2 AA: every text colour
+   below has a contrast ratio of at least 4.5 to the background it is read
+   on, which `cargo xtask manual check` computes from this file. mdBook's own
+   five themes are mapped onto the two, so that whichever the reader picks,
+   they read atomos's -- its code too: mdBook's three highlighting sheets
+   are replaced by empty ones in this directory, and the code's colours are
+   the palette's, below. No font is loaded: the system's sans-serif and
+   monospace faces are used, so nothing is fetched from anywhere. */
+
+:root {
+    --content-max-width: 46rem;
+    --mono-font: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+    --code-font-size: 0.875em;
+}
+
+html {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif;
+}
+
+.light, .rust, html:not(.js) {
+    --bg: #ffffff;
+    --fg: #1b1f24;
+
+    --sidebar-bg: #f3f5f7;
+    --sidebar-fg: #1b1f24;
+    --sidebar-non-existant: #5b6570;
+    --sidebar-active: #0b5394;
+    --sidebar-spacer: #d8dde3;
+
+    --scrollbar: #8a949e;
+
+    --icons: #4e5862;
+    --icons-hover: #1b1f24;
+
+    --links: #0b5394;
+
+    --inline-code-color: #8a2a12;
+
+    --theme-popup-bg: #ffffff;
+    --theme-popup-border: #c4cbd3;
+    --theme-hover: #e8ecf0;
+
+    --quote-bg: #f3f5f7;
+    --quote-border: #d8dde3;
+
+    --warning-border: #b35900;
+
+    --table-border-color: #d8dde3;
+    --table-header-bg: #e8ecf0;
+    --table-alternate-bg: #f8f9fa;
+
+    --searchbar-border-color: #8a949e;
+    --searchbar-bg: #ffffff;
+    --searchbar-fg: #1b1f24;
+    --searchbar-shadow-color: #c4cbd3;
+    --searchresults-header-fg: #4e5862;
+    --searchresults-border-color: #c4cbd3;
+    --searchresults-li-bg: #f3f5f7;
+    --search-mark-bg: #ffe08a;
+
+    --color-scheme: light;
+
+    --footnote-highlight: #0b5394;
+    --overlay-bg: rgba(27, 31, 36, 0.2);
+
+    --blockquote-note-color: #0b5394;
+    --blockquote-tip-color: #1a6b32;
+    --blockquote-important-color: #6a3fa0;
+    --blockquote-warning-color: #8a5300;
+    --blockquote-caution-color: #a4161a;
+
+    --sidebar-header-border-color: #0b5394;
+
+    --code-bg: #f3f5f7;
+    --code-fg: #1b1f24;
+    --code-comment: #575e66;
+    --code-variable: #b0001e;
+    --code-number: #a01b00;
+    --code-string: #1a6b32;
+    --code-title: #0b47c4;
+    --code-keyword: #7a1fb0;
+    --code-addition: #1a6b32;
+    --code-deletion: #a4161a;
+}
+
+.navy, .coal, .ayu {
+    --bg: #11161c;
+    --fg: #e3e8ee;
+
+    --sidebar-bg: #171e26;
+    --sidebar-fg: #d5dce4;
+    --sidebar-non-existant: #8a96a3;
+    --sidebar-active: #8cc4ff;
+    --sidebar-spacer: #2a3440;
+
+    --scrollbar: #5b6774;
+
+    --icons: #a3afbc;
+    --icons-hover: #e3e8ee;
+
+    --links: #8cc4ff;
+
+    --inline-code-color: #ffb38a;
+
+    --theme-popup-bg: #171e26;
+    --theme-popup-border: #3a4654;
+    --theme-hover: #212b36;
+
+    --quote-bg: #171e26;
+    --quote-border: #2a3440;
+
+    --warning-border: #f0a43a;
+
+    --table-border-color: #2a3440;
+    --table-header-bg: #212b36;
+    --table-alternate-bg: #141a21;
+
+    --searchbar-border-color: #64707d;
+    --searchbar-bg: #171e26;
+    --searchbar-fg: #e3e8ee;
+    --searchbar-shadow-color: #000000;
+    --searchresults-header-fg: #a3afbc;
+    --searchresults-border-color: #3a4654;
+    --searchresults-li-bg: #171e26;
+    --search-mark-bg: #806000;
+
+    --color-scheme: dark;
+
+    --footnote-highlight: #8cc4ff;
+    --overlay-bg: rgba(0, 0, 0, 0.4);
+
+    --blockquote-note-color: #8cc4ff;
+    --blockquote-tip-color: #7fd69a;
+    --blockquote-important-color: #c9a8ff;
+    --blockquote-warning-color: #f0c060;
+    --blockquote-caution-color: #ff8a8a;
+
+    --sidebar-header-border-color: #8cc4ff;
+
+    --code-bg: #171e26;
+    --code-fg: #d5dce4;
+    --code-comment: #a3afbc;
+    --code-variable: #ff9a9a;
+    --code-number: #f5b27a;
+    --code-string: #b9d77a;
+    --code-title: #8cc4ff;
+    --code-keyword: #d3b0ff;
+    --code-addition: #7fd69a;
+    --code-deletion: #ff8a8a;
+}
+
+/* Type: a calm measure, headings set apart by weight and space rather than
+   by colour, so that colour carries meaning only where it is a link. */
+.content main {
+    line-height: 1.6;
+}
+
+.content h1, .content h2, .content h3 {
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+}
+
+.content h1 {
+    font-size: 2rem;
+    margin-block-end: 0.75em;
+}
+
+.content h2 {
+    border-block-end: 1px solid var(--table-border-color);
+    padding-block-end: 0.25em;
+    margin-block-start: 2em;
+}
+
+.content a:link, .content a:visited {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    text-decoration-thickness: 1px;
+}
+
+.content a:hover {
+    text-decoration-thickness: 2px;
+}
+
+/* A visible focus for whoever moves by keyboard (WCAG 2.4.7). */
+a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 2px solid var(--links);
+    outline-offset: 2px;
+}
+
+/* Definitions -- an option, a term -- read as a list of entries. */
+.content dt {
+    font-weight: 600;
+    margin-block-start: 1em;
+}
+
+.content dd {
+    margin-inline-start: 1.5em;
+}
+
+.content pre > code {
+    border-radius: 6px;
+}
+
+.content table {
+    border-collapse: collapse;
+}
+
+/* Code, highlighted in the palette's colours: each token class of
+   highlight.js that mdBook's own three sheets colour, by what it is. */
+.hljs {
+    display: block;
+    overflow-x: auto;
+    background: var(--code-bg);
+    color: var(--code-fg);
+}
+
+.hljs-comment, .hljs-quote {
+    color: var(--code-comment);
+}
+
+.hljs-variable, .hljs-template-variable, .hljs-attribute, .hljs-attr, .hljs-tag,
+.hljs-name, .hljs-regexp, .hljs-link, .hljs-selector-id, .hljs-selector-class {
+    color: var(--code-variable);
+}
+
+.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-literal,
+.hljs-type, .hljs-params, .hljs-preprocessor, .hljs-pragma, .hljs-constant {
+    color: var(--code-number);
+}
+
+.hljs-string, .hljs-symbol, .hljs-bullet, .hljs-value, .hljs-inheritance,
+.hljs-header {
+    color: var(--code-string);
+}
+
+.hljs-title, .hljs-section, .hljs-function {
+    color: var(--code-title);
+}
+
+.hljs-keyword, .hljs-selector-tag {
+    color: var(--code-keyword);
+}
+
+.hljs-addition {
+    color: var(--code-addition);
+}
+
+.hljs-deletion {
+    color: var(--code-deletion);
+}
+
+.hljs-emphasis {
+    font-style: italic;
+}
+
+.hljs-strong {
+    font-weight: bold;
+}

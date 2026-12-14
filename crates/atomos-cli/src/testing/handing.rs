@@ -8,10 +8,11 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_cli::arguments::Borrowed;
 use atomos_config::schema::vault::Unlock;
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use super::{Asked, Beside, Besides, Borrowed, Carried, Shadow, plan, qemu};
+use super::{Asked, Beside, Besides, Carried, Shadow, plan, qemu};
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
 /// directory `keys` (Q-159): an account and its private half a line, the key
@@ -594,8 +595,9 @@ fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf> {
 mod tests {
     use std::path::Path;
 
+    use atomos_cli::arguments::Borrowed;
+
     use super::{devices, hand, instance_root, logins, postgres_clients};
-    use crate::testing::Borrowed;
 
     #[test]
     fn what_is_handed_to_the_prober_is_readable_by_this_user_alone() {

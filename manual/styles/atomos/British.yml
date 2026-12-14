@@ -1,0 +1,37 @@
+# The manual spells as the code base does: British English, -ise, -our, -re,
+# licence as a noun (CONTRIBUTING §5d rule 15, §8a). A word another project
+# fixes keeps its spelling in code font, which Vale does not read.
+extends: substitution
+message: "Use the British spelling '%s' rather than '%s' (manual/STYLE.md)."
+level: error
+ignorecase: true
+swap:
+  analyze: analyse
+  analyzed: analysed
+  armor: armour
+  authorize: authorise
+  authorized: authorised
+  behavior: behaviour
+  behaviors: behaviours
+  catalog: catalogue
+  center: centre
+  color: colour
+  colors: colours
+  customize: customise
+  customized: customised
+  favor: favour
+  honor: honour
+  initialize: initialise
+  initialized: initialised
+  labeled: labelled
+  maximize: maximise
+  minimize: minimise
+  normalize: normalise
+  optimize: optimise
+  optimized: optimised
+  organize: organise
+  prioritize: prioritise
+  recognize: recognise
+  summarize: summarise
+  traveled: travelled
+  virtualize: virtualise

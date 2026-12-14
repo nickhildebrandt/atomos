@@ -34,6 +34,24 @@ confidence-threshold = 0.93
 unused-allowed-license = "allow"
 # Copyleft is not allowed in: the anti-tivoization reasoning in §11 applies to
 # anything linked into a signed, sealed image.
+#
+# The one exception is a tool, never a program atomos ships (decision 0070,
+# Q-407): mdBook, which `cargo xtask manual` builds the manual with, is
+# MPL-2.0 -- copyleft by the file, which asks of whoever passes its files on
+# that the files stay MPL-2.0 and their source can be had, and asks nothing
+# of the code beside them -- and the icons its pages draw are Font Awesome's,
+# CC-BY-4.0, which asks for their attribution. No program links them: the
+# `bans` table below lets their crates in as atomos-xtask's alone.
+exceptions = [
+    { crate = "mdbook-core", allow = ["MPL-2.0"] },
+    { crate = "mdbook-driver", allow = ["MPL-2.0"] },
+    { crate = "mdbook-html", allow = ["MPL-2.0"] },
+    { crate = "mdbook-markdown", allow = ["MPL-2.0"] },
+    { crate = "mdbook-preprocessor", allow = ["MPL-2.0"] },
+    { crate = "mdbook-renderer", allow = ["MPL-2.0"] },
+    { crate = "mdbook-summary", allow = ["MPL-2.0"] },
+    { crate = "font-awesome-as-a-crate", allow = ["CC-BY-4.0"] },
+]
 
 [bans]
 # §4: two versions of the same crate means two behaviours in one binary.
@@ -53,7 +71,23 @@ wildcards = "deny"
 # external command is invoked on any build path. That cannot be expressed here,
 # because it is about what we call rather than what we depend on, so the
 # `contract` stage of ci/run-all.sh enforces it against the source directly.
-deny = []
+#
+# What is here keeps the licence exceptions above where they were granted:
+# every crate excepted from the licence policy is denied but where its one
+# dependent in the workspace, atomos-xtask, which builds the manual, or a
+# crate of the same exception reaches it, so that no crate whose program is
+# shipped can depend on one (decision 0070). The `deps` stage refuses an
+# exception without its entry here.
+deny = [
+    { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-driver", wrappers = ["atomos-xtask"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-html", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-markdown", wrappers = ["atomos-xtask", "mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-preprocessor", wrappers = ["atomos-xtask", "mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-renderer", wrappers = ["mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+]
 
 # One second version, and only at build time. `openssl` (decision 0040)
 # brings `openssl-macros`, a procedural macro still written against syn 2

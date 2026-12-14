@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_cli::arguments::{LeftOut, Report};
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
 
@@ -18,8 +19,8 @@ use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, postgres_clients, stood_for};
 use super::report::{Answer, Broken};
 use super::{
-    Asked, Beside, Boot, Carried, LeftOut, Report, disturbing, enrolling, leaving, plan,
-    prober_doubts_itself, report, stand_in, summary, traffic,
+    Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
+    report, stand_in, summary, traffic,
 };
 
 /// Boot the image at `path` beside the prober and ask every claim it

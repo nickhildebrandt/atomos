@@ -1,0 +1,34 @@
+Debian
+PostgreSQL
+QEMU
+Secure Boot
+TPM
+[Aa]cknowledgement
+[Aa]dministrator
+atomos
+atomos Manual
+[Bb]ill of materials
+[Bb]reaker
+[Bb]uild record
+[Cc]laim
+[Dd]erived decision
+[Dd]omain
+[Ee]xpectation
+[Ii]mage
+[Ll]ock list
+[Mm]achine
+[Mm]achine file
+[Mm]odule
+[Nn]etwork
+[Pp]roject
+[Pp]roject file
+[Rr]eachable from
+[Rr]ecovery key
+[Ss]ettings file
+[Ss]ite
+[Ss]ystem slot
+[Uu]nified kernel image
+[Uu]plink
+[Vv]ault
+[Vv]erity
+[Ww]arning

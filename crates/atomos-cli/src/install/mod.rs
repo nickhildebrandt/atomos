@@ -64,7 +64,7 @@ struct Target {
 ///
 /// As [`install`], or a configuration that names more than one machine.
 pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Result<()> {
-    let crate::Command::Install {
+    let atomos_cli::arguments::Command::Install {
         config,
         settings,
         disks,
@@ -865,7 +865,7 @@ mod tests {
         .expect("a project");
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
-        let asked = crate::Command::Install {
+        let asked = atomos_cli::arguments::Command::Install {
             config: Some(image.clone()),
             settings: at.join("machine.yaml"),
             disks: Vec::new(),
@@ -888,8 +888,8 @@ mod tests {
             "{refused}"
         );
         // Asked for another command, it says so.
-        let other = crate::Command::Completions {
-            shell: crate::ShellName::Bash,
+        let other = atomos_cli::arguments::Command::Completions {
+            shell: atomos_cli::arguments::ShellName::Bash,
         };
         assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());
     }
@@ -945,7 +945,7 @@ mod tests {
         .expect("a project");
         std::fs::write(at.join("gw.atomos.yaml"), "users:\n  - name: nick\n").expect("a machine");
         std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("settings");
-        let asked = crate::Command::Install {
+        let asked = atomos_cli::arguments::Command::Install {
             config: Some(at.join("gw.atomos.yaml")),
             settings: at.join("gw.settings.yaml"),
             disks: Vec::new(),
@@ -1010,7 +1010,7 @@ mod tests {
             |name: &str,
              image: std::path::PathBuf,
              (disks, beside): (Vec<String>, Option<std::path::PathBuf>)| {
-                crate::Command::Install {
+                atomos_cli::arguments::Command::Install {
                     config: Some(at.join(format!("{name}.atomos.yaml"))),
                     settings: at.join(format!("{name}.settings.yaml")),
                     disks,

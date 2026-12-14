@@ -44,6 +44,14 @@ pub const COMMIT: Option<&str> = {
     }
 };
 
+/// The day the commit was made, `YYYY-MM-DD` at UTC, where it is known: the
+/// date of the manual pages `atomos __manual` writes, so that the pages of a
+/// build carry its commit's day and no moment of their own.
+pub const DAY: Option<&str> = {
+    let day = env!("ATOMOS_VERSION_DAY");
+    if day.is_empty() { None } else { Some(day) }
+};
+
 /// Whether a program was asked for its version: `--version`, its one
 /// argument after its name. A program inside an image takes nothing else
 /// that begins with two dashes, so the word asks nothing else of it.
@@ -77,7 +85,7 @@ impl std::fmt::Display for Identity {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMIT, Identity, STATED, asked};
+    use super::{COMMIT, DAY, Identity, STATED, asked};
 
     /// The workspace's version, which every atomos crate shares.
     const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -104,11 +112,15 @@ mod tests {
             .and_then(|rest| rest.strip_suffix(')'))
             .expect("the commit in brackets");
         match COMMIT {
-            None => assert_eq!(inside, "unknown"),
+            None => {
+                assert_eq!(inside, "unknown");
+                assert_eq!(DAY, None, "no day without its commit");
+            }
             Some(commit) => {
                 assert!(a_commit(commit), "{commit}");
                 let (said, day) = inside.split_once(' ').expect("a commit and its day");
                 assert_eq!(said, commit);
+                assert_eq!(DAY, Some(day), "the day stated is the day said");
                 let shaped = day.len() == 10
                     && day.bytes().enumerate().all(|(at, byte)| {
                         if at == 4 || at == 7 {

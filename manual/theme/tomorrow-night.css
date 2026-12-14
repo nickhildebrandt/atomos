@@ -1,0 +1,4 @@
+/* Empty on purpose. mdBook switches to this sheet for its coal and navy
+   themes; atomos's colours its code with the palette in atomos.css, which
+   `cargo xtask manual check` holds to WCAG 2.2 AA, and holds this sheet to
+   colouring nothing (decision 0070). */

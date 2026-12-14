@@ -2,6 +2,7 @@
 
 //! What the cli's tests share.
 
+pub(crate) mod manual;
 pub(crate) mod summary;
 
 use std::io::Write as _;
