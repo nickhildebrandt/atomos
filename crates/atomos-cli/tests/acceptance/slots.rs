@@ -22,6 +22,7 @@ use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use super::atomos_test::shared_with_every_test;
 use super::building::{
     Starting, around, built, every_machine_keyed, machine_keys, output, shipped, signed_as_built,
+    the_keys_of,
 };
 use super::vaulted::atomos_typed;
 use super::vm::as_a_project;
@@ -102,8 +103,8 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
     disk
 }
 
-/// Two builds of one machine in `at`, by one project's db key -- the
-/// first's, in `first/keys`, which the firmware enrols: the first on a disk,
+/// Two builds of one machine in `at`, by one project's keys -- the first's,
+/// in `first/keys`, whose db key the firmware enrols: the first on a disk,
 /// its system in slot A; the second an update on a medium -- its system with
 /// `spoiled` done to it, the UKI that starts it signed as it shipped.
 pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
@@ -144,22 +145,6 @@ pub(crate) fn updated(at: &Path, spoiled: impl Fn(&mut [u8])) -> Updated {
         medium,
         before,
         after,
-    }
-}
-
-/// The db key of the build in `first` for the build in `second`, as one
-/// project keeps one: a directory of the builder's alone, each file its own.
-fn the_keys_of(first: &Path, second: &Path) {
-    use std::os::unix::fs::DirBuilderExt as _;
-    let keys = second.join("keys");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&keys)
-        .expect("a keys directory");
-    for name in ["secure-boot-db.key", "secure-boot-db.crt"] {
-        // A copy keeps the file's mode: the key stays the builder's alone.
-        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
     }
 }
 

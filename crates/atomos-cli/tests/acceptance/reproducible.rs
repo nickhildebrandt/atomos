@@ -75,6 +75,47 @@ pub(crate) fn record_of(at: &Path) -> serde_json::Value {
     .expect("the record is JSON")
 }
 
+/// What a record may say differently of two builds of one configuration,
+/// from the same sources and signed with the same keys, and why: each field
+/// says when its build ran, and nothing of what went into it.
+///
+/// - `built`: the moment the record was written.
+/// - `version`: the image's version, the moment its system was packed, to the
+///   minute (Q-325) -- named where versions are told apart, never inside the
+///   image's bytes, so that two builds which come out the same are one image
+///   under the newer name. Taken from the sources instead (the archive's
+///   epoch), two configurations built on one state of the archive would share
+///   a version, and the second could not update the first.
+const WHEN_IT_RAN: [&str; 2] = ["built", "version"];
+
+/// The record of the build at `at`, without [`WHEN_IT_RAN`]: what two builds
+/// of one configuration must record alike.
+pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
+    let mut record = record_of(at);
+    for field in WHEN_IT_RAN {
+        assert!(
+            record[field].is_string(),
+            "the record names its {field}: {record}"
+        );
+        record[field] = serde_json::Value::Null;
+    }
+    record
+}
+
+/// The bill of materials of the build at `at`, without the moment it was
+/// written, `metadata.timestamp` -- the record's `built`, said again.
+pub(crate) fn what_was_listed(at: &Path) -> serde_json::Value {
+    let mut sbom: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(at.join("image.cdx.json")).expect("an SBOM"))
+            .expect("the SBOM is JSON");
+    assert!(
+        sbom["metadata"]["timestamp"].is_string(),
+        "the SBOM names when it was written"
+    );
+    sbom["metadata"]["timestamp"] = serde_json::Value::Null;
+    sbom
+}
+
 /// The state of the archive a record says its build installed from.
 pub(crate) fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
     &record["archive"]["state"]

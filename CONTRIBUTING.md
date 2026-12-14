@@ -2915,9 +2915,11 @@ no others. Reproducibility is not a reason to reuse a key. It is the reason not
 to.
 
 **Enforcement:** the `effect` stage builds the flagship example twice as it
-ships, each time in a store of its own so that every step runs, and fails when
-the two images differ in one byte or their records in anything but when they
-were built.
+ships, each time in a store of its own so that every step runs, both signed
+with the one machine's keys -- a key is an input, and what it signs (the UKI,
+the loader, the OpenZFS modules) is part of the image -- and fails when the two
+images differ in one byte or their records in anything but when they were
+built: `built`, and `version`, the minute the system was packed (Q-325).
 
 ### What the build relies on, it carries
 

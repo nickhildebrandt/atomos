@@ -49,7 +49,7 @@ use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
     every_machine_keyed, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
-    started_from, tested, wire,
+    started_from, tested, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, host_keys_at, kept_in_its_project, machine_id, said_times, vault_secret,
@@ -71,7 +71,7 @@ use acceptance::projects::{
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
-    the_same_build_again_is_its_cache_s,
+    the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
 };
 use acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
@@ -519,9 +519,13 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // step runs again, is one file byte for byte -- and two records that say
     // the same thing but when. Here rather than in a test of its own because it
     // needs what the acceptance tests need: the archive, and a merge run's time.
+    // One configuration is one machine of one project, signed with its keys:
+    // the second build takes the first's, since what a build signs -- the UKI,
+    // the loader and the OpenZFS modules it builds -- is part of its bytes.
     let first = workspace("reproducible-first");
     let second = workspace("reproducible-second");
     let mut one = built(&first, CONFIGURATION, false, None);
+    the_keys_of(&first, &second);
     let other = built(&second, CONFIGURATION, false, None);
     if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
         // Debian published between the two builds (Q-079): two archives, not
@@ -537,23 +541,9 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         );
     }
 
-    let record = |at: &Path| {
-        let mut record = record_of(at);
-        // When it was built is the one thing a record may say differently.
-        record["built"] = serde_json::Value::Null;
-        record
-    };
-    assert_eq!(record(&first), record(&second));
-    let sbom = |at: &Path| {
-        let mut sbom: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(at.join("image.cdx.json")).expect("an SBOM"),
-        )
-        .expect("the SBOM is JSON");
-        // And the same moment, said in the bill of materials.
-        sbom["metadata"]["timestamp"] = serde_json::Value::Null;
-        sbom
-    };
-    assert_eq!(sbom(&first), sbom(&second));
+    // When each was built is the one thing the two may say differently.
+    assert_eq!(what_was_built(&first), what_was_built(&second));
+    assert_eq!(what_was_listed(&first), what_was_listed(&second));
     // Compared after the records, which say what went into each -- a package
     // the archive moved past between the two builds is named there, where a
     // byte of the UKI says nothing: its first difference is the checksum in

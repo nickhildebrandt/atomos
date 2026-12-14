@@ -455,6 +455,29 @@ pub(crate) fn signing_keys(keys: &Path) {
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
+/// The files of a keys directory [`signing_keys`] makes: the db key and its
+/// certificate, and the PCR policy key.
+const SIGNING_KEYS: [&str; 3] = ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
+
+/// The keys the build in `first` signed with, for the build in `second`, as
+/// one project keeps one machine's: a directory of the builder's alone, each
+/// file its own. Two builds of one machine sign with one db key and one PCR
+/// policy key -- what a build signs is part of its bytes (the UKI, the
+/// loader, the modules it builds), so two keys are two images.
+pub(crate) fn the_keys_of(first: &Path, second: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+    let keys = second.join("keys");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&keys)
+        .expect("a keys directory");
+    for name in SIGNING_KEYS {
+        // A copy keeps the file's mode: the key stays the builder's alone.
+        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
+    }
+}
+
 /// A db key of the test's own for every machine of the project in
 /// `project`, where the project keeps its keys -- `atomos.project.keys`, a
 /// directory a machine beside it -- as `atomos init` makes them (Q-405):
