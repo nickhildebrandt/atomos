@@ -1930,12 +1930,25 @@ than after a QEMU boot, and the tiers that run each:
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name | -- |
 
 A whole run starts by sweeping the build directories, `target/`,
-`fuzz/target/` and `fuzz/target-afl/`: what no build has used for three days
-goes, and what no build has used for two when more than 100 GB are left; what
+`fuzz/target/` and `fuzz/target-afl/` (`ci/build-sweep.py`), a unit at a time
+and with cargo's own lock on each profile directory held, so that no build of
+it runs meanwhile. Used is what cargo read: every build reads the fingerprints
+of each unit it names, and each sweep arms the fingerprints it keeps so that
+the next read is noted; a unit's last use is bounded by the first sweep after
+its noted read. A workspace member's unit last used more than an hour ago,
+whose slot was compiled anew after that, is superseded and goes; any unit
+unused for three days goes, for two when more than 100 GB are left; an
+incremental state goes with the unit it belongs to, or by age where that unit
+is not certain; what cargo 1.99 laid out goes once unread for three days; what
 a measurement left under `target/manual/` goes once nobody has touched it for
-a week. The owner's bound is 200 GB (2026-10-18). Cargo removes nothing it
-built, and a changed dependency or feature makes every unit anew beside the
-old one ([measurement 0035](docs/measurements/0035-the-build-directory.md)).
+a week. Every run holds `target/.atomos-run-lock` shared from start to end,
+since the programs it runs are used after cargo let go of its lock, and a
+sweep sweeps nothing while a run of the worktree goes, a cargo command works in
+it or a program of its build directories runs, nor after the clock jumped; it
+follows no link. The owner's bound is 200 GB (2026-10-18). Cargo removes
+nothing it built, and a changed dependency or feature makes every unit anew
+beside the old one ([measurement 0035](docs/measurements/0035-the-build-directory.md),
+[measurement 0096](docs/measurements/0096-the-build-directory-in-cargo-s-new-layout.md)).
 
 ### The test stages follow the level hierarchy, not cargo's target kinds
 

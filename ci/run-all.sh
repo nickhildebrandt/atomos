@@ -769,6 +769,31 @@ check_cryptography_dependents() {
     note "cryptography is atomos-cryptography's alone, but for the $rows row(s) of ci/cryptography-dependents.tsv, each with what ends it; $crates cryptography crate(s) in the locks, each with its kind"
 }
 
+# The sweep of the build directories (sweep_build_directories) runs before
+# any stage, where a finding fails nothing; its planted directories are held
+# here: units superseded and alternatives, each field of a slot, the grace
+# from the last use, a dependency's, a stopped build's, rustdoc's unit of two
+# fingerprints, incremental states with their units, links, cargo 1.99's
+# layout, a directory a build holds, a run going, a cargo command or a
+# program of the build directory running, a clock that jumped, the bound.
+check_build_sweep() {
+    have_python "the build directories' sweep" || return
+    local said status=0 kind text
+    said="$(timeout 300 python3 -I "$REPO_ROOT/ci/build-sweep.py" check)" || status=$?
+    if [ "$status" -ne 0 ] && ! grep -q '^FAIL' <<<"$said"; then
+        fail "the build directories' sweep: ci/build-sweep.py failed; its error is above"
+        return
+    fi
+    while IFS=$'\t' read -r kind text; do
+        case "$kind" in
+            FAIL)
+                fail "the build directories' sweep: $text"
+                action "ci/build-sweep.py's breakers say what it must remove and keep; mend the rule, not the case" ;;
+            NOTE) note "$text" ;;
+        esac
+    done <<<"$said"
+}
+
 check_processor_target() {
     # §5: everything this workspace compiles assumes x86-64-v3, Rust and C
     # alike. One file says so; this keeps it saying so.
@@ -3956,6 +3981,7 @@ stage_contract() {
     check_allow_comments
     check_dependency_direction
     check_cryptography_dependents
+    check_build_sweep
     check_processor_target
     check_cache_epoch
     check_test_levels
@@ -7208,77 +7234,37 @@ stage_mutation() {
 # dependencies, a feature or a flag gives a unit a new hash and leaves the old
 # one beside it, and with a test binary at a hundred megabytes and more the
 # directory held 252 GB after eleven days (the owner, 2026-10-17: it must not
-# grow like that again). So a whole run starts by removing what no build has
-# used for SWEEP_DAYS -- a unit at a time, everything with its hash together,
+# grow like that again; measurement 0035). So a whole run starts by sweeping
+# them, a unit -- build/<package>/<hash>/, cargo 1.100's layout -- at a time,
 # so that cargo builds again what it finds missing rather than trusting half
-# of it.
-#
-# "Used" is what the file system says was read last. Cargo reads the
-# fingerprint of every unit a build needs, fresh or not, and rustc a crate's
-# incremental state each time it compiles it; with relatime a read is noted at
-# most once a day, which is why the mark is days and not hours. Only files'
-# times are asked: reading a directory, as this does, is itself a read of it.
+# of it. ci/build-sweep.py holds the rules (measurement 0096): what cargo
+# itself read is what is used, each fingerprint armed by the sweep so that
+# the next read is noted; a workspace member's unit whose last use was more
+# than an hour ago, and whose slot was compiled anew after it, is superseded;
+# anything unused for SWEEP_DAYS goes; an incremental state goes with its
+# unit; and all of it with cargo's own lock on the profile directory held,
+# so that no build of it runs meanwhile. Programs run after cargo let go of
+# that lock -- the tests this pipeline runs, coverage's report, the QEMU
+# tests -- so every run holds target/.atomos-run-lock shared from its start
+# to its end (hold_build_directories), and a sweep, which takes it
+# exclusively, sweeps nothing while a run of the worktree goes, a cargo
+# command works in it or a program of its build directories runs. Stable
+# cargo has no collector for build directories (`cargo clean gc` reaches the
+# global caches alone).
 # ---------------------------------------------------------------------------
 
 SWEEP_DAYS=3
 
-# Past this, after the sweep, what has not been used for two days goes too:
-# the directory's bound when the last days' builds made more than usual. Two
-# and not one, because a file read this morning may still say yesterday.
+# Past this, after the sweep, what has not been read for two days goes too:
+# the directory's bound when the last days' builds made more than usual.
 SWEEP_LIMIT_GB=100
-
-gigabytes() { awk -v bytes="$1" 'BEGIN { printf "%.1f", bytes / 1e9 }'; }
-
-# One profile's directory -- target/debug, target/release
-# -- with what it holds that no build has used for $2 days taken out.
-sweep_profile() {
-    local profile="$1" days="$2" entry name hash
-    local -A known=() live=()
-    while IFS= read -r entry; do known["${entry##*-}"]=1; done \
-        < <(find "$profile/.fingerprint" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
-    while IFS= read -r entry; do live["${entry##*-}"]=1; done \
-        < <(find "$profile/.fingerprint" -mindepth 2 -maxdepth 2 -type f -atime -"$days" -printf '%h\n' | sort -u)
-    for entry in "$profile"/{.fingerprint,build,deps,examples}/*; do
-        [ -e "$entry" ] || continue
-        name="${entry##*/}"
-        hash="${name%%.*}"
-        hash="${hash##*-}"
-        # A name without a unit's hash in it is not one cargo made.
-        [[ "$hash" =~ ^[0-9a-f]{16}$ ]] || continue
-        [ -n "${live[$hash]:-}" ] && continue
-        # What cargo has no fingerprint of is left from a build that stopped
-        # -- or is being made now, by a build that has not written one yet.
-        if [ -z "${known[$hash]:-}" ] \
-            && [ -n "$(find "$entry" -maxdepth 0 -mmin -$((days * 24 * 60)))" ]; then
-            continue
-        fi
-        rm -rf -- "$entry"
-    done
-    [ -d "$profile/incremental" ] || return 0
-    local -A compiled=()
-    while IFS= read -r entry; do compiled["${entry%%/*}"]=1; done \
-        < <(find "$profile/incremental" -mindepth 2 -type f -atime -"$days" -printf '%P\n')
-    for entry in "$profile"/incremental/*; do
-        [ -d "$entry" ] || continue
-        [ -n "${compiled[${entry##*/}]:-}" ] && continue
-        rm -rf -- "$entry"
-    done
-}
-
-# Every profile's directory under a build directory, swept.
-sweep_root() {
-    local profile
-    while IFS= read -r profile; do
-        sweep_profile "${profile%/.fingerprint}" "$2"
-    done < <(find "$1" -maxdepth 4 -type d -name .fingerprint)
-}
 
 # What a measurement or a manual run left under target/manual is a run's own
 # scratch, never read by a build: gone once nobody has touched it for a week.
 MANUAL_DAYS=7
 
 sweep_build_directories() {
-    local root before after days entry
+    local entry kind text
     if [ -d "$REPO_ROOT/target/manual" ]; then
         while IFS= read -r -d '' entry; do
             if [ -z "$(find "$entry" -mtime -"$MANUAL_DAYS" -print -quit)" ]; then
@@ -7287,19 +7273,47 @@ sweep_build_directories() {
             fi
         done < <(find "$REPO_ROOT/target/manual" -mindepth 1 -maxdepth 1 -print0)
     fi
-    for root in "$REPO_ROOT/target" "$REPO_ROOT/fuzz/target" "$REPO_ROOT/fuzz/target-afl"; do
-        [ -d "$root" ] || continue
-        before="$(du -sb "$root" | cut -f1)"
-        days="$SWEEP_DAYS"
-        sweep_root "$root" "$days"
-        after="$(du -sb "$root" | cut -f1)"
-        if [ "$after" -gt $((SWEEP_LIMIT_GB * 1000000000)) ]; then
-            days=2
-            sweep_root "$root" "$days"
-            after="$(du -sb "$root" | cut -f1)"
-        fi
-        note "$(rel "$root"): $(gigabytes "$after") GB, after removing $(gigabytes $((before - after))) GB no build had used for $days days"
-    done
+    if ! command -v python3 >/dev/null 2>&1; then
+        note "the build directories are not swept: python3 is not installed"
+        return 0
+    fi
+    # A sweep whose own planted directory sweeps wrongly sweeps nothing: the
+    # run goes on, and the contract stage fails on the same cases. The sweep
+    # bounds itself (ci/build-sweep.py's BOUND, 600 s); this is the bound
+    # past that.
+    local said status=0
+    said="$(timeout 900 python3 -I "$REPO_ROOT/ci/build-sweep.py" sweep "$REPO_ROOT" "$SWEEP_DAYS" \
+        "$SWEEP_LIMIT_GB" "$REPO_ROOT/target" "$REPO_ROOT/fuzz/target" "$REPO_ROOT/fuzz/target-afl")" \
+        || status=$?
+    while IFS=$'\t' read -r kind text; do
+        case "$kind" in
+            NOTE) note "$text" ;;
+            FAIL) printf '  %sFAIL%s  %s\n' "$RED" "$OFF" "$text (nothing swept)" >&2 ;;
+        esac
+    done <<<"$said"
+    if [ "$status" -ne 0 ] && ! grep -q '^FAIL' <<<"$said"; then
+        note "the build directories are not swept: ci/build-sweep.py failed; its error is above"
+    fi
+}
+
+# The build directories held for this run: ci/build-sweep.py holds the run
+# lock shared for as long as this shell lives -- in a process of its own, so
+# that no program the run starts inherits the lock and keeps it past the run
+# -- and says HELD once it does. It waits for a sweep that holds the lock (at
+# most its HOLD_WAIT, 720 s); a run that cannot hold it does not start, since
+# a sweep could then remove the programs it runs.
+hold_build_directories() {
+    if ! command -v python3 >/dev/null 2>&1; then
+        note "the build directories are not held for the run: python3 is not installed, so nothing sweeps them either"
+        return 0
+    fi
+    local said=""
+    coproc BUILD_HOLDER { exec python3 -I "$REPO_ROOT/ci/build-sweep.py" hold "$REPO_ROOT" "$$"; }
+    if ! read -r -t 780 said <&"${BUILD_HOLDER[0]}" || [ "$said" != HELD ]; then
+        printf '  %sFAIL%s  the build directories could not be held for the run: %s\n' \
+            "$RED" "$OFF" "${said:-no answer from ci/build-sweep.py hold}" >&2
+        exit 1
+    fi
 }
 
 run_stage() {
@@ -7411,6 +7425,7 @@ if [ $# -eq 0 ]; then
     [ "$STRICT" -eq 1 ] && printf ' %s(strict)%s' "$DIM" "$OFF"
     printf '\n'
     sweep_build_directories
+    hold_build_directories
     RUN_BEGAN="$(date +%s.%N)"
     for stage in "${STAGES[@]}"; do
         if ! runs_in_tier "$stage"; then
@@ -7441,6 +7456,7 @@ is_stage() {
 # first one.
 if [ $# -ge 2 ] && is_stage "$1" && ! is_stage "$2"; then
     stage="$1"; shift
+    hold_build_directories
     run_stage "$stage" "$@" || exit 1
     [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
     exit 0
@@ -7457,6 +7473,7 @@ for stage in "$@"; do
     fi
 done
 
+hold_build_directories
 for stage in "$@"; do
     run_stage "$stage" || exit 1
 done
