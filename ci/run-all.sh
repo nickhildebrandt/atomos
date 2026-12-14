@@ -6059,6 +6059,178 @@ coverage_run_failed() {
     fi
 }
 
+# The programs a build linked, one path a line, from cargo's messages of it
+# (`--message-format=json`) in the file $1: every artifact with an
+# executable -- a test program, or a program a test starts. Each line of the
+# file is one message; one that is not fails the reading, as does a build
+# that names no program.
+coverage_programs() {
+    python3 -I - "$1" <<'PYEOF'
+import json
+import sys
+
+programs = set()
+with open(sys.argv[1], encoding="utf-8") as messages:
+    for line in messages:
+        message = json.loads(line)
+        if message.get("reason") == "compiler-artifact" and message.get("executable"):
+            programs.add(message["executable"])
+if not programs:
+    sys.exit("cargo named no program it linked")
+print("\n".join(sorted(programs)))
+PYEOF
+}
+
+# One measurement's build and run: the workspace at $1 built for coverage in
+# the build directory $2, every program the build linked named in the run's
+# own directory $3, and the fixed tests run with the rest of the arguments.
+#
+# The run's directory is made anew, and the report reads it alone
+# (coverage_report): a link to each program cargo's messages name, under
+# debug/, and the profiles the tests write. cargo-llvm-cov's report would
+# read every program it finds in the build directory, and a build directory
+# keeps what earlier builds made: units of a crate the workspace no longer
+# has, which `cargo clean -p` does not reach, and with them any of a name a
+# test of today has. A function such a program holds, read beside this
+# run's, counts as uncovered where its lines stood -- comments, by then
+# (2026-12-13) -- so the measurement is handed what this run built, and
+# nothing is taken away from the build directory, which cargo then keeps
+# fresh: nothing is compiled that has not changed.
+#
+# The environment is cargo-llvm-cov's own for running the build outside
+# it (`show-env`), so cargo itself is run and says what it linked.
+coverage_measure() {
+    local workspace="$1" build="$2" run="$3"
+    shift 3
+    rm -rf -- "$run"
+    mkdir -p -- "$run/debug" || return
+    (
+        cd -- "$workspace" || exit
+        export CARGO_TARGET_DIR="$build"
+        shown="$(cargo llvm-cov show-env --export-prefix)" || exit
+        eval "$shown"
+        export LLVM_PROFILE_FILE="$run/atomos-%p-%m.profraw"
+        cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
+            >"$run/messages.json" || exit
+        coverage_programs "$run/messages.json" >"$run/programs" || exit
+        count=0
+        while IFS= read -r program; do
+            count=$((count + 1))
+            mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
+        done <"$run/programs"
+        cargo test --workspace --tests -- "$@"
+    )
+}
+
+# The lcov export of a measurement (coverage_measure) of the workspace at $1,
+# from the run's directory $2 alone -- its programs and its profiles -- to $3.
+# The sources under the build directory $4, which build scripts generate, are
+# left out, as cargo-llvm-cov leaves out its own build directory's.
+coverage_report() {
+    local generated
+    generated="^$(printf '%s' "$4" | sed 's/[][\.^$*+?(){}|]/\\&/g')/"
+    (
+        cd -- "$1" || exit
+        CARGO_LLVM_COV_TARGET_DIR="$2" CARGO_LLVM_COV_BUILD_DIR="$2" \
+            cargo llvm-cov report --lcov --ignore-filename-regex "$generated" --output-path "$3"
+    )
+}
+
+# The lines of the lcov export $1 under a source path ending in $2 that no
+# test reached, and those measured at all: `<uncovered> <measured>`.
+coverage_lines_of() {
+    awk -v ending="$2" '
+        /^SF:/ { here = substr($0, 4); here = substr(here, length(here) - length(ending) + 1) == ending }
+        here && /^DA:/ { split(substr($0, 4), field, ","); measured++; if (field[2] == 0) uncovered++ }
+        END { printf "%d %d\n", uncovered, measured }' "$1"
+}
+
+# The measurement's breaker (§7), run before it: a program an earlier build
+# left in the build directory is not read. A crate is built and measured with
+# a function its test never calls; its test program is planted in the build
+# directory as a unit of a crate the workspace no longer has, under a name of
+# a test of today -- what `cargo clean -p` leaves and the report would read
+# -- and the crate is measured again without the function. Nothing may be
+# uncovered then; and handed to the report, the planted program must make the
+# function's lines uncovered, or the breaker proves nothing.
+coverage_breaker() {
+    local fixture="$REPO_ROOT/target/coverage-breaker" said lcov counts program
+    local build="$REPO_ROOT/target/coverage-breaker/target"
+    local run="$build/measured" retired="$build/debug/build/retired"
+    rm -rf -- "$fixture"
+    if ! mkdir -p -- "$fixture/src" "$retired"; then
+        fail "the coverage breaker's crate could not be made in $(rel "$fixture") (§7)"
+        return 1
+    fi
+    said="$fixture/said.log"
+    lcov="$fixture/lcov.info"
+    cat >"$fixture/Cargo.toml" <<'EOF'
+[package]
+name = "breaker"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+EOF
+    coverage_breaker_source retired >"$fixture/src/lib.rs"
+    if ! coverage_measure "$fixture" "$build" "$run" >"$said" 2>&1; then
+        coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
+        return 1
+    fi
+    # The test program's whole unit, its fingerprint with it, as cargo
+    # leaves one: cargo-llvm-cov reads an out/ directory only beside one.
+    program="$(grep -m1 '/breaker-[0-9a-f]*$' "$run/programs")"
+    if [ -z "$program" ] || ! cp -R -- "${program%/out/*}" "$retired/" 2>>"$said"; then
+        fail "the coverage breaker found no test program of its crate to plant (§7)"
+        action "what cargo named is in $(rel "$run/programs"), what it said in $(rel "$said")"
+        return 1
+    fi
+    coverage_breaker_source >"$fixture/src/lib.rs"
+    if ! coverage_measure "$fixture" "$build" "$run" >"$said" 2>&1 \
+        || ! coverage_report "$fixture" "$run" "$lcov" "$build" >>"$said" 2>&1; then
+        coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
+        return 1
+    fi
+    counts="$(coverage_lines_of "$lcov" /src/lib.rs)"
+    if [ "${counts#* }" -eq 0 ]; then
+        fail "the coverage breaker's crate was measured, and the export holds none of its lines (§7)"
+        action "what the measurement said is in $(rel "$said")"
+        return 1
+    fi
+    if [ "${counts% *}" -ne 0 ]; then
+        fail "the coverage measurement read a program an earlier build left: ${counts% *} of the breaker's ${counts#* } lines uncovered, where none is (§7)"
+        action "the measurement is handed the programs cargo's messages name, and only them (coverage_measure)"
+        return 1
+    fi
+    # And the same profiles reported as cargo-llvm-cov reads a build
+    # directory, every program it finds there: the planted one must be among
+    # them and make lines uncovered, or the breaker planted it where nothing
+    # would read it and proves nothing.
+    if ! { ln -s -- "$run"/*.profraw "$build/" && coverage_report "$fixture" "$build" "$lcov" "$build"; } \
+        >>"$said" 2>&1; then
+        coverage_run_failed "$said" "the coverage breaker's build directory could not be reported"
+        return 1
+    fi
+    counts="$(coverage_lines_of "$lcov" /src/lib.rs)"
+    if [ "${counts% *}" -eq 0 ]; then
+        fail "the coverage breaker proves nothing: the build directory, read whole, made no line uncovered (§7)"
+        action "the planted unit must stand where cargo leaves one, and its program hold a function no test calls"
+        return 1
+    fi
+    rm -rf -- "$fixture"
+}
+
+# The breaker's crate: a function its test calls and, with an argument, one
+# that only its first build holds and no test calls.
+coverage_breaker_source() {
+    printf 'pub fn kept(value: u8) -> u8 {\n    value.wrapping_add(1)\n}\n'
+    if [ -n "${1:-}" ]; then
+        printf '\npub fn retired(value: u8) -> u8 {\n    let doubled = value.wrapping_mul(2);\n    doubled.wrapping_sub(1)\n}\n'
+    fi
+    printf '\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn kept_adds_one() {\n        assert_eq!(super::kept(1), 2);\n    }\n}\n'
+}
+
 stage_coverage() {
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -6095,26 +6267,20 @@ stage_coverage() {
     # instantiation the tests happen not to reach drags the figure below 100
     # while every source line has in fact run. §7 is about source lines being
     # exercised, and the export is the view that says so.
+    #
+    # What is measured is this run's alone (coverage_measure): the programs
+    # its build linked, as cargo names them, and the profiles its tests
+    # wrote -- never what an earlier build left in the build directory. The
+    # breaker goes first, and a measurement that could read such a program
+    # is not taken.
+    coverage_breaker || return
     local measured lcov
     measured="$(mktemp)"
     lcov="$(mktemp)"
-    # And what an earlier run left -- its profiles and its binaries -- taken
-    # away first: read beside this run's, they put lines that are comments
-    # among the uncovered ones. `cargo llvm-cov clean --workspace` leaves the
-    # test programs an earlier tree linked, and the report reads every
-    # program it finds, so a derive of a struct whose lines have moved since
-    # counted as uncovered (2026-12-13). The test programs under deps/ are
-    # taken away by name -- never a library, a proc-macro or a build
-    # script's output, which cargo would not make again -- and cargo links
-    # each anew, compiling nothing.
-    local programs="$REPO_ROOT/target/llvm-cov-target"
-    if [ -d "$programs" ]; then
-        find "$programs" -type f -perm -u+x -path '*/deps/*' \
-            ! -name '*.so' ! -name '*.rlib' ! -name '*.rmeta' ! -name '*.d' -delete
-    fi
-    if ! cargo llvm-cov clean --workspace >"$measured" 2>&1 \
-        || ! cargo llvm-cov --workspace --no-report -- "${without_properties[@]}" >>"$measured" 2>&1 \
-        || ! cargo llvm-cov report --lcov --output-path "$lcov" >>"$measured" 2>&1; then
+    local build="$REPO_ROOT/target/llvm-cov-target"
+    local run="$build/measured"
+    if ! coverage_measure "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
+        || ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"
         rm -f "$measured" "$lcov"
         return

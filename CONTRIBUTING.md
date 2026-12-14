@@ -1502,7 +1502,12 @@ Two rules govern them, and the second is the one that gets forgotten:
   that comes out whole is taken off; and `ci/coverage-gaps.tsv`, each file
   measured short when the rule came in with the uncovered lines it may keep,
   lowered as soon as fewer are, until the list is empty -- but where a test
-  reaches the file by its timing, which its entry says, `varies:` and why. The core -- planner, cache-key derivation, composer
+  reaches the file by its timing, which its entry says, `varies:` and why.
+  What the stage measures is its own run's alone: the programs its build
+  linked, as cargo's messages name them, and the profiles its tests wrote --
+  never a program an earlier build left in the build directory, which would
+  count the lines of code that is gone as uncovered. A breaker runs first and
+  plants such a program; a measurement that reads it is not taken. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on neither list. A line is covered by a test that claims something of
   what it does, never by rewriting it out of sight: an arm folded into one
