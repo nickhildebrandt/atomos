@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        3cd59df94a41  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        3b4faaa4442f  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        be3542ab981d  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   a2652497b86e  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     1bfd0d2e6ad7  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        469ade66579e  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   b02ff8e39f69  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     7d471f7f974f  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -789,7 +789,6 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
-warning[packages-without-checksum]: 1 installed package(s) are not in the archive's current indexes and are recorded without a checksum: atomos-openzfs
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and
@@ -1125,7 +1124,8 @@ profile is refused before anything starts, and the refusal says this.
 **Other machines.** Until 1.0, Debian 13 (trixie) on amd64 is the one build
 machine atomos supports and tests, and the one its release is a package for
 ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)). On
-another, atomos may be built from source, and is not supported. What follows
+another, atomos may be built from source ([building atomos](building.md)),
+and is not supported. What follows
 was true when the other distributions were tested (roadmap M15.8, paused
 until 1.0): Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
 rebuilds (9 on) and Arch let every user make a user namespace as they come,

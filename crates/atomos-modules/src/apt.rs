@@ -81,12 +81,13 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
-use atomos_modulekit::packages::{Chosen, Packages};
+use atomos_modulekit::packages::{Built, Chosen, Packages};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
+use crate::deb;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -520,14 +521,67 @@ pub fn lay(build: &mut Build<'_>) -> Result<(), Error> {
     as_the_packages(build, Doing::Laying)
 }
 
-/// A package atomos built itself (decision 0056): its file name, as dpkg
-/// names one -- `<name>_<version>_<architecture>.deb` -- and its bytes.
+/// A package atomos built itself (decision 0056): its bytes, what its
+/// control file says it is, and the source it was built from.
+///
+/// Made only by [`Local::written`], from the very [`deb::Control`] its
+/// control file is written from: the name, version and architecture the
+/// build's record names it by are what dpkg reads in it, and its file name
+/// follows from them -- never the other way round.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
-    /// Its file name.
-    pub file: String,
+    /// `Package`, as its control file gives it.
+    name: String,
+    /// `Version`, as its control file gives it, the epoch included.
+    version: String,
+    /// `Architecture`, as its control file gives it.
+    architecture: String,
     /// The package.
-    pub deb: Vec<u8>,
+    deb: Vec<u8>,
+    /// The address of the source it was built from, which the module that
+    /// built it pins by its digest: what the build's record names it by, in
+    /// place of an address in the archive.
+    source: String,
+}
+
+impl Local {
+    /// The package [`deb::written`] makes of `control`, `scripts` and
+    /// `tree`, dated `mtime`, built from `source`.
+    ///
+    /// # Errors
+    ///
+    /// As [`deb::written`].
+    pub fn written(
+        (control, scripts): (&deb::Control, &deb::Scripts),
+        tree: &Rootfs,
+        mtime: u64,
+        source: impl Into<String>,
+    ) -> Result<Self, deb::Error> {
+        Ok(Self {
+            deb: deb::written(control, scripts, tree, mtime)?,
+            name: control.package.clone(),
+            version: control.version.clone(),
+            architecture: control.architecture.clone(),
+            source: source.into(),
+        })
+    }
+
+    /// Its file name, as dpkg names one:
+    /// `<name>_<version>_<architecture>.deb`, the version without its epoch.
+    #[must_use]
+    pub fn file(&self) -> String {
+        let version = self
+            .version
+            .split_once(':')
+            .map_or(self.version.as_str(), |(_, upstream)| upstream);
+        format!("{}_{version}_{}.deb", self.name, self.architecture)
+    }
+
+    /// The package's bytes.
+    #[must_use]
+    pub fn deb(&self) -> &[u8] {
+        &self.deb
+    }
 }
 
 /// Where a package atomos built is laid for dpkg, and taken away again with
@@ -539,33 +593,40 @@ const LOCAL_ARCHIVES: &str = "/var/cache/atomos";
 /// sandbox, under the standards above, its maintainer scripts run and the
 /// file it came in taken away again. What it depends on is the caller's to
 /// have installed first, by [`install`], so that every package from the
-/// archive is one a verified index names.
+/// archive is one a verified index names. What the build's record names it
+/// by -- its name, version and architecture as its control file gives them,
+/// the SHA-256 of its file and the source it was built from -- is noted
+/// beside the image ([`Rootfs::note_built`]), as no index names it (Q-084).
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a file name that is not a package's, and as
+/// [`Error::Unsupported`] for a package that names no source, and as
 /// [`install`].
 pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> {
-    let named = !local.file.contains('/')
-        && local.file.matches('_').count() == 2
-        && std::path::Path::new(&local.file)
-            .extension()
-            .is_some_and(|extension| extension == "deb");
-    if !named {
+    if local.source.is_empty() {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "{:?} is not a package's file name, <name>_<version>_<architecture>.deb",
-                local.file
+                "{}, which atomos built, names no source it was built from",
+                local.file()
             ),
         });
     }
-    let path = format!("{LOCAL_ARCHIVES}/{}", local.file);
+    let file = local.file();
+    let path = format!("{LOCAL_ARCHIVES}/{file}");
     let before = build.image.by_modules().clone();
     let laid = build.image.write(&path, &local.deb, 0o644);
     build.image.by_modules_as_before(before);
-    laid.map_err(|source| Error::tree(ID, format!("laying {} down", local.file), source))?;
-    as_the_packages(build, Doing::Unpacking(&path))
+    laid.map_err(|source| Error::tree(ID, format!("laying {file} down"), source))?;
+    as_the_packages(build, Doing::Unpacking(&path))?;
+    build.image.note_built(Built {
+        name: local.name.clone(),
+        version: local.version.clone(),
+        architecture: local.architecture.clone(),
+        sha256: hex::encode(openssl::sha::sha256(&local.deb)),
+        source: local.source.clone(),
+    });
+    Ok(())
 }
 
 /// What dpkg is asked to do.

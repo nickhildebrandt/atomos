@@ -29,8 +29,10 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # that opens what is sealed to it (decision 0065). dpkg-dev's
 # dpkg-shlibdeps reads the release package's dependencies from the command
 # line's ELF, and mmdebstrap lays the new Debian 13 the package is installed
-# on and lintian runs in (decision 0069). mandoc and groff read
-# the manual pages atomos writes (decision 0071).
+# on and lintian runs in (decision 0069); ci/package-check.sh reads the
+# package's members with xz. acl's setfacl gives the user vhost-net below.
+# acl and xz-utils are not among what a minimal Debian 13 installs. mandoc
+# and groff read the manual pages atomos writes (decision 0071).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
@@ -39,12 +41,18 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware ovmf \
     chromium restic swtpm tpm2-tools systemd-boot-efi \
-    cargo-mutants dpkg-dev mmdebstrap mandoc groff
+    cargo-mutants dpkg-dev mmdebstrap mandoc groff xz-utils acl
 
 # cargo-deb, which makes the release's Debian package, is not one of
 # Debian's: the version ci/release-package.sh is held to, from crates.io with
-# its own lock, into the user's cargo (decision 0069).
-runuser -l "$who" -c 'cargo install --locked cargo-deb --version 3.8.0'
+# its own lock, into the user's cargo (decision 0069). Compiled in the
+# checkout, by the release of Rust its rust-toolchain.toml pins, which
+# rustup installs there if it is not yet: Debian's rustup configures no
+# default toolchain, and in the user's home `cargo` would have none to run.
+# cargo install reads no configuration of the checkout's own.
+checkout=$(cd "$(dirname "$0")/.." && pwd)
+runuser -l "$who" -c \
+    "cd $(printf '%q' "$checkout") && cargo install --locked cargo-deb --version 3.8.0"
 
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).

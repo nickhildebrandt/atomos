@@ -488,7 +488,11 @@ fn held(
     let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
         let ingredients = deliver::ingredients(&assembled.rootfs, &kernel, delivery.init)?;
         let release = debian(&assembled.rootfs)?;
-        let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
+        let packages = manifest::installed(
+            &assembled.rootfs,
+            &assembled.catalogue,
+            &assembled.report.built,
+        );
         Ok::<_, Error>((ingredients, release, packages))
     })?;
     // The inventory was the last reader of dpkg's database: the package
@@ -1518,9 +1522,10 @@ fn assembled(
     .map_err(Box::new)?;
     // What the resolver read of the indexes is done with: the indexes go on.
     drop(universe);
-    crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
+    let tree = (&rootfs, report.built.as_slice());
+    crate::recorded::held(recorded.as_ref(), tree, &catalogue, rescue.as_ref())?;
     let shipped = (&catalogue, rescue.as_ref());
-    let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, &upstream)?;
+    let lock = crate::lock::held(locking.as_ref(), tree, shipped, &upstream)?;
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -2389,6 +2394,7 @@ mod tests {
                 architecture: "amd64".to_owned(),
                 sha256: sha256.map(str::to_owned),
                 url: None,
+                built_from: None,
             }
         }
 

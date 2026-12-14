@@ -363,6 +363,26 @@ pub(crate) fn kept_as_it_was(said: &str, target: &SftpTarget, at: &Path) {
     );
 }
 
+/// The newest backup restored beside the pool and checked on the machine,
+/// and the file restored on the host as it was kept; then every pack of the
+/// repository damaged on the target, and the machine's check, asked again,
+/// fails.
+pub(crate) fn restored_then_damaged(
+    machine: &mut Machine,
+    said: &str,
+    target: &SftpTarget,
+    at: &Path,
+) {
+    kept_as_it_was(said, target, at);
+    damaged(target);
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    assert!(
+        again.contains("TESTD failed backup:restorable/data "),
+        "a damaged backup passed its check:\n{}",
+        tail(&again)
+    );
+}
+
 /// Every pack of the keeper's repository on the target with a byte turned
 /// round in its middle: a backup damaged where it is kept.
 pub(crate) fn damaged(target: &SftpTarget) {

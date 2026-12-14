@@ -21,7 +21,7 @@ use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 
 use super::atomos_test::shared_with_every_test;
 use super::building::{
-    Starting, around, built, every_machine_keyed, output, shipped, signed_as_built,
+    Starting, around, built, every_machine_keyed, machine_keys, output, shipped, signed_as_built,
 };
 use super::vaulted::atomos_typed;
 use super::vm::as_a_project;
@@ -257,9 +257,9 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
 }
 
 /// `atomos install --beside` of [`BESIDE`] in `at`, onto a disk of 24 GiB
-/// holding [`another_system`]: the disk, and that system's partition's bytes
-/// with where they start.
-pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, Vec<u8>, u64) {
+/// holding [`another_system`]: the disk, the keys the install signed it
+/// with, and that system's partition's bytes with where they start.
+pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, Vec<u8>, u64) {
     let project = as_a_project(&at.join("beside"), BESIDE);
     every_machine_keyed(&at.join("beside"));
     let settings = at.join("settings.yaml");
@@ -292,7 +292,13 @@ pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, Vec<u8>, u
     }
     let said = atomos_typed(&arguments, &[]);
     assert!(said.contains("Installed"), "{said}");
-    (disk, theirs, theirs_at)
+    let machine = project
+        .file_name()
+        .and_then(|file| file.to_str())
+        .and_then(|file| file.strip_suffix(".atomos.yaml"))
+        .expect("a machine's file");
+    let keys = machine_keys(&at.join("beside"), machine);
+    (disk, keys, theirs, theirs_at)
 }
 
 /// The bytes of `disk` at `at`, as many as `like` holds.

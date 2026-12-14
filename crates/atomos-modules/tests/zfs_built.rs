@@ -223,6 +223,15 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     for ((name, once), (_, twice)) in modules.iter().zip(&modules_again) {
         assert!(once == twice, "{name} differs between two builds");
     }
+    // And the same package, byte for byte: the SHA-256 the record names it
+    // by is one a second build gives again, so a build from the record can
+    // be held to it.
+    let sha256 = recorded(&assembled);
+    assert_eq!(
+        recorded(&again),
+        sha256,
+        "the package differs between two builds"
+    );
 
     // Another db key, in the first store: the step runs again, since what it
     // installs is signed by another key, and compiles nothing -- the result
@@ -250,6 +259,13 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
             "{name}: not believed under the other certificate"
         );
     }
+    // Modules signed anew are another package, and the record says so: its
+    // SHA-256 is of the bytes dpkg installed, not of a name.
+    assert_ne!(
+        recorded(&resigned),
+        sha256,
+        "the same SHA-256 for other bytes"
+    );
 }
 
 /// Each module's signature, as the kernel reads it, believed by OpenSSL over
@@ -272,6 +288,30 @@ fn believed_and_nothing_else(at: &Path, modules: &[(String, Vec<u8>)], certifica
             "{name}: a changed module is believed"
         );
     }
+}
+
+/// The package as the build's record names it: by the SHA-256 of the file
+/// dpkg installed and the release it was built from, as no index names it
+/// (Q-084) -- noted by the step that installed it, beside the tree.
+fn recorded(assembled: &Assembled) -> String {
+    let recorded = atomos_engine::manifest::installed(
+        &assembled.rootfs,
+        &atomos_engine::index::Catalogue::default(),
+        &assembled.report.built,
+    );
+    let ours = recorded
+        .iter()
+        .find(|package| package.name == "atomos-openzfs")
+        .expect("recorded");
+    assert!(
+        ours.url.is_none()
+            && ours
+                .built_from
+                .as_ref()
+                .is_some_and(|source| source.starts_with("https://github.com/openzfs/zfs/")),
+        "{ours:?}"
+    );
+    ours.sha256.clone().expect("named by its SHA-256")
 }
 
 /// The package, as dpkg lists it, and the kernel's own lists of modules:

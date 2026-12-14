@@ -2900,7 +2900,11 @@ before it wrote there; a directory made on the way to a declared path, where
 there was none, is part of the declaration — one the step made itself, or one
 that was there and was changed, is not. The record it is
 compared with is the engine's to take: the `contract` stage fails when a
-module's code takes it. Property tests hold the order to every edge,
+module's code takes it. So are the notes of the packages atomos built
+(Q-084), which a module adds through `Rootfs::note_built` and which are
+held beside the tree, never in it: what the build's record relies on is
+never read back from a tree that the step's programs or a configuration's
+files can write. Property tests hold the order to every edge,
 to programs first and to giving the same order for the same steps however they
 are listed; the `effect` stage boots what the order builds and checks that two
 builds of the flagship example are the same bytes.

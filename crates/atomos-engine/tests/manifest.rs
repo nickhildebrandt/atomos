@@ -54,7 +54,7 @@ fn image_with(status: &str) -> Rootfs {
 
 #[test]
 fn what_dpkg_says_is_installed_is_what_the_record_lists() {
-    let packages = manifest::installed(&image_with(STATUS), &Catalogue::default());
+    let packages = manifest::installed(&image_with(STATUS), &Catalogue::default(), &[]);
     assert_eq!(
         packages,
         [
@@ -64,6 +64,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 architecture: "amd64".to_owned(),
                 sha256: None,
                 url: None,
+                built_from: None,
             },
             Package {
                 name: "zlib1g".to_owned(),
@@ -71,6 +72,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 architecture: "amd64".to_owned(),
                 sha256: None,
                 url: None,
+                built_from: None,
             },
         ],
         "installed ones only, by name: not what was removed and left its configuration, and \
@@ -79,9 +81,63 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
 }
 
 #[test]
+fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_from() {
+    // Q-084: no index names atomos-openzfs, so the step that installed it
+    // noted the SHA-256 of the file dpkg installed and the release it was
+    // built from -- which the record names it by, with no address in an
+    // archive; a package nothing names stays without a checksum, and a
+    // note of a package dpkg does not hold, or of another version, names
+    // nothing.
+    use atomos_modulekit::packages::Built;
+    let status = format!(
+        "{STATUS}\nPackage: atomos-openzfs\nStatus: install ok installed\nArchitecture: \
+         amd64\nVersion: 2.4.5\n"
+    );
+    let image = image_with(&status);
+    let source = "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz";
+    let noted = |name: &str, version: &str| Built {
+        name: name.to_owned(),
+        version: version.to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: "ab".repeat(32),
+        source: source.to_owned(),
+    };
+    let built = [
+        noted("atomos-openzfs", "2.4.4"),
+        noted("atomos-openzfs", "2.4.5"),
+        noted("absent", "1"),
+    ];
+    let packages = manifest::installed(&image, &Catalogue::default(), &built);
+    assert_eq!(
+        packages.first(),
+        Some(&Package {
+            name: "atomos-openzfs".to_owned(),
+            version: "2.4.5".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: Some("ab".repeat(32)),
+            url: None,
+            built_from: Some(source.to_owned()),
+        })
+    );
+    assert!(
+        packages[1..]
+            .iter()
+            .all(|package| package.sha256.is_none() && package.built_from.is_none()),
+        "{packages:?}"
+    );
+    // Said in the record as `built_from`, and only where there is one.
+    let json = |package: &Package| serde_json::to_value(package).expect("serialised");
+    assert_eq!(json(&packages[0])["built_from"], source);
+    assert!(json(&packages[1]).get("built_from").is_none());
+    let read: Package =
+        serde_json::from_value(json(&packages[1])).expect("a record without one reads");
+    assert_eq!(read, packages[1]);
+}
+
+#[test]
 fn an_image_without_dpkg_has_no_packages_to_record() {
     assert_eq!(
-        manifest::installed(&Rootfs::new(), &Catalogue::default()),
+        manifest::installed(&Rootfs::new(), &Catalogue::default(), &[]),
         Vec::<Package>::new()
     );
 }

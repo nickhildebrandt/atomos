@@ -182,24 +182,12 @@ fn keys_directory(keys: &Path) -> Result<()> {
 /// A directory or a file that cannot be made or written, or a key OpenSSL
 /// could not make.
 fn secure_boot_keys(keys: &Path, project: &str) -> Result<String> {
-    use crate::material::{SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY, keep_file};
-
-    if keys.join(SECURE_BOOT_KEY).exists() || keys.join(SECURE_BOOT_CERTIFICATE).exists() {
-        return Ok(format!("kept in {}", keys.display()));
-    }
     keys_directory(keys)?;
-    let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
-        .context("making the Secure Boot db key")?;
-    for (file, contents, mode) in [
-        (SECURE_BOOT_KEY, private.as_str(), 0o600),
-        (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
-    ] {
-        // Never over one that is there: one another init kept meanwhile is
-        // kept, and a key that is not its certificate's stops the first
-        // build that reads them.
-        keep_file(keys, file, contents, mode)?;
-    }
-    Ok(format!("db key and certificate made in {}", keys.display()))
+    Ok(if crate::material::secure_boot_made(keys, project)? {
+        format!("db key and certificate made in {}", keys.display())
+    } else {
+        format!("kept in {}", keys.display())
+    })
 }
 
 /// The machine's PCR policy key in `keys`, its own keys directory (decision
@@ -375,14 +363,42 @@ mod tests {
         // A db key where its directory cannot be made is not made either.
         let said = secure_boot_keys(&keys, "office").unwrap_err().to_string();
         assert_eq!(said, format!("making {}", keys.display()));
-        // One there already is kept.
+        // A pair there already is kept.
         let held = root.join("held");
-        std::fs::create_dir_all(held.join("secure-boot-db.key")).unwrap();
+        for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
+            std::fs::create_dir_all(held.join(half)).unwrap();
+        }
+        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
             format!("kept in {}", held.display()),
-            "a key there already is kept, whatever it is"
+            "a pair there already is kept, whatever it is"
         );
+        // Half of one is neither kept nor made whole: no build signs with
+        // it, and the half there may be the one a machine trusts.
+        std::fs::remove_dir(held.join("secure-boot-db.crt")).unwrap();
+        let said = secure_boot_keys(&held, "office").unwrap_err().to_string();
+        assert_eq!(
+            said,
+            format!(
+                "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
+                 signs with. Put the other half back, or remove this one and a new pair is made",
+                held.join("secure-boot-db.key").display(),
+                held.join("secure-boot-db.crt").display()
+            )
+        );
+        std::fs::remove_dir(held.join("secure-boot-db.key")).unwrap();
+        std::fs::create_dir(held.join("secure-boot-db.crt")).unwrap();
+        let said = secure_boot_keys(&held, "office").unwrap_err().to_string();
+        assert!(
+            said.starts_with(&format!(
+                "{} is there and {} is not: ",
+                held.join("secure-boot-db.crt").display(),
+                held.join("secure-boot-db.key").display()
+            )),
+            "{said}"
+        );
+        assert!(!held.join("secure-boot-db.key").exists(), "nothing made");
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();

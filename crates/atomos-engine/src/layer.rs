@@ -21,15 +21,22 @@
 //! length-prefixed, so nothing can be written to look like the start of
 //! another field, and everything is in path order, so the same change produces
 //! the same bytes (§13).
+//!
+//! Before the paths, the packages atomos built that the step installed
+//! ([`Built`]): what the build's record names each by, which the image holds
+//! beside its tree rather than in it, so a step from the cache has to bring
+//! them back as a step that ran would have noted them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 
+use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the bytes start with, so that something else is refused rather than
-/// decoded into an image. The second version marks which paths a module wrote.
-const MAGIC: &[u8; 8] = b"atomosL2";
+/// decoded into an image. The second version marks which paths a module
+/// wrote; the third holds the packages atomos built that the step installed.
+const MAGIC: &[u8; 8] = b"atomosL3";
 
 /// What kind of thing an entry records.
 const GONE: u8 = 0;
@@ -75,6 +82,16 @@ pub enum Error {
         why: String,
     },
 
+    /// A layer noting a package atomos built that no record could name by
+    /// it.
+    #[error("a layer that notes {name:?} as a package atomos built, with {why}")]
+    Unnoted {
+        /// The package's name, as the layer spells it.
+        name: String,
+        /// What is wrong with the note.
+        why: &'static str,
+    },
+
     /// A layer that read back whole and could not be put back: the image has
     /// been changed part of the way. Unlike the others, this is not a miss —
     /// running the step over a tree that is half one state and half another is
@@ -106,6 +123,23 @@ pub fn encode(image: &Rootfs, changed: &BTreeSet<String>, by_module: &BTreeSet<S
 pub fn encoded_len(image: &Rootfs, changed: &BTreeSet<String>) -> usize {
     let field = |bytes: usize| 8 + bytes;
     MAGIC.len()
+        + 8
+        + image
+            .built()
+            .iter()
+            .map(|built| {
+                [
+                    &built.name,
+                    &built.version,
+                    &built.architecture,
+                    &built.sha256,
+                    &built.source,
+                ]
+                .iter()
+                .map(|text| field(text.len()))
+                .sum::<usize>()
+            })
+            .sum::<usize>()
         + changed
             .iter()
             .map(|path| {
@@ -206,6 +240,18 @@ fn encoded(
     by_module: &BTreeSet<String>,
 ) {
     out.put(MAGIC);
+    out.put(&(image.built().len() as u64).to_le_bytes());
+    for built in image.built() {
+        for text in [
+            &built.name,
+            &built.version,
+            &built.architecture,
+            &built.sha256,
+            &built.source,
+        ] {
+            field(out, text.as_bytes());
+        }
+    }
 
     for path in changed {
         field(out, path.as_bytes());
@@ -264,7 +310,8 @@ fn encoded(
 /// it changed part of the way; any other [`Error`] if the bytes are not a
 /// layer this version reads, which leaves it untouched.
 ///
-/// Answers which of the paths the step's module wrote itself.
+/// Answers which of the paths the step's module wrote itself. The packages
+/// atomos built that the step noted are noted in the image again.
 pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
     apply_from(image, bytes, bytes.len() as u64)
 }
@@ -281,10 +328,14 @@ pub fn apply_from(
     length: u64,
 ) -> Result<BTreeSet<String>, Error> {
     let Said {
+        built,
         gone,
         kept,
         by_module,
     } = read(Reader { from, left: length })?;
+    for built in built {
+        image.note_built(built);
+    }
     for path in gone.iter().rev() {
         midway(path, image.remove(&absolute(path)))?;
     }
@@ -316,7 +367,8 @@ pub(crate) type Record = (Vec<String>, Vec<(String, Entry)>);
 /// What a layer says was taken away and what it left, read from `from` as it
 /// arrives, without putting it anywhere: for what the sandbox hands back, which
 /// the image [undergoes](atomos_modulekit::rootfs::Rootfs::undergo) rather than has
-/// restored.
+/// restored. Notes of built packages are not among it: a program in the
+/// sandbox notes none, and nothing it hands back is taken for one.
 ///
 /// # Errors
 ///
@@ -328,6 +380,8 @@ pub(crate) fn read_from(from: impl Read, length: u64) -> Result<Record, Error> {
 
 /// Everything a layer says, in the order it says it.
 struct Said {
+    /// The packages atomos built that the step noted.
+    built: Vec<Built>,
     /// The paths a step removed.
     gone: Vec<String>,
     /// The entries it left, with their paths.
@@ -342,6 +396,10 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         Ok(()) if magic == *MAGIC => {}
         Ok(()) | Err(Error::Truncated { .. }) => return Err(Error::Foreign),
         Err(error) => return Err(error),
+    }
+    let mut built = Vec::new();
+    for _ in 0..reader.count("the packages atomos built")? {
+        built.push(noted(&mut reader)?);
     }
     let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
 
@@ -394,10 +452,47 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         ));
     }
     Ok(Said {
+        built,
         gone,
         kept,
         by_module,
     })
+}
+
+/// One package atomos built, as a layer notes it: five fields, none empty,
+/// its SHA-256 in lowercase hexadecimal.
+fn noted(reader: &mut Reader<impl Read>) -> Result<Built, Error> {
+    let built = Built {
+        name: reader.string("a built package's name")?,
+        version: reader.string("a built package's version")?,
+        architecture: reader.string("a built package's architecture")?,
+        sha256: reader.string("a built package's SHA-256")?,
+        source: reader.string("a built package's source")?,
+    };
+    let unnoted = |why| Error::Unnoted {
+        name: built.name.clone(),
+        why,
+    };
+    let digest = built.sha256.len() == 64
+        && built
+            .sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    if !digest {
+        return Err(unnoted("no SHA-256 in lowercase hexadecimal"));
+    }
+    if [
+        &built.name,
+        &built.version,
+        &built.architecture,
+        &built.source,
+    ]
+    .iter()
+    .any(|field| field.is_empty())
+    {
+        return Err(unnoted("a field left empty"));
+    }
+    Ok(built)
 }
 
 /// A layer names paths the way the image keeps them; the image is written

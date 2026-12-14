@@ -76,7 +76,7 @@ use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 
 use crate::apt::{self, Local, Request};
-use crate::deb::{self, Control, Scripts};
+use crate::deb::{Control, Scripts};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "zfs";
@@ -299,7 +299,7 @@ impl Module for Zfs {
         };
         let compiled = started.elapsed();
         let package = packaged(facility, &results, &kernel)?;
-        let bytes = package.deb.len();
+        let bytes = package.deb().len();
         apt::install(build, &Request::of(DEPENDS)?)?;
         apt::install_local(build, &package)?;
         let said = format!(
@@ -307,7 +307,7 @@ impl Module for Zfs {
              {bytes} bytes in {:.1} s",
             compiled.as_secs_f64(),
             hex::encode(key),
-            package.file,
+            package.file(),
             started.elapsed().saturating_sub(compiled).as_secs_f64(),
         );
         tracing::info!("{said}");
@@ -397,7 +397,7 @@ fn built(
         .holds_only(&environment, packages)
         .map_err(refused("holding the environment to its key"))?;
     let (url, checksums) = (
-        format!("{RELEASES}/zfs-{VERSION}/{}", tarball_name()),
+        release_url(),
         format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),
     );
     let tarball = facility
@@ -429,6 +429,12 @@ fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
 /// The tarball's file name.
 fn tarball_name() -> String {
     format!("zfs-{VERSION}.tar.gz")
+}
+
+/// Where the release is, which [`SHA256`] pins: what the package is built
+/// from, and what the build's record names it by.
+fn release_url() -> String {
+    format!("{RELEASES}/zfs-{VERSION}/{}", tarball_name())
 }
 
 /// The kernel whose headers the environment has: `amd64`'s, the one
@@ -661,12 +667,8 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
         triggers: Some("activate-noawait ldconfig\n".to_owned()),
         conffiles,
     };
-    let written = deb::written(&control, &scripts, &tree, RELEASED);
-    let deb = written.map_err(|error| unsupported(format!("writing {PACKAGE}: {error}")))?;
-    Ok(Local {
-        file: format!("{PACKAGE}_{VERSION}_amd64.deb"),
-        deb,
-    })
+    Local::written((&control, &scripts), &tree, RELEASED, release_url())
+        .map_err(|error| unsupported(format!("writing {PACKAGE}: {error}")))
 }
 
 /// The package's `postinst`: `depmod` for the one kernel it adds to, so that
@@ -720,7 +722,7 @@ mod tests {
     use atomos_modulekit::facility::{Facility, Package, Pinned};
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
-    use atomos_modulekit::packages::{Chosen, Packages};
+    use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
@@ -728,8 +730,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        KEY, KEY_SHA256, OUT, RELEASED, VERSION, Zfs, commands, compressed, environment, key,
-        packaged, postinst, results, variables,
+        KEY, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, commands, compressed, environment,
+        key, packaged, postinst, results, variables,
     };
 
     /// The kernel every case builds for.
@@ -1232,17 +1234,45 @@ mod tests {
 
     #[test]
     fn a_kept_result_is_installed_without_a_build() {
-        let mut kept = Rootfs::new();
-        for name in ["spl", "zfs"] {
-            kept.write(&format!("/modules/{name}.ko"), b"\x7fELF", 0o644)
-                .expect("written");
-        }
+        let kept = || {
+            let mut kept = Rootfs::new();
+            for name in ["spl", "zfs"] {
+                kept.write(&format!("/modules/{name}.ko"), b"\x7fELF", 0o644)
+                    .expect("written");
+            }
+            kept
+        };
         let workshop = Workshop {
-            kept: Some(kept.into_entries()),
+            kept: Some(kept().into_entries()),
             ..Workshop::default()
         };
-        let (done, asked) = ran(Some(&workshop), &mut image_with(&[KERNEL]));
+        let mut image = image_with(&[KERNEL]);
+        let (done, asked) = ran(Some(&workshop), &mut image);
         done.expect("installed");
+        // Named for the build's record by the SHA-256 of the very file dpkg
+        // installed and the release it was built from (Q-084): no index
+        // names it. Noted beside the tree, and nothing of it in the tree.
+        let local = packaged(&workshop, &kept(), KERNEL).expect("packaged");
+        assert_eq!(
+            image.built(),
+            [Built {
+                name: PACKAGE.to_owned(),
+                version: VERSION.to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: hex::encode(openssl::sha::sha256(local.deb())),
+                source: format!(
+                    "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
+                     .tar.gz"
+                ),
+            }]
+        );
+        assert!(
+            !image
+                .entries()
+                .keys()
+                .any(|path| path.starts_with("var/lib/atomos")),
+            "nothing of the note is in the tree"
+        );
         assert!(
             workshop
                 .compiler
@@ -1383,8 +1413,29 @@ mod tests {
         }
     }
 
+    /// A package of atomos's of `version`, built from `source`.
+    fn local(version: &str, source: &str) -> crate::apt::Local {
+        let control = crate::deb::Control {
+            package: PACKAGE.to_owned(),
+            version: version.to_owned(),
+            architecture: "amd64".to_owned(),
+            maintainer: "atomos".to_owned(),
+            section: "kernel".to_owned(),
+            depends: Vec::new(),
+            conflicts: Vec::new(),
+            summary: "A stand-in".to_owned(),
+            description: "Nothing in it.".to_owned(),
+        };
+        let scripts = crate::deb::Scripts::default();
+        crate::apt::Local::written((&control, &scripts), &Rootfs::new(), RELEASED, source)
+            .expect("written")
+    }
+
     #[test]
-    fn a_file_that_is_no_package_s_name_is_not_installed() {
+    fn a_package_atomos_built_is_named_as_its_control_file_names_it() {
+        // The record's name, version and architecture are the control file's,
+        // the epoch kept; the file dpkg is handed is named after them, the
+        // epoch dropped, as dpkg names one.
         let machine = Machine {
             facility: None,
             refusing: None,
@@ -1392,29 +1443,71 @@ mod tests {
         };
         let (sources, written) = (Sources::new("."), Written::default());
         let mut image = image_with(&[KERNEL]);
-        for file in [
-            "atomos-openzfs.deb",
-            "../atomos-openzfs_2.4.5_amd64.deb",
-            "a_b_c.tar",
-        ] {
-            let refused = crate::apt::install_local(
-                &mut Build {
-                    image: &mut image,
-                    sources: &sources,
-                    sandbox: &machine,
-                    written: &written,
-                },
-                &crate::apt::Local {
-                    file: file.to_owned(),
-                    deb: Vec::new(),
-                },
-            )
-            .expect_err("no package's name");
-            assert!(
-                refused.to_string().contains("is not a package's file name"),
-                "{refused}"
-            );
-        }
+        let local = local("1:2.4.5-1", "https://example.org/zfs-2.4.5.tar.gz");
+        assert_eq!(local.file(), "atomos-openzfs_2.4.5-1_amd64.deb");
+        crate::apt::install_local(
+            &mut Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &machine,
+                written: &written,
+            },
+            &local,
+        )
+        .expect("installed");
+        assert_eq!(
+            image.built(),
+            [Built {
+                name: PACKAGE.to_owned(),
+                version: "1:2.4.5-1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: hex::encode(openssl::sha::sha256(local.deb())),
+                source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
+            }]
+        );
+        assert!(
+            machine
+                .asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .any(|command| command
+                    .contains("/var/cache/atomos/atomos-openzfs_2.4.5-1_amd64.deb")),
+            "dpkg is handed the file by its name"
+        );
+        // And the control file in it says the same: a package is one thing.
+        let control = String::from_utf8_lossy(local.deb()).into_owned();
+        assert!(
+            control.contains("Package: atomos-openzfs\nVersion: 1:2.4.5-1\nArchitecture: amd64\n")
+        );
+    }
+
+    #[test]
+    fn a_package_that_names_no_source_or_cannot_be_laid_is_not_installed() {
+        let machine = Machine {
+            facility: None,
+            refusing: None,
+            asked: Mutex::default(),
+        };
+        let (sources, written) = (Sources::new("."), Written::default());
+        let mut image = image_with(&[KERNEL]);
+        let refused = crate::apt::install_local(
+            &mut Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &machine,
+                written: &written,
+            },
+            &local(VERSION, ""),
+        )
+        .expect_err("no source");
+        assert!(
+            refused
+                .to_string()
+                .contains("which atomos built, names no source it was built from"),
+            "{refused}"
+        );
+        assert!(!image.exists("/var/cache/atomos"), "nothing laid");
         let mut occupied = image_with(&[KERNEL]);
         occupied
             .write("/var/cache/atomos", b"a file", 0o644)
@@ -1426,15 +1519,49 @@ mod tests {
                 sandbox: &machine,
                 written: &written,
             },
-            &crate::apt::Local {
-                file: "atomos-openzfs_2.4.5_amd64.deb".to_owned(),
-                deb: Vec::new(),
-            },
+            &local(VERSION, &super::release_url()),
         )
         .expect_err("nowhere to lay it");
         assert!(
             refused.to_string().contains("laying atomos-openzfs"),
             "{refused}"
+        );
+        // Nor one dpkg refused.
+        let refusing = Machine {
+            refusing: Some("atomos-openzfs"),
+            ..machine
+        };
+        let mut unpacked = image_with(&[KERNEL]);
+        crate::apt::install_local(
+            &mut Build {
+                image: &mut unpacked,
+                sources: &sources,
+                sandbox: &refusing,
+                written: &written,
+            },
+            &local(VERSION, &super::release_url()),
+        )
+        .expect_err("dpkg refused it");
+        assert_eq!(
+            (image.built(), occupied.built(), unpacked.built()),
+            (&[][..], &[][..], &[][..]),
+            "nothing noted of a package not installed"
+        );
+    }
+
+    #[test]
+    fn a_result_no_package_can_hold_is_refused_naming_the_package() {
+        // A link whose target ustar cannot hold, which a build of OpenZFS
+        // does not leave: refused when the package is written, not
+        // shortened.
+        let mut results = Rootfs::new();
+        let target = format!("/usr/lib/{}", "x".repeat(120));
+        results.link("/usr/lib/libzfs.so", &target).expect("linked");
+        let refused = packaged(&Workshop::default(), &results, KERNEL).expect_err("refused");
+        let said = refused.to_string();
+        assert!(
+            said.contains("writing atomos-openzfs") && said.contains(&target),
+            "{said}"
         );
     }
 
@@ -1479,8 +1606,8 @@ mod tests {
 
         let workshop = Workshop::default();
         let local = packaged(&workshop, &results, KERNEL).expect("packaged");
-        assert_eq!(local.file, format!("atomos-openzfs_{VERSION}_amd64.deb"));
-        let shipped = atomos_engine::deb::read(&local.deb).expect("a package");
+        assert_eq!(local.file(), format!("atomos-openzfs_{VERSION}_amd64.deb"));
+        let shipped = atomos_engine::deb::read(local.deb()).expect("a package");
         let paths: Vec<&str> = shipped.iter().map(|file| file.path.as_str()).collect();
         for path in [
             format!("usr/lib/modules/{KERNEL}/extra/spl.ko.xz"),
@@ -1499,17 +1626,17 @@ mod tests {
             "owned by root"
         );
         assert_eq!(
-            zfs_module_in(&local.deb),
+            zfs_module_in(local.deb()),
             Some([&b"\x7fELF zfs"[..], SIGNED].concat()),
             "signed, then compressed"
         );
         assert!(said_in(
-            &local.deb,
+            local.deb(),
             "signed with this machine's Secure Boot db key"
         ));
         assert_eq!(
-            packaged(&workshop, &results, KERNEL).expect("again").deb,
-            local.deb,
+            packaged(&workshop, &results, KERNEL).expect("again"),
+            local,
             "the same bytes from the same results"
         );
     }

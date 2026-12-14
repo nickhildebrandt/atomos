@@ -17,6 +17,7 @@
 
 use std::io::Write;
 
+use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::Rootfs;
 use openssl::sha::Sha256;
 use serde::{Deserialize, Serialize};
@@ -164,10 +165,16 @@ pub struct Package {
     /// The architecture it was built for.
     pub architecture: String,
     /// The SHA-256 of its `.deb`, as the archive's signed index names it --
-    /// absent for a package the index does not name (Q-084).
+    /// or, for a package atomos built, of the file dpkg installed; absent
+    /// for a package neither names (Q-084).
     pub sha256: Option<String>,
     /// Where that `.deb` is in the archive.
     pub url: Option<String>,
+    /// For a package atomos built, which no archive has, the source it was
+    /// built from, in place of [`Package::url`]: an address its module pins
+    /// by its digest. Left out of the record for every other package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built_from: Option<String>,
 }
 
 /// The package tooling a finished image does without (Q-402, decision
@@ -269,21 +276,43 @@ pub fn version(record: &str) -> Option<String> {
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
-/// archive's verified index names it.
+/// archive's verified index names it -- or, for a package atomos built,
+/// which no index names, as the step that installed it noted it beside the
+/// tree ([`crate::run::Report::built`]): the SHA-256 of its file and the
+/// source it was built from. Nothing in the image is taken for such a note,
+/// so nothing a step ran can name a package by one.
 ///
 /// Read from the image rather than from what was asked for: what was asked for
 /// is a list of names, and what is installed is those and everything they
 /// depend on, at the versions the archive had that day. An image with no
 /// `dpkg` database has no packages to record.
 #[must_use]
-pub fn installed(image: &Rootfs, catalogue: &crate::index::Catalogue) -> Vec<Package> {
+pub fn installed(
+    image: &Rootfs,
+    catalogue: &crate::index::Catalogue,
+    built: &[Built],
+) -> Vec<Package> {
     let mut packages: Vec<Package> = versions(image)
         .into_iter()
         .map(|((name, architecture), version)| {
-            let entry = catalogue.entry(&name, &version, &architecture);
+            if let Some(entry) = catalogue.entry(&name, &version, &architecture) {
+                return Package {
+                    sha256: Some(entry.sha256.clone()),
+                    url: Some(entry.url.clone()),
+                    built_from: None,
+                    name,
+                    version,
+                    architecture,
+                };
+            }
+            let ours = built.iter().find(|built| {
+                (&built.name, &built.version, &built.architecture)
+                    == (&name, &version, &architecture)
+            });
             Package {
-                sha256: entry.map(|entry| entry.sha256.clone()),
-                url: entry.map(|entry| entry.url.clone()),
+                sha256: ours.map(|built| built.sha256.clone()),
+                url: None,
+                built_from: ours.map(|built| built.source.clone()),
                 name,
                 version,
                 architecture,

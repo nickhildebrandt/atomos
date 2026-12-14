@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::layer;
+use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// An image with something already in it, as a laid root would be.
@@ -44,6 +45,17 @@ fn round_trip(step: impl FnOnce(&mut Rootfs)) -> (Rootfs, Rootfs) {
     let mut restored = before();
     layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
     (worked, restored)
+}
+
+/// A package atomos built, as a module notes one.
+fn noted_package() -> Built {
+    Built {
+        name: "atomos-openzfs".to_owned(),
+        version: "1:2.4.5".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: "ab".repeat(32),
+        source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
+    }
 }
 
 fn same(worked: &Rootfs, restored: &Rootfs) {
@@ -101,6 +113,30 @@ fn what_the_module_did_itself_is_said_again_when_its_layer_is_applied() {
     let said = layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
     assert_eq!(said, by_module);
     same(&worked, &restored);
+}
+
+#[test]
+fn the_packages_a_step_noted_are_noted_again_when_its_layer_is_applied() {
+    // Beside the tree, not in it: a step from the cache names its built
+    // packages to the record as the step that ran did, in the same order.
+    let other = Built {
+        name: "atomos-other".to_owned(),
+        ..noted_package()
+    };
+    let (worked, mut restored) = round_trip(|image| {
+        image.note_built(noted_package());
+        image.note_built(other.clone());
+    });
+    assert_eq!(restored.built(), [noted_package(), other.clone()]);
+    assert_eq!(restored.take_built(), worked.built());
+    assert_eq!(restored.built(), [], "taken, and then forgotten");
+    assert!(
+        !restored
+            .entries()
+            .keys()
+            .any(|path| path.contains("atomos")),
+        "nothing of them is in the tree"
+    );
 }
 
 #[test]
@@ -243,7 +279,7 @@ fn something_that_is_not_a_layer_is_refused_rather_than_decoded() {
     for bytes in [
         &b""[..],
         b"atomos",
-        b"atomosL2xxxxxxxx",
+        b"atomosL2\0\0\0\0\0\0\0\0",
         b"not a layer at all",
     ] {
         assert!(
@@ -266,10 +302,16 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
             Entry::file("contents", 0o600).with_xattr("user.a", [1, 2]),
         )
         .expect("written");
+    image.note_built(noted_package());
     let changed = image.take_changes();
     let whole = layer::encode(&image, &changed, &changed);
+    // A layer whose paths are cut off whole, after its notes, is a layer of
+    // a step that changed nothing: the one prefix that reads.
+    let mut only_noted = Rootfs::new();
+    only_noted.note_built(noted_package());
+    let notes = layer::encode(&only_noted, &BTreeSet::new(), &BTreeSet::new()).len();
 
-    for length in 9..whole.len() {
+    for length in (9..whole.len()).filter(|length| *length != notes) {
         let mut restored = before();
         assert!(
             layer::apply(&mut restored, &whole[..length]).is_err(),
@@ -282,7 +324,8 @@ fn a_layer_that_stops_in_the_middle_is_refused() {
 /// A forged layer: a path, a kind, and whatever follows it.
 fn forged(path: &[u8], kind: u8, tail: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    out.extend_from_slice(b"atomosL2");
+    out.extend_from_slice(b"atomosL3");
+    out.extend_from_slice(&0u64.to_le_bytes());
     out.extend_from_slice(&(path.len() as u64).to_le_bytes());
     out.extend_from_slice(path);
     out.push(kind);
@@ -329,7 +372,8 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
     // Nothing this project writes produces one; a file somebody put in the
     // cache directory by hand would.
     let mut forged = Vec::new();
-    forged.extend_from_slice(b"atomosL2");
+    forged.extend_from_slice(b"atomosL3");
+    forged.extend_from_slice(&0u64.to_le_bytes());
     let path = b"../outside";
     forged.extend_from_slice(&(path.len() as u64).to_le_bytes());
     forged.extend_from_slice(path);
@@ -344,6 +388,79 @@ fn a_layer_naming_a_path_an_image_cannot_hold_is_refused() {
         panic!("a layer cannot name a path outside the image");
     };
     assert!(error.to_string().contains("outside"), "{error}");
+}
+
+#[test]
+fn a_note_no_record_could_name_a_package_by_is_refused() {
+    // Nothing this project writes produces one; a file somebody put in the
+    // cache directory by hand would, and the record would then name a
+    // package by it.
+    let noted = |built: &Built| {
+        let mut image = Rootfs::new();
+        image.note_built(built.clone());
+        layer::encode(&image, &BTreeSet::new(), &BTreeSet::new())
+    };
+    for (bad, why) in [
+        (
+            Built {
+                sha256: "ab".repeat(31),
+                ..noted_package()
+            },
+            "no SHA-256",
+        ),
+        (
+            Built {
+                sha256: "AB".repeat(32),
+                ..noted_package()
+            },
+            "no SHA-256",
+        ),
+        (
+            Built {
+                sha256: "g0".repeat(32),
+                ..noted_package()
+            },
+            "no SHA-256",
+        ),
+        (
+            Built {
+                name: String::new(),
+                ..noted_package()
+            },
+            "a field left empty",
+        ),
+        (
+            Built {
+                version: String::new(),
+                ..noted_package()
+            },
+            "a field left empty",
+        ),
+        (
+            Built {
+                architecture: String::new(),
+                ..noted_package()
+            },
+            "a field left empty",
+        ),
+        (
+            Built {
+                source: String::new(),
+                ..noted_package()
+            },
+            "a field left empty",
+        ),
+    ] {
+        let mut image = before();
+        let Err(error) = layer::apply(&mut image, &noted(&bad)) else {
+            panic!("{bad:?} names no package the record could");
+        };
+        assert!(error.to_string().contains(why), "{bad:?}: {error}");
+        assert_eq!(image.built(), [], "nothing noted");
+    }
+    let mut image = before();
+    layer::apply(&mut image, &noted(&noted_package())).expect("a note that names it");
+    assert_eq!(image.built(), [noted_package()]);
 }
 
 #[test]
@@ -395,6 +512,7 @@ fn a_layer_is_exactly_as_long_as_was_worked_out_before_it_was_written() {
         )
         .expect("restored");
     image.remove("/etc/motd").expect("removed");
+    image.note_built(noted_package());
     let changed = image.take_changes();
 
     let written = layer::encode(&image, &changed, &changed);

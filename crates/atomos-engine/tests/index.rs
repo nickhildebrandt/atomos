@@ -141,8 +141,13 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
 
 // --- the record and the bill of materials ------------------------------------
 
-/// A build's record of an image holding these two packages, one the index
-/// names and one it does not.
+/// The source of [`record`]'s package atomos built.
+const BUILT_FROM: &str =
+    "https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5.tar.gz";
+
+/// A build's record of an image holding these three packages: one the
+/// index names, one it does not, and one atomos built, which the step that
+/// installed it noted (Q-084).
 fn record() -> atomos_engine::manifest::Manifest {
     let mut image = atomos_modulekit::rootfs::Rootfs::new();
     image
@@ -151,14 +156,23 @@ fn record() -> atomos_engine::manifest::Manifest {
             b"Package: zlib1g\nStatus: install ok installed\nArchitecture: amd64\n\
               Version: 1:1.3.dfsg+really1.3.1-1+b1\n\n\
               Package: libstdc++6\nStatus: install ok installed\nArchitecture: amd64\n\
-              Version: 14.2.0-19\n",
+              Version: 14.2.0-19\n\n\
+              Package: atomos-openzfs\nStatus: install ok installed\nArchitecture: amd64\n\
+              Version: 2.4.5\n",
             0o644,
         )
         .expect("written");
+    let noted = atomos_modulekit::packages::Built {
+        name: "atomos-openzfs".to_owned(),
+        version: "2.4.5".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: "be".repeat(32),
+        source: BUILT_FROM.to_owned(),
+    };
     let catalogue = index::read(&[named()], &Cache::none(), &served)
         .expect("read")
         .0;
-    let packages = atomos_engine::manifest::installed(&image, &catalogue);
+    let packages = atomos_engine::manifest::installed(&image, &catalogue, &[noted]);
     {
         atomos_engine::manifest::Manifest {
             atomos: "0.1.0",
@@ -198,6 +212,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                     "http://deb.debian.org/debian/pool/main/b/busybox/busybox-static.deb"
                         .to_owned(),
                 ),
+                built_from: None,
             }],
             warnings: Vec::new(),
         }
@@ -299,8 +314,8 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let components = sbom["components"].as_array().expect("components");
     assert_eq!(
         components.len(),
-        4,
-        "the qcow2 that holds the image, two packages installed and the one the \
+        5,
+        "the qcow2 that holds the image, three packages installed and the one the \
          initramfs carries"
     );
     let qcow2 = components
@@ -337,6 +352,22 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
         other.get("hashes").is_none() && other.get("externalReferences").is_none(),
         "no checksum and no place said where none is known"
     );
+    // atomos's own package, which no archive supplies: by the file dpkg
+    // installed and the source it was built from, under atomos's namespace.
+    let zfs = components
+        .iter()
+        .find(|component| component["name"] == "atomos-openzfs")
+        .expect("listed");
+    assert!(zfs.get("supplier").is_none(), "Debian did not supply it");
+    assert_eq!(zfs["hashes"][0]["content"], "be".repeat(32));
+    assert_eq!(
+        zfs["purl"],
+        "pkg:deb/atomos/atomos-openzfs@2.4.5?arch=amd64&distro=trixie"
+    );
+    assert_eq!(
+        zfs["externalReferences"],
+        serde_json::json!([{"type": "source-distribution", "url": BUILT_FROM}])
+    );
     // The image holds each package; the disk holds the image. Every reference named is one the document has.
     let dependencies = sbom["dependencies"].as_array().expect("dependencies");
     assert_eq!(dependencies.len(), 2);
@@ -346,7 +377,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
             .as_array()
             .expect("a list")
             .len(),
-        3
+        4
     );
     assert_eq!(dependencies[1]["ref"], "output-qcow2");
     assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));

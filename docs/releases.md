@@ -33,10 +33,10 @@ the package depends on:
 sudo apt install ./atomos_0.1.0~nightly.20261213-1_amd64.deb
 ```
 
-On any other system atomos may be built from source --
-`cargo build --release -p atomos-cli -p atomos-init -p atomos-testd
--p atomos-keyring -p atomos-dyndns -p atomos-pools`, the programs in
-`target/release` beside each other -- and is not supported.
+atomos may also be built from source, the programs in `target/release`
+beside each other, as [building atomos](building.md) shows on Debian 13 --
+the toolchain, the host's setup, and the package made and checked as a
+release's is. On any other system it is not supported.
 
 ## The release key
 

@@ -81,7 +81,8 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
 /// its project's vault, made as an operator makes it, into which the build
 /// makes the internal CA's root -- its clock is served over NTS with a
 /// certificate of that root (Q-263) -- and its own, which the build makes
-/// from it and the image carries. The machine's file, and the passphrase
+/// from it and the image carries; the db certificate it was signed under
+/// beside that root. The machine's file, and the passphrase
 /// its own vault opens by.
 pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     let gateway = as_a_project(
@@ -104,6 +105,16 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
         (false, None),
         &[PASSPHRASE],
     );
+    // The db certificate the build signed under (`atomos_build`'s keys),
+    // beside the instance's root, the one keys directory an image is tested
+    // under: firmware that trusts another would start nothing, and `atomos
+    // test` refuses the image's boot loader before it boots (commit
+    // 91718bcc).
+    std::fs::copy(
+        at.join("keys").join("secure-boot-db.crt"),
+        at.join("atomos.project.keys").join("secure-boot-db.crt"),
+    )
+    .expect("the db certificate the image was signed under");
     (gateway, vault_secret(at, "passphrase_gateway"))
 }
 

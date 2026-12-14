@@ -714,3 +714,100 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
 
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
+
+// --- the packages atomos built, noted beside the tree -------------------
+
+/// A module of two steps, each writing a file of its own and noting a
+/// version of the same package atomos built.
+struct Noting;
+
+impl atomos_modulekit::module::Module for Noting {
+    fn id(&self) -> &'static str {
+        "notes"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(["1", "2"]
+            .map(|version| {
+                atomos_modulekit::step::Step::new(
+                    "notes",
+                    format!("install version {version}"),
+                    atomos_modulekit::limit::Limit::minutes(1),
+                )
+                .with("version", version)
+                .reads_nothing()
+                .writes(atomos_modulekit::effects::Place::path(format!(
+                    "/etc/{version}"
+                )))
+            })
+            .into())
+    }
+    fn run(
+        &self,
+        step: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        let version = &step.inputs["version"];
+        build
+            .image
+            .write(&format!("/etc/{version}"), b"x", 0o644)
+            .map_err(|source| atomos_modulekit::module::Error::tree("notes", "writing", source))?;
+        build.image.note_built(noted(version));
+        Ok(())
+    }
+}
+
+/// The package [`Noting`] notes, of `version`.
+fn noted(version: &str) -> atomos_modulekit::packages::Built {
+    atomos_modulekit::packages::Built {
+        name: "atomos-example".to_owned(),
+        version: version.to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: version.repeat(64),
+        source: "https://example.org/example.tar.gz".to_owned(),
+    }
+}
+
+#[test]
+fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
+    // The record names a package atomos built by what its step noted (Q-084):
+    // a step from the cache notes it again, as the step that ran did, and a
+    // later step's note of the same package is the one that stands.
+    use atomos_engine::{plan, run};
+
+    let workspace = common::directory("noted-build");
+    let cache = cache_at(&workspace);
+    let mut registry = atomos_modulekit::registry::Registry::new();
+    registry.add(Box::new(Noting)).expect("registers");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
+    let built = || {
+        let mut image = Rootfs::new();
+        let report = run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            &atomos_modulekit::sandbox::Refusing,
+            &cache,
+        )
+        .expect("built");
+        assert_eq!(image.built(), [], "taken out of the image, step by step");
+        report
+    };
+    let ran = built();
+    assert_eq!(ran.from_cache, [false, false]);
+    assert_eq!(ran.built, [noted("2")]);
+    let again = built();
+    assert_eq!(again.from_cache, [true, true]);
+    assert_eq!(again.built, ran.built);
+}

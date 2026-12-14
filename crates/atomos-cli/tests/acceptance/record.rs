@@ -198,7 +198,9 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
 
 /// The root laid from Debian's packages before anything else was installed
 /// (Q-375): the first step of the plan, and every package the image holds
-/// recorded with the SHA-256 the index names -- as many as the report says.
+/// recorded with the SHA-256 the index names and its address in the archive
+/// -- or, for one atomos built, the SHA-256 of its file and the source it
+/// was built from (Q-084) -- as many as the report says.
 fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
     let packages = manifest["packages"].as_array().expect("a list of packages");
     let steps = manifest["steps"].as_array().expect("a list of steps");
@@ -213,10 +215,9 @@ fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
         "the root comes first: {steps:?}"
     );
     assert!(
-        packages
-            .iter()
-            .all(|package| package["sha256"].is_string() && package["url"].is_string()),
-        "every package by the file the index names: {packages:?}"
+        packages.iter().all(|package| package["sha256"].is_string()
+            && (package["url"].is_string() != package["built_from"].is_string())),
+        "every package by the file the index names, or atomos built: {packages:?}"
     );
     assert!(
         report_line(said, "Packages").starts_with(&format!(
@@ -229,18 +230,22 @@ fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
 }
 
 /// Each package with the checksum of its `.deb`, as the archive's signed
-/// index names it (Q-084) -- every one, or the build said which not: a
-/// package the archive no longer has at all, which no upgrade brings up to it.
+/// index names it, or as the step that built it noted it (Q-084) -- every
+/// one, or the build said which not: a package the archive no longer has at
+/// all, which no upgrade brings up to it.
 fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str) {
     let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
-        let checksummed = sha256.len() == 64
-            && package["url"].as_str().is_some_and(|url| {
-                std::path::Path::new(url)
-                    .extension()
-                    .is_some_and(|ending| ending == "deb")
-            });
+        let from_the_archive = package["url"].as_str().is_some_and(|url| {
+            std::path::Path::new(url)
+                .extension()
+                .is_some_and(|ending| ending == "deb")
+        });
+        let built = package["built_from"]
+            .as_str()
+            .is_some_and(|source| source.starts_with("https://"));
+        let checksummed = sha256.len() == 64 && (from_the_archive || built);
         if !checksummed {
             assert!(
                 package["sha256"].is_null() && package["url"].is_null(),

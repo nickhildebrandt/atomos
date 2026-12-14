@@ -1122,6 +1122,7 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: None,
             url: None,
+            built_from: None,
         }
     }
 

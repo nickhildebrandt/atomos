@@ -1376,10 +1376,12 @@ check_modules_leave_the_record() {
     # reading and writing, and taking that record is the engine's, once per
     # step. A module that took it would erase what it did from the check --
     # and its writes from the layer the cache keeps -- and nothing at run time
-    # could tell.
+    # could tell. The same for the packages atomos built that a step noted
+    # (Q-084): a module that took the notes would leave the record without
+    # the checksum it names such a package by.
     local modules="$REPO_ROOT/crates/atomos-modules/src"
     [ -d "$modules" ] || { note "no modules yet"; return; }
-    local pattern='\b(take_changes|take_looked_at)\b'
+    local pattern='\b(take_changes|take_looked_at|take_built)\b'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue

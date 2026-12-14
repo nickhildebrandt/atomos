@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Package, Pinned};
-use atomos_modulekit::packages::{Chosen, Packages, Root};
+use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
@@ -222,6 +222,26 @@ pub struct Report {
     /// as the run knows it (Q-312) -- [`crate::miss::explained`] says the
     /// rest from the record of the build before.
     pub missed: Vec<crate::miss::Miss>,
+
+    /// The packages atomos built that the steps installed, as the steps
+    /// noted them, whether a step ran or came from the cache: what the
+    /// build's record names each by, which no index does (Q-084). One per
+    /// name and architecture, as dpkg holds one: a later step's note of the
+    /// same package is the one that stands.
+    pub built: Vec<Built>,
+}
+
+impl Report {
+    /// What a step noted, taken out of the image, after what the steps before
+    /// it noted.
+    fn noted(&mut self, image: &mut Rootfs) {
+        for built in image.take_built() {
+            self.built.retain(|noted| {
+                (&noted.name, &noted.architecture) != (&built.name, &built.architecture)
+            });
+            self.built.push(built);
+        }
+    }
 }
 
 /// What a build gives its steps' programs in place of a network (§15.5): the
@@ -1026,6 +1046,7 @@ pub fn watched(
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
             report.wrote.push(by_module);
+            report.noted(image);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
@@ -1059,6 +1080,9 @@ pub fn watched(
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
             cache.keep(&stored, image, &changed, &by_module)
         });
+        // Kept with the step's layer first, so that a step from the cache
+        // notes them again.
+        report.noted(image);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());

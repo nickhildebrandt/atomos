@@ -38,8 +38,8 @@ use acceptance::atomos_test::{
     zfs_loaded_under_secure_boot,
 };
 use acceptance::backup::{
-    BACKED_UP_CONFIGURATION, damaged, held_as_one_moment, keeper_booted, kept_and_checked,
-    kept_as_it_was, the_backup_is_on_its_target_and_restores, written_while_backed_up,
+    BACKED_UP_CONFIGURATION, held_as_one_moment, keeper_booted, kept_and_checked,
+    restored_then_damaged, the_backup_is_on_its_target_and_restores, written_while_backed_up,
 };
 use acceptance::booted::{
     NOT_BUILT_YET, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
@@ -48,7 +48,7 @@ use acceptance::booted::{
 use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, enrolled_firmware, every_machine_keyed, listed_on,
-    output, shipped, signed_as_built, signing_keys, started_from, tested, wire,
+    machine_keys, output, shipped, signed_as_built, signing_keys, started_from, tested, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, a_free_port, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -724,14 +724,7 @@ fn a_restore_of_the_newest_backup_is_checked_and_a_damaged_backup_fails_it() {
     // repository damaged on the target, and the check asked again fails.
     let at = workspace("backup-checked");
     let (mut machine, said, target) = keeper_booted(&at, kept_and_checked, true);
-    kept_as_it_was(&said, &target, &at);
-    damaged(&target);
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
-    assert!(
-        again.contains("TESTD failed backup:restorable/data "),
-        "a damaged backup passed its check:\n{}",
-        tail(&again)
-    );
+    restored_then_damaged(&mut machine, &said, &target, &at);
 }
 
 #[test]
@@ -1578,7 +1571,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // Tested as an image is (Q-170): the vault it was built with named, a
     // copy of which it is handed, opened by the machine's own passphrase,
     // and the keys directory the instance's root is in, which the sites of
-    // the internal CA's are asked by.
+    // the internal CA's are asked by -- the db certificate the image was
+    // signed under beside it ([`gateway_as_it_ships`]).
     let (vault, keys) = (
         at.join("keys").join("vault").display().to_string(),
         at.join("atomos.project.keys").display().to_string(),
@@ -2382,15 +2376,20 @@ fn atomos_install_beside_another_system_leaves_its_partition_as_it_was_and_start
     // pool: the other system's partition is the same bytes after, and the
     // disk starts atomos, every claim holding.
     let at = workspace("atomos-install-beside");
-    let (disk, theirs, theirs_at) = installed_beside_another_system(&at);
+    let (disk, keys, theirs, theirs_at) = installed_beside_another_system(&at);
     assert!(
         read_at(&disk, theirs_at, &theirs) == theirs,
         "their partition changed"
     );
+    // Under the keys it was installed with, whose db certificate signed its
+    // boot loader (commit 91718bcc).
+    let keys = keys.display().to_string();
     let (said, passed) = atomos_test_told(
         &disk,
         &at,
         &[
+            "--keys",
+            &keys,
             "--yes",
             "--leave-out",
             "breaking",
@@ -2677,10 +2676,15 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     // ESP, the machine's ID beside it.
     let read = atomos_image::read::image(&disk).expect("a disk image with a UKI");
     assert_eq!(read.format, atomos_image::read::Format::Raw);
+    // Under the keys it was installed with, whose db certificate signed its
+    // boot loader (commit 91718bcc).
+    let keys = machine_keys(&project, "box").display().to_string();
     let (said, passed) = atomos_test_told(
         &disk,
         &at,
         &[
+            "--keys",
+            &keys,
             "--yes",
             "--leave-out",
             "breaking",

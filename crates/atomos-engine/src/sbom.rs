@@ -145,7 +145,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
     );
     for (number, (package, part)) in parts.enumerate() {
         let reference = format!("package-{number}-{}", identifier(&package.name));
-        components.push(debians(&reference, package, &record.release, part));
+        components.push(installed(&reference, package, &record.release, part));
         contained.push(reference);
     }
     dependencies.insert(
@@ -208,36 +208,44 @@ fn sha256(hex: &str) -> Vec<Hash> {
     }]
 }
 
-/// One of Debian's packages, with its package URL and, where the archive's
-/// index named it, its checksum and where it is.
-fn debians(
+/// One installed package, with its package URL and, where it is known, its
+/// checksum and where it came from: one of Debian's, by where the archive's
+/// index names it; or one atomos built (Q-084), supplied by no archive, by
+/// the source it was built from -- under a namespace of atomos's own, for a
+/// Debian package it is not.
+fn installed(
     reference: &str,
     package: &crate::manifest::Package,
     release: &str,
     part: Option<&'static str>,
 ) -> Component {
+    let (supplier, namespace) = match package.built_from {
+        Some(_) => (None, "atomos"),
+        None => (Some(Supplier { name: "Debian" }), "debian"),
+    };
+    let distribution = package.url.iter().map(|url| ExternalReference {
+        kind: "distribution",
+        url: url.clone(),
+    });
+    let source = package.built_from.iter().map(|url| ExternalReference {
+        kind: "source-distribution",
+        url: url.clone(),
+    });
     Component {
         kind: "library",
         reference: reference.to_owned(),
-        supplier: Some(Supplier { name: "Debian" }),
+        supplier,
         name: package.name.clone(),
         version: Some(package.version.clone()),
         hashes: package.sha256.as_deref().map_or_default(sha256),
         purl: Some(format!(
-            "pkg:deb/debian/{}@{}?arch={}&distro={}",
+            "pkg:deb/{namespace}/{}@{}?arch={}&distro={}",
             encoded(&package.name),
             encoded(&package.version),
             encoded(&package.architecture),
             encoded(release)
         )),
-        external_references: package
-            .url
-            .iter()
-            .map(|url| ExternalReference {
-                kind: "distribution",
-                url: url.clone(),
-            })
-            .collect(),
+        external_references: distribution.chain(source).collect(),
         properties: part
             .map(|value| Property {
                 name: "atomos:part",

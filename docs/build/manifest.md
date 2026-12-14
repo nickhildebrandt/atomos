@@ -40,7 +40,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
-| `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package the index does not name has neither, and the build says which |
+| `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package atomos built itself, which no archive has -- `atomos-openzfs` -- is named by the SHA-256 of the `.deb` dpkg installed, `url` `null`, and `built_from`: the address of the source it was built from, which its module pins by its digest (Q-084); `built_from` is left out of every other package. A package neither names has no checksum and no address, and the build says which |
 | `tooling` | The package tooling the finished image does without ([the package tooling taken out](packages.md#6-the-package-tooling-taken-out), [decision 0064](../decisions/0064-the-package-free-image.md)): `removed`, the packages taken out by name -- `packages` still names each, as what dpkg installed and the lock list a build from the record lays -- and `kept`, each package of the tooling that stayed, as its `package` and `because`, what kept it: a package's hard dependency on it (`git depends on perl`), or a step that asked for it by name. What a package of the image needs is a part of the image, and the build says nothing of it; this is where it is traced. Both lists empty where the image had no tooling |
 | `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, and `acknowledged`, the configuration's reason, where it acknowledged it. Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 
@@ -57,8 +57,25 @@ archive.
 
 Since every package, the root's among them, is installed from the indexes
 the build verified, every package whose version the archive still has is
-one its index names. What is left without a checksum is a package the archive no longer has
-at all -- taken out of the release, or renamed -- and the build says which
+one its index names. A package atomos built is installed by the step that
+built it, which notes its name, version and architecture as its control
+file gives them, the SHA-256 of the very file dpkg installs and the source
+it was built from. The note is held beside the image's tree, never in it,
+and kept with the step's result in the cache: nothing a step runs, and no
+file a configuration places, can add to it or change it.
+
+That SHA-256 is of a file no archive keeps and the image does not carry:
+the `.deb` is laid for dpkg and taken away again. It is checked by building
+again. The package is the same bytes from the same source, the same
+kernel's headers and the same db key, and a second build gives the same
+SHA-256 (held by the OpenZFS build test, which builds twice). A build from
+the record (`atomos build --from-record`) is refused where the SHA-256
+differs. Another db key signs other modules, and so makes another package
+with another SHA-256.
+
+What is left without a checksum is a
+package the archive no longer has at all -- taken out of the release, or
+renamed -- and the build says which
 ([`packages-without-checksum`](../warnings/packages-without-checksum.md)).
 
 ## The bill of materials
@@ -70,7 +87,10 @@ as a file by its own, which depends on the image; every package of the record
 with its version, a package URL
 (`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the SHA-256 of
 its `.deb` and where that is, supplied by Debian, the initramfs's marked as
-such. Licences are not asserted, because nothing here reads them. Made
+such. A package atomos built is supplied by no archive: its package URL is
+under atomos's own namespace (`pkg:deb/atomos/...`), with the SHA-256 of its
+`.deb` and the source it was built from as its `source-distribution`; its
+pedigree and formulation are still to come (roadmap M15.25). Licences are not asserted, because nothing here reads them. Made
 from the record, so the two cannot say different things, and held to
 CycloneDX's own JSON schema, vendored with its checksums, by a unit test --
 which also refuses a broken one. The serial number is a UUID made from the

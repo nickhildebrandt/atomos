@@ -414,7 +414,6 @@ pub(crate) fn signing_keys(keys: &Path) {
 /// project sign with when no `--keys` names others. A machine with a key
 /// there already keeps it.
 pub(crate) fn every_machine_keyed(project: &Path) {
-    let keys = project.join(Path::new(atomos_config::project::FILE).with_extension("keys"));
     for entry in std::fs::read_dir(project).expect("the project's directory") {
         let file = entry.expect("an entry").file_name();
         if let Some(machine) = file
@@ -422,9 +421,18 @@ pub(crate) fn every_machine_keyed(project: &Path) {
             .filter(|&name| name != atomos_config::project::FILE)
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
         {
-            signing_keys(&keys.join(machine));
+            signing_keys(&machine_keys(project, machine));
         }
     }
+}
+
+/// Where the project in `project` keeps the keys of its machine `machine`
+/// -- `atomos.project.keys/<machine>/` -- which its builds and installs
+/// sign with: the keys `atomos test` of what they wrote is named.
+pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
+    project
+        .join(Path::new(atomos_config::project::FILE).with_extension("keys"))
+        .join(machine)
 }
 
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol

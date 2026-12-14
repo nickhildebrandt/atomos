@@ -34,6 +34,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::packages::Built;
+
 /// Who owns something in the image.
 ///
 /// A pair rather than two arguments, because a call that takes two adjacent
@@ -157,6 +159,14 @@ pub struct Rootfs {
     /// file is checked against this (§11c), whether or not the step also ran
     /// the sandbox.
     by_modules: BTreeSet<String>,
+
+    /// The packages atomos built that a module installed since somebody last
+    /// asked ([`Built`]): what the build's record names each by, in place of
+    /// the archive's index, which does not name it (Q-084). Held beside the
+    /// tree rather than in it, so that nothing a step runs in the sandbox,
+    /// and no module writing a file where a configuration says, can add to
+    /// it or change it: only [`Self::note_built`] can.
+    built: Vec<Built>,
 
     /// The directories that appeared where there were none, since somebody
     /// last asked, without a module making them itself: on the way to a path
@@ -323,6 +333,7 @@ impl Rootfs {
             // wrote and nothing else.
             changed: BTreeSet::new(),
             by_modules: BTreeSet::new(),
+            built: Vec::new(),
             new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
             tree: Tree::default(),
@@ -392,6 +403,25 @@ impl Rootfs {
     #[must_use]
     pub fn by_modules(&self) -> &BTreeSet<String> {
         &self.by_modules
+    }
+
+    /// Note a package atomos built, which a module has just installed: the
+    /// one way a [`Built`] gets to the build's record.
+    pub fn note_built(&mut self, built: Built) {
+        self.built.push(built);
+    }
+
+    /// The packages noted since the last [`Self::take_built`], in the order
+    /// they were noted: what the cache keeps beside a step's changes.
+    #[must_use]
+    pub fn built(&self) -> &[Built] {
+        &self.built
+    }
+
+    /// The packages noted since the last time this was asked, and then
+    /// forgotten. The caller is the engine, once per step.
+    pub fn take_built(&mut self) -> Vec<Built> {
+        std::mem::take(&mut self.built)
     }
 
     /// Take back the record of what modules wrote, to what it was before.

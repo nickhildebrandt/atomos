@@ -720,7 +720,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
     let held = |installed: &[(&str, &str)]| {
         lock::held(
             Some(&locking),
-            &tree(installed),
+            (&tree(installed), &[]),
             (&catalogue(), None),
             &Asked::Nothing,
         )
@@ -759,7 +759,12 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
     );
     // A build of no lock list is held to none.
     assert_eq!(
-        lock::held(None, &tree(&[]), (&catalogue(), None), &Asked::Nothing),
+        lock::held(
+            None,
+            (&tree(&[]), &[]),
+            (&catalogue(), None),
+            &Asked::Nothing
+        ),
         Ok(None)
     );
 }
@@ -782,11 +787,15 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             architecture: "amd64".to_owned(),
             sha256: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).sha256),
             url: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).url),
+            built_from: None,
         },
     };
     let left = lock::held(
         Some(&locking),
-        &tree(&[("vim", "2:9.1.1230-3"), ("base-files", "13.8")]),
+        (
+            &tree(&[("vim", "2:9.1.1230-3"), ("base-files", "13.8")]),
+            &[],
+        ),
         (&catalogue(), Some(&shell)),
         &asked,
     )
@@ -816,7 +825,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             lock: office(),
             ..locking
         }),
-        &tree(&[("vim", "2:9.1.1230-3")]),
+        (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
         (&catalogue(), None),
         &asked,
     )

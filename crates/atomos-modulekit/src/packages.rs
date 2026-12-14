@@ -94,3 +94,24 @@ pub trait Packages: Sync {
     /// or holds what no tree can.
     fn extract(&self, image: &mut Rootfs, packages: &[Chosen]) -> Result<Vec<String>, Refusal>;
 }
+
+/// A package atomos built itself and a module installed, as the build's
+/// record names it: by the SHA-256 of its `.deb` and the source it was built
+/// from, where a package of the archive's is named by the index's SHA-256 and
+/// its address there (Q-084). Noted through
+/// [`Rootfs::note_built`](crate::rootfs::Rootfs::note_built), beside the
+/// tree and never in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    /// Its name, as its control file gives it.
+    pub name: String,
+    /// Its version, as its control file gives it, the epoch included.
+    pub version: String,
+    /// The architecture it is built for, as its control file gives it.
+    pub architecture: String,
+    /// The SHA-256 of its `.deb`, in lowercase hexadecimal.
+    pub sha256: String,
+    /// The address of the source it was built from, which the module that
+    /// built it pins by its digest.
+    pub source: String,
+}

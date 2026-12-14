@@ -48,11 +48,12 @@ sudo apt install ./atomos_<version>_amd64.deb
 ```
 
 apt installs what it depends on: Debian 13's C library, OpenSSL, zstd, xz,
-zlib and jemalloc. On any other system atomos may be built from source with
-`cargo build --release` -- the command line and the programs it puts into
-images, `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns` and
-`atomos-pools`, side by side in `target/release` -- and is not supported or
-tested there.
+zlib and jemalloc. atomos may also be built from source -- the command line
+and the programs it puts into images, `atomos-init`, `atomos-testd`,
+`atomos-keyring`, `atomos-dyndns` and `atomos-pools`, side by side in
+`target/release` -- as [building atomos](docs/building.md) shows on Debian
+13: the toolchain, the host's setup and the package. On any other system it
+is not supported or tested.
 
 ## Where to start
 

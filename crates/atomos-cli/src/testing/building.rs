@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_image::read::{self};
 use atomos_output::Output;
 
@@ -38,15 +38,10 @@ pub(super) fn prober(
     }
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
+    let keys = own_keys(&config)?;
     let made = crate::build::build(
         &crate::reading::Place::File(config.clone()),
-        &Where {
-            output: Some(&named),
-            init: asked.building.init,
-            cache: Some(&cache),
-            cache_size: asked.building.cache_size,
-            ..Where::default()
-        },
+        &prober_where(&asked.building, &named, &cache, &keys),
         crate::Inputs::NOW,
         Wanted::WhatShips,
         (output, asked.asking),
@@ -59,6 +54,27 @@ pub(super) fn prober(
     let shipped = read::image(&disk)?;
     let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
     Ok((disk, fitted))
+}
+
+/// What the prober is built with: written to `named`, kept in its own
+/// `cache` and signed with its own `keys` -- of what the test was given,
+/// only the init and how much the cache may keep. Never the project's keys,
+/// nor its keyring, settings or programs: the prober is no machine of the
+/// project ([`own_keys`]).
+fn prober_where<'a>(
+    building: &Where<'a>,
+    named: &'a PathBuf,
+    cache: &'a PathBuf,
+    keys: &'a PathBuf,
+) -> Where<'a> {
+    Where {
+        output: Some(named),
+        init: building.init,
+        cache: Some(cache),
+        cache_size: building.cache_size,
+        keys: Some(keys),
+        ..Where::default()
+    }
 }
 
 /// The prober's own cache, in its directory `at` beside the test's cache
@@ -94,6 +110,66 @@ fn own_cache(root: &Path, at: &Path) -> Result<PathBuf> {
         }
     }
     Ok(cache)
+}
+
+/// The keys the prober `config` is built with, beside it in the cache:
+/// every build signs with a db key and a PCR policy key (Q-405, decisions
+/// 0063 and 0065), and these are the prober's own, made the first time and
+/// kept with its build -- never the project's. The prober is no machine of
+/// the project: what the test boots of it is signed again with the run's
+/// own key ([`super::enrolling`]), and a test instrument signed with the
+/// project's db key would start on every machine that trusts it. Made
+/// under the prober's lock, all three in a directory of their own beside
+/// and that renamed into place: a test stopped while making them leaves no
+/// half of a set where the build reads one.
+///
+/// # Errors
+///
+/// A directory of keys somebody else could write to, a set that is not
+/// whole -- named, with the directory to remove, as nothing else holds
+/// these keys -- or one that cannot be made.
+fn own_keys(config: &Path) -> Result<PathBuf> {
+    use crate::material::{PCR_POLICY_KEY, SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY};
+
+    let keys = crate::material::beside(config);
+    if std::fs::symlink_metadata(&keys).is_err() {
+        made_whole(&keys)?;
+    }
+    crate::material::given(&keys, &[])
+        .with_context(|| format!("reading the prober's keys in {}", keys.display()))?;
+    let missing: Vec<&str> = [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE, PCR_POLICY_KEY]
+        .into_iter()
+        .filter(|file| std::fs::symlink_metadata(keys.join(file)).is_err())
+        .collect();
+    if !missing.is_empty() {
+        bail!(
+            "{} holds no {}: not the set of keys the prober is built with. They are its own \
+             and trusted by nothing else: remove {} and the next test makes them again",
+            keys.display(),
+            missing.join(" and no "),
+            keys.display()
+        );
+    }
+    Ok(keys)
+}
+
+/// The prober's keys made into a directory beside `keys` and renamed to
+/// it once all three are written: a rename puts the whole set in place or
+/// none of it. What a test stopped making before is taken away first --
+/// under the prober's lock, nobody else is making it.
+fn made_whole(keys: &Path) -> Result<()> {
+    let mut making = keys.as_os_str().to_owned();
+    making.push(".partial");
+    let making = PathBuf::from(making);
+    if std::fs::symlink_metadata(&making).is_ok() {
+        std::fs::remove_dir_all(&making)
+            .with_context(|| format!("removing {}, keys half made", making.display()))?;
+    }
+    crate::material::secure_boot_made(&making, "test prober")
+        .and_then(|_| crate::material::pcr_policy_key_made(&making))
+        .with_context(|| format!("making the prober's keys in {}", making.display()))?;
+    std::fs::rename(&making, keys)
+        .with_context(|| format!("putting the prober's keys in place at {}", keys.display()))
 }
 
 /// The lock at `path`, taken: two tests on one cache build the prober into the
@@ -355,6 +431,278 @@ mod tests {
         let later = workspace(temporary.path()).expect("another run's directory");
         assert_ne!(later, run);
         assert_eq!(mode(&later), 0o700);
+    }
+
+    #[test]
+    fn the_prober_s_cache_shares_the_test_s_downloads_by_where_they_really_are() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-cache-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (root, at) = (
+            temporary.path().join("cache"),
+            temporary.path().join("prober"),
+        );
+        let cache = super::own_cache(&root, &at).expect("made");
+        assert_eq!(cache, at.join("cache"));
+        let leads = |shared: &str| std::fs::read_link(cache.join(shared)).expect("a link");
+        for shared in ["blobs", "packages"] {
+            let theirs = std::fs::canonicalize(root.join(shared)).expect("made");
+            assert_eq!(leads(shared), theirs, "{shared}");
+        }
+        // Kept where it leads there already; linked again where it leads
+        // anywhere else -- a cache that is gone, or another one.
+        assert_eq!(super::own_cache(&root, &at).expect("kept"), cache);
+        let other = temporary.path().join("other");
+        let cache = super::own_cache(&other, &at).expect("linked again");
+        assert_eq!(
+            leads("blobs"),
+            std::fs::canonicalize(other.join("blobs")).expect("made")
+        );
+        assert_eq!(
+            super::own_cache(&root, &at).expect("and back"),
+            cache,
+            "the same directory"
+        );
+        assert_eq!(
+            leads("packages"),
+            std::fs::canonicalize(root.join("packages")).expect("made")
+        );
+        // Nowhere to make it, or to share from, is said by where.
+        let file = temporary.path().join("a file");
+        std::fs::write(&file, b"").expect("written");
+        let said = format!("{:#}", super::own_cache(&root, &file).expect_err("a file"));
+        assert!(said.starts_with("creating "), "{said}");
+        let said = format!("{:#}", super::own_cache(&file, &at).expect_err("a file"));
+        assert!(
+            said.starts_with(&format!("creating {}", file.join("blobs").display())),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn the_prober_is_built_with_keys_of_its_own_beside_it_in_the_cache() {
+        // Stage 3 of f5fd66de: every `atomos test` failed building the
+        // prober, whose directory in the cache held no db key (Q-405). Its
+        // own are made there once, never the project's, and the build
+        // reads them as it reads any machine's: the db key and its
+        // certificate, and the PCR policy key.
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-keys-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = temporary.path().join("prober").join("prober.atomos.yaml");
+        let keys = super::own_keys(&config).expect("made");
+        assert_eq!(keys, temporary.path().join("prober/prober.atomos.keys"));
+        let mode = |at: &std::path::Path| {
+            std::fs::metadata(at).expect("there").permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&keys), 0o700, "the builder's alone");
+        let (key, certificate) = crate::material::secure_boot(&keys).expect("a db key");
+        atomos_engine::secure_boot::Signer::new(&key, &certificate)
+            .expect("one a build signs with");
+        // Named for what it is, the word atomos once.
+        let named = openssl::x509::X509::from_pem(certificate.as_bytes()).expect("a certificate");
+        let common_name = named
+            .subject_name()
+            .entries_by_nid(openssl::nid::Nid::COMMONNAME)
+            .next()
+            .expect("a common name")
+            .data()
+            .to_string()
+            .expect("UTF-8");
+        assert_eq!(common_name, "atomos test prober db");
+        crate::material::pcr_policy_key(&keys).expect("a PCR policy key");
+        // Made once: a second test on the cache builds with the same keys,
+        // and so finds the prober's build kept.
+        let kept = std::fs::read(keys.join(crate::material::SECURE_BOOT_KEY)).expect("the key");
+        let policy = std::fs::read(keys.join(crate::material::PCR_POLICY_KEY)).expect("the key");
+        assert_eq!(super::own_keys(&config).expect("kept"), keys);
+        assert_eq!(
+            std::fs::read(keys.join(crate::material::SECURE_BOOT_KEY)).expect("the key"),
+            kept
+        );
+        assert_eq!(
+            std::fs::read(keys.join(crate::material::PCR_POLICY_KEY)).expect("the key"),
+            policy
+        );
+        // A directory nobody may make them in stops the test, saying where.
+        let blocked = temporary.path().join("blocked");
+        std::fs::write(&blocked, b"a file").expect("written");
+        let refused = format!(
+            "{:#}",
+            super::own_keys(&blocked.join("prober.atomos.yaml")).expect_err("no directory")
+        );
+        assert!(
+            refused.starts_with(&format!(
+                "making the prober's keys in {}",
+                blocked.join("prober.atomos.keys.partial").display()
+            )),
+            "{refused}"
+        );
+        // Nor where anybody could have put a key: not one is written there.
+        let open = temporary.path().join("open");
+        let keys = open.join("prober.atomos.keys");
+        std::fs::create_dir_all(&keys).expect("made");
+        std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o777)).expect("open");
+        let refused = format!(
+            "{:#}",
+            super::own_keys(&open.join("prober.atomos.yaml")).expect_err("open to all")
+        );
+        assert!(
+            refused.starts_with(&format!(
+                "reading the prober's keys in {0}: {0} can be written to by others",
+                keys.display()
+            )),
+            "{refused}"
+        );
+        assert_eq!(
+            std::fs::read_dir(&keys).expect("read").count(),
+            0,
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_prober_s_keys_are_a_whole_set_or_a_refusal_naming_what_to_remove() {
+        // Review of f5fd66de, m2: a test stopped between two keys left half
+        // a set, and every later build of the prober failed with advice
+        // about `atomos init` and the project's keys, which are not these.
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-half-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = temporary.path().join("prober.atomos.yaml");
+        let keys = temporary.path().join("prober.atomos.keys");
+        let partial = temporary.path().join("prober.atomos.keys.partial");
+        // A set a stopped test was making beside them is not used: taken
+        // away, and the set made whole and put in place.
+        std::fs::create_dir(&partial).expect("made");
+        std::fs::write(
+            partial.join(crate::material::SECURE_BOOT_CERTIFICATE),
+            b"half",
+        )
+        .expect("written");
+        assert_eq!(super::own_keys(&config).expect("made"), keys);
+        assert!(!partial.exists(), "nothing left beside them");
+        crate::material::secure_boot(&keys).expect("the db key and its certificate");
+        crate::material::pcr_policy_key(&keys).expect("the PCR policy key");
+        // Each one missing from a set in place: named, with the directory to
+        // remove, and nothing made in its place.
+        for file in [
+            crate::material::SECURE_BOOT_KEY,
+            crate::material::SECURE_BOOT_CERTIFICATE,
+            crate::material::PCR_POLICY_KEY,
+        ] {
+            let kept = std::fs::read(keys.join(file)).expect("there");
+            std::fs::remove_file(keys.join(file)).expect("removed");
+            let refused = format!("{:#}", super::own_keys(&config).expect_err("half"));
+            assert_eq!(
+                refused,
+                format!(
+                    "{0} holds no {file}: not the set of keys the prober is built with. They are \
+                     its own and trusted by nothing else: remove {0} and the next test makes \
+                     them again",
+                    keys.display()
+                )
+            );
+            assert!(!keys.join(file).exists(), "{file}: nothing made");
+            std::fs::write(keys.join(file), kept).expect("put back");
+            std::fs::set_permissions(keys.join(file), std::fs::Permissions::from_mode(0o600))
+                .expect("the builder's alone");
+        }
+        // Two missing are named together.
+        for file in [
+            crate::material::SECURE_BOOT_KEY,
+            crate::material::PCR_POLICY_KEY,
+        ] {
+            std::fs::remove_file(keys.join(file)).expect("removed");
+        }
+        let refused = format!("{:#}", super::own_keys(&config).expect_err("half"));
+        assert!(
+            refused.starts_with(&format!(
+                "{} holds no secure-boot-db.key and no pcr-policy.key: ",
+                keys.display()
+            )),
+            "{refused}"
+        );
+        // A set that cannot be put in place says where.
+        std::fs::remove_dir_all(&keys).expect("removed");
+        let parent = temporary.path().join("stuck");
+        std::fs::create_dir(&parent).expect("made");
+        let stuck = parent.join("prober.atomos.keys");
+        std::fs::create_dir(&stuck).expect("made");
+        std::fs::write(stuck.join("other"), b"x").expect("written");
+        let refused = format!(
+            "{:#}",
+            super::made_whole(&stuck).expect_err("a directory with something in it is there")
+        );
+        assert!(
+            refused.starts_with(&format!(
+                "putting the prober's keys in place at {}",
+                stuck.display()
+            )),
+            "{refused}"
+        );
+        // And a half-made set that cannot be taken away.
+        let partial = parent.join("prober.atomos.keys.partial");
+        std::fs::create_dir_all(partial.join("inner")).expect("made");
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o500))
+            .expect("not to be emptied");
+        let refused = format!("{:#}", super::made_whole(&stuck).expect_err("stuck"));
+        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700))
+            .expect("as it was");
+        assert!(
+            refused.starts_with(&format!("removing {}, keys half made", partial.display())),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_prober_is_built_with_nothing_of_the_project_s_but_the_init() {
+        // Review of f5fd66de, m5: the prober built with the project's
+        // `--keys` would pass every other test here, and only stage 3
+        // would see its UKI signed with the project's db key.
+        use std::path::PathBuf;
+
+        use crate::Where;
+
+        let (project, named, cache, keys, init, other) = (
+            PathBuf::from("/project/keys"),
+            PathBuf::from("/cache/prober/prober"),
+            PathBuf::from("/cache/prober/cache"),
+            PathBuf::from("/cache/prober/prober.atomos.keys"),
+            PathBuf::from("/bin/init"),
+            PathBuf::from("/project/elsewhere"),
+        );
+        let building = Where {
+            output: Some(&other),
+            init: Some(&init),
+            keyring: Some(&other),
+            dyndns: Some(&other),
+            pools: Some(&other),
+            cache: Some(&other),
+            cache_size: Some(7),
+            keys: Some(&project),
+            settings: Some(&other),
+            new_policy_key: true,
+        };
+        let prober = super::prober_where(&building, &named, &cache, &keys);
+        assert_eq!(
+            prober.keys,
+            Some(&keys),
+            "its own keys, never the project's"
+        );
+        assert_eq!(prober.cache, Some(&cache));
+        assert_eq!(prober.output, Some(&named));
+        assert_eq!((prober.init, prober.cache_size), (Some(&init), Some(7)));
+        assert_eq!(
+            (prober.keyring, prober.dyndns, prober.pools, prober.settings),
+            (None, None, None, None)
+        );
+        assert!(!prober.new_policy_key);
     }
 
     #[test]

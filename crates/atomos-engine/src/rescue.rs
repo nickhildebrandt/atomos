@@ -121,6 +121,7 @@ pub fn shell(
         architecture: ARCHITECTURE.to_owned(),
         sha256: Some(entry.sha256.clone()),
         url: Some(entry.url.clone()),
+        built_from: None,
     };
     if let Some(program) = cache.rescue_shell(&entry.sha256) {
         return Ok((Shell { program, package }, None));

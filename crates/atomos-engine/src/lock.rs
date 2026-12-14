@@ -35,6 +35,7 @@ use std::collections::BTreeSet;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -807,14 +808,14 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// that differs.
 pub fn held(
     locking: Option<&Locking>,
-    tree: &Rootfs,
+    (tree, built): (&Rootfs, &[Built]),
     (catalogue, rescue): (&Catalogue, Option<&crate::rescue::Shell>),
     asked: &Asked,
 ) -> Result<Option<Lock>, Unlocked> {
     let Some(locking) = locking else {
         return Ok(None);
     };
-    let holds: Vec<Pinned> = crate::manifest::installed(tree, catalogue)
+    let holds: Vec<Pinned> = crate::manifest::installed(tree, catalogue, built)
         .into_iter()
         .chain(rescue.map(|shell| shell.package.clone()))
         .filter_map(|package| {

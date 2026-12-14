@@ -135,6 +135,54 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(Zeroizing<String>, String
     Ok((contents, certificate))
 }
 
+/// A Secure Boot db key and its certificate made in `directory` for the
+/// project `project` (Q-405), where neither is there: the key the
+/// builder's alone, beside its certificate, each written whole or not at
+/// all and never over one that is there -- one another command kept
+/// meanwhile is kept, and a key that is not its certificate's stops the
+/// first build that reads them. Whether they were made. The directory is
+/// held to what every directory of keys is ([`given`]) before a key is
+/// written into it, not after.
+///
+/// # Errors
+///
+/// A directory somebody else could write to; one half of the pair there
+/// without the other, which no build signs with and which is not made
+/// whole here, as the half that is there may be the one a machine trusts;
+/// a directory or a file that cannot be made or written, or a key OpenSSL
+/// could not make.
+pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool> {
+    given(directory, &[])?;
+    let (key, certificate) = (
+        directory.join(SECURE_BOOT_KEY),
+        directory.join(SECURE_BOOT_CERTIFICATE),
+    );
+    let there = |path: &Path| std::fs::symlink_metadata(path).is_ok();
+    let (there, missing) = match (there(&key), there(&certificate)) {
+        (true, true) => return Ok(false),
+        (false, false) => (None, &key),
+        (true, false) => (Some(&key), &certificate),
+        (false, true) => (Some(&certificate), &key),
+    };
+    if let Some(there) = there {
+        bail!(
+            "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
+             signs with. Put the other half back, or remove this one and a new pair is made",
+            there.display(),
+            missing.display()
+        );
+    }
+    let (private, public) = atomos_engine::secure_boot::made_for_a_project(project)
+        .context("making the Secure Boot db key")?;
+    for (file, contents, mode) in [
+        (SECURE_BOOT_KEY, private.as_str(), 0o600),
+        (SECURE_BOOT_CERTIFICATE, public.as_str(), 0o644),
+    ] {
+        keep_file(directory, file, contents, mode)?;
+    }
+    Ok(true)
+}
+
 /// What a machine without a vault the build opens calls the key its pools'
 /// members' GUIDs are derived with (Q-370), in its directory of its
 /// project's keys -- never beside a configuration, in a working tree.
@@ -562,7 +610,7 @@ mod tests {
 
     use atomos_engine::material::{Material, Want};
 
-    use super::{beside, given, keep, ready, secure_boot};
+    use super::{SECURE_BOOT_KEY, beside, given, keep, ready, secure_boot, secure_boot_made};
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
     /// directory, which is gone again afterwards.
@@ -1069,6 +1117,45 @@ mod tests {
                 certificate.display()
             )),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_db_key_is_never_written_into_a_directory_others_can_write_to() {
+        // Review of f5fd66de, m1: the directory is held to what every
+        // directory of keys is before the private key goes in, not after:
+        // into one anybody may write to, somebody else could have put a
+        // link where the key goes, or take it away again.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("open");
+        std::fs::create_dir_all(&directory.path).expect("made");
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
+            .expect("open to all");
+        let said = format!(
+            "{:#}",
+            secure_boot_made(&directory.path, "test").expect_err("open to all")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "{} can be written to by others",
+                directory.path.display()
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_dir(&directory.path).expect("read").count(),
+            0,
+            "no key and no certificate written"
+        );
+        // The builder's alone, the pair is made -- once.
+        private_dir(&directory);
+        assert!(secure_boot_made(&directory.path, "test").expect("made"));
+        let made = std::fs::read(directory.path.join(SECURE_BOOT_KEY)).expect("the key");
+        assert!(!secure_boot_made(&directory.path, "test").expect("kept"));
+        assert_eq!(
+            std::fs::read(directory.path.join(SECURE_BOOT_KEY)).expect("the key"),
+            made
         );
     }
 

@@ -1,0 +1,170 @@
+# Building atomos from source
+
+A release is a Debian package for Debian 13 (trixie) on amd64, the one
+system atomos supports until 1.0
+([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), and
+[releases](releases.md) says how to check and install one. This page is
+the other way to have atomos: built from its source, on the machine that
+builds and tests it -- the build machine of
+[CONTRIBUTING §2](../CONTRIBUTING.md#the-build-machine). On another system
+atomos may be built the same way, and is not supported or tested there.
+
+## 1. The machine
+
+A Debian 13 machine on amd64 whose processor is x86-64-v3 -- AVX2, BMI1/2,
+FMA and MOVBE, which every program of the workspace is compiled for
+([CONTRIBUTING, Shipping](../CONTRIBUTING.md#shipping)): Intel's Core
+from Haswell on, AMD's from Excavator on. What runs the tests needs KVM as well,
+`/dev/kvm` the user's.
+
+Git, a C compiler and linker, and rustup, each Debian's:
+
+```sh
+sudo apt install git build-essential rustup
+git clone https://github.com/nickhildebrandt/atomos.git
+cd atomos
+```
+
+## 2. The toolchain
+
+The compiler is pinned in [`rust-toolchain.toml`](../rust-toolchain.toml):
+one stable release of Rust, never beta and never nightly, with the
+components the checks use -- rustfmt, clippy, llvm-tools-preview for the
+coverage, and rust-src, whose sources the Debian package's copyright file
+names ([CONTRIBUTING §2](../CONTRIBUTING.md#2-toolchain-and-edition)). Nothing
+has to be chosen: the first `cargo` in the checkout has rustup install
+exactly that release and those components, and every later one uses it.
+Debian's rustup configures no default toolchain, so `cargo` answers only
+in the checkout, where the file names one; outside it, it names none, and
+nothing here needs it to.
+
+```sh
+cargo --version   # the release rust-toolchain.toml names
+```
+
+## 3. The host
+
+[`ci/host-setup.sh`](../ci/host-setup.sh) installs, once and as root, what
+the build machine needs beyond Debian's defaults -- each line of it says why:
+
+```sh
+sudo bash ci/host-setup.sh
+```
+
+- the C libraries atomos links against, Debian's own
+  ([CONTRIBUTING §3](../CONTRIBUTING.md#linked-dynamically-against-debians)):
+  OpenSSL, liblzma, libzstd, zlib, jemalloc and libdbus, as their `-dev`
+  packages, and pkg-config;
+- what a build's sandbox needs: `uidmap`, and a range of subordinate user
+  and group ids for the user who ran it, where the account has none
+  ([decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md));
+- what the tests and the measurements ask: OVMF and swtpm, which every
+  machine a test starts runs on
+  ([decision 0063](decisions/0063-one-machine-type.md)), tpm2-tools,
+  systemd-boot-efi -- Debian's UEFI stub and boot manager, the files alone,
+  installed on no boot partition of the host -- the network tools the
+  oracles compare with, restic and chromium;
+- what makes and checks the package: dpkg-dev, mmdebstrap, xz-utils, and
+  cargo-deb at the version the package is held to, compiled in the checkout
+  by the pinned release of Rust into the user's cargo;
+- the kernel's vhost-net for the user at the seat, given with acl's
+  `setfacl`, and `perf` for one's own processes.
+
+The script finds the checkout by where it is itself, so it is run where
+section 1 cloned it, never copied elsewhere first.
+
+It changes nothing of the machine's network. A machine on which a user may
+not make user namespaces -- Ubuntu's AppArmor restriction -- needs a profile
+for atomos first, which [the command line](cli.md) describes; a build there
+without it is refused, saying so.
+
+## 4. The programs
+
+atomos is six programs: the command line, and the five it puts into images
+or starts beside them -- `atomos-init`, `atomos-testd`, `atomos-keyring`,
+`atomos-dyndns` and `atomos-pools`. The command line finds each in the
+directory it is in itself, so they are built together:
+
+```sh
+cargo build --locked --release \
+    -p atomos-cli -p atomos-init -p atomos-testd \
+    -p atomos-keyring -p atomos-dyndns -p atomos-pools
+target/release/atomos --version
+```
+
+`--locked` builds with the dependencies `Cargo.lock` pins and nothing newer.
+The programs are in `target/release`, beside each other, and run from there;
+nothing is installed.
+
+**What they say they are.** Every program names the commit it was built
+from ([decision 0068](decisions/0068-every-program-names-its-commit.md)),
+read from the Git checkout without running Git, `-dirty` after it where the
+tree is not that commit. Built from a source archive, which no repository
+holds, the commit and its date are stated with `ATOMOS_COMMIT` and
+`ATOMOS_COMMIT_DATE`; without them the programs say the commit is unknown,
+and `--from-record` holds no build to one of them.
+
+**The release's bytes.** A release is built with the flags of
+[`ci/release-flags.sh`](../ci/release-flags.sh) besides: the checkout's
+path, cargo's and rustup's written as neutral ones, so that no program
+carries the place it was built in or the builder's account. Built with them,
+the same commit gives the same programs wherever it is checked out, which
+the package's check holds it to (section 6):
+
+```sh
+. ci/release-flags.sh
+mapfile -t release_config < <(release_build_config "$PWD")
+cargo build --locked --release "${release_config[@]}" \
+    -p atomos-cli -p atomos-init -p atomos-testd \
+    -p atomos-keyring -p atomos-dyndns -p atomos-pools
+```
+
+## 5. The checks
+
+Everything the pipeline runs, runs on the build machine, as
+[the README](../README.md#checks) shows: stage 1 for every commit, stage 2
+for a finished block, stage 3 the release tier, which boots the machines.
+
+```sh
+./ci/run-all.sh                 # stage 1
+./ci/run-all.sh --tier feature  # stage 2
+./ci/run-all.sh --tier release  # stage 3
+```
+
+## 6. The Debian package
+
+[`ci/package-check.sh`](../ci/package-check.sh) makes the release's package
+and checks it, as the release tier's `package` stage does: out of the
+programs built as in section 4 with the release's flags -- refused where
+cargo would have to compile any of them again, so that the package holds
+the very programs that were tested -- made twice, the second time in a
+checkout and a target directory of their own, and the two the same bytes;
+read with dpkg-deb, its fields, dependencies, owners, modes and dates;
+installed with `apt install` on a new Debian 13 that mmdebstrap lays in a
+user namespace, used, and purged; and held to lintian.
+
+```sh
+ci/package-check.sh                    # the nightly of today, in target/package-check/checked
+ci/package-check.sh <directory> <version>
+```
+
+It fetches Debian 13's packages from `deb.debian.org` for the machine it
+installs on ([downloads](downloads.md)). The package alone, with no check
+and the programs compiled where they are not built yet, is what
+[`ci/release-package.sh`](../ci/release-package.sh) makes:
+
+```sh
+ci/release-package.sh --compile <directory> [<version>]
+```
+
+A package made so is the release's in all but what a release adds to it:
+the stages that tested its programs, and the release key's signatures
+([releases](releases.md)).
+
+## Related
+
+- [Releases](releases.md) -- what a release holds, and how to check one
+- [What atomos downloads](downloads.md) -- every place the build and the
+  checks reach the network
+- [CONTRIBUTING.md](../CONTRIBUTING.md) -- the toolchain, the build machine,
+  and the checks behind every paragraph

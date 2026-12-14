@@ -129,22 +129,21 @@ pub(crate) fn atomos_test_told(
     atomos_test_run(image, at, (&arguments, typed), "real")
 }
 
-/// `arguments`, with every machine `atomos test` of `image` boots given a
-/// db key of the test's own where its keys hold none: every machine is
-/// tested under Secure Boot (M0.47). The keys named, where they are; each
-/// machine's of a project, by its file -- the project named, or the one
-/// beside the machine named; and for an image, which names none, a keys
-/// directory of the test's own in `at`, named.
-fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
-    let mut keyed: Vec<String> = arguments.iter().map(|&word| word.to_owned()).collect();
-    if let Some(keys) = arguments
+/// Every machine `atomos test` of `image` with `arguments` boots keyed to
+/// be tested under Secure Boot (M0.47). A configuration is built by the test, so its
+/// keys may be made here: the keys named, where they are, or each machine's
+/// of a project, by its file -- the project named, or the one beside the
+/// machine named -- a db key of the test's own where it holds none. An
+/// image was built already: it is tested under the keys it was built with,
+/// which the caller names with `--keys` and which hold the db certificate
+/// its boot loader was signed under -- never keys made here, which signed
+/// nothing of it and which the test refuses before anything boots.
+fn keyed(image: &Path, arguments: &[&str]) {
+    let named = arguments
         .iter()
         .position(|&word| word == "--keys")
         .and_then(|at| arguments.get(at + 1))
-    {
-        signing_keys(Path::new(keys));
-        return keyed;
-    }
+        .map(Path::new);
     let project = if image.is_dir() {
         Some(image)
     } else if image.extension().is_some_and(|ending| ending == "yaml") {
@@ -152,14 +151,16 @@ fn keyed(image: &Path, arguments: &[&str], at: &Path) -> Vec<String> {
     } else {
         None
     };
-    let Some(project) = project else {
-        let keys = at.join("db-keys");
-        signing_keys(&keys);
-        keyed.extend(["--keys".to_owned(), keys.display().to_string()]);
-        return keyed;
-    };
-    every_machine_keyed(project);
-    keyed
+    match (named, project) {
+        (Some(keys), Some(_)) => signing_keys(keys),
+        (None, Some(project)) => every_machine_keyed(project),
+        (named, None) => assert!(
+            named.is_some_and(|keys| keys.join("secure-boot-db.crt").is_file()),
+            "{} is an image: name the keys it was built with, whose db certificate its boot \
+             loader is signed under, with --keys",
+            image.display()
+        ),
+    }
 }
 
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
@@ -174,7 +175,7 @@ pub(crate) fn atomos_test_run(
 ) -> (String, bool) {
     use std::io::Write as _;
     shared_with_every_test(&at.join("cache"));
-    let arguments = keyed(image, arguments, at);
+    keyed(image, arguments);
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)

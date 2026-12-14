@@ -33,6 +33,7 @@
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::packages::Built;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::Deserialize;
@@ -345,7 +346,8 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
 
 /// Whether the tree a build's steps made holds what its record names, for a
 /// build from one ([`Recorded::holds`]): the packages `dpkg` says are
-/// installed, as the verified indexes name them, and the rescue shell's --
+/// installed, as the verified indexes name them or as the steps noted the
+/// packages atomos built (`built`), and the rescue shell's --
 /// asked once the steps have run, before anything is packed.
 ///
 /// # Errors
@@ -353,13 +355,13 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
 /// A [`Refusal`] naming the first package that differs.
 pub fn held(
     recorded: Option<&Recorded>,
-    tree: &Rootfs,
+    (tree, built): (&Rootfs, &[Built]),
     catalogue: &crate::index::Catalogue,
     rescue: Option<&crate::rescue::Shell>,
 ) -> Result<(), Refusal> {
     recorded.map_or(Ok(()), |recorded| {
         recorded.holds(
-            &crate::manifest::installed(tree, catalogue),
+            &crate::manifest::installed(tree, catalogue, built),
             rescue.map_or(&[], |shell| std::slice::from_ref(&shell.package)),
         )
     })
@@ -523,6 +525,7 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: Some(sha256.repeat(64)),
             url: Some(format!("http://deb.debian.org/debian/pool/main/{name}.deb")),
+            built_from: None,
         }
     }
 
@@ -887,7 +890,7 @@ mod tests {
         )
         .expect("a catalogue");
         let mut tree = atomos_modulekit::rootfs::Rootfs::new();
-        assert_eq!(super::held(None, &tree, &catalogue, None), Ok(()));
+        assert_eq!(super::held(None, (&tree, &[]), &catalogue, None), Ok(()));
         tree.write(
             "/var/lib/dpkg/status",
             b"Package: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1.0-1\n",
@@ -899,19 +902,66 @@ mod tests {
             package: package("busybox-static", "2"),
         };
         assert_eq!(
-            super::held(Some(&recorded()), &tree, &catalogue, Some(&shell)),
+            super::held(Some(&recorded()), (&tree, &[]), &catalogue, Some(&shell)),
             Ok(())
         );
-        assert!(super::held(Some(&recorded()), &tree, &catalogue, None).is_err());
+        assert!(super::held(Some(&recorded()), (&tree, &[]), &catalogue, None).is_err());
         assert!(
             super::held(
                 Some(&recorded()),
-                &atomos_modulekit::rootfs::Rootfs::new(),
+                (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
                 &catalogue,
                 Some(&shell)
             )
             .is_err_and(|refused| refused.0.starts_with("the record's image has vim")),
         );
+    }
+
+    #[test]
+    fn a_package_atomos_built_is_held_to_the_sha256_its_step_noted() {
+        // No index names it: a build from the record is held to the SHA-256
+        // of the file the record's build installed, as the step that
+        // installed it this time noted it -- and to nothing in the tree.
+        let mut tree = atomos_modulekit::rootfs::Rootfs::new();
+        tree.write(
+            "/var/lib/dpkg/status",
+            b"Package: atomos-openzfs\nStatus: install ok installed\nArchitecture: amd64\n\
+              Version: 1.0-1\n",
+            0o644,
+        )
+        .expect("written");
+        let source = "https://example.org/zfs-1.0.tar.gz";
+        let recorded = Recorded {
+            packages: vec![Package {
+                url: None,
+                built_from: Some(source.to_owned()),
+                ..package("atomos-openzfs", "a")
+            }],
+            ..recorded()
+        };
+        let noted = |sha256: &str| atomos_modulekit::packages::Built {
+            name: "atomos-openzfs".to_owned(),
+            version: "1.0-1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: sha256.repeat(64),
+            source: source.to_owned(),
+        };
+        let catalogue = crate::index::Catalogue::default();
+        let shell = crate::rescue::Shell {
+            program: Vec::new(),
+            package: package("busybox-static", "2"),
+        };
+        let held = |built: &[atomos_modulekit::packages::Built]| {
+            super::held(Some(&recorded), (&tree, built), &catalogue, Some(&shell))
+        };
+        assert_eq!(held(&[noted("a")]), Ok(()));
+        for built in [&[noted("b")][..], &[]] {
+            assert!(
+                held(built)
+                    .is_err_and(|refused| refused.0.starts_with("the image has atomos-openzfs")),
+                "{built:?}"
+            );
+        }
     }
 
     #[test]

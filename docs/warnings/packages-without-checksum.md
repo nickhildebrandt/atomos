@@ -7,9 +7,10 @@ Acknowledgeable: No: it is about one build, not about the configuration.
 
 Packages are installed that the archive's current indexes do not name, and the
 record has no checksum for them. Every package from the archive, the root's
-among them, is installed from the indexes the build verified, so what is left
-is a package atomos built itself and installed -- `atomos-openzfs`, whose
-pedigree is roadmap M15.25 -- or one the archive no longer has at all.
+among them, is installed from the indexes the build verified, and a package
+atomos built itself -- `atomos-openzfs` -- is recorded by the SHA-256 of its
+file and the source it was built from, so what is left is one the archive no
+longer has at all.
 
 ## Why it warns
 
@@ -22,5 +23,4 @@ archive signed.
 
 Read which packages it names. One the archive has dropped is one Debian no
 longer maintains in this release: install its successor in the configuration
-if the image needs what it did. One atomos built is said until its own
-record is written (M15.25).
+if the image needs what it did.
