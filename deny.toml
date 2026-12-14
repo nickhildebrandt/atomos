@@ -78,6 +78,16 @@ wildcards = "deny"
 # crate of the same exception reaches it, so that no crate whose program is
 # shipped can depend on one (decision 0070). The `deps` stage refuses an
 # exception without its entry here.
+#
+# What is here keeps gitoxide where decision 0068 lets it be: in the build
+# script of atomos-version alone, through atomos-revision, which the
+# `contract` stage holds to [build-dependencies]. gitoxide brings a SHA-1
+# with collision detection (sha1dc) and a zlib (zlib-rs) of its own, beside
+# OpenSSL's and Debian's (§4, decision 0039): they run on the build machine
+# and are linked into no program atomos ships -- the principle the owner
+# accepted for the manual's toolchain (Q-407). Each is denied but where the
+# one crate that wraps it reaches it; the `deps` stage holds the rest of the
+# chain, that no crate but atomos-revision links any of them.
 deny = [
     { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
     { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
@@ -87,6 +97,9 @@ deny = [
     { crate = "mdbook-preprocessor", wrappers = ["atomos-xtask", "mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
     { crate = "mdbook-renderer", wrappers = ["mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
     { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-xtask's alone (decision 0070)" },
+    { crate = "gix", wrappers = ["atomos-revision"], reason = "a build script's reader of the commit, linked into no shipped program (decision 0068)" },
+    { crate = "sha1dc", wrappers = ["gix-hash"], reason = "gitoxide's SHA-1, beside OpenSSL's: a build script's alone (§4, decision 0068)" },
+    { crate = "zlib-rs", wrappers = ["gix-zlib"], reason = "gitoxide's zlib, beside Debian's: a build script's alone (decision 0039, decision 0068)" },
 ]
 
 # One second version, and only at build time. `openssl` (decision 0040)
@@ -94,8 +107,21 @@ deny = [
 # beside the workspace's syn 3. A procedural macro runs inside the compiler
 # and is in no binary, so the two behaviours this rule keeps out of one
 # binary cannot meet in one. Anything else in two versions still fails.
+#
+# And gitoxide's own, which it brings in two and three versions of itself:
+# hashbrown under its tempfile registry (dashmap), its pack cache (clru) and
+# its hash tables; parking_lot under its progress (prodash) and its hash
+# tables. gitoxide is linked by atomos-revision alone, which is only ever a
+# build dependency -- of atomos-version's build script, the `contract`
+# stage's direction check holds it there (decision 0068) -- so these too run
+# on the build machine and are in no binary atomos ships.
 skip = [
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
+    { crate = "hashbrown@0.14", reason = "gitoxide's tempfile registry through dashmap, in a build script alone and no binary (decision 0068)" },
+    { crate = "hashbrown@0.16", reason = "gitoxide's pack cache through clru, in a build script alone and no binary (decision 0068)" },
+    { crate = "parking_lot@0.12", reason = "gitoxide's progress through prodash, in a build script alone and no binary (decision 0068)" },
+    { crate = "parking_lot_core@0.9", reason = "parking_lot 0.12's, under gitoxide's progress, in a build script alone and no binary (decision 0068)" },
+    { crate = "lock_api@0.4", reason = "parking_lot 0.12's, under gitoxide's progress, in a build script alone and no binary (decision 0068)" },
 ]
 
 [sources]

@@ -2,33 +2,44 @@
 
 //! The revision a source tree is: the commit its Git repository has checked
 //! out, the day it was committed, and whether the tree is still exactly that
-//! commit -- read from the repository's own files, without running Git
-//! (§3), for the build script of `atomos-version`, which every atomos
-//! program says its version through ([decision
-//! 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)).
+//! commit -- read by gitoxide, without running Git (§3), for the build script
+//! of `atomos-version`, which every atomos program says its version through
+//! ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)).
 //!
 //! ## What is read
 //!
-//! [`repository`] finds the repository from the crate's directory --
-//! `.git`, or a linked worktree's `.git` file and the common directory it
-//! leads to -- and follows `HEAD` through [`refs`] to a commit. [`store`]
-//! reads that commit where Git keeps it, loose or in a [`pack`], made from
-//! its base where it is a [`delta`]; atomos-vault's reader of a commit
-//! says its tree and its time. [`index`] reads what is staged, and names
-//! the tree a commit of it would hold; [`checkout`] holds every file of the
-//! working tree to the index, by its bytes.
+//! The `repository` module finds the repository from the crate's
+//! directory, as Git finds it and only where this user owns it, opens it with
+//! its own configuration alone, and follows `HEAD` to a commit; atomos-vault's
+//! reader of a commit says its tree and its time. The `worktree` module holds
+//! the index to that tree and the working tree to the index, every file by its
+//! bytes, and walks the tree for what nothing ignores. [`directive`] says what
+//! was found to Cargo, in lines no repository can break.
+//!
+//! ## No object taken on its word
+//!
+//! An object is named by the hash of its bytes, and a store need not check
+//! it: gitoxide does not for a loose object, and an alternate store may be
+//! another user's. So nothing here rests on an object that is not hashed
+//! again: the commit `HEAD` names is read, hashed and held to its name; the
+//! index is held to the commit's tree by hashing the tree it holds, as
+//! `git write-tree` would write it, and comparing names, without reading a
+//! tree; and the working tree is held to the index by hashing every file. An
+//! object read as stored only ever words a reason, never decides one.
 //!
 //! ## When a tree is not its commit
 //!
 //! A tree is its commit -- *clean* -- when the index's tree is the
 //! commit's tree, every path the index holds is in the working tree as
-//! the index says, and the working tree holds nothing else that the
-//! repository does not ignore ([`worktree`]). Anything else is *dirty*:
-//! something staged, something changed, something removed, a file added
-//! and not ignored, a conflict -- and anything that cannot be shown, an
-//! index split or sparse or unreadable, a submodule: the marker says the
-//! tree could not be shown to be the commit, never more than that, so that
-//! a build nobody can vouch for never passes as one somebody can.
+//! the index says -- its kind, its mode and its bytes as they are, whatever
+//! the clone's configuration or attributes would have Git convert or pass
+//! over -- and the working tree holds nothing else that the repository does
+//! not ignore. Anything else is *dirty*: something staged,
+//! something changed, something removed, a file added and not ignored, a
+//! conflict -- and anything that cannot be shown, an index unreadable or
+//! sparse, a submodule: the marker says the tree could not be shown to be
+//! the commit, never more than that, so that a build nobody can vouch for
+//! never passes as one somebody can.
 //!
 //! ## A commit stated
 //!
@@ -36,31 +47,27 @@
 //! `ATOMOS_COMMIT_DATE`. Stating it vouches for nothing: where a repository
 //! holds the crate, it is read all the same, a commit stated that is not
 //! its `HEAD` -- or a day that is not that commit's -- stops the build, and
-//! a tree that is not the commit is dirty whatever was stated. Only a tree
-//! no repository holds -- one unpacked from an archive -- is the commit
-//! stated by the statement alone.
+//! a tree that is not the commit is dirty whatever was stated. A repository
+//! that holds the crate and cannot be read -- another user's among them --
+//! leaves the commit stated marked dirty. A repository holds the crate
+//! where it is found from the crate's directory, unless it disowns the
+//! crate's manifest: neither its index nor its commit has it, and it
+//! ignores it. Only then -- a tree unpacked from an archive inside an
+//! unrelated checkout that ignores it, or no repository at all -- is the
+//! commit stated taken by the statement alone.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod checkout;
-pub mod delta;
-pub mod ignore;
-pub mod index;
-pub mod object;
-pub mod pack;
-pub mod refs;
-pub mod repository;
-pub mod store;
-pub mod worktree;
+pub mod directive;
+mod repository;
+mod worktree;
 
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_vault::administrator::{Commit, Day};
 
-use crate::object::{Kind, NAME, Name};
-use crate::repository::Repository;
+use crate::repository::Unopened;
 
 /// What a revision stated from outside is not.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -100,11 +107,21 @@ pub enum Error {
     },
 }
 
+/// Every variable of the environment a reading depends on, which a build
+/// script is to say it depends on (`cargo:rerun-if-env-changed`): the one
+/// Git reads besides the repository, to know whose repository root may read
+/// (the rule of ownership the crate's `repository` module states).
+pub const ENVIRONMENT: &[&str] = &[repository::SUDO_UID];
+
+/// How many bytes name a commit: SHA-1's twenty, the one hash a repository
+/// atomos reads is written with.
+const NAME: usize = 20;
+
 /// A commit, the day it was committed, and whether the tree built was it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Revision {
     /// The commit.
-    commit: Name,
+    commit: gix::ObjectId,
     /// Whether the tree could not be shown to be the commit.
     dirty: bool,
     /// The day it was committed, at UTC.
@@ -127,10 +144,10 @@ impl Revision {
         let lower = named
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        let mut name = [0u8; NAME];
-        if !lower || hex::decode_to_slice(named, &mut name).is_err() {
-            return Err(Error::Commit(commit.to_owned()));
-        }
+        let name = gix::ObjectId::from_hex(named.as_bytes())
+            .ok()
+            .filter(|_| lower && named.len() == 2 * NAME)
+            .ok_or_else(|| Error::Commit(commit.to_owned()))?;
         let committed = date
             .parse::<Day>()
             .map_err(|_| Error::Date(date.to_owned()))?;
@@ -146,7 +163,7 @@ impl Revision {
     #[must_use]
     pub fn commit(&self) -> String {
         let marker = if self.dirty { "-dirty" } else { "" };
-        format!("{}{marker}", hex::encode(self.commit))
+        format!("{}{marker}", self.commit)
     }
 }
 
@@ -202,9 +219,13 @@ impl std::fmt::Display for BuiltFrom {
 pub struct Found {
     /// What the build is made from.
     pub built_from: BuiltFrom,
-    /// Every file and directory a change to which may change it: the
-    /// references read, the index, the repository's exclude file, and the
-    /// working tree as [`worktree`] watches it.
+    /// Every file a change to which changes the commit or the bytes built,
+    /// as Cargo can watch one -- by its time, which it compares with the
+    /// script's last run: the references read, the index, a linked
+    /// worktree's `.git` file and `commondir`, and every regular file of the
+    /// working tree that is tracked or counts. No directory of the working
+    /// tree is among them: Cargo watches one with everything beneath it, the
+    /// ignored files a build writes too.
     pub watched: Vec<PathBuf>,
     /// Why the commit is unknown, or why the tree is not it or could not be
     /// shown to be it; none for a clean commit.
@@ -276,14 +297,14 @@ pub fn found(stated: (Option<&str>, Option<&str>), manifest: &Path) -> Result<Fo
         ) => {
             if stated.commit != revision.commit {
                 return Err(Error::Contradicted {
-                    stated: hex::encode(stated.commit),
-                    head: hex::encode(revision.commit),
+                    stated: stated.commit.to_string(),
+                    head: revision.commit.to_string(),
                 });
             }
             if stated.committed != revision.committed {
                 return Err(Error::Misdated {
                     stated: stated.committed,
-                    commit: hex::encode(revision.commit),
+                    commit: revision.commit.to_string(),
                     committed: revision.committed,
                 });
             }
@@ -306,9 +327,9 @@ pub fn found(stated: (Option<&str>, Option<&str>), manifest: &Path) -> Result<Fo
 
 /// What the repository holding a crate says of it.
 enum Read {
-    /// No repository holds it: none above it, or one that does not track
-    /// its manifest -- a tree unpacked from an archive inside another
-    /// checkout.
+    /// No repository holds it: none above it, a bare one, or one that
+    /// disowns its manifest -- a tree unpacked from an archive inside an
+    /// unrelated checkout.
     Unheld {
         /// Why.
         why: String,
@@ -338,15 +359,15 @@ enum Read {
 /// The commit the repository holding `manifest` has checked out.
 fn read(manifest: &Path) -> Read {
     let directory = manifest.parent().unwrap_or(manifest);
-    let repository = match Repository::find(directory) {
-        Ok(Some(repository)) => repository,
-        Ok(None) => {
+    let repository = match repository::open(directory) {
+        Ok(repository) => repository,
+        Err(error @ Unopened::Absent { .. }) => {
             return Read::Unheld {
-                why: format!("no Git repository holds {}", directory.display()),
+                why: error.to_string(),
                 watched: Vec::new(),
             };
         }
-        Err(error) => {
+        Err(error @ (Unopened::Untrusted(_) | Unopened::Unopenable(..))) => {
             return Read::Unread {
                 why: atomos_journal::said(&error),
                 watched: Vec::new(),
@@ -354,7 +375,32 @@ fn read(manifest: &Path) -> Read {
         }
     };
     let mut watched = Vec::new();
-    let head = match repository.head(&mut watched) {
+    repository::tied(&repository, &mut watched);
+    let git = repository.git_dir().display().to_string();
+    let Some(root) = repository.workdir().map(Path::to_path_buf) else {
+        let why =
+            format!("the repository at {git} is bare, and holds no working tree to build from");
+        // A checkout's own `.git` configured bare (`core.bare`) is no
+        // archive's place: the repository holds the crate, and shows nothing
+        // of it. A bare repository's own directory, with a crate unpacked
+        // inside, holds none.
+        return if repository.git_dir().ends_with(".git") {
+            Read::Unread { why, watched }
+        } else {
+            Read::Unheld { why, watched }
+        };
+    };
+    let Ok(relative) = manifest.strip_prefix(&root) else {
+        return Read::Unread {
+            why: format!(
+                "the repository at {git} holds {}, and its working tree is elsewhere, at {}",
+                manifest.display(),
+                root.display()
+            ),
+            watched,
+        };
+    };
+    let head = match repository::head(&repository, &mut watched) {
         Ok(head) => head,
         Err(error) => {
             return Read::Unread {
@@ -363,7 +409,7 @@ fn read(manifest: &Path) -> Read {
             };
         }
     };
-    let (tree, committed) = match committed(&repository, &head) {
+    let (tree, committed) = match committed(&repository, head) {
         Ok(read) => read,
         Err(error) => {
             return Read::Unread {
@@ -372,46 +418,35 @@ fn read(manifest: &Path) -> Read {
             };
         }
     };
-    let index_path = repository.index();
-    let index = std::fs::read(&index_path)
-        .map_err(|error| format!("{} cannot be read: {error}", index_path.display()))
-        .and_then(|bytes| {
-            index::Index::read(&bytes).map_err(|error| format!("{}: {error}", index_path.display()))
-        });
-    if index_path.exists() {
-        watched.push(index_path);
-    }
+    // The index itself is never watched: `git status` writes it again,
+    // meaning the same, wherever it finds an entry racily clean -- after a
+    // checkout among others -- and a watch on it would build every program
+    // again. The files it and the commit name are watched instead.
     let revision = |dirty| Revision {
         commit: head,
         dirty,
         committed,
     };
-    let index = match index {
+    let index = match repository.open_index() {
         Ok(index) => index,
-        Err(why) => {
+        Err(error) => {
+            // What the commit holds, then: the next change to any of its
+            // files runs the script again.
+            let _ = worktree::watch(&root, &worktree::committed(&repository, tree), &mut watched);
             return Read::Commit {
                 revision: revision(true),
                 watched,
-                reason: Some(format!("the tree cannot be shown to be its commit: {why}")),
+                reason: Some(format!(
+                    "the tree cannot be shown to be its commit: {}",
+                    atomos_journal::said(&error)
+                )),
             };
         }
     };
-    let root = repository.root();
-    let tracked = manifest.strip_prefix(root).is_ok_and(|relative| {
-        let relative = relative.as_os_str().as_bytes();
-        index.entries().iter().any(|entry| entry.path == relative)
-    });
-    if !tracked {
-        return Read::Unheld {
-            why: format!(
-                "the repository at {} does not hold {}, and is not the one it is built from",
-                root.display(),
-                manifest.display()
-            ),
-            watched,
-        };
+    if let Err(held) = held(&repository, &index, tree, relative) {
+        return held.read(&root, manifest, watched);
     }
-    let reason = judged(&repository, &index, &tree, &mut watched);
+    let reason = worktree::judged(&repository, &root, index, tree, &mut watched);
     Read::Commit {
         revision: revision(reason.is_some()),
         watched,
@@ -419,85 +454,197 @@ fn read(manifest: &Path) -> Read {
     }
 }
 
-/// Why the tree under `repository`'s root, whose index is `index`, is not
-/// the commit whose tree is `tree`, or cannot be shown to be it -- none
-/// where it is that commit -- with what to watch to see that change added
-/// to `watched`.
-fn judged(
-    repository: &Repository,
-    index: &index::Index,
-    tree: &Name,
-    watched: &mut Vec<PathBuf>,
-) -> Option<String> {
-    let root = repository.root();
-    let (exclude, exclude_watched) = repository.exclude();
-    watched.extend(exclude_watched);
-    let survey = worktree::survey(root, index, &exclude);
-    // A path Cargo's `rerun-if-changed` cannot say: one that is not UTF-8,
-    // or that holds a line's end.
-    let mut unwatchable = None;
-    for path in survey.watched {
-        if path.to_str().is_none_or(|text| text.contains('\n')) {
-            unwatchable.get_or_insert_with(|| path.to_string_lossy().into_owned());
-        } else {
-            watched.push(path);
+/// What a repository found from a crate's directory and not tracking the
+/// crate's manifest is to it.
+enum Held {
+    /// Neither its index nor its commit has the manifest, and it ignores
+    /// it: the crate is no part of it.
+    Disowned,
+    /// Neither has it, and it does not ignore it, or what it holds cannot
+    /// be read: the crate is in its working tree, and nothing shows it is
+    /// the one it is built from.
+    Doubted(String),
+}
+
+impl Held {
+    /// What is read of the crate whose manifest is `manifest`, in the
+    /// working tree at `root`, with `watched` watched.
+    fn read(self, root: &Path, manifest: &Path, watched: Vec<PathBuf>) -> Read {
+        match self {
+            Self::Disowned => Read::Unheld {
+                why: format!(
+                    "the repository at {} neither tracks {} nor has it in its commit, and ignores \
+                     it: it is not the one the crate is built from",
+                    root.display(),
+                    manifest.display()
+                ),
+                watched,
+            },
+            Self::Doubted(why) => Read::Unread {
+                why: format!(
+                    "the repository at {} holds {} in its working tree, and {why}",
+                    root.display(),
+                    manifest.display()
+                ),
+                watched,
+            },
         }
     }
-    let differs = match index.tree() {
-        Err(error) => Some(error.to_string()),
-        Ok(staged) if staged != *tree => Some("what is staged is not the commit's tree".to_owned()),
-        Ok(_) => checkout::difference(root, index)
-            .map(|difference| difference.to_string())
-            .or(survey.untracked),
+}
+
+/// Whether `repository`, whose index is `index` and whose commit's tree is
+/// `tree`, tracks the manifest at `relative`, from the top of its working
+/// tree: its index or its commit has it, and the crate is its own, whatever
+/// its working tree now is -- and otherwise, what it is to it.
+fn held(
+    repository: &gix::Repository,
+    index: &gix::index::File,
+    tree: gix::ObjectId,
+    relative: &Path,
+) -> Result<(), Held> {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use gix::bstr::ByteSlice as _;
+
+    let path = relative.as_os_str().as_bytes().as_bstr();
+    if index.entry_by_path(path).is_some() {
+        return Ok(());
+    }
+    match committed_holds(repository, tree, path) {
+        Ok(true) => return Ok(()),
+        Ok(false) => {}
+        Err(error) => {
+            return Err(Held::Doubted(format!(
+                "its commit's trees cannot be read: {}",
+                atomos_journal::said(&error)
+            )));
+        }
+    }
+    match ignored(repository, index, relative) {
+        Ok(true) => Err(Held::Disowned),
+        Ok(false) => Err(Held::Doubted(
+            "neither tracks it, nor has it in its commit, nor ignores it".to_owned(),
+        )),
+        Err(error) => Err(Held::Doubted(format!(
+            "whether it ignores it cannot be read: {}",
+            atomos_journal::said(&error)
+        ))),
+    }
+}
+
+/// Whether the tree `tree` holds a file at `path`, from its top: each tree
+/// on the way read, and held to its name.
+fn committed_holds(
+    repository: &gix::Repository,
+    tree: gix::ObjectId,
+    path: &gix::bstr::BStr,
+) -> Result<bool, Unread> {
+    use gix::bstr::ByteSlice as _;
+    let data = verified(repository, tree, gix::object::Kind::Tree)?;
+    let read = gix::objs::TreeRef::from_bytes(&data, gix::hash::Kind::Sha1)
+        .map_err(|_| Unread::Malformed(tree.to_string()))?;
+    let (name, rest) = match path.find_byte(b'/') {
+        Some(at) => (&path[..at], Some(&path[at + 1..])),
+        None => (path, None),
     };
-    differs
-        .map(|why| format!("the tree is not its commit: {why}"))
-        .or_else(|| {
-            unwatchable.map(|path| {
-                format!(
-                    "the tree cannot be shown to be its commit: {path} is a path a build script \
-                     cannot watch"
-                )
-            })
-        })
+    let entry = read.entries.iter().find(|entry| entry.filename == name);
+    Ok(match (entry, rest) {
+        (Some(entry), None) => !entry.mode.is_tree(),
+        (Some(entry), Some(rest)) if entry.mode.is_tree() => {
+            return committed_holds(repository, entry.oid.to_owned(), rest);
+        }
+        // Not there, or a file where a directory is on the way.
+        (None, _) | (Some(_), Some(_)) => false,
+    })
+}
+
+/// Whether `repository` ignores `relative`, a file, as Git does: where a
+/// directory above it is ignored, or it is itself.
+fn ignored(
+    repository: &gix::Repository,
+    index: &gix::index::File,
+    relative: &Path,
+) -> Result<bool, gix::Error> {
+    use gix::index::entry::Mode;
+    let mut excludes = repository.excludes(
+        index,
+        None,
+        gix::worktree::stack::state::ignore::Source::WorktreeThenIdMappingIfNotSkipped,
+    )?;
+    let mut directories: Vec<&Path> = relative.ancestors().skip(1).collect();
+    directories.retain(|directory| !directory.as_os_str().is_empty());
+    for directory in directories.into_iter().rev() {
+        if excludes.at_path(directory, Some(Mode::DIR))?.is_excluded() {
+            return Ok(true);
+        }
+    }
+    Ok(excludes.at_path(relative, Some(Mode::FILE))?.is_excluded())
 }
 
 /// Why the commit `HEAD` names cannot be read.
 #[derive(Debug, thiserror::Error)]
 enum Unread {
-    /// The store, or the object in it.
-    #[error(transparent)]
-    Store(#[from] store::Error),
-    /// HEAD names an object of another kind.
-    #[error("HEAD names {0}, which is no commit")]
-    Kind(String),
+    /// The object cannot be found or read.
+    #[error("the object {0} cannot be read")]
+    Unfound(String, #[source] gix::Error),
+    /// A name that names an object of another kind.
+    #[error("the object {0} is a {1}, where a {2} is read")]
+    Kind(String, gix::object::Kind, gix::object::Kind),
+    /// An object whose bytes are not those its name is the hash of.
+    #[error(
+        "the object stored as {0} is not the one that name is the hash of, and is not read: an \
+         object store holds what it was not given"
+    )]
+    Forged(String),
+    /// An object that is not written as one of its kind is.
+    #[error("the object {0} is not written as one of its kind is")]
+    Malformed(String),
     /// The commit is malformed.
     #[error("the commit {0}")]
-    Malformed(String, #[source] atomos_vault::administrator::Error),
+    Commit(String, #[source] atomos_vault::administrator::Error),
     /// The commit names no tree.
     #[error("the commit {0} names no tree")]
     Treeless(String),
 }
 
+/// The bytes of the object `name`, of `kind`, held to its name.
+fn verified(
+    repository: &gix::Repository,
+    name: gix::ObjectId,
+    kind: gix::object::Kind,
+) -> Result<Vec<u8>, Unread> {
+    let hexadecimal = name.to_string();
+    let object = repository
+        .find_object(name)
+        .map_err(|error| Unread::Unfound(hexadecimal.clone(), error))?;
+    if object.kind != kind {
+        return Err(Unread::Kind(hexadecimal, object.kind, kind));
+    }
+    // A hash that detects a collision attack is no name of the bytes either.
+    let hashed = gix::objs::compute_hash(gix::hash::Kind::Sha1, kind, &object.data);
+    if !hashed.is_ok_and(|hashed| hashed == name) {
+        return Err(Unread::Forged(hexadecimal));
+    }
+    Ok(object.detach().data)
+}
+
 /// The tree the commit `name` holds, and the day it was committed.
-fn committed(repository: &Repository, name: &Name) -> Result<(Name, Day), Unread> {
-    let hexadecimal = hex::encode(name);
-    let (kind, bytes) = repository.store()?.read(name)?;
-    if kind != Kind::Commit {
-        return Err(Unread::Kind(hexadecimal));
-    }
-    let commit =
-        Commit::read(&bytes).map_err(|error| Unread::Malformed(hexadecimal.clone(), error))?;
-    let mut tree = [0u8; NAME];
-    let named = commit.tree().is_some_and(|written| {
-        written.len() == 2 * NAME
-            && written
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            && hex::decode_to_slice(written, &mut tree).is_ok()
-    });
-    if !named {
-        return Err(Unread::Treeless(hexadecimal));
-    }
+fn committed(
+    repository: &gix::Repository,
+    name: gix::ObjectId,
+) -> Result<(gix::ObjectId, Day), Unread> {
+    let hexadecimal = name.to_string();
+    let data = verified(repository, name, gix::object::Kind::Commit)?;
+    let commit = Commit::read(&data).map_err(|error| Unread::Commit(hexadecimal.clone(), error))?;
+    let tree = commit
+        .tree()
+        .filter(|written| {
+            written.len() == 2 * NAME
+                && written
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+        .and_then(|written| gix::ObjectId::from_hex(written.as_bytes()).ok())
+        .ok_or(Unread::Treeless(hexadecimal))?;
     Ok((tree, Day::at(commit.committed())))
 }

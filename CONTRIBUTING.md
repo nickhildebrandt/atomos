@@ -366,7 +366,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
-| `atomos-revision` | The revision a source tree is, read from its Git repository's own files without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
+| `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -435,7 +435,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-revision` depends on `atomos-vault`, whose reader of a Git
   commit and whose civil day it reads a commit with, and on
   `atomos-journal`, whose one line it says an error in (§5d rule 28), and
-  is only ever a build dependency: no program reads a repository. The
+  is only ever a build dependency: no program reads a repository. It reads
+  the repository through gitoxide (`gix`), the one Git reader of the
+  workspace, which a crate that reads a repository depends on in turn rather
+  than reading Git's files itself. The
   `contract` stage holds both build-only crates, it and `atomos-epoch`, to
   `[build-dependencies]`.
 - `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
@@ -745,11 +748,11 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: config, dyndns, engine, image, init, keyring,
-    modulekit, modules, oci, qemu, revision, testkit. A crate with a small surface keeps
+    modulekit, modules, oci, qemu, testkit. A crate with a small surface keeps
     its modules private behind the root: jinja, output, settings, template. A
-    crate may have a module of each kind -- https's `tls`, pppoe's `frame` and
-    vault's `authority` are `pub` beside a private rest -- and cache, tui and
-    version are one file each.
+    crate may have a module of each kind -- https's `tls`, pppoe's `frame`,
+    revision's `directive` and vault's `authority` are `pub` beside a private
+    rest -- and cache, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,

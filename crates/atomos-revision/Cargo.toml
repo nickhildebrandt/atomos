@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The revision a source tree is, read from its Git repository's own files without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit"
+description = "The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit"
 
 [dependencies]
 # An error said with every cause under it, as one line: what a build
@@ -16,18 +16,23 @@ atomos-journal = { workspace = true }
 # and the civil day that time falls on: written once, in the vault, whose
 # administrators sign commits (§5d rule 28).
 atomos-vault = { workspace = true }
-# A loose object and a packed one are deflated with zlib: Debian's, as every
-# C library atomos links is (decision 0039).
-flate2 = { workspace = true }
-# Object names written as hexadecimal (decision 0053).
-hex = { workspace = true }
-# SHA-1, which names every object of a Git repository: OpenSSL's, the one
-# library for hashes (§4).
-openssl = { workspace = true }
+# Gitoxide: the repository found, trusted and opened, its references, objects
+# and index read, and the working tree walked as Git walks it (decision 0068).
+gix = { workspace = true }
+# The effective user, whose repository Git's rule of ownership lets it read.
+rustix = { workspace = true, features = ["process"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# Property tests over every reader (§7: every parser boundary).
+# A repository written byte by byte for the tests -- loose objects
+# deflated, as Git writes them, by Debian's zlib (decision 0039).
+flate2 = { workspace = true }
+# Object names written as hexadecimal (decision 0053).
+hex = { workspace = true }
+# SHA-1, which names every object a test writes: OpenSSL's, the one library
+# for hashes (§4).
+openssl = { workspace = true }
+# Property tests over what a build script says to Cargo (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

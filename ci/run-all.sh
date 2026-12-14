@@ -4067,11 +4067,36 @@ PYEOF
     [ "$wrong" -eq 0 ] || action "name the crate in [bans] deny, its wrappers atomos-xtask or crates of the same exception (decision 0070)"
 }
 
+# Decision 0068: gitoxide, and the SHA-1 and zlib of its own it brings --
+# sha1dc and zlib-rs, beside OpenSSL's and Debian's (§4, decision 0039) --
+# are a build script's alone. deny.toml's bans keep each to the crate that
+# wraps it, and the `contract` stage keeps atomos-revision under
+# [build-dependencies]; this holds the rest: no crate of the workspace but
+# atomos-revision links any of them, through any crate, by anything but a
+# build dependency -- so no program atomos ships has them in it.
+check_build_time_only() {
+    local tree found
+    if ! tree="$(cargo tree --workspace --exclude atomos-revision -e normal --target all \
+                 --prefix none --format '{p}' 2>&1)"; then
+        fail "cargo tree cannot list what the workspace links"
+        note "$tree"
+        return
+    fi
+    found="$(awk '{print $1}' <<<"$tree" | grep -Ex 'gix|sha1dc|zlib-rs' | sort -u | tr '\n' ' ')"
+    if [ -n "$found" ]; then
+        fail "a crate other than atomos-revision links ${found% }, which a build script alone may (decision 0068)"
+        action "depend on atomos-revision under [build-dependencies] alone, as atomos-version does"
+        return
+    fi
+    note "gitoxide, sha1dc and zlib-rs are linked by atomos-revision alone, a build dependency"
+}
+
 stage_deps() {
     check_manifests
     check_dependency_docs
     check_linked_from_debian
     check_licence_fence
+    check_build_time_only
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
@@ -4622,10 +4647,21 @@ check_documented_transcripts() {
 # sees anything -- a change to a tracked file or the index, or a file nothing
 # the repository says ignores (its .gitignore files, its info/exclude; never
 # a user's own core.excludesFile) -- the day is the commit's at UTC, and the
-# version the workspace's. That is the reader atomos-revision held to Git, on
-# this repository's own checkout, on every run. Then the pattern itself: the
-# line a clean build of each says matches it, and neither a dirty build's nor
-# an unknown one's does.
+# version the workspace's. That is gitoxide, as atomos-revision reads with it,
+# held to Git on this repository's own checkout, on every run; Git reads the
+# repository's own configuration alone, as gitoxide does, and none of the
+# machine's or the user's (core.autocrlf, core.attributesFile, core.checkStat).
+# Then the pattern itself: the line a clean build of each says matches it,
+# and neither a dirty build's nor an unknown one's does. And what the build
+# script watches: a file the repository ignores, new beside the fuzz targets
+# as a profiling run leaves one, builds nothing again -- no directory of the
+# working tree is watched, as Cargo would watch everything beneath it -- and
+# neither does `git status` writing the index again, as it does on the first
+# status after a checkout, its entries racily clean: the index is never
+# watched. The breaker makes every entry racy -- the index given a time
+# before every file it records -- and lets Git write it again, rather than
+# switching the checkout away and back, which would build every program and
+# leave the tree elsewhere if the stage were stopped between.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
     local programs=(atomos atomos-testd atomos-keyring atomos-dyndns atomos-pools atomos-installer)
@@ -4642,9 +4678,9 @@ check_version_identity() {
     local day version dirty="" program said expected wrong=0
     day="$(TZ=UTC git -C "$REPO_ROOT" log -1 --format=%cd --date=format-local:%Y-%m-%d HEAD)"
     version="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["workspace"]["package"]["version"])' "$REPO_ROOT/Cargo.toml")"
-    # Without writing the index: a refresh would change what the build
-    # script watches, and build every program again.
-    if [ -n "$(git -C "$REPO_ROOT" -c core.excludesFile=/dev/null --no-optional-locks status --porcelain)" ]; then
+    # Without writing the index: what is read here is only read; the breaker
+    # below writes it, on purpose.
+    if [ -n "$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$REPO_ROOT" -c core.excludesFile=/dev/null --no-optional-locks status --porcelain)" ]; then
         dirty="-dirty"
     fi
     for program in "${programs[@]}"; do
@@ -4654,7 +4690,7 @@ check_version_identity() {
             fail "$program --version says what Git does not (decision 0068)"
             note "  said:     $said"
             note "  expected: $expected"
-            action "the build script of atomos-version reads the commit through atomos-revision; find where it and Git part"
+            action "the build script of atomos-version reads the commit through atomos-revision, by gitoxide; find where it and Git part"
             wrong=1
             continue
         fi
@@ -4674,6 +4710,45 @@ check_version_identity() {
         done
     done
     [ "$wrong" -eq 0 ] && note "${#programs[@]} programs name $commit$dirty of $day, as Git does, and the release pattern takes only a clean build's"
+    local probe="$REPO_ROOT/fuzz/atomos-identity-probe.profraw" built
+    if [ -e "$probe" ]; then
+        fail "$probe is there before the identity check writes it"
+        return
+    fi
+    printf 'ignored\n' >"$probe"
+    built="$(cargo build --message-format=json -p atomos-cli -p atomos-testd -p atomos-keyring \
+             -p atomos-dyndns -p atomos-pools -p atomos-installer 2>/dev/null)"
+    rm -f "$probe"
+    if grep -q '"fresh":false' <<<"$built"; then
+        fail "a file the repository ignores, new under fuzz/, built programs again (decision 0068)"
+        note "  $(grep -o '"name":"[^"]*"' <<<"$(grep '"fresh":false' <<<"$built")" | sort -u | tr '\n' ' ')"
+        action "the build script of atomos-version watches a directory of the working tree; it is to watch files alone"
+    else
+        note "a file the repository ignores, new under fuzz/, builds nothing again"
+    fi
+    local index
+    index="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path index)"
+    if [ ! -f "$index" ]; then
+        skip "version identity: $REPO_ROOT has no index to write again"
+        return
+    fi
+    touch -d @1600000000 "$index"
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$REPO_ROOT" \
+        -c core.excludesFile=/dev/null status --porcelain >/dev/null
+    if [ "$(stat -c %Y "$index")" -le 1600000000 ]; then
+        fail "git status did not write the index again, and the breaker did not fire (decision 0068)"
+        action "find what holds $index.lock, or what keeps Git from refreshing the index"
+        return
+    fi
+    built="$(cargo build --message-format=json -p atomos-cli -p atomos-testd -p atomos-keyring \
+             -p atomos-dyndns -p atomos-pools -p atomos-installer 2>/dev/null)"
+    if grep -q '"fresh":false' <<<"$built"; then
+        fail "git status writing the index again built programs again (decision 0068)"
+        note "  $(grep -o '"name":"[^"]*"' <<<"$(grep '"fresh":false' <<<"$built")" | sort -u | tr '\n' ' ')"
+        action "the build script of atomos-version watches the index; it is to watch the files the index and the commit track"
+    else
+        note "git status writing the index again builds nothing again"
+    fi
 }
 
 # Run one transcript's command and check every line it claims.
@@ -5151,11 +5226,15 @@ oracle_tests() {
         # The JUnit report atomos test writes, read by Python's XML parser as
         # a CI's reader reads it.
         "atomos-cli:python3:python_s_xml_reader"
-        # The commit a build is made from, read without Git and held to Git
-        # on repositories it writes: every version of the index, packs with
-        # deltas by offset and by name, packed-refs, a linked worktree, and
-        # what it ignores (decision 0068).
+        # The commit a build is made from, read by gitoxide without Git and
+        # held to Git on repositories it writes: every version of the index,
+        # a split one, packs with deltas by offset and by name, packed-refs,
+        # a linked worktree, and what it ignores (decision 0068).
         "atomos-revision:git"
+        # And, in namespaces of the tests' own, Git's ownership rule -- a
+        # .git given to a subordinate id through newuidmap is not read -- and
+        # the file system's edge, a tmpfs mounted beneath a repository.
+        "atomos-revision:unshare newuidmap:in_a_namespace_"
     )
     local group
     for group in "${oracle_crates[@]}"; do

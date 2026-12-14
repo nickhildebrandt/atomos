@@ -27,9 +27,6 @@ atomos-revision = { path = "../crates/atomos-revision" }
 atomos-settings = { path = "../crates/atomos-settings" }
 atomos-template = { path = "../crates/atomos-template" }
 atomos-vault = { path = "../crates/atomos-vault" }
-# SHA-1, to seal a mutated Git index or pack index again so that the reader
-# gets past its checksum: the workspace's one library for hashes (§4).
-openssl = "0.10.81"
 
 [[bin]]
 name = "read_config"
@@ -186,21 +183,5 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 debug = true
 
 [[bin]]
-name = "read_git_index"
-path = "targets/read_git_index.rs"
-
-[[bin]]
-name = "read_pack_index"
-path = "targets/read_pack_index.rs"
-
-[[bin]]
-name = "read_refs"
-path = "targets/read_refs.rs"
-
-[[bin]]
-name = "read_object"
-path = "targets/read_object.rs"
-
-[[bin]]
-name = "apply_delta"
-path = "targets/apply_delta.rs"
+name = "write_directives"
+path = "targets/write_directives.rs"

@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A Git repository written byte by byte as Git writes one -- loose objects,
-//! packs and their indexes, the index, references -- so that every case of
-//! a repository is one a test can make without running Git (§5d rule 33).
-//! The pipeline holds the reader to Git itself, on this repository's own
-//! checkout (`ci/run-all.sh`, `check_version_identity`).
-
-#![expect(
-    dead_code,
-    reason = "every test binary compiles all of the writer and none uses all of it"
-)]
+//! trees, the index, references -- so that every case of a repository is one
+//! a test can make without running Git (§5d rule 33), and none is made by
+//! the gitoxide the crate reads it with. The oracle tests hold the reader to
+//! repositories Git itself writes, and the pipeline to Git on this
+//! repository's own checkout (`ci/run-all.sh`, `check_version_identity`).
 
 use std::io::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_revision::index::{Index, mode};
-use atomos_revision::object::{Kind, Name, id};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use tempfile::TempDir;
@@ -26,6 +20,50 @@ pub(crate) const MANIFEST: &str = "crate/Cargo.toml";
 
 /// When every commit here was made: 2025-12-12T12:00:00Z.
 pub(crate) const COMMITTED: i64 = 1_765_540_800;
+
+/// An object's name: its SHA-1.
+pub(crate) type Name = [u8; 20];
+
+/// The modes an index entry has, as Git writes them.
+pub(crate) mod mode {
+    /// A file.
+    pub(crate) const FILE: u32 = 0o100_644;
+    /// A file that may be executed.
+    pub(crate) const EXECUTABLE: u32 = 0o100_755;
+    /// A symbolic link.
+    pub(crate) const LINK: u32 = 0o120_000;
+    /// A submodule's commit.
+    pub(crate) const COMMIT: u32 = 0o160_000;
+    /// A directory, which only a sparse index holds.
+    pub(crate) const DIRECTORY: u32 = 0o040_000;
+}
+
+/// The kind of an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// A file's bytes, or a link's target.
+    Blob,
+    /// A directory.
+    Tree,
+    /// A commit.
+    Commit,
+}
+
+impl Kind {
+    /// The word an object's envelope says it with.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Blob => "blob",
+            Self::Tree => "tree",
+            Self::Commit => "commit",
+        }
+    }
+}
+
+/// The name of the object `bytes` of `kind`.
+pub(crate) fn id(kind: Kind, bytes: &[u8]) -> Name {
+    openssl::sha::sha1(&envelope(kind, bytes))
+}
 
 /// One path of a repository's index and working tree.
 #[derive(Debug, Clone)]
@@ -40,7 +78,12 @@ pub(crate) struct Staged {
     pub(crate) stage: u16,
     /// The extended flags, `intent-to-add` and `skip-worktree`.
     pub(crate) extended: u16,
+    /// The flags beside the stage and the name's length: `assume-valid`.
+    pub(crate) flags: u16,
 }
+
+/// The flag `git update-index --assume-unchanged` sets.
+pub(crate) const ASSUME_VALID: u16 = 0x8000;
 
 impl Staged {
     /// A file of `bytes`.
@@ -51,6 +94,7 @@ impl Staged {
             bytes: bytes.to_vec(),
             stage: 0,
             extended: 0,
+            flags: 0,
         }
     }
 }
@@ -152,12 +196,47 @@ impl Repository {
         std::fs::write(self.git().join("index"), index(2, staged)).expect("the index");
     }
 
-    /// The tree a commit of the index would hold.
-    pub(crate) fn staged_tree(&self) -> Name {
-        Index::read(&std::fs::read(self.git().join("index")).expect("the index"))
-            .expect("an index")
-            .tree()
-            .expect("a tree")
+    /// The tree a commit of `staged` holds, its trees written loose.
+    pub(crate) fn tree(&self, staged: &[Staged]) -> Name {
+        self.subtree(staged, "")
+    }
+
+    /// The tree of what `staged` holds under `prefix`, a directory's path
+    /// with its `/`, or nothing for the top.
+    fn subtree(&self, staged: &[Staged], prefix: &str) -> Name {
+        // Each name once, a directory's with the `/` Git sorts it by.
+        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+        for entry in staged.iter().filter(|entry| entry.path.starts_with(prefix)) {
+            let rest = &entry.path[prefix.len()..];
+            let (key, written) = if let Some((directory, _)) = rest.split_once('/') {
+                let key = format!("{directory}/");
+                if entries.iter().any(|(seen, _)| *seen == key) {
+                    continue;
+                }
+                let name = self.subtree(staged, &format!("{prefix}{directory}/"));
+                (
+                    key,
+                    [format!("40000 {directory}\0").into_bytes(), name.to_vec()].concat(),
+                )
+            } else {
+                // A submodule's commit is another repository's; a file's
+                // bytes are this one's, written as `git add` does.
+                let name = if entry.mode == mode::COMMIT {
+                    id(Kind::Commit, &entry.bytes)
+                } else {
+                    self.loose(Kind::Blob, &entry.bytes)
+                };
+                let head = format!("{:o} {rest}\0", entry.mode);
+                (rest.to_owned(), [head.into_bytes(), name.to_vec()].concat())
+            };
+            entries.push((key, written));
+        }
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let bytes: Vec<u8> = entries
+            .into_iter()
+            .flat_map(|(_, written)| written)
+            .collect();
+        self.loose(Kind::Tree, &bytes)
     }
 
     /// A commit of `tree`, made at [`COMMITTED`], loose.
@@ -181,7 +260,7 @@ impl Repository {
         all.extend_from_slice(staged);
         all.sort_by(|a, b| a.path.cmp(&b.path));
         repository.check_out(&all);
-        let commit = repository.commit(&repository.staged_tree());
+        let commit = repository.commit(&repository.tree(&all));
         repository.branch(&commit);
         (repository, commit)
     }
@@ -211,16 +290,54 @@ pub(crate) fn deflated(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().expect("deflated")
 }
 
-/// An index of `version` holding `staged`, in the order given.
+/// An index of `version` holding `staged`, in the order given, every
+/// entry's record of its file's times and size nought.
 pub(crate) fn index(version: u32, staged: &[Staged]) -> Vec<u8> {
+    indexed(version, staged, None)
+}
+
+/// An index of version 2 holding `staged`, in the order given, each entry
+/// recording its file under `root` as Git records it: its times, device,
+/// inode, owner and size.
+pub(crate) fn recorded(root: &Path, staged: &[Staged]) -> Vec<u8> {
+    indexed(2, staged, Some(root))
+}
+
+/// An index of `version` holding `staged`, each entry recording its file
+/// under `root` where one is given.
+fn indexed(version: u32, staged: &[Staged], root: Option<&Path>) -> Vec<u8> {
+    let field = |value: i64| u32::try_from(value & 0xffff_ffff).expect("thirty-two bits");
     let mut bytes = b"DIRC".to_vec();
     bytes.extend_from_slice(&version.to_be_bytes());
     bytes.extend_from_slice(&u32::try_from(staged.len()).expect("few").to_be_bytes());
     for entry in staged {
         let start = bytes.len();
-        bytes.extend_from_slice(&[0; 24]);
+        let file =
+            root.map(|root| std::fs::symlink_metadata(root.join(&entry.path)).expect("its file"));
+        let times = file.as_ref().map_or([0; 6], |file| {
+            [
+                field(file.ctime()),
+                field(file.ctime_nsec()),
+                field(file.mtime()),
+                field(file.mtime_nsec()),
+                field(i64::try_from(file.dev()).expect("a device")),
+                field(i64::try_from(file.ino()).expect("an inode")),
+            ]
+        });
+        for value in times {
+            bytes.extend_from_slice(&value.to_be_bytes());
+        }
         bytes.extend_from_slice(&entry.mode.to_be_bytes());
-        bytes.extend_from_slice(&[0; 12]);
+        let owner = file.as_ref().map_or([0; 3], |file| {
+            [
+                file.uid(),
+                file.gid(),
+                field(i64::try_from(file.size()).expect("a size")),
+            ]
+        });
+        for value in owner {
+            bytes.extend_from_slice(&value.to_be_bytes());
+        }
         let kind = if entry.mode == mode::COMMIT {
             Kind::Commit
         } else {
@@ -229,7 +346,9 @@ pub(crate) fn index(version: u32, staged: &[Staged]) -> Vec<u8> {
         bytes.extend_from_slice(&id(kind, &entry.bytes));
         let length = u16::try_from(entry.path.len().min(0xfff)).expect("short");
         let extended = if entry.extended == 0 { 0 } else { 0x4000 };
-        bytes.extend_from_slice(&(length | entry.stage << 12 | extended).to_be_bytes());
+        bytes.extend_from_slice(
+            &(length | entry.stage << 12 | extended | entry.flags).to_be_bytes(),
+        );
         if entry.extended != 0 {
             bytes.extend_from_slice(&entry.extended.to_be_bytes());
         }
@@ -239,171 +358,5 @@ pub(crate) fn index(version: u32, staged: &[Staged]) -> Vec<u8> {
     }
     let checksum = openssl::sha::sha1(&bytes);
     bytes.extend_from_slice(&checksum);
-    bytes
-}
-
-/// An object of a pack, as it is stored there.
-#[derive(Debug, Clone)]
-pub(crate) enum Stored {
-    /// An object of its own.
-    Whole(Kind, Vec<u8>),
-    /// A delta of the object stored `base` places before it, which makes
-    /// `made` of it.
-    Offset {
-        /// How many objects of the pack before it its base is.
-        base: usize,
-        /// The delta.
-        delta: Vec<u8>,
-        /// What the delta makes, for its name.
-        made: (Kind, Vec<u8>),
-    },
-    /// A delta of the object named `base`, which makes `made` of it.
-    Reference {
-        /// Its base's name.
-        base: Name,
-        /// The delta.
-        delta: Vec<u8>,
-        /// What the delta makes, for its name.
-        made: (Kind, Vec<u8>),
-    },
-    /// Bytes laid as they are, named `name`: a header no reader takes.
-    Raw {
-        /// The name the index gives them.
-        name: Name,
-        /// The bytes.
-        bytes: Vec<u8>,
-    },
-}
-
-/// A delta that makes `made` of `base`: what they begin with copied, the
-/// rest inserted.
-pub(crate) fn delta(base: &[u8], made: &[u8]) -> Vec<u8> {
-    let mut delta = Vec::new();
-    for length in [base.len(), made.len()] {
-        let mut left = length;
-        loop {
-            let byte = u8::try_from(left & 0x7f).expect("seven bits");
-            left >>= 7;
-            if left == 0 {
-                delta.push(byte);
-                break;
-            }
-            delta.push(byte | 0x80);
-        }
-    }
-    let common = base
-        .iter()
-        .zip(made)
-        .take_while(|(a, b)| a == b)
-        .count()
-        .min(0xffff);
-    if common > 0 {
-        delta.extend_from_slice(&[
-            0xb0,
-            u8::try_from(common & 0xff).expect("a byte"),
-            u8::try_from(common >> 8).expect("a byte"),
-        ]);
-    }
-    for chunk in made[common..].chunks(0x7f) {
-        delta.push(u8::try_from(chunk.len()).expect("short"));
-        delta.extend_from_slice(chunk);
-    }
-    delta
-}
-
-/// A pack of `stored`, and its index, written into `objects/pack` under
-/// `name`: the names of what it holds, in its order.
-pub(crate) fn pack(objects: &Path, name: &str, stored: &[Stored]) -> Vec<Name> {
-    let mut bytes = b"PACK".to_vec();
-    bytes.extend_from_slice(&2u32.to_be_bytes());
-    bytes.extend_from_slice(&u32::try_from(stored.len()).expect("few").to_be_bytes());
-    let mut offsets: Vec<u64> = Vec::new();
-    let mut held: Vec<Name> = Vec::new();
-    for object in stored {
-        let offset = u64::try_from(bytes.len()).expect("short");
-        let (number, data, named, after) = match object {
-            Stored::Whole(kind, data) => {
-                let number = match kind {
-                    Kind::Commit => 1,
-                    Kind::Tree => 2,
-                    Kind::Blob => 3,
-                    Kind::Tag => 4,
-                };
-                (number, data.clone(), id(*kind, data), Vec::new())
-            }
-            Stored::Offset { base, delta, made } => {
-                let back = offset - offsets[offsets.len() - base];
-                (6, delta.clone(), id(made.0, &made.1), offset_of(back))
-            }
-            Stored::Reference { base, delta, made } => {
-                (7, delta.clone(), id(made.0, &made.1), base.to_vec())
-            }
-            Stored::Raw { name, bytes: raw } => {
-                bytes.extend_from_slice(raw);
-                offsets.push(offset);
-                held.push(*name);
-                continue;
-            }
-        };
-        let mut size = data.len();
-        let mut first = (number << 4) | u8::try_from(size & 0x0f).expect("four bits");
-        size >>= 4;
-        if size > 0 {
-            first |= 0x80;
-        }
-        bytes.push(first);
-        while size > 0 {
-            let mut byte = u8::try_from(size & 0x7f).expect("seven bits");
-            size >>= 7;
-            if size > 0 {
-                byte |= 0x80;
-            }
-            bytes.push(byte);
-        }
-        bytes.extend_from_slice(&after);
-        bytes.extend_from_slice(&deflated(&data));
-        offsets.push(offset);
-        held.push(named);
-    }
-    let checksum = openssl::sha::sha1(&bytes);
-    bytes.extend_from_slice(&checksum);
-    let directory = objects.join("pack");
-    std::fs::create_dir_all(&directory).expect("the packs' directory");
-    std::fs::write(directory.join(format!("{name}.pack")), &bytes).expect("the pack");
-    let mut sorted: Vec<(Name, u64)> = held.iter().copied().zip(offsets).collect();
-    sorted.sort_unstable();
-    sorted.dedup_by_key(|(name, _)| *name);
-    let mut index = vec![0xff, b't', b'O', b'c', 0, 0, 0, 2];
-    for first in 0..=255u8 {
-        let below = sorted.iter().filter(|(name, _)| name[0] <= first).count();
-        index.extend_from_slice(&u32::try_from(below).expect("few").to_be_bytes());
-    }
-    for (name, _) in &sorted {
-        index.extend_from_slice(name);
-    }
-    for _ in &sorted {
-        index.extend_from_slice(&[0; 4]);
-    }
-    for (_, offset) in &sorted {
-        index.extend_from_slice(&u32::try_from(*offset).expect("small").to_be_bytes());
-    }
-    index.extend_from_slice(&checksum);
-    let own = openssl::sha::sha1(&index);
-    index.extend_from_slice(&own);
-    std::fs::write(directory.join(format!("{name}.idx")), index).expect("the index");
-    held
-}
-
-/// How far back a delta's base is, as Git writes it.
-fn offset_of(back: u64) -> Vec<u8> {
-    let mut left = back;
-    let mut bytes = vec![u8::try_from(left & 0x7f).expect("seven bits")];
-    left >>= 7;
-    while left > 0 {
-        left -= 1;
-        bytes.push(0x80 | u8::try_from(left & 0x7f).expect("seven bits"));
-        left >>= 7;
-    }
-    bytes.reverse();
     bytes
 }
