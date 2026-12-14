@@ -166,6 +166,9 @@ pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error>
     }
     apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // The addresses of the networks the machine serves (Q-383): skipped,
+    // not failed, where an interface is not there, by its conditions.
+    systemd::boot_critical(build.image, UNIT)?;
     systemd::harden(build.image, &HARDENED)?;
 
     // Kea refuses a configuration naming an interface that is not there, so

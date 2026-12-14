@@ -390,7 +390,10 @@ fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
     if kept {
         keep_the_key(build.image)?;
     }
-    systemd::enable(build.image, UNIT, "multi-user.target")
+    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // The way its administrators reach the machine: a version without it is
+    // one nobody mends from afar (Q-383).
+    systemd::boot_critical(build.image, UNIT)
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot

@@ -1,0 +1,645 @@
+# 0078 -- The TPM-anchored minimum version, and the boot assessment by role
+
+**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
+the implementation of roadmap M9.19 under Q-383 and Q-343; built, stage 3
+(the QEMU tests on the laptop) open · **Paragraphs:** §3, §7, §12
+
+## Context
+
+Q-383 (the owner, 2026-12-12): once a new image has passed its boot
+assessment it is the version, and there is no going back; the image before
+is taken only when the new one fails to start, as systemd's boot counting,
+`boot-complete.target` and `systemd-bless-boot` judge it; the checks are
+derived from the role, of the device alone; counting covers a new image's
+first starts alone, and on an ordinary reboot a failing check is an alert,
+never a fallback; the TPM-anchored minimum version is raised when an image
+is marked good, and an older image is refused. Standard facilities, no
+mechanism of atomos's own.
+
+The gap it closes (QA, confirmed): the updater held a manifest to the
+version that runs, and that version is the name of the UKI on the ESP
+(`atomos_init::slot::version`, `LoaderEntrySelected`), which nothing signs
+-- a version is never in the image's bytes (Q-325). Whoever renames the
+running version's UKI lower makes an older, validly signed release newer
+than the name, and the updater wrote it. And the minimum below would be no
+better held by a name: an older UKI renamed to a newer version's name would
+pass the check of its start (the security review of 2026-12-15, closed by
+[the version that runs is the proven one](#the-version-that-runs-is-the-proven-one)).
+
+Already decided, and holding this design to: no TPM code of atomos's own
+(`docs/planning/decided.md`, the vault's point 1); no external command in
+atomos's own code (§3) -- what reaches a system facility is written in the
+units (decision 0067); every device has a TPM 2.0, and there is no path
+without one (Q-343, Q-405); the minimum in the sealing policy is out of
+reach of systemd 257 and stays a named gap (decision 0065).
+
+What follows was measured on Debian 13's `tpm2-tools` 5.7 against `swtpm`
+0.7.1 (the oracles of `atomos-update/tests/floor.rs`)
+and read in TPM 2.0 Library Part 1 §37 (NV memory) and Part 3 (`NV_Increment`,
+`NV_DefineSpace`, `NV_UndefineSpaceSpecial`).
+
+## Research: where a monotonic minimum can live in a TPM
+
+| Option | Monotonic by | Lowered by root? | Cost per raise | Standard |
+| --- | --- | --- | --- | --- |
+| **NV counter** (`TPM_NT_COUNTER`) | the TPM: `NV_Increment` adds one, nothing else writes it | **No.** An owner index can be taken away (`NV_UndefineSpace` with the owner's authorization, empty on every Linux machine), but a counter defined again starts above the highest count any counter of the TPM ever had -- measured: taken away at 200, defined again, first count 201. `TPM2_Clear` takes it away the same way, and takes the owner's seed, every sealed secret, with it | one increment a unit | yes: TCG's rollback counter, `tpm2_nvincrement` |
+| Ordinary index, written once (`TPMA_NV_WRITEDEFINE`, `NV_WriteLock`) | nothing: locked, not ordered | yes: taken away and defined again lower | one write | yes, but not monotonic |
+| Ordinary index under a policy (`PolicyNV` "current < new", `PolicyCpHash` binding the write, `PolicyAuthorize` by a key the build holds, one signature per version) | the TPM, given an authority | no | one write; a session of eight commands | the parts are; the protocol is atomos's own, the build signing every version, the session spread over eight processes |
+| `TPMA_NV_POLICY_DELETE` to keep an index from being taken away | -- | -- | -- | refused for an owner index: only the platform hierarchy may define one (measured: `TPM_RC_ATTRIBUTES`) |
+| Owner authorization set and forgotten | would keep root from taking any owner index away | -- | -- | takes the owner hierarchy from every other user of the TPM, `systemd-tpm2-setup` among them; and `TPM2_Clear` by the lockout's empty authorization resets it |
+| NV extend index (`TPM_NT_EXTEND`) and a log | the TPM, as a PCR | no | one extend | yes, but the version is in the log, not the TPM: a log lost is a machine that never updates again |
+| Bit field (`TPM_NT_BITS`) | the TPM: bits only set | no | one write | 64 bits: 65 states in order, not a version |
+| systemd 257 | -- | -- | -- | nothing: `systemd-pcrlock`'s NV policy index is written with a secret root holds, and NvPCRs are systemd 258's |
+
+**The NV counter is chosen**: the one standard object a TPM keeps
+monotonic by itself, which root cannot lower even by taking it away, and
+which needs no authority, no signature per version and nothing beside it
+on the disk. Its only cost is that it adds one at a time.
+
+## Decision
+
+### The counter
+
+- **One NV counter**, `0x01A70001` in the owner's range of NV indices
+  (`0x01800000`--`0x01BFFFFF`, which no specification hands out): a counter
+  (`TPM_NT_COUNTER`), counted and read by its own empty authorization value
+  (`TPMA_NV_AUTHWRITE`, `TPMA_NV_AUTHREAD`) so that no hierarchy's is
+  needed, no dictionary-attack lockout (`TPMA_NV_NO_DA`), eight bytes
+  (`atomos_image::floor`). Anything that may open the TPM may raise it;
+  nothing may lower it -- which cuts both ways: what may open the TPM may
+  also raise it past every release, and nothing brings it back ([a
+  minimum ahead of the clock](#a-minimum-ahead-of-the-clock)).
+- **Not `TPMA_NV_ORDERLY`**: a TPM keeps an orderly counter in RAM and,
+  after a shutdown it was not told of, moves it on by as many counts as it
+  might have lost -- days of a minimum gone ahead of every release.
+- **Checked to be the counter by its Name**: what `tpm2_nvreadpublic` says
+  the TPM names the index has to be the SHA-256 Name of a counter of exactly
+  these attributes, counted (`TPMA_NV_WRITTEN`), with no policy -- held to
+  the Name swtpm gives such a counter. An ordinary index at the handle,
+  which its owner could write lower, is refused rather than read as the
+  minimum.
+
+### The encoding: a day, from 2026-01-01
+
+A version is its build's moment to the minute (Q-325). A counter adds one
+at a time, so the unit it counts in is what a raise costs:
+
+| Unit | A month's raise | The first definition, in 2027 | in 2036 |
+| --- | --- | --- | --- |
+| minute | 43,200 increments | ~525,600 | ~5.3 million |
+| hour | 720 | ~8,760 | ~87,600 |
+| **day** | **30** | **~365** | **~3,650** |
+
+An increment through `tpm2-tools` takes 9 ms on swtpm, the process's own
+start most of it; a discrete TPM's NV write takes 10 to 40 ms more, and some
+TPMs refuse a burst of writes for a while (`TPM_RC_NV_RATE`). A minute's
+counter would hold a machine's TPM for hours after a year offline; an
+hour's for minutes at every first start. **A day's count stays within
+seconds for decades**: a count of 1 is 2026-01-01, before the first version
+(2026-12-13); the count of a day `d` is `d - 2026-01-01 + 1`.
+
+**The granularity**: the minimum is the day of the version marked good. A
+version of an earlier day is refused by the TPM's minimum whatever the
+version that runs is said to be; one of the same day, older by the minute,
+is refused by the version that runs, as before -- so the one rollback left
+is to a release of the same UTC day as the version marked good, put on the
+ESP by someone who may write it. A finer minimum would cost the raises
+above; a release refused the same day it was made is a hotfix the
+administrator also withdraws from the address.
+
+### The version that runs is the proven one
+
+No byte of a UKI says the version it is (Q-325, the owner's, which this
+decision keeps): two builds of the same inputs are one UKI and one system,
+under the newer version. What says a version is a signed statement held
+outside the image -- the update's **manifest**
+([decision 0067](0067-atomos-writes-its-own-updates.md)), which an
+administrator signs over the project, the machine, the version, the root
+hash and each part's size and SHA-256, the UKI's among them. It lies
+beside the UKI on the ESP, `EFI/Linux/atomos_<version>.manifest`
+(`atomos_image::disk::boot_manifest`), which systemd-boot, taking `.efi`
+files alone, leaves be -- and **no UKI is laid without it**:
+
+- **the build** of a machine that takes updates signs one for the version
+  it built, once the UKI is signed for Secure Boot, with the key of an
+  administrator the project admits -- opened by the person who builds,
+  its passphrase asked before the first step, as the build already holds
+  the project's db key (`atomos_engine::proof::Prover`,
+  `atomos_update::proof::of_a_build`) -- and lays it beside the UKI on
+  every disk it writes (`atomos_image::disk::System::proof`) and beside
+  its images, `<machine>.update-manifest`. It is a **proof and no
+  update**: its first line, which its signature covers, is
+  `atomos-proof 1` rather than `atomos-update 1`
+  (`atomos_update::manifest::Purpose`), and no machine takes it as an
+  update (`judged::Refusal::Proof`) -- so no build an administrator signs,
+  a test build among them, is an update for every machine of its name
+  whose update address serves it; publishing a version stays
+  `atomos release`'s. It expires the day it is signed, which bounds the
+  days its signer's key must meet (check 2), and proves the version for
+  good. What it signs is held at once to what the machine will ask of it
+  (`atomos_update::proof::proves`), the root hash its UKI's command line
+  names among it;
+- **an installation** -- onto disks of its own, or beside another system
+  -- copies the build's manifest onto every ESP it writes, after holding
+  it to the UKI it installs, and refuses before the first byte where there
+  is none or it does not prove that UKI. It never signs: the machine
+  holds no administrator's key, and root never builds;
+- **the writer** keeps the manifest it took, as it was signed, beside the
+  UKI it writes (`atomos_update::esp::Esp::keep_manifest`), whole and
+  synced before the UKI is put in place, taken away with the UKI.
+
+`atomos-init` writes the name of the entry systemd-boot started into
+`/etc/os-release` as `IMAGE_VERSION`, as before this decision: a claim,
+which nothing signs -- and only where the name is exactly a version's
+UKI's, `atomos_<version>.efi` or with the boots systemd-boot counts,
+`+<left>` or `+<left>-<done>`, decimal (`atomos_init::slot::version`). An
+entry that begins as one and is not -- `atomos_<version>+x.efi`, whose
+suffix systemd-boot does not strip, or a Type #1 `.conf` entry, which
+starts whatever file it names -- names no version: said by `atomos-init`,
+and the check of the boot's assessment fails for a version it cannot
+name. Beside it, `atomos-init` records the root hash it gave dm-verity,
+from the UKI's signed command line, at `/run/atomos-init/root-hash`
+(`atomos_init::slot::ROOT_HASH`), which only root writes and the writer
+is shown read-only. The **proof** is `atomos-update`'s
+(`atomos_update::proof`), asked by every reader that judges by the version
+that runs -- the check of the boot's assessment, the raise and the writer
+(`Machine::runs`) -- in this order:
+
+1. the manifest beside the UKI of the version named reads, whole;
+2. its signature is one of the administrators the image lists -- in the
+   verified root, so held by the UKI's own signed command line: the key a
+   machine trusts for manifests is inside the signed image -- by a key
+   whose days meet the manifest's own, from the day before its version was
+   built to the day it expires, the days a writer could have taken it on
+   or a build signed it on.
+   Not judged on today: a signature that held does not stop holding when
+   its key expires, or every version would stop being proven with its
+   signer's key. So a key that expired before the minimum's day proves no
+   version of that day or after it, whoever holds it now;
+3. it is for this project and this machine;
+4. it is signed for the version the UKI is named for -- an older UKI
+   renamed to a newer version's name, its own manifest renamed with it, is
+   the version its manifest names (`Unproven::Misnamed`);
+5. its root hash is the one the running system was verified against, as
+   `atomos-init` recorded it (`Machine::root_hash`,
+   `Unproven::OtherSystem`): an older UKI started under a version's name
+   beside that version's manifest starts another system.
+
+**Bound to what booted, not to a file chosen by name** (the third review,
+2026-12-15). Check 5 first hashed the UKI file on the ESP that the name
+pointed at -- the file `LoaderBootCountPath` named, else the version's own
+name, else the first of its other names. The firmware may have started
+another: an older UKI written as `atomos_<new>+x.efi` and made loader.conf's
+`default` runs uncounted, its entry naming `<new>`, while the file checked
+was the genuine `atomos_<new>.efi` beside it -- the old version proven as
+the new, the minimum passed in silence. The same through a Type #1 entry
+naming any file, or a counted name whose rename the firmware could not
+make. The root hash binds the proof to the system dm-verity verifies every
+block of, and through it to the UKI: the root hash comes from the UKI's
+command line, which Secure Boot's signature covers -- a UKI that names a
+version's root hash is that version's build, as no other build makes one.
+So no file on the ESP is read for the proof at all, and the strict entry
+name above is defence in depth beside it. Cross-checked against
+`StubImageIdentifier`, which systemd-stub 257 sets to the UKI's path, it
+would add nothing: a path again, and the root hash already binds what it
+would. The firmware's event log (PCR 4) names the UKI's Authenticode
+digest, which the manifest does not carry, and would put a TCG event-log
+parser on the machine; neither is built.
+
+**The anchor.** Every UKI is laid with its manifest; so, once a version a
+manifest proves was marked good, a UKI with none beside it is one whose
+manifest was taken away -- an older UKI renamed newer is told from a newer
+one by nothing else. The minimum says when that is: it is **anchored**
+once counted past its first count (`Floor::anchored`, a count above 1),
+which a TPM that never had a counter gives and no version is of -- only a
+version a manifest proves raises it. From then on no manifest there is
+refused as a manifest that refuses the UKI is (`Unproven::Required`).
+
+The anchor is the counter itself, not an index of its own. A bit field
+(`TPM_NT_BITS`, bits only set) was weighed and rejected: root, which holds
+the owner's empty authorization, takes such an index away, and
+`TPM2_Clear` -- the owner's, or the firmware setup's "clear TPM" --
+removes it, and either defines it again with no bit set: the anchor gone,
+the gap open again. A counter is defined again above every count it had,
+through both (held to swtpm by the oracle, `tpm2_nvundefine` and
+`tpm2_clear`); so the anchor is exactly as strong as the minimum it
+anchors, and costs no NV index, no command and no write more. A counter
+another counter ran ahead of anchors without a proven raise: a manifest
+is then asked where none was needed, and every disk a build lays carries
+one.
+
+| What the proof finds | The check of the boot's assessment | The raise | The writer |
+| --- | --- | --- | --- |
+| Proven | the version held to the minimum | to its day | a manifest held to it and the minimum |
+| Refused (2--5, or a manifest that does not read) | fails, the cause said: on trial the machine falls back | none, the unit failed | a manifest held to the minimum alone, said at the highest priority |
+| **No manifest there, the minimum anchored** (`Unproven::Required`) | fails, the cause said: on trial the machine falls back | none, the unit failed | a manifest held to the minimum alone, said at the highest priority |
+| **No manifest there, the minimum not anchored** (`Unproven::Absent`) | the name held to the minimum, said at the highest priority | none, said at the highest priority; the count kept | a manifest held to the minimum and the name, said at the highest priority |
+
+**Not anchored** is a state of before the first boot marked good alone,
+and practically never met: a disk an older build laid, which carries no
+manifest (no compatibility before 1.0), or a manifest taken away before
+any proven version was marked good. Its name is all there is, held to the
+minimum -- its first count, the epoch's day, so held to no version -- and
+it raises nothing; said at the highest priority at every start, the one
+state in which a name nothing signs is believed. Installing the machine
+again from a build of this atomos ends it. Failing it closed instead was
+weighed and rejected: no proven version ever ran there, so nothing older
+is being rolled back to, and a machine whose disk an older build laid
+would stay on no version marked good.
+
+**A refused proof locks no update out** (the third review, 2026-12-15).
+The writer first wrote nothing while the version that runs was not
+proven; then a manifest lost from the ESP -- fsck, a torn write, an
+attacker -- or an older build's disk on a TPM that anchored the counter at
+its first definition would refuse every update for good, and only a
+reinstall would recover. So the writer still writes: no version is
+believed to run (`judged::Running::version` none), a manifest is held to
+the minimum the TPM holds alone -- not to "newer than the version that
+runs" -- and what it writes proves itself by its own manifest, kept
+beside its UKI, on its trial. Said at the highest priority on every pass.
+The minimum still refuses every version below it, so this opens no
+rollback.
+
+What is left: **a start that is not on trial** -- an older UKI put under an
+uncounted name, or chosen at the boot loader's menu -- fails the check as
+any refused proof does, an alert, and raises nothing, but is
+not stopped: a version started below the minimum is said, not stopped,
+as decided above for every refusal. And the firmware TPM whose NV memory
+its setup erases whole, or a discrete TPM replaced: the minimum and its
+anchor go together, the machine back at its first count -- the
+minimum's own limit, said in "A minimum ahead of the clock".
+
+**Revocation reaches no older image** (the third review, 2026-12-15). The
+administrators a proof is held to are the list in the verified root of the
+version that runs -- so an older image, started again, brings its own
+list back. A key a later image removed, and that has not expired, still
+proves any version up to its expiry on an image that lists it: removing an
+administrator protects machines against that key only once it expires, or
+once the minimum passes every version it could prove. Keep administrator
+keys short-lived. Closing it needs an anchor outside the image: the
+minimum version of the administrators' list -- an epoch the manifest
+carries and the floor's check holds to a value only raised, beside the
+counter. Not built in this decision (a follow-up).
+
+The ways a version could be signed that this departs from:
+
+- **The UKI's signed command line** (`atomos.version=`, built and booted
+  on 2026-12-15, and withdrawn the same day): the version in the UKI's
+  bytes breaks Q-325 -- two builds of one configuration are no longer one
+  UKI, and the reproducibility check would compare builds asked for one
+  version. The coordinator would not break Q-325 for it; the manifest
+  outside the image is the same signature's strength without it.
+- **`.osrel`'s `IMAGE_VERSION`**: in the UKI's bytes, as above; and
+  systemd-boot 257 ranks entries by it, which the writer's rename relies on
+  ([decision 0067](0067-atomos-writes-its-own-updates.md)).
+- **The system's own `os-release`**: in the system's bytes, as above.
+- **A statement signed by the build's db key**: covers a built disk too,
+  but a second signed format beside the manifest, and the db certificate
+  carried in the root to check it -- a key that signs boot code, used for
+  data.
+
+### Provisioning, raising, reading
+
+Every command that reaches the TPM is `tpm2-tools`, written in the units
+(§3, decision 0067), told the TPM's resource manager
+(`TPM2TOOLS_TCTI=device:/dev/tpmrm0`); the program reads what they leave
+and decides. The units are root without a capability, and Debian's
+`tpm-udev` gives `/dev/tpmrm0` to the user and group `tss` (mode 0660): they
+open it as members of `tss` (`SupplementaryGroups=tss`), never by
+`CAP_DAC_OVERRIDE`, which would pass every file's mode. Found by the first
+boot under QEMU (2026-12-14): without the group, `tpm2-tools` could not
+open the device, and the floor's unit named a TPM that did not answer.
+
+- **`atomos-update-floor.service`**, on every start, before
+  `boot-complete.target`, which requires it, and after the TPM's device
+  (`Wants=` and `After=tpm2.target dev-tpmrm0.device`). Each pass asks the
+  TPM which NV indices it holds and takes the one step the answer calls
+  for: the counter defined where the TPM has none; counted once where its
+  public area does not say `written` -- the TPM then sets it above every
+  count it ever had, at least 1 -- and read, with its public area, into
+  `/run/atomos-update-floor` where it does. A read that fails for a moment
+  is tried again, and never counts a day: only an index the TPM says was
+  never written is counted. A TPM that does not answer, or refuses a step,
+  is tried again for a minute -- a second's pause, doubling up to eight --
+  and then the step and what `tpm2-tools` said are recorded. Then chrony
+  is asked whether it set the clock ([the clock a trial is judged
+  by](#the-clock-a-trial-is-judged-by)), and `atomos-update floor held`:
+  the cause named, by the TPM's response code,
+  where it refused -- not reached; the owner hierarchy's authorization set
+  by another system (`TPM_RC_BAD_AUTH`), with `tpm2_changeauth` as the way
+  back; NV memory full (`TPM_RC_NV_SPACE`); busy for the whole minute
+  (`TPM_RC_NV_RATE`, `TPM_RC_RETRY`) -- otherwise the counter's Name
+  checked, and the version that runs of its day or later. **This is
+  provisioning**: the first start of a machine defines the counter, as
+  nothing at the install can -- the installer runs on another machine, and
+  its TPM is not this one's.
+- **`atomos-update-raise.service`**, once `systemd-bless-boot` says the boot
+  is `good`, or `clean` -- a version never on trial, or marked good on an
+  earlier start -- and chrony set the clock; where `systemd-bless-boot`
+  cannot say -- the ESP not mounted -- the unit fails, said at an alert's
+  priority, rather than skip as on trial: `atomos-update floor raise`
+  says the **count the counter is raised to**, the day of the version that
+  runs, and each pass reads the counter and counts it once where it is
+  short of that. An increment whose answer was lost is read, not counted
+  twice, and the counter never passes the target. A refused increment is
+  tried again under five minutes of pauses, the pause reset by each
+  increment that counted; a raise that counted at all when the TPM stops
+  answering is progress, said, and the next start raises it on -- one that
+  counted nothing fails the unit. The counter is read again last. A version
+  built after tomorrow raises nothing -- a build host's clock ahead -- and
+  one started under another version's name raises nothing either.
+- **The writer** is shown `/run/atomos-update-floor` read-only
+  (`BindReadOnlyPaths=`) and reaches no TPM itself; it judges every
+  manifest by the counter (`judged::Refusal::Floor`), and refuses
+  everything where the units left nothing, a refusal, or another index: no
+  update is written without the minimum.
+
+**A machine without a TPM** is not supported (Q-343): its floor unit fails,
+its boot assessment with it, and no update is written. There is no
+unanchored mode, and no warning to acknowledge one.
+
+### A minimum ahead of the clock
+
+No version is marked good on a day to come, and the raise never counts past
+tomorrow -- so a counter whose day is after tomorrow was counted by
+something else: a process that may open `/dev/tpmrm0` counting it, or
+another counter it defined, counted -- an orderly one, cheaply, to millions
+-- and took away, the TPM then starting atomos's counter above it; or a
+counter another system left behind. Nothing lowers it again, and enforcing
+it would refuse every update, for good. So such a minimum is **its own
+state** (`atomos_update::floor::Minimum::Ahead`), judged by the clock
+chrony set:
+
+- **The raise** refuses to raise it, at the highest priority: its unit fails
+  on every start, a lasting alert.
+- **The writer** says it at the highest priority on every pass, and holds a
+  manifest to the version that runs alone -- newer than it, as before the
+  minimum was kept. Updates go on.
+- **The check of the boot's assessment** never fails a trial for the
+  minimum itself: the version that runs held to a minimum of its day or
+  before passes without the clock asked; one of an earlier day passes as
+  ahead where the minimum is after tomorrow by a clock chrony set, said at
+  the highest priority, and fails below a minimum in force -- and where
+  chrony did not set the clock (below).
+- **In its place, the last version proven and marked good** (the third
+  review, 2026-12-15): the raise records it, whatever the counter does, in
+  `/var/lib/atomos-update-floor/proven` (`StateDirectory=` of both units,
+  `Machine::record_proven`), never lower; while the minimum is ahead, a
+  version of an earlier day than it fails the check
+  (`floor::Error::BelowProven`), said at the highest priority, and so does
+  a record that does not read, closed, until a version marked good records
+  itself again. A record in `/var`, which root may change, unlike the
+  counter: it holds against a rollback from the boot menu or an offline
+  change of the ESP -- `/var` is in the vault -- not against root on the
+  machine, which pumped the counter in the first place.
+
+### The clock a trial is judged by
+
+Whether a minimum is ahead is judged by the clock, and the firmware's clock
+is whatever whoever reached its setup made it: set back a year, every
+minimum looks ahead, and an older version would pass its trial. So the
+check judges "ahead" only by a clock chrony set this start. The floor's unit
+asks chrony, outside its sandbox -- whose `ProtectClock=` refuses even
+reading the kernel's state of the clock, and whose read-only `/run` keeps
+`chronyc` from binding its socket -- `chronyc waitsync` every five seconds
+for two minutes at most, a second at most left to correct
+(`waitsync 24 1 0 5`: with no bound, a selected source passes while a step
+left to slew -- `makestep` used up, or a reference clock selected without
+authentication -- still holds the clock a day off; the starter's own wait
+asks the same) (`atomos_image::floor::CLOCK_PATIENCE`: chrony's
+first samples set the clock within seconds of a network; a clock not set by
+then is an offline machine or refused servers, and a longer wait delays
+the verdict without changing it), and leaves the answer as a mark
+(`synchronised`) for the program, never failing the unit itself:
+
+| The version that runs | chrony set the clock | The check |
+| --- | --- | --- |
+| Of the minimum's day or later | either | passes, the clock not needed |
+| Of an earlier day, the minimum after tomorrow | yes | passes as ahead, said at the highest priority |
+| Of an earlier day, the minimum in force | yes | fails: below the minimum |
+| Of an earlier day | no | fails, said at the highest priority (`Error::Unsynchronised`): closed, not open |
+
+The raise and the writer judge by the clock after their units' own wait for
+it (`CLOCK_WAIT`), as before.
+
+### The boot assessment by role
+
+systemd's own: `boot-complete.target` requires each check, and
+`systemd-bless-boot` marks the version good once it is reached; a boot that
+does not reach it falls back -- at once where a check failed for good, and
+after the trial window where the boot hangs with nothing failed (decision
+0067; see below). Each
+module that runs a unit the machine's role cannot do without makes it one
+of the target's requirements where it enables it
+(`atomos_modules::systemd::boot_critical`, as `systemctl add-requires`):
+
+| Role, as the configuration says it | Checked | Why it is boot-critical |
+| --- | --- | --- |
+| Every machine on a disk | `systemd-boot-check-no-failures.service` | No unit failed (decision 0061) |
+| Every machine | `chrony.service` | The clock every certificate, signature and update is judged by |
+| Every machine with a network | `NetworkManager.service` | The machine's networks, and the way a fix reaches it |
+| Every machine with a firewall (all, §12) | `nftables.service` | A ruleset that does not load is a machine with nothing in front of it |
+| A machine that resolves names (`unbound`) | `unbound.service` | Every name it and its networks resolve |
+| A provider of a network with addresses to hand out | `kea-dhcp4-server.service` | Its clients' addresses; skipped, not failed, where its interface is not there |
+| SSH configured (`ssh:`) | `ssh.service` | The administrators' way in: a version without it is mended by nobody from afar |
+| Takes updates (`update.from`) | `atomos-update-floor.service` | The minimum read: a version that cannot read it can take no update, and every fix is one |
+
+Each is of the device alone -- a daemon started, a counter read -- and none
+asks the network, a peer or a long analysis. **Each check is ordered before
+the target** by a drop-in of its own (`10-atomos-boot-check.conf`,
+`Before=boot-complete.target`): a target is ordered after what it requires
+by the unit's default dependencies alone, which a unit of
+`DefaultDependencies=no` -- `nftables.service` -- does not have, and the
+version would otherwise be marked good before its check was done. The
+claim `updates:checks_ordered` holds every requirement of the target to be
+in its `After=`.
+
+**A check that fails for good on trial falls back at once** (the
+coordinator's decision of 2026-12-14, within Q-383). Each check carries
+`OnFailure=atomos-update-fallback.service` in a drop-in of the updater's
+(`20-atomos-check-falls-back.conf`, under every unit the target requires,
+written where the machine takes updates): the unit whose condition is a
+boot counted, not marked since, and a version's UKI on the ESP keeping a
+try (`atomos-update trial`, [decision 0067](0067-atomos-writes-its-own-updates.md))
+and which then starts the machine again, a try counted off --
+systemd-boot's three tries unchanged, the version before taken once they
+are spent, and no start again where every version is out of tries. The same fallback unit its timer starts after the trial
+window, which is left for a boot that hangs: nothing reached
+`boot-complete.target`, and nothing failed. A version marked good runs on
+where a check fails later -- the fallback's condition does not hold -- and
+the unit failed is the alert. **A failure is a check's for good only once
+it restarts no more**: under systemd's default `RestartMode=normal` a unit
+passes through the failed state at every restart, starting its
+`OnFailure=` each time and failing the target's start job at the first,
+so that a failure the unit's own `Restart=` mends would still fall back.
+The modules' drop-in (`10-atomos-boot-check.conf`) therefore sets
+`RestartMode=direct` (systemd 254), under which a restarting unit goes
+straight into its next start: neither the target nor `OnFailure=` is told,
+and the unit fails -- and the version on trial falls back -- once its
+restarts or its start limit are spent. Measured on systemd 257 with a user
+manager: under `normal` a check that failed once and then started failed
+the target; under `direct` the target was reached, and a check failing
+three times started the fallback once. A check whose package's unit does
+not restart by itself -- `nftables.service`, chrony's -- is given restarts
+by the same drop-in (`Restart=on-failure`, five seconds apart, three starts
+a minute; the second review, 2026-12-14): a fault that passes within ten
+seconds, a link down a moment, would otherwise cost the version its trial
+at the first failure. The claim `updates:checks_fall_back`
+holds every service the target requires to start the fallback where it
+fails and to fail for good alone (`Restart=no`, or `RestartMode=direct`).
+Not covered: a check that cannot be started at all -- masked, or its unit
+missing -- fails the target's job without the unit entering the failed
+state, so `OnFailure=` is not started, and that boot falls back after the
+trial window. **Counting is the new
+version's alone**: systemd-boot counts a UKI's tries only while its name
+carries a count, the target is pulled in only then
+(`systemd-bless-boot-generator`), and so a check failing on an ordinary
+start of a version marked good is a unit failed -- the alert monitoring
+picks up (M7.7) -- never a fallback. A version that starts older than the
+minimum fails `atomos-update-floor.service`: on trial it falls back at
+once, and started by hand from the boot menu it is said so.
+
+## Alternatives
+
+- **A counter of minutes**, the version exactly: 43,200 increments a month,
+  hours after a year offline (above).
+- **A counter and a base index** (`floor = base + count`, the base written
+  once): root takes the base away and writes it again higher, lowering the
+  minimum; and `TPM2_Clear` resets both. The absolute counter needs no
+  base, and survives both.
+- **Several counters in a mixed radix** (minutes exact in some hundred
+  increments): after one of them is taken away, it starts above the highest
+  count any counter had -- another digit's -- and the minimum leaps years
+  ahead of every release.
+- **The `PolicyAuthorize`d ordinary index**: exact and one write, but a
+  protocol of atomos's own, a signature per version the build makes and
+  every install and release carries, and a policy session across eight
+  processes -- Q-383's "no mechanism of our own".
+- **TPM commands in atomos's own code**, or `tss-esapi` over `libtss2-esys`:
+  ruled out by "no TPM code of atomos's own", and `libtss2-dev` is not on the
+  build machine besides.
+- **Raising at the next start, in the initramfs**, the index write-locked
+  for the rest of the boot (`TPMA_NV_WRITE_STCLEAR`), as ChromeOS keeps its
+  rollback version: the minimum one start late, Q-383's "raised when marked
+  good" not kept, and every older signed image that does not lock it a way
+  to write it.
+- **Revoking old UKIs in `dbx`**: the firmware's standard, but a signed
+  variable update per release and per machine, and firmware storage that
+  runs out.
+- **The anchor in a bit field of its own** (`TPM_NT_BITS`, set by the
+  first raise): taken away by root and removed by `TPM2_Clear`, and defined
+  again with no bit set -- the gap open again; the counter, defined again
+  above every count it had, anchors through both ([above](#the-version-that-runs-is-the-proven-one)).
+- **The first version proven by `atomos install` signing it**: the
+  installer would need an administrator's key on the machine it installs
+  from, and root, which writes the disk, never builds or holds the
+  project's keys; the build, which holds them, signs, and an installation
+  copies.
+- **A built disk's version left unproven until its first update**, the
+  name held to the minimum (this decision's first round): an attacker who
+  deletes the manifest of an older UKI and renames it got past the minimum
+  by name; closed by every disk carrying its manifest and the anchor.
+- **A build's manifest kept from being an update by its day** (expired the
+  day before its version): a build of an earlier moment again, signed by a
+  key made since, would prove nothing -- the key's days would not meet the
+  manifest's. Expiring the day it is signed instead (the second round) left
+  it an update on that day, of any build an administrator signed, a test's
+  among them (the third review); its own statement domain,
+  `atomos-proof 1`, closes that and keeps the day.
+- **The proof held to the UKI file the entry's name points at** (the
+  second round): the firmware may start another file than the one a name
+  picks -- a suffix systemd-boot does not count, a Type #1 entry, a rename
+  it could not make; replaced by the root hash dm-verity verified (the third
+  review).
+
+## Consequences
+
+- `tpm2-tools` joins the image of every machine that takes updates, with
+  `libtss2-*` and, through it, `libcurl3t64-gnutls` (`tpm2-tools` links
+  libcurl for its EK certificate tools): libraries, no service, and the
+  largest addition. Gone again once a smaller standard tool reads and
+  counts an NV index -- or systemd does (its 258 manages NV indices of its
+  own).
+- **What is still open**: the minimum in the sealing policy, so that an
+  older image booted from the ESP opens no sealed secret (decision 0065,
+  "The gap accepted") -- systemd 257 cannot express it, and the counter
+  this decision keeps is the one such a policy would read. Until then, an
+  older image signed with the machine's key still starts where someone
+  puts it on the ESP, under any name: its own check holds the version its
+  manifest proves to the minimum, and refuses it with none beside it once
+  the minimum is anchored, and fails -- on trial it falls back, otherwise a
+  unit failed -- but it runs until then, and an image built before the
+  check was kept has none. The minimum binds what a version does, not
+  what the firmware starts. A person at the machine who clears the TPM resets
+  nothing below the count a counter had -- and takes every sealed secret.
+- **The residual risk: a minimum ahead of the clock.** What may open the
+  TPM -- root, or a member of `tss` where the TPM's device is that group's
+  -- can put the counter past every release, and nothing lowers it again:
+  not taking the index away, not `TPM2_Clear`, not a reinstall. atomos
+  then does not enforce it ([above](#a-minimum-ahead-of-the-clock)): the
+  protection falls back to what it was before this decision -- a manifest
+  held to the version that runs, as the manifest beside its UKI proves it
+  -- with the last version proven and marked good, recorded in `/var`,
+  held in the minimum's place against a rollback by the boot menu or the
+  ESP, and never to a machine that updates no more. **The recovery**: none is needed for
+  updates to go on; the state ends by itself on the counter's day, so a
+  counter a few days ahead heals; one years ahead stays until the machine
+  has another TPM -- a firmware TPM whose NV memory the firmware's setup
+  erases, or a discrete one replaced -- and is installed again, its sealed
+  secrets gone with the old TPM. The alert says the state, its meaning and
+  this way back on every start. The oracle
+  `a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out`
+  holds it to swtpm: another counter counted and taken away, atomos's
+  defined above it, ahead.
+- **The cost of the clock rule**: every start of the floor's unit waits
+  until chrony set the clock, two minutes at most -- on a counted start,
+  the time the boot's assessment completes later; on others, nothing waits
+  on it that does not wait for the clock anyway. And a machine whose
+  minimum is ahead, offline or refused by its servers through a trial,
+  fails the trial of every update it took -- it falls back -- until it
+  reaches a server: closed rather than open, for a state that is already
+  an alert on every start.
+- **The copy in `/run` is root's.** The TPM lowers nothing, but
+  `/run/atomos-update-floor` is a directory root may write: a root process
+  can leave a lower count there before the writer reads it. That root can
+  equally take a manifest away, or run a writer of its own -- the minimum
+  binds what atomos's updater does with what it is shown, not root; what
+  root cannot do is lower the TPM's count, which every later start reads
+  anew.
+- **A check that fails on trial waiting out the trial window** (decision
+  0067 as first built): the target cannot be reached once a requirement
+  failed, so the fifteen minutes buy nothing but three tries' worth of
+  downtime. Replaced by the fallback at once above.
+- **`systemd-bless-boot bad` on a failed check**, the version marked bad
+  and the one before taken at the next start: rejected, as it spends all
+  three tries on one failure that a start again may not repeat.
+- **`FailureAction=reboot` on each check** rather than `OnFailure=` of the
+  fallback unit: rejected, as it would start a version marked good again
+  where a check fails later on the same boot; laid only on a counted boot
+  by `atomos-init`, as `on-trial.conf` is, it still would after
+  `systemd-bless-boot` marked the boot good.
+- **Stage 3** confirms, on the laptop: the units on a real systemd 257 and
+  `/dev/tpmrm0` (swtpm behind QEMU's CRB), the minimum raised at the first
+  start and after an update marked good (`updates:floor`), and a release
+  of the day before refused on a machine running a version two days older
+  (`acceptance::slots::below_the_minimum`); a version on trial below the
+  minimum never marked good and started again at once, two starts within
+  less than the trial window; an older UKI renamed to today's version with
+  the manifest signed for it, refused on trial as the version its manifest
+  names and started again at once
+  (`acceptance::slots::on_trial_renamed_newer`); an older UKI written as
+  `atomos_<new>+x.efi` beside the new version's UKI and manifest and made
+  loader.conf's `default`, named no version and failing the check
+  (`acceptance::slots::uncounted_under_an_irregular_name`); a
+  TPM whose owner authorization another system set, named by the floor's
+  unit and the writer, and no update written; and a counter another
+  counter ran ahead of, said, and an update written, started and marked
+  good all the same.
+- The claim `updates:floor` holds the counter to the day of the version
+  that runs, read with `tpm2_nvread` -- where no manifest lies beside the
+  version's UKI, the floor's unit saying so instead -- and fails where an
+  `os-release` of another version is bound over the machine's -- saying,
+  where it fails, how the floor's unit ended and the cause it named. The claim
+  `updates:checks_ordered` holds `boot-complete.target` to be ordered after
+  every check it requires, and `updates:checks_fall_back` each check to
+  start the fallback where it fails for good.

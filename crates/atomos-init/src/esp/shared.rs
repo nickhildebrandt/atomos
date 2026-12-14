@@ -966,12 +966,30 @@ fn short(name: &str) -> Option<[u8; 11]> {
     long_names::short(&name.to_ascii_uppercase())
 }
 
-/// A directory entry: no timestamps and no attribute but a directory's, as
-/// atomos's own FAT writer writes one (`atomos_image::fat`).
-fn entry(name: &[u8; 11], directory: bool, cluster: u32, size: u32) -> [u8; 32] {
+/// The date every entry atomos writes carries, as FAT encodes one: FAT's
+/// own epoch, 1980-01-01 -- the year counted from 1980 in the top seven
+/// bits, the month and the day below -- at 00:00:00, its time zero. What
+/// `mkfs.fat --invariant` writes: the same on every volume, so that two
+/// builds of one disk are the same bytes, and a date the firmware's FAT
+/// driver takes, where it refuses to rename an entry whose date is none --
+/// month and day zero -- as systemd-boot renames a UKI to count its tries
+/// (EDK2's `FatSetInfo`).
+pub const DATE: u16 = 1 << 5 | 1;
+
+/// A directory entry, as both of atomos's FAT writers write one -- this
+/// one and the image's (`atomos_image::fat`): its eleven characters as
+/// they are, no attribute but a directory's, and created, written and
+/// last read on [`DATE`] at time zero.
+#[must_use]
+pub fn entry(name: &[u8; 11], directory: bool, cluster: u32, size: u32) -> [u8; 32] {
     let mut out = [0u8; 32];
     out[..11].copy_from_slice(name);
     out[11] = if directory { DIRECTORY } else { 0 };
+    // Created (16), last read (18) and written (24); every time, and the
+    // creation's hundredths, zero.
+    for at in [16, 18, 24] {
+        out[at..at + 2].copy_from_slice(&DATE.to_le_bytes());
+    }
     set_cluster(&mut out, cluster);
     out[28..32].copy_from_slice(&size.to_le_bytes());
     out

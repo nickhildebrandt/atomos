@@ -10,9 +10,12 @@
 
 mod common;
 
+use atomos_image::disk;
 use atomos_update::esp;
+use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::Part;
+use atomos_update::proof::Unproven;
 use atomos_update::written::{self, CLEARED, Device, Error, Newest};
 use atomos_vault::administrator::PrivateKey;
 
@@ -79,7 +82,13 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
                 "slot B not cleared: {}",
                 atomos_journal::said(&error)
             );
-            assert_eq!(on_the_esp(&machine), [format!("atomos_{RUNNING}.efi")]);
+            assert_eq!(
+                on_the_esp(&machine),
+                [
+                    format!("atomos_{RUNNING}.efi"),
+                    format!("atomos_{RUNNING}.manifest")
+                ]
+            );
             let failed = written::newest(
                 &machine.updater(),
                 &Handing::of(Update::of(NEWER).served(&machine.key)),
@@ -129,6 +138,10 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
 #[test]
 fn a_newer_version_an_administrator_signed_is_written_into_the_free_slot() {
     let machine = Machine::new(Some(BEFORE));
+    // The version before's manifest beside its UKI, as the writer kept it.
+    let mut before = common::running_manifest();
+    before.version = BEFORE.to_owned();
+    machine.proven_by(&before);
     let update = Update::of(NEWER);
     let slot_a = machine.slot_a();
     let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
@@ -148,15 +161,26 @@ fn a_newer_version_an_administrator_signed_is_written_into_the_free_slot() {
     let (system, verity) = machine.slot_b();
     assert_eq!(system[..update.system.len()], update.system[..]);
     assert_eq!(verity[..update.verity.len()], update.verity[..]);
-    // The UKI in place with three tries, the version before's taken away,
-    // the running one's left, nothing staged.
+    // The UKI in place with three tries, the version before's taken away
+    // with its manifest, the running one's left -- given its fallback boot
+    // to count, so that systemd-boot ranks it below the new one
+    // (`esp::Esp::ranked_below`) -- nothing staged; and the new version's
+    // manifest beside its UKI, as it was signed: what proves it once it
+    // runs (decision 0078).
     assert_eq!(std::fs::read(&written.uki).expect("the UKI"), update.uki);
     assert_eq!(
         on_the_esp(&machine),
         [
-            format!("atomos_{RUNNING}.efi"),
-            format!("atomos_{NEWER}+3-0.efi")
+            format!("atomos_{RUNNING}+1.efi"),
+            format!("atomos_{RUNNING}.manifest"),
+            format!("atomos_{NEWER}+3-0.efi"),
+            format!("atomos_{NEWER}.manifest"),
         ]
+    );
+    assert_eq!(
+        std::fs::read(machine.path(&format!("efi/{}", atomos_image::disk::boot_manifest(NEWER))))
+            .expect("kept"),
+        update.served(&machine.key)["manifest"]
     );
     assert!(machine.slot_a() == slot_a, "slot A changed");
     // The disk's table, not a byte of it written.
@@ -240,7 +264,7 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     let handing = Handing::of(update.served(&machine.key));
     let newest = written::newest(&machine.updater(), &handing, today()).expect("asked");
     assert!(
-        matches!(&newest, Newest::Newer { manifest, signer } if manifest.version == NEWER && signer == "nick"),
+        matches!(&newest, Newest::Newer { manifest, signer, .. } if manifest.version == NEWER && signer == "nick"),
         "{newest:?}"
     );
     // The version that runs is nothing to write.
@@ -287,18 +311,19 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
 
 #[test]
 fn a_machine_started_with_no_root_hash_writes_nothing() {
+    // No root hash recorded -- an image whose atomos-init records none --
+    // whatever the UKI on the ESP names: what it was verified against is
+    // not known, and nothing is written.
     let machine = Machine::new(None);
-    machine.write(
-        &format!("efi/EFI/Linux/atomos_{RUNNING}.efi"),
-        common::uki("quiet console=ttyS0"),
-    );
+    std::fs::remove_file(machine.path(atomos_init::slot::ROOT_HASH)).expect("taken away");
     let handing = Handing::of(Update::of(NEWER).served(&machine.key));
     let error = written::newest(&machine.updater(), &handing, today()).expect_err("unrooted");
     assert!(
-        atomos_journal::said(&error).contains("names a root hash: this machine was not started"),
+        atomos_journal::said(&error).contains(atomos_init::slot::ROOT_HASH),
         "{}",
         atomos_journal::said(&error)
     );
+    assert!(handing.names().is_empty(), "{:?}", handing.names());
 }
 
 #[test]
@@ -418,8 +443,10 @@ fn a_verity_partition_or_a_uki_not_the_manifest_s_is_refused_too() {
 
 #[test]
 fn a_version_older_than_the_one_that_runs_is_refused() {
+    // Of the minimum's day, and older by the hour: the version that runs
+    // tells them apart.
     let error = refused(Left::AsItWas, |machine| {
-        Handing::of(Update::of("20261001T0800Z").served(&machine.key))
+        Handing::of(Update::of("20261201T0700Z").served(&machine.key))
     });
     assert!(
         error
@@ -428,6 +455,283 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
         "{}",
         atomos_journal::said(&error)
     );
+    // Of an earlier day: the TPM's minimum refuses it first.
+    let error = refused(Left::AsItWas, |machine| {
+        Handing::of(Update::of("20261001T0800Z").served(&machine.key))
+    });
+    assert!(
+        matches!(error, Error::Refused(Refusal::Floor { .. })),
+        "{}",
+        atomos_journal::said(&error)
+    );
+}
+
+#[test]
+fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
+    // QA's gap (M9.19): a version a month older than the one marked good
+    // runs -- an older UKI put back on the ESP, which atomos-init says runs.
+    // A release between it and the version marked good is newer than the
+    // version that runs; the TPM's minimum, the day of the version marked
+    // good, refuses it, and nothing is written.
+    let machine = Machine::new(Some(BEFORE));
+    let lowered = "20261102T0000Z";
+    std::fs::rename(
+        machine.path(&format!("efi/{}", disk::boot_image(RUNNING))),
+        machine.path(&format!("efi/{}", disk::boot_image(lowered))),
+    )
+    .expect("renamed");
+    machine.write(
+        "etc/os-release",
+        format!("NAME=\"atomos\"\nIMAGE_VERSION={lowered}\n"),
+    );
+    let handing = Handing::of(Update::of("20261130T2359Z").served(&machine.key));
+    // With no manifest beside it, the minimum anchored: no version believed
+    // to run, and the release held to the minimum alone (decision 0078).
+    assert!(matches!(
+        machine.updater().runs().expect("asked").proof,
+        Err(Unproven::Required { .. })
+    ));
+    let below = written::newest(&machine.updater(), &handing, today()).expect_err("below");
+    assert!(
+        matches!(below, Error::Refused(Refusal::Floor { .. })),
+        "{}",
+        atomos_journal::said(&below)
+    );
+    // Its own manifest beside it, as an older release put back keeps it:
+    // proven, and held to the minimum.
+    let mut manifest = common::running_manifest();
+    lowered.clone_into(&mut manifest.version);
+    machine.proven_by(&manifest);
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        matches!(error, Error::Refused(Refusal::Floor { .. })),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(
+        error.to_string().contains("built before 2026-12-01"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+    // A version of the minimum's day or later is still taken.
+    let newer = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of(NEWER).served(&machine.key)),
+        today(),
+    )
+    .expect("asked");
+    assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
+}
+
+#[test]
+fn a_refused_proof_of_the_version_that_runs_locks_no_update_out() {
+    // Review 3, major 2: the manifest beside the running UKI refuses it --
+    // here an older system started under the name of the version marked
+    // good; a manifest lost to fsck or a torn write is the same -- and an
+    // update is judged by the TPM's minimum alone, written, and proves
+    // itself by its own manifest on its trial: never every update refused
+    // until the machine is installed again.
+    let machine = Machine::new(Some(BEFORE));
+    machine.booted(&[0x22; 32]);
+    assert!(matches!(
+        machine.updater().runs().expect("asked").proof,
+        Err(Unproven::OtherSystem { .. })
+    ));
+    // Below the minimum: refused, as for a version proven.
+    let below = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of("20261130T2359Z").served(&machine.key)),
+        today(),
+    )
+    .expect_err("below");
+    assert!(
+        matches!(below, Error::Refused(Refusal::Floor { .. })),
+        "{}",
+        atomos_journal::said(&below)
+    );
+    // Of the minimum's day, older than the name the machine runs under:
+    // taken, as no version is believed to run.
+    let older = "20261201T0000Z";
+    assert!(older < RUNNING, "older than the name");
+    let newest = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of(older).served(&machine.key)),
+        today(),
+    )
+    .expect("asked");
+    assert!(matches!(newest, Newest::Newer { .. }), "{newest:?}");
+    // And written, its manifest kept beside its UKI.
+    let update = Update::of(NEWER);
+    let handing = Handing::of(update.served(&machine.key));
+    let written = written::written(&machine.updater(), &handing, today(), SlotName::B)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(written.version, NEWER);
+    let (system, verity) = machine.slot_b();
+    assert_eq!(system[..update.system.len()], update.system[..]);
+    assert_eq!(verity[..update.verity.len()], update.verity[..]);
+    assert!(
+        machine
+            .path(&format!("efi/{}", disk::boot_manifest(NEWER)))
+            .is_file()
+    );
+}
+
+#[test]
+fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
+    // The floor's unit left nothing -- no TPM, or the unit failed -- or left
+    // an index that is not atomos's counter: refused, and nothing written.
+    let machine = Machine::new(Some(BEFORE));
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let count = machine.path(&format!("{directory}/{}", atomos_image::floor::COUNT));
+    std::fs::remove_file(&count).expect("removed");
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let handing = || Handing::of(Update::of(NEWER).served(&machine.key));
+    let error = written::written(&machine.updater(), &handing(), today(), SlotName::B)
+        .expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("atomos-update-floor.service left nothing"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // Or left what cannot be read: the system's words with it.
+    std::fs::create_dir(&count).expect("made");
+    let error = written::written(&machine.updater(), &handing(), today(), SlotName::B)
+        .expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("Is a directory"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    std::fs::remove_dir(&count).expect("removed");
+    let public = machine.path(&format!("{directory}/{}", atomos_image::floor::PUBLIC));
+    let foreign = std::fs::read_to_string(&public)
+        .expect("read")
+        .replace("name: 000b", "name: 000c");
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::PUBLIC),
+        foreign,
+    );
+    machine.floor_count(335);
+    let error = written::written(&machine.updater(), &handing(), today(), SlotName::B)
+        .expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("could write lower"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+}
+
+#[test]
+fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
+    // The floor's unit gave up on a TPM whose owner hierarchy another
+    // system gave a password: its record names the cause, and the writer
+    // says it, writing nothing.
+    let machine = Machine::new(Some(BEFORE));
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::FAILED),
+        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
+    );
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let handing = Handing::of(Update::of(NEWER).served(&machine.key));
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("its owner hierarchy has an authorization value"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // So where the TPM never answered which index it holds: no public area.
+    let public = machine.path(&format!("{directory}/{}", atomos_image::floor::PUBLIC));
+    let kept = std::fs::read(&public).expect("read");
+    std::fs::remove_file(&public).expect("removed");
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("its owner hierarchy has an authorization value"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    std::fs::write(&public, kept).expect("written");
+    // An index of another kind at the handle is named before the refusal.
+    let foreign = std::fs::read_to_string(&public)
+        .expect("read")
+        .replace("name: 000b", "name: 000c");
+    machine.write(
+        &format!("{directory}/{}", atomos_image::floor::PUBLIC),
+        foreign,
+    );
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        atomos_journal::said(&error).contains("could write lower"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+}
+
+#[test]
+fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
+    // Decision 0078, "The residual risk": the counter counted ahead, past
+    // tomorrow. Of a day before it, an update newer than the version that
+    // runs is taken -- never every update refused until its day comes; one
+    // older than the version that runs is refused, as before the minimum.
+    let machine = Machine::new(Some(BEFORE));
+    let ahead = |day: &str| {
+        atomos_image::floor::count(
+            day.parse::<atomos_vault::administrator::Day>()
+                .expect("a day")
+                .number(),
+        )
+    };
+    machine.floor_count(ahead("2027-06-01"));
+    let newer = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of(NEWER).served(&machine.key)),
+        today(),
+    )
+    .expect("asked");
+    assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
+    let older = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of("20261130T0000Z").served(&machine.key)),
+        today(),
+    )
+    .expect_err("older");
+    assert!(
+        matches!(error_kind(&older), Some(Refusal::Older { .. })),
+        "{}",
+        atomos_journal::said(&older)
+    );
+    // Tomorrow's is in force, and refuses today's release.
+    machine.floor_count(ahead("2026-12-14"));
+    let refused = written::newest(
+        &machine.updater(),
+        &Handing::of(Update::of(NEWER).served(&machine.key)),
+        today(),
+    )
+    .expect_err("below");
+    assert!(
+        matches!(error_kind(&refused), Some(Refusal::Floor { .. })),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+}
+
+/// The refusal `error` is, where it is one.
+fn error_kind(error: &Error) -> Option<&Refusal> {
+    match error {
+        Error::Refused(refusal) => Some(refusal),
+        _ => None,
+    }
 }
 
 #[test]
@@ -588,6 +892,114 @@ fn a_part_cut_short_is_tried_again() {
 }
 
 #[test]
+fn a_running_uki_that_cannot_be_ranked_below_takes_the_new_one_away_and_clears_the_slot() {
+    // Where the running version's counted name goes, a name of its already
+    // -- put there as the UKI is asked for, the last part, once the ESP was
+    // read for the manifest's verdict: two names, which may share a chain.
+    let machine = Machine::new(None);
+    let blocking = format!("efi/EFI/Linux/atomos_{RUNNING}+1.efi/kept");
+    let asked = std::cell::Cell::new(0);
+    let handing = Handing::seeing(Update::of(NEWER).served(&machine.key), || {
+        asked.set(asked.get() + 1);
+        if asked.get() == 4 {
+            machine.write(&blocking, b"not to be renamed over");
+        }
+        String::new()
+    });
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        error.to_string().contains("a rename cut short"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    let (system, verity) = machine.slot_b();
+    assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
+    assert!(
+        machine
+            .path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"))
+            .is_file()
+    );
+    assert!(!machine.path(&format!("efi/EFI/Linux/{NEWER}.new")).exists());
+    assert!(
+        !machine
+            .path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
+            .exists()
+    );
+}
+
+#[test]
+fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetched_again() {
+    // The write's last step not on the disk: the new UKI in place, never
+    // started, and the running one counting no boots, which systemd-boot
+    // ranks above it -- the machine started the running version again.
+    let machine = Machine::new(Some(BEFORE));
+    let update = Update::of(NEWER);
+    let handing = Handing::of(update.served(&machine.key));
+    written::written(&machine.updater(), &handing, today(), SlotName::B).expect("written");
+    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    std::fs::rename(
+        linux(&format!("atomos_{RUNNING}+1.efi")),
+        linux(&format!("atomos_{RUNNING}.efi")),
+    )
+    .expect("the ranking undone");
+    let slot_b = machine.slot_b();
+    let handing = Handing::of(update.served(&machine.key));
+    assert!(matches!(
+        written::newest(&machine.updater(), &handing, today()),
+        Ok(Newest::Unranked { ref version, ref running, .. })
+            if version == NEWER && running == RUNNING
+    ));
+    let written =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect("ranked");
+    assert_eq!(
+        (written.version.as_str(), written.signer.as_str()),
+        (NEWER, "nick")
+    );
+    assert!(written.system.ends_with("dev/disk/atomos/b"));
+    assert_eq!(written.uki, linux(&format!("atomos_{NEWER}+3-0.efi")));
+    assert_eq!(
+        on_the_esp(&machine),
+        [
+            format!("atomos_{RUNNING}+1.efi"),
+            format!("atomos_{RUNNING}.manifest"),
+            format!("atomos_{NEWER}+3-0.efi"),
+            format!("atomos_{NEWER}.manifest"),
+        ]
+    );
+    // Only the manifests asked, twice: the slot is not written again.
+    assert!(
+        handing.names().iter().all(|name| name == "manifest"),
+        "{:?}",
+        handing.names()
+    );
+    assert!(machine.slot_b() == slot_b, "slot B written again");
+    // Ranked, and the machine not started again since: written already.
+    let error = written::written(&machine.updater(), &handing, today(), SlotName::B)
+        .expect_err("written already");
+    assert!(
+        error.to_string().contains("was never started"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    // And an alias a cut power left beside: nothing is ranked.
+    std::fs::rename(
+        linux(&format!("atomos_{RUNNING}+1.efi")),
+        linux(&format!("atomos_{RUNNING}.efi")),
+    )
+    .expect("the ranking undone");
+    std::fs::write(linux("ATOMOS~1.EFI"), b"MZ").expect("an alias");
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("aliased");
+    assert!(
+        error.to_string().contains("under the alias"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    assert!(linux(&format!("atomos_{RUNNING}.efi")).is_file());
+}
+
+#[test]
 fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     // Where the UKI goes, something the ESP will not write over.
     let machine = Machine::new(None);
@@ -605,6 +1017,35 @@ fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
     assert!(machine.path(&blocking).exists());
     assert!(!machine.path(&format!("efi/EFI/Linux/{NEWER}.new")).exists());
+}
+
+#[test]
+fn a_manifest_that_cannot_be_kept_leaves_the_slot_cleared_and_no_uki_in_place() {
+    // Where the new version's manifest goes, something the ESP will not
+    // write over: no UKI put in place that nothing would prove.
+    let machine = Machine::new(None);
+    let blocking = format!("efi/{}/kept", atomos_image::disk::boot_manifest(NEWER));
+    machine.write(&blocking, b"not to be written over");
+    let handing = Handing::of(Update::of(NEWER).served(&machine.key));
+    let error =
+        written::written(&machine.updater(), &handing, today(), SlotName::B).expect_err("refused");
+    assert!(
+        error.to_string().contains("keeping the manifest as"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    let (system, verity) = machine.slot_b();
+    assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
+    assert!(machine.path(&blocking).exists());
+    assert_eq!(
+        on_the_esp(&machine),
+        [
+            format!("atomos_{RUNNING}.efi"),
+            format!("atomos_{RUNNING}.manifest"),
+            format!("atomos_{NEWER}.manifest"),
+        ],
+        "nothing staged, nothing in place"
+    );
 }
 
 #[test]

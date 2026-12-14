@@ -130,6 +130,11 @@ installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
 
 ## The gap accepted: no rollback binding (Q-383)
 
+*Since 2026-12-14 the minimum version itself is kept, in an NV counter of
+the TPM the updater refuses every older release by ([decision
+0078](0078-the-tpm-anchored-minimum-version.md)); what stays open below is
+that counter in the sealing policy.*
+
 Every image ever signed with the machine's key opens what it sealed --
 an old one with a known hole among them, booted from the ESP by anyone at
 the machine. Q-383 decides a TPM-anchored minimum version against that, and

@@ -121,16 +121,32 @@ const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 /// again by itself, a try counted off each time, until systemd-boot starts
 /// the version before -- no person needed. Not known -- the firmware's
 /// variables unreadable -- is not on trial: the machine stops, as for a
-/// version that is not.
+/// version that is not. Nor is a boot whose start again would start no
+/// version with a try left ([`atomos_init::esp::a_try_left`]): every
+/// version's UKI out of tries, systemd-boot starts the newest of them, this
+/// one or no better, and the machine stops where it is, said, rather than
+/// start again for ever. An ESP that does not read is taken to have one.
 fn on_trial() -> bool {
-    machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
+    let Ok(modules) = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS)) else {
+        return false;
+    };
+    let counted = machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
         .ok()
-        .and_then(|modules| {
-            machine_id::variable(&modules, atomos_init::slot::LOADER_BOOT_COUNT_PATH)
-                .ok()
-                .flatten()
-        })
-        .is_some()
+        .flatten()
+        .is_some();
+    if !counted {
+        return false;
+    }
+    if machine_id::a_try_left(&modules) == Some(false) {
+        say(
+            Priority::Critical,
+            "atomos-init: the version is counted, and no version on the ESP has a try left: \
+             starting the machine again would start this one again, or one no better, so it is \
+             not on trial and stops where it stops -- a person decides\n",
+        );
+        return false;
+    }
+    true
 }
 
 /// Whether `atomos.rescue` is on the command line.
@@ -294,7 +310,7 @@ fn run() -> Result<(), Failure> {
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;
-    let (slot, entry) = mount_root(&cmdline, options.upper_size)?;
+    let (slot, entry, root_hash) = mount_root(&cmdline, options.upper_size)?;
     lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
@@ -311,7 +327,7 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    told_of_the_slot(&slot, entry.as_deref(), run.is_ok());
+    told_of_the_slot(&slot, (entry.as_deref(), &root_hash), run.is_ok());
     // Before systemd reads the units: on a boot that is counted, none stops
     // the machine (decision 0067).
     if run.is_ok() && on_trial() {
@@ -400,12 +416,13 @@ fn find_module(name: &str) -> Option<PathBuf> {
 /// signed command line says (decisions 0061 and 0063): the line alone
 /// decides it, and one that names no verified root starts nothing.
 ///
-/// The slot's partition the system was read from, and the entry systemd-boot
-/// says it started, as efivarfs gives it.
+/// The slot's partition the system was read from, the entry systemd-boot
+/// says it started, as efivarfs gives it, and the root hash dm-verity was
+/// given.
 fn mount_root(
     cmdline: &str,
     upper_size: boot::UpperSize,
-) -> Result<(PathBuf, Option<Vec<u8>>), Failure> {
+) -> Result<(PathBuf, Option<Vec<u8>>, String), Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
@@ -440,18 +457,23 @@ fn mount_root(
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
-    Ok((slot, entry))
+    Ok((slot, entry, root.root_hash))
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the
-/// partition the system was read from and `entry` the entry systemd-boot
-/// says it started (decision 0061): its version in `/etc/os-release`, and
-/// the partition as `/run/systemd/volatile-root` where `run` says
-/// [`run_mounted`] mounted `/run` -- which systemd then keeps
-/// ([`atomos_init::slot`]). Never a reason to stop the boot: a machine that
-/// cannot say its version, or where its root came from, runs and cannot be
-/// updated, and says so.
-fn told_of_the_slot(slot: &Path, entry: Option<&[u8]>, run: bool) {
+/// partition the system was read from, `entry` the entry systemd-boot says
+/// it started and `root_hash` the one dm-verity was given (decisions 0061
+/// and 0078): its version in `/etc/os-release` -- the name it was started
+/// under, exactly a version's UKI's, which nothing signs, and which
+/// `atomos-update` believes only where the manifest an administrator signed
+/// for it, beside it on the ESP, names the root hash -- and, where `run`
+/// says [`run_mounted`] mounted `/run`, which systemd then keeps, the root
+/// hash at [`atomos_init::slot::ROOT_HASH`] and the partition as
+/// `/run/systemd/volatile-root` ([`atomos_init::slot`]). Never a reason to
+/// stop the boot: a machine that cannot say its version, what it was
+/// verified against, or where its root came from, runs, cannot be updated
+/// and fails its check of the minimum, and says so.
+fn told_of_the_slot(slot: &Path, (entry, root_hash): (Option<&[u8]>, &str), run: bool) {
     let block = slot.file_name().map_or_else(PathBuf::new, |name| {
         Path::new("/sys/class/block").join(name)
     });
@@ -471,6 +493,15 @@ fn told_of_the_slot(slot: &Path, entry: Option<&[u8]>, run: bool) {
     }
     if !run {
         return;
+    }
+    if let Err(why) = told_its_root_hash(root_hash) {
+        say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the root hash the system was verified against is not recorded, \
+                 so no version it runs is proven: {why}\n"
+            ),
+        );
     }
     match told_its_disk(&block) {
         Ok(target) => say(
@@ -592,9 +623,7 @@ fn told_its_version(entry: Option<&[u8]>) -> Result<String, Untold> {
     let merged = Path::new(MERGED);
     let read =
         |path: PathBuf| std::fs::read_to_string(&path).map_err(|why| Untold::Unread { path, why });
-    let version = entry
-        .and_then(atomos_init::slot::version)
-        .ok_or(Untold::Unnamed)?;
+    let version = atomos_init::slot::version(entry.unwrap_or_default())?;
     let image = read(merged.join("usr/lib/os-release"))?;
     let path = merged.join("etc/os-release");
     let _ = std::fs::remove_file(&path);
@@ -613,6 +642,17 @@ fn run_mounted() -> Result<(), Untold> {
     })?;
     sys::mount_pseudo("tmpfs", &run, "tmpfs", sys::Pseudo::Run)
         .map_err(|why| Untold::Unmounted { why })
+}
+
+/// On `/run` in the new root, mounted by [`run_mounted`], the root hash
+/// dm-verity was given, `root_hash`, at [`atomos_init::slot::ROOT_HASH`]:
+/// what the updater holds the manifest of the version that runs to.
+fn told_its_root_hash(root_hash: &str) -> Result<(), Untold> {
+    let path = Path::new(MERGED).join(atomos_init::slot::ROOT_HASH);
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, atomos_init::slot::root_hash(root_hash)))
+        .map_err(|why| Untold::Unwritten { path, why })
 }
 
 /// On `/run` in the new root, mounted by [`run_mounted`],

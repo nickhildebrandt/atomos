@@ -1028,6 +1028,21 @@ naming its file. A command that builds several machines of a project --
 need first, as a route and a summary of its own, and builds the first machine
 after it: no machine is built before the root it trusts is there.
 
+**A machine of a project that takes updates carries the manifest that
+proves its version** ([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)):
+the build asks the passphrase of your administrator key -- before anything
+takes minutes, once for the command -- refuses a key the project does not
+admit or one past its days, and once the UKI is signed for Secure Boot signs
+the manifest of its version: the project, the machine, the version, the root
+hash and each part's size and SHA-256, expiring the day it is signed --
+a proof, signed as one (`atomos-proof 1`), never taken as an update. It
+lies beside the UKI on every disk the build writes,
+`EFI/Linux/atomos_<version>.manifest`, and beside the images as
+`<name>.update-manifest`, which `atomos install` copies onto every disk.
+No machine believes the name of a UKI without it once a version it proves
+was marked good; publishing a version stays
+[`atomos release`](#atomos-release-config---image-uki---to-directory)'s.
+
 **A machine of a project whose vault opens at boot carries a vault of its
 own**, not the project's: the build asks the passphrase of your administrator
 key, which opens the project's vault —
@@ -1237,7 +1252,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
+| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
@@ -2060,6 +2075,15 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   are ones the db key signed, their Authenticode signatures checked as the
   firmware checks them. Without the certificate they are not checked, and
   that is said.
+- **A machine that takes updates is installed with the manifest that
+  proves its version**, `box.update-manifest`, which its build signed: held
+  first to the UKI -- signed by an administrator the project admits, for
+  this machine and version, naming the UKI's SHA-256 and the root hash its
+  command line names -- and copied beside
+  the UKI onto every disk, `EFI/Linux/atomos_<version>.manifest`, before
+  the UKI is put in place beside another system. None there, or one that
+  does not prove the UKI, is refused before anything is written. The
+  installation never signs ([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
 - **A disk is what was opened**, never what its name says: a link in
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.

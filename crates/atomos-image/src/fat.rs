@@ -33,6 +33,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use atomos_init::esp::long_names;
+use atomos_init::esp::shared::entry;
 
 /// What a sector is, everywhere firmware is concerned.
 const SECTOR: u32 = 512;
@@ -497,25 +498,6 @@ fn chain(table: &mut [u32], first: u32, count: u32) {
             first + step + 1
         };
     }
-}
-
-/// One directory entry, in the only form this writer produces: its eleven
-/// characters as they are -- an 8.3 name's, a long name's alias, or `.` and
-/// `..` written literally, left-aligned and padded.
-fn entry(name: &[u8; 11], directory: bool, cluster: u32, size: u32) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    out[..11].copy_from_slice(name);
-    // A directory, and nothing else: no archive bit, no timestamps. A filesystem
-    // written once has nothing to say about when.
-    out[11] = if directory { 0x10 } else { 0x00 };
-    // A cluster number is split across the entry, high half first: the low half
-    // is where FAT12 and FAT16 kept the whole of it.
-    let [low, high] = [cluster & 0xFFFF, cluster >> 16]
-        .map(|half| u16::try_from(half).unwrap_or_else(|_| unreachable!("half of a u32 is a u16")));
-    out[20..22].copy_from_slice(&high.to_le_bytes());
-    out[26..28].copy_from_slice(&low.to_le_bytes());
-    out[28..32].copy_from_slice(&size.to_le_bytes());
-    out
 }
 
 /// The boot sector, and the backup copy every tool looks for at sector six.

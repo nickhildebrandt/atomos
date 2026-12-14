@@ -5,7 +5,8 @@
 //! before a signature is checked over them. Whatever they are, the reader
 //! refuses them or reads a manifest that starts with its statement and has
 //! one signature at least -- never a crash, and never a size it would let
-//! past a slot's.
+//! past a slot's -- and what it read, written out again as the writer keeps
+//! it on the ESP, reads back the same.
 
 use atomos_update::manifest::{Part, read};
 
@@ -18,6 +19,14 @@ fn exercise(data: &[u8]) {
         }
         assert!(data.starts_with(manifest.statement().as_bytes()));
         assert!(!signed.signatures.is_empty());
+        // Written out again as the writer keeps it beside its UKI (decision
+        // 0078): read back as the same manifest and signatures.
+        let kept = read(signed.text().as_bytes());
+        assert!(kept.as_ref().is_ok_and(|kept| {
+            kept.manifest == *manifest
+                && kept.signatures.len() == signed.signatures.len()
+                && kept.text() == signed.text()
+        }));
     }
 }
 

@@ -23,6 +23,10 @@
 //! -----END SSH SIGNATURE-----
 //! ```
 //!
+//! The first line says what it is signed as ([`Purpose`]): `atomos-update 1`
+//! for an update, `atomos-proof 1` for a build's proof of its version, which
+//! proves a version that runs and is never taken as an update.
+//!
 //! The project and the machine it is for, so that a manifest signed for one
 //! is no manifest for another -- an administrator's key may serve several
 //! projects (Q-349); the version, the moment its build packed the system
@@ -58,8 +62,33 @@ pub const LARGEST: u64 = 64 << 10;
 /// plausible worst (decision 0061) -- and the ESP holds three for a moment.
 pub const LARGEST_UKI: u64 = 256 << 20;
 
-/// The first line, which says what the text is and in which form.
-const FIRST: &str = "atomos-update 1";
+/// What a manifest is signed as, said by its first line -- and so covered
+/// by its signature: the statement's domain, so that a manifest signed as
+/// one is never taken as the other (decision 0078).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// An update, as `atomos release` signs one for its month: what a
+    /// machine writes ([`crate::judged`]), and what proves the version once
+    /// written ([`crate::proof`]).
+    Update,
+    /// A build's proof of the version it built ([`crate::proof::of_a_build`]):
+    /// laid beside the UKI by the build and an installation, proving the
+    /// version that runs -- and never taken as an update, so that no build
+    /// an administrator signs, a test's among them, is one for any machine
+    /// of its name.
+    Proof,
+}
+
+impl Purpose {
+    /// Its first line, without its end: what the text is, and in which form.
+    #[must_use]
+    pub fn first_line(self) -> &'static str {
+        match self {
+            Self::Update => "atomos-update 1",
+            Self::Proof => "atomos-proof 1",
+        }
+    }
+}
 
 /// How long a manifest `atomos release` signs is taken for: thirty days
 /// (decision 0067). A month is a release cadence even a small project
@@ -148,6 +177,8 @@ pub struct Manifest {
     pub uki: Held,
     /// The last day it is taken on.
     pub expires: Day,
+    /// What it is signed as: an update, or a build's proof.
+    pub purpose: Purpose,
 }
 
 impl Manifest {
@@ -165,7 +196,8 @@ impl Manifest {
     #[must_use]
     pub fn statement(&self) -> String {
         let mut text = format!(
-            "{FIRST}\nproject {}\nmachine {}\nversion {}\nroot-hash {}\n",
+            "{}\nproject {}\nmachine {}\nversion {}\nroot-hash {}\n",
+            self.purpose.first_line(),
             self.project,
             self.machine,
             self.version,
@@ -243,6 +275,20 @@ pub struct Signed {
     pub signatures: Vec<Signature>,
 }
 
+impl Signed {
+    /// It written out again, its lines and its signatures in their one way
+    /// of being written: what the writer keeps beside the version's UKI on
+    /// the ESP, which [`read`] reads back as it was (decision 0078).
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = self.manifest.statement();
+        for signature in &self.signatures {
+            let _ = write!(text, "{signature}");
+        }
+        text
+    }
+}
+
 /// Why a manifest does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -301,10 +347,18 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             .ok_or_else(refused)
             .map(|value| (value, refused()))
     };
-    let (version, refused) = line(1, "atomos-update", &format!("{FIRST:?}"))?;
-    if version != "1" {
-        return Err(refused);
-    }
+    let first = lines.first().and_then(|line| line.strip_suffix('\n'));
+    let purpose = [Purpose::Update, Purpose::Proof]
+        .into_iter()
+        .find(|purpose| first == Some(purpose.first_line()))
+        .ok_or_else(|| Error::Line {
+            line: 1,
+            expected: format!(
+                "{:?} or {:?}",
+                Purpose::Update.first_line(),
+                Purpose::Proof.first_line()
+            ),
+        })?;
     let project = named(line(2, "project", "the project's name, `project <name>`")?)?;
     let machine = named(line(3, "machine", "the machine's name, `machine <name>`")?)?;
     let (version, refused) = line(4, "version", "the version, `version <moment>`")?;
@@ -349,6 +403,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             verity: held[1],
             uki: held[2],
             expires,
+            purpose,
         },
         signatures,
     })
@@ -432,7 +487,7 @@ fn digest(text: &str) -> Option<[u8; 32]> {
 mod tests {
     use atomos_vault::administrator::PrivateKey;
 
-    use super::{Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, Signature, read};
+    use super::{Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, Purpose, Signature, read};
 
     fn manifest() -> Manifest {
         Manifest {
@@ -453,7 +508,45 @@ mod tests {
                 sha256: [3; 32],
             },
             expires: "2027-01-12".parse().expect("a day"),
+            purpose: Purpose::Update,
         }
+    }
+
+    #[test]
+    fn a_build_s_proof_reads_as_one_and_its_first_line_is_signed() {
+        let key = PrivateKey::generate().expect("a key");
+        let proof = Manifest {
+            purpose: Purpose::Proof,
+            ..manifest()
+        };
+        let written = proof.signed(&key).expect("signed");
+        assert!(written.starts_with("atomos-proof 1\nproject office\n"));
+        let signed = read(written.as_bytes()).expect("read");
+        assert_eq!(signed.manifest, proof);
+        assert_eq!(signed.text(), written);
+        // Its statement is not an update's: the signature over the one is
+        // none over the other.
+        let [Signature::Ed25519(signature)] = signed.signatures.as_slice() else {
+            panic!("one signature");
+        };
+        assert!(
+            signature
+                .verify(NAMESPACE, manifest().statement().as_bytes())
+                .is_err()
+        );
+        let said = read(
+            written
+                .replacen("atomos-proof 1", "atomos-proof 2", 1)
+                .as_bytes(),
+        )
+        .expect_err("another form")
+        .to_string();
+        assert!(
+            said.contains(
+                "line 1 of the manifest is not \"atomos-update 1\" or \"atomos-proof 1\""
+            ),
+            "{said}"
+        );
     }
 
     #[test]
@@ -484,6 +577,10 @@ mod tests {
         let twice = format!("{written}{}", &written[manifest().statement().len()..]);
         let read_twice = read(twice.as_bytes()).expect("read");
         assert_eq!(read_twice.signatures.len(), 2);
+        // Written out again as read: what the writer keeps on the ESP,
+        // byte for byte what was signed, each signature in its order.
+        assert_eq!(signed.text(), written);
+        assert_eq!(read_twice.text(), twice);
     }
 
     #[test]

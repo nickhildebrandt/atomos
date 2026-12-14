@@ -19,6 +19,10 @@ use anyhow::{Context as _, Result};
 use atomos_config::schema::{Artefact, Config};
 use atomos_image::sparse::Sink;
 
+/// What the name of the manifest that proves a build's version ends with,
+/// beside its UKI: `gw.update-manifest`, as `gw.efi` is the UKI's.
+pub(crate) const PROOF: &str = "update-manifest";
+
 /// The files of one build, named after one stem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Named {
@@ -64,6 +68,13 @@ impl Named {
     /// the UKI is (decision 0061).
     pub(crate) fn loader(&self) -> PathBuf {
         self.ending("loader.efi")
+    }
+
+    /// The manifest an administrator signed for the version, for a machine
+    /// that takes updates: what an installation copies beside the UKI onto
+    /// every disk (decision 0078).
+    pub(crate) fn proof(&self) -> PathBuf {
+        self.ending(PROOF)
     }
 
     /// The record of the build.
@@ -130,7 +141,13 @@ impl Named {
             .artefacts()
             .into_iter()
             .map(|artefact| self.file(artefact))
-            .chain([self.system(), self.verity(), self.record(), self.sbom()])
+            .chain([
+                self.system(),
+                self.verity(),
+                self.proof(),
+                self.record(),
+                self.sbom(),
+            ])
         {
             if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
                 anyhow::bail!(

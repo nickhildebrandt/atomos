@@ -705,8 +705,11 @@ impl Module for Firewall {
             )?;
         }
 
-        // The unit is the package's; whether it starts is ours.
+        // The unit is the package's; whether it starts is ours. A version
+        // whose ruleset does not load is one with nothing in front of it
+        // (Q-383).
         systemd::enable(build.image, UNIT, "multi-user.target")?;
+        systemd::boot_critical(build.image, UNIT)?;
 
         // And the network waits for it, and does not come up without it: a
         // ruleset that fails to load leaves the machine on no network, rather

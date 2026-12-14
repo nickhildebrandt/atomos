@@ -96,6 +96,10 @@ name = "read_cmdline"
 path = "targets/read_cmdline.rs"
 
 [[bin]]
+name = "check_boot_entry"
+path = "targets/check_boot_entry.rs"
+
+[[bin]]
 name = "read_mountinfo"
 path = "targets/read_mountinfo.rs"
 
@@ -198,6 +202,10 @@ path = "targets/read_variables.rs"
 [[bin]]
 name = "read_update_manifest"
 path = "targets/read_update_manifest.rs"
+
+[[bin]]
+name = "read_tpm_floor"
+path = "targets/read_tpm_floor.rs"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }

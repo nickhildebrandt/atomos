@@ -565,6 +565,39 @@ const FRAMED: &str = concat!(
 );
 
 #[test]
+fn a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row() {
+    // Every path too wide beside its size, as a long workspace's are: no
+    // line has a column for it, and each is told from the next row's label
+    // by the room it would have needed -- after the widest size, not after
+    // its own: the UKI's path would fit after its row's line.
+    let line = |inside: &str| format!("\u{2502} {inside:<50} \u{2502}\n");
+    let framed = [
+        format!("\u{250c}{}\u{2510}\n", "\u{2500}".repeat(52)),
+        line("uki     1.5 MiB (1 bytes)"),
+        line("/var/tmp/workspace/i.efi"),
+        line("qcow2   222.8 MiB (233635840 bytes)"),
+        line("/var/tmp/workspace/image.qcow2"),
+        line("sbom    3 KiB (3072 bytes)"),
+        format!("\u{2514}{}\u{2518}\n", "\u{2500}".repeat(52)),
+    ]
+    .concat();
+    for (label, value) in [
+        ("uki", "1.5 MiB (1 bytes) /var/tmp/workspace/i.efi"),
+        (
+            "qcow2",
+            "222.8 MiB (233635840 bytes) /var/tmp/workspace/image.qcow2",
+        ),
+        ("sbom", "3 KiB (3072 bytes)"),
+    ] {
+        assert_eq!(
+            common::summary::report_line(&framed, label),
+            value,
+            "{label}:\n{framed}"
+        );
+    }
+}
+
+#[test]
 fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
     for (label, value) in [
         (

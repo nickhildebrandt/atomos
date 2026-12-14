@@ -9,10 +9,17 @@
 //!   `LoaderEntrySelected`, is the version the machine runs -- never in the
 //!   image's bytes, which stay the same for the same inputs, and never in
 //!   the slot's partition, which keeps its name whatever it holds. It goes
-//!   into
-//!   `/etc/os-release` as `IMAGE_VERSION=`, beside `IMAGE_ID=atomos`, where
-//!   `os-release(5)` says it, `hostnamectl` shows it, and an update compares
-//!   a newer version with it (decision 0067).
+//!   into `/etc/os-release` as `IMAGE_VERSION=`, beside `IMAGE_ID=atomos`,
+//!   where `os-release(5)` says it, `hostnamectl` shows it, and an update
+//!   compares a newer version with it (decision 0067). Taken only from an
+//!   entry named exactly as a version's UKI is ([`version`]). A name nothing
+//!   signs: what holds a version to the TPM's minimum, raises it or takes
+//!   an update believes it only where the manifest an administrator signed
+//!   for that version, beside the UKI on the ESP, names the root hash the
+//!   system was verified against (`atomos_update::proof`, decision 0078).
+//! - **The root hash the system was verified against**: the one dm-verity
+//!   was given from the UKI's signed command line, written to [`ROOT_HASH`]
+//!   ([`root_hash`]) -- what booted, which no file on the ESP stands in for.
 //! - **The device the root came from**: the root is an overlay over the
 //!   system read through dm-verity, which no program can trace to a disk.
 //!   `/run/systemd/volatile-root` names the slot's partition by its numbers,
@@ -36,11 +43,9 @@ pub enum Error {
         /// What the kernel said.
         why: std::io::Error,
     },
-    /// No entry systemd-boot says it started, or one of no version's name.
-    #[error(
-        "systemd-boot names no entry it started as a version's UKI, which a version is known by"
-    )]
-    Unnamed,
+    /// No entry systemd-boot says it started of a version's name.
+    #[error(transparent)]
+    Entry(#[from] Entry),
     /// A file or a link in the new root that could not be made.
     #[error("{path} could not be written: {why}")]
     Unwritten {
@@ -65,6 +70,19 @@ pub enum Error {
 
 /// Where systemd looks for the device the root was laid over.
 pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
+
+/// Where the root hash the system was verified against is written, under
+/// the new root: on `/run`, which only root writes, in a directory of its
+/// own that the updater's writer is shown read-only (decision 0078).
+pub const ROOT_HASH: &str = "run/atomos-init/root-hash";
+
+/// What [`ROOT_HASH`] holds for the root hash `root_hash`, hexadecimal as
+/// the command line names it: the digits in small letters and a line's
+/// end -- the one way `atomos-update` reads it.
+#[must_use]
+pub fn root_hash(root_hash: &str) -> String {
+    format!("{}\n", root_hash.to_ascii_lowercase())
+}
 
 /// What every name of a version's UKI begins with, as the build writes it
 /// (`atomos_image::disk::version_name`).
@@ -154,23 +172,74 @@ pub fn text(variable: &[u8]) -> Option<String> {
 }
 
 /// The version of the entry systemd-boot says it started, `variable` as
-/// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]): what follows
-/// `atomos_` in the UKI's name, before the boots it counts (`+2-1`) and
-/// `.efi`, letters and digits as a moment is written. Nothing for an entry
-/// of no version's.
-#[must_use]
-pub fn version(variable: &[u8]) -> Option<String> {
-    let entry = text(variable)?.to_ascii_lowercase();
-    let named = entry.strip_suffix(".efi").unwrap_or(&entry);
-    let uncounted = named.split_once('+').map_or(named, |(before, _)| before);
-    uncounted
-        .strip_prefix(NAMED)
-        .filter(|version| {
-            !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
-        // A moment, written in capitals, whatever case systemd-boot gives
-        // the entry's name in.
-        .map(str::to_ascii_uppercase)
+/// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]), in capitals: the
+/// entry's name is exactly a version's UKI's -- `atomos_<version>.efi`, or
+/// with the boots systemd-boot counts, `atomos_<version>+<left>.efi` or
+/// `atomos_<version>+<left>-<done>.efi`, the counts decimal, as the Boot
+/// Loader Specification writes them and systemd-boot strips them -- in
+/// whichever case it gives it, the version letters and digits as a moment
+/// is written.
+///
+/// # Errors
+///
+/// [`Entry::Unnamed`] for a variable that holds no text, or an entry that
+/// does not begin as a version's UKI does; [`Entry::Irregular`] for one
+/// that does and is not exactly one's name -- `atomos_<version>+x.efi`, or
+/// a `.conf` entry, which systemd-boot starts as an entry of its own,
+/// whatever file it names: the name of a version it does not prove it is,
+/// so a version it is not taken from.
+pub fn version(variable: &[u8]) -> Result<String, Entry> {
+    let entry = text(variable).ok_or(Entry::Unnamed)?;
+    let lower = entry.to_ascii_lowercase();
+    if !lower.starts_with(NAMED) {
+        return Err(Entry::Unnamed);
+    }
+    let irregular = || Entry::Irregular {
+        entry: entry.clone(),
+    };
+    let stem = lower
+        .strip_suffix(".efi")
+        .and_then(|named| named.strip_prefix(NAMED))
+        .ok_or_else(irregular)?;
+    let (version, counts) = stem
+        .split_once('+')
+        .map_or((stem, None), |(version, counts)| (version, Some(counts)));
+    let decimal = |digits: &str| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    let counted = counts.is_none_or(|counts| {
+        let (left, done) = counts
+            .split_once('-')
+            .map_or((counts, None), |(left, done)| (left, Some(done)));
+        decimal(left) && done.is_none_or(decimal)
+    });
+    let moment = !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    if !(counted && moment) {
+        return Err(irregular());
+    }
+    // A moment, written in capitals, whatever case systemd-boot gives the
+    // entry's name in.
+    Ok(version.to_ascii_uppercase())
+}
+
+/// Why the entry systemd-boot says it started names no version.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Entry {
+    /// No entry, or one of no version's: another system's, or one of
+    /// systemd-boot's own.
+    #[error(
+        "systemd-boot names no entry it started as a version's UKI, which a version is known by"
+    )]
+    Unnamed,
+    /// An entry that begins as a version's UKI's name and is not one's.
+    #[error(
+        "systemd-boot started the entry {entry:?}, which begins as a version's UKI's name and \
+         is not one -- atomos_<version>.efi, its boots counted as +<left> or +<left>-<done> -- \
+         so no version is taken from it: a UKI put on the ESP under a name a newer version's \
+         check would read past, or an entry of its own that starts any file (decision 0078)"
+    )]
+    Irregular {
+        /// The entry, as systemd-boot gave it.
+        entry: String,
+    },
 }
 
 /// The name of the file systemd-boot counts this boot's try in, `variable`
@@ -209,7 +278,9 @@ pub fn volatile_root(numbers: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{counted_file, os_release, stops_the_machine, version, volatile_root};
+    use super::{
+        Entry, counted_file, os_release, root_hash, stops_the_machine, version, volatile_root,
+    };
 
     #[test]
     fn a_unit_that_halts_or_powers_off_when_it_fails_stops_the_machine_and_no_other() {
@@ -254,27 +325,87 @@ mod tests {
             "atomos_20261209T0130Z.efi",
             "atomos_20261209T0130Z+2-1.efi",
             "atomos_20261209T0130Z+3.efi",
-            "atomos_20261209T0130Z",
+            "atomos_20261209T0130Z+0-3.efi",
+            "atomos_20261209T0130Z+12-0.efi",
             // As systemd-boot may give it, in small letters.
             "atomos_20261209t0130z+2-1.efi",
             "ATOMOS_20261209T0130Z.EFI",
         ] {
             assert_eq!(
                 version(&variable(entry)).as_deref(),
-                Some("20261209T0130Z"),
+                Ok("20261209T0130Z"),
                 "{entry}"
             );
         }
-        for none in [
-            "atomos_.efi",
-            "atomos_2026_12.efi",
-            "auto-reboot-to-firmware-setup",
-            "debian.conf",
-        ] {
-            assert_eq!(version(&variable(none)), None, "{none}");
+        for none in ["auto-reboot-to-firmware-setup", "debian.conf", "atomos"] {
+            assert_eq!(version(&variable(none)), Err(Entry::Unnamed), "{none}");
         }
-        assert_eq!(version(&[6, 0, 0]), None, "no name at all");
-        assert_eq!(version(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]), None, "no text");
+        assert_eq!(version(&[6, 0, 0]), Err(Entry::Unnamed), "no name at all");
+        assert_eq!(
+            version(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]),
+            Err(Entry::Unnamed),
+            "no text"
+        );
+    }
+
+    #[test]
+    fn an_entry_named_as_a_version_s_uki_and_not_exactly_one_s_names_no_version() {
+        // Each refusal: what systemd-boot does not strip as counted boots, a
+        // `.conf` entry or none of `.efi`, and a version that is no moment.
+        for entry in [
+            // The breaker of review 3: an older UKI under a newer version's
+            // name with a suffix systemd-boot does not count.
+            "atomos_20261209T0130Z+x.efi",
+            "atomos_20261209T0130Z+.efi",
+            "atomos_20261209T0130Z+3-.efi",
+            "atomos_20261209T0130Z+-1.efi",
+            "atomos_20261209T0130Z+3-1-2.efi",
+            "atomos_20261209T0130Z+3x.efi",
+            "atomos_20261209T0130Z+3-1x.efi",
+            "atomos_20261209T0130Z++3.efi",
+            // A Type #1 entry, which starts whatever file it names.
+            "atomos_20261209T0130Z.conf",
+            "atomos_20261209T0130Z+3.conf",
+            // No suffix at all.
+            "atomos_20261209T0130Z",
+            "atomos_.efi",
+            "atomos_+3.efi",
+            "atomos_2026_12.efi",
+            "atomos_2026.12.efi",
+        ] {
+            let refused = version(&variable(entry)).expect_err(entry);
+            assert_eq!(
+                refused,
+                Entry::Irregular {
+                    entry: entry.to_owned()
+                },
+                "{entry}"
+            );
+            let said = refused.to_string();
+            assert!(
+                said.starts_with(&format!("systemd-boot started the entry {entry:?}"))
+                    && said.contains("no version is taken from it"),
+                "{said}"
+            );
+        }
+        // Said as systemd-boot gave it, whatever its case.
+        assert_eq!(
+            version(&variable("ATOMOS_20261209T0130Z+X.EFI")),
+            Err(Entry::Irregular {
+                entry: "ATOMOS_20261209T0130Z+X.EFI".to_owned()
+            })
+        );
+        assert!(
+            Entry::Unnamed.to_string().contains("names no entry"),
+            "{}",
+            Entry::Unnamed
+        );
+    }
+
+    #[test]
+    fn the_root_hash_is_written_in_small_letters_on_a_line() {
+        assert_eq!(root_hash("AB01"), "ab01\n");
+        assert_eq!(super::ROOT_HASH, "run/atomos-init/root-hash");
     }
 
     #[test]

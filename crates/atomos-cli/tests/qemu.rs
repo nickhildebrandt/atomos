@@ -20,6 +20,9 @@ mod acceptance;
     reason = "a summary read back alone: the acceptance tests run every command themselves"
 )]
 mod common;
+// The minimum version's boots, a seam of their own (decision 0078).
+#[path = "qemu/floor.rs"]
+mod floor;
 
 use std::path::Path;
 use std::process::Command;
@@ -81,8 +84,8 @@ use acceptance::router::{
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::slots::{
-    Update, after_the_last, held_with_the_updater, installed_beside_another_system, read_at,
-    updated, with_its_system_spoiled,
+    Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
+    installed_beside_another_system, read_at, updated, with_its_system_spoiled,
 };
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
@@ -529,6 +532,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // One configuration is one machine of one project, signed with its keys:
     // the second build takes the first's, since what a build signs -- the UKI,
     // the loader and the OpenZFS modules it builds -- is part of its bytes.
+    // Each its own version (Q-325): no version is in the image's bytes.
     // Both from one copy of the project, outside the source tree: the lock
     // list the first build writes beside it is the one the second takes.
     let first = workspace("reproducible-first");
@@ -2232,6 +2236,7 @@ fn an_update_into_the_other_slot_starts_and_is_marked_good() {
         &[
             "updates:slot",
             "updates:blessed",
+            "updates:floor",
             "updates:unpinned",
             "target:root/slot",
         ],
@@ -2252,34 +2257,7 @@ fn an_update_that_never_starts_falls_back_to_the_version_before() {
     // asks for not started on trial: after three, the version before, kept.
     let at = workspace("slot-fallback");
     let update = updated(&at, Update::SignedSpoiled);
-    let machine = update.started(&at);
-    let stopped = "This version is on trial: the machine starts again in a minute";
-    for tries in 1..=3 {
-        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-            let said = plain(said);
-            said.matches(stopped).count() >= tries
-                && after_the_last(&said, stopped).contains("reboot: Restarting system")
-        }));
-        let shelled = said.contains("starting the rescue shell");
-        assert!(said.contains("is corrupted") && !shelled, "{}", tail(&said));
-    }
-    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
-        after_the_last(&plain(said), stopped).contains("TESTD summary")
-    });
-    let booted = after_the_last(&plain(&said), stopped).to_owned();
-    assert!(
-        booted.contains(&format!("atomos-init: the version is {}", update.before)),
-        "the version before did not start again:\n{}",
-        tail(&booted)
-    );
-    assert!(
-        reported(&booted)
-            .iter()
-            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
-        "{}",
-        tail(&booted)
-    );
-    assert_eq!(update.systems_fetched(), 1, "written again after its tries");
+    fell_back_after_three_tries(&update, &update.started(&at));
 }
 
 #[test]
@@ -2291,8 +2269,7 @@ fn an_update_changed_after_it_was_signed_is_refused_and_nothing_changes() {
     // the version before started once -- and every claim holds on it.
     let at = workspace("slot-tampered");
     let update = updated(&at, Update::Tampered);
-    let machine = update.started(&at);
-    let said = update.refused(&machine, "changed after it was signed");
+    let said = update.refused(&update.started(&at), "changed after it was signed");
     held_with_the_updater(&said, &["updates:slot"]);
 }
 

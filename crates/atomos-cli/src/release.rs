@@ -233,6 +233,7 @@ fn described(
         verity: held(verity_at)?,
         uki: held(uki)?,
         expires,
+        purpose: atomos_update::manifest::Purpose::Update,
     })
 }
 
@@ -355,8 +356,9 @@ mod tests {
             (
                 &settings,
                 atomos_update::judged::Running {
-                    version: "20261201T0800Z",
+                    version: Some("20261201T0800Z"),
                     root_hash: &[0; 32],
+                    floor: Some("2026-12-01".parse().expect("a day")),
                 },
             ),
             today,

@@ -35,7 +35,8 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # package's members with xz. acl's setfacl gives the user vhost-net below.
 # acl and xz-utils are not among what a minimal Debian 13 installs. mandoc
 # and groff read the manual pages atomos writes (decision 0071); Graphviz
-# draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh).
+# draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh). socat
+# is the dyndns oracle's TLS client as well.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \

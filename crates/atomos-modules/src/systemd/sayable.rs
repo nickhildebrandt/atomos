@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a unit file cannot say so that systemd reads it back as it was
+//! given: the checks the unit module holds a service, its user, its session,
+//! its times and its conditions to before a line of it is written.
+
+use atomos_modulekit::rootfs::Rootfs;
+
+use super::{Device, Kind, Network, Service, User, families, unloadable};
+
+/// What in a service a unit file cannot say so that systemd reads it back as
+/// it was given, if anything.
+///
+/// Each would otherwise be a unit that loads and does something else: a line
+/// systemd ignores with a warning nobody reads at boot, a word that is not the
+/// word, a working directory with its last space gone.
+pub(super) fn unsayable(service: &Service) -> Option<String> {
+    if let Some(problem) = unsayable_session(service) {
+        return Some(problem);
+    }
+    if let Some(problem) = unsayable_user(service) {
+        return Some(problem);
+    }
+    let commands = service
+        .start_before
+        .iter()
+        .chain([&service.start])
+        .chain(&service.start_after)
+        .chain(&service.stop_after);
+    if let Some(word) = commands.flatten().find(|word| word.contains('\0')) {
+        return Some(format!(
+            "the command word {word:?} holds a NUL byte, where a program's argument ends"
+        ));
+    }
+    for (name, value) in &service.environment {
+        let mut characters = name.chars();
+        let first = characters.next();
+        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Some(format!(
+                "the environment variable {name:?} is not a name systemd sets: letters, \
+                 digits and `_`, not starting with a digit"
+            ));
+        }
+        if value.contains('\0') {
+            return Some(format!(
+                "the value of {name} holds a NUL byte, where an environment variable ends"
+            ));
+        }
+    }
+    if let Some(directory) = &service.working_directory
+        && (directory.contains(char::is_control) || directory.trim() != directory)
+    {
+        return Some(format!(
+            "the working directory {directory:?} cannot be written: `WorkingDirectory=` takes \
+             the rest of its line as it stands, which has no way to say a control character \
+             or a space at either end"
+        ));
+    }
+    let directories = &service.directories;
+    let named = [
+        &directories.state,
+        &directories.cache,
+        &directories.logs,
+        &directories.runtime,
+        &directories.configuration,
+    ];
+    if let Some(name) = named.into_iter().flatten().find(|name| name.contains('"')) {
+        return Some(format!(
+            "the directory {name:?} cannot be written: systemd reads a directory's name a \
+             second time, and there a double quote cannot be escaped"
+        ));
+    }
+    if let Some(problem) = unsayable_conditions(&service.conditions)
+        .or_else(|| unsayable_time(service.limits.time.as_deref()))
+        .or_else(|| unraised_files(service.limits.files))
+    {
+        return Some(problem);
+    }
+    if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
+        return Some(
+            "a /dev of its own would hide the devices it was granted, or its session's console"
+                .to_owned(),
+        );
+    }
+    if let Some(path) = named
+        .into_iter()
+        .chain([&service.writable, &service.readable])
+        .flatten()
+        .find(|path| path.contains(char::is_control))
+    {
+        return Some(format!(
+            "the path {path:?} cannot be written: a unit's list of paths resolves no escapes, \
+             so it has no way to say a control character"
+        ));
+    }
+    unloadable(
+        service
+            .credentials
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_str())),
+    )
+}
+
+/// What in who a service runs as a unit may not say, if anything: root by a
+/// name, root with any socket, and a declaration that it leaves nothing
+/// behind from anybody but a user of the moment, or one that is not a line.
+fn unsayable_user(service: &Service) -> Option<String> {
+    match &service.user {
+        User::Fixed(name) if name == "root" || name.parse::<u32>() == Ok(0) => {
+            return Some(format!(
+                "{name:?} is root, which is never a name a service is given: it runs as root \
+                 only as one of the cases this module argues (§12b)"
+            ));
+        }
+        // systemd takes any process of root's that reaches its private
+        // socket or D-Bus for an administrator, whatever its capabilities,
+        // and starts what it asks for outside every confinement; a socket
+        // of any family is a way there.
+        User::Root(_) if families(service) != Network::None.families() => {
+            return Some(format!(
+                "it runs as root and may open sockets ({}), and a process of root's that \
+                 reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
+                 reaches no network, or the service runs as an account of its own (§12b)",
+                families(service)
+            ));
+        }
+        // The first process of a PID namespace is given no signal it has no
+        // handler for (pid_namespaces(7)): a program that keeps running and
+        // handles none would be stopped only by `SIGKILL`, once systemd's
+        // patience ran out.
+        User::Root(_) if !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) => {
+            return Some(
+                "it runs as root and keeps running, and root runs each process the first of a \
+                 PID namespace of its own, which no signal reaches that it has no handler for: \
+                 root runs what runs to its end (§12b)"
+                    .to_owned(),
+            );
+        }
+        _ => {}
+    }
+    match &service.leaves_nothing {
+        Some(_) if service.user != User::Dynamic => Some(
+            "only a user of the moment says it leaves nothing behind: what anybody else leaves \
+             is its own"
+                .to_owned(),
+        ),
+        Some(why) if why.trim().is_empty() || why.contains(char::is_control) => Some(format!(
+            "why it leaves nothing behind, {why:?}, is not one line that says something"
+        )),
+        _ => None,
+    }
+}
+
+/// What in a service's login session a unit file cannot say, if anything.
+fn unsayable_session(service: &Service) -> Option<String> {
+    if let Some(session) = &service.session {
+        if service.user == User::Dynamic {
+            return Some(
+                "a login session is an account's, and a dynamic user is nobody's".to_owned(),
+            );
+        }
+        if session.pam.is_empty()
+            || !session
+                .pam
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        {
+            return Some(format!(
+                "{:?} is not the name of a PAM service: lower-case letters, digits and `-`",
+                session.pam
+            ));
+        }
+        if !(1..=63).contains(&session.console) {
+            return Some(format!(
+                "tty{} is not a virtual console: they are numbered from 1 to 63",
+                session.console
+            ));
+        }
+    }
+    None
+}
+
+/// What a user of the moment would leave behind it, if anything (§12b).
+///
+/// Its uid is handed to the next service systemd starts once it stops
+/// (`DynamicUser=` in systemd.exec(5)), so a pool or a dataset it made, or a
+/// file it left beside the directories systemd makes and hands to it, would
+/// be that service's -- a defect of ownership and of security at once.
+///
+/// One that reaches ZFS, or may write a path beside its own directories,
+/// says why it makes nothing that outlasts it: a positive declaration,
+/// [`Service::leaves_nothing`], which a reviewer reads and the audit of the
+/// finished image finds in its unit. Its commands are read as well, as a
+/// second guard -- as written, and each script of atomos's own one runs
+/// that the same step wrote -- and one that makes a pool or a dataset is
+/// refused whatever it declares. The reading is no proof that one makes
+/// none: a script may call another, or a program by a path it builds.
+pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> {
+    if service.user != User::Dynamic {
+        return None;
+    }
+    let reaches_zfs = service.devices.contains(&Device::Zfs);
+    if service.leaves_nothing.is_none() && (reaches_zfs || !service.writable.is_empty()) {
+        let what = service.writable.first().map_or_else(
+            || "reaches ZFS, whose datasets' roots belong to the user that makes them".to_owned(),
+            |path| format!("may write {path}"),
+        );
+        return Some(format!(
+            "a user of the moment {what}, and says nothing of why it leaves nothing there: what \
+             it left would belong to the uid the next service is given. It declares why it \
+             makes nothing that outlasts it, or runs as an account that owns what it makes \
+             (§12b)"
+        ));
+    }
+    let commands = service
+        .start_before
+        .iter()
+        .chain([&service.start])
+        .chain(&service.start_after)
+        .chain(&service.stop_after);
+    for command in commands {
+        // A script this step wrote is read back as its own work, which is
+        // no read of what it was given.
+        let script = command
+            .first()
+            .filter(|program| {
+                atomos_modulekit::rootfs::key_of(program)
+                    .is_ok_and(|key| rootfs.changes().contains(&key))
+            })
+            .and_then(|program| rootfs.read(program))
+            .filter(|bytes| bytes.starts_with(b"#!"))
+            .map(String::from_utf8_lossy);
+        let made = makes_a_dataset(&command.join(" "))
+            .or_else(|| script.as_deref().and_then(makes_a_dataset));
+        if let Some(made) = made {
+            return Some(format!(
+                "a user of the moment runs `{made}`, and ZFS gives what it makes to the user that \
+                 makes it -- the uid the next service is given: it runs as root, for storage \
+                 (§12b)"
+            ));
+        }
+    }
+    None
+}
+
+/// The ZFS command in `text` that makes a pool or a dataset, as a program
+/// and its subcommand, if there is one: `zpool create` or `split`, `zfs
+/// create`, `clone` or `receive`. Words are split as a shell splits a plain
+/// line, at blanks and at what ends a command or a group.
+fn makes_a_dataset(text: &str) -> Option<String> {
+    let words: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '{' | '}'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.windows(2).find_map(|pair| {
+        let program = pair[0].rsplit_once('/').map_or(pair[0], |(_, name)| name);
+        let makes = matches!(
+            (program, pair[1]),
+            ("zpool", "create" | "split") | ("zfs", "create" | "clone" | "receive" | "recv")
+        );
+        makes.then(|| format!("{program} {}", pair[1]))
+    })
+}
+
+/// What is wrong with a time limit a unit cannot say, if anything.
+fn unsayable_time(time: Option<&str>) -> Option<String> {
+    time.filter(|time| !is_span(time)).map(|time| {
+        format!("{time:?} is not a span of time a unit says: a number and s, min, h or d")
+    })
+}
+
+/// What is wrong with a ceiling on open files, if anything: one that raises
+/// nothing above systemd's own, which is what it is for.
+fn unraised_files(files: Option<u32>) -> Option<String> {
+    files.filter(|files| *files <= SYSTEMD_FILES).map(|files| {
+        format!(
+            "a ceiling of {files} open files raises nothing: systemd's own is {SYSTEMD_FILES}, \
+             and a ceiling is set only above it"
+        )
+    })
+}
+
+/// systemd's own ceiling on a service's open files, soft (`LimitNOFILE=`).
+const SYSTEMD_FILES: u32 = 1024;
+
+/// Whether `time` is a span systemd reads as it is written: a number, not
+/// nought, and one unit of time.
+fn is_span(time: &str) -> bool {
+    let digits = time.bytes().take_while(u8::is_ascii_digit).count();
+    let (number, unit) = time.split_at(digits);
+    !number.is_empty()
+        && number.bytes().any(|digit| digit != b'0')
+        && matches!(unit, "s" | "min" | "h" | "d")
+}
+
+/// The first of a service's conditions a unit cannot say as it was given,
+/// said, if any.
+fn unsayable_conditions(conditions: &[(String, String)]) -> Option<String> {
+    conditions
+        .iter()
+        .find(|(directive, value)| !is_condition(directive) || !sayable_value(value))
+        .map(|(directive, value)| {
+            format!("{directive}={value:?} is not a condition a unit can say as it is")
+        })
+}
+
+/// Whether `directive` is one of systemd's conditions: `Condition` and the
+/// kind's name.
+pub(super) fn is_condition(directive: &str) -> bool {
+    directive
+        .strip_prefix("Condition")
+        .is_some_and(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Whether systemd reads a condition's `value` back as it was given: the
+/// parser trims a value and joins a line ending in a backslash to the next;
+/// `%` starts a specifier, and is doubled on the way in.
+pub(super) fn sayable_value(value: &str) -> bool {
+    !value.is_empty()
+        && value.trim() == value
+        && !value.ends_with('\\')
+        && !value.chars().any(char::is_control)
+}

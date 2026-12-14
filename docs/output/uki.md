@@ -189,7 +189,12 @@ with every parameter, the salt, the block counts and the parity's place
 among them, so that nothing on the disk is believed that the signature does
 not cover. It names no partition: `atomos-init` finds the slot whose verity
 partition's top block hashes to the root hash, wherever an update wrote it
-([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)). A test image keeps these words:
+([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)). It names no version: no byte of a UKI does (Q-325),
+so two builds of the same inputs are one UKI. What version a UKI is, a
+machine that takes updates learns from the manifest an administrator signed
+for it, which the build, an installation and the writer lay beside it on the
+ESP and which names its SHA-256
+([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)). A test image keeps these words:
 what a test boots is the system that ships.
 
 ## The size limit

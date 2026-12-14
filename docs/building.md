@@ -63,7 +63,8 @@ sudo bash ci/host-setup.sh
   ([decision 0063](decisions/0063-one-machine-type.md)), tpm2-tools,
   systemd-boot-efi -- Debian's UEFI stub and boot manager, the files alone,
   installed on no boot partition of the host -- the network tools the
-  oracles compare with, restic and chromium;
+  oracles compare with, restic, chromium, and socat, which relays a test
+  machine's connections to its update server;
 - what makes and checks the package: dpkg-dev, mmdebstrap, xz-utils, and
   cargo-deb at the version the package is held to, compiled in the checkout
   by the pinned release of Rust into the user's cargo;

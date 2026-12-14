@@ -72,15 +72,17 @@ ask systemd anything if it did: `/run` there is empty but for the
 fetcher's directory -- no private socket of the manager's, no Varlink
 service's, no bus -- an empty `/run` of its own rather than a list of
 sockets taken away, so that a socket a later systemd adds is not there
-either. What reaches PID 1 is the units' own commands, outside the
-sandbox (`+`): the starter's `systemctl start --no-block` of both
-instances, and the writer's `ExecStartPost=+/bin/sh -c 'kill -s RTMIN+5 1'`,
-the signal on which PID 1 starts `reboot.target` as `systemctl reboot`
-does. A signal and not `systemctl`, because systemd mounts the empty
-`/run` for a command outside the sandbox as well (stage 3 at 0ee0371e: the
-starter's `systemctl` found no manager): so the writer's `+` commands use
-nothing in `/run`, and the starter and the fallback, every command of
-theirs outside the sandbox, are given no `/run` of their own. Root in the writer's sandbox, whatever it was talked into,
+either. What asks systemd or chrony runs in units of their own whose
+`/run` is the machine's: the starter's clock wait and its `systemctl start
+--no-block` of both instances, `atomos-update-reboot@<slot>.service`'s
+`systemctl reboot --no-block`, and the fallback's. Not the writer's own `+`
+commands, as first built: systemd applies `TemporaryFileSystem=` to a `+`
+command as well, and the first boot under QEMU (2026-12-14) found its
+`systemctl` saying the machine had not been booted with systemd -- as
+stage 3 at 0ee0371e found the starter's, which had an empty `/run` too. So
+the writer runs no command outside its sandbox, and the starter, the
+reboot and the fallback, every command of theirs outside the sandbox, are
+given no `/run` of their own. Root in the writer's sandbox, whatever it was talked into,
 reaches the free slot, the ESP and the fetcher, and nothing that starts,
 stops or changes a unit: it is alone in a PID namespace of its own
 (`PrivatePIDs=`), so that no signal of its reaches PID 1 -- which isolates
@@ -156,7 +158,12 @@ The writer, in its order:
    version built no later than tomorrow, its root hash not the running
    system's -- a version of the system that runs is that system again, and
    nothing to write -- and the version newer by its build moment than the
-   one that runs. A version whose three tries ran out (its UKI `+0-N` on
+   one that runs: the one the manifest beside its UKI proves, or, where
+   none is there and no proven version raised the minimum yet, its name
+   ([decision
+   0078](0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one));
+   one that manifest refuses, or with none there once the minimum is
+   anchored, writes nothing. A version whose three tries ran out (its UKI `+0-N` on
    the ESP), or whose bytes were not the manifest's before, is not tried
    again; one whose writing failed otherwise waits the longer the more
    often it did -- the next pass after a first failure, a day after a
@@ -184,7 +191,10 @@ The writer, in its order:
    says.
 4. **The UKI staged** on the ESP under a name systemd-boot does not read,
    synced and read back past the cache; its command line has to name the
-   manifest's root hash.
+   manifest's root hash. Then **the manifest kept** beside it, as it was
+   signed, `atomos_<version>.manifest`, synced: what proves the version
+   the UKI is once it runs, as no byte of it says (decision 0078); taken
+   away again with the UKI by step 2 of a later write.
 5. **The UKI put in place** last, `atomos_<version>+3-0.efi`, by a rename,
    and the directory synced -- where the sync fails, the file is taken away
    under both its names and the directory synced again, as the slot it
@@ -193,9 +203,12 @@ The writer, in its order:
    is reached with no unit failed.
 
 Then the machine restarts into the new version: by the writer's
-`ExecStartPost=`, once it succeeded, not by `SuccessAction=`, which a unit
-skipped by its `ExecCondition=` would trigger as well (an accepted
-deviation from the design as first set). **Nothing is written while the
+`OnSuccess=atomos-update-reboot@%i.service`, whose condition asks the
+writer's `Result` -- `OnSuccess=` and `SuccessAction=` alike are started by
+a pass the writer's `ExecCondition=` skipped (measured on systemd 257), so
+the reboot asks whether the writer wrote. The clock is asked by the
+starter before either writer runs, chrony's socket out of the writer's
+reach. **Nothing is written while the
 version that runs is on trial** -- its UKI's name on the ESP still counts
 its boots -- as the slot it would write is the one the machine falls back
 to; the program holds it to that, ordered after `boot-complete.target` and
@@ -204,10 +217,11 @@ written over a unit that failed since, which a later version may mend.
 **Nor before the clock is set** by a source that proved who it is (the
 `time` module's NTS), as a manifest's day and an administrator's key's are
 judged against it: the starter asks chrony (`chronyc waitsync`), outside
-its sandbox, for five minutes at most, before it starts a writer, and
-where chrony did not set the clock says so and skips the pass. The
-starter and not the writer, whose empty `/run` holds no socket of chrony's,
-the one way `chronyc` reaches it (`cmdport 0`). Not `systemd-time-wait-sync` (an accepted deviation from the
+its sandbox, before either writer runs, for five minutes at most, and where
+chrony did not set the clock says so and skips the pass -- a machine with
+no network never holds the starter. The starter and not the writer, whose
+empty `/run` holds no socket of chrony's, the one way `chronyc` reaches it
+(`cmdport 0`). Not `systemd-time-wait-sync` (an accepted deviation from the
 design as first set): it ships in `systemd-timesyncd`, which chrony's
 package conflicts with, so no image carries it; and `time-sync.target`
 would hold back every unit ordered after it while no server is reached.
@@ -216,7 +230,64 @@ require or want is there, and that chrony answers. **Nor is a version
 written again that is written and in place**, with tries left or marked
 good, while another runs: systemd-boot starts the newest version with
 tries left by itself, so another was chosen over it -- writing it again
-and starting the machine again would end there again, for ever.
+and starting the machine again would end there again, for ever. "By
+itself" needs one step of the writer's (found by the stage-3 boots,
+2026-12-14): systemd-boot 257 ranks an entry that counts no boots above
+one that does where both say the same version, and every UKI of atomos's
+says Debian's, a version of atomos's being in no byte of them (Q-325;
+decision 0078 proves it by the manifest beside the UKI, which systemd-boot
+does not read). So
+the version marked good, uncounted, was started again in place of the new
+one, every time. The writer renames the running version's UKI to
+`atomos_<version>+1.efi` once the new one is in place, its last step.
+Among entries that count, the newest name is started first, and one with
+no tries left last. After a fallback, the version before's boot counts its
+one try, and `systemd-bless-boot` marks it good again once it completes;
+a count with no boot on it (`+1`, no `-<done>`) is not on trial to the
+writer.
+
+**The ranking is the last step, and a cut one is finished** (the second
+review, 2026-12-14). A rename on FAT is two writes -- the new name's
+entries, then the old one's marked deleted -- which a disk with a
+volatile cache may keep in either order. Ranked before the new UKI was in
+place, a power cut between the two could leave `EFI/Linux/` with no UKI at
+all. Ranked after it, the new UKI is whole and synced first: a cut before
+the rename leaves the running version uncounted, which systemd-boot starts,
+and the next pass finds the new version in place, never started, beside a
+running version counting nothing -- `Newest::Unranked` -- and ranks it and
+starts the machine again, nothing fetched. A person who started the
+version before once at the boot loader's menu leaves the same state, and
+the update goes on the same way: a choice at the menu is that start's, and
+one that is to hold is `bootctl set-default`, which the writer honours as a
+pin. Where the ranking fails, the new UKI is taken away and the running
+one's name given back (`Esp::unranked`), so that its next start is no
+trial. The residual risk: a cut inside the rename, its deletion on the disk
+and its new entry not, leaves the new version alone on the ESP -- it starts,
+and has no version to fall back to. Ranking by a copy rather than a rename
+would close it, at the room of a third UKI, which an ESP shared with
+another system, sized by `atomos install --beside` for every file twice,
+does not have. **The 8.3 alias** a cut leaves where the new entry's short
+name reached the disk and a piece of its long name did not --
+`ATOMOS~1.EFI`, or `AT3F2A~1.EFI` -- is told apart
+(`atomos_init::esp::alias_of_a_uki`): on one chain with a name of its own,
+it is the one `atomos-init` forgets; alone, the writer writes and ranks
+nothing while it is there, as no name says whose UKI it is. Naming such an
+alias needs the name the writer meant recorded before its rename, which is
+left open; systemd-boot's and `systemd-bless-boot`'s own renames carry the
+same exposure.
+
+**Every version out of tries is no trial.** The version before ranked
+`+1` spends one boot, not three, where the fault is the machine's -- the
+TPM silent, a link down -- and fails both versions. Where no version's
+UKI keeps a try, a start again would start the newest of those out of
+tries, this one or one no better, for ever. `LoaderBootCountPath` alone
+does not say so -- `+0-3` names the new version's last try as well as a
+start after its tries ran out -- so the ESP is read: `atomos-init` does not
+lay `on-trial.conf` over a unit, nor start the machine again, and the
+fallback unit's condition, `atomos-update trial`, holds where some
+version's UKI still counts none or has a try left. Otherwise both say so
+at the highest priority and the machine stays where it is, a unit failed,
+for a person (the stage-3 test of a check failing on both versions).
 
 **The fallback needs no person**, where no person is asked. A version that
 never completes a boot runs out of its three tries by itself:
@@ -323,9 +394,11 @@ Seams the program names, each a check added where the others are:
 
 - **The machine key's scope** (M18.30): a version signed by the machine key
   within what it may sign, beside an administrator's.
-- **The TPM-anchored minimum version** (M9.19): until it exists, a version
-  not newer than the running one by its build moment is refused, which
-  stands for it against an older signed version handed back.
+- **The TPM-anchored minimum version** (M9.19): built 2026-12-14 ([decision
+  0078](0078-the-tpm-anchored-minimum-version.md)) -- a manifest of a day
+  before the counter the TPM keeps is refused, whatever the running UKI is
+  named; one of the same day not newer than the running version, by its
+  build moment, as the manifest kept beside its UKI proves it.
 - **The Management Server's revocation list** (M18.27), and its address as
   the update address's default where a project has one (M9.2).
 - **A machine of several boot disks** writes the disk it started from; the
@@ -356,6 +429,6 @@ Seams the program names, each a check added where the others are:
   back; `updates:writer_alone` whether a signal of its reaches any process
   of the machine's, failing without `PrivatePIDs=`; and
   `updates:writer_dev_read_only` whether it can write `/dev`, failing
-  without `BindReadOnlyPaths=/dev`; and `updates:units` whether every unit the
+  without its read-only bind of `/dev` (`BindReadOnlyPaths=/dev`: `ReadOnlyPaths=/dev` is undone by the API filesystems `ProtectKernelTunables=` and its kin mount, as the first boot under QEMU found); and `updates:units` whether every unit the
   updater's units require or want is there and chrony set the clock,
   failing where a drop-in requires a unit there is none of.

@@ -98,7 +98,11 @@ impl Slot {
         &self.loader
     }
 
-    /// As a disk's slot A carries it.
+    /// As a disk's slot A carries it, without the manifest that proves its
+    /// version: a test's disk carries a UKI the daemon was fitted into,
+    /// which the build's manifest does not name, and an installation lays
+    /// the build's once it holds it to the UKI
+    /// ([`crate::install::proof_beside`]).
     pub(crate) fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
         atomos_image::disk::System {
             image: &self.image,
@@ -106,6 +110,7 @@ impl Slot {
             held: self.held,
             version: &self.version,
             loader: &self.loader,
+            proof: None,
         }
     }
 }

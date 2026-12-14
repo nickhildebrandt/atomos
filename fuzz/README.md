@@ -16,6 +16,7 @@ parser boundary):
 | `apply_layer` | A step's result as the cache keeps it | A disk |
 | `render_config` | A configuration's variables, rendered into it, and the result parsed | The person writing it, and the files and commands it reads |
 | `read_cmdline` | The kernel command line, read by PID 1 | The bootloader, or the person at it |
+| `check_boot_entry` | The entry systemd-boot says it started, read by PID 1 from its EFI variables | Whoever reaches the ESP, who names its files |
 | `read_partition_table` | What `atomos install --beside` reads of a disk that holds another system: the front of its GPT, its partitions, its backup, and the table with the slots added (decision 0061) | The disk, another system's tool |
 | `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file, the kernel's module tables | The firmware, the disk, the image |
 | `repair_esp` | The ESP as PID 1 reads and repairs it before it is mounted, and `atomos install --beside` writes it: FAT32's boot sector, tables, directories and long names, the names a cut power left on one chain, and what of each is forgotten (decision 0067) | The disk, a power cut, another system's tool |

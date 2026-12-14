@@ -2,7 +2,8 @@
 
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
 //! for a disk the FAT filesystem, the GPT and the qcow2 file, what the UKI
-//! will measure into PCR 11 ([`pcr`]) -- and the one
+//! will measure into PCR 11 ([`pcr`]) and the counter the TPM keeps a
+//! machine's minimum version in ([`floor`]) -- and the one
 //! reader, [`read`], that finds the UKI again in whatever a build wrote. A
 //! disk that holds another system is the one written in place: its table
 //! read and added to ([`gpt::read`]) and its ESP shared, by atomos-init's
@@ -22,6 +23,7 @@ pub mod btrfs;
 pub mod disk;
 pub mod elf;
 pub mod fat;
+pub mod floor;
 pub mod gpt;
 pub mod initramfs;
 pub mod medium;

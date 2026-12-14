@@ -222,6 +222,60 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
 }
 
 #[test]
+fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() {
+    // A date of month and day zero is none, and EDK2's FAT driver refuses
+    // to rename an entry that carries one -- as systemd-boot renames a UKI
+    // to count its tries. Created, last read and written: FAT's epoch.
+    let image = write(
+        &[
+            File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: b"MZ, the boot loader",
+            },
+            File {
+                path: "EFI/Linux/atomos_20261209T0130Z.efi",
+                contents: b"MZ, a version",
+            },
+        ],
+        SECTORS,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let reading = Reading::of(&image);
+    let mut directories = vec![reading.root];
+    let mut dated = 0;
+    while let Some(first) = directories.pop() {
+        for entry in reading.bytes(first).chunks(32) {
+            // Free, and a long name's piece, which carries no date.
+            if entry[0] == 0 || entry[0] == 0xE5 || entry[11] == 0x0F {
+                continue;
+            }
+            let at = |at: usize| u16::from_le_bytes([entry[at], entry[at + 1]]);
+            assert_eq!(
+                [at(16), at(18), at(24)],
+                [atomos_init::esp::shared::DATE; 3],
+                "{:?}",
+                String::from_utf8_lossy(&entry[..11])
+            );
+            assert_eq!(
+                [entry[13], entry[14], entry[15], entry[22], entry[23]],
+                [0; 5]
+            );
+            let cluster = u32::from(at(26)) | u32::from(at(20)) << 16;
+            if entry[11] == 0x10 && entry[0] != b'.' {
+                directories.push(cluster);
+            }
+            dated += 1;
+        }
+    }
+    // EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and the dots of three.
+    assert_eq!(dated, 11);
+    // 1980-01-01: the year from 1980 in the top seven bits, then the month
+    // in four and the day in five.
+    let date = atomos_init::esp::shared::DATE;
+    assert_eq!((date >> 9, date >> 5 & 0xF, date & 0x1F), (0, 1, 1));
+}
+
+#[test]
 fn the_same_contents_give_the_same_bytes() {
     // §13, and the reason the directories are walked in name order.
     assert_eq!(esp(b"one"), esp(b"one"));
@@ -369,6 +423,9 @@ fn mtools_reads_long_names_beside_their_aliases() {
     ] {
         assert!(listing.contains(name), "{name}:\n{listing}");
     }
+    // Each dated as mtools reads a date, FAT's epoch: the two UKIs, and
+    // the directory's `.` and `..`.
+    assert_eq!(listing.matches("1980-01-01   0:00").count(), 4, "{listing}");
     for (name, contents) in [
         ("atomos_20261209T0130Z.efi", &first),
         ("atomos_20261210T0800Z+3-0.efi", &second),

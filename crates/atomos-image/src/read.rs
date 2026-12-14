@@ -1460,12 +1460,24 @@ impl Entry {
     }
 
     /// Where systemd-boot ranks it, the greatest the one it starts: one
-    /// with no tries left last, then the newest version, then the one with
-    /// the most tries left and the fewest done.
-    fn rank(&self) -> (bool, &str, Option<u32>, std::cmp::Reverse<Option<u32>>) {
+    /// with no tries left last, then one that counts no boots above one
+    /// that does -- every UKI of atomos's says the same version to
+    /// systemd-boot, Debian's, and systemd-boot 257 ranks so before it
+    /// compares names (measured, 2026-12-14) -- then the newest version,
+    /// then the one with the most tries left and the fewest done.
+    fn rank(
+        &self,
+    ) -> (
+        bool,
+        bool,
+        &str,
+        Option<u32>,
+        std::cmp::Reverse<Option<u32>>,
+    ) {
         let (left, done) = self.counted.unzip();
         (
             left != Some(0),
+            self.counted.is_none(),
             &self.version,
             left,
             std::cmp::Reverse(done),
@@ -1607,15 +1619,23 @@ mod tests {
         ] {
             assert_eq!(named(other), None, "{other}");
         }
-        // Ranked: one with no tries left below every other, then the newest
-        // version, then the most tries left and the fewest done.
+        // Ranked: one with no tries left below every other, then one that
+        // counts its boots below one that does not, whatever its version
+        // -- the reason the writer counts the boots of the version that runs
+        // before it puts a new one in place -- then the newest version,
+        // then the most tries left and the fewest done.
         let rank = |names: [&str; 2]| {
             let [one, other] = names.map(|name| Entry::named(name).expect("a version"));
             one.rank().cmp(&other.rank())
         };
         for lower in [
             ["atomos_20261210T0800Z+0-3.efi", "atomos_20261209T0130Z.efi"],
-            ["atomos_20261209T0130Z.efi", "atomos_20261210T0800Z+3-0.efi"],
+            ["atomos_20261210T0800Z+3-0.efi", "atomos_20261209T0130Z.efi"],
+            [
+                "atomos_20261209T0130Z+3.efi",
+                "atomos_20261210T0800Z+3-0.efi",
+            ],
+            ["atomos_20261209T0130Z.efi", "atomos_20261210T0800Z.efi"],
             [
                 "atomos_20261209T0130Z+1-2.efi",
                 "atomos_20261209T0130Z+2-1.efi",

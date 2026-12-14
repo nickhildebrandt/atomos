@@ -11,7 +11,10 @@
 //!    instance started for the slot the machine runs from writes nothing.
 //! 1. **The manifest**, read whole, held to an administrator's signature, to
 //!    this project and machine, to its day, and to the system and the
-//!    version that run ([`newest`]) -- the version that runs not on trial,
+//!    version that run ([`newest`]) -- the version that runs proven by the
+//!    manifest beside its UKI, or, where none is there and the minimum is
+//!    not anchored, its name; where it is refused, the minimum alone -- the
+//!    version that runs not on trial,
 //!    as the slot written is the one the machine falls back to; a version
 //!    whose UKI is on the ESP with no tries left did not start here, one
 //!    whose bytes were not the manifest's is not fetched again, and one
@@ -35,9 +38,20 @@
 //! 5. **The UKI** written onto the ESP under a name nothing starts, held to
 //!    the manifest, read back past the cache, and its signed command line
 //!    held to the root hash the manifest names.
-//! 6. **The UKI put in place** under its version's name with three tries to
-//!    count -- from here systemd-boot starts it -- and the staged files of
-//!    any write cut short taken away.
+//! 6. **The manifest kept beside it**, as it was signed: what proves the
+//!    version the UKI is once it runs, as no byte of it says
+//!    ([`crate::proof`], decision 0078).
+//! 7. **The UKI put in place** under its version's name with three tries to
+//!    count, and the staged files of any write cut short taken away.
+//! 8. **The running version ranked below it**: given its fallback boot to
+//!    count, as systemd-boot would otherwise rank it above the new one
+//!    ([`crate::esp::Esp::ranked_below`]); from here systemd-boot starts the
+//!    new one. Last, so that a power cut before or in it leaves the new
+//!    version's UKI whole beside the running one, which still starts:
+//!    the next pass finds the new one in place, never started, and the
+//!    running one counting none -- the ranking cut short -- and ranks it
+//!    ([`Newest::Unranked`]). Where the ranking fails, the new UKI is taken
+//!    away again and the running one's name given back.
 //!
 //! No step changes the disk's table: each slot's partitions keep the names
 //! and identifiers they were given when the disk was laid out, and a
@@ -49,7 +63,6 @@ use std::io::Seek as _;
 use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_image::uki::{self, Section};
 use atomos_vault::administrator::Day;
 
 use crate::esp::{Esp, Unheld, hash_held, streamed};
@@ -67,6 +80,10 @@ pub enum Newest {
     Newer {
         /// What to write.
         manifest: Box<Manifest>,
+        /// It and its signatures, as read ([`manifest::Signed::text`]): what
+        /// is kept beside its UKI, and proves the version it is once it runs
+        /// ([`Esp::keep_manifest`], decision 0078).
+        text: String,
         /// Who signed it.
         signer: String,
     },
@@ -92,6 +109,22 @@ pub enum Newest {
         /// the version that runs after it -- or never into it, the restart
         /// not made or the boot loader choosing another.
         tried: bool,
+    },
+    /// A newer version written and in place, never started, and the version
+    /// that runs counting no boots ([`Esp::counts_none`]): not ranked below
+    /// it -- a power cut between the two last steps of a write, or a person
+    /// who started the version before at the boot loader's menu once, which
+    /// counted off its one try and marked it good again. The writer ranks
+    /// it, and the machine starts again into the new version, as after any
+    /// write: a choice at the menu is that start's alone, and one that is
+    /// to hold is `bootctl set-default` ([`Error::Pinned`]).
+    Unranked {
+        /// It.
+        version: String,
+        /// Who signed it.
+        signer: String,
+        /// The version that runs.
+        running: String,
     },
     /// A newer version whose writing failed for what was no fault of its,
     /// waiting to be tried again ([`Esp::waiting`]).
@@ -251,7 +284,22 @@ pub enum Error {
 pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newest, Error> {
     let settings = machine.settings()?;
     let administrators = machine.administrators()?;
-    let running = machine.version()?;
+    let runs = machine.runs()?;
+    // Proven by the manifest beside its UKI, or with none there and the
+    // minimum not anchored -- a disk an older build laid -- held to its
+    // name and the minimum, as nothing else says which version it is. One
+    // refused, or none once anchored, is no version an update is judged
+    // against: the update is held to the minimum alone, and proves itself
+    // by its own manifest on its trial -- what a manifest lost from the ESP
+    // is mended by, rather than every update refused until the machine is
+    // installed again (decision 0078). The name stays what the ESP knows
+    // the running UKI by.
+    let believed = match &runs.proof {
+        Ok(_) => Some(runs.version.as_str()),
+        Err(unproven) if unproven.absent() => Some(runs.version.as_str()),
+        Err(_) => None,
+    };
+    let running = runs.version.clone();
     let root_hash = machine.root_hash()?;
     let esp = Esp::at(&machine.path(machine::ESP));
     if esp.on_trial(&running)? {
@@ -266,8 +314,9 @@ pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newe
         administrators: &administrators,
     };
     let runs = Running {
-        version: &running,
+        version: believed,
         root_hash: &root_hash,
+        floor: machine.minimum(today)?.enforced(),
     };
     match judged(&signed, &verifier, (&settings, runs), today)? {
         Verdict::Running => Ok(Newest::Running { version: running }),
@@ -285,8 +334,19 @@ pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newe
                 });
             }
             if esp.in_place(&manifest.version)? {
+                let started = esp.started(&manifest.version)?;
+                // Under two names, a rename cut short: a start repairs it,
+                // and nothing is done before.
+                let doubled = esp.doubled(&manifest.version);
+                if !started && !doubled && esp.counts_none(&running)? {
+                    return Ok(Newest::Unranked {
+                        version: manifest.version,
+                        signer,
+                        running,
+                    });
+                }
                 return Ok(Newest::Passed {
-                    tried: esp.started(&manifest.version)?,
+                    tried: started,
                     version: manifest.version,
                     running,
                 });
@@ -297,7 +357,11 @@ pub fn newest(machine: &Machine, source: &dyn Source, today: Day) -> Result<Newe
                     until,
                 });
             }
-            Ok(Newest::Newer { manifest, signer })
+            Ok(Newest::Newer {
+                manifest,
+                text: signed.text(),
+                signer,
+            })
         }
     }
 }
@@ -391,38 +455,39 @@ pub fn written(
     if slot != free {
         return Err(Error::Running { slot, free });
     }
-    let (manifest, signer) = match newest(machine, source, today)? {
-        Newest::Newer { manifest, signer } => (manifest, signer),
-        Newest::Running { version } => {
-            return Err(Error::Nothing {
-                why: format!("{version} runs already"),
-            });
-        }
+    let (manifest, text, signer) = match newest(machine, source, today)? {
+        Newest::Newer {
+            manifest,
+            text,
+            signer,
+        } => (manifest, text, signer),
+        Newest::Unranked {
+            version,
+            signer,
+            running,
+        } => return ranked(machine, slot, (version, signer), &running),
+        Newest::Running { version } => return Err(nothing(format!("{version} runs already"))),
         Newest::Failed { version } => {
-            return Err(Error::Nothing {
-                why: format!(
-                    "{version} did not start here, or was not what it was signed as, \
-                     and is not tried again"
-                ),
-            });
+            return Err(nothing(format!(
+                "{version} did not start here, or was not what it was signed as, and is not \
+                 tried again"
+            )));
         }
         Newest::Waiting { version, until } => {
-            return Err(Error::Nothing {
-                why: format!("writing {version} failed, and it is tried again on {until}"),
-            });
+            return Err(nothing(format!(
+                "writing {version} failed, and it is tried again on {until}"
+            )));
         }
         Newest::Passed {
             version,
             running,
             tried,
         } => {
-            return Err(Error::Nothing {
-                why: if tried {
-                    format!("{version} is written already, and {running} was started after it")
-                } else {
-                    format!("{version} is written already, and was never started: {running} runs")
-                },
-            });
+            return Err(nothing(if tried {
+                format!("{version} is written already, and {running} was started after it")
+            } else {
+                format!("{version} is written already, and was never started: {running} runs")
+            }));
         }
     };
     let running = machine.version()?;
@@ -432,20 +497,7 @@ pub fn written(
     // told.
     let devices = [opened(&paths[0])?, opened(&paths[1])?];
     let parts = [Part::System, Part::Verity];
-    for ((part, device), path) in parts.into_iter().zip(&devices).zip(&paths) {
-        let bytes = manifest.held(part).bytes;
-        let holds = device
-            .length()
-            .map_err(device_failed("asking the size of", path))?;
-        if bytes > holds {
-            return Err(Error::TooLarge {
-                part: part.word(),
-                bytes,
-                device: path.clone(),
-                holds,
-            });
-        }
-    }
+    held_by(&manifest, (&devices, &paths))?;
     let esp = Esp::at(&machine.path(machine::ESP));
     clear_of_a_cut_rename(&esp, &manifest.version)?;
     let kept = [running.as_str(), running.as_str()];
@@ -476,6 +528,13 @@ pub fn written(
         esp.unstaged(&manifest.version);
         undone(error);
     })?;
+    // What proves the version once it runs, before its UKI is in place.
+    esp.keep_manifest(&manifest.version, &text)
+        .map_err(Error::from)
+        .inspect_err(|error| {
+            esp.unstaged(&manifest.version);
+            undone(error);
+        })?;
     let placed = esp
         .put_in_place(&manifest.version)
         .map_err(Error::from)
@@ -483,6 +542,18 @@ pub fn written(
     untidy.extend(said(
         esp.tidied([running.as_str(), manifest.version.as_str()]),
     ));
+    // Then the version that runs ranked below the new one: a power cut
+    // before or in it leaves the new UKI whole beside it, the update ranked
+    // at the next pass. Where it fails, the new UKI is taken away and the
+    // running one's name given back, so that its next start is no trial.
+    esp.ranked_below(&running)
+        .map_err(Error::from)
+        .inspect_err(|error| {
+            let _ = std::fs::remove_file(&placed);
+            let _ = esp.unranked(&running);
+            let _ = esp.settled();
+            undone(error);
+        })?;
     Ok(Written {
         version: manifest.version,
         signer,
@@ -490,6 +561,74 @@ pub fn written(
         uki: placed,
         untidy,
     })
+}
+
+/// The write of `version`, signed by `signer`, in `slot` of `machine` --
+/// its UKI in place, never started -- finished: the version that runs,
+/// `running`, ranked below it ([`Newest::Unranked`]).
+///
+/// # Errors
+///
+/// [`Error::Esp`] where an alias a cut power left is on the ESP, or the
+/// ranking is refused.
+fn ranked(
+    machine: &Machine,
+    slot: SlotName,
+    (version, signer): (String, String),
+    running: &str,
+) -> Result<Written, Error> {
+    let esp = Esp::at(&machine.path(machine::ESP));
+    clear_of_a_cut_rename(&esp, &version)?;
+    esp.ranked_below(running)?;
+    let uki = esp
+        .images_of_versions()?
+        .into_iter()
+        .find_map(|(of, path)| (of == version).then_some(path))
+        .unwrap_or_default();
+    let [system, _] = slot.links().map(|link| machine.link(&link));
+    Ok(Written {
+        version,
+        signer,
+        system,
+        uki,
+        untidy: Vec::new(),
+    })
+}
+
+/// Whether each part of `manifest` fits the free slot's partition it goes
+/// into, `devices` at `paths`.
+///
+/// # Errors
+///
+/// [`Error::TooLarge`], and [`Error::Device`] where a size is not said.
+fn held_by(
+    manifest: &Manifest,
+    (devices, paths): (&[std::fs::File; 2], &[PathBuf; 2]),
+) -> Result<(), Error> {
+    for ((part, device), path) in [Part::System, Part::Verity]
+        .into_iter()
+        .zip(devices)
+        .zip(paths)
+    {
+        let bytes = manifest.held(part).bytes;
+        let holds = device
+            .length()
+            .map_err(device_failed("asking the size of", path))?;
+        if bytes > holds {
+            return Err(Error::TooLarge {
+                part: part.word(),
+                bytes,
+                device: path.clone(),
+                holds,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// [`Error::Nothing`], for `why`.
+fn nothing(why: String) -> Error {
+    Error::Nothing { why }
 }
 
 /// What could not be tidied away, as each says it.
@@ -641,19 +780,12 @@ pub fn part_written(
 ///
 /// [`Error::RootHash`] where it names another, or none.
 pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
-    let named = hex::encode(manifest.root_hash);
-    let line = uki::carried(uki, Section::Cmdline)
-        .ok()
-        .and_then(|line| std::str::from_utf8(line).ok());
-    let said = line.and_then(|line| {
-        line.split_ascii_whitespace()
-            .find_map(|word| word.strip_prefix("roothash="))
-    });
-    if said == Some(named.as_str()) {
+    let said = crate::proof::named_root_hash(uki);
+    if said == Some(manifest.root_hash) {
         return Ok(());
     }
     Err(Error::RootHash {
-        said: said.unwrap_or("none").to_owned(),
-        named,
+        said: said.map_or_else(|| "none".to_owned(), hex::encode),
+        named: hex::encode(manifest.root_hash),
     })
 }

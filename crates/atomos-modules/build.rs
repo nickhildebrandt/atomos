@@ -68,14 +68,27 @@ fn main() {
     let mut reaches: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut identifiers: BTreeMap<String, String> = BTreeMap::new();
 
+    // A file is its module's: `src/x.rs`, and every file of `src/x/` --
+    // `mod.rs` and the submodules beside it (§5d rule 9) -- is the module
+    // `x`, its files hashed in their sorted order, what each reaches joined.
     for file in &sources {
-        let Some(stem) = file.file_stem().and_then(|stem| stem.to_str()) else {
+        let Some(stem) = file
+            .strip_prefix(modules)
+            .ok()
+            .and_then(|relative| relative.components().next())
+            .and_then(|first| first.as_os_str().to_str())
+            .map(|first| first.trim_end_matches(".rs"))
+        else {
             continue;
         };
         let bytes = atomos_epoch::read(file).unwrap_or_else(|error| unreadable(&error));
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        own.insert(stem.to_owned(), hash(text.as_bytes(), START));
-        reaches.insert(stem.to_owned(), reached_in(&text));
+        let seed = own.get(stem).copied().unwrap_or(START);
+        own.insert(stem.to_owned(), hash(text.as_bytes(), seed));
+        reaches
+            .entry(stem.to_owned())
+            .or_default()
+            .extend(reached_in(&text));
         if let Some(id) = declared_id(&text) {
             identifiers.insert(stem.to_owned(), id);
         }

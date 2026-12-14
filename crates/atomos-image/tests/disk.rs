@@ -357,6 +357,7 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
             held: written.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         }),
         data: two_pools(),
         whole: None,
@@ -407,6 +408,7 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
             held: written.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         }),
         data: two_pools(),
         whole: None,
@@ -473,6 +475,12 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
         disk::boot_image("20261209T0130Z"),
         "EFI/Linux/atomos_20261209T0130Z.efi"
     );
+    // And the manifest that proves it, beside it, under the same stem: no
+    // file systemd-boot takes for a UKI (decision 0078).
+    assert_eq!(
+        disk::boot_manifest("20261209T0130Z"),
+        "EFI/Linux/atomos_20261209T0130Z.manifest"
+    );
     assert_eq!(
         disk::version_of("atomos_20261209T0130Z"),
         Some("20261209T0130Z")
@@ -485,6 +493,66 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     ] {
         assert_eq!(disk::version_of(none), None, "{none}");
     }
+}
+
+#[test]
+fn a_disk_of_a_machine_that_takes_updates_carries_the_manifest_beside_its_uki() {
+    // Decision 0078: no UKI a build lays is without the manifest that
+    // proves its version -- under its version's stem, beside it, read back
+    // as the machine's updater reads its ESP; and none where the system
+    // carries none, a machine that takes no updates.
+    let image = vec![5; 4096];
+    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let uki = vec![0xAB; 4096];
+    let proof = b"atomos-update 1\nproject office\n";
+    let system = disk::System {
+        image: &image,
+        verity: &written.partition,
+        held: written.verity,
+        version: "20261209T0130Z",
+        loader: b"MZ, systemd-boot",
+        proof: Some(proof),
+    };
+    let esp_of = |system: disk::System<'_>| {
+        let layout = Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: Some(system),
+            data: Vec::new(),
+            whole: None,
+        };
+        let mut written = Vec::new();
+        disk::write(&layout, &mut written).expect("written");
+        atomos_image::read::esp_from_reader(
+            std::io::Cursor::new(&written),
+            written.len() as u64,
+            std::path::Path::new("disk.qcow2"),
+        )
+        .expect("its ESP read back")
+    };
+    let esp = esp_of(system);
+    let file = |esp: &atomos_image::read::Esp, path: &str| {
+        esp.files
+            .iter()
+            .find(|(name, _)| name == path)
+            .map(|(_, bytes)| bytes.clone())
+    };
+    assert_eq!(esp.started, disk::boot_image("20261209T0130Z"));
+    assert_eq!(
+        file(&esp, &disk::boot_manifest("20261209T0130Z")).as_deref(),
+        Some(proof.as_slice())
+    );
+    let esp = esp_of(disk::System {
+        proof: None,
+        ..system
+    });
+    assert_eq!(file(&esp, &disk::boot_manifest("20261209T0130Z")), None);
+    assert_eq!(
+        file(&esp, &disk::boot_image("20261209T0130Z")).as_deref(),
+        Some(uki.as_slice())
+    );
 }
 
 #[test]
@@ -561,6 +629,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
                 held: verity.verity,
                 version: "20261209T0130Z",
                 loader: b"MZ, systemd-boot",
+                proof: None,
             }),
             data: two_pools(),
             whole: None,

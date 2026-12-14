@@ -119,6 +119,20 @@ pub fn boot_image(version: &str) -> String {
     format!("{BOOT_IMAGES}/{NAMED}{version}.efi")
 }
 
+/// Where on the ESP the manifest an administrator signed for `version` lies,
+/// beside its UKI: `EFI/Linux/atomos_20261209T0130Z.manifest`, which
+/// systemd-boot, taking `.efi` files alone, leaves alone. What proves the
+/// version a UKI is, as no byte of it says (Q-325, decision 0078): kept
+/// under the version's name whatever boots the UKI's name counts.
+#[must_use]
+pub fn boot_manifest(version: &str) -> String {
+    format!("{BOOT_IMAGES}/{NAMED}{version}.{MANIFEST}")
+}
+
+/// What the name of a version's manifest on the ESP ends with, after its
+/// stem and a dot ([`boot_manifest`]).
+pub const MANIFEST: &str = "manifest";
+
 /// Where the UKIs of the versions lie on the ESP.
 pub const BOOT_IMAGES: &str = "EFI/Linux";
 
@@ -315,6 +329,12 @@ pub struct System<'a> {
     /// systemd-boot, signed as the UKI is, which the firmware starts at
     /// [`BOOT_FILE`] and which counts the boots of an updated version.
     pub loader: &'a [u8],
+    /// The manifest an administrator signed for the version, for a machine
+    /// that takes updates: laid at [`boot_manifest`] beside the UKI, as no
+    /// byte of the UKI says the version it is (decision 0078). Nothing for
+    /// a machine that takes none, and for a test's disk, whose UKI is
+    /// another than the one it was signed for.
+    pub proof: Option<&'a [u8]>,
 }
 
 /// What goes on the disk.
@@ -464,8 +484,9 @@ pub struct Laid<'a> {
     system: Option<System<'a>>,
 }
 
-/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, the slots,
-/// and the table.
+/// Lay the disk out: the ESP as a FAT32 volume holding the UKI -- and,
+/// where the system carries one, the manifest that proves its version
+/// beside it -- the slots, and the table.
 ///
 /// # Errors
 ///
@@ -490,9 +511,15 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     // it. A gibibyte is far below the two tebibytes a count of sectors stops
     // fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
-    let named = layout.system.map(|system| boot_image(system.version));
+    let named = layout
+        .system
+        .map(|system| (boot_image(system.version), boot_manifest(system.version)));
     let booting: Vec<(&str, &'a [u8])> = match (layout.system, &named) {
-        (Some(system), Some(named)) => vec![(BOOT_FILE, system.loader), (named, layout.uki)],
+        (Some(system), Some((image, manifest))) => {
+            let mut booting = vec![(BOOT_FILE, system.loader), (image.as_str(), layout.uki)];
+            booting.extend(system.proof.map(|proof| (manifest.as_str(), proof)));
+            booting
+        }
         _ => vec![(BOOT_FILE, layout.uki)],
     };
     let files = booting

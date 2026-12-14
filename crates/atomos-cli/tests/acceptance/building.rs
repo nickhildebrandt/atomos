@@ -172,7 +172,23 @@ pub(crate) fn built_answering(
 pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
     let mut build = atomos_build(at, configuration, None);
     build.env("ATOMOS_BUILD_VERSION", version);
-    built_by(build, at, false, &[])
+    // A machine that takes updates has its version proven by a manifest
+    // the build signs with the administrator's key, its passphrase asked
+    // (decision 0078).
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let typed: &[&str] = if takes_updates(&source) {
+        &[super::vaulted::PASSPHRASE]
+    } else {
+        &[]
+    };
+    built_by(build, at, false, typed)
+}
+
+/// Whether the machine of the configuration at `source` is of a project
+/// that takes its updates from an address (decision 0067).
+fn takes_updates(source: &Path) -> bool {
+    std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
+        .is_ok_and(|text| text.contains("\nupdate:"))
 }
 
 /// What `build`, an `atomos build` into `at`, made: with `typed` on its
@@ -412,6 +428,9 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
                     .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
                 version: &version,
                 loader: &loader,
+                // The build's manifest names the UKI it built, not the one
+                // the test's daemon was fitted into: a test lays its own.
+                proof: None,
             }),
             data: Vec::new(),
             whole: None,
@@ -453,9 +472,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     }
     // A machine of a project that takes its updates from an address
     // (decision 0067).
-    if std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
-        .is_ok_and(|text| text.contains("\nupdate:"))
-    {
+    if takes_updates(&source) {
         build.arg("--update").arg(shipped("atomos-update"));
     }
     // A machine whose resolver asks upstream, which fetches the DNS threat

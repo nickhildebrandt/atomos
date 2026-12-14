@@ -20,8 +20,11 @@ use atomos_image::{qcow2, raw, vhd, vmdk};
 
 use common::{guid, qemu_img};
 
-/// The version the disk starts, its boots counted: what an update wrote.
-const VERSION_NAME: &str = "atomos_20261214T0900Z+3-0.efi";
+/// The version the disk starts: the build's, which counts no boots, above
+/// the newer update beside it, which counts its tries -- systemd-boot 257
+/// ranks an entry that counts none above one that does, whatever their
+/// versions (decision 0078).
+const VERSION_NAME: &str = "atomos_20261209T0130Z.efi";
 
 /// The test's UKI: what a PE file begins with, and enough after it to
 /// cross clusters.
@@ -69,6 +72,7 @@ fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
             held: held.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         }),
         data: vec![Data {
             name: "data".to_owned(),
@@ -139,8 +143,8 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
             ),
         ]
     );
-    // The UKI the disk starts is the one `read::image` reads: the newest
-    // version's.
+    // The UKI the disk starts is the one `read::image` reads: systemd-boot's
+    // first by its ranking.
     assert_eq!(esp.started, format!("EFI/Linux/{VERSION_NAME}"));
     // A UKI has no ESP, and a disk without one is said to be.
     let uki = place.path().join("uki.efi");

@@ -397,6 +397,7 @@ mod tests {
             held: written.verity,
             version: "20261214T0900Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         }
     }
 
@@ -481,7 +482,10 @@ mod tests {
         assert_eq!(read.uki, b"MZ, the test image");
         let started = read.started.expect("started by systemd-boot");
         assert_eq!(Some(&started), own.started.as_ref());
-        assert_eq!(started.name, "atomos_20261215T0900Z+3-0.efi");
+        // The UKI systemd-boot 257 starts: one that counts no boots above
+        // one that does, whatever their versions (decision 0078) -- an
+        // update put beside a version not yet ranked below it is not.
+        assert_eq!(started.name, "atomos_20261214T0900Z.efi");
         assert_eq!(
             started.loader, b"MZ, systemd-boot",
             "the loader at the fallback path"

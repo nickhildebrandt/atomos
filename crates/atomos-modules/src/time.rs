@@ -279,6 +279,9 @@ impl Module for Time {
 
         apt::install(build, &Request::of([PACKAGE, AUTHORITIES])?)?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
+        // The clock every certificate, signature and update is judged by
+        // (Q-383).
+        systemd::boot_critical(build.image, UNIT)?;
         let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
         let hardened = if guest {
             &HARDENED_AS_A_GUEST

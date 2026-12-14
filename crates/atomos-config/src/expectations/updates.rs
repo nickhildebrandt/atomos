@@ -5,8 +5,9 @@
 //! machine, and whether the version it booted is the one that stays.
 //!
 //! - `updates:slot`: the version the machine says it runs, `IMAGE_VERSION`
-//!   in `/etc/os-release`, is the name of the UKI systemd-boot says it
-//!   started (`LoaderEntrySelected`), and systemd is told the slot's system
+//!   in `/etc/os-release` -- which the manifest beside its UKI proves
+//!   (decision 0078) -- is the name of the UKI systemd-boot says it started
+//!   (`LoaderEntrySelected`), and systemd is told the slot's system
 //!   partition the verified root reads is the disk the root was laid over
 //!   (`/run/systemd/volatile-root`).
 //! - `updates:blessed`: the version booted is marked good. A version an
@@ -43,6 +44,19 @@
 //!   are -- the slots' among them, which every instance of the writer is
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
+//! - `updates:floor`: the minimum version the machine's TPM holds is the
+//!   day of the version that runs, marked good (decision 0078): its NV
+//!   counter read with `tpm2-tools` and held to `IMAGE_VERSION`, waited for
+//!   as long as the unit that raises it waits for the clock; where it is
+//!   not, what the units said, the cause the TPM refused for among it.
+//!   Where no manifest lies beside the version's UKI on the ESP and no
+//!   proven version anchored the minimum yet -- a test's disk, whose UKI
+//!   the build's manifest does not name, or one an older build laid -- the
+//!   unit that reads the minimum says so instead, and raises nothing; once
+//!   anchored, none there fails it.
+//!   Broken by an
+//!   `os-release` bound over the machine's that names a version of another
+//!   day.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and chrony says it
@@ -57,7 +71,8 @@ use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    FALLBACK, FALLBACK_TIMER, FETCHER, SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
+    FALLBACK, FALLBACK_TIMER, FETCHER, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, RAISE, REBOOT,
+    SLOT_LINKS, SOCKET, STARTER, TIMER, WRITER,
 };
 
 /// What the fetcher's unit is confined by, as `systemctl show` says it.
@@ -77,6 +92,8 @@ const WRITER_CONFINED: &[&str] = &[
     "PrivateNetwork=yes",
     "RestrictAddressFamilies=AF_UNIX",
     "DevicePolicy=closed",
+    // What `ProtectClock=yes` allows by itself: reading the real-time
+    // clock, never setting it.
     "DeviceAllow=char-rtc r",
 ];
 
@@ -91,8 +108,10 @@ const UNREACHED: &str = "[ -S /run/atomos-update/fetch ] && \
 /// -- `kill(-1)`, which spares PID 1, itself there -- reaches none.
 const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 
-/// And that `/dev` is read-only to it.
-const DEV_READ_ONLY: &str = "[ ! -w /dev ] && [ ! -w /dev/disk ]";
+/// And that `/dev` is read-only to it, the first that is not said on the
+/// unit's error output -- the journal, which a test machine's console shows.
+const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
+     { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
 
 /// Where a machine has chrony's client.
 const CHRONYC: &str = "/usr/bin/chronyc";
@@ -104,11 +123,20 @@ const CHRONYC: &str = "/usr/bin/chronyc";
 /// (`eval`), as systemd quotes them for it: a name with a backslash in
 /// it, as a template's slice has, is said in double quotes.
 fn resolved(chronyc: &str) -> String {
-    let units: Vec<String> = [TIMER, STARTER, SOCKET, FALLBACK_TIMER, FALLBACK]
-        .into_iter()
-        .map(str::to_owned)
-        .chain(["a", "b"].map(|slot| WRITER.replace("@.", &format!("@{slot}."))))
-        .collect();
+    let units: Vec<String> = [
+        TIMER,
+        STARTER,
+        SOCKET,
+        FALLBACK_TIMER,
+        FALLBACK,
+        FLOOR,
+        RAISE,
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain(["a", "b"].map(|slot| WRITER.replace("@.", &format!("@{slot}."))))
+    .chain(["a", "b"].map(|slot| REBOOT.replace("@.", &format!("@{slot}."))))
+    .collect();
     format!(
         "for unit in {}; do \
          eval \"set -- \\\"\\$unit\\\" $(systemctl show -P Requires \"$unit\") \
@@ -117,7 +145,7 @@ fn resolved(chronyc: &str) -> String {
          state=$(systemctl show -P LoadState \"$needed\"); \
          [ \"$state\" = loaded ] || {{ echo \"$unit needs $needed, which is $state\"; exit 1; }}; \
          done; done; \
-         {chronyc} -n waitsync 12 0 0 10 >/dev/null || \
+         {chronyc} -n waitsync 12 1 0 10 >/dev/null || \
          {{ echo 'chrony did not set the clock within two minutes'; exit 1; }}",
         units.join(" ")
     )
@@ -163,10 +191,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "updates:slot".to_owned(),
             level: Level::Two,
             origin: origin.clone(),
+            // The first that does not hold, said.
             check: bash(&format!(
-                ". /etc/os-release && [ -n \"$data\" ] && {} && \
-                 [ \"$(readlink /run/systemd/volatile-root)\" = \
-                 \"/dev/block/$(cat /sys/class/block/$data/dev)\" ]",
+                ". /etc/os-release; {}; [ -n \"$data\" ] || \
+                 {{ echo 'the command line names no system partition'; exit 1; }}; \
+                 root=$(readlink /run/systemd/volatile-root); \
+                 [ \"$root\" = \"/dev/block/$(cat /sys/class/block/$data/dev)\" ] || \
+                 {{ echo \"systemd is told the root is on $root\"; exit 1; }}",
                 selected(&format!(
                     "{EFIVARS}/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
                 ))
@@ -239,9 +270,204 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 origin.clone(),
             ));
         }
+        claims.push(floored(origin.clone()));
+        claims.push(checks_ordered(origin.clone()));
+        claims.push(checks_fall_back(origin.clone()));
         claims.push(units(origin));
     }
     claims
+}
+
+/// Where the claim `updates:floor` asks what it asks, and how long it waits
+/// for the minimum to be raised: the machine's own in an image, stand-ins of
+/// a test's in its tests.
+struct Floored<'a> {
+    /// What the machine says it runs.
+    os_release: &'a str,
+    /// Where the ESP the machine started from is mounted, which holds the
+    /// manifest that proves the version beside its UKI.
+    esp: &'a str,
+    /// The command that writes the counter's eight bytes on its standard
+    /// output.
+    counted: &'a str,
+    /// The command that writes what the unit that reads the minimum said
+    /// this boot on its standard output.
+    said: &'a str,
+    /// How long a minimum not yet raised is waited for, in seconds.
+    seconds: u32,
+}
+
+/// Where a machine has them: `tpm2_nvread` told the TPM's resource manager,
+/// and five and a half minutes -- the unit that raises the minimum waits
+/// five for the clock.
+fn on_the_machine() -> String {
+    format!(
+        "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {FLOOR_INDEX:#x} -s 8 \
+         {FLOOR_INDEX:#x}"
+    )
+}
+
+/// The command that holds where the TPM's counter is the count of the day
+/// of the version that runs -- days since [`FLOOR_EPOCH_DAY`], the epoch a
+/// count of 1 -- waiting while it is not, and otherwise says what it found
+/// and what the unit that raises it did. Where no manifest lies beside the
+/// version's UKI and the minimum is not anchored -- a test's disk, or one an
+/// older build laid, whose version nothing proves -- it holds where the
+/// unit that reads the minimum said so instead, as it raises nothing
+/// (decision 0078). Under `timeout`, ten seconds past its wait.
+fn floor_held(asked: &Floored<'_>) -> Vec<String> {
+    let Floored {
+        os_release,
+        esp,
+        counted,
+        said,
+        seconds,
+    } = asked;
+    let script = format!(
+        "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
+         {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
+         day=$(( $(date -u -d \"${{IMAGE_VERSION:0:8}}\" +%s) / 86400 )) || exit 1; \
+         want=$((day - {FLOOR_EPOCH_DAY} + 1)); \
+         manifest={esp}/EFI/Linux/atomos_$IMAGE_VERSION.manifest; \
+         unproven=\"no manifest an administrator signed for $IMAGE_VERSION lies beside its UKI\"; \
+         unanchored=\"no version a manifest proves raised this machine's minimum yet\"; \
+         deadline=$((SECONDS + {seconds})); \
+         while :; do \
+         if [ -f \"$manifest\" ]; then \
+         count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
+         [ \"$count\" = \"$want\" ] && exit 0; \
+         else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
+         [ $SECONDS -lt $deadline ] || break; \
+         sleep 1; done; \
+         [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
+         {FLOOR} did not say the version is unproven and the minimum not anchored: $({said} 2>&1 | tail -n 2 | \
+         tr \"\\n\" \" \")\"; exit 1; }}; \
+         echo \"the TPM's counter is ${{count:-unread}}, and $IMAGE_VERSION runs, whose day is \
+         the count $want; {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
+         $(journalctl -b -o cat -n 2 --no-pager -u {FLOOR} 2>&1 | tr \"\\n\" \" \"); \
+         {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
+         $(systemctl show -P Result {RAISE} 2>&1)\"; exit 1"
+    );
+    vec![
+        "timeout".to_owned(),
+        (seconds + 10).to_string(),
+        "bash".to_owned(),
+        "-c".to_owned(),
+        script,
+    ]
+}
+
+/// The claim `updates:floor` ([`floor_held`]): broken by an `os-release`
+/// bound over the machine's whose version is of the epoch's day, which no
+/// version marked good is of.
+fn floored(origin: Origin) -> Expectation {
+    let counted = on_the_machine();
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/' /etc/os-release \
+                     > /run/atomos-broken-os-release && \
+                     mount --bind /run/atomos-broken-os-release /etc/os-release"
+                .to_owned(),
+            mends: "umount /etc/os-release && rm /run/atomos-broken-os-release".to_owned(),
+        },
+        id: "updates:floor".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: floor_held(&Floored {
+                os_release: "/etc/os-release",
+                esp: "/efi",
+                counted: &counted,
+                said: &format!("journalctl -b -o cat --no-pager -u {FLOOR}"),
+                seconds: 330,
+            }),
+        },
+    }
+}
+
+/// The command that holds where `boot-complete.target` is ordered after
+/// every unit it requires -- each a check of the boot's assessment, which
+/// `systemd-bless-boot` marks a version good after -- and says the first
+/// it is not, under a timeout.
+const CHECKS_ORDERED: &str = "after=\" $(systemctl show -P After boot-complete.target) \"; \
+                              required=$(systemctl show -P Requires boot-complete.target); \
+                              [ -n \"$required\" ] || { echo \"boot-complete.target requires \
+                              nothing\"; exit 1; }; \
+                              for unit in $required; do case \"$after\" in *\" $unit \"*) ;; \
+                              *) echo \"boot-complete.target requires $unit, and is not ordered \
+                              after it: the version is marked good before the check is done\"; \
+                              exit 1;; esac; done";
+
+/// The command that holds where every service `boot-complete.target`
+/// requires -- each a check of the boot's assessment -- starts [`FALLBACK`]
+/// where it fails, and fails only for good: it does not restart, or
+/// restarts without passing through the failed state. Says the first that
+/// does not, under a timeout.
+fn checks_fall_back_asked() -> String {
+    format!(
+        "required=$(systemctl show -P Requires boot-complete.target); \
+         [ -n \"$required\" ] || {{ echo \"boot-complete.target requires nothing\"; exit 1; }}; \
+         for unit in $required; do case \"$unit\" in *.service) ;; *) continue;; esac; \
+         case \" $(systemctl show -P OnFailure \"$unit\") \" in *\" {FALLBACK} \"*) ;; \
+         *) echo \"$unit, a check of the boot's assessment, does not start {FALLBACK} where \
+         it fails: a version on trial whose check failed waits out the trial window\"; \
+         exit 1;; esac; \
+         restart=$(systemctl show -P Restart \"$unit\"); \
+         mode=$(systemctl show -P RestartMode \"$unit\"); \
+         [ \"$restart\" = no ] || [ \"$mode\" = direct ] || {{ echo \"$unit restarts \
+         ($restart) through the failed state ($mode): a failure it mends starts the \
+         fallback, and holds back the boot's completion\"; exit 1; }}; done"
+    )
+}
+
+/// The claim `updates:checks_fall_back` ([`checks_fall_back_asked`]):
+/// broken by a requirement of systemd-journald, ordered after it as a
+/// check is, which starts no fallback where it fails.
+fn checks_fall_back(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            "boot-complete.target",
+            super::Section::Unit,
+            "Requires=systemd-journald.service\nAfter=systemd-journald.service\n",
+        ),
+        id: "updates:checks_fall_back".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "timeout".to_owned(),
+                "30".to_owned(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                checks_fall_back_asked(),
+            ],
+        },
+    }
+}
+
+/// The claim `updates:checks_ordered` ([`CHECKS_ORDERED`]): broken by a
+/// requirement of a unit of `DefaultDependencies=no`, which orders no
+/// target after it by itself -- systemd-journald's, running anyway.
+fn checks_ordered(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            "boot-complete.target",
+            super::Section::Unit,
+            "Requires=systemd-journald.service\n",
+        ),
+        id: "updates:checks_ordered".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "timeout".to_owned(),
+                "30".to_owned(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                CHECKS_ORDERED.to_owned(),
+            ],
+        },
+    }
 }
 
 /// The claim `id` that `script` holds in the writer's sandbox: an instance
@@ -310,8 +536,10 @@ fn confined(
                 "bash".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "[ \"$(systemctl show --all --property={} {unit} | sort)\" = \"$(printf '{}' | \
-                     sort)\" ]",
+                    "shown=$(systemctl show --all --property={} {unit} | sort); \
+                     wanted=$(printf '{}' | sort); [ \"$shown\" = \"$wanted\" ] || \
+                     {{ diff <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | \
+                     tr '\\n' ' '; exit 1; }}",
                     properties.join(","),
                     expected.replace('\n', "\\n")
                 ),
@@ -338,12 +566,14 @@ fn variable(file: &str) -> String {
 /// not -- in any case: systemd-boot gives an entry's name in small letters,
 /// and a version is a moment written in capitals (`atomos-init`'s
 /// `slot::version` reads it so), so `updates:slot` failed on every machine
-/// (stage 3 of 88c6e7ca, the first boot that reached it).
+/// (stage 3 of 88c6e7ca, the first boot that reached it). What does not
+/// hold, said.
 fn selected(file: &str) -> String {
     format!(
-        "[ -n \"$IMAGE_VERSION\" ] && entry=$({} | tr '[:upper:]' '[:lower:]') && \
+        "[ -n \"$IMAGE_VERSION\" ] || {{ echo 'os-release names no IMAGE_VERSION'; exit 1; }}; \
+         entry=$({} | tr '[:upper:]' '[:lower:]'); \
          case \"$entry\" in \"atomos_${{IMAGE_VERSION,,}}.efi\"|\"atomos_${{IMAGE_VERSION,,}}+\"*.efi) ;; \
-         *) false;; esac",
+         *) echo \"systemd-boot started $entry, and $IMAGE_VERSION runs\"; exit 1;; esac",
         variable(file)
     )
 }
@@ -433,7 +663,7 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION, which atomos-init writes from the \
-         name of the UKI it started\"; exit 1; }}; \
+         name of the UKI systemd-boot started\"; exit 1; }}; \
          uki={esp}/EFI/Linux/atomos_$IMAGE_VERSION.efi; \
          deadline=$((SECONDS + {seconds})); \
          while :; do \
@@ -475,15 +705,281 @@ fn bash(script: &str) -> Check {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
     use std::path::Path;
     use std::process::Command;
 
     use super::super::{Breaker, Check};
-    use super::{Asked, ON_THE_MACHINE, blessed};
+    use super::{
+        Asked, Floored, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held, on_the_machine,
+    };
     use crate::schema::update::Published;
 
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213T0900Z";
+
+    /// What the claim `updates:floor` says on a machine that runs
+    /// `version` and whose TPM's counter answers `count` -- nothing for a
+    /// TPM that does not answer -- the manifest beside its UKI there where
+    /// `proven` says, and the unit that reads the minimum having said
+    /// `said`: whether it held, and what it said.
+    fn floor_asked(
+        version: &str,
+        count: Option<u64>,
+        (proven, said): (bool, &str),
+    ) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let linux = at.join("efi/EFI/Linux");
+        std::fs::create_dir_all(&linux).expect("made");
+        if proven {
+            std::fs::write(linux.join(format!("atomos_{version}.manifest")), b"signed")
+                .expect("written");
+        }
+        let log = at.join("said");
+        std::fs::write(&log, said).expect("written");
+        let os_release = at.join("os-release");
+        std::fs::write(&os_release, format!("ID=debian\nIMAGE_VERSION={version}\n"))
+            .expect("written");
+        let kept = at.join("counter");
+        if let Some(count) = count {
+            std::fs::write(&kept, count.to_be_bytes()).expect("written");
+        }
+        let counted = format!("cat {}", kept.display());
+        let argv = floor_held(&Floored {
+            os_release: &os_release.display().to_string(),
+            esp: &at.join("efi").display().to_string(),
+            counted: &counted,
+            said: &format!("cat {}", log.display()),
+            seconds: 1,
+        });
+        let out = Command::new(&argv[0])
+            .args(&argv[1..])
+            .output()
+            .expect("timeout runs");
+        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&out.stderr));
+        (out.status.success(), said)
+    }
+
+    #[test]
+    fn the_floor_claim_reads_the_tpm_s_counter_under_a_timeout() {
+        let argv = floor_held(&Floored {
+            os_release: "/etc/os-release",
+            esp: "/efi",
+            counted: &on_the_machine(),
+            said: "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+            seconds: 330,
+        });
+        assert_eq!(argv[..4], ["timeout", "340", "bash", "-c"]);
+        for asked in [
+            "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70001 -s 8 0x1a70001",
+            "want=$((day - 20454 + 1))",
+            "atomos-update-raise.service",
+            "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
+            "journalctl -b -o cat --no-pager -u atomos-update-floor.service",
+        ] {
+            assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
+        }
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs timeout, bash, date, od, tr, cat, systemctl and journalctl, and the mechanism stage runs it"]
+    fn the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs() {
+        // 2026-12-13 is the 347th day of 2026: the count 347.
+        let proven = (true, "");
+        assert_eq!(
+            floor_asked(VERSION, Some(347), proven),
+            (true, String::new())
+        );
+        // A day short, a day ahead, or nothing read: said.
+        for count in [Some(346), Some(348), None] {
+            let (held, said) = floor_asked(VERSION, count, proven);
+            assert!(!held, "{count:?}");
+            let read = count.map_or("unread".to_owned(), |count| count.to_string());
+            assert!(
+                said.contains(&format!(
+                    "the TPM's counter is {read}, and {VERSION} runs, whose day is the count 347"
+                )),
+                "{said}"
+            );
+        }
+        // No manifest beside the version's UKI: held where the unit said the
+        // version is unproven and the minimum not anchored, whatever the
+        // counter -- and where it said it of another version, said the
+        // minimum anchored, or said nothing, not (decision 0078).
+        let unproven = format!(
+            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
+             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and no version a manifest proves \
+             raised this machine's minimum yet\n"
+        );
+        assert_eq!(
+            floor_asked(VERSION, Some(1), (false, &unproven)),
+            (true, String::new())
+        );
+        let anchored = format!(
+            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
+             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and this machine's minimum \
+             version, of 2026-12-13, was raised by a version a manifest proved\n"
+        );
+        for said in [
+            unproven.replace(VERSION, "20260101T0000Z"),
+            anchored,
+            String::new(),
+        ] {
+            let (held, told) = floor_asked(VERSION, Some(1), (false, &said));
+            assert!(!held, "{said}");
+            assert!(
+                told.contains(&format!("no manifest of {VERSION} lies at "))
+                    && told.contains(
+                        "did not say the version is unproven and the minimum not anchored"
+                    ),
+                "{told}"
+            );
+        }
+    }
+
+    /// What the claim `updates:checks_ordered` says where `systemctl`
+    /// answers `after` and `requires` for `boot-complete.target`: whether it
+    /// held, and what it said.
+    fn ordered_asked(after: &str, requires: &str) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let systemctl = directory.path().join("systemctl");
+        atomos_testkit::executable::write(
+            &systemctl,
+            format!(
+                "#!/bin/sh\ncase \"$3\" in After) echo \"{after}\";; Requires) echo \"{requires}\";; \
+                 esac\n"
+            ),
+            0o755,
+        );
+        let out = Command::new("bash")
+            .args(["-c", super::CHECKS_ORDERED])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    directory.path().display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_ordering_claim_holds_where_the_target_is_after_every_check() {
+        assert_eq!(
+            ordered_asked(
+                "sysinit.target nftables.service atomos-update-floor.service",
+                "sysinit.target atomos-update-floor.service nftables.service"
+            ),
+            (true, String::new())
+        );
+        let (held, said) = ordered_asked(
+            "sysinit.target atomos-update-floor.service",
+            "sysinit.target nftables.service atomos-update-floor.service",
+        );
+        assert!(!held);
+        assert!(
+            said.contains("requires nftables.service, and is not ordered after it"),
+            "{said}"
+        );
+        // A name that is a part of another's is not taken for it.
+        let (held, _) = ordered_asked("sysinit.target-x", "sysinit.target");
+        assert!(!held);
+        let (held, said) = ordered_asked("sysinit.target", "");
+        assert!(!held && said.contains("requires nothing"), "{said}");
+    }
+
+    /// What the claim `updates:checks_fall_back` says where `systemctl`
+    /// answers `requires` for `boot-complete.target`, and for each unit its
+    /// `OnFailure=`, `Restart=` and `RestartMode=` from `units`: whether it
+    /// held, and what it said.
+    fn fall_back_asked(requires: &str, units: &[(&str, &str, &str, &str)]) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let systemctl = directory.path().join("systemctl");
+        let mut answers = format!(
+            "#!/bin/sh\ncase \"$3 $4\" in \"Requires boot-complete.target\") echo \"{requires}\";;\n"
+        );
+        for (unit, on_failure, restart, mode) in units {
+            for (property, value) in [
+                ("OnFailure", on_failure),
+                ("Restart", restart),
+                ("RestartMode", mode),
+            ] {
+                writeln!(answers, "\"{property} {unit}\") echo \"{value}\";;").expect("a string");
+            }
+        }
+        answers.push_str("*) echo \"asked $*\" >&2; exit 1;;\nesac\n");
+        atomos_testkit::executable::write(&systemctl, answers, 0o755);
+        let out = Command::new("bash")
+            .args(["-c", &checks_fall_back_asked()])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    directory.path().display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_for_good() {
+        let fallback = "atomos-update-fallback.service";
+        let floor = ("atomos-update-floor.service", fallback, "no", "normal");
+        let ssh = (
+            "ssh.service",
+            "notify-failure.service atomos-update-fallback.service",
+            "on-failure",
+            "direct",
+        );
+        // A target it requires is no check, and asked nothing.
+        assert_eq!(
+            fall_back_asked(
+                "sysinit.target atomos-update-floor.service ssh.service",
+                &[floor, ssh]
+            ),
+            (true, String::new())
+        );
+        // A check that starts no fallback, or another's of a longer name.
+        for on_failure in ["", "atomos-update-fallback.service-x"] {
+            let (held, said) = fall_back_asked(
+                "ssh.service",
+                &[("ssh.service", on_failure, "no", "normal")],
+            );
+            assert!(!held);
+            assert!(
+                said.contains("ssh.service, a check of the boot's assessment, does not start"),
+                "{said}"
+            );
+        }
+        // One that restarts through the failed state.
+        let (held, said) = fall_back_asked(
+            "ssh.service",
+            &[("ssh.service", fallback, "on-failure", "normal")],
+        );
+        assert!(!held);
+        assert!(
+            said.contains("ssh.service restarts (on-failure) through the failed state (normal)"),
+            "{said}"
+        );
+        let (held, said) = fall_back_asked("", &[]);
+        assert!(!held && said.contains("requires nothing"), "{said}");
+    }
 
     #[test]
     fn the_blessed_claim_waits_under_a_timeout_the_daemon_waits_out() {
@@ -656,6 +1152,17 @@ mod tests {
         ] {
             assert!(!held(entry, version), "{entry} {version}");
         }
+        // What does not hold, said: the entry started beside the version.
+        held("atomos_20261213t0900z.efi", "20261214T0900Z");
+        let said = Command::new("bash")
+            .args(["-c", &super::selected(&path)])
+            .env("IMAGE_VERSION", "20261214T0900Z")
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            String::from_utf8_lossy(&said.stdout),
+            "systemd-boot started atomos_20261213t0900z.efi, and 20261214T0900Z runs\n"
+        );
     }
 
     #[test]
@@ -794,11 +1301,12 @@ mod tests {
         };
         assert_eq!(
             argv[2],
-            "[ \"$(systemctl show --all \
+            "shown=$(systemctl show --all \
              --property=DynamicUser,PrivateDevices,DevicePolicy,CapabilityBoundingSet,\
-             NoNewPrivileges atomos-update-fetch@claim.service | sort)\" = \"$(printf \
+             NoNewPrivileges atomos-update-fetch@claim.service | sort); wanted=$(printf \
              'DynamicUser=yes\\nPrivateDevices=yes\\nDevicePolicy=closed\\nCapabilityBoundingSet=\\n\
-             NoNewPrivileges=yes\\n' | sort)\" ]"
+             NoNewPrivileges=yes\\n' | sort); [ \"$shown\" = \"$wanted\" ] || { diff \
+             <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | tr '\\n' ' '; exit 1; }"
         );
         let writer = &claims[4];
         assert_eq!(writer.id, "updates:writer");
@@ -836,6 +1344,18 @@ mod tests {
             "{}",
             argv[2]
         );
+    }
+
+    #[test]
+    fn the_writer_is_claimed_unreached_in_its_own_sandbox() {
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        let claims = super::derive(&config);
         // What reaches, asked in the writer's own sandbox: started with its
         // commands replaced, and the drop-in taken away whatever came of it.
         let unreached = &claims[5];
@@ -934,6 +1454,10 @@ mod tests {
             "atomos-update-fallback.service",
             "atomos-update-write@a.service",
             "atomos-update-write@b.service",
+            "atomos-update-floor.service",
+            "atomos-update-raise.service",
+            "atomos-update-reboot@a.service",
+            "atomos-update-reboot@b.service",
             "sysinit.target",
             "system-atomos\\x2dupdate\\x2dwrite.slice",
         ];
@@ -946,6 +1470,41 @@ mod tests {
             said,
             "atomos-update-write@a.service needs system-atomos\\x2dupdate\\x2dwrite.slice, \
              which is not-found\n"
+        );
+    }
+
+    #[test]
+    fn every_check_is_claimed_to_start_the_fallback_where_it_fails_for_good() {
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        let claims = super::derive(&config);
+        // Broken by a requirement of a unit that starts none, ordered
+        // after it, so that the ordering claim's breaker is not this one.
+        let falls_back = &claims[10];
+        assert_eq!(falls_back.id, "updates:checks_fall_back");
+        let Check::CommandSucceeds { argv } = &falls_back.check else {
+            panic!("{:?}", falls_back.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "30", "bash", "-c"]);
+        assert!(
+            argv[4].contains("systemctl show -P OnFailure \"$unit\"")
+                && argv[4].contains("*\" atomos-update-fallback.service \"*"),
+            "{}",
+            argv[4]
+        );
+        let Breaker::Commands { breaks, .. } = &falls_back.breaker else {
+            panic!("{:?}", falls_back.breaker);
+        };
+        assert!(
+            breaks.contains("boot-complete.target.d")
+                && breaks.contains("Requires=systemd-journald.service")
+                && breaks.contains("After=systemd-journald.service"),
+            "{breaks}"
         );
     }
 
@@ -973,7 +1532,8 @@ mod tests {
                 &claims[7],
                 "updates:writer_dev_read_only",
                 "dev",
-                "[ ! -w /dev ] && [ ! -w /dev/disk ]",
+                "for at in /dev /dev/disk; do [ ! -w $$at ] || { echo \"$$at is writable to the \
+                 writer\" >&2; exit 1; }; done",
                 "BindReadOnlyPaths=\n",
             ),
         ] {
@@ -995,7 +1555,49 @@ mod tests {
         // Every unit of the updater's, and what each needs, loaded; and
         // the writer's question of the clock answered, under a timeout the
         // daemon waits out.
-        let units = &claims[8];
+        // The minimum the TPM holds, the day of the version that runs,
+        // broken by a version of the epoch's day bound over os-release.
+        let floor = &claims[8];
+        assert_eq!(floor.id, "updates:floor");
+        let Breaker::Commands { breaks, mends } = &floor.breaker else {
+            panic!("{:?}", floor.breaker);
+        };
+        assert!(
+            breaks.contains("IMAGE_VERSION=20260101T0000Z")
+                && breaks.contains("mount --bind /run/atomos-broken-os-release /etc/os-release"),
+            "{breaks}"
+        );
+        assert!(mends.starts_with("umount /etc/os-release"), "{mends}");
+        // Every check of the boot's assessment ordered before the target,
+        // broken by a requirement of a unit that orders nothing by itself.
+        let ordered = &claims[9];
+        assert_eq!(ordered.id, "updates:checks_ordered");
+        let Check::CommandSucceeds { argv } = &ordered.check else {
+            panic!("{:?}", ordered.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "30", "bash", "-c"]);
+        let Breaker::Commands { breaks, .. } = &ordered.breaker else {
+            panic!("{:?}", ordered.breaker);
+        };
+        assert!(
+            breaks.contains("boot-complete.target.d")
+                && breaks.contains("Requires=systemd-journald.service"),
+            "{breaks}"
+        );
+        assert_eq!(claims.len(), 12);
+    }
+
+    #[test]
+    fn every_unit_of_the_updater_s_and_what_it_needs_is_claimed_loaded() {
+        let mut config = crate::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: crate::error::Location { line: 7, column: 3 },
+            administrators: Vec::new(),
+        });
+        let claims = super::derive(&config);
+        let units = &claims[11];
         assert_eq!(units.id, "updates:units");
         let Check::CommandSucceeds { argv } = &units.check else {
             panic!("{:?}", units.check);
@@ -1005,14 +1607,23 @@ mod tests {
             argv[4].starts_with(
                 "for unit in atomos-update.timer atomos-update.service \
                  atomos-update-fetch.socket atomos-update-fallback.timer \
-                 atomos-update-fallback.service atomos-update-write@a.service \
-                 atomos-update-write@b.service; do "
+                 atomos-update-fallback.service atomos-update-floor.service \
+                 atomos-update-raise.service atomos-update-write@a.service \
+                 atomos-update-write@b.service atomos-update-reboot@a.service \
+                 atomos-update-reboot@b.service; do "
             ),
             "{}",
             argv[4]
         );
+        // A name systemd quotes for the shell read back by the shell, as it
+        // is (the oracle above).
         assert!(
-            argv[4].contains("chronyc -n waitsync 12 0 0 10"),
+            argv[4].contains("do eval \"set -- \\\"\\$unit\\\" $(systemctl show -P Requires "),
+            "{}",
+            argv[4]
+        );
+        assert!(
+            argv[4].contains("chronyc -n waitsync 12 1 0 10"),
             "{}",
             argv[4]
         );
@@ -1024,6 +1635,5 @@ mod tests {
                 && breaks.contains("Requires=atomos-update-nothing.service"),
             "{breaks}"
         );
-        assert_eq!(claims.len(), 9);
     }
 }

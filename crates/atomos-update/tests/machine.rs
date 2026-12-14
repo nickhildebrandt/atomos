@@ -99,25 +99,17 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
         atomos_journal::said(&updater.free_slot().expect_err("nameless"))
             .contains("dev/disk/atomos/a points at /")
     );
-    // The running version's UKI naming no root hash, or one that is not
-    // one; no PE at all; one the ESP will not let be read; an ESP whose
-    // directory of UKIs is no directory.
-    let uki = format!("efi/EFI/Linux/atomos_{RUNNING}.efi");
-    machine.write(&uki, common::uki("roothash=xyz"));
-    assert!(matches!(updater.root_hash(), Err(Error::Unrooted)));
-    machine.write(&uki, b"MZ, and nothing else");
-    assert!(matches!(updater.root_hash(), Err(Error::Unrooted)));
-    std::fs::remove_file(machine.path(&uki)).expect("removed");
-    std::fs::create_dir(machine.path(&uki)).expect("a directory in its place");
-    assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
+    // The root hash the system was verified against, as atomos-init
+    // recorded it -- whatever the UKIs on the ESP name, or none there.
+    assert_eq!(updater.root_hash().expect("recorded"), common::RUNNING_ROOT);
     std::fs::remove_dir_all(machine.path("efi/EFI/Linux")).expect("removed");
-    machine.write("efi/EFI/Linux", b"not a directory");
-    let unlisted = updater.root_hash().expect_err("unlisted");
-    assert!(
-        matches!(unlisted, Error::Esp(_)),
-        "{}",
-        atomos_journal::said(&unlisted)
-    );
+    assert_eq!(updater.root_hash().expect("recorded"), common::RUNNING_ROOT);
+    // A record that is not one, or one that does not read.
+    machine.write(atomos_init::slot::ROOT_HASH, "xyz\n");
+    assert!(matches!(updater.root_hash(), Err(Error::Unrooted { .. })));
+    std::fs::remove_file(machine.path(atomos_init::slot::ROOT_HASH)).expect("removed");
+    std::fs::create_dir(machine.path(atomos_init::slot::ROOT_HASH)).expect("a directory");
+    assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 
 #[test]

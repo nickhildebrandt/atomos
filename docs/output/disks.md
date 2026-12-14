@@ -3,7 +3,9 @@
 One system, written in every format the configuration's `outputs` names (Q-085):
 the build lays the disk out once — the [partition table](gpt.md), the
 [ESP](fat.md) of 1 GiB with systemd-boot at the fallback path and the
-[UKI](uki.md) under its version, `EFI/Linux/atomos_<version>.efi`, the
+[UKI](uki.md) under its version, `EFI/Linux/atomos_<version>.efi` -- and,
+for a machine that takes updates, beside it the manifest that proves its
+version, `EFI/Linux/atomos_<version>.manifest` -- the
 system's two slots --
 system A holding the system image, named `atomos_<version>`, verity A its
 hash tree and parity, `atomos_<version>_verity`, system B and verity B
@@ -15,7 +17,18 @@ down. The system image and its verity partition are also written beside the
 disks, as `<name>.root.raw` and `<name>.root-verity.raw`, with systemd-boot,
 signed, as `<name>.loader.efi`: what an installer and an update write. The
 version is the build's moment, UTC to the minute, in its record (Q-325); it is
-in the names on the disk, never in the bytes of the UKI or the system. The
+in the names on the disk, never in the bytes of the UKI or the system -- a
+machine that takes updates holds the name to the manifest an administrator
+signed for it ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
+The build signs it, with the administrator key of the person who builds,
+once the UKI is signed; it lies on every disk the build writes and beside
+the images as `<name>.update-manifest`, which `atomos install` copies onto
+every disk it writes -- a proof of the version, signed as one
+(`atomos-proof 1`), never taken as an update. Ed25519 signs
+deterministically, so a disk of such a machine is the same again for the
+same signer on the same day -- the manifest expires the day it is signed
+-- and the UKI and the system are
+the same whoever builds. The
 disk is described as the few pieces of it that hold anything, so no format ever
 holds its zeroes in memory, and most do not store them at all.
 

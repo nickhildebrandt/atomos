@@ -42,6 +42,19 @@ cmdport 0
 # Read last, and empty on a machine that ships: where a test image adds the
 # authority its world's clock is signed by.
 confdir /etc/chrony/conf.d
+== /etc/systemd/system/boot-complete.target.requires/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
+== /etc/systemd/system/chrony.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: chrony.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
 == /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of chrony.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.

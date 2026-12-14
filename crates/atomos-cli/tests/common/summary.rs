@@ -18,6 +18,15 @@
 //! one labelled -- is read as more of the row above it, as it is meant; and
 //! a label alone right after a word wider than the whole frame is read as
 //! the next line of that word's cell, which it could be.
+//!
+//! A cell set on lines of its own after the last column a section has is
+//! told from the next row's label by the room it would have needed: a
+//! column after that one begins two spaces after its widest cell, and the
+//! cell's first word did not fit between there and the frame's edge -- and
+//! is wider than the labels' column, which a label's words never are. A
+//! section in which every row's last cell
+//! is on lines of its own -- every path of a build's files too wide beside
+//! its size, as a long workspace's are -- has no column for it otherwise.
 
 /// The value after `label` in the summary `said` ends with: the row's cells
 /// after the label, in their order, each read down its column and joined by
@@ -31,9 +40,11 @@ pub(crate) fn report_line(said: &str, label: &str) -> String {
         .map_or(0, |line| line.chars().count().saturating_sub(4));
     for section in sections(said) {
         let starts = column_starts(&section);
+        let ends = column_ends(&section, &starts);
         for at in 0..section.len() {
             if let Some(after) = labelled(&section, at, label) {
-                return Row::new(&starts, inner).read(&section[at..after], &section[after..]);
+                return Row::new(&starts, &ends, inner)
+                    .read(&section[at..after], &section[after..]);
             }
         }
     }
@@ -73,6 +84,23 @@ fn column_starts(section: &[&str]) -> Vec<usize> {
     starts
 }
 
+/// Where each column of a section ends, `starts` its beginnings: the
+/// widest cell that begins there, in any of its lines.
+fn column_ends(section: &[&str], starts: &[usize]) -> Vec<usize> {
+    starts
+        .iter()
+        .map(|&start| {
+            section
+                .iter()
+                .flat_map(|line| cells_of(line))
+                .filter(|&(begins, _)| begins == start)
+                .map(|(_, text)| start + text.chars().count())
+                .max()
+                .unwrap_or(start)
+        })
+        .collect()
+}
+
 /// Whether a row labelled `label` begins at line `at`: its first cell, from
 /// the left edge, in that line and in as many under it as it wrapped onto.
 /// The line after the label's last, where it does.
@@ -99,6 +127,8 @@ fn labelled(section: &[&str], at: usize, label: &str) -> Option<usize> {
 /// A row being read: its cells column by column, as far as it has reached.
 struct Row<'a> {
     starts: &'a [usize],
+    /// Where each of the columns `starts` begins ends.
+    ends: &'a [usize],
     inner: usize,
     columns: Vec<Vec<&'a str>>,
     reached: usize,
@@ -108,9 +138,10 @@ struct Row<'a> {
 }
 
 impl<'a> Row<'a> {
-    fn new(starts: &'a [usize], inner: usize) -> Self {
+    fn new(starts: &'a [usize], ends: &'a [usize], inner: usize) -> Self {
         Self {
             starts,
+            ends,
             inner,
             columns: vec![Vec::new(); starts.len().max(2)],
             reached: 0,
@@ -161,20 +192,31 @@ impl<'a> Row<'a> {
     /// Whether a line from the left edge, `text` alone, is of a cell of this
     /// row set on lines of its own: the next line of the one above, where
     /// its first word would not have fit on that; or the first, where the
-    /// row has a column left to reach.
+    /// row has a column left to reach, or where it has none and the first
+    /// word -- wider than a label's column, so no label's -- would not have
+    /// fit in a column after its last.
     fn is_own(&self, text: &str) -> bool {
-        match self.own {
-            Some((_, above)) => {
-                let word = text.split(' ').next().unwrap_or_default();
-                above.chars().count() + 1 + word.chars().count() > self.inner
-            }
-            None => self.reached + 1 < self.columns.len(),
+        let word = text.split(' ').next().unwrap_or_default().chars().count();
+        if let Some((_, above)) = self.own {
+            return above.chars().count() + 1 + word > self.inner;
         }
+        // A label's words fit its column, which ends two spaces before the
+        // next begins.
+        let label = self.starts.get(1).map_or(0, |next| next.saturating_sub(2));
+        self.reached + 1 < self.columns.len()
+            || (word > label
+                && self
+                    .ends
+                    .get(self.reached)
+                    .is_some_and(|end| end + 2 + word > self.inner))
     }
 
     /// A line of a cell set on lines of its own.
     fn set_own(&mut self, text: &'a str) {
         let column = self.own.map_or(self.reached + 1, |(column, _)| column);
+        if column == self.columns.len() {
+            self.columns.push(Vec::new());
+        }
         self.columns[column].push(text);
         self.reached = column;
         self.own = Some((column, text));

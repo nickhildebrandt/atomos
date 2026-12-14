@@ -140,6 +140,18 @@ RESOLVCONF=false
 # Where the resolver forwards to is the `dns` block of the configuration, and
 # the names of the networks it serves are known here and nowhere upstream.
 nameserver 127.0.0.1
+== /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
 == /etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of NetworkManager.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -241,7 +253,22 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=unbound.service
+== /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
 == /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
+== /etc/systemd/system/kea-dhcp4-server.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: kea-dhcp4-server.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
 == /etc/systemd/system/kea-dhcp4-server.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: the conditions of kea-dhcp4-server.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -307,6 +334,18 @@ ConfigurationDirectoryMode=0750
 == /etc/systemd/system/multi-user.target.wants/unbound.service  link to /usr/lib/systemd/system/unbound.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
 == /etc/systemd/system/sys-subsystem-net-devices-private.device.wants/kea-dhcp4-server.service  link to /usr/lib/systemd/system/kea-dhcp4-server.service, 0777, 0:0
+== /etc/systemd/system/unbound.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: unbound.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
 == /etc/systemd/system/unbound.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of unbound.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.

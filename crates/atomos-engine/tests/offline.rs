@@ -294,6 +294,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             threats: atomos_config::threats::of(&config)
                 .is_some()
                 .then_some(program.as_slice()),
+            prover: None,
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,
@@ -948,7 +949,13 @@ fn where_the_system_is(work: &Path) {
     let on_a_disk = work.join("on-a-disk");
     let built = a_whole_build(&on_a_disk, &cache, Building::of(served.root(), lock));
     let built = finished(&built);
-    assert!(command_line(&on_a_disk).contains("roothash="));
+    let line = command_line(&on_a_disk);
+    assert!(line.contains("roothash="), "{line}");
+    // And never by the version it is (Q-325): the UKI's bytes are the same
+    // whichever version a build of the same inputs is named, and the
+    // version is proven by the manifest an administrator signs, beside it
+    // on the ESP (decision 0078).
+    assert!(!line.contains(&built.system.version), "{line}");
     assert!(
         built.bytes < built.root,
         "{} beside {}",

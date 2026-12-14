@@ -7,7 +7,8 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    FALLBACK_TIMER, ON_TRIAL, PROGRAM, RESCUED_ON_TRIAL, SLOT_LINKS, SLOT_RULES, TIMER,
+    CHECK_FALLS_BACK, FALLBACK_TIMER, FLOOR, ON_TRIAL, PROGRAM, RAISE, RESCUED_ON_TRIAL,
+    SLOT_LINKS, SLOT_RULES, TIMER,
 };
 use atomos_modulekit::rootfs::Rootfs;
 
@@ -65,14 +66,49 @@ pub(crate) fn written(
         )
         .map_err(tree)?;
     // The fallback's timer by the boot's target, not the timers': it waits
-    // for the vault, which the timers' target is not to.
-    for (target, timer) in [("timers", TIMER), ("multi-user", FALLBACK_TIMER)] {
+    // for the vault, which the timers' target is not to. The minimum
+    // version's units on every boot -- the one that reads it a check of
+    // `boot-complete.target` too (decision 0078), as `systemctl enable`
+    // makes a unit's `RequiredBy=`.
+    for (wanted, unit) in [
+        ("timers.target.wants", TIMER),
+        ("multi-user.target.wants", FALLBACK_TIMER),
+        ("multi-user.target.wants", FLOOR),
+        ("boot-complete.target.requires", FLOOR),
+        ("multi-user.target.wants", RAISE),
+    ] {
         rootfs
-            .link(
-                &format!("{UNITS}/{target}.target.wants/{timer}"),
-                &format!("../{timer}"),
-            )
+            .link(&format!("{UNITS}/{wanted}/{unit}"), &format!("../{unit}"))
             .map_err(tree)?;
+    }
+    checks_fall_back(rootfs).map_err(tree)
+}
+
+/// Each check of the boot's assessment -- every unit `boot-complete.target`
+/// requires, the modules' and the minimum version's alike -- given a
+/// drop-in, [`CHECK_FALLS_BACK`] ([`crate::build::check_falls_back`]),
+/// that starts the fallback unit where it fails:
+/// a version on trial whose check failed, and restarts no more, starts
+/// again at once, a try counted off, rather than wait out the trial window
+/// for nothing (decision 0078). The fallback's own condition leaves a
+/// version marked good running, its unit failed the alert. A unit fails
+/// once its `Restart=` gave up, by the modules' `RestartMode=direct`
+/// (`atomos_modules::systemd::boot_critical`): a failure it mends is no
+/// fallback.
+fn checks_fall_back(rootfs: &mut Rootfs) -> Result<(), atomos_modulekit::rootfs::Error> {
+    let requires = format!("{}/boot-complete.target.requires/", &UNITS[1..]);
+    let checks: Vec<String> = rootfs
+        .entries()
+        .keys()
+        .filter_map(|path| path.strip_prefix(&requires))
+        .map(str::to_owned)
+        .collect();
+    for check in checks {
+        rootfs.write(
+            &format!("{UNITS}/{check}.d/{CHECK_FALLS_BACK}"),
+            crate::build::check_falls_back().as_bytes(),
+            0o644,
+        )?;
     }
     Ok(())
 }
@@ -107,7 +143,7 @@ mod tests {
     //! says where it takes its updates from (decision 0067).
 
     use atomos_config::schema::update::{
-        CLOCK_WAIT, ON_TRIAL, PROGRAM, Published, RESCUED_ON_TRIAL,
+        CHECK_FALLS_BACK, CLOCK_WAIT, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE, RESCUED_ON_TRIAL,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -178,22 +214,23 @@ mod tests {
             "\nExecStart=+/usr/bin/systemctl start --no-block atomos-update-write@a.service \
              atomos-update-write@b.service\n"
         ));
-        // The writer sees no socket of systemd's in /run, the fetcher's
-        // alone. The starter, whose every command runs outside the
-        // sandbox, has the machine's: systemd mounts a /run of a unit's own
-        // for those commands too, and systemctl and chronyc there found no
-        // manager and no chrony (stage 3 at 0ee0371e).
+        // The writer sees no socket of systemd's or chrony's in /run, the
+        // fetcher's alone; the starter, whose commands ask systemd and
+        // chrony, and the unit that reboots, keep theirs -- a `+` command
+        // of a unit with an empty /run sees it empty too.
         assert!(writer.contains("\nTemporaryFileSystem=/run\n"), "{writer}");
-        assert!(!starter.contains("TemporaryFileSystem=/run"), "{starter}");
+        let reboot = unit("atomos-update-reboot@.service");
+        for text in [&starter, &reboot] {
+            assert!(!text.contains("TemporaryFileSystem=/run\n"), "{text}");
+            assert!(text.ends_with(UPDATE_CONFINED), "{text}");
+            assert!(
+                text.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
+                "{text}"
+            );
+        }
         assert!(
             writer.contains("\nBindPaths=/run/atomos-update\n"),
             "{writer}"
-        );
-        assert!(
-            starter.contains(&format!(
-                "\nExecCondition={CLOCK_WAIT}\nExecStart=+/usr/bin/systemctl start"
-            )),
-            "{starter}"
         );
         assert!(!starter.contains("BindPaths"), "{starter}");
         assert!(!starter.contains("DeviceAllow"), "{starter}");
@@ -209,17 +246,24 @@ mod tests {
                 "ExecCondition=/usr/lib/atomos/atomos-update free %i",
                 "ExecCondition=/usr/lib/atomos/atomos-update newer",
                 "ExecStart=/usr/lib/atomos/atomos-update write %i",
-                "ExecStartPost=+/bin/sh -c 'kill -s RTMIN+5 1'",
             ]
         );
-        // What runs outside the writer's sandbox reaches nothing through
-        // /run, which is empty for it too: no systemctl, no chronyc.
-        for line in writer.lines().filter(|line| line.contains("=+")) {
-            assert!(
-                !line.contains("systemctl") && !line.contains("chronyc"),
-                "{line}"
-            );
-        }
+        // The clock asked by the starter before either writer starts, and
+        // the machine started again by the unit its success starts, which
+        // asks first whether it wrote: a pass a condition skipped starts it
+        // as well.
+        assert!(starter.contains(&format!("\nExecCondition={CLOCK_WAIT}\n")));
+        assert!(writer.contains("\nOnSuccess=atomos-update-reboot@%i.service\n"));
+        assert!(reboot.contains(
+            "\nExecCondition=+/bin/sh -c 'case %i in a|b) ;; *) exit 1;; esac; [ \
+             \"$$(/usr/bin/systemctl show -P Result atomos-update-write@%i.service)\" = success \
+             ]'\n\
+             ExecStart=+/usr/bin/systemctl reboot --no-block\n"
+        ));
+        // Nothing of the writer's runs outside its sandbox: its /run is
+        // empty for such a command too, so systemctl and chronyc there would
+        // find no manager and no chrony (stage 3 at 0ee0371e).
+        assert!(!writer.contains("=+"), "{writer}");
         // No device of its own: each instance's drop-in allows its own
         // slot's two partitions, and neither the other's nor the disk.
         assert!(!writer.contains("DeviceAllow"), "{writer}");
@@ -312,7 +356,7 @@ mod tests {
             );
         }
         assert!(
-            CLOCK_WAIT.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 0 0 10 ")
+            CLOCK_WAIT.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 ")
                 && CLOCK_WAIT.contains("<5>atomos-update: the clock is not set")
                 && CLOCK_WAIT.ends_with("exit 1; }'"),
             "{CLOCK_WAIT}"
@@ -354,15 +398,16 @@ mod tests {
         );
         assert!(
             fallback.contains(
-                "\nExecCondition=+/bin/sh -c '[ \"$$(/usr/lib/systemd/systemd-bless-boot \
-                 status)\" = indeterminate ]'\nExecStart=+/bin/sh -c 'kill -s RTMIN+5 1'\n"
+                "\nExecCondition=+/usr/lib/atomos/atomos-update trial\n\
+                 ExecStart=+/usr/bin/systemctl reboot --no-block\n"
             ),
             "{fallback}"
         );
-        // Every command of the starter's and the fallback's runs outside
-        // the sandbox, and so neither is given a /run of its own: systemd
-        // mounts it for those commands too.
-        for text in [&starter, &fallback] {
+        // Every command of the starter's, the reboot's and the fallback's
+        // runs outside the sandbox, and so none is given a /run of its own:
+        // systemd mounts it for those commands too.
+        let reboot = unit("atomos-update-reboot@.service");
+        for text in [&starter, &reboot, &fallback] {
             assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
             for line in text.lines().filter(|line| line.starts_with("Exec")) {
                 assert!(line.contains("=+"), "{line}");
@@ -449,6 +494,283 @@ mod tests {
     }
 
     #[test]
+    fn every_check_of_the_boot_s_assessment_starts_the_fallback_where_it_fails() {
+        // Decision 0078: a module's check -- ssh, linked as
+        // atomos_modules::systemd::boot_critical links it -- and the
+        // minimum version's alike; a unit the target merely wants is none.
+        let mut config = atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.published = Some(Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+        });
+        let checked = || {
+            let mut rootfs = Rootfs::new();
+            for (wanted, unit) in [
+                ("boot-complete.target.requires", "ssh.service"),
+                ("multi-user.target.wants", "chrony.service"),
+            ] {
+                rootfs
+                    .link(
+                        &format!("/etc/systemd/system/{wanted}/{unit}"),
+                        &format!("/usr/lib/systemd/system/{unit}"),
+                    )
+                    .expect("linked");
+            }
+            rootfs
+        };
+        let program = program();
+        let mut rootfs = checked();
+        updater_written(&config, &mut rootfs, Some(&program)).expect("written");
+        let drop_in = |rootfs: &Rootfs, unit: &str| {
+            rootfs
+                .read(&format!("/etc/systemd/system/{unit}.d/{CHECK_FALLS_BACK}"))
+                .map(|text| String::from_utf8(text.to_vec()).expect("text"))
+        };
+        for check in ["ssh.service", FLOOR] {
+            let text = drop_in(&rootfs, check).unwrap_or_else(|| panic!("{check} falls back"));
+            // The build's text, whose one directive starts the fallback --
+            // systemd's reading of it the claim updates:checks_fall_back's.
+            assert_eq!(text, crate::build::check_falls_back());
+            assert!(
+                text.ends_with("\nOnFailure=atomos-update-fallback.service\n"),
+                "{text}"
+            );
+            assert_eq!(
+                rootfs
+                    .entries()
+                    .get(&format!("etc/systemd/system/{check}.d/{CHECK_FALLS_BACK}"))
+                    .map(|entry| entry.mode),
+                Some(0o644)
+            );
+        }
+        assert_eq!(drop_in(&rootfs, "chrony.service"), None, "not a check");
+        assert_eq!(
+            drop_in(&rootfs, RAISE),
+            None,
+            "after the target, no check of it"
+        );
+        // The fallback it starts reboots a version on trial alone: one
+        // marked good keeps running, its unit failed the alert.
+        let fallback = String::from_utf8(
+            rootfs
+                .read("/etc/systemd/system/atomos-update-fallback.service")
+                .expect("the fallback")
+                .to_vec(),
+        )
+        .expect("text");
+        assert!(
+            fallback.contains(
+                "\nExecCondition=+/usr/lib/atomos/atomos-update trial\n\
+                 ExecStart=+/usr/bin/systemctl reboot --no-block\n"
+            ),
+            "{fallback}"
+        );
+        // A machine that takes no updates has no fallback to start.
+        let mut none = checked();
+        config.published = None;
+        updater_written(&config, &mut none, None).expect("nothing written");
+        assert_eq!(drop_in(&none, "ssh.service"), None);
+    }
+
+    #[test]
+    fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
+        // Decision 0078: the counter read through tpm2-tools by the commands
+        // atomos_image::floor writes -- the ones its oracle holds to a
+        // software TPM -- word for word but for systemd's doubled dollars.
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let unit = |name: &str| {
+            String::from_utf8(
+                rootfs
+                    .read(&format!("/etc/systemd/system/{name}"))
+                    .expect(name)
+                    .to_vec(),
+            )
+            .expect("text")
+        };
+        let (floor, raise) = (unit(FLOOR), unit(RAISE));
+        let commands = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter_map(|line| line.strip_prefix("ExecStart=/bin/sh -c '"))
+                .map(|line| line.trim_end_matches('\'').replace("$$", "$"))
+                .collect()
+        };
+        let directory = atomos_image::floor::DIRECTORY;
+        assert_eq!(
+            commands(&floor),
+            [atomos_image::floor::read_commands(directory, 60)]
+        );
+        assert_eq!(
+            commands(&raise),
+            [atomos_image::floor::raise_commands(
+                directory,
+                "/usr/lib/atomos/atomos-update floor raise",
+                300
+            )]
+        );
+        for text in [&floor, &raise] {
+            assert!(text.ends_with(UPDATE_CONFINED), "{text}");
+            assert!(
+                text.contains(
+                    "\nEnvironment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n\
+                     RuntimeDirectory=atomos-update-floor\nRuntimeDirectoryPreserve=yes\n\
+                     StateDirectory=atomos-update-floor\n\
+                     DeviceAllow=/dev/tpmrm0 rw\nSupplementaryGroups=tss\nPrivateNetwork=yes\n"
+                ),
+                "{text}"
+            );
+            // Root's, in a PID namespace of its own (§12b).
+            assert!(
+                text.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
+                "{text}"
+            );
+            assert!(
+                text.contains("\nExecStart=/usr/lib/atomos/atomos-update floor held\n"),
+                "{text}"
+            );
+            // Not a single dollar systemd would expand.
+            assert!(!text.replace("$$", "").contains('$'), "{text}");
+        }
+        // The read before boot-complete.target, a check it requires; the
+        // raise after the version is marked good, never on trial.
+        // After the TPM's device, which it waits for -- tries of a minute
+        // beyond it, under a deadline -- and before boot-complete.target.
+        assert!(
+            floor.contains(
+                "\nWants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target \
+                 dev-tpmrm0.device\nBefore=boot-complete.target\n"
+            ),
+            "{floor}"
+        );
+        assert!(floor.contains("\nTimeoutStartSec=5min\n"), "{floor}");
+        // Whether chrony set the clock, asked outside the sandbox between
+        // the read and the program -- two minutes, every five seconds --
+        // and in the raise not at all, which waits for the clock itself.
+        let clock = format!(
+            "\nExecStart=/bin/sh -c '{}'\nExecStart=+/bin/sh -c '{}'\nExecStart=\
+             /usr/lib/atomos/atomos-update floor held\n",
+            atomos_image::floor::read_commands(directory, 60).replace('$', "$$"),
+            atomos_image::floor::clock_commands(directory, 120, 5)
+        );
+        assert!(floor.contains(&clock), "{floor}");
+        assert!(!raise.contains("waitsync 24"), "{raise}");
+        assert!(raise.contains("\nTimeoutStartSec=15min\n"), "{raise}");
+        // Wanted by multi-user.target and after boot-complete.target: with
+        // its default dependencies the target would be ordered after it, a
+        // cycle with systemd-boot-check-no-failures on a counted start.
+        assert!(
+            raise.contains(
+                "\nDefaultDependencies=no\nRequires=atomos-update-floor.service\n\
+                 After=atomos-update-floor.service boot-complete.target \
+                 systemd-bless-boot.service\nConflicts=shutdown.target\n\
+                 Before=shutdown.target\n"
+            ),
+            "{raise}"
+        );
+        assert!(floor.contains("\nRemainAfterExit=yes\n"), "{floor}");
+        assert!(
+            raise.contains(
+                "\nRequires=atomos-update-floor.service\nAfter=atomos-update-floor.service \
+                 boot-complete.target systemd-bless-boot.service\n"
+            ),
+            "{raise}"
+        );
+        assert!(
+            raise.contains(&format!(
+                "\nExecCondition={}\n",
+                atomos_config::schema::update::MARKED_GOOD
+            )),
+            "{raise}"
+        );
+        assert!(
+            raise.contains(&format!("\nExecCondition={CLOCK_WAIT}\n")),
+            "{raise}"
+        );
+    }
+
+    #[test]
+    fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() {
+        let program = program();
+        let rootfs = written(true, Some(&program)).expect("written");
+        let unit = |name: &str| {
+            String::from_utf8(
+                rootfs
+                    .read(&format!("/etc/systemd/system/{name}"))
+                    .expect(name)
+                    .to_vec(),
+            )
+            .expect("text")
+        };
+        let (writer, starter) = (
+            unit("atomos-update-write@.service"),
+            unit("atomos-update.service"),
+        );
+        // The writer judges by what they read, after them, shown it read-only.
+        assert!(
+            writer.contains(
+                "\nAfter=boot-complete.target systemd-bless-boot.service \
+                 atomos-update-floor.service atomos-update-raise.service \
+                 atomos-update-fetch.socket\n"
+            ),
+            "{writer}"
+        );
+        assert!(
+            writer.contains("\nBindReadOnlyPaths=-/run/atomos-update-floor\n"),
+            "{writer}"
+        );
+        // And what atomos-init recorded of the system it verified, where it
+        // writes it.
+        assert!(
+            writer.contains("\nBindReadOnlyPaths=-/run/atomos-init\n"),
+            "{writer}"
+        );
+        assert_eq!(
+            format!("/{}", atomos_init::slot::ROOT_HASH),
+            "/run/atomos-init/root-hash"
+        );
+        assert!(!writer.contains("tpmrm0"), "{writer}");
+        assert!(
+            starter.contains("\nAfter=boot-complete.target systemd-bless-boot.service atomos-update-raise.service\n"),
+            "{starter}"
+        );
+        let link = |path: &str| {
+            rootfs
+                .entries()
+                .get(&path[1..])
+                .map(|entry| entry.content.clone())
+        };
+        for (wanted, unit) in [
+            ("multi-user.target.wants", FLOOR),
+            ("boot-complete.target.requires", FLOOR),
+            ("multi-user.target.wants", RAISE),
+        ] {
+            assert_eq!(
+                link(&format!("/etc/systemd/system/{wanted}/{unit}")),
+                Some(atomos_modulekit::rootfs::Content::Symlink(format!(
+                    "../{unit}"
+                ))),
+                "{wanted}/{unit}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_claim_reads_the_counter_the_units_keep() {
+        // atomos-config cannot reach atomos-image: the claim's index and
+        // epoch are its own, held here to the counter's.
+        assert_eq!(
+            atomos_config::schema::update::FLOOR_INDEX,
+            atomos_image::floor::INDEX
+        );
+        assert_eq!(
+            atomos_config::schema::update::FLOOR_EPOCH_DAY,
+            atomos_image::floor::EPOCH_DAY
+        );
+    }
+
+    #[test]
     fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s() {
         // A unit required that the image does not carry fails every start
         // of the unit that requires it -- as systemd-time-wait-sync did,
@@ -456,7 +778,9 @@ mod tests {
         // with. Ordering alone (After=, Before=) needs none.
         let units = crate::build::updater_units();
         let written: Vec<&str> = units.iter().map(|(name, _)| name.as_str()).collect();
-        let systemd_s = ["sysinit.target"];
+        // systemd's own: its package's targets, and the TPM's device, which
+        // the kernel names and udev tags for systemd.
+        let systemd_s = ["sysinit.target", "tpm2.target", "dev-tpmrm0.device"];
         for (name, text) in &units {
             for needed in text
                 .lines()

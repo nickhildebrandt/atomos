@@ -11,7 +11,8 @@
 //! **writer** has the free slot's two partitions and the ESP, and no
 //! network and no manager: it trusts nothing the fetcher hands it. It reads
 //! the [`manifest`] first, holds its signatures to the administrators
-//! ([`verifier`]) and it to the running machine and the day ([`judged`]),
+//! ([`verifier`]) and it to the running machine, the minimum version its
+//! TPM holds ([`floor`]) and the day ([`judged`]),
 //! and only then streams each part into the free slot, its SHA-256 taken
 //! as it is written and again from the disk, and puts the UKI in place on
 //! the ESP last ([`written`]). The partition table is never written: each
@@ -36,10 +37,12 @@
 pub mod administrators;
 pub mod esp;
 pub mod fetch;
+pub mod floor;
 pub mod judged;
 pub mod machine;
 pub mod manifest;
 pub mod program;
+pub mod proof;
 pub mod settings;
 pub mod source;
 pub mod verifier;

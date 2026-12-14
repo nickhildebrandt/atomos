@@ -34,10 +34,17 @@ pub const SETTINGS: &str = "/etc/atomos/update";
 pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 
 /// The template of the writer, which writes a newer version into the free
-/// slot and restarts the machine into it: an instance for each slot, `a`
-/// and `b`, each allowed its own slot's partitions alone ([`SLOT_LINKS`]),
-/// and started by systemd only for the free one.
+/// slot: an instance for each slot, `a` and `b`, each allowed its own
+/// slot's partitions alone ([`SLOT_LINKS`]), and started by systemd only
+/// for the free one; [`REBOOT`] starts the machine again into it.
 pub const WRITER: &str = "atomos-update-write@.service";
+
+/// The template that starts the machine again once the writer of its
+/// instance's slot wrote a version: the writer's `OnSuccess=`, which systemd
+/// starts after a pass a condition skipped as well, so it asks the writer's
+/// result first. The writer itself cannot ask systemd, nor can a `+`
+/// command of its unit.
+pub const REBOOT: &str = "atomos-update-reboot@.service";
 
 /// The slots, by where they lie on the disk: the writer's instances, and
 /// the names their partitions are linked by under [`SLOT_LINKS`].
@@ -72,27 +79,82 @@ pub const TIMER: &str = "atomos-update.timer";
 /// The unit that starts the machine again where the version that runs is on
 /// trial and its boot did not complete: a try of it counted off each time,
 /// until systemd-boot starts the version before -- no person needed.
+/// Started by its timer for a boot that hangs, and at once by a check of
+/// the boot's assessment that failed ([`CHECK_FALLS_BACK`]).
 pub const FALLBACK: &str = "atomos-update-fallback.service";
+
+/// The drop-in, under each check of the boot's assessment, that starts
+/// [`FALLBACK`] where the check fails for good (`OnFailure=`): a version on
+/// trial falls back at once (decision 0078).
+pub const CHECK_FALLS_BACK: &str = "20-atomos-check-falls-back.conf";
 
 /// The timer that starts [`FALLBACK`], once, a while after the vault is
 /// open -- a person typing its passphrase may take any time.
 pub const FALLBACK_TIMER: &str = "atomos-update-fallback.timer";
 
-/// How the updater waits for the clock before a writer is started, as the
-/// starter's condition: chrony asked whether it set the clock from a source
-/// it selected -- which `authselectmode require` makes one that proved who
-/// it is (the `time` module) -- up to thirty times, ten seconds apart. Where
-/// it did not within those five minutes, that is said and the pass skipped,
-/// tried again at the timer's next: a manifest's day, and an administrator's
-/// key's, are judged against the clock. Outside the sandbox (+), whose
-/// `ProtectClock=` refuses even reading the kernel's state of the clock; and
-/// the starter's, not the writer's, as the writer's `/run` -- which systemd
-/// mounts empty for its commands outside the sandbox too -- holds no socket
-/// of chrony's, the one way chronyc reaches it (`cmdport 0`).
-pub const CLOCK_WAIT: &str = "+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 0 0 10 >/dev/null || \
+/// The unit that reads the minimum version the machine's TPM holds
+/// (decision 0078) -- defining the counter on a machine whose TPM has none
+/// -- and holds the version that runs to it: one of the checks
+/// `boot-complete.target` waits for, so that a version that cannot read the
+/// minimum, which no update is written without, falls back.
+pub const FLOOR: &str = "atomos-update-floor.service";
+
+/// The unit that raises the minimum to the version that runs, once
+/// `systemd-bless-boot` marked it good: on every boot that is not on trial.
+pub const RAISE: &str = "atomos-update-raise.service";
+
+/// The NV index of the TPM's counter, `atomos_image::floor::INDEX`, which
+/// this crate cannot reach: the claim reads the counter by it, and the
+/// engine's test holds the two to each other.
+pub const FLOOR_INDEX: u32 = 0x01A7_0001;
+
+/// The day a count of 1 stands for, as days since 1970-01-01,
+/// `atomos_image::floor::EPOCH_DAY`, held to it the same way.
+pub const FLOOR_EPOCH_DAY: i64 = 20_454;
+
+/// How the starter waits for the clock before it starts either writer, and
+/// [`RAISE`] before it raises the minimum: chrony asked whether
+/// it set the clock from a source it selected -- which `authselectmode
+/// require` makes one that proved who it is (the `time` module) -- with a
+/// second at most left to correct, as the minimum's unit asks it
+/// (`atomos_image::floor::clock_commands`), up to thirty times, ten
+/// seconds apart. Where it did not within those five
+/// minutes, that is said and the pass skipped, tried again at the timer's
+/// next or the next start: a manifest's day, an administrator's key's and
+/// the day of the version the minimum is raised to are judged against the
+/// clock. Outside the sandbox (+), whose `ProtectClock=` refuses even
+/// reading the kernel's state of the clock; never in the writer's unit,
+/// whose empty `/run` -- which systemd mounts for a `+` command as well --
+/// holds no socket of chrony's, the one way chronyc reaches it (`cmdport 0`).
+pub const CLOCK_WAIT: &str = "+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 >/dev/null || \
                               { echo \"<5>atomos-update: the clock is not set by a source that \
-                              proved who it is after five minutes, so no update is asked for \
-                              before the next pass\" >&2; exit 1; }'";
+                              proved who it is after five minutes, so no version is judged by \
+                              its day before the next pass\" >&2; exit 1; }'";
+
+/// The condition [`RAISE`] runs on: the version that runs marked good, as
+/// `systemd-bless-boot` says -- on this boot, `good`, or before it, `clean`
+/// -- outside the sandbox (+), as it reads the firmware's variables and the
+/// ESP; a dollar doubled, as systemd reads one it is not to expand. Where
+/// it cannot say -- the ESP not mounted, the variables unread -- the unit
+/// fails, said at an alert's priority, rather than skip as on trial: a
+/// minimum never raised and nobody told would be no minimum.
+/// `SYSTEMD_RELAX_ESP_CHECKS=1` spares it the probe of the ESP's block
+/// device, which the unit's `DevicePolicy=closed` denies a `+` command as
+/// well -- the device cgroup holds the whole unit; the ESP is the one
+/// mounted at `/efi`.
+pub const MARKED_GOOD: &str = "+/bin/sh -c 'status=$$(SYSTEMD_RELAX_ESP_CHECKS=1 \
+                               /usr/lib/systemd/systemd-bless-boot status) && \
+                               [ -n \"$$status\" ] || { echo \"<1>atomos-update: \
+                               systemd-bless-boot could not say whether the version that runs \
+                               is marked good, so the minimum is not raised\" >&2; exit 255; }; \
+                               case \"$$status\" in good|clean) ;; *) exit 1;; esac'";
+
+/// The condition [`FALLBACK`] runs on: the boot counted, not marked since,
+/// and a version's UKI on the ESP keeping a try (`atomos-update trial`),
+/// outside the sandbox (+), as it reads the firmware's variables. Where
+/// none keeps one, a start again would start what has no try left, for
+/// ever: the machine stays where it is, said at the highest priority.
+pub const STILL_ON_TRIAL: &str = "+/usr/lib/atomos/atomos-update trial";
 
 /// What a unit of atomos's that stops the machine when it fails is given on
 /// a boot systemd-boot counts, under `/run/systemd/system/<unit>.d/`: a
@@ -212,8 +274,65 @@ pub fn directory(from: &str) -> String {
 mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
-    use super::{directory, is_https};
+    use super::{MARKED_GOOD, PROGRAM, STILL_ON_TRIAL, directory, is_https};
     use crate::project::read;
+
+    #[test]
+    fn the_fallback_asks_atomos_update_whether_a_try_is_left() {
+        assert_eq!(STILL_ON_TRIAL, format!("+{PROGRAM} trial"));
+    }
+
+    /// How [`MARKED_GOOD`] ends where `systemd-bless-boot status` says
+    /// `said` and exits `exit`: its exit status, and what it said on
+    /// standard error. Run as systemd runs it -- its dollars single -- with
+    /// a stand-in for `systemd-bless-boot`.
+    fn marked_good(said: &str, exit: u8) -> (Option<i32>, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let bless = directory.path().join("systemd-bless-boot");
+        atomos_testkit::executable::write(
+            &bless,
+            format!("#!/bin/sh\n[ \"$1\" = status ] || exit 9\nprintf '{said}'\nexit {exit}\n"),
+            0o755,
+        );
+        let script = MARKED_GOOD
+            .strip_prefix("+/bin/sh -c '")
+            .and_then(|script| script.strip_suffix('\''))
+            .expect("a shell's command")
+            .replace("$$", "$")
+            .replace(
+                "/usr/lib/systemd/systemd-bless-boot",
+                &bless.display().to_string(),
+            );
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", &script])
+            .output()
+            .expect("sh runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs a shell, and the mechanism stage runs it"]
+    fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
+        // Marked good on this boot, or never on trial: raised.
+        assert_eq!(marked_good("good\\n", 0), (Some(0), String::new()));
+        assert_eq!(marked_good("clean\\n", 0), (Some(0), String::new()));
+        // On trial, or marked bad: skipped, as a condition skips.
+        assert_eq!(marked_good("indeterminate\\n", 0), (Some(1), String::new()));
+        assert_eq!(marked_good("bad\\n", 0), (Some(1), String::new()));
+        // It could not say -- the ESP not found -- or said nothing: the unit
+        // failed, an alert said.
+        for (said, exit) in [("", 1), ("", 0), ("good\\n", 1)] {
+            let (status, alert) = marked_good(said, exit);
+            assert_eq!(status, Some(255), "{said:?} {exit}");
+            assert!(
+                alert.starts_with("<1>atomos-update: systemd-bless-boot could not say"),
+                "{alert}"
+            );
+        }
+    }
 
     /// A project of one machine, its `update` block `update`, its one
     /// administrator `nick` -- admitted by himself where `admitted` says.

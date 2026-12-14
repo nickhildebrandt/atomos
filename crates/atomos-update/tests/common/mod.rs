@@ -26,7 +26,7 @@ use atomos_image::disk;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_update::fetch::Request;
 use atomos_update::machine::SlotName;
-use atomos_update::manifest::{Held, Manifest};
+use atomos_update::manifest::{Held, Manifest, Purpose};
 use atomos_update::source::{Handed, Handing as Pieces, Source};
 use atomos_vault::administrator::{Day, PrivateKey};
 
@@ -102,6 +102,35 @@ pub(crate) fn uki(line: &str) -> Vec<u8> {
     image
 }
 
+/// The UKI of the version that runs, [`RUNNING`]: its command line names
+/// [`RUNNING_ROOT`].
+pub(crate) fn running_uki() -> Vec<u8> {
+    uki(&format!(
+        "quiet roothash={} systemd.verity_root_options=superblock=false",
+        hex::encode(RUNNING_ROOT)
+    ))
+}
+
+/// The manifest an administrator signed for the version that runs, as the
+/// writer took it: [`running_uki`]'s bytes, [`RUNNING_ROOT`].
+pub(crate) fn running_manifest() -> Manifest {
+    let held = |bytes: &[u8]| Held {
+        bytes: bytes.len() as u64,
+        sha256: atomos_cryptography::digest::sha256(bytes),
+    };
+    Manifest {
+        project: "office".to_owned(),
+        machine: "gw".to_owned(),
+        version: RUNNING.to_owned(),
+        root_hash: RUNNING_ROOT,
+        system: held(b"the system that runs"),
+        verity: held(b"its verity"),
+        uki: held(&running_uki()),
+        expires: "2026-12-31".parse().expect("a day"),
+        purpose: Purpose::Update,
+    }
+}
+
 /// An update's three parts and its manifest.
 #[derive(Clone)]
 pub(crate) struct Update {
@@ -135,6 +164,7 @@ impl Update {
             verity: held(&verity),
             uki: held(&uki),
             expires: "2027-01-12".parse().expect("a day"),
+            purpose: Purpose::Update,
         };
         Self {
             system,
@@ -367,6 +397,78 @@ impl Machine {
         }
     }
 
+    /// What the floor's unit read of the TPM: a counter atomos defines, of
+    /// `count`, as `tpm2_nvreadpublic` and `tpm2_nvread` leave it.
+    pub(crate) fn floor(&self, count: u64) {
+        use atomos_image::floor::{DIRECTORY, INDEX, PUBLIC, name};
+        let directory = DIRECTORY.trim_start_matches('/');
+        self.write(
+            &format!("{directory}/{PUBLIC}"),
+            format!(
+                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
+                hex::encode(name())
+            ),
+        );
+        self.floor_count(count);
+    }
+
+    /// Whether chrony set the clock, as the floor's unit leaves it.
+    pub(crate) fn clock_set(&self, set: bool) {
+        use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
+        let mark = format!("{}/{SYNCHRONISED}", DIRECTORY.trim_start_matches('/'));
+        if set {
+            self.write(&mark, b"");
+        } else {
+            let _ = std::fs::remove_file(self.path(&mark));
+        }
+    }
+
+    /// `manifest`, signed by the machine's administrator, kept beside the
+    /// UKI of its version on the ESP, as the writer keeps one.
+    pub(crate) fn proven_by(&self, manifest: &Manifest) {
+        self.write(
+            &format!("efi/{}", disk::boot_manifest(&manifest.version)),
+            manifest.signed(&self.key).expect("signed"),
+        );
+    }
+
+    /// The file systemd-boot counts this boot's try in, `file` -- a UKI's
+    /// file name -- as efivarfs gives its `LoaderBootCountPath`: none where
+    /// `file` is none, the boot not counted.
+    pub(crate) fn counted_in(&self, file: Option<&str>) {
+        let variable = format!(
+            "{}/{}",
+            atomos_update::machine::EFIVARS,
+            atomos_init::slot::LOADER_BOOT_COUNT_PATH
+        );
+        let entry = file.map(|file| format!("\\EFI\\Linux\\{file}"));
+        let Some(entry) = entry else {
+            let _ = std::fs::remove_file(self.path(&variable));
+            return;
+        };
+        let mut bytes = vec![6, 0, 0, 0];
+        for unit in entry.encode_utf16().chain([0]) {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        self.write(&variable, bytes);
+    }
+
+    /// The root hash the running system was verified against, `root_hash`,
+    /// as `atomos-init` records it.
+    pub(crate) fn booted(&self, root_hash: &[u8; 32]) {
+        self.write(
+            atomos_init::slot::ROOT_HASH,
+            atomos_init::slot::root_hash(&hex::encode(root_hash)),
+        );
+    }
+
+    /// The count alone, as `tpm2_nvread` leaves it.
+    pub(crate) fn floor_count(&self, count: u64) {
+        use atomos_image::floor::{COUNT, DIRECTORY};
+        let directory = DIRECTORY.trim_start_matches('/');
+        self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
+    }
+
     /// What `atomos-init` and the build told the machine: the slot it runs
     /// from, its version, its settings, its administrators, and the UKI of
     /// each version a slot holds.
@@ -377,6 +479,15 @@ impl Machine {
             "etc/os-release",
             format!("NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\n"),
         );
+        // The units' state directory, as systemd makes it.
+        std::fs::create_dir_all(self.path(atomos_image::floor::STATE.trim_start_matches('/')))
+            .expect("made");
+        // The version that runs marked good: the TPM's minimum its day.
+        self.floor(atomos_image::floor::count(
+            atomos_update::floor::day_of(RUNNING)
+                .expect("a day")
+                .number(),
+        ));
         self.write(
             atomos_update::settings::FILE,
             "# Written by atomos.\nproject office\nmachine gw\nfrom https://images.example.net/office/\n",
@@ -388,13 +499,12 @@ impl Machine {
                 self.key.public().expect("public")
             ),
         );
-        self.write(
-            &format!("efi/{}", disk::boot_image(RUNNING)),
-            uki(&format!(
-                "quiet roothash={} systemd.verity_root_options=superblock=false",
-                hex::encode(RUNNING_ROOT)
-            )),
-        );
+        self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
+        // The system it was verified against, as atomos-init records it.
+        self.booted(&RUNNING_ROOT);
+        // And the manifest that proves it, as the writer kept it once it
+        // took it (decision 0078).
+        self.proven_by(&running_manifest());
         if let Some(version) = b {
             self.write(
                 &format!("efi/{}", disk::boot_image(version)),

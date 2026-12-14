@@ -6,11 +6,21 @@
 //! slot, the version it brings started and marked good -- or, where it never
 //! starts, the version before started again, and where it was changed after
 //! it was signed, nothing written at all -- and a machine installed beside
-//! another system, whose partitions stay as they were.
+//! another system, whose partitions stay as they were; a release of a day
+//! before the minimum version the machine's TPM holds, refused though it is
+//! newer than the version that runs; and an older UKI renamed on the ESP to
+//! a newer version's name with its own manifest, refused for the version
+//! its manifest is signed for, and with its manifest deleted, refused once
+//! a proven version anchored the minimum, and started uncounted under a
+//! name systemd-boot does not count beside the newer version's own UKI and
+//! manifest, named no version (decision 0078).
 //!
 //! What a test boots is built here: two builds of one machine of a project
 //! that takes its updates from an address, its administrator the acceptance
-//! tests' own. The first is on a disk with its system in slot A; the second
+//! tests' own, each build writing the manifest that proves its version
+//! beside its UKI. The first is on a disk with its system in slot A and that
+//! manifest beside its UKI -- signed again for the UKI the test's daemon was
+//! fitted into; the second
 //! is released (`atomos release`) into a directory the test serves over
 //! HTTPS, under a certificate of the test world's, at an address QEMU's
 //! network forwards to it. The test images alone trust the world's
@@ -18,6 +28,7 @@
 
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_testkit::qemu::{Card, Disk, MEMORY, Machine, plain};
@@ -101,6 +112,12 @@ impl Updated {
     /// [`Updated::netdev`], in the slot [`WIRED`] names, by firmware that
     /// enrols the project's db key.
     pub(crate) fn started(&self, at: &Path) -> Machine {
+        self.started_failing(at, &[])
+    }
+
+    /// [`Updated::started`], its daemon told that `failing` fail where it
+    /// boots -- claims a TPM the test gave a state of its own breaks.
+    pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Machine {
         let netdev = self.netdev();
         let card = Card {
             mac: "52:54:00:00:06:01",
@@ -109,7 +126,7 @@ impl Updated {
         };
         Machine::boot_disk_wired(
             &enrolled_firmware(&at.join("first/keys"), at),
-            Disk::of(&self.disk),
+            Disk::of(&self.disk).failing(failing),
             at,
             MEMORY,
             &[card],
@@ -121,6 +138,38 @@ impl Updated {
     pub(crate) fn systems_fetched(&self) -> usize {
         self.served
             .fetched(&format!("flipped/{}.root.raw", self.after))
+    }
+
+    /// What `machine` -- of [`below_the_minimum`] -- said once its boot was
+    /// reported: the release of yesterday refused for the TPM's minimum,
+    /// nothing fetched, nothing restarted, and the version that runs, built
+    /// two days before the minimum, said to be below it, a unit failed.
+    pub(crate) fn refused_below_the_minimum(&self, machine: &Machine) -> String {
+        let refused = plain(&machine.until(
+            &["the day of the minimum version"],
+            Timeout::Scenario.duration(),
+        ));
+        assert!(
+            refused.contains(&format!("the manifest brings {}, built before", self.after)),
+            "{}",
+            tail(&refused)
+        );
+        // A scenario's time: the claim of the minimum waits five and a half
+        // minutes for a count this machine's version never reaches.
+        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }));
+        assert!(
+            said.contains(&format!(
+                "{} runs, and this machine's TPM holds a minimum version of",
+                self.before
+            )),
+            "{}",
+            tail(&said)
+        );
+        assert_eq!(said.matches("atomos-init: the version is").count(), 1);
+        assert_eq!(self.systems_fetched(), 0, "fetched below the minimum");
+        said
     }
 
     /// What `machine` said once its boot was reported, where it said
@@ -204,7 +253,35 @@ fn version_built(at: &Path, added: &str, (update, version): (bool, &str)) -> (Ve
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    if update {
+        built_proven(at, &version);
+    }
     (fitted, version)
+}
+
+/// That the build in `at`, of `version`, wrote beside its UKI the manifest
+/// that proves it, signed by the acceptance tests' administrator: what an
+/// installation copies onto every disk (decision 0078).
+fn built_proven(at: &Path, version: &str) {
+    let proof = std::fs::read(output(at, "update-manifest")).expect("the build's manifest");
+    let uki = std::fs::read(output(at, "efi")).expect("the UKI");
+    let tester = atomos_vault::administrator::Administrator {
+        name: "tester".to_owned(),
+        key: administrator_key().public().expect("public"),
+        created: atomos_vault::administrator::Day::at(0),
+        expires: atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(365),
+    };
+    let signer = atomos_update::proof::proves(
+        &proof,
+        (version, &output(at, "update-manifest")),
+        (&output(at, "efi"), &uki),
+        &atomos_update::verifier::Ed25519 {
+            administrators: &[tester],
+        },
+        SIGNED_FOR,
+    )
+    .unwrap_or_else(|why| panic!("{}", atomos_journal::said(&why)));
+    assert_eq!(signer, "tester");
 }
 
 /// Two versions, the earlier first, each asked of its build rather than
@@ -251,18 +328,43 @@ pub(crate) fn updated(at: &Path, served: Update) -> Updated {
     let [earlier, later] = versions();
     let (fitted, before) = version_built(&first, "", (true, &earlier));
     the_keys_of(&first, &second);
-    let (_, after) = version_built(&second, AFTER, (true, &later));
+    let (tested, after) = version_built(&second, AFTER, (true, &later));
     assert_eq!(
         (&before, &after),
         (&earlier, &later),
         "the versions asked for"
     );
-    let disk = at.join("disk.qcow2");
-    around(&disk, &fitted, b"", Starting::Built(&output(&first, "efi")));
+    let disk = laid(at, &first, (&fitted, &before));
+    let published = released(at, &second, &after);
+    served_tested(&published, &after, &tested);
+    let system_at = published.join(format!("flipped/{after}.root.raw"));
+    if served != Update::AsReleased {
+        let mut system = std::fs::read(&system_at).expect("the released system");
+        for byte in &mut system {
+            *byte ^= 0xff;
+        }
+        std::fs::write(&system_at, &system).expect("the system spoiled");
+    }
+    if served == Update::SignedSpoiled {
+        let system = std::fs::read(&system_at).expect("the spoiled system");
+        signed_again(&published, |manifest| {
+            manifest.system.sha256 = atomos_cryptography::digest::sha256(&system);
+        });
+    }
+    Updated {
+        disk,
+        served: served_from(&published, at),
+        before,
+        after,
+    }
+}
 
+/// The build of `second`, its version `after`, released into `at`'s
+/// `published` by the administrator: the directory the test serves.
+fn released(at: &Path, second: &Path, after: &str) -> PathBuf {
     let published = at.join("published");
     let machine = second.join("flipped.atomos.yaml");
-    let (image, keys) = (output(&second, "efi"), second.join("keys"));
+    let (image, keys) = (output(second, "efi"), second.join("keys"));
     let said = atomos_typed(
         &[
             "release".as_ref(),
@@ -277,38 +379,817 @@ pub(crate) fn updated(at: &Path, served: Update) -> Updated {
         &[PASSPHRASE],
     );
     assert!(said.contains("Released flipped"), "{said}");
-    let system_at = published.join(format!("flipped/{after}.root.raw"));
-    if served != Update::AsReleased {
-        let mut system = std::fs::read(&system_at).expect("the released system");
-        for byte in &mut system {
-            *byte ^= 0xff;
+    assert!(
+        published.join(format!("flipped/{after}.root.raw")).exists(),
+        "{said}"
+    );
+    published
+}
+
+/// The release in `published` of `version` made to serve the UKI a test
+/// boots, `tested` -- the build's own with the claims' daemon in it
+/// (`atomos_engine::deliver::tested_taking_updates`), as the first version's
+/// on the disk is -- and its manifest signed again over it by the
+/// administrator: the version the update brings answers its claims once it
+/// starts, as the one before did. `atomos release` releases the build's
+/// own, which carries no daemon.
+fn served_tested(published: &Path, version: &str, tested: &[u8]) {
+    std::fs::write(published.join(format!("flipped/{version}.efi")), tested)
+        .expect("the tested UKI released");
+    signed_again(published, |manifest| {
+        manifest.uki.bytes = tested.len() as u64;
+        manifest.uki.sha256 = atomos_cryptography::digest::sha256(tested);
+    });
+}
+
+/// The manifest released in `published`, `changed`, and signed again with
+/// the acceptance tests' administrator's key.
+fn signed_again(published: &Path, changed: impl FnOnce(&mut atomos_update::manifest::Manifest)) {
+    let manifest_at = published.join("flipped/manifest");
+    let signed = atomos_update::manifest::read(&std::fs::read(&manifest_at).expect("it"))
+        .expect("the released manifest");
+    let mut manifest = signed.manifest;
+    changed(&mut manifest);
+    std::fs::write(
+        &manifest_at,
+        manifest.signed(&administrator_key()).expect("signed again"),
+    )
+    .expect("the manifest signed again");
+}
+
+/// The acceptance tests' administrator's key, opened.
+fn administrator_key() -> atomos_vault::administrator::PrivateKey {
+    atomos_vault::administrator::PrivateKey::read(
+        &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
+        &secrecy::SecretBox::new(Box::from(PASSPHRASE)),
+    )
+    .expect("opened")
+}
+
+/// The project [`SLOTTED`] is the machine of, and the machine, as the
+/// fixture's project names them: what a manifest is signed for.
+const SIGNED_FOR: (&str, &str) = ("flipped", "flipped");
+
+/// The manifest the acceptance tests' administrator signs for `version` of
+/// the build in `at`, whose UKI as the machine starts it is `fitted` -- as
+/// the build signs one for the UKI it built, which a test's daemon was
+/// fitted into since: what proves the version a UKI is, beside it on the
+/// ESP (decision 0078).
+fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
+    use atomos_update::manifest::Held;
+    let held_of = |ending: &str| {
+        let mut file = std::fs::File::open(output(at, ending)).expect("the part");
+        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let bytes = std::io::copy(&mut file, &mut hasher).expect("read");
+        Held {
+            bytes,
+            sha256: hasher.finish(),
         }
-        std::fs::write(&system_at, &system).expect("the system spoiled");
-    }
-    if served == Update::SignedSpoiled {
-        let manifest_at = published.join("flipped/manifest");
-        let signed = atomos_update::manifest::read(&std::fs::read(&manifest_at).expect("it"))
-            .expect("the released manifest");
-        let mut manifest = signed.manifest;
-        let system = std::fs::read(&system_at).expect("the spoiled system");
-        manifest.system.sha256 = atomos_cryptography::digest::sha256(&system);
-        let key = atomos_vault::administrator::PrivateKey::read(
-            &std::fs::read_to_string(ADMINISTRATOR_KEY).expect("the administrator's key"),
-            &secrecy::SecretBox::new(Box::from(PASSPHRASE)),
-        )
-        .expect("opened");
-        std::fs::write(&manifest_at, manifest.signed(&key).expect("signed again"))
-            .expect("the manifest signed over the spoiled system");
-    }
+    };
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(output(at, "manifest.json")).expect("the record"),
+    )
+    .expect("a record");
+    let root_hash = record["image"]["root_hash"]
+        .as_str()
+        .and_then(|hash| hex::decode(hash).ok()?.try_into().ok())
+        .expect("the record names the root hash");
+    let manifest = atomos_update::proof::of_a_build(
+        SIGNED_FOR,
+        version,
+        root_hash,
+        [
+            held_of("root.raw"),
+            held_of("root-verity.raw"),
+            Held {
+                bytes: fitted.len() as u64,
+                sha256: atomos_cryptography::digest::sha256(fitted),
+            },
+        ],
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+    );
+    manifest.signed(&administrator_key()).expect("signed")
+}
+
+/// `published` served at the update address, under the world's certificate
+/// for it, from `at`.
+fn served_from(published: &Path, at: &Path) -> Secure {
     let world =
         atomos_engine::world::signed(std::time::SystemTime::now(), &[UPDATE_ADDRESS.to_owned()])
             .expect("the world's certificate for the update address");
+    Secure::with_identity(published, at, &world.clock)
+}
+
+/// The version of noon on the day `days` before the one `version` was
+/// built on.
+fn days_before(version: &str, days: i64) -> String {
+    let day = atomos_update::floor::day_of(version)
+        .unwrap_or_else(|| panic!("{version} is of a day"))
+        .days_later(-days);
+    format!("{}T1200Z", day.to_string().replace('-', ""))
+}
+
+/// What `machine` -- of [`updated`], its update [`Update::SignedSpoiled`] --
+/// said once it fell back: each of three starts of the update failed, and
+/// PID 1 started the machine again itself after a minute, the rescue shell
+/// a test image asks for not started on trial; then the version before,
+/// kept and marked good, the update never written again.
+pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
+    let stopped = "This version is on trial: the machine starts again in a minute";
+    for tries in 1..=3 {
+        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+            let said = plain(said);
+            said.matches(stopped).count() >= tries
+                && after_the_last(&said, stopped).contains("reboot: Restarting system")
+        }));
+        let shelled = said.contains("starting the rescue shell");
+        assert!(said.contains("is corrupted") && !shelled, "{}", tail(&said));
+    }
+    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
+        after_the_last(&plain(said), stopped).contains("TESTD summary")
+    });
+    let booted = after_the_last(&plain(&said), stopped).to_owned();
+    assert!(
+        booted.contains(&format!("atomos-init: the version is {}", update.before)),
+        "the version before did not start again:\n{}",
+        tail(&booted)
+    );
+    held(&booted, &["updates:blessed"]);
+    assert_eq!(update.systems_fetched(), 1, "written again after its tries");
+}
+
+/// QA's gap, as decision 0078 closes it (M9.19): a machine of `at` whose
+/// TPM's minimum, in `at`'s `tpm`, was raised to today before it starts --
+/// as a version marked good today raised it -- and which runs a version two
+/// days older, its manifest beside it, as an older UKI put back on the ESP
+/// is; and
+/// served, a release of yesterday, an administrator's own: newer than the
+/// version that runs, and older than the minimum.
+pub(crate) fn below_the_minimum(at: &Path) -> Updated {
+    let second = at.join("second");
+    let [_, today] = versions();
+    let (yesterday, lowered) = (days_before(&today, 1), days_before(&today, 2));
+    let disk = on_a_disk_as(at, &lowered);
+    let (_, after) = version_built(&second, AFTER, (true, &yesterday));
+    assert_eq!(after, yesterday, "the version asked for");
+    minimum_kept(at, &today);
+    let published = released(at, &second, &after);
     Updated {
         disk,
-        served: Secure::with_identity(&published, at, &world.clock),
-        before,
+        served: served_from(&published, at),
+        before: lowered,
         after,
     }
+}
+
+/// A machine of `at` built as the version `version` -- an older release --
+/// on a disk ([`laid`]); the second build's keys the first's. The disk.
+fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
+    let (first, second) = (at.join("first"), at.join("second"));
+    let (fitted, built) = version_built(&first, "", (true, version));
+    assert_eq!(built, version, "the version asked for");
+    the_keys_of(&first, &second);
+    laid(at, &first, (&fitted, version))
+}
+
+/// The disk of `at` the build in `first` is started from, its UKI `fitted`
+/// -- the build's, the test's daemon fitted in -- of `version`, its system
+/// in slot A, and beside the UKI on the ESP the manifest that proves its
+/// version, signed for that UKI, as every disk a build lays carries one
+/// (decision 0078). The disk.
+fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str)) -> PathBuf {
+    let disk = at.join("disk.qcow2");
+    around(&disk, fitted, b"", Starting::Built(&output(first, "efi")));
+    let kept = at.join("kept.manifest");
+    std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
+    on_the_esp(
+        &disk,
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                kept.display().to_string(),
+                format!("::/{}", atomos_image::disk::boot_manifest(version)),
+            ],
+        )],
+    );
+    std::fs::remove_file(&kept).expect("the copy removed");
+    disk
+}
+
+/// A machine of `at` on trial below its TPM's minimum (decision 0078): built
+/// as a version of two days before, its TPM's minimum today's, its UKI on
+/// the ESP with three tries -- as an older image put in place to be started
+/// on trial is -- started, on QEMU's network alone, its daemon told the
+/// claims the trial breaks. The machine, and the version it is.
+pub(crate) fn on_trial_below_the_minimum(at: &Path) -> (Machine, String) {
+    let [_, today] = versions();
+    let lowered = days_before(&today, 2);
+    let machine = started_on_trial(at, &lowered, &[(&lowered, "+3")], Beside::RenamedWithIt);
+    (machine, lowered)
+}
+
+/// [`on_trial_below_the_minimum`], and the version before it on the ESP
+/// as the writer leaves it, ranked below with its one fallback boot to
+/// count, `+1` -- named for a version of three days before, the same UKI's
+/// copy with no manifest beside it: the one below the minimum, the other
+/// proven by nothing on trial, so that the check fails on each. The
+/// machine, the version on trial and the name of the version before.
+fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> (Machine, [String; 2]) {
+    let [_, today] = versions();
+    let (lowered, before) = (days_before(&today, 2), days_before(&today, 3));
+    let machine = started_on_trial(
+        at,
+        &lowered,
+        &[(&lowered, "+3"), (&before, "+1")],
+        Beside::RenamedWithIt,
+    );
+    (machine, [lowered, before])
+}
+
+/// The breaker of the name nothing signs (decision 0078): a machine of `at`
+/// on trial, built as a version of two days before -- an older release, its
+/// signatures valid -- whose UKI was renamed on the ESP to today's version,
+/// newer than the TPM's minimum, with three tries, and the manifest signed
+/// for it renamed with it, as an older image put in place under a newer
+/// name to be started on trial is; started as [`on_trial_below_the_minimum`]
+/// is. The machine, the version its manifest is signed for and the name it
+/// was given.
+pub(crate) fn on_trial_renamed_newer(at: &Path) -> (Machine, [String; 2]) {
+    let [_, today] = versions();
+    let lowered = days_before(&today, 2);
+    let machine = started_on_trial(at, &lowered, &[(&today, "+3")], Beside::RenamedWithIt);
+    (machine, [lowered, today])
+}
+
+/// The breaker of the manifest taken away (decision 0078): a machine of
+/// `at` on trial, built as a version of two days before, whose UKI was
+/// renamed on the ESP to today's version, newer than the TPM's minimum,
+/// with three tries -- and the manifest signed for it deleted rather than
+/// renamed with it, so that no manifest names the UKI another version than
+/// its name; started as [`on_trial_below_the_minimum`] is, its TPM's
+/// minimum anchored by a proven version's day. The machine and the name the
+/// UKI was given.
+pub(crate) fn on_trial_renamed_newer_without_its_manifest(at: &Path) -> (Machine, String) {
+    let [_, today] = versions();
+    let lowered = days_before(&today, 2);
+    let machine = started_on_trial(at, &lowered, &[(&today, "+3")], Beside::TakenAway);
+    (machine, today)
+}
+
+/// Review 3's breaker of the name a check reads past (decision 0078): a
+/// machine of `at`, built as a version of two days before, its TPM's
+/// minimum today's -- anchored -- whose ESP holds today's version as a
+/// newer release lays it, `atomos_<today>.efi` beside the manifest signed
+/// for it, naming its own system; and the older UKI written as
+/// `atomos_<today>+x.efi`, a suffix systemd-boot does not count, made
+/// `loader.conf`'s `default`: started uncounted, its entry named for
+/// today's version. The genuine UKI here is a copy of the older one, its
+/// manifest signed for another root hash, as a newer build's names its
+/// own. Started on QEMU's network alone. The machine, and the name
+/// today's version is given.
+pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) {
+    let [_, today] = versions();
+    let lowered = days_before(&today, 2);
+    let first = at.join("first");
+    let disk = on_a_disk_as(at, &lowered);
+    let read = |file: &str| std::fs::read(output(&first, file)).expect("the build's output");
+    let genuine = read("efi");
+    let signed = atomos_update::manifest::read(signed_for(&first, &today, &genuine).as_bytes())
+        .expect("the manifest");
+    let mut manifest = signed.manifest;
+    manifest.root_hash[0] ^= 0xff;
+    let kept = at.join("today.manifest");
+    std::fs::write(
+        &kept,
+        manifest.signed(&administrator_key()).expect("signed"),
+    )
+    .expect("the manifest");
+    let conf = at.join("loader.conf");
+    std::fs::write(&conf, "default atomos_*+x.efi\n").expect("loader.conf");
+    let linux = |name: &str| format!("::/{}/{name}", atomos_image::disk::BOOT_IMAGES);
+    on_the_esp(
+        &disk,
+        &[
+            (
+                "/usr/bin/mren",
+                vec![
+                    format!("::/{}", atomos_image::disk::boot_image(&lowered)),
+                    linux(&format!("atomos_{today}+x.efi")),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    linux(&format!("atomos_{today}+x.efi")),
+                    format!("::/{}", atomos_image::disk::boot_image(&today)),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    kept.display().to_string(),
+                    format!("::/{}", atomos_image::disk::boot_manifest(&today)),
+                ],
+            ),
+            ("/usr/bin/mmd", vec!["::/loader".to_owned()]),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    conf.display().to_string(),
+                    "::/loader/loader.conf".to_owned(),
+                ],
+            ),
+        ],
+    );
+    for copied in [&kept, &conf] {
+        std::fs::remove_file(copied).expect("the copy removed");
+    }
+    minimum_kept(at, &today);
+    let card = Card {
+        mac: "52:54:00:00:06:01",
+        netdev: "user,ipv6=off",
+        slot: Some(0x10),
+    };
+    let failing = ["updates:floor", "updates:blessed", "updates:slot"];
+    let machine = Machine::boot_disk_wired(
+        &enrolled_firmware(&first.join("keys"), at),
+        Disk::of(&disk).failing(&failing),
+        at,
+        MEMORY,
+        &[card],
+    );
+    (machine, today)
+}
+
+/// What `machine` -- [`uncounted_under_an_irregular_name`], its entry named
+/// for `named` -- said once its boot was reported: `atomos-init` taking no
+/// version from the entry systemd-boot started, the check of the boot's
+/// assessment failing for a version it cannot name, nothing raised, and
+/// the machine started once.
+pub(crate) fn refused_under_an_irregular_name(machine: &Machine, named: &str) -> String {
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        plain(said).contains("TESTD summary")
+    }));
+    // In whichever case systemd-boot gives the entry's name.
+    let lower = said.to_ascii_lowercase();
+    for told in [
+        format!(
+            "systemd-boot started the entry \"atomos_{}+x.efi\", which begins as a version's \
+             uki's name and is not one",
+            named.to_ascii_lowercase()
+        ),
+        "/etc/os-release says no image_version".to_owned(),
+    ] {
+        assert!(lower.contains(&told), "{told}:\n{}", tail(&said));
+    }
+    assert!(
+        !said.contains("atomos-init: the version is"),
+        "a version taken from the entry:\n{}",
+        tail(&said)
+    );
+    assert!(
+        !said.contains("is marked good: the minimum version this machine's TPM holds is raised"),
+        "raised:\n{}",
+        tail(&said)
+    );
+    assert!(
+        !reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:floor ")),
+        "the minimum's check held:\n{}",
+        tail(&said)
+    );
+    assert!(
+        !said.contains("reboot: Restarting system"),
+        "{}",
+        tail(&said)
+    );
+    said
+}
+
+/// What becomes of the manifest beside a UKI renamed to another version's
+/// name on the ESP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beside {
+    /// Renamed with it, as an older UKI put back under a newer name keeps
+    /// its own.
+    RenamedWithIt,
+    /// Deleted, so that nothing beside the UKI names another version.
+    TakenAway,
+}
+
+/// A machine of `at` built as the version `built`, its UKI then named on
+/// the ESP as `named` says, its manifest as `beside` says ([`counted`]),
+/// its TPM's minimum today's, started on QEMU's network alone, its daemon
+/// told the claims a trial below the minimum breaks.
+fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Beside) -> Machine {
+    let [_, today] = versions();
+    let disk = on_a_disk_as(at, built);
+    counted(&disk, built, named, beside);
+    minimum_kept(at, &today);
+    let card = Card {
+        mac: "52:54:00:00:06:01",
+        netdev: "user,ipv6=off",
+        slot: Some(0x10),
+    };
+    let failing = ["updates:floor", "updates:blessed", "updates:slot"];
+    Machine::boot_disk_wired(
+        &enrolled_firmware(&at.join("first/keys"), at),
+        Disk::of(&disk).failing(&failing),
+        at,
+        MEMORY,
+        &[card],
+    )
+}
+
+/// The UKI of `version` on `disk`'s ESP -- the test's, with its parts --
+/// named as one systemd-boot counts the starts of, each of `named` a
+/// version and its count, `+3` or `+1`, as `atomos-update` names a version
+/// it wrote and the one it ranked below: the first by renaming it -- and,
+/// where it is another version's name, the manifest beside it renamed with
+/// it or deleted, as `beside` says -- each after by a copy of it, with no
+/// manifest. Renamed in place, as the
+/// writer renames the running UKI: atomos's FAT writer dates every entry,
+/// as the firmware's driver asks of one systemd-boot renames to count a
+/// try. A slot keeps the version's own name: a partition's carries no
+/// count.
+fn counted(disk: &Path, version: &str, named: &[(&str, &str)], beside: Beside) {
+    let image = |(version, count): (&str, &str)| {
+        format!(
+            "::/{}/atomos_{version}{count}.efi",
+            atomos_image::disk::BOOT_IMAGES
+        )
+    };
+    let (first, copies) = named.split_first().expect("a name at least");
+    let mut steps = vec![(
+        "/usr/bin/mren",
+        vec![
+            format!("::/{}", atomos_image::disk::boot_image(version)),
+            image(*first),
+        ],
+    )];
+    let manifest = format!("::/{}", atomos_image::disk::boot_manifest(version));
+    match beside {
+        Beside::RenamedWithIt if first.0 != version => steps.push((
+            "/usr/bin/mren",
+            vec![
+                manifest,
+                format!("::/{}", atomos_image::disk::boot_manifest(first.0)),
+            ],
+        )),
+        Beside::RenamedWithIt => {}
+        Beside::TakenAway => steps.push(("/usr/bin/mdel", vec![manifest])),
+    }
+    for copy in copies {
+        steps.push(("/usr/bin/mcopy", vec![image(*first), image(*copy)]));
+    }
+    on_the_esp(disk, &steps);
+}
+
+/// Each of `steps` -- an mtools program and its arguments -- done inside
+/// `disk`'s ESP, where the partition table says it lies; the qcow2 disk
+/// read out raw for them with `qemu-img` and written back.
+fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
+    use std::io::Read as _;
+    let raw = disk.with_extension("raw");
+    let converted = |from: &Path, (format, to): (&str, &Path)| {
+        let out = std::process::Command::new("/usr/bin/qemu-img")
+            .args(["convert", "-O", format])
+            .args([from, to])
+            .output()
+            .expect("qemu-img runs");
+        assert!(
+            out.status.success(),
+            "{} as {format}: {out:?}",
+            from.display()
+        );
+    };
+    converted(disk, ("raw", &raw));
+    let mut front = vec![0; 34 * 512];
+    std::fs::File::open(&raw)
+        .and_then(|mut file| file.read_exact(&mut front))
+        .expect("the disk's table");
+    let esp = gpt::read(&front)
+        .expect("a partition table")
+        .held()
+        .into_iter()
+        .find(|partition| partition.kind == Kind::EfiSystem.guid())
+        .expect("an ESP");
+    let esp = format!("{}@@{}", raw.display(), esp.first * 512);
+    for (tool, arguments) in steps {
+        let out = std::process::Command::new(tool)
+            .arg("-i")
+            .arg(&esp)
+            .args(arguments)
+            .output()
+            .expect("mtools run");
+        assert!(out.status.success(), "{tool} {arguments:?}: {out:?}");
+    }
+    converted(&raw, ("qcow2", disk));
+    std::fs::remove_file(&raw).expect("the copy removed");
+}
+
+/// What `machine` -- [`on_trial_below_the_minimum`], named `lowered` --
+/// said on trial, and on the start after it: the check of the boot's
+/// assessment failed for the minimum, the version never marked good, and
+/// the machine started again at once, a try counted off -- two boots
+/// within less than the trial window, which a boot that hangs alone waits
+/// out (decision 0078).
+pub(crate) fn fell_back_below_the_minimum(machine: &Machine, lowered: &str) -> String {
+    let started = format!("atomos-init: the version is {lowered}");
+    // The trial window, a quarter of an hour as a scenario is.
+    assert_eq!(atomos_config::schema::update::TRIAL_WINDOW, "15min");
+    let two_boots = Timeout::Boot.duration() * 2;
+    assert!(two_boots < Timeout::Scenario.duration(), "{two_boots:?}");
+    let said =
+        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    assert!(
+        said.matches(&started).count() >= 2,
+        "not started again within {two_boots:?}, less than the trial window:\n{}",
+        tail(&said)
+    );
+    let first = &said[..said.rfind(&started).unwrap_or(said.len())];
+    assert!(
+        first.contains(&format!(
+            "{lowered} runs, and this machine's TPM holds a minimum version of"
+        )),
+        "{}",
+        tail(first)
+    );
+    assert!(
+        first.contains("reboot: Restarting system"),
+        "{}",
+        tail(first)
+    );
+    assert!(
+        !reported(first)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "marked good below the minimum:\n{}",
+        tail(first)
+    );
+    said
+}
+
+/// What `machine` -- [`on_trial_renamed_newer`], signed as `signed` and
+/// named `named` -- said on trial, and on the start after it: `atomos-init`
+/// telling the name it was started under, the check of the boot's
+/// assessment refusing it for the manifest renamed with it, signed for
+/// another version, the version never marked good, and the machine started
+/// again at once, a try counted off.
+pub(crate) fn fell_back_misnamed(machine: &Machine, [signed, named]: [&str; 2]) -> String {
+    let started = format!("atomos-init: the version is {named}");
+    let two_boots = Timeout::Boot.duration() * 2;
+    let said =
+        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    assert!(
+        said.matches(&started).count() >= 2,
+        "not started again within {two_boots:?}:\n{}",
+        tail(&said)
+    );
+    let first = &said[..said.rfind(&started).unwrap_or(said.len())];
+    for told in [
+        format!(
+            "systemd-boot started the UKI named for {named}, and the manifest beside it is \
+             signed for {signed}"
+        ),
+        "reboot: Restarting system".to_owned(),
+    ] {
+        assert!(first.contains(&told), "{told}:\n{}", tail(first));
+    }
+    assert!(
+        !reported(first)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "marked good under a name it was not signed as:\n{}",
+        tail(first)
+    );
+    said
+}
+
+/// What `machine` -- [`on_trial_renamed_newer_without_its_manifest`],
+/// named `named` -- said on trial, and on the start after it: the check of
+/// the boot's assessment refusing it for the manifest that is not there
+/// once the minimum is anchored, the version never marked good, and the
+/// machine started again at once, a try counted off (decision 0078).
+pub(crate) fn fell_back_unproven(machine: &Machine, named: &str) -> String {
+    let started = format!("atomos-init: the version is {named}");
+    let two_boots = Timeout::Boot.duration() * 2;
+    let said =
+        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    assert!(
+        said.matches(&started).count() >= 2,
+        "not started again within {two_boots:?}:\n{}",
+        tail(&said)
+    );
+    let first = &said[..said.rfind(&started).unwrap_or(said.len())];
+    for told in [
+        format!("no manifest an administrator signed for {named} lies beside its UKI"),
+        "was raised by a version a manifest proved".to_owned(),
+        "reboot: Restarting system".to_owned(),
+    ] {
+        assert!(first.contains(&told), "{told}:\n{}", tail(first));
+    }
+    assert!(
+        !reported(first)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok updates:blessed ")),
+        "marked good with its manifest taken away:\n{}",
+        tail(first)
+    );
+    said
+}
+
+/// Decision 0067, stage 3: a machine of `at` on trial, the check of the
+/// boot's assessment failing on the version on trial and on the version
+/// before -- the one below the TPM's minimum, the other proven by no
+/// manifest on trial, as a fault of the machine's own fails both
+/// ([`on_trial_below_the_minimum_and_the_version_before`]) --
+/// and what it said: the version on trial
+/// started three times, each start ended by the check, then the version
+/// before once, its one try; and there, no version keeping a try, the
+/// machine stays -- said by `atomos-init` and by the unit that would start
+/// it again, at the highest priority -- and starts no more within a
+/// minute after: a stable state a person is told of, never a loop of
+/// restarts (decision 0067).
+pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
+    let (machine, [lowered, before]) = on_trial_below_the_minimum_and_the_version_before(at);
+    let (lowered, before) = (lowered.as_str(), before.as_str());
+    // Every start says the name it was started under: the version on trial
+    // three times, then the copy, named for the version before, once.
+    let started = format!("atomos-init: the version is {lowered}");
+    let as_before = format!("atomos-init: the version is {before}");
+    let stays = "no version on the ESP has a try left";
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        let said = plain(said);
+        after_the_last(&said, &as_before).matches(stays).count() >= 2
+    }));
+    assert_eq!(said.matches(&started).count(), 3, "{}", tail(&said));
+    assert_eq!(said.matches(&as_before).count(), 1, "{}", tail(&said));
+    assert!(
+        said[..said.find(&as_before).unwrap_or(0)].contains(&format!(
+            "{lowered} runs, and this machine's TPM holds a minimum version of"
+        )),
+        "{}",
+        tail(&said)
+    );
+    let last = after_the_last(&said, &as_before);
+    assert!(
+        last.contains(&format!(
+            "no manifest an administrator signed for {before} lies beside its UKI"
+        )),
+        "{}",
+        tail(last)
+    );
+    for who in [
+        "atomos-init: the version is counted",
+        "atomos-update: the version that runs",
+    ] {
+        assert!(
+            last.contains(who) && last.contains(stays),
+            "{who}:\n{}",
+            tail(last)
+        );
+    }
+    // Started no more: neither version again.
+    let starts = |said: &str| said.matches(&started).count() + said.matches(&as_before).count();
+    let after =
+        plain(&machine.waiting_for(Timeout::Start.duration(), |said| starts(&plain(said)) > 4));
+    let restarted = after_the_last(&after, stays);
+    assert!(
+        starts(&after) == 4 && !restarted.contains("reboot: Restarting system"),
+        "started again with no try left:\n{}",
+        tail(&after)
+    );
+}
+
+/// A machine of `at` taking an update, as [`updated`] makes it, whose TPM
+/// holds no counter of atomos's and an owner authorization another system
+/// set: its first start cannot define the counter.
+pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
+    let update = updated(at, Update::AsReleased);
+    seeded(at, &[("tpm2_changeauth", &["-c", "o", "another-system-s"])]);
+    update
+}
+
+/// What `machine` -- [`with_the_tpm_s_owner_elsewhere`] -- said once its
+/// boot was reported: the cause named, by the unit that reads the minimum
+/// and by the writer, and nothing fetched or written.
+pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, machine: &Machine) -> String {
+    let cause = "its owner hierarchy has an authorization value";
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        plain(said).matches(cause).count() >= 2
+    }));
+    assert!(
+        said.contains("the TPM refused to define the minimum version's counter"),
+        "{}",
+        tail(&said)
+    );
+    assert_eq!(update.systems_fetched(), 0, "written without the minimum");
+    assert_eq!(said.matches("atomos-init: the version is").count(), 1);
+    said
+}
+
+/// A machine of `at` taking an update, as [`updated`] makes it, whose TPM
+/// had a counter of another program's counted thirty days past tomorrow and
+/// taken away: its first start defines atomos's above it, ahead of the
+/// clock (decision 0078, "The residual risk").
+pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
+    let update = updated(at, Update::AsReleased);
+    let ahead = atomos_update::floor::day_of(&update.before)
+        .expect("a day")
+        .days_later(31);
+    let other = "0x1800200";
+    let attributes = format!("{:#x}", atomos_image::floor::ATTRIBUTES);
+    let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
+    let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
+    let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
+    for _ in 0..atomos_image::floor::count(ahead.number()) {
+        seed.push(("tpm2_nvincrement", &increment));
+    }
+    seed.push(("tpm2_nvundefine", &undefine));
+    seeded(at, &seed);
+    update
+}
+
+/// What `machine` -- [`with_a_counter_ahead`] -- said once the version its
+/// update brings started: the minimum said ahead of the clock, the update
+/// written all the same, started and marked good.
+pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, machine: &Machine) -> String {
+    let started = format!("atomos-init: the version is {}", update.after);
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        after_the_last(&plain(said), &started).contains("TESTD summary")
+    }));
+    assert!(said.contains("after tomorrow"), "{}", tail(&said));
+    assert!(
+        said.contains("The minimum is not enforced"),
+        "{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains(&format!(
+            "{}, signed by tester, is written into",
+            update.after
+        )),
+        "{}",
+        tail(&said)
+    );
+    let booted = after_the_last(&said, &started).to_owned();
+    held(&booted, &["updates:blessed", "updates:slot"]);
+    assert_eq!(update.systems_fetched(), 1);
+    booted
+}
+
+/// The TPM of the machine started in `at` -- swtpm, its state in `at`'s
+/// `tpm`, as the test kit keeps it -- given `seed` before the machine first
+/// starts: each a tool of `tpm2-tools` and its arguments, each to succeed.
+fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
+    let state = at.join("tpm");
+    std::fs::create_dir_all(&state).expect("the TPM's state");
+    let socket = at.join("seeding.sock");
+    let mut tpm = std::process::Command::new("/usr/bin/swtpm")
+        .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
+        .arg(format!("--tpmstate=dir={}", state.display()))
+        .arg(format!("--server=type=unixio,path={}", socket.display()))
+        .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+        .spawn()
+        .expect("swtpm starts");
+    let until = std::time::Instant::now() + Timeout::Start.duration();
+    while !socket.exists() {
+        assert!(std::time::Instant::now() < until, "swtpm did not listen");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for (tool, arguments) in seed {
+        let out = std::process::Command::new(tool)
+            .args(*arguments)
+            .env("TPM2TOOLS_TCTI", format!("swtpm:path={}", socket.display()))
+            .output()
+            .expect("the tool runs");
+        assert!(out.status.success(), "{tool}: {out:?}");
+    }
+    let _ = tpm.kill();
+    let _ = tpm.wait();
+}
+
+/// The TPM of the machine started in `at` ([`seeded`]), its minimum version
+/// raised to the day of `version` by the commands the units run
+/// (`atomos_image::floor`), before the machine first starts.
+fn minimum_kept(at: &Path, version: &str) {
+    use atomos_image::floor;
+    let left = at.join("seeded");
+    std::fs::create_dir_all(&left).expect("a directory");
+    let day = atomos_update::floor::day_of(version).expect("a day");
+    let at_left = left.display().to_string();
+    let target = format!("echo {}", floor::count(day.number()));
+    let read = floor::read_commands(&at_left, 0);
+    let raise = floor::raise_commands(&at_left, &target, 0);
+    seeded(at, &[("sh", &["-c", &read]), ("sh", &["-c", &raise])]);
+    let public = std::fs::read_to_string(left.join(floor::PUBLIC)).expect("read");
+    let count = std::fs::read(left.join(floor::COUNT)).expect("read");
+    assert_eq!(
+        floor::read(&public, &count).map(atomos_update::floor::day),
+        Ok(day)
+    );
 }
 
 /// The updater's claims held, as what the machine `said` reports -- its

@@ -227,6 +227,8 @@ pub fn resolve(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> 
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // Every name the machine and its networks resolve (Q-383).
+    systemd::boot_critical(build.image, UNIT)?;
     systemd::harden(build.image, &HARDENED)?;
 
     // Debian's helper runs before Unbound starts: it copies the root's keys

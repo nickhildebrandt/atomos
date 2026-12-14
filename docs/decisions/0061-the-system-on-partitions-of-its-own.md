@@ -282,8 +282,11 @@ Part 3, updates and boot counting, 2026-12-13:
   in its UKI's name on the ESP, `EFI/Linux/atomos_<version>.efi`, which
   systemd-boot says it started (`LoaderEntrySelected`) -- since decision
   0067 no longer in the slot's partitions' names -- never in the UKI's or
-  the system's
-  bytes, which stay the same for the same inputs. FAT32 holds such a name as
+  the system's bytes, which stay the same for the same inputs; since
+  decision 0078 the name is believed where the manifest an administrator
+  signed for that version, laid beside the UKI by the build, an
+  installation and the writer alike, names its bytes, as nothing signs a
+  name. FAT32 holds such a name as
   a long name beside an alias of its own (`atomos_init::esp::long_names`),
   written by the build's ESP writer and by `--beside`'s in place, and read
   back by both and by `atomos test`'s reader.

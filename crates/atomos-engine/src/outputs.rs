@@ -509,6 +509,7 @@ mod tests {
             held: written.verity,
             version: "20261209T0130Z",
             loader: b"MZ",
+            proof: None,
         }
     }
 
@@ -794,6 +795,36 @@ pools:
                 .expect("read back");
             assert_eq!(read.uki, b"MZ uki");
             assert_eq!(read.members.map(String::from_utf8), expected.map(Ok));
+        }
+    }
+
+    #[test]
+    fn a_virtual_machine_s_disk_carries_the_manifest_that_proves_its_version() {
+        // Decision 0078: the disk the build writes lays the manifest its
+        // system carries beside the UKI, read back from the ESP under the
+        // version's name; a system without one lays none.
+        let directory = tempfile::tempdir().expect("a directory");
+        let proof = b"atomos-update 1\nproject office\n";
+        for (proof, expected) in [(Some(proof.as_slice()), Some(proof.to_vec())), (None, None)] {
+            super::write(
+                &config("target: vm\n"),
+                (
+                    b"MZ uki",
+                    atomos_image::disk::System { proof, ..system() },
+                    Some(&key(7)),
+                ),
+                &mut Files(directory.path().to_owned()),
+                &crate::progress::Silent,
+            )
+            .expect("written");
+            let esp =
+                atomos_image::read::esp(&directory.path().join("runner.qcow2")).expect("read back");
+            let laid = esp
+                .files
+                .into_iter()
+                .find(|(path, _)| *path == atomos_image::disk::boot_manifest("20261209T0130Z"))
+                .map(|(_, bytes)| bytes);
+            assert_eq!(laid, expected);
         }
     }
 

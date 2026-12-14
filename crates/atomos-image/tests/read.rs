@@ -235,6 +235,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
             held: held.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         }),
         data: Vec::new(),
         whole: None,
@@ -257,15 +258,19 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
             loader: b"MZ, systemd-boot".to_vec(),
         })
     );
-    // An update not yet started, its three tries all left: the newest, the
-    // one systemd-boot starts and counts -- its name kept, counter and all.
+    // An update not yet started, its three tries all left, beside a version
+    // that counts no boots: ranked below it, as systemd-boot 257 ranks an
+    // uncounted entry of the same version -- every UKI of atomos's says
+    // Debian's -- above a counted one. The reason the writer gives the
+    // version that runs boots to count before it puts an update in place
+    // (`atomos_update::esp::Esp::ranked_below`).
     layout.beside = &beside;
     let two = read_back(&layout, "two.qcow2");
-    assert_eq!(two.uki, newer);
+    assert!(differs(&two.uki, &first).is_none());
     let started = two.started.expect("started by systemd-boot");
     assert_eq!(
         (started.version.as_str(), started.name.as_str()),
-        ("20261210T0800Z", "atomos_20261210T0800Z+3-0.efi")
+        ("20261209T0130Z", "atomos_20261209T0130Z.efi")
     );
     // An update with no tries left, which never completed a boot: ranked
     // last, so the version before is the one the machine starts.
@@ -282,6 +287,19 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     assert_eq!(
         three.started.map(|started| started.name).as_deref(),
         Some("atomos_20261209T0130Z.efi")
+    );
+    // A newer version marked good, counting no boots: the newest of those
+    // that count none, the one the machine starts.
+    let blessed = [atomos_image::fat::File {
+        path: "EFI/Linux/atomos_20261210T0800Z.efi",
+        contents: &newer,
+    }];
+    layout.beside = &blessed;
+    let four = read_back(&layout, "four.qcow2");
+    assert_eq!(four.uki, newer);
+    assert_eq!(
+        four.started.map(|started| started.name).as_deref(),
+        Some("atomos_20261210T0800Z.efi")
     );
 }
 

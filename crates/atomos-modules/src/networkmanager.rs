@@ -201,6 +201,9 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
     // As the package's script enables them, which the package facility took
     // back: a service runs only through a module (Q-398).
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    // Every network the machine is on, and the way an update reaches it
+    // (Q-383): the daemon running, never a network reached.
+    systemd::boot_critical(build.image, UNIT)?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
     systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;

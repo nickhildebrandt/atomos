@@ -147,6 +147,35 @@ mod tests {
     }
 
     #[test]
+    fn a_module_of_several_files_is_one_module_of_the_table() {
+        // `src/systemd/` -- `mod.rs` and `sayable.rs` -- is the module
+        // `systemd`, so that what the unit module refuses reaches the epoch of
+        // every module that writes a unit through it; a file of a directory
+        // counted as a module of its own name would reach nobody's.
+        let table = include_str!(concat!(env!("OUT_DIR"), "/epochs.rs"));
+        // Each arm's comment: a module's ID, then what it reaches.
+        let arms: Vec<(&str, Vec<&str>)> = table
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('/')?.strip_prefix('/'))
+            .filter_map(|comment| comment.trim().split_once(": "))
+            .map(|(id, reached)| (id, reached.split(", ").collect()))
+            .collect();
+        let reached = |id: &str| {
+            arms.iter()
+                .find_map(|(arm, reached)| (*arm == id).then_some(reached.clone()))
+                .unwrap_or_else(|| panic!("{id} is not in the table:\n{table}"))
+        };
+        assert_eq!(reached("systemd-unit"), ["epochs", "systemd", "systemfile"]);
+        assert!(reached("ssh").contains(&"systemd"), "{table}");
+        for (id, reached) in &arms {
+            assert!(
+                !reached.contains(&"mod") && !reached.contains(&"sayable"),
+                "{id}: {reached:?}"
+            );
+        }
+    }
+
+    #[test]
     fn each_unit_a_package_brings_is_decided_by_one_module_at_most() {
         // The build names the module that runs a unit it left disabled
         // (Q-398): a unit two modules claimed would name either, and one a

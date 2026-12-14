@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
-use atomos_vault::administrator::Administrator;
+use atomos_vault::administrator::{Administrator, Day};
 
 use crate::settings::Settings;
 
@@ -36,7 +36,8 @@ pub const VERIFIED_ROOT: &str = "root";
 /// Where the kernel lists its block devices.
 const BLOCK: &str = "sys/class/block";
 
-/// Where `atomos-init` writes the version the machine runs.
+/// Where `atomos-init` writes the version the machine runs: the name of the
+/// UKI systemd-boot started.
 const OS_RELEASE: &str = "etc/os-release";
 
 /// Where the ESP the machine started from is mounted (decision 0061).
@@ -80,20 +81,65 @@ pub enum Error {
          UKI, which atomos-init names it by"
     )]
     Unversioned,
-    /// No UKI of the running version that names a root hash.
+    /// What `atomos-init` recorded of the root hash is not one.
     #[error(
-        "no UKI of the running version on the ESP names a root hash: this machine was not \
-         started from a slot, and an update is written only beside one"
+        "{} holds no root hash as atomos-init writes it: what the system was verified against \
+         is not known, so no version it runs is proven, and an update is written only beside a \
+         system that is",
+        path.display()
     )]
-    Unrooted,
-    /// The ESP's UKIs could not be listed.
-    #[error(transparent)]
-    Esp(#[from] crate::esp::Error),
+    Unrooted {
+        /// The record.
+        path: PathBuf,
+    },
+    /// A file it records could not be written.
+    #[error("writing {}", path.display())]
+    Write {
+        /// Which.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The record of the last version proven and marked good is not one.
+    #[error(
+        "{} holds no version on a line, as atomos-update floor raise records the last version \
+         proven and marked good: while the minimum is ahead of the clock, the check of the \
+         boot's assessment fails for it, closed, until a version marked good records itself \
+         again",
+        path.display()
+    )]
+    Unrecorded {
+        /// The record.
+        path: PathBuf,
+    },
     /// Not started from a slot of a disk the kernel knows.
     #[error("{why}: the machine runs from no slot an update could leave alone")]
     Slotless {
         /// What was found instead.
         why: String,
+    },
+    /// The minimum version the TPM holds could not be read, or is not the
+    /// counter's.
+    #[error(
+        "the minimum version this machine's TPM holds, as atomos-update-floor.service read it \
+         into {}",
+        atomos_image::floor::DIRECTORY
+    )]
+    Floor(#[source] atomos_image::floor::Error),
+    /// The minimum version the TPM holds was not read.
+    #[error(
+        "the minimum version this machine's TPM holds was not read: atomos-update-floor.service \
+         left nothing readable at {} -- the unit has not run, or what is there is not its -- \
+         and nothing is judged without it",
+        path.display()
+    )]
+    Unfloored {
+        /// What was not there.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
     },
     /// A disk whose table atomos does not edit.
     #[error("the table of {}", disk.display())]
@@ -167,6 +213,15 @@ pub struct Disk {
     pub slots: [Slot; 2],
 }
 
+/// The version the machine runs, and what proves it (decision 0078).
+#[derive(Debug)]
+pub struct Runs {
+    /// The name of the UKI systemd-boot started ([`Machine::version`]).
+    pub version: String,
+    /// Who signed the manifest that proves it, or why none does.
+    pub proof: Result<String, crate::proof::Unproven>,
+}
+
 impl Machine {
     /// The machine under `root`: `/`, or a test's directory.
     #[must_use]
@@ -209,7 +264,9 @@ impl Machine {
     }
 
     /// The version the machine runs, as `atomos-init` wrote it into
-    /// `/etc/os-release` from the name of the UKI it started from.
+    /// `/etc/os-release` from the name of the UKI it started from: a name
+    /// nothing signs, which [`Machine::runs`] holds to the manifest signed
+    /// for it before anything is judged by it (decision 0078).
     ///
     /// # Errors
     ///
@@ -225,36 +282,199 @@ impl Machine {
             .ok_or(Error::Unversioned)
     }
 
-    /// The root hash the running system was verified against: what the
-    /// signed command line of the running version's UKI on the ESP names --
-    /// the UKI that started it. Read there, and not from `/proc/cmdline`,
-    /// which the writer's sandbox does not show (`ProcSubset=pid`).
+    /// The version the machine runs ([`Machine::version`]), and whether the
+    /// manifest an administrator signed for it, beside its UKI on the ESP,
+    /// proves it ([`crate::proof`]): signed by one of the administrators
+    /// the image lists, for this project and machine, for that version, and
+    /// naming the root hash the running system was verified against
+    /// ([`Machine::root_hash`]) -- what booted, not a file on the ESP. None
+    /// there is refused where the TPM's minimum is anchored
+    /// ([`atomos_image::floor::Floor::anchored`]).
     ///
     /// # Errors
     ///
-    /// As [`Machine::version`]; [`Error::Esp`], [`Error::Read`] or
-    /// [`Error::Unrooted`].
-    pub fn root_hash(&self) -> Result<[u8; 32], Error> {
+    /// What [`Machine::version`], [`Machine::settings`],
+    /// [`Machine::administrators`], [`Machine::floor`] and
+    /// [`Machine::root_hash`] refuse: what a proof is asked of, not the
+    /// proof.
+    pub fn runs(&self) -> Result<Runs, Error> {
         let version = self.version()?;
-        let esp = crate::esp::Esp::at(&self.path(ESP));
-        for (of, path) in esp.images_of_versions()? {
-            if of != version {
-                continue;
-            }
-            let image = std::fs::read(&path).map_err(|source| Error::Read { path, source })?;
-            let named = atomos_image::uki::carried(&image, atomos_image::uki::Section::Cmdline)
-                .ok()
-                .and_then(|line| std::str::from_utf8(line).ok())
-                .and_then(|line| {
-                    line.split_ascii_whitespace()
-                        .find_map(|word| word.strip_prefix("roothash="))
-                })
-                .and_then(|value| hex::decode(value).ok()?.try_into().ok());
-            if let Some(root_hash) = named {
-                return Ok(root_hash);
-            }
+        let settings = self.settings()?;
+        let administrators = self.administrators()?;
+        let floor = self.floor()?;
+        let anchored = floor.anchored().then(|| crate::floor::day(floor));
+        let booted = self.root_hash()?;
+        let proof = crate::proof::proven(
+            &crate::proof::Started {
+                version: &version,
+                booted: &booted,
+                esp: &self.path(ESP),
+            },
+            &crate::verifier::Ed25519 {
+                administrators: &administrators,
+            },
+            &settings,
+            anchored,
+        );
+        Ok(Runs { version, proof })
+    }
+
+    /// Whether chrony set the clock this start, as the unit that reads the
+    /// minimum asked it and recorded under
+    /// [`atomos_image::floor::DIRECTORY`] ([`atomos_image::floor::SYNCHRONISED`]):
+    /// what says the day the clock gives is today, and no firmware's clock
+    /// set back (decision 0078).
+    #[must_use]
+    pub fn synchronised(&self) -> bool {
+        use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
+        self.path(DIRECTORY.trim_start_matches('/'))
+            .join(SYNCHRONISED)
+            .is_file()
+    }
+
+    /// The last version a manifest proved and the machine marked good, as
+    /// `atomos-update floor raise` recorded it under
+    /// [`atomos_image::floor::STATE`] ([`Machine::record_proven`]): none
+    /// where nothing was recorded.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] for a record that does not read, and
+    /// [`Error::Unrecorded`] for one that is not a version on a line.
+    pub fn proven(&self) -> Result<Option<String>, Error> {
+        let path = self.proven_at();
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(source) => return Err(Error::Read { path, source }),
+        };
+        text.strip_suffix('\n')
+            .filter(|version| crate::floor::day_of(version).is_some())
+            .filter(|version| version.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+            .map(|version| Some(version.to_owned()))
+            .ok_or(Error::Unrecorded { path })
+    }
+
+    /// `version`, proven and marked good, recorded as the last such
+    /// ([`Machine::proven`]) where it is later than the one recorded, or
+    /// none or no version is: written beside and renamed over it, synced,
+    /// so that a power cut leaves the one or the other. Whether it was
+    /// recorded.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where it could not be written.
+    pub fn record_proven(&self, version: &str) -> Result<bool, Error> {
+        if self
+            .proven()
+            .ok()
+            .flatten()
+            .is_some_and(|recorded| recorded.as_str() >= version)
+        {
+            return Ok(false);
         }
-        Err(Error::Unrooted)
+        let path = self.proven_at();
+        let staged = path.with_extension("new");
+        let written = std::fs::File::create(&staged)
+            .and_then(|mut file| {
+                std::io::Write::write_all(&mut file, format!("{version}\n").as_bytes())?;
+                file.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&staged, &path))
+            .and_then(|()| {
+                path.parent().map_or(Ok(()), |directory| {
+                    std::fs::File::open(directory)?.sync_all()
+                })
+            });
+        written.map_err(|source| Error::Write { path, source })?;
+        Ok(true)
+    }
+
+    /// Where [`Machine::proven`] is recorded, under the root.
+    fn proven_at(&self) -> PathBuf {
+        self.path(atomos_image::floor::STATE.trim_start_matches('/'))
+            .join(atomos_image::floor::PROVEN)
+    }
+
+    /// The minimum version the machine's TPM holds, as its unit read it
+    /// into [`atomos_image::floor::DIRECTORY`] (decision 0078): read there,
+    /// as the writer's sandbox reaches no TPM, and held to be the counter
+    /// atomos defines by the Name the TPM gives it. Where the TPM refused
+    /// the unit, the cause it recorded ([`atomos_image::floor::refused`]) --
+    /// an index of another kind at the handle named before it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unfloored`] where the unit left nothing -- the unit has not
+    /// run -- and [`Error::Floor`] where the TPM refused it, or what it left
+    /// is not the counter.
+    pub fn floor(&self) -> Result<atomos_image::floor::Floor, Error> {
+        use atomos_image::floor::{COUNT, DIRECTORY, FAILED, PUBLIC, named, read, refused};
+        let directory = DIRECTORY.trim_start_matches('/');
+        let left = |file: &str| {
+            let path = self.path(&format!("{directory}/{file}"));
+            match std::fs::read(&path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(source) => Err(Error::Unfloored { path, source }),
+            }
+        };
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let public = left(PUBLIC)?;
+        if let Some(failed) = left(FAILED)? {
+            if let Some(public) = &public {
+                named(&text(public)).map_err(Error::Floor)?;
+            }
+            return Err(Error::Floor(refused(&text(&failed))));
+        }
+        let unfloored = |file: &str| Error::Unfloored {
+            path: self.path(&format!("{directory}/{file}")),
+            source: std::io::ErrorKind::NotFound.into(),
+        };
+        let public = public.ok_or_else(|| unfloored(PUBLIC))?;
+        let count = left(COUNT)?.ok_or_else(|| unfloored(COUNT))?;
+        read(&text(&public), &count).map_err(Error::Floor)
+    }
+
+    /// The minimum version the machine's TPM holds ([`Machine::floor`]), as
+    /// it stands on `today` -- by the clock chrony set, where the writer and
+    /// the raise judge it.
+    ///
+    /// # Errors
+    ///
+    /// What [`Machine::floor`] refuses.
+    pub fn minimum(&self, today: Day) -> Result<crate::floor::Minimum, Error> {
+        Ok(crate::floor::Minimum::of(self.floor()?, today))
+    }
+
+    /// The root hash the running system was verified against, as
+    /// `atomos-init` recorded it at [`atomos_init::slot::ROOT_HASH`] from
+    /// what it gave dm-verity -- the root hash of the signed command line of
+    /// the UKI that booted, whatever its file on the ESP is named: what the
+    /// manifest of the version that runs is held to ([`crate::proof`]), and
+    /// what an update's is told apart from. Read there, and not from
+    /// `/proc/cmdline`, which the writer's sandbox does not show
+    /// (`ProcSubset=pid`), nor from a UKI on the ESP, which is a file chosen
+    /// by a name nothing signs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`], or [`Error::Unrooted`] for what is not one root
+    /// hash written as `atomos-init` writes it.
+    pub fn root_hash(&self) -> Result<[u8; 32], Error> {
+        let path = self.path(atomos_init::slot::ROOT_HASH);
+        let text = std::fs::read_to_string(&path).map_err(|source| Error::Read {
+            path: path.clone(),
+            source,
+        })?;
+        text.strip_suffix('\n')
+            .filter(|digits| {
+                digits
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            })
+            .and_then(|digits| hex::decode(digits).ok()?.try_into().ok())
+            .ok_or(Error::Unrooted { path })
     }
 
     /// The partitions the verified root reads, by the kernel's names for

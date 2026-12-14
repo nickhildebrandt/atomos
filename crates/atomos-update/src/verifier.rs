@@ -19,22 +19,40 @@ use crate::manifest::{NAMESPACE, Signature};
 
 /// What holds a manifest's signatures to the administrators who may sign.
 pub trait Verifier {
-    /// The administrator whose key made `signatures` over `statement`, for
-    /// an update: every signature the scheme requires and no other, each
-    /// over `statement`, by one administrator's key, on a day it signs on.
+    /// The administrator whose key made `signatures` over `statement`,
+    /// whatever day: every signature the scheme requires and no other, each
+    /// over `statement`, by one administrator's key. What proves the
+    /// version a UKI on the ESP is, long after the writer took it
+    /// ([`crate::proof`]): a signature that held does not stop holding.
     ///
     /// # Errors
     ///
     /// [`Refusal::Schemes`] for a set of signatures that is not this
     /// scheme's, [`Refusal::Tampered`] for one not over `statement` or not
-    /// for an update, [`Refusal::Signer`] for a key no administrator holds
-    /// or one that does not sign `today`.
+    /// for an update, [`Refusal::Signer`] for a key no administrator holds.
+    fn authenticated(
+        &self,
+        statement: &[u8],
+        signatures: &[Signature],
+    ) -> Result<&Administrator, Refusal>;
+
+    /// The administrator whose key made `signatures` over `statement`, for
+    /// an update: [`Verifier::authenticated`], by a key that signs `today`.
+    ///
+    /// # Errors
+    ///
+    /// What [`Verifier::authenticated`] refuses, and [`Refusal::Signer`]
+    /// for a key that does not sign `today`.
     fn signer(
         &self,
         statement: &[u8],
         signatures: &[Signature],
         today: Day,
-    ) -> Result<&Administrator, Refusal>;
+    ) -> Result<&Administrator, Refusal> {
+        let administrator = self.authenticated(statement, signatures)?;
+        administrator.signs_on(today).map_err(Refusal::Signer)?;
+        Ok(administrator)
+    }
 }
 
 /// One Ed25519 signature, OpenSSH's, by the key of one of the
@@ -46,11 +64,10 @@ pub struct Ed25519<'a> {
 }
 
 impl Verifier for Ed25519<'_> {
-    fn signer(
+    fn authenticated(
         &self,
         statement: &[u8],
         signatures: &[Signature],
-        today: Day,
     ) -> Result<&Administrator, Refusal> {
         let [Signature::Ed25519(signature)] = signatures else {
             return Err(Refusal::Schemes {
@@ -61,17 +78,14 @@ impl Verifier for Ed25519<'_> {
         signature
             .verify(NAMESPACE, statement)
             .map_err(Refusal::Tampered)?;
-        let administrator = self
-            .administrators
+        self.administrators
             .iter()
             .find(|administrator| &administrator.key == signature.signer())
             .ok_or_else(|| {
                 Refusal::Signer(atomos_vault::administrator::Error::Signer {
                     fingerprint: signature.signer().fingerprint(),
                 })
-            })?;
-        administrator.signs_on(today).map_err(Refusal::Signer)?;
-        Ok(administrator)
+            })
     }
 }
 
@@ -103,6 +117,7 @@ mod tests {
             verity: held,
             uki: held,
             expires: "2027-01-12".parse().expect("a day"),
+            purpose: crate::manifest::Purpose::Update,
         }
     }
 
@@ -144,5 +159,53 @@ mod tests {
             "the manifest is signed as \"\", and an update is taken signed as \"ed25519\": \
              nothing is written"
         );
+    }
+
+    #[test]
+    fn a_signature_holds_after_its_key_s_days_and_signs_for_an_update_within_them() {
+        let key = PrivateKey::generate().expect("a key");
+        let administrators = [Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        }];
+        let verifier = Ed25519 {
+            administrators: &administrators,
+        };
+        let statement = manifest().statement();
+        let signed = read(manifest().signed(&key).expect("signed").as_bytes()).expect("read");
+        // Past the key's days: no update is taken signed by it, and what it
+        // signed is still its signature.
+        let later = "2027-12-01".parse().expect("a day");
+        let refused = verifier
+            .signer(statement.as_bytes(), &signed.signatures, later)
+            .expect_err("expired");
+        assert!(
+            matches!(
+                refused,
+                Refusal::Signer(atomos_vault::administrator::Error::Expired { .. })
+            ),
+            "{refused:?}"
+        );
+        let authenticated = verifier
+            .authenticated(statement.as_bytes(), &signed.signatures)
+            .expect("nick's, whatever the day");
+        assert_eq!(authenticated.name, "nick");
+        // Over other lines, or by nobody listed: never.
+        let other = statement.replace("gw", "fw");
+        assert!(matches!(
+            verifier.authenticated(other.as_bytes(), &signed.signatures),
+            Err(Refusal::Tampered(_))
+        ));
+        let nobody = Ed25519 {
+            administrators: &[],
+        };
+        assert!(matches!(
+            nobody.authenticated(statement.as_bytes(), &signed.signatures),
+            Err(Refusal::Signer(
+                atomos_vault::administrator::Error::Signer { .. }
+            ))
+        ));
     }
 }

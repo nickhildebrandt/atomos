@@ -82,6 +82,9 @@ struct Ready {
     kept_in: PathBuf,
     /// What the build signs with.
     keys: Signing,
+    /// What signs the manifest that proves its version, for a machine that
+    /// takes updates (decision 0078).
+    proving: Option<crate::proof::Proving>,
     wants: Vec<atomos_engine::material::Want>,
     /// The devices whose pair the build made, and the public half of each
     /// one's server, for the files they are handed.
@@ -386,6 +389,35 @@ fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Si
     Ok(Signing { db, policy })
 }
 
+/// The key material the configuration wants, loaded from where the build
+/// keeps it and generated where it lacks, and the peers handed a pair of it.
+fn key_material(
+    route: &Route,
+    kept_in: &Path,
+    wants: &[atomos_engine::material::Want],
+    config: &mut atomos_config::schema::Config,
+) -> Result<(atomos_engine::material::Material, Vec<peers::Handed>)> {
+    if wants.is_empty() {
+        return Ok((atomos_engine::material::Material::default(), Vec::new()));
+    }
+    let given = route.step(
+        format!("Load key material from {}", kept_in.display()),
+        || {
+            let given = material::given(kept_in, wants)
+                .with_context(|| format!("reading the material in {}", kept_in.display()))?;
+            material::ready(kept_in, wants)
+                .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+            Ok::<_, anyhow::Error>(given)
+        },
+    )?;
+    let made = route.step("Generate key material", || {
+        atomos_engine::material::Material::produced(wants, &given)
+            .context("generating the key material")
+    })?;
+    let handed = peers::handed(config, &made);
+    Ok((made, handed))
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -426,29 +458,14 @@ fn ready(
     // is in the profiles that binding writes (Q-158).
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     let wants = atomos_engine::material::Material::wanted(&read.config);
-    let (made, handed) = if wants.is_empty() {
-        (atomos_engine::material::Material::default(), Vec::new())
-    } else {
-        let given = route.step(
-            format!("Load key material from {}", kept_in.display()),
-            || {
-                let given = material::given(&kept_in, &wants)
-                    .with_context(|| format!("reading the material in {}", kept_in.display()))?;
-                material::ready(&kept_in, &wants)
-                    .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-                Ok::<_, anyhow::Error>(given)
-            },
-        )?;
-        let made = route.step("Generate key material", || {
-            atomos_engine::material::Material::produced(&wants, &given)
-                .context("generating the key material")
-        })?;
-        let handed = peers::handed(&mut read.config, &made);
-        (made, handed)
-    };
+    let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
+    // The administrator's key a machine that takes updates has its version
+    // proven with, opened before anything takes minutes (decision 0078).
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let proving = crate::proof::of(config, (place.home(), asking), today)?;
     let members = members_key(config, own.as_ref(), place, route)?;
     let (booted, pools, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
@@ -505,6 +522,7 @@ fn ready(
         sandbox,
         kept_in,
         keys,
+        proving,
         wants,
         handed,
         servers,
@@ -660,6 +678,7 @@ pub(crate) fn build(
         sandbox,
         kept_in,
         keys,
+        proving,
         wants,
         handed,
         servers,
@@ -691,6 +710,7 @@ pub(crate) fn build(
             pools: pools.program.as_deref(),
             update: booted.update.as_deref(),
             threats: booted.threats.as_deref(),
+            prover: crate::proof::handed(proving.as_ref()),
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
@@ -854,27 +874,38 @@ fn placed_with_record(
 
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
-/// a slot, and the boot loader that starts it (decision 0061); the record;
-/// and the bill of materials made from it.
+/// a slot, and the boot loader that starts it (decision 0061); for a machine
+/// that takes updates, the manifest that proves its version, which an
+/// installation copies beside the UKI (decision 0078); the record; and the
+/// bill of materials made from it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
     system: &'a atomos_engine::build::System,
-) -> [(PathBuf, std::borrow::Cow<'a, [u8]>); 5] {
+) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
-    [
+    let mut beside = vec![
         (named.system(), Cow::Borrowed(system.image.as_slice())),
         (
             named.verity(),
             Cow::Borrowed(system.verity.partition.as_slice()),
         ),
         (named.loader(), Cow::Borrowed(system.loader.as_slice())),
+    ];
+    beside.extend(
+        system
+            .proof
+            .as_deref()
+            .map(|proof| (named.proof(), Cow::Borrowed(proof.as_bytes()))),
+    );
+    beside.extend([
         (named.record(), Cow::Owned(manifest.json().into_bytes())),
         (
             named.sbom(),
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
         ),
-    ]
+    ]);
+    beside
 }
 
 /// The engine's stages, each a step on the route; the first of them.
@@ -1603,6 +1634,7 @@ mod tests {
                 .expect("one block"),
                 version: "20261211T1200Z".to_owned(),
                 loader: b"MZ".to_vec(),
+                proof: None,
             },
             bytes: 1,
             material: Material::default(),
@@ -1749,6 +1781,20 @@ mod tests {
         assert_eq!(&*beside[2].1, built.system.loader.as_slice());
         assert_eq!(&*beside[3].1, built.manifest.json().as_bytes());
         assert_eq!(beside[4].0, named.sbom());
+        assert_eq!(
+            beside.len(),
+            5,
+            "no manifest for a machine that takes no updates"
+        );
+        // A machine that takes updates: the manifest that proves its
+        // version beside the loader, as an installation reads it.
+        let mut proven = built.system.clone();
+        proven.proof = Some("atomos-update 1\n".to_owned());
+        let beside = beside_the_images(&named, &built.manifest, &proven);
+        assert_eq!(beside[3].0, std::path::Path::new("out/gw.update-manifest"));
+        assert_eq!(&*beside[3].1, b"atomos-update 1\n");
+        assert_eq!(beside[4].0, named.record());
+        assert_eq!(beside.len(), 6);
     }
 
     #[test]

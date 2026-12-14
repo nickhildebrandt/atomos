@@ -32,7 +32,9 @@
 //!   its thirty days refused, and a version whose tries ran out not tried
 //!   again. Once one is written, the machine restarts into it.
 //! - **The boots counted**: systemd-boot starts the newest version's UKI,
-//!   counting a try off its name on each start; `systemd-bless-boot` takes
+//!   counting a try off its name on each start -- the running version's
+//!   given boots to count when a new one is written, as systemd-boot ranks
+//!   an uncounted entry of the same version above it; `systemd-bless-boot` takes
 //!   the count off once `boot-complete.target` is reached, which
 //!   `systemd-boot-check-no-failures` holds back while any unit failed. A
 //!   version whose three tries all end before that is sorted last, and the
@@ -55,7 +57,7 @@ use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{DIRECTORY, PACKAGED};
+use crate::systemd::{self, DIRECTORY};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -64,10 +66,11 @@ pub const ID: &str = "updates";
 /// `systemd-bless-boot` and the check that holds it back.
 const PACKAGES: &[&str] = &["systemd-boot"];
 
-/// The library `atomos-update` is linked against and the certificates its
-/// fetcher checks the update address's against, for a machine that takes
-/// its updates from one.
-const FETCHING: &[&str] = &["libssl3t64", "ca-certificates"];
+/// The library `atomos-update` is linked against, the certificates its
+/// fetcher checks the update address's against, and the tools its units
+/// keep the minimum version in the TPM with (decision 0078), for a machine
+/// that takes its updates from one.
+const FETCHING: &[&str] = &["libssl3t64", "ca-certificates", "tpm2-tools"];
 
 /// What holds `boot-complete.target` back while any unit failed.
 const CHECK: &str = "systemd-boot-check-no-failures.service";
@@ -120,7 +123,11 @@ impl Module for Updates {
             ),
             packages,
         )
-        .writes(Place::path(requiring(CHECK)));
+        .writes(Place::path(requiring(CHECK)))
+        .writes(Place::path(format!(
+            "{DIRECTORY}/{CHECK}.d/{}",
+            systemd::BOOT_CHECK
+        )));
         if let Some(published) = published {
             step = step
                 .declared("update.from", published.at)
@@ -136,10 +143,7 @@ impl Module for Updates {
         // What the step declared it installs: the fetcher's libraries
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
-        let linked = build
-            .image
-            .link(&requiring(CHECK), &format!("{PACKAGED}/{CHECK}"));
-        linked.map_err(|source| Error::tree(ID, "holding boot-complete.target back", source))?;
+        systemd::boot_critical(build.image, CHECK)?;
         let (Some(settings), Some(administrators)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -194,8 +198,8 @@ fn administrators(published: &Published) -> String {
         })
 }
 
-/// The link that makes `boot-complete.target` require `unit`, as its
-/// `RequiredBy=` asks `systemctl enable` for.
+/// The link that makes `boot-complete.target` require `unit`, as
+/// [`systemd::boot_critical`] makes it.
 fn requiring(unit: &str) -> String {
     format!("{DIRECTORY}/boot-complete.target.requires/{unit}")
 }

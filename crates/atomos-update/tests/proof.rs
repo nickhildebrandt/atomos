@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The version that runs, proven by the manifest beside its UKI (decision
+//! 0078): each way a proof holds, and each way it is refused -- none there,
+//! one that does not read, one nobody the image lists signed, one signed by
+//! a key whose days do not meet its own, one for another machine, one of
+//! another version renamed with its UKI, and one naming another system than
+//! the one that booted.
+
+mod common;
+
+use atomos_image::disk;
+use atomos_update::machine::Error;
+use atomos_update::proof::Unproven;
+use atomos_vault::administrator::PrivateKey;
+
+use common::{Machine, RUNNING, running_manifest, running_uki};
+
+/// Who signed the manifest that proves the version `machine` runs.
+fn proof(machine: &Machine) -> String {
+    machine
+        .updater()
+        .runs()
+        .expect("asked")
+        .proof
+        .unwrap_or_else(|unproven| panic!("unproven: {}", atomos_journal::said(&unproven)))
+}
+
+/// Why nothing proves the version `machine` runs.
+fn unproven(machine: &Machine) -> Unproven {
+    match machine.updater().runs().expect("asked").proof {
+        Ok(signer) => panic!("proven, signed by {signer}"),
+        Err(unproven) => unproven,
+    }
+}
+
+/// Where the manifest of the version that runs lies, under the root.
+fn manifest_at() -> String {
+    format!("efi/{}", disk::boot_manifest(RUNNING))
+}
+
+/// Where the UKI of `version` lies uncounted, under the root.
+fn image_at(version: &str) -> String {
+    format!("efi/{}", disk::boot_image(version))
+}
+
+/// [`running_manifest`], `changed`, signed by `machine`'s administrator and
+/// kept beside the UKI of the version that runs.
+fn kept(machine: &Machine, changed: impl FnOnce(&mut atomos_update::manifest::Manifest)) {
+    let mut manifest = running_manifest();
+    changed(&mut manifest);
+    machine.write(
+        &manifest_at(),
+        manifest.signed(&machine.key).expect("signed"),
+    );
+}
+
+#[test]
+fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted() {
+    let machine = Machine::new(None);
+    let runs = machine.updater().runs().expect("asked");
+    assert_eq!(runs.version, RUNNING);
+    assert_eq!(runs.proof.expect("proven"), "nick");
+    // No file on the ESP is read for it: under whatever name its UKI is --
+    // counted, ranked below a version the writer wrote -- or under none, the
+    // system that booted is the one the manifest names.
+    for renamed in [
+        Some(format!("atomos_{}+2-1.efi", RUNNING.to_ascii_lowercase())),
+        Some(format!("atomos_{RUNNING}+1.efi")),
+        None,
+    ] {
+        let linux = machine.path("efi/EFI/Linux");
+        for entry in std::fs::read_dir(&linux).expect("listed") {
+            let path = entry.expect("an entry").path();
+            if path.extension().is_some_and(|ending| ending == "efi") {
+                std::fs::remove_file(path).expect("taken away");
+            }
+        }
+        if let Some(name) = &renamed {
+            machine.write(&format!("efi/EFI/Linux/{name}"), running_uki());
+        }
+        assert_eq!(proof(&machine), "nick", "{renamed:?}");
+    }
+}
+
+#[test]
+fn a_record_of_the_system_that_booted_that_does_not_read_is_said_and_proves_nothing() {
+    let machine = Machine::new(None);
+    let record = atomos_init::slot::ROOT_HASH;
+    let running = hex::encode(common::RUNNING_ROOT);
+    // Not one root hash as atomos-init writes it: refused, not guessed.
+    for written in [
+        String::new(),
+        running.clone(),
+        // Capitals, which atomos-init never writes.
+        format!("{}\n", "AB".repeat(32)),
+        format!("{}\n", &running[2..]),
+        format!("{running}00\n"),
+        format!("{running}\n\n"),
+    ] {
+        machine.write(record, &written);
+        let unrooted = machine.updater().runs().expect_err("no root hash");
+        assert!(
+            matches!(&unrooted, Error::Unrooted { path } if path.ends_with(record)),
+            "{written:?}: {unrooted:?}"
+        );
+        assert!(
+            unrooted
+                .to_string()
+                .contains("holds no root hash as atomos-init writes it"),
+            "{}",
+            atomos_journal::said(&unrooted)
+        );
+    }
+    // None recorded at all -- an image whose atomos-init records none, or
+    // a writer not shown the record: said as the file that does not read.
+    std::fs::remove_file(machine.path(record)).expect("taken away");
+    assert!(matches!(machine.updater().runs(), Err(Error::Read { .. })));
+}
+
+#[test]
+fn a_version_with_no_manifest_beside_it_is_refused_once_the_minimum_is_anchored() {
+    // The minimum raised by a proven version, as every machine's is once
+    // its first boot was marked good: a UKI with no manifest beside it is
+    // one whose manifest was taken away, refused as one refused is.
+    let machine = Machine::new(None);
+    std::fs::remove_file(machine.path(&manifest_at())).expect("taken away");
+    let required = unproven(&machine);
+    assert!(
+        matches!(
+            &required,
+            Unproven::Required { version, minimum, .. }
+                if version == RUNNING && *minimum == "2026-12-01".parse().expect("a day")
+        ),
+        "{required:?}"
+    );
+    assert!(!required.absent());
+    let said = atomos_journal::said(&required);
+    assert!(
+        said.starts_with(&format!(
+            "no manifest an administrator signed for {RUNNING} lies beside its UKI, at "
+        )) && said.contains(
+            "this machine's minimum version, of 2026-12-01, was raised by a version a manifest \
+             proved"
+        ) && said.contains("a UKI without one is one whose manifest was taken away"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_version_with_no_manifest_beside_it_is_held_by_its_name_before_the_minimum_is_anchored() {
+    // The minimum at the first count a TPM gives, which no proven version
+    // raised: a disk an older build laid, or the manifest taken away
+    // before the first boot was marked good. The name is all there is.
+    let machine = Machine::new(None);
+    std::fs::remove_file(machine.path(&manifest_at())).expect("taken away");
+    machine.floor_count(1);
+    let absent = unproven(&machine);
+    assert!(absent.absent(), "{absent:?}");
+    let said = atomos_journal::said(&absent);
+    assert!(
+        said.starts_with(&format!(
+            "no manifest an administrator signed for {RUNNING} lies beside its UKI, at "
+        )) && said.contains("no version a manifest proves raised this machine's minimum yet"),
+        "{said}"
+    );
+    // And a minimum the unit did not read: no version said at all.
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    std::fs::remove_dir_all(machine.path(directory)).expect("removed");
+    assert!(matches!(
+        machine.updater().runs(),
+        Err(Error::Unfloored { .. })
+    ));
+}
+
+#[test]
+fn a_manifest_that_does_not_read_proves_nothing() {
+    let machine = Machine::new(None);
+    // Not a manifest; and one past the most a manifest is, cut there.
+    for written in [
+        b"atomos-update 1\n".to_vec(),
+        vec![b'a'; usize::try_from(atomos_update::manifest::LARGEST).expect("small") + 1],
+    ] {
+        machine.write(&manifest_at(), &written);
+        let malformed = unproven(&machine);
+        assert!(
+            matches!(&malformed, Unproven::Malformed { version, .. } if version == RUNNING),
+            "{malformed:?}"
+        );
+        assert!(
+            malformed
+                .to_string()
+                .starts_with(&format!("the manifest of {RUNNING} at ")),
+            "{}",
+            atomos_journal::said(&malformed)
+        );
+    }
+    // A directory in its place, and a file nobody may open.
+    std::fs::remove_file(machine.path(&manifest_at())).expect("taken away");
+    std::fs::create_dir(machine.path(&manifest_at())).expect("a directory");
+    assert!(matches!(unproven(&machine), Unproven::Unread { .. }));
+    std::fs::remove_dir(machine.path(&manifest_at())).expect("taken away");
+    kept(&machine, |_| {});
+    let mode = |mode| {
+        std::fs::set_permissions(
+            machine.path(&manifest_at()),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("set");
+    };
+    mode(0o000);
+    let unread = unproven(&machine);
+    mode(0o600);
+    assert!(
+        matches!(&unread, Unproven::Unread { path, .. } if path.ends_with(disk::boot_manifest(RUNNING))),
+        "{unread:?}"
+    );
+    assert!(
+        unread.to_string().ends_with("does not read"),
+        "{}",
+        atomos_journal::said(&unread)
+    );
+}
+
+#[test]
+fn a_manifest_signed_by_nobody_the_image_lists_proves_nothing() {
+    let machine = Machine::new(None);
+    let stranger = PrivateKey::generate().expect("a key");
+    machine.write(
+        &manifest_at(),
+        running_manifest().signed(&stranger).expect("signed"),
+    );
+    let unsigned = unproven(&machine);
+    assert!(
+        matches!(
+            &unsigned,
+            Unproven::Unsigned {
+                source: atomos_update::judged::Refusal::Signer(_),
+                ..
+            }
+        ),
+        "{unsigned:?}"
+    );
+    assert_eq!(
+        unsigned.to_string(),
+        format!(
+            "the manifest of {RUNNING} beside its UKI is not one this image's administrators \
+             signed"
+        )
+    );
+    // Its lines changed after it was signed: nobody's either.
+    let changed = running_manifest()
+        .signed(&machine.key)
+        .expect("signed")
+        .replacen("machine gw", "machine fw", 1);
+    machine.write(&manifest_at(), changed);
+    assert!(matches!(
+        unproven(&machine),
+        Unproven::Unsigned {
+            source: atomos_update::judged::Refusal::Tampered(_),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_key_whose_days_do_not_meet_the_manifest_s_own_proves_nothing_and_one_past_them_does() {
+    // The administrator's key signs from 2026-12-01 to before 2027-12-01.
+    let machine = Machine::new(None);
+    // Taken long ago, its key valid then: still proven, its key's days
+    // past (2026-11-30 to 2026-12-31, within them) -- a signature that
+    // held does not stop holding.
+    assert_eq!(proof(&machine), "nick");
+    // Expired before the key was made: no writer took it, and no build
+    // signed it, while it signed.
+    kept(&machine, |manifest| {
+        manifest.expires = "2026-11-30".parse().expect("a day");
+    });
+    let undated = unproven(&machine);
+    assert!(
+        matches!(&undated, Unproven::Undated { signer, .. } if signer == "nick"),
+        "{undated:?}"
+    );
+    assert_eq!(
+        undated.to_string(),
+        format!(
+            "the manifest of {RUNNING} is signed by nick, whose key signs from 2026-12-01 to \
+             before 2027-12-01, and it could have been taken only from 2026-11-30 to \
+             2026-11-30: no writer took it while that key signed"
+        )
+    );
+    // A version built after the key expired, signed by it all the same --
+    // a key leaked once it no longer signs: no version of that day or
+    // after is proven by it.
+    let later = "20271202T0000Z";
+    machine.write("etc/os-release", format!("IMAGE_VERSION={later}\n"));
+    machine.write(&image_at(later), running_uki());
+    let mut manifest = running_manifest();
+    manifest.version = later.to_owned();
+    manifest.expires = "2028-01-01".parse().expect("a day");
+    machine.proven_by(&manifest);
+    assert!(matches!(unproven(&machine), Unproven::Undated { .. }));
+    // One whose version is of no day is judged from the day before it
+    // expires, and proven where the key signed then.
+    let dayless = "20261399T0000Z";
+    machine.write("etc/os-release", format!("IMAGE_VERSION={dayless}\n"));
+    machine.write(&image_at(dayless), running_uki());
+    manifest.version = dayless.to_owned();
+    manifest.expires = "2026-12-20".parse().expect("a day");
+    machine.proven_by(&manifest);
+    assert_eq!(proof(&machine), "nick");
+}
+
+#[test]
+fn a_manifest_for_another_project_or_machine_proves_nothing() {
+    let machine = Machine::new(None);
+    for (project, name) in [("office", "fw"), ("home", "gw")] {
+        kept(&machine, |manifest| {
+            manifest.project = project.to_owned();
+            manifest.machine = name.to_owned();
+        });
+        let elsewhere = unproven(&machine);
+        assert!(
+            matches!(&elsewhere, Unproven::Elsewhere { .. }),
+            "{elsewhere:?}"
+        );
+        assert_eq!(
+            elsewhere.to_string(),
+            format!(
+                "the manifest of {RUNNING} beside its UKI is for {project}'s {name}, and this \
+                 is office's gw"
+            )
+        );
+    }
+}
+
+#[test]
+fn an_older_uki_renamed_newer_with_its_own_manifest_is_the_version_its_manifest_names() {
+    // The breaker (decision 0078): the UKI that runs, and the manifest
+    // proving it, both renamed to a newer version's name.
+    let machine = Machine::new(None);
+    let newer = "20261212T0000Z";
+    for (from, to) in [
+        (image_at(RUNNING), image_at(newer)),
+        (manifest_at(), format!("efi/{}", disk::boot_manifest(newer))),
+    ] {
+        std::fs::rename(machine.path(&from), machine.path(&to)).expect("renamed");
+    }
+    machine.write("etc/os-release", format!("IMAGE_VERSION={newer}\n"));
+    let misnamed = unproven(&machine);
+    assert!(
+        matches!(
+            &misnamed,
+            Unproven::Misnamed { named, signed } if named == newer && signed == RUNNING
+        ),
+        "{misnamed:?}"
+    );
+    assert!(
+        misnamed.to_string().starts_with(&format!(
+            "systemd-boot started the UKI named for {newer}, and the manifest beside it is \
+             signed for {RUNNING}: a UKI renamed on the ESP"
+        )),
+        "{}",
+        atomos_journal::said(&misnamed)
+    );
+}
+
+#[test]
+fn an_older_uki_started_under_a_version_s_name_beside_its_manifest_starts_another_system() {
+    // Review 3's breaker: the version's own UKI and manifest left as they
+    // are, an older UKI started under its name -- `atomos_<version>+x.efi`
+    // from loader.conf's `default`, a Type #1 entry naming any file, a
+    // counted name whose rename failed. The name says the version, its
+    // genuine UKI on the ESP is the one the manifest names, and the system
+    // that booted is the older one's: refused, whichever file is there.
+    let machine = Machine::new(None);
+    let older = [0x22; 32];
+    machine.booted(&older);
+    machine.write(
+        &format!("efi/EFI/Linux/atomos_{RUNNING}+x.efi"),
+        b"MZ, an older UKI",
+    );
+    let other = unproven(&machine);
+    assert!(
+        matches!(
+            &other,
+            Unproven::OtherSystem { version, booted, named }
+                if version == RUNNING
+                    && *booted == hex::encode(older)
+                    && *named == hex::encode(common::RUNNING_ROOT)
+        ),
+        "{other:?}"
+    );
+    assert_eq!(
+        other.to_string(),
+        format!(
+            "the system started as {RUNNING} is verified against the root hash {}, and the \
+             manifest signed for {RUNNING} names {}: another version's UKI under the name of \
+             {RUNNING} (decision 0078)",
+            hex::encode(older),
+            hex::encode(common::RUNNING_ROOT)
+        )
+    );
+    assert!(!other.absent());
+    // Its own system again: proven.
+    machine.booted(&common::RUNNING_ROOT);
+    assert_eq!(proof(&machine), "nick");
+}
+
+#[test]
+fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
+    // What a build signs for the version it built (decision 0078): a
+    // proof, expiring the day it is signed, and proving the version long
+    // after.
+    let machine = Machine::new(None);
+    let running = running_manifest();
+    let signed_on: atomos_vault::administrator::Day = "2026-12-01".parse().expect("a day");
+    let built = atomos_update::proof::of_a_build(
+        ("office", "gw"),
+        RUNNING,
+        running.root_hash,
+        [running.system, running.verity, running.uki],
+        signed_on,
+    );
+    assert_eq!(
+        built,
+        atomos_update::manifest::Manifest {
+            expires: signed_on,
+            purpose: atomos_update::manifest::Purpose::Proof,
+            ..running
+        }
+    );
+    machine.proven_by(&built);
+    assert_eq!(proof(&machine), "nick");
+    // As an update: never, on the day it was signed or after (review 3,
+    // minor 4).
+    let signed =
+        atomos_update::manifest::read(built.signed(&machine.key).expect("signed").as_bytes())
+            .expect("it reads");
+    let administrators = machine.updater().administrators().expect("listed");
+    let settings = machine.updater().settings().expect("read");
+    for today in ["2026-12-01", "2026-12-02"] {
+        let refused = atomos_update::judged::judged(
+            &signed,
+            &atomos_update::verifier::Ed25519 {
+                administrators: &administrators,
+            },
+            (
+                &settings,
+                atomos_update::judged::Running {
+                    version: Some("20261101T0800Z"),
+                    root_hash: &[0; 32],
+                    floor: None,
+                },
+            ),
+            today.parse().expect("a day"),
+        )
+        .expect_err("a proof");
+        assert!(
+            matches!(refused, atomos_update::judged::Refusal::Proof { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+    }
+}
+
+#[test]
+fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
+    // What `atomos install` asks before it writes a byte: the build's
+    // manifest proves the UKI it installs as the machine will ask it.
+    let machine = Machine::new(None);
+    let administrators = machine.updater().administrators().expect("listed");
+    let verifier = atomos_update::verifier::Ed25519 {
+        administrators: &administrators,
+    };
+    let manifest = running_manifest().signed(&machine.key).expect("signed");
+    let uki = running_uki();
+    let path = std::path::Path::new("gw.update-manifest");
+    let proves = |bytes: &[u8], version: &str, uki: &[u8], whose: (&str, &str)| {
+        atomos_update::proof::proves(
+            bytes,
+            (version, path),
+            (std::path::Path::new("gw.efi"), uki),
+            &verifier,
+            whose,
+        )
+        .map_err(Box::new)
+    };
+    assert_eq!(
+        proves(manifest.as_bytes(), RUNNING, &uki, ("office", "gw")).expect("proven"),
+        "nick"
+    );
+    // Beside another UKI; for another version, machine or project; not a
+    // manifest at all: refused, the cause named.
+    let other = proves(
+        manifest.as_bytes(),
+        RUNNING,
+        b"MZ, another",
+        ("office", "gw"),
+    )
+    .expect_err("another UKI");
+    assert!(
+        matches!(&*other, Unproven::OtherImage { path, .. } if path.ends_with("gw.efi")),
+        "{other:?}"
+    );
+    assert!(matches!(
+        proves(
+            manifest.as_bytes(),
+            "20261202T0800Z",
+            &uki,
+            ("office", "gw")
+        )
+        .map_err(|why| *why),
+        Err(Unproven::Misnamed { .. })
+    ));
+    for whose in [("office", "vpn"), ("home", "gw")] {
+        assert!(matches!(
+            proves(manifest.as_bytes(), RUNNING, &uki, whose).map_err(|why| *why),
+            Err(Unproven::Elsewhere { .. })
+        ));
+    }
+    // Its UKI's bytes, and another root hash than the UKI's command line
+    // names: no disk whose first start would refuse it is written.
+    let mut elsewhere = running_manifest();
+    elsewhere.root_hash = [0x33; 32];
+    let elsewhere = elsewhere.signed(&machine.key).expect("signed");
+    let system =
+        proves(elsewhere.as_bytes(), RUNNING, &uki, ("office", "gw")).expect_err("another system");
+    assert!(
+        matches!(
+            &*system,
+            Unproven::OtherSystem { booted, named, .. }
+                if *booted == hex::encode(common::RUNNING_ROOT)
+                    && *named == hex::encode([0x33; 32])
+        ),
+        "{system:?}"
+    );
+    // A UKI that names no root hash, its bytes the manifest's.
+    let mut rootless = running_manifest();
+    rootless.uki = atomos_update::manifest::Held {
+        bytes: 11,
+        sha256: atomos_cryptography::digest::sha256(b"MZ, no line"),
+    };
+    let rootless = rootless.signed(&machine.key).expect("signed");
+    assert!(matches!(
+        proves(rootless.as_bytes(), RUNNING, b"MZ, no line", ("office", "gw"))
+            .map_err(|why| *why),
+        Err(Unproven::OtherSystem { booted, .. }) if booted == "none"
+    ));
+    let malformed =
+        proves(b"atomos-update 1\n", RUNNING, &uki, ("office", "gw")).expect_err("malformed");
+    assert!(
+        matches!(&*malformed, Unproven::Malformed { path: at, .. } if at == path),
+        "{malformed:?}"
+    );
+}

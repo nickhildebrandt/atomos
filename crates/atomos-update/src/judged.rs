@@ -7,6 +7,9 @@
 //! Every check of decision 0057 a device makes of an image that this part of
 //! the updater has the means for is here, in one place:
 //!
+//! - **the statement** is an update's: a build's proof of its version,
+//!   signed as one ([`crate::manifest::Purpose::Proof`]), is never one
+//!   (decision 0078);
 //! - **the signatures** are the set the scheme requires, each over the
 //!   manifest's lines, for the update's namespace, by a key one of the
 //!   project's administrators holds as the image lists them, on a day it
@@ -27,15 +30,22 @@
 //! - **the system** is not the one that runs: a version whose root hash is
 //!   the running one's is that system again, and nothing to write -- the
 //!   slot holding it is the running slot, whichever version names it;
+//! - **the version** is of the day of the minimum version the machine's TPM
+//!   holds or later ([`crate::floor`], decision 0078): the version marked
+//!   good is never gone back from, whatever version runs -- an older one
+//!   put back on the ESP lowers no counter -- where the minimum is in
+//!   force: one ahead of the clock is not ([`crate::floor::Minimum`]);
 //! - **the version** is newer than the one running, by the moment it was
 //!   built (Q-325): the same version is nothing to do, and an older one is
-//!   refused -- the stand-in for the TPM-anchored minimum version, which a
-//!   version older than the running one never passes either.
+//!   refused -- the minute the TPM's day does not tell apart. Where the
+//!   version that runs is not proven ([`crate::proof`]), no version is
+//!   believed to run, and the minimum alone holds: what is written proves
+//!   itself by its own manifest on its trial.
 //!
 //! What it does not check yet, and where each goes (decision 0067): the
-//! machine key's scope (M18.30), the TPM-anchored minimum version (M9.19),
-//! and the revocation list a Management Server keeps (M18.27). Each is one
-//! more refusal here, before anything is written.
+//! machine key's scope (M18.30) and the revocation list a Management Server
+//! keeps (M18.27). Each is one more refusal here, before anything is
+//! written.
 
 use atomos_vault::administrator::Day;
 
@@ -43,13 +53,20 @@ use crate::manifest::{Manifest, Signed};
 use crate::settings::Settings;
 use crate::verifier::Verifier;
 
-/// What runs: its version, and the root hash its signed command line names.
+/// What runs: its version, the root hash its signed command line names, and
+/// the minimum version the TPM holds.
 #[derive(Debug, Clone, Copy)]
 pub struct Running<'a> {
-    /// The version.
-    pub version: &'a str,
+    /// The version, where it is believed: none where the manifest beside its
+    /// UKI refuses it ([`crate::proof::Unproven`]), and a manifest is held
+    /// to the minimum alone.
+    pub version: Option<&'a str>,
     /// The root hash.
     pub root_hash: &'a [u8; 32],
+    /// The day of the minimum version, where it is in force: none where
+    /// it is ahead of the clock ([`crate::floor::Minimum::Ahead`]), and a
+    /// manifest is held to the version that runs alone.
+    pub floor: Option<Day>,
 }
 
 /// What a manifest brings this machine, once it holds.
@@ -128,6 +145,29 @@ pub enum Refusal {
         /// The day after the machine's today.
         tomorrow: Day,
     },
+    /// Of a day before the minimum version the TPM holds.
+    #[error(
+        "the manifest brings {version}, built before {floor}, the day of the minimum version \
+         this machine's TPM holds: a version marked good here is never gone back from, and \
+         nothing is written"
+    )]
+    Floor {
+        /// The version it brings.
+        version: String,
+        /// The minimum version's day.
+        floor: Day,
+    },
+    /// A build's proof of its version, which proves a version that runs and
+    /// is no update.
+    #[error(
+        "the manifest of {version} is a build's proof of its version, signed as one, and no \
+         update: a version is published as an update by `atomos release`, and nothing is \
+         written (decision 0078)"
+    )]
+    Proof {
+        /// The version it proves.
+        version: String,
+    },
     /// Older than what runs.
     #[error(
         "the manifest brings {version}, which is older than {running}, the version that runs: \
@@ -161,6 +201,11 @@ pub fn judged(
     let manifest = &signed.manifest;
     let administrator =
         verifier.signer(manifest.statement().as_bytes(), &signed.signatures, today)?;
+    if manifest.purpose != crate::manifest::Purpose::Update {
+        return Err(Refusal::Proof {
+            version: manifest.version.clone(),
+        });
+    }
     if manifest.project != settings.project || manifest.machine != settings.machine {
         return Err(Refusal::Elsewhere {
             project: manifest.project.clone(),
@@ -176,22 +221,34 @@ pub fn judged(
         });
     }
     let tomorrow = today.days_later(1);
-    if built_on(&manifest.version).is_none_or(|built| built > tomorrow) {
+    let Some(built) = crate::floor::day_of(&manifest.version).filter(|built| *built <= tomorrow)
+    else {
         return Err(Refusal::Future {
             version: manifest.version.clone(),
             tomorrow,
+        });
+    };
+    if let Some(floor) = running.floor.filter(|floor| built < *floor) {
+        return Err(Refusal::Floor {
+            version: manifest.version.clone(),
+            floor,
         });
     }
     if manifest.root_hash == *running.root_hash {
         return Ok(Verdict::Running);
     }
-    let running = running.version;
-    // A version is written so that it sorts as it reads (Q-325).
-    match manifest.version.as_str().cmp(running) {
-        std::cmp::Ordering::Greater => Ok(Verdict::Newer {
+    let newer = || {
+        Ok(Verdict::Newer {
             manifest: Box::new(manifest.clone()),
             signer: administrator.name.clone(),
-        }),
+        })
+    };
+    let Some(running) = running.version else {
+        return newer();
+    };
+    // A version is written so that it sorts as it reads (Q-325).
+    match manifest.version.as_str().cmp(running) {
+        std::cmp::Ordering::Greater => newer(),
         std::cmp::Ordering::Equal => Ok(Verdict::Running),
         std::cmp::Ordering::Less => Err(Refusal::Older {
             version: manifest.version.clone(),
@@ -200,25 +257,21 @@ pub fn judged(
     }
 }
 
-/// The day `version`, `20261213T1200Z`, was built on.
-fn built_on(version: &str) -> Option<Day> {
-    let digits = version.get(..8)?;
-    format!("{}-{}-{}", &digits[..4], &digits[4..6], &digits[6..])
-        .parse()
-        .ok()
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
     use super::{Refusal, Running, Verdict};
-    use crate::manifest::{Held, Manifest, read};
+    use crate::manifest::{Held, Manifest, Purpose, read};
     use crate::settings::Settings;
     use crate::verifier::Ed25519;
 
     /// The root hash of the system that runs.
     const RUNNING_ROOT: [u8; 32] = [0x11; 32];
+
+    /// The day of the minimum version the TPM holds: the version that runs,
+    /// `20261201T0800Z`, was marked good.
+    const FLOOR: &str = "2026-12-01";
 
     /// [`super::judged`], its signatures held to `administrators`, the
     /// running system's root hash [`RUNNING_ROOT`].
@@ -229,8 +282,9 @@ mod tests {
         today: Day,
     ) -> Result<Verdict, Refusal> {
         let running = Running {
-            version,
+            version: Some(version),
             root_hash: &RUNNING_ROOT,
+            floor: Some(FLOOR.parse().expect("a day")),
         };
         super::judged(
             signed,
@@ -254,6 +308,7 @@ mod tests {
             verity: held,
             uki: held,
             expires: "2027-01-12".parse().expect("a day"),
+            purpose: Purpose::Update,
         }
     }
 
@@ -405,8 +460,10 @@ mod tests {
             ),
             Err(Refusal::Elsewhere { .. })
         ));
+        // Older by the minute, on the minimum's day: the version that runs
+        // tells them apart.
         let older = judged(
-            &signed(&manifest("20261130T2359Z"), &key),
+            &signed(&manifest("20261201T0759Z"), &key),
             &list,
             (&settings(), "20261201T0800Z"),
             today(),
@@ -420,10 +477,66 @@ mod tests {
         assert!(
             older
                 .to_string()
-                .contains("20261130T2359Z, which is older than 20261201T0800Z"),
+                .contains("20261201T0759Z, which is older than 20261201T0800Z"),
             "{}",
             atomos_journal::said(&older)
         );
+    }
+
+    #[test]
+    fn a_version_of_a_day_before_the_minimum_is_refused_whatever_runs() {
+        // The gap the minimum closes: a version a month older than the one
+        // marked good runs -- put back on the ESP. A release between the two
+        // is newer than the version that runs, and older than the minimum
+        // the TPM holds.
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let refused = judged(
+            &signed(&manifest("20261130T2359Z"), &key),
+            &list,
+            (&settings(), "20261101T0000Z"),
+            today(),
+        )
+        .expect_err("below the minimum");
+        assert!(
+            matches!(refused, Refusal::Floor { .. }),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the manifest brings 20261130T2359Z, built before 2026-12-01, the day of the minimum \
+             version this machine's TPM holds: a version marked good here is never gone back \
+             from, and nothing is written"
+        );
+        // Of the minimum's day itself: taken, as newer than the name.
+        assert!(
+            judged(
+                &signed(&manifest("20261201T0000Z"), &key),
+                &list,
+                (&settings(), "20261101T0000Z"),
+                today(),
+            )
+            .is_ok()
+        );
+        // A minimum ahead of the clock, not enforced: the same release held
+        // to the version that runs alone, and taken.
+        let running = Running {
+            version: Some("20261101T0000Z"),
+            root_hash: &RUNNING_ROOT,
+            floor: None,
+        };
+        assert!(matches!(
+            super::judged(
+                &signed(&manifest("20261130T2359Z"), &key),
+                &Ed25519 {
+                    administrators: &list
+                },
+                (&settings(), running),
+                today(),
+            ),
+            Ok(Verdict::Newer { .. })
+        ));
     }
 
     #[test]
@@ -492,5 +605,87 @@ mod tests {
         )
         .expect("judged");
         assert_eq!(verdict, Verdict::Running);
+    }
+
+    #[test]
+    fn a_build_s_proof_is_no_update_whoever_signed_it() {
+        // Review 3, minor 4: a build an administrator signs -- a test's
+        // among them -- proves its version, and is taken by no machine of
+        // its name as an update, on its signing day or any other.
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let proof = Manifest {
+            purpose: Purpose::Proof,
+            ..manifest("20261213T1200Z")
+        };
+        let refused = judged(
+            &signed(&proof, &key),
+            &list,
+            (&settings(), "20261201T0800Z"),
+            today(),
+        )
+        .expect_err("a proof");
+        assert!(
+            matches!(&refused, Refusal::Proof { version } if version == "20261213T1200Z"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert!(
+            refused
+                .to_string()
+                .starts_with("the manifest of 20261213T1200Z is a build's proof of its version"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        // After its signature: a proof signed by a stranger is refused as
+        // unsigned, not as a proof.
+        let stranger = PrivateKey::generate().expect("a key");
+        assert!(matches!(
+            judged(
+                &signed(&proof, &stranger),
+                &list,
+                (&settings(), "20261201T0800Z"),
+                today(),
+            ),
+            Err(Refusal::Signer(_))
+        ));
+    }
+
+    #[test]
+    fn where_the_version_that_runs_is_not_proven_the_minimum_alone_holds() {
+        // Review 3, major 2: no version believed to run -- its manifest
+        // refused -- and a manifest held to the minimum the TPM holds alone:
+        // an older release than the name says is taken, one below the
+        // minimum is not, and the running system is still nothing to write.
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let unproven = |manifest: &Manifest| {
+            super::judged(
+                &signed(manifest, &key),
+                &Ed25519 {
+                    administrators: &list,
+                },
+                (
+                    &settings(),
+                    Running {
+                        version: None,
+                        root_hash: &RUNNING_ROOT,
+                        floor: Some(FLOOR.parse().expect("a day")),
+                    },
+                ),
+                today(),
+            )
+        };
+        assert!(matches!(
+            unproven(&manifest("20261201T0000Z")),
+            Ok(Verdict::Newer { .. })
+        ));
+        assert!(matches!(
+            unproven(&manifest("20261130T2359Z")),
+            Err(Refusal::Floor { .. })
+        ));
+        let mut again = manifest("20261213T1200Z");
+        again.root_hash = RUNNING_ROOT;
+        assert_eq!(unproven(&again).expect("judged"), Verdict::Running);
     }
 }

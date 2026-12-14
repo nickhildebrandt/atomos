@@ -382,7 +382,7 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
         version: variable(&modules, slot::LOADER_ENTRY_SELECTED)
             .ok()
             .flatten()
-            .and_then(|entry| slot::version(&entry)),
+            .and_then(|entry| slot::version(&entry).ok()),
         counted: variable(&modules, slot::LOADER_BOOT_COUNT_PATH)
             .ok()
             .flatten()
@@ -528,6 +528,18 @@ fn repairs(
         file.sync_all().map_err(Error::Io)?;
     }
     Ok(done)
+}
+
+/// Whether a version's UKI on the ESP the machine started from has a try
+/// left ([`esp::a_try_left`]), its names read by atomos's own FAT reader,
+/// as [`repairs`] reads them: nothing where the firmware names no disk, or
+/// the ESP does not read.
+pub(crate) fn a_try_left(modules: &Modules) -> Option<bool> {
+    let wanted = booted_from(modules).ok().flatten()?;
+    let mut file = std::fs::File::open(find(modules, wanted).ok()?).ok()?;
+    let bytes = file.seek(SeekFrom::End(0)).ok()?;
+    let volume = atomos_init::esp::shared::Shared::open(&file, 0, bytes).ok()?;
+    Some(esp::a_try_left(&volume.names(esp::BOOT_IMAGES).ok()?))
 }
 
 /// Of each of `sharing`'s sets on `volume`, the names [`esp::forgotten`]

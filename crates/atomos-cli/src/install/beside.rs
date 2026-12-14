@@ -79,6 +79,7 @@ const FALLBACK: &str = "EFI/BOOT/BOOTX64.EFI";
 /// eight-and-three names nothing starts -- systemd-boot takes only `.efi`
 /// files under `EFI/Linux/` for UKIs.
 const STAGED_UKI: &str = "EFI/Linux/UKI.NEW";
+const STAGED_PROOF: &str = "EFI/Linux/MANIFEST.NEW";
 const STAGED_LOADER: &str = "EFI/ATOMOS/ATOMOS.NEW";
 const STAGED_SETTINGS: &str = "EFI/ATOMOS/SETTINGS.NEW";
 const STAGED_ID: &str = "EFI/ATOMOS/MACHINE.NEW";
@@ -100,6 +101,9 @@ pub(super) struct Prepared {
     esp: Option<File>,
     plan: Plan,
     settings: Vec<u8>,
+    /// The machine's configuration, which says whether its version is
+    /// proven by a manifest beside its UKI (decision 0078).
+    config: atomos_config::schema::Config,
 }
 
 /// Everything about installing the machine `place` describes beside the
@@ -156,6 +160,7 @@ pub(super) fn prepared(
         esp,
         plan,
         settings,
+        config,
     })
 }
 
@@ -233,8 +238,10 @@ pub(super) fn finished(
         esp,
         plan,
         settings,
+        config,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
+    let proof = super::proof_beside(&config, built, &uki, slot.in_its_slot().version)?;
     let system = slot.in_its_slot();
     let disk = Direct::over(&file);
     let esp_disk = esp.as_ref().map(Direct::over);
@@ -250,13 +257,16 @@ pub(super) fn finished(
     };
     let files = Files {
         uki: (&disk::boot_image(system.version), &uki),
+        proof: proof
+            .as_deref()
+            .map(|proof| (disk::boot_manifest(system.version), proof)),
         loader: system.loader,
         settings: &settings,
         id: id.as_deref(),
         fallback: ours.fallback,
     };
     fits(esp_at, &plan, &files)?;
-    output.summary(&plan.said(&at, &ours, system.version));
+    output.summary(&plan.said(&at, &ours, (system.version, files.proof.is_some())));
     if device && !yes {
         super::typed(
             &format!(
@@ -311,10 +321,13 @@ fn spooled(directory: &Path) -> Result<File> {
 }
 
 /// What is put on the ESP: the version's UKI, where it goes and its bytes;
-/// systemd-boot, which starts it; the settings; the machine's ID where it
-/// has none yet; and systemd-boot at the fallback path where atomos owns it.
+/// the manifest that proves its version, for a machine that takes updates
+/// (decision 0078); systemd-boot, which starts it; the settings; the
+/// machine's ID where it has none yet; and systemd-boot at the fallback
+/// path where atomos owns it.
 struct Files<'a> {
     uki: (&'a str, &'a [u8]),
+    proof: Option<(String, &'a [u8])>,
     loader: &'a [u8],
     settings: &'a [u8],
     id: Option<&'a str>,
@@ -330,6 +343,9 @@ fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_init::es
         esp.removed(PREVIOUS_ON_THE_ESP)?;
     }
     esp.put(STAGED_UKI, files.uki.1)?;
+    if let Some((_, proof)) = &files.proof {
+        esp.put(STAGED_PROOF, proof)?;
+    }
     esp.put(STAGED_LOADER, files.loader)?;
     esp.put(STAGED_SETTINGS, files.settings)?;
     if let Some(id) = files.id {
@@ -342,7 +358,8 @@ fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_init::es
 }
 
 /// Every file of `files` put in place, each before what starts it: the
-/// settings and the machine's ID, the version's UKI, systemd-boot under
+/// settings and the machine's ID, the manifest that proves the version --
+/// so that no UKI lies there without it -- the version's UKI, systemd-boot under
 /// `EFI/atomos/`, and the fallback path's last -- what was there before
 /// becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
 /// that given back.
@@ -353,6 +370,9 @@ fn committed(
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
         esp.renamed(STAGED_ID, super::ID_ON_THE_ESP, None)?;
+    }
+    if let Some((at, _)) = &files.proof {
+        esp.renamed(STAGED_PROOF, at, None)?;
     }
     esp.renamed(STAGED_UKI, files.uki.0, None)?;
     esp.renamed(STAGED_LOADER, LOADER_ON_THE_ESP, None)?;
@@ -375,7 +395,9 @@ fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
     let own = volume.clusters();
     let before = volume.in_use();
     // Room enough for every file twice, and the directories they need.
-    let written = ((files.uki.1.len() + files.loader.len()) * 2 + files.settings.len()) as u64;
+    let proof = files.proof.as_ref().map_or(0, |(_, proof)| proof.len());
+    let written =
+        ((files.uki.1.len() + files.loader.len()) * 2 + files.settings.len() + proof) as u64;
     let room = u32::try_from(written.div_ceil(cluster) + 64).unwrap_or(u32::MAX);
     let trial = Pretend::over(medium, at + bytes);
     let mut tried = Shared::with_room(&trial, at, bytes, room)?;
@@ -517,6 +539,11 @@ fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Res
     let volume = Shared::open(esp.0, esp.1, plan.esp.1 * SECTOR)?;
     if volume.file(files.uki.0)?.as_deref() != Some(files.uki.1) {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
+    }
+    if let Some((at, proof)) = &files.proof
+        && volume.file(at)?.as_deref() != Some(*proof)
+    {
+        anyhow::bail!("the manifest read back from the ESP is not the one the build signed");
     }
     if volume.file(LOADER_ON_THE_ESP)?.as_deref() != Some(files.loader) {
         anyhow::bail!("the boot loader read back from the ESP is not the one built");
@@ -677,7 +704,7 @@ impl Plan {
     }
 
     /// What will be written, said before anything is.
-    fn said(&self, at: &Path, ours: &Ours, version: &str) -> Summary {
+    fn said(&self, at: &Path, ours: &Ours, (version, proven): (&str, bool)) -> Summary {
         let mut summary = Summary::new(format!("To be written on {}", at.display()));
         let (first, last) = (
             self.beside.slots[0].0,
@@ -692,12 +719,12 @@ impl Plan {
                 mebibyte(last)
             ),
         ]);
-        let image = disk::boot_image(version);
-        let mut written = vec![
-            "EFI/atomos/atomos.efi (systemd-boot)",
-            &image,
-            "settings.yml",
-        ];
+        let (image, proof) = (disk::boot_image(version), disk::boot_manifest(version));
+        let mut written = vec!["EFI/atomos/atomos.efi (systemd-boot)", &image];
+        if proven {
+            written.push(&proof);
+        }
+        written.push("settings.yml");
         if ours.id.is_none() {
             written.push("machine.id");
         }
@@ -926,6 +953,90 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_machine_that_takes_updates_is_installed_beside_with_the_manifest_its_build_signed() {
+        // Decision 0078: the build's manifest copied beside the UKI on the
+        // shared ESP, held to the UKI first; none there, refused before a
+        // byte is written.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let nick = atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        };
+        let signature = nick
+            .admitted_by(&key)
+            .expect("signed")
+            .to_string()
+            .lines()
+            .fold(String::new(), |text, line| text + "        " + line + "\n");
+        std::fs::write(
+            at.join("atomos.project.yaml"),
+            format!(
+                "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+                 - name: laptop\n    instances: one\nadministrators:\n  - name: nick\n    key: \
+                 {}\n    created: 2026-12-01\n    expires: 2027-12-01\n    admitted:\n      by: \
+                 nick\n      signature: |\n{signature}update:\n  from: \
+                 https://images.example.net/office/\n",
+                nick.key
+            ),
+        )
+        .expect("a project");
+        std::fs::write(at.join("laptop.atomos.yaml"), "users:\n  - name: nick\n")
+            .expect("a machine");
+        let settings = at.join("laptop.settings.yaml");
+        std::fs::write(&settings, "hostname: laptop\n").expect("settings");
+        let [place] = reading::places(Some(&at.join("laptop.atomos.yaml")))
+            .expect("a machine")
+            .try_into()
+            .expect("one");
+        let disk = at.join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let (uki_at, uki, image, written) = built(at);
+        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        let refused = finished(ready, &uki_at, (true, at), &Output::new(false))
+            .expect_err("no manifest beside the build");
+        assert!(
+            atomos_journal::said(refused.as_ref()).starts_with(&format!(
+                "reading {}, the manifest that proves the version",
+                at.join("laptop.update-manifest").display()
+            )),
+            "{}",
+            atomos_journal::said(refused.as_ref())
+        );
+        let held = |bytes: &[u8]| atomos_update::manifest::Held {
+            bytes: bytes.len() as u64,
+            sha256: atomos_cryptography::digest::sha256(bytes),
+        };
+        let signed = atomos_update::proof::of_a_build(
+            ("office", "laptop"),
+            "20261209T0130Z",
+            written.verity.root,
+            [held(&image), held(&written.partition), held(&uki)],
+            "2026-12-14".parse().expect("a day"),
+        )
+        .signed(&key)
+        .expect("signed");
+        std::fs::write(at.join("laptop.update-manifest"), &signed).expect("written");
+        let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
+        finished(ready, &uki_at, (true, at), &Output::new(false)).expect("installed");
+        let file = File::open(&disk).expect("opened");
+        let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
+        assert_eq!(
+            esp.file("EFI/Linux/atomos_20261209T0130Z.manifest")
+                .expect("read"),
+            Some(signed.into_bytes())
+        );
+        assert_eq!(
+            esp.file("EFI/Linux/atomos_20261209T0130Z.efi")
+                .expect("read"),
+            Some(uki)
+        );
+    }
+
+    #[test]
     fn beside_another_system_the_slots_go_into_free_space_and_nothing_of_its_is_touched() {
         // Decision 0061, M8.15: the ESP shared, atomos's files on it alone,
         // the slots in free space, the other system's partition and entry
@@ -951,7 +1062,7 @@ pub(crate) mod tests {
         let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
         let plan_said = ready
             .plan
-            .said(&disk, &super::Ours::default(), "20261209T0130Z");
+            .said(&disk, &super::Ours::default(), ("20261209T0130Z", false));
         finished(
             ready,
             &uki_at,
@@ -1055,7 +1166,23 @@ pub(crate) mod tests {
         let (uki_at, uki, _, _) = built(directory.path());
         let ready = prepared(&place, &asked(&settings), &disk, true).expect("prepared");
         let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
-        let said = ready.plan.said(&disk, &ours, "20261209T0130Z");
+        let said = ready.plan.said(&disk, &ours, ("20261209T0130Z", true));
+        // The manifest that proves the version, for a machine that takes
+        // updates, named among the files (decision 0078); none otherwise.
+        assert!(
+            format!("{said:?}").contains(
+                "EFI/Linux/atomos_20261209T0130Z.efi, \
+                 EFI/Linux/atomos_20261209T0130Z.manifest, settings.yml"
+            ),
+            "{said:?}"
+        );
+        assert!(
+            !format!(
+                "{:?}",
+                ready.plan.said(&disk, &ours, ("20261209T0130Z", false))
+            )
+            .contains(".manifest"),
+        );
         assert!(
             format!("{said:?}").contains("a partition with no name, 1.0 MiB at 1025 MiB"),
             "{said:?}"
@@ -1140,6 +1267,7 @@ pub(crate) mod tests {
             held: written_system.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         };
         let table = table_read_back(&file, &plan).expect_err("nothing added yet");
         assert!(
@@ -1154,8 +1282,10 @@ pub(crate) mod tests {
             atomos_journal::said(slot.as_ref())
         );
         let image_at = atomos_image::disk::boot_image(system.version);
+        let proof_at = atomos_image::disk::boot_manifest(system.version);
         let files = Files {
             uki: (&image_at, &uki),
+            proof: Some((proof_at.clone(), b"atomos-update 1\n")),
             loader: system.loader,
             settings: b"",
             id: Some("0123\n"),
@@ -1175,6 +1305,7 @@ pub(crate) mod tests {
         esp_read_back(esp, &plan, &files).expect("read back");
         let another = Files {
             uki: (&image_at, b"another"),
+            proof: files.proof.clone(),
             ..files
         };
         let other = esp_read_back(esp, &plan, &another).expect_err("another UKI");
@@ -1185,6 +1316,7 @@ pub(crate) mod tests {
         );
         let another = Files {
             loader: b"another",
+            proof: files.proof.clone(),
             ..files
         };
         let other = esp_read_back(esp, &plan, &another).expect_err("another loader");
@@ -1192,6 +1324,17 @@ pub(crate) mod tests {
             other.to_string().contains("boot loader read back"),
             "{}",
             atomos_journal::said(other.as_ref())
+        );
+        // The manifest that proves the version, beside the UKI (decision
+        // 0078): read back as the build signed it, and another refused.
+        let another = Files {
+            proof: Some((proof_at, b"another")),
+            ..files
+        };
+        let other = esp_read_back(esp, &plan, &another).expect_err("another manifest");
+        assert_eq!(
+            other.to_string(),
+            "the manifest read back from the ESP is not the one the build signed"
         );
     }
 
@@ -1595,10 +1738,13 @@ pub(crate) mod tests {
             held: held.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
+            proof: None,
         };
         let image_at = atomos_image::disk::boot_image(system.version);
+        let proof_at = atomos_image::disk::boot_manifest(system.version);
         let files = Files {
             uki: (&image_at, &uki),
+            proof: Some((proof_at.clone(), b"atomos-update 1\n")),
             loader: system.loader,
             settings: b"hostname: laptop\n",
             id: Some("0123456789abcdef0123456789abcdef\n"),
@@ -1650,6 +1796,10 @@ pub(crate) mod tests {
             Some(b"MZ, systemd-boot".to_vec())
         );
         assert_eq!(esp.file(&image_at).expect("read"), Some(uki.clone()));
+        assert_eq!(
+            esp.file(&proof_at).expect("read"),
+            Some(b"atomos-update 1\n".to_vec())
+        );
         // Where putting it back fails too, said.
         // The disk installed now: its second run's third write fails, and
         // putting it back fails at once too.

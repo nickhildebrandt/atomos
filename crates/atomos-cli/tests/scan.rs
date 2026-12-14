@@ -244,15 +244,12 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
         "OpenZFS 2.4.5 1 finding, held by atomos-openzfs"
     );
     let tracker = std::fs::read(fixtures().join("tracker.json")).expect("the export");
+    // When the tracker's export was fetched, and its digest on a line of
+    // its own: the fixtures' export.
     let row = report_line(&tables, "debian-security-tracker");
-    assert!(
-        row.len() == 20 && row.ends_with('Z'),
-        "when the tracker's export was fetched: {row}"
-    );
-    assert!(
-        tables.contains(&hex::encode(atomos_cryptography::digest::sha256(&tracker))),
-        "the tracker's export of the fixtures by its digest: {tables}"
-    );
+    let digest = hex::encode(atomos_cryptography::digest::sha256(&tracker));
+    let fetched = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
+    assert!(fetched.len() == 20 && fetched.ends_with('Z'), "{row}");
 }
 
 #[test]

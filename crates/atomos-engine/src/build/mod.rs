@@ -16,11 +16,9 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
+mod updater_units;
+
 use atomos_config::expectations;
-use atomos_config::schema::update::{
-    CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FETCHER, FETCHING_AT, PROGRAM, SLOT_LINKS, SLOTS, SOCKET,
-    STARTER, TIMER, WRITER,
-};
 use atomos_config::schema::{Artefact, Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
@@ -35,6 +33,9 @@ use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
 use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
+
+pub use updater_units::UPDATE_CONFINED;
+pub(crate) use updater_units::{ON_TRIAL, check_falls_back, rescued_on_trial, updater_units};
 
 /// What the steps produced, before anything is made of it.
 ///
@@ -250,6 +251,26 @@ pub enum Error {
     )]
     Threats(bool),
 
+    /// The project says where the machine takes its updates from and the
+    /// build was handed nothing to sign the manifest of its version with,
+    /// or the build was handed one for a machine that takes none (decision
+    /// 0078).
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "takes its updates from an address" } else { "takes no updates" },
+        if *.0 {
+            "no administrator's key to sign the manifest that proves its version with"
+        } else {
+            "a key to sign a manifest for it"
+        }
+    )]
+    Proving(bool),
+
+    /// The manifest that proves the version could not be signed (decision
+    /// 0078).
+    #[error("signing the manifest that proves the version")]
+    Proof(#[source] crate::proof::Error),
+
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
     /// configuration that does not.
@@ -305,6 +326,9 @@ pub struct Delivery<'a> {
     /// `atomos-threats`, which fetches the DNS threat feeds, for a machine
     /// whose resolver asks upstream (decision 0089).
     pub threats: Option<&'a [u8]>,
+    /// What signs the manifest that proves the version, for a machine that
+    /// takes updates: no UKI is laid without it (decision 0078).
+    pub prover: Option<&'a dyn crate::proof::Prover>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -357,6 +381,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 &format_args!("{} bytes", self.threats.map_or(0, <[u8]>::len)),
             )
             .field("vault", &self.vault)
+            .field("prover", &self.prover.is_some())
             .field("members", &self.members)
             .field("variables", &self.variables)
             .field("commit", &self.commit)
@@ -566,7 +591,7 @@ fn held(
     let entries = assembled.rootfs.len();
 
     let (moment, booting) = booting(&delivery, &ingredients)?;
-    let (root, system) = progress::stage(watching, at.pack, || {
+    let (root, mut system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
     let bootable = progress::stage(watching, at.boot, || {
@@ -582,6 +607,9 @@ fn held(
         // (Q-137, decision 0061).
         signed(&delivery, bootable)
     })?;
+    // And its version proven, for a machine that takes updates, before any
+    // disk lays the UKI (decision 0078).
+    system.proof = proven(config, delivery.prover, &system, &bootable)?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
@@ -642,6 +670,36 @@ fn held(
     })
 }
 
+/// The manifest that proves `system`'s version, its UKI `uki`, signed by
+/// `prover` -- for a machine that takes updates, and for no other.
+///
+/// # Errors
+///
+/// [`Error::Proving`] where the prover handed and the machine do not agree,
+/// and [`Error::Proof`] where it could not sign.
+fn proven(
+    config: &Config,
+    prover: Option<&dyn crate::proof::Prover>,
+    system: &System,
+    uki: &[u8],
+) -> Result<Option<String>, Error> {
+    let prover = match (config.published.is_some(), prover) {
+        (true, Some(prover)) => prover,
+        (false, None) => return Ok(None),
+        (takes, _) => return Err(Error::Proving(takes)),
+    };
+    prover
+        .proof(&crate::proof::Built {
+            version: &system.version,
+            root_hash: system.verity.verity.root,
+            system: &system.image,
+            verity: &system.verity.partition,
+            uki,
+        })
+        .map(Some)
+        .map_err(Error::Proof)
+}
+
 /// The files a build wrote, for the log: each format and its size.
 fn what_was_written(files: &[manifest::Output]) -> String {
     files
@@ -664,6 +722,11 @@ pub struct System {
     pub version: String,
     /// systemd-boot, signed where the UKI is.
     pub loader: Vec<u8>,
+    /// The manifest an administrator signed for the version, for a machine
+    /// that takes updates (decision 0078): laid beside the UKI on every disk
+    /// the build writes, and written beside the images for an installation
+    /// to copy.
+    pub proof: Option<String>,
 }
 
 /// The file a machine boots as the record names it, and the root hash of
@@ -706,6 +769,7 @@ impl System {
             held: self.verity.verity,
             version: &self.version,
             loader: &self.loader,
+            proof: self.proof.as_deref().map(str::as_bytes),
         }
     }
 }
@@ -800,6 +864,7 @@ fn slotted(
         verity,
         version,
         loader,
+        proof: None,
     })
 }
 
@@ -1062,356 +1127,6 @@ fn checker_written(
 
 /// Where the image carries the units atomos writes.
 pub(crate) const UNITS: &str = "/etc/systemd/system";
-
-/// What the writer is confined by beyond the starter: alone in a PID
-/// namespace of its own -- root, it could otherwise signal PID 1, which
-/// stops, starts and reboots on signals, and every other root process --
-/// and `/dev` read-only, so that no link udev made is replaced; a device
-/// node on a read-only `/dev` opens as `DeviceAllow=` allows. Read-only by
-/// a bind of its own over it, `BindReadOnlyPaths=`, and not by
-/// `ReadOnlyPaths=`: `PrivatePIDs=` and `ProtectKernelTunables=` have
-/// systemd mount the API file systems, `/dev` among them, writable, and that
-/// mount stands over what `ReadOnlyPaths=/dev` asked -- `/dev` stayed
-/// writable on every machine of stage 3 at 0ee0371e. PID 1 there,
-/// it takes no signal it has no handler for but `SIGKILL`, which a stop
-/// sends at once -- what it cuts short, a power cut could, and the next
-/// pass tidies -- rather than after a minute and a half; and a day is the
-/// most it runs, the free slot without a version meanwhile. Not
-/// `PrivateDevices=`, whose `/dev` holds neither udev's links to the
-/// slots, which the writer finds the free one by, nor their partitions:
-/// what else it gives the writer has -- `DevicePolicy=closed`, no
-/// capability, no `@raw-io` call.
-const WRITER_ALONE: &str = "\
-PrivatePIDs=yes
-BindReadOnlyPaths=/dev
-KillSignal=SIGKILL
-TimeoutStartSec=1d";
-
-/// How the starter and the fallback -- root's, every command of theirs run
-/// outside the sandbox (`+`) -- are written all the same: in a PID namespace
-/// of their own, as every unit of root's written for the machine is (§12b),
-/// so that a command later written without `+` signals nobody either.
-const ROOT_ALONE: &str = "PrivatePIDs=yes";
-
-/// How the writer -- root's -- sees `/run`: as nothing but what it is
-/// given, so that no socket of systemd's is there -- its private one, which
-/// `systemctl` drives PID 1 through, its Varlink services', the system bus
-/// -- for root in the sandbox to reach. An empty `/run` of its own, rather
-/// than a list of sockets taken away: a socket a later systemd adds is not
-/// there either. systemd mounts it for a command outside the sandbox (`+`)
-/// as well, unlike the rest of the sandbox, so `systemctl` there finds no
-/// manager, nor chrony: the starter and the fallback, whose every command
-/// is one, are not given it -- the starter asks chrony for the writer
-/// ([`CLOCK_WAIT`]) -- and the writer starts the machine again by a signal
-/// to PID 1 ([`REBOOTED`]).
-const UNREACHED: &str = "TemporaryFileSystem=/run";
-
-/// How the writer, once it wrote a version, and the fallback start the
-/// machine again, outside the sandbox (`+`): by `SIGRTMIN+5`, on which PID
-/// 1 starts `reboot.target` as `systemctl reboot` does (systemd(1)). A
-/// signal rather than `systemctl`, which reaches PID 1 through `/run`: the
-/// writer's `/run` is empty for its `+` commands too ([`UNREACHED`]). A
-/// command outside the sandbox is outside its PID namespace as well, so the
-/// PID 1 it signals is the machine's.
-const REBOOTED: &str = "+/bin/sh -c 'kill -s RTMIN+5 1'";
-
-/// How the updater's services are confined beyond what each has alone:
-/// the baseline of every service atomos writes (§12, the `systemd-unit`
-/// module's page), which the unit module would give them were they services
-/// it writes -- the writer is root's, which it offers none of, on purpose --
-/// and no capability. The unit module's own test holds the two to each
-/// other, line by line.
-pub const UPDATE_CONFINED: &str = "\
-CapabilityBoundingSet=
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-";
-
-/// The updater's units, by file name under the units' directory, and what
-/// each says: the timer, the unit it starts, the writer's template and each
-/// slot's instance's devices, the socket and the fetcher.
-pub(crate) fn updater_units() -> Vec<(String, String)> {
-    let instances: Vec<String> = SLOTS.into_iter().map(writer_instance).collect();
-    let instances = instances.join(" ");
-    let mut units = vec![
-        (
-            TIMER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Ask for a newer version of this machine\n\
-                 \n\
-                 [Timer]\n\
-                 OnBootSec=15min\n\
-                 OnUnitInactiveSec=6h\n\
-                 RandomizedDelaySec=30min\n\
-                 Unit={STARTER}\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=timers.target\n"
-            ),
-        ),
-        (
-            STARTER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Start the writer of a newer version for this machine's free slot\n\
-                 After=boot-complete.target systemd-bless-boot.service\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 # Both slots' writers: systemd runs the free slot's alone, as each\n\
-                 # instance's first condition refuses the slot the machine runs from.\n\
-                 # Outside the sandbox (+): the one command that asks systemd anything,\n\
-                 # written here in full. No /run of its own, which systemd would\n\
-                 # mount for it too, and where it would find no manager -- nor\n\
-                 # chrony's socket, which it asks first: the clock set by a source\n\
-                 # that proved who it is, waited for five minutes at most, and the\n\
-                 # pass skipped and said where it is not.\n\
-                 ExecCondition={CLOCK_WAIT}\n\
-                 ExecStart=+/usr/bin/systemctl start --no-block {instances}\n\
-                 PrivateNetwork=yes\n\
-                 IPAddressDeny=any\n\
-                 RestrictAddressFamilies=AF_UNIX\n\
-                 {ROOT_ALONE}\n\
-                 {UPDATE_CONFINED}"
-            ),
-        ),
-    ];
-    units.extend(writer_units());
-    units.extend(fetcher_units());
-    units.extend(fallback_units());
-    units
-}
-
-/// The timer that, [`atomos_config::schema::update::TRIAL_WINDOW`] after
-/// the vault is open -- at once on a machine without one -- starts the unit that starts
-/// the machine again
-/// where the version that runs is on trial and its boot did not complete:
-/// a unit failed, or the boot hangs. A person typing the vault's passphrase
-/// may take any time, and is not started again over it: so the timer has
-/// no default dependencies, which would order `timers.target`, and with it
-/// the whole boot, after the vault. `atomos-init` starts a version again
-/// that cannot start at all, and lays [`ON_TRIAL`] over every unit that
-/// would stop the machine; so a version that never completes a boot runs
-/// out of tries by itself, and systemd-boot starts the version before
-/// (decision 0067).
-fn fallback_units() -> [(String, String); 2] {
-    let keyring = KEYRING_UNIT
-        .rsplit_once('/')
-        .map_or(KEYRING_UNIT, |(_, name)| name);
-    let window = atomos_config::schema::update::TRIAL_WINDOW;
-    [
-        (
-            FALLBACK_TIMER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Start a version on trial again whose boot did not complete\n\
-                 DefaultDependencies=no\n\
-                 Requires=sysinit.target\n\
-                 After=sysinit.target {keyring}\n\
-                 Conflicts=shutdown.target\n\
-                 Before=shutdown.target\n\
-                 \n\
-                 [Timer]\n\
-                 OnActiveSec={window}\n\
-                 AccuracySec=1min\n\
-                 Unit={FALLBACK}\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=multi-user.target\n"
-            ),
-        ),
-        (
-            FALLBACK.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Start a version on trial again whose boot did not complete\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 # On trial and not marked good -- systemd-bless-boot marks it once\n\
-                 # boot-complete.target is reached, which a failed unit holds back.\n\
-                 # Outside the sandbox (+): systemd-bless-boot reads the firmware's\n\
-                 # variables and the ESP, and PID 1 is told to start the machine\n\
-                 # again by the signal it reboots on; both written here in full.\n\
-                 ExecCondition={STILL_ON_TRIAL}\n\
-                 ExecStart={REBOOTED}\n\
-                 PrivateNetwork=yes\n\
-                 IPAddressDeny=any\n\
-                 RestrictAddressFamilies=AF_UNIX\n\
-                 {ROOT_ALONE}\n\
-                 {UPDATE_CONFINED}"
-            ),
-        ),
-    ]
-}
-
-/// What `atomos-init` lays over each unit of atomos's that stops the machine
-/// when it fails -- the vault's, the early key's -- where the boot is
-/// counted ([`atomos_config::schema::update::ON_TRIAL`]).
-pub(crate) const ON_TRIAL: &str = "\
-# A version on trial (decision 0067): a unit that stops the machine when it
-# fails starts it again instead, a try counted off, until systemd-boot starts
-# the version before -- the machine stops where that one fails.
-[Unit]
-FailureAction=reboot
-";
-
-/// What `atomos-init` lays over emergency and rescue mode where the boot is
-/// counted ([`atomos_config::schema::update::RESCUED_ON_TRIAL`]): a version
-/// on trial that systemd sends there is started again, a try counted off --
-/// at once where the shell ends, its sign-in refused or left, and after the
-/// trial window where it does not, as the fallback timer gives a boot that
-/// hangs. Both units' own `ExecStart=` lead back to the default target,
-/// which fails again; the timer, a unit of the target isolated away, does
-/// not run there.
-pub(crate) fn rescued_on_trial() -> String {
-    format!(
-        "# A version on trial (decision 0067) in emergency or rescue mode starts the\n\
-         # machine again, a try counted off, rather than wait for a person.\n\
-         [Unit]\n\
-         SuccessAction=reboot\n\
-         FailureAction=reboot\n\
-         \n\
-         [Service]\n\
-         RuntimeMaxSec={}\n",
-        atomos_config::schema::update::TRIAL_WINDOW
-    )
-}
-
-/// The condition the fallback unit runs on: the boot counted and not marked
-/// good, as `systemd-bless-boot` says -- a dollar doubled, as systemd reads
-/// one it is not to expand.
-const STILL_ON_TRIAL: &str = "+/bin/sh -c '[ \"$$(/usr/lib/systemd/systemd-bless-boot status)\" = \
-                              indeterminate ]'";
-
-/// The writer's template, and each slot's instance's devices: its own
-/// slot's two partitions.
-fn writer_units() -> Vec<(String, String)> {
-    // The directory of the fetcher's socket: what the writer sees of /run.
-    let fetching = FETCHING_AT
-        .rsplit_once('/')
-        .map_or(FETCHING_AT, |(directory, _)| directory);
-    let mut units = vec![(
-        WRITER.to_owned(),
-        format!(
-            "[Unit]\n\
-                 Description=Write a newer version of this machine into its slot %i\n\
-                 # After the version that runs, where it was on trial, is marked good:\n\
-                 # the slot it would write is the one the machine falls back to. The\n\
-                 # program holds it to that itself, by the UKI's name on the ESP --\n\
-                 # and a version marked good is written over a unit that failed\n\
-                 # since, which a later version may mend.\n\
-                 After=boot-complete.target systemd-bless-boot.service {SOCKET}\n\
-                 Wants={SOCKET}\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 # Started for the free slot alone: the instance for the slot the\n\
-                 # machine runs from is refused here, before anything runs. A\n\
-                 # version's UKI names its root hash and no slot, so no condition\n\
-                 # on the command line tells the two apart; the program reads which\n\
-                 # slot the machine runs from as the writer does, and refuses it again.\n\
-                 ExecCondition={PROGRAM} free %i\n\
-                 ExecCondition={PROGRAM} newer\n\
-                 ExecStart={PROGRAM} write %i\n\
-                 # Outside the sandbox (+): the machine started again by the signal\n\
-                 # PID 1 reboots on, written here in full -- the program itself cannot\n\
-                 # reach PID 1, and systemctl here would find no manager in /run.\n\
-                 ExecStartPost={REBOOTED}\n\
-                 # Its own slot's two partitions, which each instance's drop-in\n\
-                 # allows, and no other device.\n\
-                 PrivateNetwork=yes\n\
-                 IPAddressDeny=any\n\
-                 RestrictAddressFamilies=AF_UNIX\n\
-                 {UNREACHED}\n\
-                 BindPaths={fetching}\n\
-                 ReadWritePaths=/efi\n\
-                 {WRITER_ALONE}\n\
-                 {UPDATE_CONFINED}"
-        ),
-    )];
-    for slot in SLOTS {
-        units.push((
-            format!("{}.d/50-slot.conf", writer_instance(slot)),
-            format!(
-                "# Slot {slot}'s writer: the slot's two partitions -- not the other\n\
-                 # slot's, nor the disk, whose table no update writes.\n\
-                 [Service]\n\
-                 DeviceAllow={SLOT_LINKS}/{slot} rw\n\
-                 DeviceAllow={SLOT_LINKS}/{slot}-verity rw\n"
-            ),
-        ));
-    }
-    units
-}
-
-/// The writer's instance for the slot `slot`.
-fn writer_instance(slot: &str) -> String {
-    WRITER.replace("@.", &format!("@{slot}."))
-}
-
-/// The fetcher's socket and its template, one instance a connection.
-fn fetcher_units() -> [(String, String); 2] {
-    [
-        (
-            SOCKET.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Where the writer of an update asks for its files\n\
-                 \n\
-                 [Socket]\n\
-                 ListenStream={FETCHING_AT}\n\
-                 Accept=yes\n\
-                 SocketMode=0600\n\
-                 DirectoryMode=0700\n\
-                 MaxConnections=4\n"
-            ),
-        ),
-        (
-            FETCHER.to_owned(),
-            format!(
-                "[Unit]\n\
-                 Description=Fetch a file of an update over HTTPS for {WRITER}\n\
-                 \n\
-                 [Service]\n\
-                 ExecStart={PROGRAM} fetch\n\
-                 StandardInput=socket\n\
-                 StandardOutput=socket\n\
-                 StandardError=journal\n\
-                 DynamicUser=yes\n\
-                 PrivateDevices=yes\n\
-                 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\n\
-                 # A day: a system of eight gibibytes over a link of a megabit;\n\
-                 # one ended sooner is handed over in part, and tried again.\n\
-                 RuntimeMaxSec=1d\n\
-                 {UPDATE_CONFINED}"
-            ),
-        ),
-    ]
-}
 
 /// Puts the vault into the image, with the keyring that opens it at boot and
 /// the unit that runs it (Q-115).
@@ -2149,6 +1864,100 @@ fn unread(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_machine_that_takes_updates_has_its_version_proven_and_no_other() {
+        // Decision 0078: signed once the UKI is, over the UKI's bytes, the
+        // version, the root hash and the parts; laid with the system; and a
+        // build handed no prover for a machine that takes updates, or one
+        // for a machine that takes none, refused.
+        use crate::proof::{Built, Error as Unsigned, Prover};
+
+        struct Proving;
+        impl Prover for Proving {
+            fn proof(&self, built: &Built<'_>) -> Result<String, Unsigned> {
+                Ok(format!(
+                    "{} {} {} {} {}",
+                    built.version,
+                    hex::encode(built.root_hash),
+                    built.system.len(),
+                    built.verity.len(),
+                    String::from_utf8_lossy(built.uki)
+                ))
+            }
+        }
+        struct Refusing;
+        impl Prover for Refusing {
+            fn proof(&self, _: &Built<'_>) -> Result<String, Unsigned> {
+                Err("the key expired".into())
+            }
+        }
+
+        let mut config =
+            atomos_config::project::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let system = super::slotted(
+            &config,
+            vec![1; atomos_image::verity::BLOCK],
+            ("20261214T0517Z".to_owned(), b"MZ".to_vec()),
+        )
+        .expect("slotted");
+        assert_eq!(system.proof, None);
+        let proven = |config: &atomos_config::schema::Config, prover: Option<&dyn Prover>| {
+            super::proven(config, prover, &system, b"MZ, the UKI")
+        };
+        assert_eq!(proven(&config, None).expect("none asked"), None);
+        let refused = proven(&config, Some(&Proving)).expect_err("takes none");
+        assert!(
+            matches!(refused, super::Error::Proving(false)),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the configuration takes no updates, and the build was handed a key to sign a \
+             manifest for it"
+        );
+
+        config.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            from: "https://images.example.net/office/".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+        });
+        let proof = proven(&config, Some(&Proving))
+            .expect("proven")
+            .expect("a manifest");
+        assert_eq!(
+            proof,
+            format!(
+                "20261214T0517Z {} {} {} MZ, the UKI",
+                system.verity.verity.root_hash(),
+                system.image.len(),
+                system.verity.partition.len()
+            )
+        );
+        let laid = super::System {
+            proof: Some(proof.clone()),
+            ..system.clone()
+        };
+        assert_eq!(laid.in_its_slot().proof, Some(proof.as_bytes()));
+        let refused = proven(&config, None).expect_err("no key");
+        assert!(
+            matches!(refused, super::Error::Proving(true)),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the configuration takes its updates from an address, and the build was handed no \
+             administrator's key to sign the manifest that proves its version with"
+        );
+        let refused = proven(&config, Some(&Refusing)).expect_err("unsigned");
+        assert_eq!(
+            atomos_journal::said(&refused),
+            "signing the manifest that proves the version: the key expired"
+        );
+    }
+
     #[test]
     fn the_log_says_how_many_steps_ran_how_many_came_from_the_cache_and_how_long() {
         use std::time::Duration;

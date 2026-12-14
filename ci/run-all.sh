@@ -970,14 +970,15 @@ check_hardening() {
     # The unit module is a directory: its mod.rs holds the baseline, and each
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
-    # The three others: the keyring's units, which the build writes because
-    # the keyring is root and the unit module offers no root service (§12);
+    # The others: the keyring's units and the updater's, which the build
+    # writes -- the updater's in a file of their own -- because each is
+    # root's and the unit module offers no root service (§12);
     # the test daemon's, in a test image's own layer, which the baseline would
     # stop from answering what it is asked; and the claims' breakers, which
     # lay a drop-in over a unit on a machine under test for a moment and take
     # it away again (Q-230), all of them written in one place -- no image
     # carries one.
-    local excepted=("crates/atomos-engine/src/build.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
+    local excepted=("crates/atomos-engine/src/build/mod.rs" "crates/atomos-engine/src/build/updater_units.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.
@@ -5713,6 +5714,16 @@ oracle_tests() {
         # as the claim asks it, of a stand-in systemd-bless-boot and an ESP of
         # the test's own.
         "atomos-config:bash timeout sh head wc sed ls tr:the_blessed_claim_"
+        # The claim that the TPM's counter is the day of the version that runs
+        # (decision 0078), as the claim asks it, of a stand-in counter.
+        "atomos-config:timeout bash date od tr cat systemctl journalctl:the_floor_claim_"
+        # The claim that boot-complete.target is ordered after every check it
+        # requires, as the claim asks it, of a stand-in systemctl.
+        "atomos-config:bash:the_ordering_claim_"
+        # The claim that every check of the boot's assessment starts the
+        # fallback where it fails for good, as the claim asks it, of a
+        # stand-in systemctl.
+        "atomos-config:bash:the_fall_back_claim_"
         "atomos-config:bash tail tr sed grep:the_unpinned_claim_"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
@@ -5773,6 +5784,16 @@ oracle_tests() {
         # under another PCR 12 or another PCR 7.
         "atomos-engine:/usr/lib/systemd/systemd-measure file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd_measure_signs_an_image_s_policy"
         "atomos-engine:/usr/bin/swtpm systemd-creds /usr/lib/systemd/systemd-measure tpm2_pcrextend tpm2_pcrread unshare file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:a_tpm_opens_what_is_sealed_to_the_policy_key"
+        # The minimum version a machine's TPM holds (decision 0078): the
+        # units' commands against a software TPM -- the counter defined,
+        # raised to a target, never lowered by its index defined again, and
+        # an index of another kind at its handle refused, and the counter
+        # and its anchor kept through a TPM2_Clear; a TPM out of reach
+        # or with another system's owner authorization named, no day
+        # counted; and a counter another counter ran ahead of, ahead.
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_clear sh grep od tr:the_tpm_s_counter_"
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_changeauth sh grep:a_tpm_that_does_not_answer_"
+        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine sh grep:a_counter_another_counter_"
         # The file a generated WireGuard peer is handed (Q-158), as wg-quick
         # strips it and the kernel's interface takes it, in a namespace.
         "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
@@ -6204,6 +6225,7 @@ CORE_PATHS=(
     "crates/atomos-modules/src/hostname.rs"
     "crates/atomos-modules/src/systemd/mod.rs"
     "crates/atomos-modules/src/systemd/mounts.rs"
+    "crates/atomos-modules/src/systemd/sayable.rs"
     "crates/atomos-modules/src/hardening.rs"
     "crates/atomos-image/src/fat.rs"
     "crates/atomos-image/src/gpt.rs"
@@ -6780,6 +6802,14 @@ stage_effect() {
         "/usr/bin/btrfs:btrfs-progs, to check the pool the VM leaves"
         "/usr/bin/qemu-img:qemu-img, to read a disk back"
         "/usr/bin/partx:util-linux's partx, to find a pool on a disk"
+        # A version put on trial: its UKI put on a test disk's ESP again as
+        # one systemd-boot counts the starts of (decision 0078).
+        "/usr/bin/mdel:mtools' mdel, to take a UKI off a test disk's ESP"
+        "/usr/bin/mcopy:mtools' mcopy, to put a UKI on a test disk's ESP as counted"
+        # A machine's TPM given a state before it first starts: its minimum
+        # version, another system's owner authorization, a counter run ahead
+        # (decision 0078).
+        "/usr/bin/tpm2_nvdefine:tpm2-tools, to give a test machine's TPM a state"
         # What a package's scripts dated in an image's root, read out of it.
         "/usr/bin/unsquashfs:squashfs-tools' unsquashfs, to read a file out of an image's root"
         # The host key a machine's sshd answers with, asked as a client that

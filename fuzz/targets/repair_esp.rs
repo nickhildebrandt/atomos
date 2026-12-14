@@ -100,8 +100,16 @@ fn exercise(data: &[u8]) {
             }
         }
     }
-    // Read again after the repair, and written as an update writes.
+    // Read again after the repair -- each name as a start asks whether a
+    // try is left, and whether it is a UKI's alias -- and written as an
+    // update writes.
     let _ = volume.sharing(esp::BOOT_IMAGES);
+    if let Ok(names) = volume.names(esp::BOOT_IMAGES) {
+        let _ = esp::a_try_left(&names);
+        for name in &names {
+            let _ = (esp::alias_of_a_uki(name), esp::stray(name));
+        }
+    }
     let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
     let _ = volume.renamed(
         "EFI/Linux/STAGED.NEW",
