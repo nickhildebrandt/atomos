@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use atomos_cryptography::tls::Server;
+use atomos_cryptography::tls::{Server, Uninterrupted};
 
 use crate::timeout::Timeout;
 
@@ -252,8 +252,8 @@ fn serving(
         connections,
         "the publisher",
         |stream: TcpStream| {
-            let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
-            let Ok(mut tls) = server.accept(Uninterrupted(stream)) else {
+            let Ok(mut tls) = server.accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
+            else {
                 return;
             };
             let Some(request) = request(&mut tls) else {
@@ -282,46 +282,6 @@ fn serving(
             });
         },
     );
-}
-
-/// A stream whose reads and writes a signal does not end: one interrupted
-/// is made again, as `std`'s `read_exact` and `write_all` make theirs.
-///
-/// OpenSSL takes an interrupted read from its stream for a failed one and
-/// ends the handshake, and a socket with a read timeout is never restarted
-/// after a signal (signal(7)) -- so a signal to a test process, among its
-/// forking tests, would end a connection the client never ended.
-///
-/// This publisher's own, and minimal: the one retrying stream of
-/// atomos-testkit's, which every server of the harness is to take, replaces
-/// it when it lands (fix/testkit-eintr).
-#[derive(Debug)]
-struct Uninterrupted<S>(S);
-
-impl<S: Read> Read for Uninterrupted<S> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        loop {
-            match self.0.read(buffer) {
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                read => return read,
-            }
-        }
-    }
-}
-
-impl<S: std::io::Write> std::io::Write for Uninterrupted<S> {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        loop {
-            match self.0.write(bytes) {
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                written => return written,
-            }
-        }
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
-    }
 }
 
 /// A request's path, what it asks of its document's form, and the
@@ -424,68 +384,10 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::sync::Mutex;
 
-    use atomos_cryptography::tls::{Client, Server};
+    use atomos_cryptography::tls::{Client, Server, Uninterrupted};
 
-    use super::{Document, Published, Request, Uninterrupted, answered, request, serving};
-
-    /// A stream each of whose reads and writes is interrupted once before
-    /// it is made, and whose every flush is counted.
-    #[derive(Default)]
-    struct Signalled {
-        interrupted: bool,
-        written: Vec<u8>,
-        flushed: usize,
-    }
-
-    impl Signalled {
-        fn interrupted_once(&mut self) -> bool {
-            self.interrupted = !self.interrupted;
-            self.interrupted
-        }
-    }
-
-    impl std::io::Read for Signalled {
-        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-            if self.interrupted_once() {
-                return Err(std::io::ErrorKind::Interrupted.into());
-            }
-            buffer[..2].copy_from_slice(b"ok");
-            Ok(2)
-        }
-    }
-
-    impl std::io::Write for Signalled {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if self.interrupted_once() {
-                return Err(std::io::ErrorKind::Interrupted.into());
-            }
-            self.written.extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            self.flushed += 1;
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn a_read_or_write_a_signal_interrupts_is_made_again() {
-        let mut stream = Uninterrupted(Signalled::default());
-        let mut buffer = [0_u8; 4];
-        assert_eq!(
-            std::io::Read::read(&mut stream, &mut buffer).expect("read"),
-            2
-        );
-        assert_eq!(&buffer[..2], b"ok");
-        assert_eq!(
-            std::io::Write::write(&mut stream, b"said").expect("written"),
-            4
-        );
-        assert_eq!(stream.0.written, b"said");
-        std::io::Write::flush(&mut stream).expect("flushed");
-        assert_eq!(stream.0.flushed, 1);
-    }
+    use super::{Document, Published, Request, answered, request, serving};
+    use crate::timeout::Timeout;
 
     fn asked(gzip: bool, tag: Option<&str>, modified: Option<&str>) -> Request {
         Request {
@@ -581,10 +483,13 @@ mod tests {
         let client = Client::trusting_only(published.pem().as_bytes()).expect("a client");
         let stream = std::net::TcpStream::connect(("127.0.0.1", published.port)).expect("a port");
         let mut tls = client
-            .connect("localhost", Uninterrupted(stream))
+            .connect(
+                "localhost",
+                Uninterrupted::new(stream, Timeout::Answer.duration()),
+            )
             .expect("a handshake");
         tls.get_mut()
-            .0
+            .get_ref()
             .shutdown(std::net::Shutdown::Write)
             .expect("its half closed");
         let _ = tls.read_to_end(&mut Vec::new());

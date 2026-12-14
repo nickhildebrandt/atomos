@@ -10,12 +10,13 @@
 //! signing of an answer is the test's own, and is held to nsupdate first:
 //! nsupdate exits with success only for an answer it believes.
 
-use std::io::{Read as _, Write as _};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::io::{Read, Write as _};
+use std::net::{Ipv4Addr, TcpListener};
 use std::process::{Command, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_dyndns::tsig::{self, ALGORITHM, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
 use atomos_dyndns::wire::{self, CLASS_ANY, CLASS_IN, Record, TYPE_A, TYPE_SOA, TYPE_TSIG};
@@ -48,7 +49,7 @@ fn serve_dns(
     listener.set_nonblocking(true).expect("not blocking");
     let handle = std::thread::spawn(move || {
         let deadline = Instant::now() + Timeout::Answer.duration();
-        let mut stream = loop {
+        let stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -59,9 +60,7 @@ fn serve_dns(
             }
         };
         stream.set_nonblocking(false).expect("blocking");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
+        let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         let request = read_message(&mut stream);
         let answered = answer(&request);
         let length = u16::try_from(answered.len()).expect("short");
@@ -80,7 +79,7 @@ fn serve_dns(
     (server, handle)
 }
 
-fn read_message(stream: &mut TcpStream) -> Vec<u8> {
+fn read_message(stream: &mut impl Read) -> Vec<u8> {
     let mut prefix = [0u8; 2];
     stream.read_exact(&mut prefix).expect("a length");
     let mut message = vec![0u8; usize::from(u16::from_be_bytes(prefix))];

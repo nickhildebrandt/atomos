@@ -341,9 +341,6 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), S
     let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
         .map_err(|error| asking("a socket to ask from", error))?;
     socket
-        .set_read_timeout(Some(ANSWER_WITHIN))
-        .map_err(|error| asking("a socket that waits", error))?;
-    socket
         .connect(server)
         .map_err(|error| asking("a way there", error))?;
 
@@ -370,13 +367,9 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), S
     .map_err(|error| asking("the request", error))?;
 
     let mut answer = [0_u8; 512];
-    let length = loop {
-        match socket.recv(&mut answer) {
-            Err(error) if again(&error) => {}
-            received => break received,
-        }
-    }
-    .map_err(|error| asking("no answer", error))?;
+    let length = atomos_cryptography::tls::Uninterrupted::new(&socket, ANSWER_WITHIN)
+        .received(|socket| socket.recv(&mut answer))
+        .map_err(|error| asking("no answer", error))?;
     let answer = &answer[..length];
     if answer.len() < request.len() {
         return Err(format!(

@@ -1,0 +1,11 @@
+# The sockets still given a timeout by hand (CONTRIBUTING.md §5d rule 38):
+# a file, how many calls of `set_read_timeout`, `set_write_timeout` or
+# rustix's `set_socket_timeout` it has, and why each is safe without
+# atomos_cryptography::tls::Uninterrupted. Every other socket of atomos's
+# that is given a timeout -- product, test or harness -- is read through it.
+# The count is met exactly: a new site fails, and so does a row that counts
+# more than its file has -- the list only shrinks.
+crates/atomos-dyndns/src/address.rs	5	rustix's netlink socket, which the standard library has no type for: its Socket, the one place its timeouts are set for Uninterrupted to read it through, and the test that reads them back
+crates/atomos-https/tests/interrupted.rs	1	the breaker: OpenSSL's handshake over a bare socket with a timeout, ended by a stop, on either side
+crates/atomos-keyring/src/early.rs	1	a listener, its accept bounded by rustix's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left
+crates/atomos-qemu/src/monitor.rs	1	atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again

@@ -254,9 +254,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let agent = atomos_https::agent_trusting_only(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(Timeout::Answer.duration()))
-            .build(),
+        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
         &authority,
     )
     .expect("the world's authority trusted");

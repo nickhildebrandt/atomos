@@ -440,7 +440,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; never shipped |
-| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for |
+| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -478,7 +478,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
-  over, and on `ureq`, and on nothing else. Both sides ask over it --
+  over and whose uninterrupted socket its TCP step connects with, and on
+  `ureq`, and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` on the
   machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project, and on OpenSSL
@@ -1044,6 +1045,39 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     refuse is `listening::refusing`, held bound, never listening and closed
     on `exec`; code under test in the test's own process that binds by
     number and says when it cannot takes `listening::candidate`.
+38. **A socket given a timeout is read through
+    `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
+    test's and the harness's alike, a stream's or a datagram socket's,
+    and every one OpenSSL reads: `Uninterrupted::new(socket, within)`,
+    never a timeout set by hand. A socket given a timeout is never
+    restarted after a signal (signal(7)): a read on it that a stop and a
+    continue interrupt fails as interrupted, with no handler installed --
+    `Ctrl-Z` and `fg`, a debugger, a cgroup's freezer. The standard
+    library's whole-reads make it again; OpenSSL takes it for a failed
+    read and ends the handshake or the connection, `ureq`'s transport
+    hands it on, and a loop of bare reads or receives ends there too -- a
+    test's HTTPS server lost 57 of 180 handshakes so (2026-12-14). Its
+    bound is an idle one, as the socket's own timeout is: each read or
+    write waits no longer than it, is made again where a signal
+    interrupts it with what is left, and fails as `TimedOut` once none
+    is; a kernel's `ETIMEDOUT`, a dead connection, is handed on. A
+    datagram socket's receive goes through `Uninterrupted::received`.
+    The one HTTPS client connects over a TCP step of its own
+    (`atomos-https`'s `TcpConnector`), never `ureq`'s, and every `ureq`
+    agent is made by `atomos-https` (`agent`, `agent_resolving`,
+    `agent_trusting_only`), which takes no proxy -- the environment's
+    least of all -- and holds each of `ureq`'s timeouts to the end of
+    what it bounds, a TLS handshake or read whose bytes trickle in
+    included; no other crate makes one, and no crate names a connector
+    of `ureq`'s own. One socket is read, and one written, by one user at
+    a time: its timeout is the socket's, and each read or write puts back
+    its bound when it is done. A socket that
+    cannot go through it -- of a crate that may not depend on
+    atomos-cryptography, one the standard library has no type for, a
+    breaker that shows the flaw -- is on `ci/timed-sockets.tsv` with why
+    it is safe. The breaker is atomos-https's `tests/interrupted.rs`, a
+    binary of its own, which stops its process while a thread of it waits
+    to read: a server's and a client's side.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1081,7 +1115,20 @@ socket bound to port 0 whose port outlives it -- a temporary whose port the
 statement reads, a socket dropped before its port is used, or one that ends
 with a block its port leaves -- and asks itself its `FIXED` cases first.
 A server told port 0 and read for the port it got is no socket the test
-binds, and is not a finding: a `FIXED` case holds the check to that.
+binds, and is not a finding: a `FIXED` case holds the check to that. And
+`check_uninterrupted_streams` (rule 38): `ci/uninterrupted-streams.py`
+reads every Rust file of a crate -- product, tests, harness, a test module
+of any form -- for a call that sets a socket's timeout
+(`set_read_timeout`, `set_write_timeout`, rustix's `set_socket_timeout`,
+as a method or by its path) outside the one module, counts what
+`ci/timed-sockets.tsv` admits file by file, exactly, so that the list only
+shrinks, and asks itself its `FIXED` cases first. A socket with no timeout
+is restarted after a stop, so what OpenSSL is handed needs no check of its
+own. The same reading finds a `ureq` agent made outside `atomos-https` --
+`ureq`'s free functions, its constructors, a configuration made an agent by
+`From` or `Into` -- and a connector of `ureq`'s own anywhere; a TLS feature
+of `ureq`'s is refused by `check_cryptography_dependents`, since it brings a
+TLS crate `ci/cryptography-crates.tsv` does not list.
 
 ### The glossary
 

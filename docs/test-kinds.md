@@ -26,7 +26,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-engine | yes | yes | yes | yes |
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
-| atomos-https | yes | no -- the agent and its transport, asked by its unit tests against `openssl s_server` and by its callers' | no -- it reads nothing of its own: an answer is ureq's to read, a server's hello atomos-cryptography's | no -- likewise |
+| atomos-https | yes | yes | no -- it reads nothing of its own: an answer is ureq's to read, a server's hello atomos-cryptography's | no -- likewise |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |

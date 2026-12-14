@@ -10,6 +10,8 @@
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -79,11 +81,11 @@ fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
     let failed = |error: std::io::Error| format!("{at}: {error}");
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(failed)?;
     socket.connect(at).map_err(failed)?;
-    socket.set_read_timeout(Some(patience)).map_err(failed)?;
     socket.send(&QUESTION).map_err(failed)?;
     let mut answer = [0u8; 512];
-    socket
-        .recv(&mut answer)
+    // A signal to the daemon -- a child of its ending -- is no silence.
+    Uninterrupted::new(&socket, patience)
+        .received(|socket| socket.recv(&mut answer))
         .map(|_| ())
         .map_err(|error| format!("{at} did not answer within {patience:?}: {error}"))
 }

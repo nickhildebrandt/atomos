@@ -8,6 +8,7 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
 use atomos_testkit::timeout::Timeout;
 use secrecy::SecretBox;
@@ -31,9 +32,6 @@ impl Card {
                 .map_or_else(|| panic!("{name} in {netdev}"), PathBuf::from)
         };
         let socket = UnixDatagram::bind(field("local.path=")).expect("the card's end");
-        socket
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
         Self {
             socket,
             remote: field("remote.path="),
@@ -44,10 +42,24 @@ impl Card {
         self.socket.send_to(frame, &self.remote).expect("sent");
     }
 
-    fn receive(&self) -> Vec<u8> {
+    /// The next frame that arrives within `patience` -- a stop and a
+    /// continue of the test's process never cutting the wait short -- or
+    /// why none did.
+    fn within(&self, patience: Duration) -> std::io::Result<Vec<u8>> {
         let mut frame = [0u8; 2048];
-        let length = self.socket.recv(&mut frame).expect("an answer");
-        frame[..length].to_vec()
+        let length = Uninterrupted::new(&self.socket, patience)
+            .received(|socket| socket.recv(&mut frame))?;
+        Ok(frame[..length].to_vec())
+    }
+
+    fn receive(&self) -> Vec<u8> {
+        self.within(Timeout::Answer.duration()).expect("an answer")
+    }
+
+    /// Whether nothing arrives for a while, the whole while.
+    fn silent(&self) -> bool {
+        self.within(Duration::from_millis(300))
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::TimedOut)
     }
 
     /// Frames until one `wanted` says is it.
@@ -258,12 +270,7 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
         ]
         .concat(),
     ));
-    machine
-        .socket
-        .set_read_timeout(Some(Duration::from_millis(300)))
-        .expect("a timeout");
-    let mut frame = [0u8; 64];
-    assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
+    assert!(machine.silent(), "nothing back");
     drop(concentrator);
 }
 
@@ -297,17 +304,8 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     // unanswered, and is seen; once it is back, it is answered again.
     concentrator.go_silent();
     machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
-    machine
-        .socket
-        .set_read_timeout(Some(Duration::from_millis(300)))
-        .expect("a timeout");
-    let mut frame = [0u8; 64];
-    assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
+    assert!(machine.silent(), "nothing back");
     concentrator.speak_again();
-    machine
-        .socket
-        .set_read_timeout(Some(Timeout::Answer.duration()))
-        .expect("a timeout");
     machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
     let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
     assert_eq!(offered[15], 0x07, "PADO");

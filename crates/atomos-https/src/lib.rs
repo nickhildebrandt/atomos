@@ -15,29 +15,57 @@
 //!
 //! The machine's resolver is asked again, a few times, where it says its
 //! failure is temporary ([`Patient`]): a router that loses a question now and
-//! then is not a registry that is gone.
+//! then is not a registry that is gone. The connection under it is this
+//! crate's own `TcpConnector`'s, whose reads and writes a signal never ends
+//! (CONTRIBUTING.md §5d rule 38).
+//!
+//! Every timeout `ureq` names holds to the end of what it bounds, TLS's
+//! included: a handshake, and each read or write over TLS, ends by one
+//! deadline however many reads of the socket it takes, so that a server
+//! sending a byte just inside each read's bound cannot hold a connection
+//! past it. `ureq`'s own adapter gave each read of a handshake the whole
+//! timeout afresh.
+//!
+//! No proxy is taken -- not the environment's `HTTPS_PROXY`, `HTTP_PROXY`
+//! or `ALL_PROXY`, which `ureq` reads by default: atomos sets its own
+//! network path, and a variable a build or a unit happens to inherit must
+//! not send its pulls and fetches elsewhere. Every agent is made here, from
+//! a configuration this crate finishes ([`agent`]); no other crate builds
+//! one (CONTRIBUTING.md §5d rule 38).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod tcp;
+
 use std::fmt;
 use std::io::{Read as _, Write as _};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls;
 use ureq::unversioned::resolver::{DefaultResolver, Resolver};
 use ureq::unversioned::transport::{
-    Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, TcpConnector,
-    Transport, TransportAdapter,
+    Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
 };
+
+use tcp::{TcpConnector, deadline};
+
+/// What an agent is configured with: `ureq`'s builder, which this crate
+/// finishes -- [`ureq::Agent::config_builder`] begins one.
+pub type Configuration = ureq::config::ConfigBuilder<ureq::typestate::AgentScope>;
 
 /// An agent with `config`, asking the machine's resolver -- again where it
 /// says its failure is temporary -- its connections over TLS where the
-/// address is `https`.
+/// address is `https`, and through no proxy.
 #[must_use]
-pub fn agent(config: ureq::config::Config) -> ureq::Agent {
+pub fn agent(config: Configuration) -> ureq::Agent {
     agent_resolving(config, Patient::default())
+}
+
+/// `config` finished: no proxy, the environment's least of all.
+fn finished(config: Configuration) -> ureq::config::Config {
+    config.proxy(None).build()
 }
 
 /// How many times a name is asked where the answer is that the failure is
@@ -101,10 +129,10 @@ fn temporary(error: &ureq::Error) -> bool {
 
 /// [`agent`], asking `resolver` for addresses.
 #[must_use]
-pub fn agent_resolving(config: ureq::config::Config, resolver: impl Resolver) -> ureq::Agent {
+pub fn agent_resolving(config: Configuration, resolver: impl Resolver) -> ureq::Agent {
     ureq::Agent::with_parts(
-        config,
-        TcpConnector::default().chain(TlsConnector::default()),
+        finished(config),
+        TcpConnector.chain(TlsConnector::default()),
         resolver,
     )
 }
@@ -116,14 +144,11 @@ pub fn agent_resolving(config: ureq::config::Config, resolver: impl Resolver) ->
 /// # Errors
 ///
 /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
-pub fn agent_trusting_only(
-    config: ureq::config::Config,
-    pem: &str,
-) -> Result<ureq::Agent, tls::Error> {
+pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Agent, tls::Error> {
     let client = tls::Client::trusting_only(pem.as_bytes())?;
     Ok(ureq::Agent::with_parts(
-        config,
-        TcpConnector::default().chain(TlsConnector {
+        finished(config),
+        TcpConnector.chain(TlsConnector {
             client: OnceLock::from(client),
         }),
         Patient::default(),
@@ -169,8 +194,13 @@ impl<In: Transport> Connector<In> for TlsConnector {
             .uri
             .host()
             .ok_or(ureq::Error::Tls("an https address with no host"))?;
-        let mut socket = TransportAdapter::new(transport.boxed());
-        socket.set_timeout(details.timeout);
+        // The handshake ends by the time to connect, reckoned from when
+        // `ureq` named it, before the TCP step took its part.
+        let socket = Deadlined::new(
+            transport.boxed(),
+            deadline(reckoned(details.now), details.timeout),
+            details.timeout.reason,
+        );
         let stream = self.client()?.connect(host, socket).map_err(said)?;
         Ok(Some(Either::B(Tls {
             buffers: LazyBuffers::new(
@@ -182,10 +212,100 @@ impl<In: Transport> Connector<In> for TlsConnector {
     }
 }
 
+/// `now`, as `ureq` gives it, on the standard library's clock: the moment
+/// itself, or this one where it names none.
+fn reckoned(now: time::Instant) -> Instant {
+    match now {
+        time::Instant::Exact(now) => now,
+        time::Instant::AlreadyHappened | time::Instant::NotHappening => Instant::now(),
+    }
+}
+
+/// The transport under TLS, read and written as a stream by OpenSSL: each
+/// read and write of one TLS operation -- a handshake, one read, one write
+/// -- given what is left of one deadline, set when the operation begins,
+/// and failed as `ureq`'s timeout once none is. `ureq`'s own adapter gave
+/// each of them the operation's whole timeout afresh.
+struct Deadlined {
+    transport: Box<dyn Transport>,
+    deadline: Option<Instant>,
+    reason: ureq::Timeout,
+}
+
+impl Deadlined {
+    fn new(
+        transport: Box<dyn Transport>,
+        deadline: Option<Instant>,
+        reason: ureq::Timeout,
+    ) -> Self {
+        Self {
+            transport,
+            deadline,
+            reason,
+        }
+    }
+
+    /// The next operation ending by `timeout`, from now.
+    fn until(&mut self, timeout: NextTimeout) {
+        self.deadline = deadline(Instant::now(), timeout);
+        self.reason = timeout.reason;
+    }
+
+    /// What is left of the deadline, as `ureq` names a timeout.
+    fn left(&self) -> std::io::Result<NextTimeout> {
+        let after = match self.deadline {
+            None => time::Duration::NotHappening,
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(ureq::Error::Timeout(self.reason).into_io());
+                }
+                time::Duration::Exact(left)
+            }
+        };
+        Ok(NextTimeout {
+            after,
+            reason: self.reason,
+        })
+    }
+}
+
+impl std::io::Read for Deadlined {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.left()?;
+        self.transport
+            .maybe_await_input(left)
+            .map_err(ureq::Error::into_io)?;
+        let input = self.transport.buffers().input();
+        let amount = buffer.len().min(input.len());
+        buffer[..amount].copy_from_slice(&input[..amount]);
+        self.transport.buffers().input_consume(amount);
+        Ok(amount)
+    }
+}
+
+impl std::io::Write for Deadlined {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let left = self.left()?;
+        let output = self.transport.buffers().output();
+        let amount = bytes.len().min(output.len());
+        output[..amount].copy_from_slice(&bytes[..amount]);
+        self.transport
+            .transmit_output(amount, left)
+            .map_err(ureq::Error::into_io)?;
+        Ok(amount)
+    }
+
+    /// Nothing is held back: each write is sent as it is made.
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// A connection over TLS.
 pub struct Tls {
     buffers: LazyBuffers,
-    stream: tls::Stream<TransportAdapter>,
+    stream: tls::Stream<Deadlined>,
 }
 
 impl fmt::Debug for Tls {
@@ -200,14 +320,14 @@ impl Transport for Tls {
     }
 
     fn transmit_output(&mut self, amount: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
-        self.stream.get_mut().set_timeout(timeout);
+        self.stream.get_mut().until(timeout);
         let output = &self.buffers.output()[..amount];
         self.stream.write_all(output)?;
         Ok(())
     }
 
     fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
-        self.stream.get_mut().set_timeout(timeout);
+        self.stream.get_mut().until(timeout);
         let input = self.buffers.input_append_buf();
         let amount = self.stream.read(input)?;
         self.buffers.input_appended(amount);
@@ -215,7 +335,7 @@ impl Transport for Tls {
     }
 
     fn is_open(&mut self) -> bool {
-        self.stream.get_mut().get_mut().is_open()
+        self.stream.get_mut().transport.is_open()
     }
 
     fn is_tls(&self) -> bool {
@@ -242,6 +362,7 @@ mod tests {
 
     use atomos_cryptography::tls;
     use atomos_testkit::timeout::Timeout;
+    use ureq::unversioned::transport::{Buffers, LazyBuffers, NextTimeout, Transport, time};
 
     use super::TlsConnector;
 
@@ -365,6 +486,11 @@ mod tests {
         }
     }
 
+    /// What the tests' agents are configured with: an answer's patience.
+    fn config() -> super::Configuration {
+        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()))
+    }
+
     /// A directory of the test's own, gone when the test is.
     fn directory(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -377,10 +503,7 @@ mod tests {
     /// store where it is given none, asking for `name` at the loopback: the
     /// answer's status.
     fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Timeout::Answer.duration()))
-            .http_status_as_error(false)
-            .build();
+        let config = super::finished(config().http_status_as_error(false));
         let client = OnceLock::new();
         if let Some(root) = root {
             let given = tls::Client::trusting_only(&std::fs::read(root).expect("the root"))
@@ -388,7 +511,7 @@ mod tests {
             let _ = client.set(given);
         }
         let connector = ureq::unversioned::transport::Connector::chain(
-            ureq::unversioned::transport::TcpConnector::default(),
+            super::TcpConnector,
             TlsConnector { client },
         );
         let agent = ureq::Agent::with_parts(config, connector, Loopback);
@@ -408,7 +531,7 @@ mod tests {
             &self,
             uri: &ureq::http::Uri,
             _config: &ureq::config::Config,
-            _timeout: ureq::unversioned::transport::NextTimeout,
+            _timeout: NextTimeout,
         ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
             let port = uri.port_u16().unwrap_or(443);
             let mut addresses = self.empty();
@@ -441,14 +564,11 @@ mod tests {
         assert!(refused.contains("certificate verify failed"), "{refused}");
         // And the agent a test's world is asked with, its roots given.
         let pem = std::fs::read_to_string(at.join("root.crt")).expect("the root");
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Timeout::Answer.duration()))
-            .build();
-        let refused = super::agent_trusting_only(config.clone(), "")
+        let refused = super::agent_trusting_only(config(), "")
             .map(|_| ())
             .expect_err("no root");
         assert_eq!(refused.to_string(), "the roots given hold no certificate");
-        let answer = super::agent_trusting_only(config, &pem)
+        let answer = super::agent_trusting_only(config(), &pem)
             .expect("an agent")
             .get(&format!("https://127.0.0.1:{port}/"))
             .call()
@@ -470,7 +590,7 @@ mod tests {
             &self,
             _: &ureq::http::Uri,
             _: &ureq::config::Config,
-            _: ureq::unversioned::transport::NextTimeout,
+            _: NextTimeout,
         ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
             self.asked
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -499,8 +619,8 @@ mod tests {
             let answered = patient.resolve(
                 &"https://registry.example/".parse().expect("a URI"),
                 &ureq::config::Config::default(),
-                ureq::unversioned::transport::NextTimeout {
-                    after: ureq::unversioned::transport::time::Duration::NotHappening,
+                NextTimeout {
+                    after: time::Duration::NotHappening,
                     reason: ureq::Timeout::Global,
                 },
             );
@@ -558,14 +678,192 @@ mod tests {
         let at = temporary.path();
         certificates(at, "127.0.0.1");
         let server = Server::start(at);
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Timeout::Answer.duration()))
-            .build();
-        let refused = super::agent(config)
+        let refused = super::agent(config())
             .get(&format!("https://127.0.0.1:{}/", server.port))
             .call()
             .expect_err("refused")
             .to_string();
         assert!(refused.contains("certificate verify failed"), "{refused}");
+    }
+
+    #[test]
+    fn no_agent_takes_a_proxy_whatever_its_configuration_names() {
+        // `ureq` writes the environment's HTTPS_PROXY, HTTP_PROXY or
+        // ALL_PROXY into this very field when a configuration is begun
+        // (`Config::default`); a builder that names one is the same case.
+        let proxied = || {
+            ureq::Agent::config_builder().proxy(Some(
+                ureq::Proxy::new("http://proxy.invalid:3128").expect("a proxy"),
+            ))
+        };
+        assert!(proxied().build().proxy().is_some(), "ureq would take it");
+        assert!(super::finished(proxied()).proxy().is_none());
+        assert!(super::agent(proxied()).config().proxy().is_none());
+        assert!(
+            super::agent_resolving(proxied(), Loopback)
+                .config()
+                .proxy()
+                .is_none()
+        );
+        let temporary = directory("proxy");
+        certificates(temporary.path(), "registry.test");
+        let pem = std::fs::read_to_string(temporary.path().join("root.crt")).expect("the root");
+        let agent = super::agent_trusting_only(proxied(), &pem).expect("an agent");
+        assert!(agent.config().proxy().is_none());
+    }
+
+    /// A transport whose peer gives a byte, or takes what is sent, every
+    /// `pause`: noting the timeout each wait is given.
+    #[derive(Debug)]
+    struct Dripping {
+        buffers: LazyBuffers,
+        pause: Duration,
+        given: std::sync::Arc<std::sync::Mutex<Vec<NextTimeout>>>,
+    }
+
+    impl Dripping {
+        fn new(pause: Duration) -> Self {
+            Self {
+                buffers: LazyBuffers::new(64, 64),
+                pause,
+                given: std::sync::Arc::default(),
+            }
+        }
+    }
+
+    impl Transport for Dripping {
+        fn buffers(&mut self) -> &mut dyn Buffers {
+            &mut self.buffers
+        }
+
+        fn transmit_output(&mut self, _: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
+            self.given.lock().expect("the notes").push(timeout);
+            std::thread::sleep(self.pause);
+            Ok(())
+        }
+
+        fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
+            self.given.lock().expect("the notes").push(timeout);
+            std::thread::sleep(self.pause);
+            self.buffers.input_append_buf()[0] = b'x';
+            self.buffers.input_appended(1);
+            Ok(true)
+        }
+
+        fn is_open(&mut self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn every_read_and_write_of_one_tls_operation_ends_by_one_deadline() {
+        use std::io::{Read as _, Write as _};
+
+        let dripping = Dripping::new(Duration::from_millis(20));
+        let given = std::sync::Arc::clone(&dripping.given);
+        let bound = Duration::from_millis(50);
+        let mut socket = super::Deadlined::new(Box::new(dripping), None, ureq::Timeout::Global);
+        let operation = NextTimeout {
+            after: time::Duration::Exact(bound),
+            reason: ureq::Timeout::RecvBody,
+        };
+        // A byte every 20 ms, each well inside the operation's 50: read
+        // byte by byte, as OpenSSL reads a record that trickles in, the
+        // operation still ends by its deadline, as the timeout `ureq` named.
+        socket.until(operation);
+        let mut read = 0;
+        let ended = loop {
+            match socket.read(&mut [0; 1]) {
+                Ok(amount) => read += amount,
+                Err(error) => break ureq::Error::from(error),
+            }
+        };
+        assert!(
+            matches!(ended, ureq::Error::Timeout(ureq::Timeout::RecvBody)),
+            "{ended:?}"
+        );
+        assert!(read <= 3, "{read} bytes read before the deadline");
+        for timeout in given.lock().expect("the notes").drain(..) {
+            assert!(*timeout.after <= bound, "{timeout:?}");
+            assert_eq!(timeout.reason, ureq::Timeout::RecvBody);
+        }
+        // A write the same way; nothing is held back to flush.
+        socket.until(operation);
+        let mut written = 0;
+        let ended = loop {
+            match socket.write(b"y") {
+                Ok(amount) => written += amount,
+                Err(error) => break ureq::Error::from(error),
+            }
+        };
+        assert!(
+            matches!(ended, ureq::Error::Timeout(ureq::Timeout::RecvBody)),
+            "{ended:?}"
+        );
+        assert!(written <= 3, "{written} bytes written before the deadline");
+        socket.flush().expect("nothing to flush");
+        // An operation `ureq` bounds by nothing waits as long as it takes.
+        socket.until(NextTimeout {
+            after: time::Duration::NotHappening,
+            reason: ureq::Timeout::Global,
+        });
+        socket.read_exact(&mut [0; 2]).expect("read on");
+        assert_eq!(
+            given
+                .lock()
+                .expect("the notes")
+                .last()
+                .map(|timeout| timeout.after),
+            Some(time::Duration::NotHappening)
+        );
+    }
+
+    #[test]
+    fn the_moment_ureq_names_is_read_on_the_standard_library_s_clock() {
+        let then = std::time::Instant::now();
+        assert_eq!(super::reckoned(time::Instant::Exact(then)), then);
+        for unnamed in [time::Instant::AlreadyHappened, time::Instant::NotHappening] {
+            let before = std::time::Instant::now();
+            let reckoned = super::reckoned(unnamed);
+            assert!(reckoned >= before && reckoned <= std::time::Instant::now());
+        }
+    }
+
+    #[test]
+    fn a_server_that_drips_its_hello_is_given_up_on_when_the_time_to_connect_is_over() {
+        // A server that answers a hello with a TLS record's header for
+        // 16 KiB and then a byte every 20 ms: each read of the handshake
+        // gets a byte well inside its bound. The handshake ends all the
+        // same once the agent's 300 ms are over -- not 16 384 bytes later.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let dripping = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a connection");
+            let started = std::time::Instant::now();
+            let mut sent = 0_usize;
+            let header = [0x16_u8, 0x03, 0x03, 0x40, 0x00];
+            while started.elapsed() < Timeout::Answer.duration() {
+                let byte = header.get(sent).copied().unwrap_or(0);
+                if std::io::Write::write_all(&mut stream, &[byte]).is_err() {
+                    break;
+                }
+                sent += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            sent
+        });
+        let bound = Duration::from_millis(300);
+        let started = std::time::Instant::now();
+        let failed = super::agent(config().timeout_global(Some(bound)))
+            .get(&format!("https://127.0.0.1:{port}/"))
+            .call()
+            .expect_err("never made");
+        let took = started.elapsed();
+        assert!(failed.to_string().contains("timeout: global"), "{failed}");
+        assert!(took >= bound, "{took:?}");
+        assert!(took < Timeout::Answer.duration() / 2, "held for {took:?}");
+        // The server stopped dripping once the client had gone.
+        let sent = dripping.join().expect("the server");
+        assert!(sent < 16_384, "{sent} bytes dripped");
     }
 }

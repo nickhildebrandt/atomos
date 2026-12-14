@@ -41,6 +41,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use openssl::asn1::Asn1Time;
 use openssl::nid::Nid;
 use openssl::pkey::Id;
@@ -53,16 +54,13 @@ use crate::handshake::{Met, Offer, handshake, headers};
 const WITHIN: Duration = Duration::from_secs(10);
 
 /// A connection to `address`, made within [`WITHIN`] and given as long for
-/// each read and write on it: a server that takes it and says nothing fails
-/// the claim then, as one that is not there fails it at once.
-fn connected(address: SocketAddrV4) -> Result<TcpStream, String> {
+/// each read and write on it, which no signal ends sooner -- a stop and a
+/// continue of the checker is no finding: a server that takes it and says
+/// nothing fails the claim then, as one that is not there fails it at once.
+fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
         .map_err(|error| format!("{address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(WITHIN))
-        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-        .map_err(|error| format!("{address}: {error}"))?;
-    Ok(stream)
+    Ok(Uninterrupted::new(stream, WITHIN))
 }
 
 /// The shortest Strict-Transport-Security a page may say: a year.

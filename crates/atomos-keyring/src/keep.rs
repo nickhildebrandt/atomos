@@ -18,6 +18,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
 use secrecy::SecretBox;
@@ -32,7 +33,8 @@ pub const SOCKET: &str = "/run/atomos-keyring/keep";
 /// The most an entry kept may be: far past a key.
 pub const MOST: usize = 64 << 10;
 
-/// How long a unit may take to hand an entry over.
+/// How long a unit may take to hand an entry over, and how long it waits
+/// for the keyring to take each part of it and to answer.
 const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What is kept, and for whom.
@@ -50,17 +52,14 @@ pub struct Keeper {
 }
 
 /// Answers whoever connects to `listener` for as long as it is there, each
-/// in turn. A connection that could not be accepted, or not given its time
-/// limits, is waited out and said as [`atomos_journal::accepting`] has it.
+/// in turn, each read and write waiting no longer than `PATIENCE`, which
+/// no signal ends sooner. A connection that could not be accepted is waited
+/// out and said as [`atomos_journal::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     serve_from(
-        listener.incoming().map(|stream| {
-            stream.and_then(|stream| {
-                stream.set_read_timeout(Some(PATIENCE))?;
-                stream.set_write_timeout(Some(PATIENCE))?;
-                Ok(stream)
-            })
-        }),
+        listener
+            .incoming()
+            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
         |mut stream| answer(&mut stream, keeper),
         std::thread::sleep,
     );
@@ -79,7 +78,7 @@ fn serve_from<S>(
 }
 
 /// What `stream` is answered: kept, or refused and why.
-fn answer(stream: &mut UnixStream, keeper: &Keeper) {
+fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
     let answer = match keep(stream, keeper) {
         Ok(said) => {
             say!(Priority::Info, "{said}");
@@ -175,8 +174,8 @@ pub struct Refused {
 }
 
 /// Keeps what the unit on the other end of `stream` hands over, and says so.
-fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, Error> {
-    let pid = crate::peer::of(stream)?.process;
+fn keep(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) -> Result<String, Error> {
+    let pid = crate::peer::of(stream.get_ref())?.process;
     let unit = (keeper.unit_of)(pid).ok_or(Error::Unitless { pid })?;
     // Wiped when it goes: the secret passes through it.
     let mut request = zeroize::Zeroizing::new(Vec::new());
@@ -225,12 +224,27 @@ pub fn hand_over(
     entry: &str,
     secret: &[u8],
 ) -> std::io::Result<Result<(), Refused>> {
-    let mut stream = UnixStream::connect(socket)?;
-    stream.set_read_timeout(Some(PATIENCE))?;
+    handed_over(
+        Uninterrupted::new(UnixStream::connect(socket)?, PATIENCE),
+        entry,
+        secret,
+    )
+}
+
+/// [`hand_over`] over `stream`, its writes bounded as its read is: a keyring
+/// that stopped reading holds the unit no longer than one that does not
+/// answer (2026-12-14; before, only the answer was waited for within
+/// [`PATIENCE`]). An entry of at most [`MOST`] fits in the socket's buffer,
+/// so it is the answer that is waited for in all but a keyring gone wrong.
+fn handed_over(
+    mut stream: Uninterrupted<UnixStream>,
+    entry: &str,
+    secret: &[u8],
+) -> std::io::Result<Result<(), Refused>> {
     stream.write_all(entry.as_bytes())?;
     stream.write_all(b"\n")?;
     stream.write_all(secret)?;
-    stream.shutdown(Shutdown::Write)?;
+    stream.get_ref().shutdown(Shutdown::Write)?;
     let mut answer = String::new();
     stream.take(4096).read_to_string(&mut answer)?;
     Ok(match answer.trim_end_matches('\n') {
@@ -246,7 +260,33 @@ pub fn hand_over(
 
 #[cfg(test)]
 mod tests {
-    use super::serve_from;
+    use std::io::ErrorKind;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    use atomos_cryptography::tls::Uninterrupted;
+
+    use super::{handed_over, serve_from};
+
+    #[test]
+    fn a_keyring_that_takes_nothing_or_answers_nothing_is_waited_for_within_the_bound() {
+        let within = Duration::from_millis(50);
+        // A keyring that never reads: the hand over fails once the socket's
+        // buffer is full and the bound has passed, rather than waiting on.
+        let (unit, keyring) = UnixStream::pair().expect("a pair");
+        let unread = handed_over(Uninterrupted::new(unit, within), "e", &vec![0; 4 << 20])
+            .expect_err("never taken");
+        assert_eq!(unread.kind(), ErrorKind::TimedOut);
+        assert_eq!(unread.to_string(), "nothing could be sent within 50ms");
+        drop(keyring);
+        // A keyring that takes it all and never answers.
+        let (unit, keyring) = UnixStream::pair().expect("a pair");
+        let unanswered = handed_over(Uninterrupted::new(unit, within), "e", b"secret")
+            .expect_err("never answered");
+        assert_eq!(unanswered.kind(), ErrorKind::TimedOut);
+        assert_eq!(unanswered.to_string(), "nothing arrived within 50ms");
+        drop(keyring);
+    }
 
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {

@@ -10,8 +10,10 @@
 mod common;
 
 use atomos_config::read;
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::timeout::Timeout;
 
 use common::build;
 use common::files::text;
@@ -447,7 +449,9 @@ fn served() -> u16 {
             listener.incoming(),
             "the oracle's page",
             |stream| {
-                std::thread::spawn(move || answer(&stream));
+                std::thread::spawn(move || {
+                    answer(Uninterrupted::new(stream, Timeout::Answer.duration()));
+                });
             },
             std::thread::sleep,
             |_, line| eprintln!("{line}"),
@@ -458,15 +462,14 @@ fn served() -> u16 {
 
 /// Answer one request on `stream`, as [`served`] says -- and anything that
 /// is no request, a TLS handshake for an `https` address among it, with a
-/// refusal, which the browser fails on at once.
-fn answer(stream: &std::net::TcpStream) {
+/// refusal, which the browser fails on at once. A connection the browser
+/// opens and says nothing on holds its thread until its deadline.
+fn answer(mut stream: Uninterrupted<std::net::TcpStream>) {
     use std::io::{Read as _, Write as _};
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-    let mut reading = stream;
     let mut request = Vec::new();
     let mut buffer = [0_u8; 4096];
     while !request.windows(4).any(|end| end == b"\r\n\r\n") {
-        match reading.read(&mut buffer) {
+        match stream.read(&mut buffer) {
             Ok(0) | Err(_) => break,
             Ok(read) => request.extend_from_slice(&buffer[..read]),
         }
@@ -492,8 +495,7 @@ fn answer(stream: &std::net::TcpStream) {
             ORACLE_PAGE.len()
         ),
     };
-    let mut writing = stream;
-    let _ = writing.write_all(answer.as_bytes());
+    let _ = stream.write_all(answer.as_bytes());
 }
 
 /// What the browser made of each address, under `policy`, every name it

@@ -12,6 +12,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_dyndns::address;
 use atomos_dyndns::dyndns2::{self, LATER, Outcome};
 use atomos_testkit::timeout::Timeout;
@@ -25,10 +26,8 @@ fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<S
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     let handle = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a client");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
+        let (stream, _) = listener.accept().expect("a client");
+        let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         let mut head = Vec::new();
         let mut byte = [0u8; 1];
         while !head.ends_with(b"\r\n\r\n") {
@@ -48,10 +47,9 @@ fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<S
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Timeout::Answer.duration()))
-        .build()
-        .into()
+    atomos_https::agent(
+        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
+    )
 }
 
 #[test]

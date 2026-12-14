@@ -3577,6 +3577,60 @@ check_released_ports() {
     note "$count Rust source(s): $refused port(s) found free and given up outside atomos_testkit::listening"
 }
 
+check_uninterrupted_streams() {
+    # §5d rule 38 (2026-12-14): a socket given a timeout is read through
+    # atomos_cryptography::tls::Uninterrupted, the product's, a test's and
+    # the harness's alike. A socket given a timeout is never restarted
+    # after a signal -- a stop and a continue fail a read on it as
+    # interrupted, handler or none -- and OpenSSL, ureq's transport and a
+    # loop of bare reads, unlike the standard library's whole-reads, take
+    # that read for a failed one. ci/uninterrupted-streams.py reads every
+    # crate's Rust files for a timeout set by hand outside the one module,
+    # counts the sockets ci/timed-sockets.tsv admits file by file, and finds
+    # a ureq agent made outside atomos-https or a connector of ureq's own
+    # anywhere -- ureq's transport reads bare, and its defaults take a
+    # proxy from the environment. It asks itself its FIXED cases first.
+    have_python "the uninterrupted sockets" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I "$REPO_ROOT/ci/uninterrupted-streams.py" "$REPO_ROOT" \
+        "$REPO_ROOT/ci/timed-sockets.tsv" "${sources[@]}")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "uninterrupted sockets: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the sockets given a timeout could not be read: ci/uninterrupted-streams.py failed (§5d rule 38)"
+        action "its FIXED cases say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 kind where what refused=0
+    while IFS=$'\t' read -r kind where what; do
+        case "$kind" in
+            "")
+                ;;
+            "inspected "*)
+                count="${kind#inspected }" ;;
+            TIMEOUT)
+                refused=$((refused + 1))
+                fail "$where sets a socket's timeout by hand, which a signal turns into a failed read (§5d rule 38)"
+                action "atomos_cryptography::tls::Uninterrupted::new(socket, within), a datagram's receive through its received(); a socket that cannot go through it goes on ci/timed-sockets.tsv with why it is safe" ;;
+            AGENT)
+                refused=$((refused + 1))
+                fail "$where makes a ureq agent, or names a connector of ureq's own, outside atomos-https (§5d rule 38)"
+                action "atomos_https::agent(config), or agent_resolving or agent_trusting_only: their TCP step reads through Uninterrupted, their TLS is atomos-cryptography's, and they take no proxy" ;;
+            COUNT)
+                refused=$((refused + 1))
+                fail "ci/timed-sockets.tsv admits $where a count its file does not have: $what (§5d rule 38)"
+                action "a new site goes through atomos_cryptography::tls::Uninterrupted; a site gone lowers the row: the list only shrinks" ;;
+            ROW)
+                refused=$((refused + 1))
+                fail "ci/timed-sockets.tsv line $where is not a path, a count and why: $what"
+                action "write it as three columns, separated by tabs" ;;
+        esac
+    done <<<"$found"
+    note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or ureq agent(s) made outside atomos-https"
+}
+
 check_shared_helpers() {
     # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -3878,6 +3932,7 @@ stage_contract() {
     check_test_durations
     check_executables_written_apart
     check_released_ports
+    check_uninterrupted_streams
     check_text_methods
     check_identifier_words
     check_module_names

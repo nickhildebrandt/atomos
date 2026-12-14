@@ -38,6 +38,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_vault::EarlyKey;
 use secrecy::{ExposeSecret as _, SecretBox};
@@ -80,7 +81,8 @@ pub const KEYRING_UNIT: &str = "atomos-keyring.service";
 /// comes later asks the person again.
 pub const PATIENCE: Duration = Duration::from_mins(5);
 
-/// How long one connection may take to be read: whoever asks reads at once.
+/// How long a read of one connection may wait, which no signal ends sooner:
+/// whoever asks reads at once.
 const READ_AT_ONCE: Duration = Duration::from_secs(10);
 
 /// The early key sealed in `sealed`, opened with the passphrases `next`
@@ -464,8 +466,7 @@ impl Share {
 /// machine, or its patience ran out -- or where it gives nothing.
 #[must_use]
 pub fn fetch(socket: &Path) -> Option<SecretBox<str>> {
-    let mut stream = UnixStream::connect(socket).ok()?;
-    stream.set_read_timeout(Some(READ_AT_ONCE)).ok()?;
+    let mut stream = Uninterrupted::new(UnixStream::connect(socket).ok()?, READ_AT_ONCE);
     let mut read = Zeroizing::new(Vec::new());
     stream.read_to_end(&mut read).ok()?;
     let text = std::str::from_utf8(&read).ok()?;

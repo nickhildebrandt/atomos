@@ -55,6 +55,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
 use secrecy::SecretBox;
 
 use crate::beyond::Beyond;
@@ -374,21 +375,20 @@ impl Drop for Concentrator {
 }
 
 /// A datagram socket bound at `ours`, for a card whose end QEMU binds at
-/// `theirs` -- neither left over from an earlier run -- waiting no longer than
-/// [`LOOKING`] for a frame.
+/// `theirs` -- neither left over from an earlier run.
 fn bound(ours: &Path, theirs: &Path) -> std::io::Result<UnixDatagram> {
     let _ = std::fs::remove_file(ours);
     let _ = std::fs::remove_file(theirs);
-    let socket = UnixDatagram::bind(ours)?;
-    socket.set_read_timeout(Some(LOOKING))?;
-    Ok(socket)
+    UnixDatagram::bind(ours)
 }
 
-/// Hand every frame `socket` receives to `answer`, until `stop`.
+/// Hand every frame `socket` receives to `answer`, until `stop`: looked for
+/// at least every [`LOOKING`], a signal never ending a wait sooner.
 fn listen(socket: &UnixDatagram, stop: &AtomicBool, mut answer: impl FnMut(&[u8])) {
     let mut frame = [0_u8; 2048];
+    let mut socket = Uninterrupted::new(socket, LOOKING);
     while !stop.load(Ordering::Relaxed) {
-        if let Ok(length) = socket.recv(&mut frame) {
+        if let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) {
             answer(&frame[..length]);
         }
     }

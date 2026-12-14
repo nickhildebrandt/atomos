@@ -18,7 +18,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 
-use atomos_cryptography::tls::{GROUPS, hello};
+use atomos_cryptography::tls::{GROUPS, Uninterrupted, hello};
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::X509;
 
@@ -129,8 +129,9 @@ pub(crate) struct Met {
 /// 64 KiB of it, in which the hello always is.
 #[derive(Debug)]
 pub(crate) struct Recorded {
-    /// The connection.
-    stream: TcpStream,
+    /// The connection, read and written within the checker's bound, which
+    /// no signal ends sooner (CONTRIBUTING.md §5d rule 38).
+    stream: Uninterrupted<TcpStream>,
     /// What was read from it so far, while it is kept.
     heard: Option<Vec<u8>>,
 }
@@ -176,7 +177,11 @@ impl Write for Recorded {
 ///
 /// [`Error`]: a handshake the client could not offer, or that the server
 /// refused or broke off.
-pub(crate) fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, Error> {
+pub(crate) fn handshake(
+    stream: Uninterrupted<TcpStream>,
+    name: &str,
+    offer: &Offer<'_>,
+) -> Result<Met, Error> {
     let refused = |why| Error::Unoffered { why };
     let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(refused)?;
     let (oldest, newest) = offer.versions;
@@ -311,6 +316,7 @@ mod tests {
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::SslVersion;
 
@@ -452,12 +458,9 @@ mod tests {
     }
 
     /// A connection to the loopback's `port`, given ten seconds a step.
-    fn connected(port: u16) -> TcpStream {
+    fn connected(port: u16) -> Uninterrupted<TcpStream> {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
-        stream
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
-        stream
+        Uninterrupted::new(stream, Timeout::Answer.duration())
     }
 
     /// The test `name` run again, with `set` set and `removed` unset in its

@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The first step of the client's chain of connectors: a TCP connection to
+//! the first of a name's addresses that takes one, read and written through
+//! atomos-cryptography's [`Uninterrupted`] (CONTRIBUTING.md §5d rule 38).
+//!
+//! It stands where `ureq`'s own `TcpConnector` stood, whose transport gives
+//! its socket a timeout and then reads it bare: a stop and a continue --
+//! `Ctrl-Z` and `fg` on `atomos build`, a debugger, a cgroup's freezer --
+//! interrupted that read, the error went up through OpenSSL, which takes an
+//! interrupted read for a failed one, and a pull, a fetch or a feed failed.
+//! Over [`Uninterrupted`] each read and write waits out a signal, and each
+//! of `ureq`'s calls -- a whole output sent, one input awaited -- ends by
+//! the deadline what `ureq` says is left of its timeout makes, however
+//! slowly a peer takes or gives its bytes.
+//!
+//! The addresses are tried in the resolver's order -- the C library's, A
+//! and AAAA as RFC 6724 sorts them -- and share the time to connect as
+//! `ureq` and curl share it: the first given 2^(n-1)/(2^n-1) of what is
+//! left, more than half, the next as much of what is left then, never less
+//! than 10 ms. Where an address fails early, the later ones inherit what it
+//! did not use, which `ureq`'s fixed shares gave up. Any failure moves on
+//! to the next address -- `ureq` stopped at one it did not take for the
+//! address's own, such as `EPERM` or `EACCES`, yet that is what a firewall
+//! of the machine's says when it refuses one family, and one that is no
+//! address's fails at once for each, costing nothing. The last failure is
+//! said.
+//!
+//! No proxy is taken: atomos sets its own network path, and a proxy that
+//! reached this step -- one a request set, since [`crate::agent`] gives
+//! every agent none, the environment's `HTTPS_PROXY` among them -- is
+//! refused, never connected to in the target's place.
+
+use std::fmt;
+use std::io::{ErrorKind, Read as _, Write as _};
+use std::net::{SocketAddr, TcpStream};
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::tls::Uninterrupted;
+use ureq::unversioned::transport::{
+    Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport,
+};
+
+/// The TCP step, the first of the chain: a connection opened.
+#[derive(Debug)]
+pub(crate) struct TcpConnector;
+
+impl Connector for TcpConnector {
+    type Out = TcpTransport;
+
+    /// A connection to the first of the addresses `details` holds that
+    /// takes one; the step before it, `()`, is the chain's start and
+    /// carries nothing.
+    fn connect(
+        &self,
+        details: &ConnectionDetails,
+        _: Option<()>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        unproxied(details.config)?;
+        let within = bound(details.timeout);
+        let stream = connected(&details.addrs, within, |address, share| match share {
+            Some(share) => TcpStream::connect_timeout(address, share),
+            None => TcpStream::connect(address),
+        })
+        .map_err(|error| timed(error, details.timeout))?;
+        nagled_as(&stream, details.config)?;
+        Ok(Some(TcpTransport::new(
+            stream,
+            LazyBuffers::new(
+                details.config.input_buffer_size(),
+                details.config.output_buffer_size(),
+            ),
+        )))
+    }
+}
+
+/// Refused where `config` names a proxy: atomos connects to the address it
+/// asked for, never through one a request or the environment names.
+fn unproxied(config: &ureq::config::Config) -> Result<(), ureq::Error> {
+    match config.proxy() {
+        None => Ok(()),
+        Some(proxy) => Err(ureq::Error::Io(std::io::Error::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "atomos connects without a proxy, and a request names {}",
+                proxy.uri()
+            ),
+        ))),
+    }
+}
+
+/// `stream` sending each write at once, Nagle's algorithm off, where
+/// `config` says so -- `ureq`'s default -- and left as the kernel made it
+/// otherwise.
+fn nagled_as(stream: &TcpStream, config: &ureq::config::Config) -> std::io::Result<()> {
+    if config.no_delay() {
+        stream.set_nodelay(true)?;
+    }
+    Ok(())
+}
+
+/// How long `timeout` gives, where it gives a bound: none where it never
+/// passes, and as `ureq` reads it, a second where it has passed already.
+fn bound(timeout: NextTimeout) -> Option<Duration> {
+    timeout.not_zero().map(|after| *after)
+}
+
+/// The time `timeout`, reckoned from `from`, passes; none where it never
+/// does.
+pub(crate) fn deadline(from: Instant, timeout: NextTimeout) -> Option<Instant> {
+    bound(timeout).map(|after| from + after)
+}
+
+/// What a failure to read, write or connect is said as: one whose time
+/// passed as the timeout `ureq` named, any other as it is.
+fn timed(error: std::io::Error, timeout: NextTimeout) -> ureq::Error {
+    if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
+        ureq::Error::Timeout(timeout.reason)
+    } else {
+        ureq::Error::Io(error)
+    }
+}
+
+/// The least share of the time to connect an address is given, as `ureq`
+/// gives it: enough for a SYN and its answer on a link nearby.
+const LEAST_SHARE: Duration = Duration::from_millis(10);
+
+/// The share of `left` the first of `untried` addresses is given:
+/// 2^(n-1)/(2^n-1) of it, the first term of a halving series that sums to
+/// the whole -- all of it for the last address, more than half for any
+/// other -- never under [`LEAST_SHARE`], never over `left`.
+fn share(left: Duration, untried: usize) -> Duration {
+    // Past 64 addresses the share is half of what is left to the
+    // nanosecond; u128 holds a century's nanoseconds times 2^63.
+    let terms = u32::try_from(untried).unwrap_or(u32::MAX).clamp(1, 64);
+    let whole = (1_u128 << terms) - 1;
+    let first = 1_u128 << (terms - 1);
+    let nanos = left.as_nanos() * first / whole;
+    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
+        .max(LEAST_SHARE)
+        .min(left)
+}
+
+/// The first of `addresses` that `connect` makes a connection to, each
+/// given its [`share`] of what is left of `within`, or as long as it takes
+/// where there is no bound; or the last failure.
+fn connected(
+    addresses: &[SocketAddr],
+    within: Option<Duration>,
+    mut connect: impl FnMut(&SocketAddr, Option<Duration>) -> std::io::Result<TcpStream>,
+) -> std::io::Result<TcpStream> {
+    let deadline = within.map(|within| Instant::now() + within);
+    let mut failed = std::io::Error::new(ErrorKind::AddrNotAvailable, "no address to connect to");
+    for (tried, address) in addresses.iter().enumerate() {
+        let given = match deadline {
+            None => None,
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(std::io::Error::new(
+                        ErrorKind::TimedOut,
+                        format!("no address of {} taken in time", addresses.len()),
+                    ));
+                }
+                Some(share(left, addresses.len() - tried))
+            }
+        };
+        match connect(address, given) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => failed = error,
+        }
+    }
+    Err(failed)
+}
+
+/// A TCP connection, its socket read and written within what `ureq` says
+/// is left of its timeouts, a signal never ending a read or a write.
+pub(crate) struct TcpTransport {
+    socket: Uninterrupted<TcpStream>,
+    buffers: LazyBuffers,
+}
+
+impl TcpTransport {
+    /// `stream`, each read and write on it bounded by the timeout `ureq`
+    /// gives with it.
+    fn new(stream: TcpStream, buffers: LazyBuffers) -> Self {
+        Self {
+            socket: Uninterrupted::unbounded(stream),
+            buffers,
+        }
+    }
+}
+
+impl fmt::Debug for TcpTransport {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TcpTransport")
+            .field("peer", &self.socket.get_ref().peer_addr().ok())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Transport for TcpTransport {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        &mut self.buffers
+    }
+
+    fn transmit_output(&mut self, amount: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
+        // One deadline for all of it: a peer that takes a byte at a time
+        // cannot stretch it write by write.
+        self.socket.set_deadline(deadline(Instant::now(), timeout));
+        let output = &self.buffers.output()[..amount];
+        self.socket
+            .write_all(output)
+            .map_err(|error| timed(error, timeout))
+    }
+
+    fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
+        self.socket.set_deadline(deadline(Instant::now(), timeout));
+        let input = self.buffers.input_append_buf();
+        let amount = self
+            .socket
+            .read(input)
+            .map_err(|error| timed(error, timeout))?;
+        self.buffers.input_appended(amount);
+        Ok(amount > 0)
+    }
+
+    fn is_open(&mut self) -> bool {
+        open(self.socket.get_ref())
+    }
+}
+
+/// Whether `socket` may be asked over again: nothing waiting on it -- a
+/// server that sent what was not asked for, or closed it, is done -- looked
+/// at without waiting and without taking a byte.
+fn open(socket: &TcpStream) -> bool {
+    let looked = socket
+        .set_nonblocking(true)
+        .and_then(|()| socket.peek(&mut [0]));
+    let waiting = matches!(&looked, Err(error) if error.kind() == ErrorKind::WouldBlock);
+    socket.set_nonblocking(false).is_ok() && waiting
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{ErrorKind, Read as _, Write as _};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::time::Duration;
+
+    use atomos_cryptography::tls::Uninterrupted;
+    use atomos_testkit::timeout::Timeout;
+    use ureq::unversioned::transport::time;
+    use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
+
+    use super::{
+        LEAST_SHARE, TcpTransport, bound, connected, nagled_as, open, share, timed, unproxied,
+    };
+
+    /// The timeout `ureq` names for an answer, `after` from now; none where
+    /// it is given none.
+    fn next(after: Option<Duration>) -> NextTimeout {
+        NextTimeout {
+            after: after.map_or(time::Duration::NotHappening, time::Duration::Exact),
+            reason: ureq::Timeout::RecvResponse,
+        }
+    }
+
+    /// [`next`], within [`Timeout::Answer`]: a wait that is no subject.
+    fn answer() -> NextTimeout {
+        next(Some(Timeout::Answer.duration()))
+    }
+
+    fn address(port: u16) -> SocketAddr {
+        SocketAddr::from(([127, 0, 0, 1], port))
+    }
+
+    /// A connection to a listener of the loopback's, and the listener's
+    /// end of it.
+    fn pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind(address(0)).expect("a port");
+        let client =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
+        let (server, _) = listener.accept().expect("accepted");
+        (client, server)
+    }
+
+    fn transport(stream: TcpStream) -> TcpTransport {
+        TcpTransport::new(stream, LazyBuffers::new(64, 64))
+    }
+
+    #[test]
+    fn a_bound_is_what_ureq_says_is_left_and_a_failure_in_time_its_timeout() {
+        assert_eq!(bound(next(None)), None);
+        assert_eq!(
+            bound(next(Some(Duration::ZERO))),
+            Some(Duration::from_secs(1))
+        );
+        assert_eq!(
+            bound(next(Some(Duration::from_millis(5)))),
+            Some(Duration::from_millis(5))
+        );
+        for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock] {
+            let said = timed(std::io::Error::from(kind), next(None));
+            assert!(
+                matches!(said, ureq::Error::Timeout(ureq::Timeout::RecvResponse)),
+                "{said:?}"
+            );
+        }
+        let said = timed(std::io::Error::from(ErrorKind::ConnectionReset), next(None));
+        assert!(
+            matches!(&said, ureq::Error::Io(error) if error.kind() == ErrorKind::ConnectionReset),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn the_first_address_that_takes_a_connection_is_kept_each_given_a_share() {
+        // An AAAA record whose network is not there, an A record that
+        // refuses, a firewall of the machine's refusing a third, and the
+        // fourth listening: each moves on, in the resolver's order.
+        let listener = TcpListener::bind(address(0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let unreachable = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 1));
+        let addresses = [unreachable, address(2), address(3), address(port)];
+        let mut given = Vec::new();
+        let stream = connected(&addresses, Some(Duration::from_secs(3)), |at, share| {
+            given.push((*at, share.expect("a share")));
+            match at.port() {
+                1 => Err(std::io::Error::from(ErrorKind::NetworkUnreachable)),
+                2 => Err(std::io::Error::from(ErrorKind::ConnectionRefused)),
+                3 => Err(std::io::Error::from(ErrorKind::PermissionDenied)),
+                _ => TcpStream::connect(at),
+            }
+        })
+        .expect("the fourth taken");
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+        assert_eq!(
+            given.iter().map(|(at, _)| *at).collect::<Vec<_>>(),
+            addresses
+        );
+        // The first is given 8/15 of the three seconds; each later one,
+        // what was left as the first of fewer -- all of it, the last.
+        let shares: Vec<_> = given.iter().map(|(_, share)| *share).collect();
+        assert!(shares[0] <= Duration::from_secs(3) * 8 / 15, "{shares:?}");
+        assert!(shares[0] > Duration::from_secs(1), "{shares:?}");
+        assert!(shares[1] > shares[0], "{shares:?}");
+        assert!(shares[2] > shares[1], "{shares:?}");
+        assert!(shares[3] > Duration::from_secs(2), "{shares:?}");
+    }
+
+    #[test]
+    fn a_share_is_the_first_of_a_halving_series_never_under_ten_milliseconds() {
+        let ten = Duration::from_secs(10);
+        assert_eq!(share(ten, 1), ten);
+        assert_eq!(share(ten, 2), ten * 2 / 3);
+        // A registry's eight A records: the first given more than half,
+        // where an equal share gave it 1.25 s -- one lost SYN's
+        // retransmission.
+        assert_eq!(share(ten, 8), Duration::from_nanos(5_019_607_843));
+        assert_eq!(share(ten, 100), ten / 2);
+        assert_eq!(share(ten, usize::MAX), ten / 2);
+        assert_eq!(share(Duration::from_millis(15), 8), LEAST_SHARE);
+        assert_eq!(
+            share(Duration::from_millis(4), 2),
+            Duration::from_millis(4),
+            "never more than is left"
+        );
+    }
+
+    #[test]
+    fn a_proxy_a_request_names_is_refused_none_is_taken() {
+        unproxied(&ureq::config::Config::builder().proxy(None).build()).expect("no proxy");
+        let proxied = ureq::config::Config::builder()
+            .proxy(Some(
+                ureq::Proxy::new("http://proxy.invalid:3128").expect("a proxy"),
+            ))
+            .build();
+        let refused = unproxied(&proxied).expect_err("refused");
+        assert!(
+            matches!(&refused, ureq::Error::Io(error) if error.kind() == ErrorKind::PermissionDenied),
+            "{refused:?}"
+        );
+        assert_eq!(
+            refused.to_string(),
+            "io: atomos connects without a proxy, and a request names http://proxy.invalid:3128/"
+        );
+    }
+
+    #[test]
+    fn with_no_bound_each_address_takes_as_long_as_it_takes_and_the_last_failure_is_said() {
+        let failed = connected(&[address(1), address(2)], None, |at, share| {
+            assert_eq!(share, None);
+            Err(std::io::Error::other(format!("refused at {}", at.port())))
+        })
+        .expect_err("none taken");
+        assert_eq!(failed.to_string(), "refused at 2");
+        let none = connected(&[], None, |_, _| unreachable!("no address")).expect_err("no address");
+        assert_eq!(none.kind(), ErrorKind::AddrNotAvailable);
+        assert_eq!(none.to_string(), "no address to connect to");
+    }
+
+    #[test]
+    fn once_the_time_to_connect_has_passed_no_address_is_tried() {
+        let mut tried = 0;
+        let late = connected(&[address(1), address(2)], Some(Duration::ZERO), |_, _| {
+            tried += 1;
+            Err(std::io::Error::from(ErrorKind::TimedOut))
+        })
+        .expect_err("too late");
+        assert_eq!(late.kind(), ErrorKind::TimedOut);
+        assert_eq!(late.to_string(), "no address of 2 taken in time");
+        assert_eq!(tried, 0);
+    }
+
+    #[test]
+    fn what_is_written_is_sent_what_is_sent_back_read_and_silence_a_timeout() {
+        let (client, mut server) = pair();
+        let mut transport = transport(client);
+        assert!(
+            format!("{transport:?}").starts_with("TcpTransport { peer: Some(127.0.0.1:"),
+            "{transport:?}"
+        );
+        transport.buffers().output()[..3].copy_from_slice(b"GET");
+        transport.transmit_output(3, answer()).expect("sent");
+        let mut asked = [0_u8; 3];
+        server.read_exact(&mut asked).expect("heard");
+        assert_eq!(&asked, b"GET");
+        // Nothing said back: the read waits out its bound, and is the
+        // timeout ureq named.
+        let silent = transport
+            .await_input(next(Some(Duration::from_millis(30))))
+            .expect_err("nothing came");
+        assert!(
+            matches!(silent, ureq::Error::Timeout(ureq::Timeout::RecvResponse)),
+            "{silent:?}"
+        );
+        assert!(transport.is_open(), "silent is not closed");
+        server.write_all(b"200").expect("answered");
+        assert!(transport.await_input(answer()).expect("read"));
+        assert_eq!(transport.buffers().input(), b"200");
+        server.shutdown(std::net::Shutdown::Both).expect("closed");
+        assert!(!transport.await_input(answer()).expect("the end"));
+        assert!(!transport.is_open(), "a closed connection is done");
+    }
+
+    #[test]
+    fn a_connection_with_something_waiting_on_it_is_not_asked_over_again() {
+        let (client, mut server) = pair();
+        server.write_all(b"x").expect("unasked");
+        // Until the byte has come, the connection looks open.
+        let mut peeked = [0_u8; 1];
+        client.peek(&mut peeked).expect("arrived");
+        assert!(!open(&client), "a server that said what was not asked");
+        // The byte is still there: the look took nothing.
+        let mut taken = [0_u8; 1];
+        (&client).read_exact(&mut taken).expect("still there");
+        assert_eq!(&taken, b"x");
+        assert!(open(&client));
+    }
+
+    #[test]
+    fn an_agent_given_no_timeout_asks_over_plain_http_through_it() {
+        let listener = TcpListener::bind(address(0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let serving = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a connection");
+            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+            let (mut head, mut byte) = (Vec::new(), [0_u8; 1]);
+            while !head.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut byte).expect("the request");
+                head.push(byte[0]);
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nplain",
+                )
+                .expect("answered");
+            head
+        });
+        let config = ureq::Agent::config_builder()
+            .timeout_global(None)
+            .timeout_per_call(None)
+            .timeout_resolve(None)
+            .timeout_connect(None)
+            .timeout_send_request(None)
+            .timeout_send_body(None)
+            .timeout_recv_response(None)
+            .timeout_recv_body(None);
+        let agent = ureq::Agent::with_parts(
+            crate::finished(config),
+            super::TcpConnector,
+            ureq::unversioned::resolver::DefaultResolver::default(),
+        );
+        let body = agent
+            .get(&format!("http://127.0.0.1:{port}/"))
+            .call()
+            .and_then(|mut answer| answer.body_mut().read_to_string())
+            .expect("answered");
+        assert_eq!(body, "plain");
+        let head = serving.join().expect("the server");
+        assert!(head.starts_with(b"GET / HTTP/1.1\r\n"), "{head:?}");
+    }
+
+    #[test]
+    fn nagles_algorithm_is_turned_off_only_where_the_configuration_says_so() {
+        for no_delay in [true, false] {
+            let (client, _server) = pair();
+            let config = ureq::Agent::config_builder().no_delay(no_delay).build();
+            nagled_as(&client, &config).expect("configured");
+            assert_eq!(client.nodelay().expect("read back"), no_delay);
+        }
+    }
+
+    #[test]
+    fn a_failure_to_send_is_said_as_it_is() {
+        let (client, server) = pair();
+        drop(server);
+        let mut transport = transport(client);
+        let sent = (0..64).try_for_each(|_| {
+            transport.buffers().output()[..64].fill(b'x');
+            transport.transmit_output(64, answer())
+        });
+        let failed = sent.expect_err("the peer is gone");
+        assert!(
+            matches!(&failed, ureq::Error::Io(error)
+                if matches!(error.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset)),
+            "{failed:?}"
+        );
+    }
+}

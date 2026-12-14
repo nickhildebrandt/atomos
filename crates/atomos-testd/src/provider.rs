@@ -20,6 +20,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+
 use crate::dns::{unhex, wire};
 
 /// What the provider holds to, as `atomos test` hands it: the domain, the
@@ -357,12 +359,12 @@ fn conversing(
 
 /// One client's messages, each after its length, until it stops.
 fn conversation(
-    mut stream: TcpStream,
+    stream: TcpStream,
     terms: &Terms,
     directory: &Path,
     kept: &Mutex<()>,
 ) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(PATIENCE))?;
+    let mut stream = Uninterrupted::new(stream, PATIENCE);
     loop {
         let mut length = [0u8; 2];
         if stream.read_exact(&mut length).is_err() {
@@ -1019,7 +1021,9 @@ mod tests {
     fn a_connection_not_accepted_is_waited_out_and_the_next_conversed_with() {
         use std::io::{Read as _, Write as _};
 
+        use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
+
         // Out of descriptors twice, then a client asking for the zone, then
         // out of descriptors once more: each failure waited out, twice as long
         // as the one before, a run begun again after the connection between
@@ -1051,9 +1055,7 @@ mod tests {
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        client
-            .set_read_timeout(Some(Timeout::Answer.duration()))
-            .expect("a timeout");
+        let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
         let mut length = [0_u8; 2];
         client.read_exact(&mut length).expect("the answer's length");
         let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
