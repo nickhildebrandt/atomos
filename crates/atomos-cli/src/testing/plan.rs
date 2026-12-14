@@ -303,22 +303,6 @@ pub(crate) fn disk_slot(wires: &[Wire]) -> Result<u8, String> {
         .ok_or_else(|| "every slot of the first bus is a card's, and the disk needs one".to_owned())
 }
 
-/// The slot the disk a machine starts from goes in, beside its own disk in
-/// `disk`: the last one no card is bound to. After the image's own disk,
-/// because the kernel names disks in the order of their slots and the image's
-/// own must be `vda`, the name it has when it is alone, which its claims
-/// about its partitions ask.
-pub(crate) fn start_slot(wires: &[Wire], disk: u8) -> Result<u8, String> {
-    (disk + 1..=LAST_SLOT)
-        .rev()
-        .find(|slot| !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot)))
-        .ok_or_else(|| {
-            "every slot of the first bus after the disk's is a card's, and the disk the test \
-             starts from needs one"
-                .to_owned()
-        })
-}
-
 /// The slot of the line to a machine's daemon, where it is asked on one
 /// (docs/boot/testd.md, "Asked on its line"): the last no card is bound to
 /// and no disk is in, so that no device moves for it.
@@ -549,7 +533,7 @@ mod tests {
 
     use super::{
         Placed, World, disk_slot, for_the_prober, memory, memory_said, networks, radios, segments,
-        start_slot, wires, wires_beside, world,
+        wires, wires_beside, world,
     };
 
     #[test]
@@ -894,20 +878,6 @@ mod tests {
         .expect("wired");
         assert_eq!(disk_slot(&wired), Ok(0x04));
         assert_eq!(disk_slot(&[]), Ok(0x02));
-    }
-
-    #[test]
-    fn the_disk_a_test_starts_from_goes_after_the_image_s_own() {
-        // The kernel names disks in the order of their slots: the image's own
-        // is first, and `vda`, as it is when it is alone.
-        assert_eq!(start_slot(&[], 0x02), Ok(0x1e));
-        let wired = wires(&[
-            bound("a", Some("pci-0000:00:1e.0"), false),
-            bound("b", Some("pci-0000:00:1d.0"), false),
-        ])
-        .expect("wired");
-        assert_eq!(start_slot(&wired, 0x02), Ok(0x1c));
-        assert!(start_slot(&wired, 0x1c).is_err());
     }
 
     #[test]

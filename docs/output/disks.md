@@ -103,7 +103,9 @@ Each format is read as it is specified, not only as this project writes it, so
 a disk converted by `qemu-img` reads the same: a qcow2 of version 2 or 3 laid
 out as `qemu-img` lays it out, a stream-optimised VMDK whose grains of zeroes
 are entries of one. What this project never writes, and a reader would have to
-guess at, is refused by name: a qcow2 with a backing file, compressed clusters,
+guess at, is refused by name: a qcow2 with a backing file -- but for the
+overlay `atomos test` starts a disk image from, read through the one image it
+is named over and no other file (`read::overlay`) -- compressed clusters,
 encryption or an incompatible feature beyond "not closed cleanly"; a dynamic or
 differencing VHD; a VMDK that is not stream-optimised.
 

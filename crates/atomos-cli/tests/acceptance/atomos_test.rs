@@ -429,6 +429,17 @@ pub(crate) fn left_out(said: &str, selector: &str, claims: &[&str]) {
     }
 }
 
+/// That the prober held every claim it makes about itself, as `atomos test`
+/// said in `said` -- it warns where one did not: `updates:blessed` among
+/// them, which holds only where its own disk starts it as a machine's does,
+/// by its systemd-boot under the version's name (stage 3 of 46a2735c).
+pub(crate) fn the_prober_held_its_own_claims(said: &str) {
+    assert!(
+        !said.contains("the prober's claims about itself did not all hold"),
+        "{said}"
+    );
+}
+
 /// That a machine booted to break what it claims (Q-230) said so of each, and
 /// as it should: none held while broken, none was left unmended, and none
 /// was without a breaker -- a claim its module says is unbreakable says why.

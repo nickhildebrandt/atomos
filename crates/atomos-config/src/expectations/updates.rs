@@ -146,15 +146,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "updates:slot".to_owned(),
             level: Level::Two,
             origin: origin.clone(),
-            check: bash(
-                ". /etc/os-release && [ -n \"$IMAGE_VERSION\" ] && [ -n \"$data\" ] && \
-                 entry=$(tail -c +5 /sys/firmware/efi/efivars/\
-                 LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | tr -d '\\000') && \
-                 case \"$entry\" in \"atomos_$IMAGE_VERSION.efi\"|\"atomos_$IMAGE_VERSION+\"*.efi) ;; \
-                 *) false;; esac && \
+            check: bash(&format!(
+                ". /etc/os-release && [ -n \"$data\" ] && {} && \
                  [ \"$(readlink /run/systemd/volatile-root)\" = \
                  \"/dev/block/$(cat /sys/class/block/$data/dev)\" ]",
-            ),
+                selected(&format!(
+                    "{EFIVARS}/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+                ))
+            )),
         },
         Expectation {
             breaker: Breaker::Commands {
@@ -307,6 +306,31 @@ fn confined(
 /// Where the firmware's variables are on a machine: efivarfs.
 const EFIVARS: &str = "/sys/firmware/efi/efivars";
 
+/// The shell that says what the firmware's variable in `file` holds, its
+/// text without the attributes before it or the noughts of its UTF-16:
+/// read whole by `cat` and cut in a pipe, never by `tail` from the file,
+/// which seeks past the attributes -- and efivarfs refuses a seek (Linux
+/// 6.12, `ESPIPE`), so `updates:slot` failed on every machine (stage 3 of
+/// 88c6e7ca, the first boot that reached it).
+fn variable(file: &str) -> String {
+    format!("cat \"{file}\" | tail -c +5 | tr -d '\\000'")
+}
+
+/// The shell that holds where the entry systemd-boot says it started, in
+/// the variable `file`, is the version `IMAGE_VERSION` names -- counted or
+/// not -- in any case: systemd-boot gives an entry's name in small letters,
+/// and a version is a moment written in capitals (`atomos-init`'s
+/// `slot::version` reads it so), so `updates:slot` failed on every machine
+/// (stage 3 of 88c6e7ca, the first boot that reached it).
+fn selected(file: &str) -> String {
+    format!(
+        "[ -n \"$IMAGE_VERSION\" ] && entry=$({} | tr '[:upper:]' '[:lower:]') && \
+         case \"$entry\" in \"atomos_${{IMAGE_VERSION,,}}.efi\"|\"atomos_${{IMAGE_VERSION,,}}+\"*.efi) ;; \
+         *) false;; esac",
+        variable(file)
+    )
+}
+
 /// What `updates:unpinned` asks, the firmware's variables under `efivars`
 /// and the ESP at `esp`: that nothing tells systemd-boot to start an entry
 /// by its name rather than the newest version by itself -- no
@@ -320,7 +344,7 @@ fn unpinned(efivars: &str, esp: &str) -> String {
         "for name in LoaderEntryOneShot LoaderEntryDefault; do \
          file={efivars}/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f; \
          [ -e \"$file\" ] || continue; \
-         entry=$(tail -c +5 \"$file\" | tr -d '\\000'); \
+         entry=$({}); \
          case \"$entry\" in ''|'*'|'atomos_*') ;; \
          *) echo \"$name names $entry, which the boot loader starts rather than the newest \
          version\"; exit 1;; esac; done; \
@@ -330,7 +354,8 @@ fn unpinned(efivars: &str, esp: &str) -> String {
          '') ! grep -qs '^[[:space:]]*default' {esp}/loader/loader.conf || \
          {{ echo 'loader.conf names an empty default'; exit 1; }};; \
          *) echo \"loader.conf names $entry as the default, which the boot loader starts \
-         rather than the newest version\"; exit 1;; esac"
+         rather than the newest version\"; exit 1;; esac",
+        variable("$file")
     )
 }
 
@@ -575,6 +600,75 @@ mod tests {
         assert!(
             said.contains("Failed to read LoaderBootCountPath"),
             "{said}"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, cat, tail and tr, and the mechanism stage runs it"]
+    fn the_entry_started_is_the_version_named_in_whatever_case_it_is_given() {
+        // systemd-boot names the entry in small letters; the version is
+        // written in capitals. The entry of another version, or of none,
+        // is not it.
+        let temporary = tempfile::tempdir().expect("a directory");
+        let file = temporary.path().join("LoaderEntrySelected-4a67b082");
+        let path = file.display().to_string();
+        let held = |entry: &str, version: &str| {
+            let mut variable = vec![6, 0, 0, 0];
+            for unit in entry.encode_utf16().chain([0]) {
+                variable.extend_from_slice(&unit.to_le_bytes());
+            }
+            std::fs::write(&file, variable).expect("written");
+            Command::new("bash")
+                .args(["-c", &super::selected(&path)])
+                .env("IMAGE_VERSION", version)
+                .status()
+                .expect("bash runs")
+                .success()
+        };
+        for entry in [
+            "atomos_20261214t0900z.efi",
+            "atomos_20261214T0900Z.efi",
+            "atomos_20261214t0900z+2-1.efi",
+        ] {
+            assert!(held(entry, "20261214T0900Z"), "{entry}");
+        }
+        for (entry, version) in [
+            ("atomos_20261213t0900z.efi", "20261214T0900Z"),
+            ("other.efi", "20261214T0900Z"),
+            ("atomos_20261214t0900z.efi", ""),
+        ] {
+            assert!(!held(entry, version), "{entry} {version}");
+        }
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, cat, tail and tr, and the mechanism stage runs it"]
+    fn a_firmware_variable_is_read_whole_and_cut_in_a_pipe() {
+        // efivarfs refuses a seek (Linux 6.12, `ESPIPE`): `tail` handed the
+        // file seeks past its four bytes of attributes and fails, as
+        // `updates:slot` did on every machine in stage 3. The file is read
+        // whole by `cat`, and only the pipe is cut.
+        let temporary = tempfile::tempdir().expect("a directory");
+        let file = temporary.path().join("LoaderEntrySelected-4a67b082");
+        let mut held = vec![6, 0, 0, 0];
+        for unit in "atomos_20261214T0900Z+2-1.efi".encode_utf16().chain([0]) {
+            held.extend_from_slice(&unit.to_le_bytes());
+        }
+        std::fs::write(&file, held).expect("written");
+        let path = file.display().to_string();
+        let script = super::variable(&path);
+        assert!(
+            script.starts_with(&format!("cat \"{path}\" | ")),
+            "{script}"
+        );
+        let out = Command::new("bash")
+            .args(["-c", &script])
+            .output()
+            .expect("bash runs");
+        assert!(out.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "atomos_20261214T0900Z+2-1.efi"
         );
     }
 

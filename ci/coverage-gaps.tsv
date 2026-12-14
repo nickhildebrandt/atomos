@@ -11,7 +11,7 @@ crates/atomos-cli/src/material.rs	9
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	12
-crates/atomos-cli/src/testing/booting.rs	561
+crates/atomos-cli/src/testing/booting.rs	526
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	73
 crates/atomos-cli/src/testing/disturbing.rs	220
@@ -134,7 +134,7 @@ crates/atomos-testd/src/tls.rs	123
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/project.rs	3
-crates/atomos-testkit/src/qemu.rs	328
+crates/atomos-testkit/src/qemu.rs	315
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-testkit/src/variants.rs	2

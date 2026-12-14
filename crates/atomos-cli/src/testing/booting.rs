@@ -9,12 +9,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::schema::vault::Unlock;
-use atomos_image::read::Format;
 use atomos_output::Output;
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use super::building::Starting::Itself;
-use super::building::{around, fitted_for_a_test};
+use super::building::{fitted_for_a_test, over};
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::report::Answer;
@@ -23,7 +21,7 @@ use super::telling::{
 };
 use super::{
     ANSWERING, Beside, Besides, Boot, Carried, PROBER_DISK_SLOT, PROBER_MEMORY, PROBING, STANDING,
-    Shadow, Wiring, disturbing, plan, qemu, qemu_format, report, stand_in, switch,
+    Shadow, Wiring, disturbing, plan, qemu, report, stand_in, switch,
 };
 
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
@@ -316,22 +314,18 @@ impl Boot<'_> {
         }
         .map(|uki| self.enrolled.signed(uki))
         .transpose()?;
-        // The test image's UKI, wrapped in a disk of its own -- and, for an
-        // image that is a disk, that disk beside it, with its pools.
-        // Its members listed beside it (Q-370).
-        let (disk, started_from) = match (carried.image.format, &fitted) {
-            (Format::Uki, Some(uki)) => (carried.around(at, "image", uki)?, None),
-            (Format::Uki, None) => (carried.around(at, "image", &carried.image.uki)?, None),
-            (_, Some(uki)) => (self.path.into(), Some(carried.around(at, "image", uki)?)),
-            (_, None) => (self.path.into(), None),
-        };
-        // And the prober the same way: its disk, beside the one around its
-        // test image's UKI.
+        // The disk it starts from, the one it has: the test image's UKI
+        // with its system in slot A, or its own disk with the test image's
+        // UKI on its ESP -- one fitted for a test already starting its own
+        // -- and the disks stood in for its pools listed there (Q-370).
+        let uki = fitted.as_deref().unwrap_or(&carried.image.uki);
+        let disk = carried.disk(at, "image", (self.path, uki))?;
+        // And the prober the same way: its own disk, its test image's UKI
+        // on its ESP, started by its systemd-boot.
         let prober = self
             .prober
-            .map(|(disk, fitted)| {
-                let signed = self.enrolled.signed(fitted.clone())?;
-                anyhow::Ok((disk, around(at, "prober", &signed, (&[], Itself))?))
+            .map(|prober| {
+                over(at, "prober", &prober.disk, (&prober.uki, &[])).map(|disk| (prober, disk))
             })
             .transpose()?;
         let credential = at.join("vault.credential");
@@ -375,11 +369,11 @@ impl Boot<'_> {
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
-            (&disk, started_from.as_deref(), opened, credentials),
-            prober.as_ref().map(|(disk, started_from)| {
+            (&disk, opened, credentials),
+            prober.as_ref().map(|(prober, disk)| {
                 (
                     disk.as_path(),
-                    started_from.as_path(),
+                    prober.enrolled.firmware(),
                     carried.claims.as_str(),
                     keys,
                 )
@@ -445,16 +439,7 @@ impl Boot<'_> {
                 )?)?
             };
             let disk_slot = plan::disk_slot(wires).map_err(|why| anyhow!(why))?;
-            let (disk, started_from) = match carried.image.format {
-                Format::Uki => (carried.around(at, &neighbour.name, &fitted)?, None),
-                _ => (
-                    neighbour.path.clone(),
-                    Some((
-                        carried.around(at, &neighbour.name, &fitted)?,
-                        plan::start_slot(wires, disk_slot).map_err(|why| anyhow!(why))?,
-                    )),
-                ),
-            };
+            let disk = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
                 (Some(Unlock::Hypervisor), Some(passphrase)) => {
@@ -486,16 +471,12 @@ impl Boot<'_> {
             let machine = qemu::Machine {
                 name: &neighbour.name,
                 disk: &disk,
-                format: qemu_format(carried.image.format),
                 disk_slot,
                 memory: carried.memory,
                 clock: qemu::Clock::under_test(),
                 firmware: neighbour.enrolled.firmware(),
                 cards: cards.clone(),
                 handed: Vec::new(),
-                started_from: started_from
-                    .as_ref()
-                    .map(|(disk, slot)| qemu::Start { disk, slot: *slot }),
                 vault,
                 credentials: Vec::new(),
                 stood_in: Vec::new(),
@@ -608,19 +589,14 @@ fn probers_cards(
 /// The image under test, booted from `disk` with a card on each wire, and
 /// the prober booted from its own, with a card on the other end of each and
 /// the image's claims, networks, world and wires handed to it -- each
-/// started from the disk beside its own, where it has one; the image handed
-/// what opens its vault, where it opens one. Both start in `firmware`, their
-/// files in `run`.
+/// started from the one disk it has; the image handed what opens its vault,
+/// where it opens one. The image starts in `firmware`, the prober in its
+/// own, their files in `run`.
 fn machines<'a>(
     carried: &'a Carried,
     (run, firmware): (&Path, &'a qemu::Firmware),
-    (disk, started_from, vault, credentials): (
-        &'a Path,
-        Option<&'a Path>,
-        Option<qemu::Opened<'a>>,
-        Vec<PathBuf>,
-    ),
-    prober: Option<(&'a Path, &'a Path, &str, Beside<'_>)>,
+    (disk, vault, credentials): (&'a Path, Option<qemu::Opened<'a>>, Vec<PathBuf>),
+    prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
     (
         Wiring {
             providers,
@@ -642,17 +618,9 @@ fn machines<'a>(
             .map(|(_, provider)| provider)
     };
     let disk_slot = plan::disk_slot(&carried.wires).map_err(|why| anyhow!(why))?;
-    let started_from = started_from
-        .map(|disk| {
-            plan::start_slot(&carried.wires, disk_slot)
-                .map(|slot| qemu::Start { disk, slot })
-                .map_err(|why| anyhow!(why))
-        })
-        .transpose()?;
     let image = qemu::Machine {
         name: "image",
         disk,
-        format: qemu_format(carried.image.format),
         disk_slot,
         memory: memory.unwrap_or(carried.memory),
         clock: qemu::Clock::under_test(),
@@ -681,26 +649,18 @@ fn machines<'a>(
             })
             .collect(),
         handed: Vec::new(),
-        started_from,
         vault,
         credentials,
         stood_in: Vec::new(),
         asked: asked
-            .then(|| {
-                let disks = [Some(disk_slot), started_from.map(|start| start.slot)];
-                plan::asked_slot(
-                    &carried.wires,
-                    &disks.into_iter().flatten().collect::<Vec<_>>(),
-                )
-            })
+            .then(|| plan::asked_slot(&carried.wires, &[disk_slot]))
             .transpose()
             .map_err(|why| anyhow!(why))?,
     };
     let prober = match prober {
-        Some((disk, started_from, asking, keys)) => Some(qemu::Machine {
+        Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
             name: "prober",
             disk,
-            format: "qcow2",
             disk_slot: PROBER_DISK_SLOT,
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
@@ -715,21 +675,13 @@ fn machines<'a>(
                 &wire,
             ),
             handed: handed(run, carried, asking, keys)?,
-            started_from: Some(qemu::Start {
-                disk: started_from,
-                slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
-            }),
             vault: None,
             credentials: Vec::new(),
             // Always: the operator's tests are asked on it once the image
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
             stood_in: Vec::new(),
-            asked: Some(
-                plan::start_slot(&[], PROBER_DISK_SLOT)
-                    .and_then(|start| plan::asked_slot(&[], &[PROBER_DISK_SLOT, start]))
-                    .map_err(|why| anyhow!(why))?,
-            ),
+            asked: Some(plan::asked_slot(&[], &[PROBER_DISK_SLOT]).map_err(|why| anyhow!(why))?),
         }),
         None => None,
     };

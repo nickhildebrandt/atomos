@@ -36,6 +36,19 @@
 //! that is deliberate: a file laid out the way the reference implementation lays
 //! it out is one whose oddities are the format's rather than ours.
 //!
+//! ## An overlay, which no build ships
+//!
+//! An image a build writes is whole ([`write()`]). The one file here that is a
+//! difference against another is the disk `atomos test` starts a disk image
+//! from ([`overlay`]): the image beneath it as its backing file, which QEMU
+//! opens read-only, and in the overlay the stretch it covers -- the ESP,
+//! written again around the test's UKI -- whole. A cluster of that stretch
+//! that holds nothing is an entry that reads as zeroes (bit 0 of an L2 entry,
+//! version 3's own), never one left unallocated, which would read the
+//! backing file's bytes beneath it; outside it every cluster is left to the
+//! backing file. The header names the backing file's format in the
+//! extension QEMU reads it from, so that nothing is probed.
+//!
 //! ## Two traps, both silent
 //!
 //! **Everything is big-endian.** The format is, throughout, and every other
@@ -48,6 +61,8 @@
 //! and no hypervisor complains until something writes to it.
 
 use std::io::Write;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use crate::sparse::Disk;
 
@@ -89,6 +104,30 @@ const HEADER_LENGTH: u32 = 112;
 /// Bit 63 of an L1 or L2 entry: the cluster it points at has one reference.
 const COPIED: u64 = 1 << 63;
 
+/// Bit 0 of an L2 entry of a version 3 file: the cluster reads as zeroes,
+/// whatever a backing file holds beneath it.
+const ZEROES: u64 = 1;
+
+/// The header extension that names the backing file's format.
+const BACKING_FORMAT: u32 = 0xE279_2ACA;
+
+/// The longest name of a backing file QEMU reads.
+const BACKING_NAME_LONGEST: usize = 1023;
+
+/// What an overlay is a difference against, and what of the disk it holds
+/// itself ([`overlay`]).
+#[derive(Debug, Clone)]
+pub struct Backing<'a> {
+    /// The backing file, by an absolute path: QEMU reads a relative one from
+    /// the overlay's directory, which is not where a test's image is.
+    pub file: &'a Path,
+    /// QEMU's name for its format: `qcow2`, `raw`, `vpc`, `vmdk`.
+    pub format: &'a str,
+    /// The bytes of the disk the overlay holds whole, from the first to past
+    /// the last, on clusters' bounds: the backing file is never read there.
+    pub covered: Range<u64>,
+}
+
 /// What was written, for the build log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Packed {
@@ -118,6 +157,31 @@ pub enum Error {
         sectors: u64,
     },
 
+    /// An overlay whose covered stretch is not whole clusters of the disk.
+    #[error(
+        "an overlay covering bytes {start} to {end} of a disk of {bytes}: what it holds itself \
+         is whole clusters of {CLUSTER} bytes within the disk, as a cluster is read from the \
+         overlay or from the file beneath it and never from both"
+    )]
+    Uncovered {
+        /// Where the stretch starts.
+        start: u64,
+        /// Where it ends.
+        end: u64,
+        /// How large the disk is.
+        bytes: u64,
+    },
+
+    /// A backing file QEMU would not find by the name written.
+    #[error(
+        "{path} cannot be the file beneath an overlay: QEMU reads it by an absolute path of at \
+         most {BACKING_NAME_LONGEST} bytes"
+    )]
+    BackingNamed {
+        /// The path given.
+        path: PathBuf,
+    },
+
     /// The output could not be written.
     #[error("writing the disk image")]
     Io(#[from] std::io::Error),
@@ -130,6 +194,33 @@ pub enum Error {
 /// [`Error`] for a disk that could not be described — an extent past its end, two
 /// on one byte, extents out of order — or whatever the writer said.
 pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
+    written(disk, None, out)
+}
+
+/// Write the disk as an overlay of `backing`: what it holds in the stretch
+/// `backing.covered`, zeroes and all, and everything else read from the
+/// backing file beneath it. The disk's extents lie in that stretch.
+///
+/// # Errors
+///
+/// As [`write()`]; [`Error::Uncovered`] for a stretch that is not whole
+/// clusters of the disk or an extent outside it, and
+/// [`Error::BackingNamed`] for a backing file QEMU would not find by its
+/// name.
+pub fn overlay(
+    disk: &Disk<'_>,
+    backing: &Backing<'_>,
+    out: &mut impl Write,
+) -> Result<Packed, Error> {
+    written(disk, Some(backing), out)
+}
+
+/// [`write`], and [`overlay`] where there is a backing file.
+fn written(
+    disk: &Disk<'_>,
+    backing: Option<&Backing<'_>>,
+    out: &mut impl Write,
+) -> Result<Packed, Error> {
     let bytes = disk.checked()?;
     if bytes > LARGEST {
         return Err(Error::TooLarge {
@@ -141,9 +232,23 @@ pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
     // zeroes is left out: the format says an unallocated cluster reads as zeroes,
     // and that is what makes this file smaller than the disk it describes.
     let used = disk.chunks_with_something_in_them(CLUSTER);
+    // Beneath an overlay, an unallocated cluster reads the backing file: one
+    // of the covered stretch that holds nothing says it reads as zeroes.
+    let (reading_zeroes, beneath) = match backing {
+        Some(backing) => (
+            zeroed(backing, &used, bytes)?,
+            Some((named(backing.file)?, backing.format)),
+        ),
+        None => (Vec::new(), None),
+    };
 
     // Which L1 entries have an L2 table under them, in order.
-    let mut l2_needed: Vec<u64> = used.iter().map(|cluster| cluster / L2_ENTRIES).collect();
+    let mut l2_needed: Vec<u64> = used
+        .iter()
+        .chain(&reading_zeroes)
+        .map(|cluster| cluster / L2_ENTRIES)
+        .collect();
+    l2_needed.sort_unstable();
     l2_needed.dedup();
 
     let virtual_clusters = bytes.div_ceil(CLUSTER);
@@ -156,11 +261,11 @@ pub fn write(disk: &Disk<'_>, out: &mut impl Write) -> Result<Packed, Error> {
         u64::try_from(used.len()).unwrap_or(0),
     );
 
-    out.write_all(&header(bytes, l1_entries, &layout))?;
+    out.write_all(&header(bytes, l1_entries, &layout, beneath))?;
     out.write_all(&refcount_table(&layout))?;
     out.write_all(&refcount_blocks(&layout))?;
     out.write_all(&l1_table(l1_entries, l1_clusters, &l2_needed, &layout))?;
-    out.write_all(&l2_tables(&used, &l2_needed, &layout))?;
+    out.write_all(&l2_tables((&used, &reading_zeroes), &l2_needed, &layout))?;
 
     // The data, cluster by cluster, out of the extents: straight from the one
     // that holds all of it, which is nearly every cluster of a UKI, and through
@@ -259,8 +364,9 @@ impl Layout {
     }
 }
 
-/// The header, and the cluster it sits in.
-fn header(bytes: u64, l1_entries: u64, layout: &Layout) -> Vec<u8> {
+/// The header, and the cluster it sits in: for an overlay, the backing
+/// file's format in its extension and the file's name after them.
+fn header(bytes: u64, l1_entries: u64, layout: &Layout, backing: Option<(&[u8], &str)>) -> Vec<u8> {
     let mut cluster = vec![0u8; usize::try_from(CLUSTER).unwrap_or(0)];
     let put32 = |cluster: &mut Vec<u8>, at: usize, value: u32| {
         cluster[at..at + 4].copy_from_slice(&value.to_be_bytes());
@@ -271,9 +377,8 @@ fn header(bytes: u64, l1_entries: u64, layout: &Layout) -> Vec<u8> {
 
     cluster[0..4].copy_from_slice(MAGIC);
     put32(&mut cluster, 4, VERSION);
-    // 8..24: no backing file. A disk that is a difference against another file is
-    // not something this project produces: an image is whole or it is not an
-    // image (§13).
+    // 8..20: the backing file, where and how long its name is -- nothing for
+    // an image a build writes, which is whole (§13).
     put32(&mut cluster, 20, CLUSTER_BITS);
     put64(&mut cluster, 24, bytes);
     // 32: not encrypted. qcow2's own encryption is the format's, and what this
@@ -290,13 +395,33 @@ fn header(bytes: u64, l1_entries: u64, layout: &Layout) -> Vec<u8> {
         56,
         u32::try_from(layout.refcount_table).unwrap_or(u32::MAX),
     );
-    // 60..72: no snapshots. 72..96: no feature bits of any kind — nothing here
-    // uses an extension, and a bit set is a reader that refuses the file.
+    // 60..72: no snapshots. 72..96: no feature bits of any kind -- an
+    // overlay's zeroed entries are version 3's own -- and a bit set is a
+    // reader that refuses the file.
     put32(&mut cluster, 96, REFCOUNT_ORDER);
     put32(&mut cluster, 100, HEADER_LENGTH);
     // 104 is the compression type, zero for zlib, and nothing here is compressed
-    // anyway. Everything after the header is a zero extension type, which is
-    // what "no more extensions" means.
+    // anyway. Then the extensions, ended by one of type zero, which is what
+    // "no more extensions" means: the backing file's format, its length and
+    // itself padded to eight bytes, and after the end its name.
+    if let Some((name, format)) = backing {
+        let extension = HEADER_LENGTH as usize;
+        put32(&mut cluster, extension, BACKING_FORMAT);
+        put32(
+            &mut cluster,
+            extension + 4,
+            u32::try_from(format.len()).unwrap_or(u32::MAX),
+        );
+        cluster[extension + 8..extension + 8 + format.len()].copy_from_slice(format.as_bytes());
+        let at = extension + 8 + format.len().next_multiple_of(8) + 8;
+        cluster[at..at + name.len()].copy_from_slice(name);
+        put64(&mut cluster, 8, at as u64);
+        put32(
+            &mut cluster,
+            16,
+            u32::try_from(name.len()).unwrap_or(u32::MAX),
+        );
+    }
     cluster
 }
 
@@ -314,8 +439,9 @@ fn refcount_table(layout: &Layout) -> Vec<u8> {
 /// The refcount blocks: one reference to every cluster this file has.
 ///
 /// Every cluster is allocated exactly once and nothing shares one, because
-/// nothing here is a snapshot or a difference against another file. So the blocks
-/// are a run of ones as long as the file is, and zeroes after it.
+/// nothing here is a snapshot -- an overlay's clusters are its own, and
+/// what it reads of the file beneath is that file's. So the blocks are a
+/// run of ones as long as the file is, and zeroes after it.
 fn refcount_blocks(layout: &Layout) -> Vec<u8> {
     let mut clusters = vec![0u8; usize::try_from(layout.refcount_blocks * CLUSTER).unwrap_or(0)];
     for index in 0..layout.total() {
@@ -340,30 +466,63 @@ fn l1_table(l1_entries: u64, l1_clusters: u64, l2_needed: &[u64], layout: &Layou
     clusters
 }
 
-/// The L2 tables: where the data cluster for each cluster of the disk is.
+/// The L2 tables: where the data cluster for each cluster of the disk is,
+/// and which clusters of an overlay's covered stretch read as zeroes.
 ///
-/// Walked once rather than searched per cluster: `used` is sorted, so the
-/// clusters belonging to one table are consecutive in it, and the data clusters
-/// are written in the same order.
-fn l2_tables(used: &[u64], l2_needed: &[u64], layout: &Layout) -> Vec<u8> {
+/// `used` is sorted, and its clusters are written in its order; each entry
+/// is put in the table its cluster is under, found by a search of the
+/// tables needed, which the clusters themselves made.
+fn l2_tables((used, zeroed): (&[u64], &[u64]), l2_needed: &[u64], layout: &Layout) -> Vec<u8> {
     let count = u64::try_from(l2_needed.len()).unwrap_or(0);
     let mut clusters = vec![0u8; usize::try_from(count * CLUSTER).unwrap_or(0)];
-    let mut position = 0usize;
-
-    for (which, table) in l2_needed.iter().enumerate() {
-        while let Some(cluster) = used.get(position) {
-            if cluster / L2_ENTRIES != *table {
-                break;
-            }
-            let inside = cluster % L2_ENTRIES;
-            let at = usize::try_from(u64::try_from(which).unwrap_or(0) * CLUSTER + inside * 8)
+    let mut put = |cluster: u64, entry: u64| {
+        let which = l2_needed
+            .binary_search(&(cluster / L2_ENTRIES))
+            .unwrap_or_default();
+        let at =
+            usize::try_from(u64::try_from(which).unwrap_or(0) * CLUSTER + cluster % L2_ENTRIES * 8)
                 .unwrap_or(0);
-            let data = (layout.data_at() + u64::try_from(position).unwrap_or(0)) * CLUSTER;
-            clusters[at..at + 8].copy_from_slice(&(data | COPIED).to_be_bytes());
-            position += 1;
-        }
+        clusters[at..at + 8].copy_from_slice(&entry.to_be_bytes());
+    };
+    for (position, cluster) in used.iter().enumerate() {
+        let data = (layout.data_at() + u64::try_from(position).unwrap_or(0)) * CLUSTER;
+        put(*cluster, data | COPIED);
+    }
+    for cluster in zeroed {
+        put(*cluster, ZEROES);
     }
     clusters
+}
+
+/// The clusters of the stretch `backing` covers that hold nothing, in
+/// order: each read as zeroes rather than from the file beneath. Every
+/// cluster that holds something lies in the stretch, which lies on
+/// clusters' bounds -- or ends with the disk -- within it.
+fn zeroed(backing: &Backing<'_>, used: &[u64], bytes: u64) -> Result<Vec<u64>, Error> {
+    let Range { start, end } = backing.covered;
+    let uncovered = || Error::Uncovered { start, end, bytes };
+    if start >= end || end > bytes || start % CLUSTER != 0 || (end % CLUSTER != 0 && end != bytes) {
+        return Err(uncovered());
+    }
+    let covered = start / CLUSTER..end.div_ceil(CLUSTER);
+    if used.iter().any(|cluster| !covered.contains(cluster)) {
+        return Err(uncovered());
+    }
+    Ok(covered
+        .filter(|cluster| used.binary_search(cluster).is_err())
+        .collect())
+}
+
+/// The name a backing file is written under: its absolute path, as bytes.
+fn named(file: &Path) -> Result<&[u8], Error> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let name = file.as_os_str().as_bytes();
+    if !file.is_absolute() || name.len() > BACKING_NAME_LONGEST {
+        return Err(Error::BackingNamed {
+            path: file.to_owned(),
+        });
+    }
+    Ok(name)
 }
 
 #[cfg(test)]

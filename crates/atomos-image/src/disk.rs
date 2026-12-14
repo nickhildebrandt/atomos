@@ -333,9 +333,10 @@ pub struct Layout<'a> {
     /// the installer writes to every disk's ESP (Q-130, Q-370); on a virtual
     /// machine's the list alone, whose ID is written there at its first boot.
     pub beside: &'a [File<'a>],
-    /// The system in slot A, as a build wrote it; nothing for a disk a test
-    /// lays out around a UKI that reads no system -- the prober's. Slot B is
-    /// empty either way until an update writes it.
+    /// The system in slot A, as a build wrote it; nothing for a disk whose
+    /// UKI is at the fallback path, which no build writes and a test lays
+    /// out only to read one so. Slot B is empty either way until an update
+    /// writes it.
     pub system: Option<System<'a>>,
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,

@@ -35,7 +35,7 @@ use acceptance::atomos_test::{
     LOSES_ITS_POWER, TESTED_CONFIGURATION, atomos_test_run, atomos_test_told, broke_as_it_should,
     declined_for, held_when_first_told, hung_up, its_mounts_held, left_out, names_in, provider_saw,
     release_tier, shared_with_every_test, tested_elsewhere_it_places_nothing,
-    zfs_loaded_under_secure_boot,
+    the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::backup::{
     BACKED_UP_CONFIGURATION, held_as_one_moment, keeper_booted, kept_and_checked,
@@ -49,7 +49,7 @@ use acceptance::building::{
     CONFIGURATION, SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
     every_machine_keyed, listed_on, machine_keys, output, shipped, signed_as_built, signing_keys,
-    started_from, tested, the_keys_of, wire,
+    started_from, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, host_keys_at, kept_in_its_project, machine_id, said_times, vault_secret,
@@ -250,7 +250,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // hardware alone runs, and is asked (V5).
     let mut machine = Machine::boot_disk_on_a_bench(
         &enrolled_firmware(&at.join("keys"), &at),
-        tested(&file, &started_from(&at)),
+        Disk::of(&started_from(&at)),
         &beside,
         &at,
         2048,
@@ -439,7 +439,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
     let mut router = Machine::boot_disk_credited(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
-        tested(&output(&router_at, "qcow2"), &started_from(&router_at))
+        Disk::of(&started_from(&router_at))
             .asked(&router_at)
             .failing(&in_the_real_world),
         &router_at,
@@ -472,7 +472,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let connecting: Vec<String> = (0..2).map(|index| wire(&router_at, index, false)).collect();
     let client = Machine::boot_disk_wired(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
-        tested(&output(&client_at, "qcow2"), &started_from(&client_at)),
+        Disk::of(&started_from(&client_at)),
         &client_at,
         2048,
         &[
@@ -749,7 +749,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let mut machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &at),
-        tested(&file, &started_from(&at)).failing(&behind_the_provider),
+        Disk::of(&started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
         &[
@@ -802,7 +802,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
     let machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &wrong),
-        tested(&file, &started_from(&at)),
+        Disk::of(&started_from(&at)),
         &wrong,
         2048,
         &[VAULTED_CARD],
@@ -873,7 +873,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         let (mut machine, port) = with_ssh_forwarded(|netdev| {
             Machine::boot_disk_credited(
                 &enrolled_firmware(&at.join("keys"), &at),
-                tested(&file, &started_from(&at)),
+                Disk::of(&started_from(&at)),
                 &workspace,
                 2048,
                 &[Card {
@@ -990,7 +990,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         let (mut machine, port) = with_ssh_forwarded(|netdev| {
             Machine::boot_disk_credited(
                 &enrolled_firmware(&at.join("keys"), &at),
-                tested(&file, &started_from(&at)),
+                Disk::of(&started_from(&at)),
                 &workspace,
                 2048,
                 &[Card {
@@ -1077,7 +1077,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &at),
-        tested(&file, &started_from(&at)).failing(&behind_the_provider),
+        Disk::of(&started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
         &[
@@ -1265,7 +1265,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .collect();
     let prober = Machine::boot_disk_handed(
         &enrolled_firmware(&prober_at.join("keys"), &prober_at),
-        tested(&output(&prober_at, "qcow2"), &started_from(&prober_at)),
+        Disk::of(&started_from(&prober_at)),
         &prober_at,
         1536,
         &prober_cards,
@@ -1303,7 +1303,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let own = vault_secret(&gateway_at, "passphrase_gateway");
     let gateway = Machine::boot_disk_credited(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
-        tested(&output(&gateway_at, "qcow2"), &started_from(&gateway_at)),
+        Disk::of(&started_from(&gateway_at)),
         &gateway_at,
         2048,
         &gateway_cards,
@@ -1383,7 +1383,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
     let machine = Machine::boot_disk(
         &enrolled_firmware(&at.join("keys"), &at),
-        tested(&output(&at, "qcow2"), &started_from(&at)),
+        Disk::of(&started_from(&at)),
         &tested_at,
         2048,
     );
@@ -1465,7 +1465,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     let (machine, port) = with_ssh_forwarded(|netdev| {
         Machine::boot_disk_credited(
             &enrolled_firmware(&at.join("keys"), &at),
-            tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
+            Disk::of(&started_from(&at)).asked(&at),
             &at,
             2048,
             &[Card {
@@ -1577,6 +1577,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     );
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
+    the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
     // every claim that held fails while broken and holds once mended.
     assert!(said.contains("Breaking passed"), "{said}");
@@ -2032,7 +2033,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let provider = its_provider(&at, Proof::EapMd5);
     let _machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), &at),
-        tested(&file, &started_from(&at)),
+        Disk::of(&started_from(&at)),
         &at,
         2048,
         &[Card {
@@ -2130,6 +2131,9 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         said.contains("from inside, by its daemon, and from its 1 networks"),
         "{said}"
     );
+    // The machine and the prober each started from its own disk: the
+    // prober's claims about itself, `updates:blessed` among them, held.
+    the_prober_held_its_own_claims(&said);
     // And booted again to break each, the provider in front of it again:
     // the session taken down fails its claims, and is dialled again.
     assert!(said.contains("Breaking passed"), "{said}");
@@ -2397,6 +2401,10 @@ fn atomos_install_beside_another_system_leaves_its_partition_as_it_was_and_start
         &[],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
+    // Its disk, which the run starts from beneath an overlay, never written
+    // to; and the prober, started from its own disk the same way, holding
+    // its own claims.
+    the_prober_held_its_own_claims(&said);
     assert!(
         read_at(&disk, theirs_at, &theirs) == theirs,
         "their partition changed"

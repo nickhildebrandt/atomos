@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{Card, Machine, plain};
+use atomos_testkit::qemu::{Card, Disk, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::building::{built_answering, enrolled_firmware, signing_keys, started_from, tested};
+use super::building::{built_answering, enrolled_firmware, signing_keys, started_from};
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use super::vm::in_its_project;
@@ -230,7 +230,7 @@ pub(crate) fn keeper_booted(
     let file = at.join("keeper.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
     let started = started_from(at);
-    let disk = tested(&file, &started);
+    let disk = Disk::of(&started);
     let machine = Machine::boot_disk_credited(
         &enrolled_firmware(&at.join("keys"), at),
         if asked { disk.asked(at) } else { disk },

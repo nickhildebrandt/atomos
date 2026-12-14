@@ -201,18 +201,28 @@ Part 2, 2026-12-13:
   measurement 0089's memory rule -- a test machine gets its UKI three times
   and a gibibyte, as Q-289 had it (`testing::plan::memory`).
 - **Booted from slot A everywhere**: `atomos test` gives a UKI the system
-  its build wrote beside it in slot A of the disk it boots from; an image
-  that is a disk carries its own, which the disk around its test UKI stands
-  beside -- that disk carries none, so that no two partitions share a GUID.
-  Either disk a test starts from holds what a machine's ESP holds: the
-  build's systemd-boot at the fallback path -- the disk image's own, for a
-  disk -- and the test UKI under `EFI/Linux/`, under the name the version
-  the disk starts has there, its boot counter with it, so that systemd-boot
-  starts and counts it and `updates:blessed` finds it at `/efi` as on a
-  machine; no machine of a slot is started by a UKI at the fallback path.
-  The acceptance tests' harness does the same (`acceptance::building::around`),
-  and `atomos install` writes slot A on every disk of a machine (a disk of
-  its own; beside other systems stays part 3).
+  its build wrote beside it in slot A of the disk it boots from, the
+  build's systemd-boot at the fallback path and the test UKI under
+  `EFI/Linux/`. An image that is a disk -- the prober's among them -- is
+  started from that disk itself, beneath a qcow2 overlay that holds its ESP
+  written again: every file as it was, the test UKI under the name the
+  version the disk starts has there, its boot counter with it, and the list
+  of its pools' members the test's; the table, the ESP's GUID, both slots
+  and the pools' partitions the image's own, which QEMU reads read-only
+  beneath the overlay. So each machine of a test has one disk, as it has
+  once installed: the firmware names the ESP of the disk its slot is on,
+  systemd-boot starts and counts the version, `updates:blessed` finds it at
+  `/efi`, and no two partitions share a GUID. No machine of a slot is
+  started by a UKI at the fallback path. **Corrected 2026-12-14**: a test
+  started a disk image from a second disk around its test UKI, which held
+  no slot; since decision 0067, `atomos-init` reads the system only from the
+  disk whose ESP the firmware names, and refused that machine's slot as
+  another's (stage 3 of 46a2735c, confirmed by a boot at 88c6e7ca); the
+  prober was started from its UKI at the fallback path, and its
+  `updates:blessed` failed. The acceptance tests' harness does the same
+  (`acceptance::building::around`), and `atomos install` writes slot A on
+  every disk of a machine (a disk of its own; beside other systems stays
+  part 3).
 - **The claims** of the root -- read through dm-verity, its root hash the
   signed command line's, its parity in use, the slot it was read from the
   one the command line names -- each with its breaker or why it has none

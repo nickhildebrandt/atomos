@@ -50,11 +50,15 @@ it for a test (Q-184), and no build makes one (Q-185).
 
 ### How the two machines are put together
 
-- **The image is never written to.** Its disk is attached with QEMU's
-  `snapshot=on`, so what the machine writes while it is tested goes to a file
-  QEMU throws away; a `.efi` is booted from a disk this command writes around
-  it, with the project's own disk writer, in the run's directory. The format is
-  what the file is (`atomos_image::read`), never what its name ends in.
+- **The image is never written to.** A disk image is the backing file of
+  a qcow2 overlay in the run's directory, which holds its ESP written again
+  around the test image (`atomos_image::overlay`) and which QEMU attaches
+  with `snapshot=on`: the image is opened read-only, and what the machine
+  writes while it is tested goes to a file QEMU throws away. A `.efi` is
+  booted from a disk this command writes around it, with the project's own
+  disk writer, in the run's directory. Either way the machine has one disk,
+  as once installed. The format is what the file is (`atomos_image::read`),
+  never what its name ends in.
 - **A wire is a Unix socket in a directory only this user can read** -- QEMU's
   `stream` network, the prober's end listening, the image's connecting -- not
   a TCP port on the loopback, which every user of the machine can reach and

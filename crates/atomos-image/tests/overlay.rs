@@ -1,0 +1,513 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The disk `atomos test` starts a disk image from: a qcow2 over the image,
+//! holding its ESP again around the test's UKI, and read back through the
+//! image it is over -- and every file of an ESP, which it holds again.
+//!
+//! The test marked `#[ignore]`, which the `mechanism` stage runs, hands the
+//! overlay to `qemu-img`, which reads it as every QEMU that boots it does.
+
+mod common;
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+
+use atomos_image::disk::{self, Data, Layout};
+use atomos_image::overlay::{self, Started};
+use atomos_image::read::{self, Format};
+use atomos_image::sparse::Disk;
+use atomos_image::{qcow2, raw, vhd, vmdk};
+
+use common::{guid, qemu_img};
+
+/// The version the disk starts, its boots counted: what an update wrote.
+const VERSION_NAME: &str = "atomos_20261214T0900Z+3-0.efi";
+
+/// The test's UKI: what a PE file begins with, and enough after it to
+/// cross clusters.
+fn test_uki() -> Vec<u8> {
+    let mut uki: Vec<u8> = (0..300_000u32)
+        .map(|n| u8::try_from(n % 241).expect("a byte"))
+        .collect();
+    uki[..18].copy_from_slice(b"MZ, the test's UKI");
+    uki
+}
+
+/// A directory of the test's own, gone when the test is.
+fn of_its_own(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-overlay-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// A machine's disk as a build and an update write one, as `format`, in
+/// `at`: systemd-boot at the fallback path, the version before and the
+/// update's UKI under `EFI/Linux/`, the list of its pool's members, the
+/// system in slot A and the pool's partition.
+fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
+    let image = vec![5; 2 * atomos_image::verity::BLOCK];
+    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let beside = [
+        atomos_image::fat::File {
+            path: "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+            contents: b"MZ, the update's UKI",
+        },
+        atomos_image::fat::File {
+            path: disk::MEMBERS_FILE,
+            contents: b"data:1 own\n",
+        },
+    ];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: b"MZ, the UKI the build wrote",
+        beside: &beside,
+        system: Some(disk::System {
+            image: &image,
+            verity: &held.partition,
+            held: held.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
+        }),
+        data: vec![Data {
+            name: "data".to_owned(),
+            bytes: 64 << 20,
+            guid: guid(2),
+        }],
+        whole: None,
+    };
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let extents = laid.extents();
+    let disk = Disk {
+        sectors: laid.sectors(),
+        extents: &extents,
+    };
+    let path = at.join(format!("machine.{}", format.qemu().expect("a disk")));
+    let mut file = File::create(&path).expect("a writable file");
+    match format {
+        Format::Qcow2 => drop(qcow2::write(&disk, &mut file).expect("written")),
+        Format::Raw => drop(raw::write(&disk, &mut file).expect("written")),
+        Format::Vhd => drop(vhd::write(&disk, [5; 16], &mut file).expect("written")),
+        Format::Vmdk => drop(vmdk::write(&disk, "machine.vmdk", 7, &mut file).expect("written")),
+        Format::Uki => unreachable!("a UKI is not a disk"),
+    }
+    path
+}
+
+/// The overlay over the disk at `image`, as `started` says, written to
+/// `start.qcow2` beside it.
+fn started_over(image: &Path, started: Started<'_>) -> PathBuf {
+    let start = image.with_file_name("start.qcow2");
+    let mut file = File::create(&start).expect("a writable file");
+    overlay::write(image, started, &mut file).expect("an overlay");
+    start
+}
+
+#[test]
+fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
+    let place = of_its_own("esp");
+    let image = a_machine_s_disk(place.path(), Format::Raw);
+    let esp = read::esp(&image).expect("read");
+    assert_eq!(esp.format, Format::Raw);
+    assert_eq!(
+        (esp.at, esp.size, esp.disk),
+        (
+            2048 * 512,
+            disk::ESP,
+            std::fs::metadata(&image).expect("there").len()
+        )
+    );
+    let mut files: Vec<(&str, &[u8])> = esp
+        .files
+        .iter()
+        .map(|(path, contents)| (path.as_str(), contents.as_slice()))
+        .collect();
+    files.sort_unstable();
+    assert_eq!(
+        files,
+        [
+            ("EFI/ATOMOS/MEMBERS.ID", b"data:1 own\n".as_slice()),
+            ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
+            (
+                "EFI/Linux/atomos_20261209T0130Z.efi",
+                b"MZ, the UKI the build wrote".as_slice()
+            ),
+            (
+                "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                b"MZ, the update's UKI".as_slice()
+            ),
+        ]
+    );
+    // The UKI the disk starts is the one `read::image` reads: the newest
+    // version's.
+    assert_eq!(esp.started, format!("EFI/Linux/{VERSION_NAME}"));
+    // A UKI has no ESP, and a disk without one is said to be.
+    let uki = place.path().join("uki.efi");
+    std::fs::write(&uki, test_uki()).expect("written");
+    let said = read::esp(&uki).expect_err("no disk").to_string();
+    assert!(said.contains("no GPT partition table"), "{said}");
+}
+
+#[test]
+fn a_disk_started_again_holds_the_image_s_own_but_the_test_s_uki() {
+    // Every format a build writes, each the backing file under the name and
+    // format the overlay gives it, which QEMU reads it by.
+    let uki = test_uki();
+    for format in [Format::Qcow2, Format::Raw, Format::Vhd, Format::Vmdk] {
+        let place = of_its_own("started");
+        let image = a_machine_s_disk(place.path(), format);
+        // A raw disk is gibibytes, holes and all: what it was is its
+        // length and the moment it was last written.
+        let written = |image: &Path| {
+            let metadata = std::fs::metadata(image).expect("there");
+            (metadata.len(), metadata.modified().expect("a moment"))
+        };
+        let before = written(&image);
+        let start = started_over(
+            &image,
+            Started {
+                uki: &uki,
+                members: b"data:1 own\ndata:2 stood-in\n",
+            },
+        );
+        let own = read::image(&image).expect("the image");
+        let again = read::overlay(&start, &std::fs::canonicalize(&image).expect("there"))
+            .unwrap_or_else(|why| panic!("{format:?}: {why}"));
+        // The machine starts the test's UKI as it would the image's: by the
+        // image's systemd-boot, under the version's name, boots and all.
+        assert!(again.uki == uki, "{format:?}: the test's UKI");
+        assert_eq!(again.started, own.started, "{format:?}");
+        assert_eq!(
+            again.started.as_ref().map(|started| started.name.as_str()),
+            Some(VERSION_NAME)
+        );
+        // Its pool's members, the stand-ins after them; and every partition
+        // the image's, the ESP's GUID the firmware names among them.
+        assert_eq!(
+            again.members.as_deref(),
+            Some(b"data:1 own\ndata:2 stood-in\n".as_slice())
+        );
+        assert_eq!(again.partitions, own.partitions, "{format:?}");
+        assert_eq!(again.format, Format::Qcow2);
+        // The ESP and nothing else: a file the size of what is on it.
+        let length = std::fs::metadata(&start).expect("there").len();
+        assert!(length < 8 << 20, "{format:?}: an overlay of {length} bytes");
+        assert_eq!(
+            written(&image),
+            before,
+            "{format:?}: the image is never written to"
+        );
+    }
+}
+
+#[test]
+fn an_overlay_is_read_over_the_image_it_names_and_no_other() {
+    let place = of_its_own("named");
+    let image = a_machine_s_disk(place.path(), Format::Qcow2);
+    let start = started_over(
+        &image,
+        Started {
+            uki: &test_uki(),
+            members: b"",
+        },
+    );
+    let refusal = |path: &Path, backing: &Path| {
+        read::overlay(path, backing)
+            .err()
+            .unwrap_or_else(|| panic!("{} read over {}", path.display(), backing.display()))
+            .to_string()
+    };
+    // Read as any image, it is refused: a backing file is a file a reader
+    // of anyone's image never opens.
+    let said = read::image(&start).expect_err("backed").to_string();
+    assert!(said.contains("a qcow2 with a backing file"), "{said}");
+    // Over another file than it names -- a copy of the image, the image by
+    // a path that is not the one it names.
+    let copy = place.path().join("copy.qcow2");
+    std::fs::copy(&image, &copy).expect("copied");
+    let said = refusal(&start, &copy);
+    assert!(
+        said.starts_with(&format!(
+            "{}: an overlay of {}, not of the disk it is read over",
+            start.display(),
+            std::fs::canonicalize(&image).expect("there").display()
+        )),
+        "{said}"
+    );
+    // A file that is no overlay: the image itself, a UKI, and an overlay
+    // over a UKI.
+    let real = std::fs::canonicalize(&image).expect("there");
+    let said = refusal(&image, &real);
+    assert!(
+        said.ends_with("not the disk a test starts a disk image from"),
+        "{said}"
+    );
+    let uki = place.path().join("uki.efi");
+    std::fs::write(&uki, test_uki()).expect("written");
+    let said = refusal(&uki, &real);
+    assert!(
+        said.ends_with("not the disk a test starts a disk image from"),
+        "{said}"
+    );
+    let said = refusal(&start, &uki);
+    assert!(
+        said.ends_with("not the disk a test starts a disk image from"),
+        "{said}"
+    );
+    // One that names another format than the image has, which QEMU would
+    // read it as.
+    let wrong = place.path().join("wrong.qcow2");
+    let esp = read::esp(&image).expect("read");
+    qcow2::overlay(
+        &Disk {
+            sectors: esp.disk / 512,
+            extents: &[],
+        },
+        &qcow2::Backing {
+            file: &real,
+            format: "raw",
+            covered: esp.at..esp.at + esp.size,
+        },
+        &mut File::create(&wrong).expect("a file"),
+    )
+    .expect("written");
+    let said = refusal(&wrong, &real);
+    assert!(
+        said.ends_with(
+            "an overlay that names \"raw\" as its backing file's format, which is qcow2: QEMU \
+             would read the disk otherwise than this does"
+        ),
+        "{said}"
+    );
+    // A file too short to say what it is.
+    let empty = place.path().join("empty.qcow2");
+    std::fs::write(&empty, b"QF").expect("written");
+    let said = refusal(&empty, &real);
+    assert!(said.contains("the overlay's header"), "{said}");
+    // A backing file that is not there.
+    let gone = place.path().join("gone.qcow2");
+    let said = read::overlay(&start, &gone).expect_err("gone").to_string();
+    assert!(said.starts_with(&gone.display().to_string()), "{said}");
+}
+
+#[test]
+fn an_overlay_is_written_over_a_disk_that_is_there_and_nothing_else() {
+    let place = of_its_own("written");
+    let gone = place.path().join("gone.qcow2");
+    let said = overlay::write(
+        &gone,
+        Started {
+            uki: b"MZ",
+            members: b"",
+        },
+        &mut Vec::new(),
+    )
+    .expect_err("gone")
+    .to_string();
+    assert_eq!(said, format!("finding where {} is", gone.display()));
+    // Nor over what is no disk.
+    let uki = place.path().join("uki.efi");
+    std::fs::write(&uki, test_uki()).expect("written");
+    let said = overlay::write(
+        &uki,
+        Started {
+            uki: b"MZ",
+            members: b"",
+        },
+        &mut Vec::new(),
+    )
+    .expect_err("a UKI")
+    .to_string();
+    assert!(
+        said.ends_with("no GPT partition table: not a disk an image is on"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_overlay_names_its_backing_file_and_its_format_and_reads_its_esp_whole() {
+    // A qcow2 over a qcow2, read field by field: version 3, the name the
+    // image is found by at the offset the header gives, the format in its
+    // extension, and the ESP's clusters each the overlay's own -- data, or
+    // zeroes -- and none beyond it.
+    let place = of_its_own("fields");
+    let image = a_machine_s_disk(place.path(), Format::Qcow2);
+    let start = started_over(
+        &image,
+        Started {
+            uki: &test_uki(),
+            members: b"",
+        },
+    );
+    let bytes = std::fs::read(&start).expect("the overlay");
+    let be32 = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four"));
+    let be64 = |at: usize| u64::from_be_bytes(bytes[at..at + 8].try_into().expect("eight"));
+    let real = std::fs::canonicalize(&image).expect("there");
+    let named = real.to_str().expect("a path in UTF-8");
+    let address = |value: u64| usize::try_from(value).expect("an offset in the file");
+    let (at, length) = (address(be64(8)), be32(16) as usize);
+    assert_eq!(&bytes[at..at + length], named.as_bytes());
+    assert_eq!(be32(4), 3, "version three");
+    assert_eq!(
+        (be32(112), be32(116)),
+        (0xE279_2ACA, 5),
+        "the format's extension"
+    );
+    assert_eq!(&bytes[120..125], b"qcow2");
+    assert_eq!(be32(128), 0, "and the end of the extensions");
+    assert_eq!(at, 136, "the name after them");
+    // Every cluster of the ESP has an entry: 16 384 of 64 KiB.
+    let l1 = address(be64(40));
+    let file = bytes.as_slice();
+    let entries: Vec<u64> = (0..be32(36) as usize)
+        .map(|index| be64(l1 + index * 8) & 0x00ff_ffff_ffff_fe00)
+        .filter(|table| *table != 0)
+        .flat_map(|table| {
+            (0..8192).map(move |index| {
+                let at = address(table) + index * 8;
+                u64::from_be_bytes(file[at..at + 8].try_into().expect("eight"))
+            })
+        })
+        .collect();
+    let first = (2048 * 512 / 65_536) as usize;
+    let esp = &entries[first..first + 16_384];
+    assert!(
+        esp.iter().all(|entry| *entry != 0),
+        "a cluster left to the image"
+    );
+    assert!(esp.contains(&1), "a cluster of zeroes");
+    assert!(
+        entries[..first]
+            .iter()
+            .chain(&entries[first + 16_384..])
+            .all(|entry| *entry == 0),
+        "a cluster outside the ESP is the image's"
+    );
+}
+
+#[test]
+fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
+    // The ESP may be anyone's: a directory that leads back to one above it,
+    // or files longer together than the volume holds, would have the
+    // reader read the same clusters without end.
+    let place = of_its_own("loops");
+    let image = a_machine_s_disk(place.path(), Format::Raw);
+    let esp = read::esp(&image).expect("read");
+    let window = 4 << 20;
+    let read_window = || {
+        let mut bytes = vec![0u8; window];
+        let mut file = File::open(&image).expect("the image");
+        std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(esp.at)).expect("seeks");
+        std::io::Read::read_exact(&mut file, &mut bytes).expect("read");
+        bytes
+    };
+    let entry = |bytes: &[u8], short: &[u8; 11]| {
+        32 * bytes
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .position(|entry| entry[..11] == short[..])
+            .unwrap_or_else(|| panic!("no entry {short:?} in the ESP's first clusters"))
+    };
+    let patched = |at: usize, value: &[u8]| {
+        use std::io::{Seek as _, SeekFrom, Write as _};
+        let mut file = File::options().write(true).open(&image).expect("the image");
+        file.seek(SeekFrom::Start(esp.at + at as u64))
+            .expect("seeks");
+        file.write_all(value).expect("written");
+    };
+    let bytes = read_window();
+    let root = u32::from_le_bytes(bytes[44..48].try_into().expect("four"));
+    // `EFI/BOOT` led back to the root.
+    let boot = entry(&bytes, b"BOOT       ");
+    let kept: Vec<u8> = bytes[boot + 20..boot + 28].to_vec();
+    let (high, low) = (
+        u16::try_from(root >> 16).expect("high"),
+        u16::try_from(root & 0xFFFF).expect("low"),
+    );
+    patched(boot + 20, &high.to_le_bytes());
+    patched(boot + 26, &low.to_le_bytes());
+    let said = read::esp(&image).expect_err("loops").to_string();
+    assert!(
+        said.ends_with(&format!("a FAT directory at cluster {root} reached twice")),
+        "{said}"
+    );
+    patched(boot + 20, &kept);
+    read::esp(&image).expect("as it was");
+    // The members' list said to be four gibibytes long.
+    let members = entry(&bytes, b"MEMBERS ID ");
+    patched(members + 28, &u32::MAX.to_le_bytes());
+    let said = read::esp(&image).expect_err("overlong").to_string();
+    assert!(said.contains("on a FAT32 volume that holds"), "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
+fn qemu_img_reads_the_overlay_over_its_image_as_this_does() {
+    // What QEMU makes of the overlay is what every test boots: no fault in
+    // it, its backing file and that file's format as written, the ESP read
+    // from it and everything else from the image beneath.
+    let place = of_its_own("qemu-img");
+    let image = a_machine_s_disk(place.path(), Format::Qcow2);
+    let uki = test_uki();
+    let start = started_over(
+        &image,
+        Started {
+            uki: &uki,
+            members: b"",
+        },
+    );
+    let path = start.to_str().expect("a path in UTF-8");
+    let real = std::fs::canonicalize(&image).expect("there");
+    let (ok, said) = qemu_img(&["check", path]);
+    assert!(ok && said.contains("No errors were found"), "{said}");
+    let (ok, said) = qemu_img(&["info", path]);
+    assert!(ok, "{said}");
+    assert!(
+        said.contains(&format!("backing file: {}", real.display()))
+            && said.contains("backing file format: qcow2"),
+        "{said}"
+    );
+    // The first byte QEMU reads otherwise than the image is in the ESP, and
+    // what it reads there is the ESP the overlay holds.
+    let (_, said) = qemu_img(&["compare", path, real.to_str().expect("UTF-8")]);
+    let mismatch: u64 = said
+        .split("Content mismatch at offset ")
+        .nth(1)
+        .and_then(|rest| rest.split('!').next())
+        .and_then(|offset| offset.parse().ok())
+        .unwrap_or_else(|| panic!("no mismatch said: {said}"));
+    let esp = read::esp(&image).expect("read");
+    assert!((esp.at..esp.at + esp.size).contains(&mismatch), "{said}");
+    // Every stretch the overlay maps itself lies in the ESP; the rest of
+    // the disk QEMU reads from the image.
+    let (ok, said) = qemu_img(&["map", path]);
+    assert!(ok, "{said}");
+    for line in said.lines().skip(1).filter(|line| line.ends_with(path)) {
+        let fields: Vec<u64> = line
+            .split_whitespace()
+            .take(2)
+            .map(|field| u64::from_str_radix(field.trim_start_matches("0x"), 16).expect("hex"))
+            .collect();
+        assert!(
+            fields[0] >= esp.at && fields[0] + fields[1] <= esp.at + esp.size,
+            "{line}"
+        );
+    }
+    let flattened = place.path().join("flattened.raw");
+    let (ok, said) = qemu_img(&[
+        "convert",
+        "-O",
+        "raw",
+        path,
+        flattened.to_str().expect("UTF-8"),
+    ]);
+    assert!(ok, "{said}");
+    let flat = read::image(&flattened).expect("the disk QEMU reads");
+    assert!(flat.uki == uki, "QEMU reads the test's UKI");
+    assert_eq!(
+        flat.started,
+        read::image(&image).expect("the image").started
+    );
+}

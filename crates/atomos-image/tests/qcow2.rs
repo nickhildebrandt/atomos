@@ -570,3 +570,81 @@ fn two_things_in_one_cluster_are_one_cluster() {
         "and zeroes between them"
     );
 }
+
+#[test]
+fn an_overlay_holds_whole_clusters_of_its_disk_over_a_file_qemu_finds() {
+    // What it holds itself is read from it and never from the file
+    // beneath: a stretch that cuts a cluster, runs past the disk or leaves
+    // out a cluster that holds something is a disk QEMU reads part from
+    // each, and refused.
+    let backing = |start: u64, end: u64| qcow2::Backing {
+        file: std::path::Path::new("/var/lib/image.qcow2"),
+        format: "qcow2",
+        covered: start..end,
+    };
+    let something = vec![0xAB; 512];
+    let disk = |extents| Disk {
+        sectors: SECTORS,
+        extents,
+    };
+    let inside = [Extent {
+        at: 2 * CLUSTER,
+        bytes: &something,
+    }];
+    let bytes = SECTORS * 512;
+    for (start, end) in [
+        (CLUSTER + 1, 4 * CLUSTER),
+        (CLUSTER, 4 * CLUSTER - 1),
+        (4 * CLUSTER, 4 * CLUSTER),
+        (CLUSTER, bytes + CLUSTER),
+        (3 * CLUSTER, 4 * CLUSTER),
+    ] {
+        let refused = qcow2::overlay(&disk(&inside), &backing(start, end), &mut Vec::new())
+            .expect_err("uncovered");
+        assert!(
+            matches!(refused, Error::Uncovered { start: from, end: to, bytes: held } if (from, to, held) == (start, end, bytes)),
+            "{start}..{end}: {refused}"
+        );
+    }
+    let said = qcow2::overlay(
+        &disk(&inside),
+        &backing(3 * CLUSTER, 4 * CLUSTER),
+        &mut Vec::new(),
+    )
+    .expect_err("uncovered")
+    .to_string();
+    assert_eq!(
+        said,
+        format!(
+            "an overlay covering bytes {} to {} of a disk of {bytes}: what it holds itself is \
+             whole clusters of 65536 bytes within the disk, as a cluster is read from the \
+             overlay or from the file beneath it and never from both",
+            3 * CLUSTER,
+            4 * CLUSTER
+        )
+    );
+    // To the disk's end, which is whole clusters here, and nothing in it.
+    qcow2::overlay(&disk(&[]), &backing(CLUSTER, bytes), &mut Vec::new()).expect("covered");
+    // A backing file QEMU would look for beside the overlay, or by a name
+    // longer than it reads.
+    let long = format!("/{}", "a".repeat(1023));
+    for file in ["image.qcow2", long.as_str()] {
+        let refused = qcow2::overlay(
+            &disk(&inside),
+            &qcow2::Backing {
+                file: std::path::Path::new(file),
+                format: "qcow2",
+                covered: CLUSTER..4 * CLUSTER,
+            },
+            &mut Vec::new(),
+        )
+        .expect_err("not found");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{file} cannot be the file beneath an overlay: QEMU reads it by an absolute path \
+                 of at most 1023 bytes"
+            )
+        );
+    }
+}

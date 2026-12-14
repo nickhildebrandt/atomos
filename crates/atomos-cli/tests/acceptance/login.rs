@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Card, Machine, plain};
+use atomos_testkit::qemu::{Card, Disk, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
-use super::building::{build_from, enrolled_firmware, started_from, tested};
+use super::building::{build_from, enrolled_firmware, started_from};
 use super::kept::with_ssh_forwarded;
 use super::vm::as_a_project;
 
@@ -85,7 +85,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     let (machine, port) = with_ssh_forwarded(|netdev| {
         Machine::boot_disk_wired(
             &enrolled_firmware(&at.join("keys"), at),
-            tested(&file, &started_from(at)).asked(at),
+            Disk::of(&started_from(at)).asked(at),
             at,
             1024,
             &[Card {

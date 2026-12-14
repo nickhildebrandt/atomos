@@ -8,15 +8,20 @@
 //! is on its disk, where the firmware finds it. So this reads each format the
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
 //! each part of it -- then the partition table for the ESP, then FAT32 for
-//! `EFI/BOOT/BOOTX64.EFI`: the UKI itself on a disk a test lays out around
-//! one that reads no system, systemd-boot on a disk whose system is in a slot,
-//! where the UKI is the newest version's under `EFI/Linux/` (decision 0061).
+//! the UKI: on a disk whose system is in a slot, the version's under
+//! `EFI/Linux/` that systemd-boot at `EFI/BOOT/BOOTX64.EFI` starts (decision
+//! 0061); on any other, the file at that fallback path itself.
 //!
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not
 //! loaded. Each format is read as it is specified, not only as this project
 //! writes it; what this project never writes -- a qcow2 with compressed
-//! clusters or a backing file, a dynamic VHD -- is refused by name rather than
-//! read wrong.
+//! clusters, a dynamic VHD -- is refused by name rather than read wrong. So
+//! is a qcow2 with a backing file, but for the one this project does write:
+//! the disk `atomos test` starts a disk image from ([`crate::overlay`]), read
+//! by [`overlay`] through the image it is named over and no other file.
+//!
+//! [`esp`] reads every file of a disk's ESP, and where the partition lies:
+//! what that disk holds again, around another UKI.
 //!
 //! The file may be anyone's, so nothing it says is taken on trust: no table is
 //! allocated larger than the format's largest disk needs, no grain inflates
@@ -95,6 +100,28 @@ pub enum Unreadable {
     /// A qcow2 with a backing file.
     #[error("a qcow2 with a backing file, whose disk is partly elsewhere")]
     Qcow2Backed,
+    /// What is read as an overlay that is none: no qcow2, or one with no
+    /// backing file.
+    #[error("no qcow2 over another file: not the disk a test starts a disk image from")]
+    NotAnOverlay,
+    /// An overlay over another file than the one it is read over.
+    #[error("an overlay of {named}, not of the disk it is read over")]
+    OverlayOfAnother {
+        /// The backing file it names.
+        named: String,
+    },
+    /// An overlay that reads its backing file in another format than it
+    /// has, or in one it does not name.
+    #[error(
+        "an overlay that names {said:?} as its backing file's format, which is {is}: QEMU \
+         would read the disk otherwise than this does"
+    )]
+    OverlayFormat {
+        /// The format it names, empty where it names none.
+        said: String,
+        /// The format the backing file has.
+        is: &'static str,
+    },
     /// An encrypted qcow2.
     #[error("an encrypted qcow2")]
     Qcow2Encrypted,
@@ -210,6 +237,21 @@ pub enum Unreadable {
         /// The cluster it comes back to.
         cluster: u32,
     },
+    /// A directory reached twice, from two entries or from below itself.
+    #[error("a FAT directory at cluster {cluster} reached twice")]
+    DirectoryTwice {
+        /// Its first cluster.
+        cluster: u32,
+    },
+    /// Files whose lengths together are more than the volume holds: one
+    /// cluster's bytes named by two of them.
+    #[error("files of {length} bytes on a FAT32 volume that holds {held}")]
+    FilesOverlong {
+        /// Their lengths, together.
+        length: u64,
+        /// What the volume's clusters hold.
+        held: u64,
+    },
     /// A file longer than its clusters.
     #[error("a file of {length} bytes in {held} bytes of clusters")]
     FileOverlong {
@@ -279,6 +321,44 @@ pub struct Started {
     pub loader: Vec<u8>,
 }
 
+/// A disk's EFI System Partition, every file on it and where it lies: what
+/// the disk `atomos test` starts a disk image from holds again, around the
+/// test's UKI ([`crate::overlay`]).
+#[derive(Debug)]
+pub struct Esp {
+    /// The disk's format.
+    pub format: Format,
+    /// How large the disk is, in bytes, as a guest sees it.
+    pub disk: u64,
+    /// Where the partition starts on the disk, in bytes.
+    pub at: u64,
+    /// How large it is, in bytes.
+    pub size: u64,
+    /// Every file on it, by its path from the root, its directories' and
+    /// its own long names where they have them, in the order the
+    /// directories list them.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// The path of the UKI the disk starts, as [`Image::uki`] is found: a
+    /// version's under `EFI/Linux/`, or the file at the fallback path.
+    pub started: String,
+}
+
+impl Format {
+    /// QEMU's name for the format of a disk in it -- what a qcow2 over the
+    /// disk names as its backing file's -- and nothing for a UKI, which is
+    /// no disk.
+    #[must_use]
+    pub fn qemu(self) -> Option<&'static str> {
+        match self {
+            Self::Uki => None,
+            Self::Raw => Some("raw"),
+            Self::Vhd => Some("vpc"),
+            Self::Qcow2 => Some("qcow2"),
+            Self::Vmdk => Some("vmdk"),
+        }
+    }
+}
+
 /// Read the file at `path`.
 ///
 /// # Errors
@@ -286,12 +366,7 @@ pub struct Started {
 /// [`Error`]: a file that cannot be read, or holds neither a UKI nor a disk
 /// with one on its ESP.
 pub fn image(path: &Path) -> Result<Image, Error> {
-    let io = |source| Error::Io {
-        path: path.to_owned(),
-        source,
-    };
-    let file = std::fs::File::open(path).map_err(io)?;
-    let length = file.metadata().map_err(io)?.len();
+    let (file, length) = opened(path)?;
     from_reader(file, length, path)
 }
 
@@ -302,46 +377,192 @@ pub fn image(path: &Path) -> Result<Image, Error> {
 ///
 /// As [`image`].
 pub fn from_reader<'r, R: Read + Seek + 'r>(
-    mut file: R,
+    file: R,
     length: u64,
     path: &Path,
 ) -> Result<Image, Error> {
+    match held(file, length, path)? {
+        Held::Uki(mut file) => {
+            let mut uki = Vec::new();
+            file.read_to_end(&mut uki).map_err(|source| Error::Io {
+                path: path.to_owned(),
+                source,
+            })?;
+            Ok(Image {
+                format: Format::Uki,
+                uki,
+                started: None,
+                members: None,
+                partitions: Vec::new(),
+            })
+        }
+        Held::Disk(format, mut disk) => {
+            on_the_disk(format, disk.as_mut()).map_err(|why| unreadable(path, why))
+        }
+    }
+}
+
+/// Read the disk at `path`, a qcow2 over the disk at `backing` -- the disk
+/// `atomos test` starts a disk image from ([`crate::overlay`]) -- as
+/// [`image`] reads a disk: what the overlay holds, and beneath it what the
+/// backing file does, read in the format it has, which the overlay names.
+/// The backing file is the one given, never one the overlay names
+/// otherwise.
+///
+/// # Errors
+///
+/// As [`image`], of either file; and a file that is no overlay of
+/// `backing`, or names another format for it than it has.
+pub fn overlay(path: &Path, backing: &Path) -> Result<Image, Error> {
+    let (file, _) = opened(path)?;
+    let beneath = opened(backing)?;
+    overlay_from_reader(file, beneath, (path, backing))
+}
+
+/// Read what `file` holds over what `backing` holds, a reader and its
+/// length, as [`overlay`] reads the files at `paths`: the overlay's, and the
+/// backing file's, the name the overlay has to name it by.
+///
+/// # Errors
+///
+/// As [`overlay`].
+pub fn overlay_from_reader<'r, R: Read + Seek + 'r, B: Read + Seek + 'r>(
+    mut file: R,
+    (backing, backing_length): (B, u64),
+    (path, backing_path): (&Path, &Path),
+) -> Result<Image, Error> {
+    let mut start = [0u8; 4];
+    read_file_at(&mut file, 0, &mut start, "the overlay's header")
+        .map_err(|why| unreadable(path, why))?;
+    if start != QCOW2_MAGIC {
+        return Err(unreadable(path, Unreadable::NotAnOverlay));
+    }
+    let Held::Disk(format, beneath) = held(backing, backing_length, backing_path)? else {
+        return Err(unreadable(path, Unreadable::NotAnOverlay));
+    };
+    let mut disk = Qcow2::open(
+        file,
+        Some(Beneath {
+            disk: beneath,
+            named: name_of(backing_path),
+            format: format.qemu().unwrap_or_default(),
+        }),
+    )
+    .map_err(|why| unreadable(path, why))?;
+    on_the_disk(Format::Qcow2, &mut disk).map_err(|why| unreadable(path, why))
+}
+
+/// Read the ESP of the disk at `path`: every file on it, and where it lies.
+///
+/// # Errors
+///
+/// As [`image`]; a UKI, which is no disk, has none.
+pub fn esp(path: &Path) -> Result<Esp, Error> {
+    let (file, length) = opened(path)?;
+    esp_from_reader(file, length, path)
+}
+
+/// Read the ESP of the disk `source` holds, `length` bytes of it, as
+/// [`esp`] reads a file's; `path` is what an error calls it.
+///
+/// # Errors
+///
+/// As [`esp`].
+pub fn esp_from_reader<'r, R: Read + Seek + 'r>(
+    file: R,
+    length: u64,
+    path: &Path,
+) -> Result<Esp, Error> {
+    let Held::Disk(format, mut disk) = held(file, length, path)? else {
+        return Err(unreadable(path, Unreadable::Unpartitioned));
+    };
+    esp_on(format, disk.as_mut()).map_err(|why| unreadable(path, why))
+}
+
+/// The ESP of the disk `disk`, of `format`: every file on it, and where it
+/// lies.
+fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
+    let size = disk.size();
+    let (esp, _) = esp_of(disk)?;
+    let (at, partition) = (esp.at, esp.size);
+    let mut fat = Fat::open(esp)?;
+    let (_, started) = fat.boot_file()?;
+    Ok(Esp {
+        format,
+        disk: size,
+        at,
+        size: partition,
+        files: fat.files()?,
+        started: started.map_or_else(
+            || crate::disk::BOOT_FILE.to_owned(),
+            |started| format!("{}/{}", crate::disk::BOOT_IMAGES, started.name),
+        ),
+    })
+}
+
+/// The file at `path`, opened, and its length.
+fn opened(path: &Path) -> Result<(std::fs::File, u64), Error> {
     let io = |source| Error::Io {
         path: path.to_owned(),
         source,
     };
-    let unreadable = |why: Unreadable| Error::Unreadable {
+    let file = std::fs::File::open(path).map_err(io)?;
+    let length = file.metadata().map_err(io)?.len();
+    Ok((file, length))
+}
+
+/// What a file is unreadable as, said with its name.
+fn unreadable(path: &Path, why: Unreadable) -> Error {
+    Error::Unreadable {
         path: path.to_owned(),
         why,
+    }
+}
+
+/// The name a qcow2 over the file at `path` names it by: the path's bytes.
+fn name_of(path: &Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt as _;
+    path.as_os_str().as_bytes().to_vec()
+}
+
+/// What a file holds: a UKI, handed back to be read whole, or a disk, as
+/// its format has a guest see it.
+enum Held<'r, R> {
+    Uki(R),
+    Disk(Format, Box<dyn Disk + 'r>),
+}
+
+/// What `file`, `length` bytes long, holds, by what it starts or ends with;
+/// `path` is what an error calls it.
+fn held<'r, R: Read + Seek + 'r>(
+    mut file: R,
+    length: u64,
+    path: &Path,
+) -> Result<Held<'r, R>, Error> {
+    let io = |source| Error::Io {
+        path: path.to_owned(),
+        source,
     };
     let mut start = [0u8; 4];
     file.read_exact(&mut start).map_err(io)?;
     file.seek(SeekFrom::Start(0)).map_err(io)?;
 
     if start[..2] == *b"MZ" {
-        let mut uki = Vec::new();
-        file.read_to_end(&mut uki).map_err(io)?;
-        return Ok(Image {
-            format: Format::Uki,
-            uki,
-            started: None,
-            members: None,
-            partitions: Vec::new(),
-        });
+        return Ok(Held::Uki(file));
     }
-    let (format, mut disk): (Format, Box<dyn Disk + 'r>) = if start == QCOW2_MAGIC {
-        (
+    Ok(if start == QCOW2_MAGIC {
+        Held::Disk(
             Format::Qcow2,
-            Box::new(Qcow2::open(file).map_err(unreadable)?),
+            Box::new(Qcow2::open(file, None).map_err(|why| unreadable(path, why))?),
         )
     } else if start == VMDK_MAGIC {
-        (
+        Held::Disk(
             Format::Vmdk,
-            Box::new(Vmdk::open(file, length).map_err(unreadable)?),
+            Box::new(Vmdk::open(file, length).map_err(|why| unreadable(path, why))?),
         )
     } else {
         match vhd(&mut file, length).map_err(io)? {
-            Some(FIXED_VHD) => (
+            Some(FIXED_VHD) => Held::Disk(
                 Format::Vhd,
                 Box::new(Raw {
                     file,
@@ -349,15 +570,20 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
                 }),
             ),
             Some(other) => {
-                return Err(unreadable(Unreadable::VhdUnfixed { kind: other }));
+                return Err(unreadable(path, Unreadable::VhdUnfixed { kind: other }));
             }
-            None => (Format::Raw, Box::new(Raw { file, size: length })),
+            None => Held::Disk(Format::Raw, Box::new(Raw { file, size: length })),
         }
-    };
-    let (esp, partitions) = esp(disk.as_mut()).map_err(unreadable)?;
-    let mut fat = Fat::open(esp).map_err(unreadable)?;
-    let (uki, started) = fat.boot_file().map_err(unreadable)?;
-    let members = fat.members().map_err(unreadable)?;
+    })
+}
+
+/// What the disk `disk`, of `format`, holds on its ESP: the UKI it starts,
+/// what starts it, and the list of its pools' members; and its partitions.
+fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable> {
+    let (esp, partitions) = esp_of(disk)?;
+    let mut fat = Fat::open(esp)?;
+    let (uki, started) = fat.boot_file()?;
+    let members = fat.members()?;
     Ok(Image {
         format,
         uki,
@@ -404,6 +630,9 @@ fn within(at: u64, length: usize, size: u64, what: &'static str) -> Result<(), U
 trait Disk {
     /// Fill `into` from `at`; what the format does not hold is zeroes.
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable>;
+
+    /// How large the disk is, in bytes.
+    fn size(&self) -> u64;
 }
 
 /// Read `into` from `file` at `at`, saying what was being read where it fails.
@@ -428,6 +657,10 @@ impl<R: Read + Seek> Disk for Raw<R> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
         within(at, into.len(), self.size, "the disk")?;
         read_file_at(&mut self.file, at, into, "the disk")
+    }
+
+    fn size(&self) -> u64 {
+        self.size
     }
 }
 
@@ -460,8 +693,10 @@ const QCOW2_COMPRESSED: u64 = 1 << 62;
 /// cleanly, which leaves its reference counts in doubt and not its data.
 const QCOW2_DIRTY: u64 = 1;
 
-/// A qcow2 disk: its clusters, found through two levels of tables.
-struct Qcow2<R> {
+/// A qcow2 disk: its clusters, found through two levels of tables -- and,
+/// for an overlay, the disk beneath, which every cluster it does not hold
+/// is read from.
+struct Qcow2<'r, R> {
     file: R,
     cluster_bits: u32,
     size: u64,
@@ -470,11 +705,41 @@ struct Qcow2<R> {
     /// The last second-level table read, by its index in the first: one
     /// covers half a gibibyte of disk, so a UKI is read through one or two.
     l2: Option<(usize, Vec<u64>)>,
+    beneath: Option<Box<dyn Disk + 'r>>,
 }
 
-impl<R: Read + Seek> Qcow2<R> {
-    fn open(mut file: R) -> Result<Self, Unreadable> {
-        let mut header = [0u8; 80];
+/// The disk an overlay is read over, the name the overlay must name it by,
+/// and QEMU's name for its format, which the overlay must name too.
+struct Beneath<'r> {
+    disk: Box<dyn Disk + 'r>,
+    named: Vec<u8>,
+    format: &'static str,
+}
+
+/// Where a cluster of a qcow2's disk is read from.
+#[derive(Debug, PartialEq, Eq)]
+enum Cluster {
+    /// The file, at this offset.
+    At(u64),
+    /// Nowhere: it reads as zeroes, as its entry says.
+    Zeroes,
+    /// The file does not hold it: the disk beneath, or zeroes where there
+    /// is none.
+    Beneath,
+}
+
+/// The header extension of a qcow2 that names its backing file's format,
+/// and the most extensions a header is read through.
+const QCOW2_BACKING_FORMAT: u32 = 0xE279_2ACA;
+const QCOW2_EXTENSIONS: usize = 64;
+
+/// The longest name of a backing file, and of its format, a qcow2 may give.
+const QCOW2_BACKING_NAME: u32 = 1023;
+const QCOW2_FORMAT_NAME: u32 = 16;
+
+impl<'r, R: Read + Seek> Qcow2<'r, R> {
+    fn open(mut file: R, beneath: Option<Beneath<'r>>) -> Result<Self, Unreadable> {
+        let mut header = [0u8; 104];
         read_file_at(&mut file, 0, &mut header, "the qcow2 header")?;
         let be32 = |at: usize| u32::from_be_bytes(field(&header, at));
         let be64 = |at: usize| u64::from_be_bytes(field(&header, at));
@@ -490,9 +755,21 @@ impl<R: Read + Seek> Qcow2<R> {
                 features: incompatible,
             });
         }
-        if be64(8) != 0 {
-            return Err(Unreadable::Qcow2Backed);
-        }
+        let beneath = match (be64(8), beneath) {
+            (0, None) => None,
+            (_, None) => return Err(Unreadable::Qcow2Backed),
+            (0, Some(_)) => return Err(Unreadable::NotAnOverlay),
+            (at, Some(beneath)) => {
+                // The extensions start after the header: its length a field
+                // of version 3's, version 2's a fixed 72 bytes.
+                let extensions = if version == 3 {
+                    u64::from(be32(100))
+                } else {
+                    72
+                };
+                Some(over(&mut file, (at, be32(16)), extensions, beneath)?)
+            }
+        };
         if be32(32) != 0 {
             return Err(Unreadable::Qcow2Encrypted);
         }
@@ -517,12 +794,12 @@ impl<R: Read + Seek> Qcow2<R> {
                 .map(|entry| u64::from_be_bytes(*entry))
                 .collect(),
             l2: None,
+            beneath,
         })
     }
 
-    /// Where in the file the cluster holding `at` is, or nothing for one the
-    /// file does not hold, which reads as zeroes.
-    fn cluster(&mut self, at: u64) -> Result<Option<u64>, Unreadable> {
+    /// Where the cluster holding `at` is read from.
+    fn cluster(&mut self, at: u64) -> Result<Cluster, Unreadable> {
         let per_table = 1u64 << (self.cluster_bits - 3);
         let index = at >> self.cluster_bits;
         let table = addressed(
@@ -530,11 +807,11 @@ impl<R: Read + Seek> Qcow2<R> {
             Unreadable::Unaddressed { what: "tables" },
         )?;
         let Some(&first) = self.l1.get(table) else {
-            return Ok(None);
+            return Ok(Cluster::Beneath);
         };
         let table_at = first & QCOW2_OFFSET;
         if table_at == 0 {
-            return Ok(None);
+            return Ok(Cluster::Beneath);
         }
         if self.l2.as_ref().is_none_or(|(cached, _)| *cached != table) {
             let mut entries = vec![0u8; 1 << self.cluster_bits];
@@ -556,13 +833,66 @@ impl<R: Read + Seek> Qcow2<R> {
         if entry & QCOW2_COMPRESSED != 0 {
             return Err(Unreadable::Qcow2Compressed);
         }
-        // Bit 0 says the cluster reads as zeroes, whatever the offset.
+        // Bit 0 says the cluster reads as zeroes, whatever the offset and
+        // whatever is beneath.
         let cluster = entry & QCOW2_OFFSET;
-        Ok((cluster != 0 && entry & 1 == 0).then_some(cluster))
+        Ok(match (entry & 1, cluster) {
+            (1, _) => Cluster::Zeroes,
+            (_, 0) => Cluster::Beneath,
+            (_, at) => Cluster::At(at),
+        })
     }
 }
 
-impl<R: Read + Seek> Disk for Qcow2<R> {
+/// The disk `beneath` an overlay `file`, once the overlay's header names
+/// it as it must be named and in the format it has: the name `named`, its
+/// offset and length, and the extensions from `extensions`, through the
+/// first of type nought or the most read.
+fn over<'r, R: Read + Seek>(
+    file: &mut R,
+    (at, length): (u64, u32),
+    extensions: u64,
+    beneath: Beneath<'r>,
+) -> Result<Box<dyn Disk + 'r>, Unreadable> {
+    if length > QCOW2_BACKING_NAME {
+        return Err(Unreadable::NotAnOverlay);
+    }
+    let mut named = vec![0u8; length as usize];
+    read_file_at(file, at, &mut named, "the overlay's backing file")?;
+    if named != beneath.named {
+        return Err(Unreadable::OverlayOfAnother {
+            named: String::from_utf8_lossy(&named).into_owned(),
+        });
+    }
+    let mut said = String::new();
+    let mut extension = extensions;
+    for _ in 0..QCOW2_EXTENSIONS {
+        let mut head = [0u8; 8];
+        read_file_at(file, extension, &mut head, "a qcow2 header extension")?;
+        let (kind, length) = (
+            u32::from_be_bytes(field(&head, 0)),
+            u32::from_be_bytes(field(&head, 4)),
+        );
+        if kind == 0 {
+            break;
+        }
+        if kind == QCOW2_BACKING_FORMAT && length <= QCOW2_FORMAT_NAME {
+            let mut format = vec![0u8; length as usize];
+            read_file_at(file, extension + 8, &mut format, "a qcow2 header extension")?;
+            said = String::from_utf8_lossy(&format).into_owned();
+        }
+        extension += 8 + u64::from(length).next_multiple_of(8);
+    }
+    if said != beneath.format {
+        return Err(Unreadable::OverlayFormat {
+            said,
+            is: beneath.format,
+        });
+    }
+    Ok(beneath.disk)
+}
+
+impl<R: Read + Seek> Disk for Qcow2<'_, R> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
         within(at, into.len(), self.size, "the disk")?;
         let cluster_size = 1u64 << self.cluster_bits;
@@ -574,15 +904,20 @@ impl<R: Read + Seek> Disk for Qcow2<R> {
                 .unwrap_or(usize::MAX)
                 .min(into.len() - done);
             let part = &mut into[done..done + take];
-            match self.cluster(here)? {
-                None => part.fill(0),
-                Some(cluster) => {
+            match (self.cluster(here)?, &mut self.beneath) {
+                (Cluster::At(cluster), _) => {
                     read_file_at(&mut self.file, cluster + offset, part, "a qcow2 cluster")?;
                 }
+                (Cluster::Beneath, Some(beneath)) => beneath.read_at(here, part)?,
+                (Cluster::Zeroes | Cluster::Beneath, _) => part.fill(0),
             }
             done += take;
         }
         Ok(())
+    }
+
+    fn size(&self) -> u64 {
+        self.size
     }
 }
 
@@ -752,6 +1087,10 @@ impl<R: Read + Seek> Disk for Vmdk<R> {
         }
         Ok(())
     }
+
+    fn size(&self) -> u64 {
+        self.size
+    }
 }
 
 /// The EFI System Partition of a disk, read as a disk of its own.
@@ -773,7 +1112,7 @@ impl Partition<'_> {
 /// The disk's EFI System Partition, by its type in the GPT -- the first
 /// the table lists -- and the unique GUID of every partition the table
 /// holds, an entry of type nought being none.
-fn esp(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreadable> {
+fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreadable> {
     let mut header = [0u8; 92];
     disk.read_at(SECTOR, &mut header)?;
     if header[..8] != *b"EFI PART" {
@@ -1044,6 +1383,44 @@ impl<'a> Fat<'a> {
     fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
         self.file(crate::disk::MEMBERS_FILE)
     }
+
+    /// Every file on the volume, by its path from the root, in the order
+    /// the directories list them: each directory's entries but `.` and
+    /// `..`, under the long name where it has one. A directory reached
+    /// twice is no tree FAT makes, and files longer together than the
+    /// volume holds are clusters named twice: neither is read on, as either
+    /// would have this read the same bytes without end.
+    fn files(&mut self) -> Result<Vec<(String, Vec<u8>)>, Unreadable> {
+        let held = self.clusters.saturating_mul(self.cluster);
+        let (mut files, mut length) = (Vec::new(), 0u64);
+        let mut seen = std::collections::HashSet::new();
+        let mut directories = vec![(String::new(), self.root)];
+        while let Some((path, cluster)) = directories.pop() {
+            if !seen.insert(cluster) {
+                return Err(Unreadable::DirectoryTwice { cluster });
+            }
+            for entry in self.listed(cluster)? {
+                if entry.short[0] == b'.' {
+                    continue;
+                }
+                let named = match path.as_str() {
+                    "" => entry.name(),
+                    path => format!("{path}/{}", entry.name()),
+                };
+                if entry.directory {
+                    directories.push((named, entry.first));
+                    continue;
+                }
+                length = length.saturating_add(entry.length);
+                if length > held {
+                    return Err(Unreadable::FilesOverlong { length, held });
+                }
+                let contents = self.read_file(entry.first, entry.length)?;
+                files.push((named, contents));
+            }
+        }
+        Ok(files)
+    }
 }
 
 /// A version's UKI under `EFI/Linux/`, as systemd-boot reads its name (the
@@ -1118,6 +1495,25 @@ struct Listed {
 }
 
 impl Listed {
+    /// Its name: the long name where it has one, and otherwise its eleven
+    /// characters as an eight-and-three name is written, `BOOTX64.EFI`.
+    fn name(&self) -> String {
+        if let Some(long) = &self.long {
+            return long.clone();
+        }
+        let part = |bytes: &[u8]| {
+            String::from_utf8_lossy(bytes)
+                .trim_end_matches(' ')
+                .to_owned()
+        };
+        let (stem, extension) = (part(&self.short[..8]), part(&self.short[8..]));
+        if extension.is_empty() {
+            stem
+        } else {
+            format!("{stem}.{extension}")
+        }
+    }
+
     /// Whether it is named `name`, as FAT matches a name: its eleven
     /// characters as an eight-and-three `name` is written -- `Linux` is
     /// `LINUX`, which atomos's writer of another system's ESP writes with no
@@ -1136,7 +1532,7 @@ impl Listed {
 mod tests {
     use std::io::Cursor;
 
-    use super::{Disk, Entry, QCOW2_MAGIC, Qcow2};
+    use super::{Beneath, Disk, Entry, QCOW2_MAGIC, Qcow2, Raw, Unreadable};
 
     /// A cluster of the qcow2 below: 512 bytes, the smallest a qcow2 has, so
     /// that a second-level table is 64 entries and covers 32 KiB of disk.
@@ -1176,7 +1572,7 @@ mod tests {
 
     #[test]
     fn a_qcow2_is_read_through_whichever_table_holds_each_cluster() {
-        let mut disk = Qcow2::open(Cursor::new(tabled())).expect("opened");
+        let mut disk = Qcow2::open(Cursor::new(tabled()), None).expect("opened");
         let mut read = |at: u64, length: usize| {
             let mut into = vec![0u8; length];
             disk.read_at(at, &mut into).expect("read");
@@ -1231,5 +1627,120 @@ mod tests {
         ] {
             assert_eq!(rank(lower), std::cmp::Ordering::Less, "{lower:?}");
         }
+    }
+
+    /// A qcow2 of `version` over another file, of 512-byte clusters and no
+    /// cluster of its own: its header, `extensions` after it -- a type and
+    /// what it holds each -- and the backing file's name `named` after
+    /// them, then an empty first table.
+    fn overlaid(version: u32, extensions: &[(u32, &[u8])], named: &[u8]) -> Vec<u8> {
+        let mut file = vec![0u8; 4 * CLUSTER];
+        file[..4].copy_from_slice(&QCOW2_MAGIC);
+        file[4..8].copy_from_slice(&version.to_be_bytes());
+        file[20..24].copy_from_slice(&9u32.to_be_bytes());
+        put(&mut file, 24, 64 * 512);
+        file[36..40].copy_from_slice(&1u32.to_be_bytes());
+        put(&mut file, 40, 3 * 512);
+        file[100..104].copy_from_slice(&104u32.to_be_bytes());
+        let mut at = if version == 3 { 104 } else { 72 };
+        for (kind, data) in extensions {
+            file[at..at + 4].copy_from_slice(&kind.to_be_bytes());
+            let length = u32::try_from(data.len()).expect("short");
+            file[at + 4..at + 8].copy_from_slice(&length.to_be_bytes());
+            file[at + 8..at + 8 + data.len()].copy_from_slice(data);
+            at += 8 + data.len().next_multiple_of(8);
+        }
+        at += 8;
+        put(&mut file, 8, at as u64);
+        file[16..20].copy_from_slice(&u32::try_from(named.len()).expect("short").to_be_bytes());
+        file.resize(file.len().max(at + named.len()), 0);
+        file[at..at + named.len()].copy_from_slice(named);
+        file
+    }
+
+    /// What opening `file` over a raw disk of sixteen sectors of 0xAA,
+    /// named `/image.raw`, finds: its first sector, or why it is refused.
+    fn opened_over(file: Vec<u8>) -> Result<Vec<u8>, Unreadable> {
+        let beneath = Beneath {
+            disk: Box::new(Raw {
+                file: Cursor::new(vec![0xAA; 16 * 512]),
+                size: 16 * 512,
+            }),
+            named: b"/image.raw".to_vec(),
+            format: "raw",
+        };
+        let mut disk = Qcow2::open(Cursor::new(file), Some(beneath))?;
+        let mut first = vec![0u8; 512];
+        disk.read_at(0, &mut first)?;
+        Ok(first)
+    }
+
+    #[test]
+    fn a_disk_s_format_is_named_as_qemu_names_it() {
+        use super::Format;
+        assert_eq!(
+            [
+                Format::Uki,
+                Format::Qcow2,
+                Format::Raw,
+                Format::Vhd,
+                Format::Vmdk
+            ]
+            .map(Format::qemu),
+            [None, Some("qcow2"), Some("raw"), Some("vpc"), Some("vmdk")]
+        );
+    }
+
+    #[test]
+    fn an_overlay_s_header_is_read_as_qemu_reads_it_and_no_further() {
+        const FORMAT: u32 = 0xE279_2ACA;
+        // Version 3 and version 2, whose extensions start where its shorter
+        // header ends; one of another kind before the format's, passed
+        // over: the disk beneath read where the overlay holds nothing.
+        for version in [3, 2] {
+            let file = overlaid(version, &[(7, b"other"), (FORMAT, b"raw")], b"/image.raw");
+            assert_eq!(opened_over(file).expect("read"), [0xAA; 512], "{version}");
+        }
+        let format = |file| match opened_over(file) {
+            Err(Unreadable::OverlayFormat { said, is }) => (said, is),
+            other => panic!("{other:?}"),
+        };
+        // A format of another, of none, and one longer than any QEMU names,
+        // which is no name.
+        assert_eq!(
+            format(overlaid(3, &[(FORMAT, b"qcow2")], b"/image.raw")),
+            ("qcow2".to_owned(), "raw")
+        );
+        assert_eq!(format(overlaid(3, &[], b"/image.raw")).0, "");
+        assert_eq!(
+            format(overlaid(
+                3,
+                &[(FORMAT, b"raw-but-longer-than-16")],
+                b"/image.raw"
+            ))
+            .0,
+            ""
+        );
+        // Extensions read through no further than the most there are, so
+        // that a header of nothing but extensions ends.
+        let many: Vec<(u32, &[u8])> = (0..70).map(|_| (7, b"x".as_slice())).collect();
+        let mut file = overlaid(3, &many, b"/image.raw");
+        file[104 + 64 * 16..104 + 64 * 16 + 4].copy_from_slice(&FORMAT.to_be_bytes());
+        file[104 + 64 * 16 + 8..104 + 64 * 16 + 11].copy_from_slice(b"raw");
+        assert_eq!(format(file).0, "");
+        // A name of another file, or longer than any QEMU reads.
+        assert!(matches!(
+            opened_over(overlaid(3, &[(FORMAT, b"raw")], b"/other.raw")),
+            Err(Unreadable::OverlayOfAnother { named }) if named == "/other.raw"
+        ));
+        let long = [b'/'; 1024];
+        assert!(matches!(
+            opened_over(overlaid(3, &[(FORMAT, b"raw")], &long)),
+            Err(Unreadable::NotAnOverlay)
+        ));
+        // And a qcow2 of no backing file, opened as an overlay.
+        let mut whole = overlaid(3, &[], b"");
+        whole[8..16].fill(0);
+        assert!(matches!(opened_over(whole), Err(Unreadable::NotAnOverlay)));
     }
 }

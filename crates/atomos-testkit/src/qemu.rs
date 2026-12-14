@@ -117,17 +117,16 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 /// 0063): by its absolute path, as QEMU is started, never along PATH.
 const SWTPM: &str = "/usr/bin/swtpm";
 
-/// A machine's disk -- and, for an image tested as the image made from it
-/// for a test (Q-184), the disk it starts from instead: a disk around the test
-/// image's UKI, its own beside it in the slot it always has, with its pools.
-/// Both written to, as a machine's disks are, so that what it keeps -- its ID
-/// on the ESP it started from, its pools -- is there when it starts again.
+/// A machine's disk, the one it starts from -- for an image tested as the
+/// image made from it for a test (Q-184), an overlay of its own that holds
+/// its ESP again around the test image's UKI (`atomos_image::overlay`), as
+/// `atomos test` starts one. Written to, as a machine's disk is -- an
+/// overlay's image beneath it never -- so that what it keeps, its ID on its
+/// ESP and its pools, is there when it starts again.
 #[derive(Debug, Clone, Copy)]
 pub struct Disk<'a> {
-    /// The image's own disk.
+    /// The disk.
     pub image: &'a Path,
-    /// The disk it starts from, where it is tested as its test image.
-    pub starts_from: Option<&'a Path>,
     /// Where the machine's workspace is, when the daemon in it is to be
     /// asked again: a line to it, on a port of QEMU's virtio console.
     pub asked: Option<&'a Path>,
@@ -144,7 +143,6 @@ impl<'a> Disk<'a> {
     pub fn of(image: &'a Path) -> Self {
         Self {
             image,
-            starts_from: None,
             asked: None,
             failing: &[],
         }
@@ -172,15 +170,6 @@ impl<'a> Disk<'a> {
         }
     }
 
-    /// The same disk, beside a disk it starts from instead.
-    #[must_use]
-    pub fn started_from(self, disk: &'a Path) -> Self {
-        Self {
-            starts_from: Some(disk),
-            ..self
-        }
-    }
-
     /// The image's disk, as QEMU is told of it: before every other device,
     /// in the slot the hypervisor puts the first disk in.
     fn own(self) -> Vec<String> {
@@ -190,26 +179,16 @@ impl<'a> Disk<'a> {
         ]
     }
 
-    /// The disk it starts from, if any: in [`START_SLOT`], and first in the
-    /// firmware's order of what to start from -- and the line to the daemon,
-    /// where it is asked again, in [`ASKED_SLOT`].
-    fn start(self) -> Vec<String> {
-        let mut start = self.starts_from.map_or_else(Vec::new, |starts_from| {
-            vec![
-                "-drive".to_owned(),
-                format!(
-                    "file={},format=qcow2,if=none,id=start",
-                    starts_from.display()
-                ),
-                "-device".to_owned(),
-                format!("virtio-blk-pci,drive=start,bootindex=0,addr={START_SLOT:#04x}"),
-            ]
-        });
+    /// What the machine is told beside its disk: the claims that fail
+    /// where it boots, and the line to the daemon, where it is asked again,
+    /// in [`ASKED_SLOT`].
+    fn told(self) -> Vec<String> {
+        let mut told = Vec::new();
         if !self.failing.is_empty() {
-            start.extend(credential("atomos.failing", &self.failing.join(" ")));
+            told.extend(credential("atomos.failing", &self.failing.join(" ")));
         }
         if let Some(workspace) = self.asked {
-            start.extend([
+            told.extend([
                 "-chardev".to_owned(),
                 format!(
                     "socket,id=asked,path={},server=on,wait=off",
@@ -221,7 +200,7 @@ impl<'a> Disk<'a> {
                 format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
             ]);
         }
-        start
+        told
     }
 }
 
@@ -275,7 +254,7 @@ impl Beside<'_> {
 }
 
 /// The slot of an `NVMe` controller beside a machine's disk: one no machine
-/// here has a device in, as [`ASKED_SLOT`] and [`START_SLOT`] are.
+/// here has a device in, as [`ASKED_SLOT`] is.
 const NVME_SLOT: u8 = 0x1c;
 
 /// The slot of the AHCI controller a SATA disk beside it is on: the same.
@@ -314,18 +293,6 @@ fn on_a_bench(workspace: &Path) -> Vec<String> {
     .map(str::to_owned)
     .to_vec()
 }
-
-/// The slot of the disk a machine starts from, when it is not its own.
-///
-/// After the image's own disk, which QEMU puts in the first slot free: the
-/// kernel names disks in the order of their slots, and the image's own must be
-/// `vda`, the name it has when it is alone, which its claims about its
-/// partitions ask. Placed, because QEMU makes a `-drive if=virtio` after every
-/// `-device`: a disk it placed itself would take the first free slot before
-/// the image's own could. The last of the first bus but one, which neither of
-/// the machines here has a device in -- the last is the ISA bridge of the one
-/// with Secure Boot -- and no test binds a card to.
-const START_SLOT: u8 = 0x1e;
 
 /// The slot of the console a machine's daemon is asked again on: one no
 /// machine here has a device in, so that no other device moves for it.
@@ -406,7 +373,7 @@ impl Machine {
             firmware,
             workspace,
             megabytes,
-            &[disk.own(), disk.start()].concat(),
+            &[disk.own(), disk.told()].concat(),
         )
     }
 
@@ -431,7 +398,7 @@ impl Machine {
         for (name, value) in credentials {
             medium.extend(credential(name, value));
         }
-        medium.extend(disk.start());
+        medium.extend(disk.told());
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
@@ -455,7 +422,7 @@ impl Machine {
         for (n, other) in beside.iter().enumerate() {
             drives.extend(other.attached(n));
         }
-        drives.extend(disk.start());
+        drives.extend(disk.told());
         Self::start(firmware, workspace, megabytes, &drives)
     }
 
@@ -480,7 +447,7 @@ impl Machine {
         for (n, other) in beside.iter().enumerate() {
             drives.extend(other.attached(n));
         }
-        drives.extend(disk.start());
+        drives.extend(disk.told());
         Self::start(firmware, workspace, megabytes, &drives)
     }
 
@@ -502,7 +469,7 @@ impl Machine {
         cards: &[Card<'_>],
     ) -> Self {
         let mut medium = wired(disk, cards);
-        medium.extend(disk.start());
+        medium.extend(disk.told());
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
@@ -534,7 +501,7 @@ impl Machine {
                 file.display().to_string().replace(',', ",,")
             ));
         }
-        medium.extend(disk.start());
+        medium.extend(disk.told());
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
@@ -890,7 +857,7 @@ fn stopped(child: &mut Child) {
 fn with_a_screen(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
     let mut medium = wired(disk, cards);
     medium.extend(["-device".to_owned(), "VGA".to_owned()]);
-    medium.extend(disk.start());
+    medium.extend(disk.told());
     medium
 }
 
@@ -1575,12 +1542,12 @@ mod tests {
             let image = std::path::Path::new("/nowhere/image.qcow2");
             let told = crate::qemu::Disk::of(image)
                 .failing(&["dns:validates", "networks:aggregated/"])
-                .start();
+                .told();
             assert_eq!(
                 told,
                 credential("atomos.failing", "dns:validates networks:aggregated/")
             );
-            assert_eq!(crate::qemu::Disk::of(image).start(), Vec::<String>::new());
+            assert_eq!(crate::qemu::Disk::of(image).told(), Vec::<String>::new());
         }
     }
 

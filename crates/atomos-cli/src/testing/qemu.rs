@@ -191,9 +191,9 @@ pub(crate) fn wire(socket: &Path, listens: bool) -> String {
 pub(crate) struct Machine<'a> {
     /// What it is called in what this command says, and in its files.
     pub(crate) name: &'a str,
-    /// Its disk, and QEMU's name for the disk's format.
+    /// Its disk, the one it has: a qcow2 -- written around a UKI, or over a
+    /// disk image -- which it starts from, as a machine starts from its own.
     pub(crate) disk: &'a Path,
-    pub(crate) format: &'static str,
     /// The slot its disk goes in.
     pub(crate) disk_slot: u8,
     /// How much memory it gets, in mebibytes.
@@ -206,11 +206,6 @@ pub(crate) struct Machine<'a> {
     /// Files handed to it through QEMU's firmware configuration device, by
     /// the name it finds each under `opt/org.atomos/`.
     pub(crate) handed: Vec<(&'static str, PathBuf)>,
-    /// A disk it starts from instead of its own, which stays beside it in its
-    /// slot: a test image's, wrapped around the UKI made from the one the
-    /// disk ships with, so that the pools on the disk are where the image
-    /// expects them (Q-184).
-    pub(crate) started_from: Option<Start<'a>>,
     /// How the vault it opens at boot is opened, where it has one.
     pub(crate) vault: Option<Opened<'a>>,
     /// Files of systemd's credentials handed to it through its firmware,
@@ -268,13 +263,6 @@ impl std::fmt::Debug for Typing {
             .field("answered", &self.answered)
             .finish_non_exhaustive()
     }
-}
-
-/// The disk a machine starts from, and the slot it goes in.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Start<'a> {
-    pub(crate) disk: &'a Path,
-    pub(crate) slot: u8,
 }
 
 /// A machine running, and stopped when this is dropped: a machine left
@@ -372,31 +360,21 @@ impl Machine<'_> {
             line,
             "-serial".to_owned(),
             "chardev:serial".to_owned(),
+            // What it writes goes to a file QEMU throws away; the image
+            // beneath an overlay is QEMU's backing file, opened read-only.
             "-drive".to_owned(),
             format!(
-                "if=none,id=disk,format={},snapshot=on,file={}",
-                self.format,
+                "if=none,id=disk,format=qcow2,snapshot=on,file={}",
                 quoted(self.disk)
             ),
+            // First in the firmware's order of what to start from: no disk
+            // stood in for a mount is tried before it.
             "-device".to_owned(),
-            format!("virtio-blk-pci,drive=disk,addr={:#04x}", self.disk_slot),
+            format!(
+                "virtio-blk-pci,drive=disk,bootindex=0,addr={:#04x}",
+                self.disk_slot
+            ),
         ]);
-        // First in the firmware's order of what to start from, whatever its
-        // slot.
-        if let Some(start) = self.started_from {
-            arguments.extend([
-                "-drive".to_owned(),
-                format!(
-                    "if=none,id=start,format=qcow2,snapshot=on,file={}",
-                    quoted(start.disk)
-                ),
-                "-device".to_owned(),
-                format!(
-                    "virtio-blk-pci,drive=start,bootindex=0,addr={:#04x}",
-                    start.slot
-                ),
-            ]);
-        }
         arguments.extend(self.devices());
         for (name, file) in &self.handed {
             arguments.extend([
@@ -694,7 +672,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use secrecy::SecretBox;
 
-    use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
+    use super::{ASKED, Card, Machine, Opened, Running, Typing, said_last};
 
     #[test]
     fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
@@ -722,8 +700,7 @@ mod tests {
     fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {
         let machine = Machine {
             name: "gw",
-            disk: Path::new("/images/gw,1.qcow2"),
-            format: "qcow2",
+            disk: Path::new("/run/gw,1.disk.qcow2"),
             disk_slot: 0x02,
             memory: 1536,
             clock: super::Clock::Real,
@@ -743,10 +720,6 @@ mod tests {
                 },
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
-            started_from: Some(Start {
-                disk: Path::new("/run/test.qcow2"),
-                slot: 0x1e,
-            }),
             vault: None,
             credentials: Vec::new(),
             stood_in: vec![PathBuf::from("/run/standin0.raw")],
@@ -770,17 +743,18 @@ mod tests {
             "its hypervisor, which a disturbance asks: {arguments}"
         );
         assert!(
-            arguments.contains("if=none,id=disk,format=qcow2,snapshot=on,file=/images/gw,,1.qcow2"),
+            arguments
+                .contains("if=none,id=disk,format=qcow2,snapshot=on,file=/run/gw,,1.disk.qcow2"),
             "{arguments}"
         );
-        assert!(arguments.contains("virtio-blk-pci,drive=disk,addr=0x02 "));
-        // Started from the test image's disk, its own beside it and never
-        // written either.
-        assert!(
-            arguments.contains("if=none,id=start,format=qcow2,snapshot=on,file=/run/test.qcow2"),
+        // Started from it, its one disk, as a machine starts from its own:
+        // no second disk the firmware names instead.
+        assert!(arguments.contains("virtio-blk-pci,drive=disk,bootindex=0,addr=0x02 "));
+        assert_eq!(
+            arguments.matches("virtio-blk-pci,drive=").count(),
+            2,
             "{arguments}"
         );
-        assert!(arguments.contains("virtio-blk-pci,drive=start,bootindex=0,addr=0x1e"));
         let bound = arguments
             .find("mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10")
             .expect("the bound card");
@@ -834,14 +808,12 @@ mod tests {
         let machine = |vault| Machine {
             name: "gw",
             disk: Path::new("/images/gw.qcow2"),
-            format: "qcow2",
             disk_slot: 0x02,
             memory: 1536,
             clock: super::Clock::Real,
             firmware: &FIRMWARE,
             cards: Vec::new(),
             handed: Vec::new(),
-            started_from: None,
             vault: Some(vault),
             credentials: Vec::new(),
             stood_in: Vec::new(),

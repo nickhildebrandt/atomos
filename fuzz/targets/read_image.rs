@@ -16,6 +16,13 @@ use atomos_image::read;
 /// One run: the bytes as an image file.
 fn exercise(data: &[u8]) {
     let _ = read::from_reader(Cursor::new(data), data.len() as u64, Path::new("input"));
+    let _ = read::esp_from_reader(Cursor::new(data), data.len() as u64, Path::new("input"));
+    let (overlay, beneath) = data.split_at(data.len() / 2);
+    let _ = read::overlay_from_reader(
+        Cursor::new(overlay),
+        (Cursor::new(beneath), beneath.len() as u64),
+        (Path::new("input"), Path::new("/image")),
+    );
     let _ = atomos_image::pcr::policy_of(data);
 }
 

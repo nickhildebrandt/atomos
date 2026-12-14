@@ -143,6 +143,47 @@ fn a_uki_is_read_as_it_is() {
     assert!(read.partitions.is_empty(), "a UKI has no table");
 }
 
+/// A source that holds `start` and fails every read past it, as a file cut
+/// off by its device does.
+struct CutOff {
+    start: std::io::Cursor<Vec<u8>>,
+}
+
+impl std::io::Read for CutOff {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let length = u64::try_from(self.start.get_ref().len()).expect("a length");
+        if self.start.position() >= length {
+            return Err(std::io::Error::other("the device went away"));
+        }
+        self.start.read(into)
+    }
+}
+
+impl std::io::Seek for CutOff {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.start.seek(to)
+    }
+}
+
+#[test]
+fn a_uki_that_cannot_be_read_to_its_end_is_refused_by_its_name() {
+    let path = Path::new("/somewhere/image.efi");
+    let refused = read::from_reader(
+        CutOff {
+            start: std::io::Cursor::new(b"MZ\x90\x00".to_vec()),
+        },
+        1 << 20,
+        path,
+    )
+    .expect_err("cut off");
+    let said = refused.to_string();
+    assert!(
+        matches!(&refused, read::Error::Io { path: named, .. } if named == path),
+        "{said}"
+    );
+    assert!(said.contains("/somewhere/image.efi"), "{said}");
+}
+
 #[test]
 fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
     let temporary = place("formats");

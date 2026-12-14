@@ -38,9 +38,25 @@ Deliberately the same order `qemu-img create` writes, because a file laid out th
 way the reference implementation lays it out is one whose oddities are the
 format's rather than ours.
 
-Nothing here uses a feature bit, a backing file, a snapshot or the format's own
-encryption. An image is whole or it is not an image; what this project encrypts,
-it encrypts with LUKS on the machine.
+Nothing an image is written with uses a feature bit, a backing file, a snapshot
+or the format's own encryption. An image is whole or it is not an image; what
+this project encrypts, it encrypts with LUKS on the machine.
+
+## The overlay `atomos test` starts a disk image from
+
+The one qcow2 here with a backing file is no image a build ships: it is the
+disk `atomos test` starts a disk image from (`atomos_image::overlay`). The image
+is its backing file, named by its absolute path, its format in the header
+extension QEMU reads it from (`0xE2792ACA`), so that QEMU never probes it. The
+overlay holds the image's ESP written again around the test image, and holds
+it **whole**: a cluster of the ESP with nothing in it is an L2 entry with bit 0
+set -- version 3's "reads as zeroes" -- never an unallocated one, which would
+read the backing file's bytes beneath it. Every other cluster is left to the
+image. So the machine has one disk, its own, as once installed: its table, its
+slots, its pools' partitions and the ESP's GUID the image's, which `atomos-init`
+needs -- it reads the system only from the disk whose ESP the firmware names
+(decision 0067). `qemu-img check`, `info`, `compare` and `map` are the oracle
+(`crates/atomos-image/tests/overlay.rs`).
 
 ## Two traps, both silent
 

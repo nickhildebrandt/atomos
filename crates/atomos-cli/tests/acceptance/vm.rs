@@ -6,14 +6,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use atomos_testkit::qemu::{Beside, Machine, plain};
+use atomos_testkit::qemu::{Beside, Disk, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
 use super::booted::tail;
-use super::building::{
-    Starting, around, enrolled_firmware, listed_on, shipped, signed_as_built, tested,
-};
+use super::building::{Starting, around, enrolled_firmware, listed_on, shipped, signed_as_built};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -202,7 +200,7 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
     );
     let machine = Machine::boot_disk_on_a_bench(
         &enrolled_firmware(&at.join("keys"), at),
-        tested(file, &breaking),
+        Disk::of(&breaking),
         beside,
         at,
         2048,

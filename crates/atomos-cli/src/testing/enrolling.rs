@@ -319,7 +319,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_image_whose_loader_another_key_signed_is_refused_before_it_boots() {
-        // A disk image's systemd-boot, which the start disk carries: the
+        // A disk image's systemd-boot, which its disk starts it by: the
         // firmware trusts the db certificate of the keys named, and a
         // loader its key did not sign would never start -- said before the
         // boot, rather than as a boot that times out.

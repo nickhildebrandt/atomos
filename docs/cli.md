@@ -353,7 +353,7 @@ Validate gateway.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 (85b6c9c)                                                            │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  64                                                                                 │
+│ Expectations  63                                                                                 │
 │ Build steps   11                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1    from a literal                                                                │
@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        1c5bd8583120  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        7c693cdc84cf  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        fae86b03e265  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   28d2aa4f4640  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     cfb40b1828e7  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        df2f621aa32a  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   9b73feb03fae  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     ddf8e0e32cc1  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1679,8 +1679,15 @@ test's parts in an archive after the image's own, which `atomos-init` lays over
 the root: the [daemon](boot/testd.md) that answers from inside, the claims it
 reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256
 and the daemon's, and made again only when it is not there; never beside the
-image. A disk is beside the machine as well, in its slot, with its pools on it,
-and the machine starts from the test image.
+image. A disk image is started from **its own disk**, the one disk the machine
+has, as once installed: beneath a qcow2 overlay in the run's directory that
+holds its ESP written again -- every file as it was, the test image under the
+name the version has there, boot counter and all, and the list of its pools'
+members the test's -- while the table, both slots and its pools' partitions
+are read from the image, which QEMU opens read-only. So the firmware names the
+ESP of the disk its slot is on, as `atomos-init` requires (decision 0067), and
+systemd-boot starts, counts and blesses the version as on the machine. A UKI
+is started from a disk the test writes around it, its system in slot A.
 
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
@@ -1763,9 +1770,11 @@ which the firmware would never start, is refused saying so. What the test
 makes of an image is **never signed with the db key**: it carries a rescue shell and a daemon that runs what it is asked, and
 every machine that trusts the key would start it. It is signed with a key of
 the run's own, made in memory and gone with the run, which the firmware's db
-holds beside the db certificate and nothing else trusts; the prober is signed
-with it too. An image made for a test already is booted as it is, and boots
-only where its build signed it.
+holds beside the db certificate and nothing else trusts. The prober is a
+machine of keys of its own, never the project's: it starts on firmware that
+enrols its own db certificate, which signed its systemd-boot, and a run key
+of its own, which signs the test image it starts. An image made for a test
+already is started as it is, and boots only where its build signed it.
 
 ## `atomos write-image <source> <destination>`
 
