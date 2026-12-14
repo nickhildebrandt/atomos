@@ -114,8 +114,13 @@ fn followed(page: &Path, at: &Path) -> Followed {
     for directory in [&home, &installed, &start] {
         std::fs::create_dir_all(directory).expect("a directory of the reader's");
     }
-    std::fs::copy(env!("CARGO_BIN_EXE_atomos"), installed.join("atomos"))
-        .expect("atomos, installed");
+    // Written by a process of its own: the reader starts it, and a fork on
+    // another thread must not hold it open for writing then (§5d rule 36).
+    atomos_testkit::executable::write(
+        installed.join("atomos"),
+        std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
+        0o755,
+    );
     for program in BESIDE {
         std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
     }
