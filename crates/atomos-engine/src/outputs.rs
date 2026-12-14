@@ -56,6 +56,11 @@ pub enum Error {
     #[error("the configuration declares no pool called {0}")]
     NoPool(String),
 
+    /// A pool reserves more for its journal than any partition holds
+    /// (Q-287).
+    #[error("the pool {0} reserves more for its journal than any disk holds")]
+    Unkept(String),
+
     /// A virtual machine's disk marks its pools' members, and the build was
     /// handed no key to derive their GUIDs with (Q-370).
     #[error(
@@ -389,9 +394,11 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 /// counted from one: the rest of the disk, empty and marked, which the
 /// machine creates the pool on at its first start (Q-370), its GUID
 /// `partition`. A disk of `bytes` that does not hold that, with the least a
-/// pool is, is refused (Q-070). `system` in slot A, as every boot disk
-/// carries it, B empty (decision 0061): a disk of its own, laid out whole;
-/// beside other systems is the installer's (roadmap M8.15).
+/// member of the pool is -- of the first pool, its share of the room it
+/// reserves for the journal and the runtime vault (Q-287) -- is refused
+/// (Q-070). `system` in slot A, as every boot disk carries it, B empty
+/// (decision 0061): a disk of its own, laid out whole; beside other systems
+/// is the installer's (roadmap M8.15).
 ///
 /// The disk's and its ESP's identifiers are derived as a virtual machine's
 /// disk's are, from the machine -- its name, `machine` -- and the disk's
@@ -401,7 +408,7 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 ///
 /// # Errors
 ///
-/// [`Error::TooSmall`], or [`Error::NoPool`].
+/// [`Error::TooSmall`], [`Error::NoPool`], or [`Error::Unkept`].
 pub fn installed_disk<'a>(
     config: &Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
@@ -415,7 +422,11 @@ pub fn installed_disk<'a>(
         .flat_map(|storage| &storage.pools)
         .find(|declared| declared.name.value == pool)
         .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
-    let least = atomos_config::schema::vm::MINIMUM_POOL;
+    // The least the pool's partition is: on the first pool, room for what
+    // it reserves for the journal and the runtime vault (Q-287).
+    let least = config
+        .least_member(&declared.name.value)
+        .ok_or_else(|| Error::Unkept(declared.name.value.clone()))?;
     disk::fits(bytes, least)?;
     // What is left once the tables, the ESP and the slots are placed, to a
     // whole mebibyte: the pool's.
@@ -627,6 +638,71 @@ storage:
             ),
             Err(Error::NoPool(name)) if name == "cache"
         ));
+    }
+
+    #[test]
+    fn an_installed_disk_of_the_first_pool_keeps_room_for_what_it_reserves() {
+        // Q-287: a journal sized 1 GiB needs a partition of 1221 MiB, as
+        // OpenZFS 2.4.5 leaves room of it; a disk whose pool would be less
+        // is refused before it is written, naming the least.
+        let sized = config(&format!("{INSTALLED}journal:\n  size: 1GiB\n"));
+        let lay = |bytes: u64| {
+            installed_disk(
+                &sized,
+                (b"a uki", &[]),
+                None,
+                ("data", 1, bytes, drawn(1)),
+                ("gw", "S1"),
+            )
+        };
+        let least = atomos_image::disk::BOOT_DISK + (1221 << 20);
+        let Err(Error::TooSmall(small)) = lay(least - (1 << 20)) else {
+            panic!("a disk a mebibyte short is laid out");
+        };
+        assert_eq!(small.pool, 1221 << 20);
+        let disk = lay(least).expect("the least that keeps it");
+        assert_eq!(disk.data[0].bytes, 1221 << 20);
+        // A stripe of two keeps it on both: each disk is held to its share.
+        let striped = config(&format!(
+            "{}journal:\n  size: 1GiB\n",
+            INSTALLED.replace("disks: 1", "disks: 2")
+        ));
+        let share = atomos_image::disk::BOOT_DISK + (613 << 20);
+        let Err(Error::TooSmall(small)) = installed_disk(
+            &striped,
+            (b"a uki", &[]),
+            None,
+            ("data", 1, share - (1 << 20), drawn(1)),
+            ("gw", "S1"),
+        ) else {
+            panic!("a member short of its share is laid out");
+        };
+        assert_eq!(small.pool, 613 << 20);
+        let disk = installed_disk(
+            &striped,
+            (b"a uki", &[]),
+            None,
+            ("data", 1, share, drawn(1)),
+            ("gw", "S1"),
+        )
+        .expect("a member of its share");
+        assert_eq!(disk.data[0].bytes, 613 << 20);
+        // A journal no disk keeps is said.
+        let unkept = config(&format!("{INSTALLED}journal:\n  size: 16000000TiB\n"));
+        assert!(matches!(
+            installed_disk(
+                &unkept,
+                (b"a uki", &[]),
+                None,
+                ("data", 1, 64 << 30, drawn(1)),
+                ("gw", "S1"),
+            ),
+            Err(Error::Unkept(name)) if name == "data"
+        ));
+        assert_eq!(
+            Error::Unkept("data".to_owned()).to_string(),
+            "the pool data reserves more for its journal than any disk holds"
+        );
     }
 
     #[test]

@@ -140,6 +140,7 @@ fn a_uki_is_read_as_it_is() {
     assert_eq!(read.format, Format::Uki);
     assert_eq!(differs(&read.uki, &uki), None);
     assert_eq!(read.started, None, "a UKI is started by what holds it");
+    assert!(read.partitions.is_empty(), "a UKI has no table");
 }
 
 #[test]

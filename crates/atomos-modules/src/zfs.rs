@@ -1128,6 +1128,18 @@ mod tests {
     }
 
     #[test]
+    fn the_release_built_is_the_one_whose_pool_room_atomos_models() {
+        // Q-287: how much room a pool leaves its datasets is OpenZFS's own
+        // arithmetic, which changes between releases (2.4.5 halved a small
+        // device's metaslabs); a release bump re-derives the model first.
+        assert_eq!(
+            super::VERSION,
+            atomos_config::schema::storage::MODELLED_OPENZFS,
+            "derive atomos_config::schema::storage's room model for this release"
+        );
+    }
+
+    #[test]
     fn the_release_key_is_pinned_by_the_sha256_of_its_key_packet() {
         // The armoured key's first packet is its primary key, in the new
         // packet format with a two-byte length (RFC 9580, 4.2.1.2), framed

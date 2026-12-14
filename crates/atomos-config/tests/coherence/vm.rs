@@ -154,30 +154,63 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
 }
 
 /// The floor under a pool's size holds what the first pool keeps (Q-287)
-/// beside what ZFS keeps back of it: the larger of a thirty-second and
-/// 128 MiB, at most half -- `spa_slop_shift` and `spa_min_slop` of OpenZFS
-/// 2.4 -- twice over.
+/// twice over, a tenth of the pool for the journal and the runtime vault's
+/// 64 MiB, in what OpenZFS leaves of it: whole metaslabs, less its slop and
+/// the pool's metadata ([`atomos_config::schema::storage::reservable`]).
 #[test]
 fn the_smallest_pool_holds_what_the_first_pool_keeps_twice_over() {
-    use atomos_config::schema::storage::KEYRING_RESERVATION;
+    use atomos_config::schema::storage::{KEYRING_RESERVATION, pool_size, reservable};
     use atomos_config::schema::vm::MINIMUM_POOL;
 
-    // What ZFS keeps back of a pool of `bytes`: its slop space.
-    let kept_back = |bytes: u64| {
-        let slop = (bytes / 32).max(128 << 20);
-        slop.min(bytes / 2)
-    };
-    let kept = KEYRING_RESERVATION + MINIMUM_POOL / 10;
+    // A virtual machine's pool is one partition: one top-level device.
+    let kept = |partition: u64| KEYRING_RESERVATION + pool_size(partition, 1) / 10;
     assert!(
-        MINIMUM_POOL - kept_back(MINIMUM_POOL) >= 2 * kept,
-        "{} and {kept}",
-        kept_back(MINIMUM_POOL)
+        reservable(MINIMUM_POOL, 1) >= 2 * kept(MINIMUM_POOL),
+        "{} and {}",
+        reservable(MINIMUM_POOL, 1),
+        kept(MINIMUM_POOL)
     );
     // And no smaller: at half the floor it is not twice over.
     let half = MINIMUM_POOL / 2;
-    assert!(half - kept_back(half) < 2 * (KEYRING_RESERVATION + half / 10));
+    assert!(reservable(half, 1) < 2 * kept(half));
     // ZFS's own least, 64 MiB, far under it.
     const { assert!(MINIMUM_POOL >= 64 << 20) };
+}
+
+/// A journal sized by hand reserves what it says on the first pool
+/// (Q-287): a virtual machine's partition that cannot keep it is refused,
+/// pointing at both and naming the least that can -- and one that can is
+/// valid, as is the least partition with a journal sized by the pool.
+#[test]
+fn a_journal_its_pool_cannot_keep_is_refused_with_the_least_partition_that_can() {
+    let sized = |journal: &str, partition: &str| {
+        format!(
+            "{}journal:\n  size: {journal}\n",
+            VM.replace("size: 8GiB", &format!("size: {partition}"))
+        )
+    };
+    let c = expect_contradiction(&sized("1GiB", "1GiB"));
+    assert_eq!(c.primary.field, "journal.size");
+    assert_eq!(c.related[0].field, "vm.pools.size");
+    assert!(
+        c.problem.contains(
+            "a partition of 1024 MiB leaves its datasets 832 MiB, and they reserve 1024 MiB"
+        ),
+        "{}",
+        c.problem
+    );
+    // Nineteen metaslabs of 64 MiB, less the slop and the metadata: no
+    // runtime vault on this pool, so the journal's gibibyte alone.
+    assert!(c.remedy.contains("1221 MiB at least"), "{}", c.remedy);
+    atomos_config::read("vm.yaml", &sized("1GiB", "1221MiB")).expect("kept");
+    expect_contradiction(&sized("1GiB", "1220MiB"));
+    atomos_config::read("vm.yaml", &sized("1GiB", "8GiB")).expect("kept");
+    // One no partition holds says so.
+    let c = expect_contradiction(&sized("16000000TiB", "8GiB"));
+    assert!(c.remedy.starts_with("no partition holds"), "{}", c.remedy);
+    // The least partition keeps a journal sized by the pool.
+    atomos_config::read("vm.yaml", &VM.replace("size: 8GiB", "size: 512MiB"))
+        .expect("a tenth fits the least");
 }
 
 #[test]

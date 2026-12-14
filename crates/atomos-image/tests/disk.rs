@@ -186,6 +186,15 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     )
     .expect("read back");
     assert_eq!(read.uki, uki);
+    // Every partition its table holds, by its GUID as stored: the ESP, the
+    // two slots' four and the members, which tells a listed member on this
+    // disk from one on another.
+    assert_eq!(read.partitions.len(), 7, "{:?}", read.partitions);
+    assert_eq!(read.partitions[0], guid(1).bytes());
+    assert_eq!(
+        read.partitions[5..],
+        [guid(2).bytes(), layout.data[1].guid.bytes()]
+    );
     let text = String::from_utf8(read.members.expect("a list")).expect("text");
     let listed = atomos_pools::members::read(&text).expect("as the machine reads it");
     let read: Vec<(String, u32, [u8; 16], &str)> = listed
@@ -227,6 +236,8 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     )
     .expect("read back");
     assert_eq!(read.members, None);
+    assert_eq!(read.partitions.len(), 5);
+    assert!(!read.partitions.contains(&guid(2).bytes()));
 }
 
 #[test]

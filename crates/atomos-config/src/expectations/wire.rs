@@ -296,11 +296,11 @@ pub struct World {
     /// The file systems it mounts by label or UUID, which a test stands a
     /// blank disk in for (M3.24).
     pub mounts: Vec<StandIn>,
-    /// The pools of a machine that is not virtual, by name, and how many
-    /// disks each is: a test stands a disk in for each, marked as the
-    /// installer marks it, which the machine creates the pool on (Q-370).
-    /// None for a virtual machine, whose pools are its own disk's.
-    pub pools: Vec<(String, u32)>,
+    /// The pools of a machine that is not virtual: a test stands a disk in
+    /// for each of their members, marked as the installer marks it, which
+    /// the machine creates the pool on (Q-370). None for a virtual
+    /// machine, whose pools are its own disk's.
+    pub pools: Vec<Members>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -308,6 +308,20 @@ pub struct World {
     /// router it leaves through (Q-275): where the world stands
     /// on it.
     pub gateways: Vec<(String, String)>,
+}
+
+/// The members of a pool of a machine that is not virtual, as the world
+/// says them (Q-370): a test stands a disk in for each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Members {
+    /// The pool, by its name.
+    pub pool: String,
+    /// How many disks it is.
+    pub disks: u32,
+    /// The least each member's partition is, in bytes:
+    /// [`Config::least_member`], so that the machine can keep there what it
+    /// reserves (Q-287).
+    pub least: u64,
 }
 
 /// A WLAN the machine joins: what an access point of the test's own
@@ -442,8 +456,8 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     path: path.clone(),
                 });
             }
-            [kind, name, disks] if kind == "pool" => {
-                read.pools.push(pool_read(index + 1, name, disks)?);
+            [kind, name, disks, least] if kind == "pool" => {
+                read.pools.push(pool_read(index + 1, name, disks, least)?);
             }
             [kind, host, port, path, status, contains] if kind == "page" => read
                 .pages
@@ -521,15 +535,26 @@ pub fn world_read(text: &str) -> Result<World, Error> {
     Ok(read)
 }
 
-/// A `pool` line of the world, the `line`th, read: the pool's name and how
-/// many disks it is.
-fn pool_read(line: usize, name: &str, disks: &str) -> Result<(String, u32), Error> {
-    let disks = disks.parse().map_err(|_| Error::Unnumbered {
+/// A `pool` line of the world, the `line`th, read: the pool's name, how
+/// many disks it is and the least bytes each member's partition is. A line
+/// without that size -- an image built before it -- is refused, not read
+/// as the least a pool is: every test reads the world of the image it
+/// built itself.
+fn pool_read(line: usize, name: &str, disks: &str, least: &str) -> Result<Members, Error> {
+    let number = |field: &str, what: &'static str| Error::Unnumbered {
         line,
-        field: disks.to_owned(),
-        what: "number of disks",
-    })?;
-    Ok((name.to_owned(), disks))
+        field: field.to_owned(),
+        what,
+    };
+    Ok(Members {
+        pool: name.to_owned(),
+        disks: disks
+            .parse()
+            .map_err(|_| number(disks, "number of disks"))?,
+        least: least
+            .parse()
+            .map_err(|_| number(least, "size of a member"))?,
+    })
 }
 
 /// A `page` line of the world, the `line`th, read.
@@ -578,8 +603,10 @@ fn page_read(
 /// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
 /// what it is found by -- the name, the subvolume or `-`, and the path,
 /// which a test stands a blank disk in for (M3.24); for each pool of a
-/// machine that is not virtual, `pool`, its name and how many disks it is,
-/// which a test stands a marked disk in for each of (Q-370); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// machine that is not virtual, `pool`, its name, how many disks it is and
+/// the least bytes each member's partition is ([`Config::least_member`]),
+/// which a test stands a marked disk of that size in for each of (Q-370,
+/// Q-287); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
@@ -692,15 +719,23 @@ pub fn world(config: &Config) -> String {
 
 /// A `pool` line for each pool of a machine that is not virtual (Q-370): a
 /// virtual machine's pools are partitions of its own disk, which the build
-/// writes (§14a); another's are disks of their own, which a test stands in.
+/// writes (§14a); another's are disks of their own, which a test stands in,
+/// each with room for what the pool reserves (Q-287). A pool no partition
+/// holds is none a test stands a disk in for: the least `u64` says it.
 fn pools_on_disks(out: &mut String, config: &Config) {
     if config.target_or_default() == crate::schema::Target::Vm {
         return;
     }
     for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
+        let least = config.least_member(&pool.name.value).unwrap_or(u64::MAX);
         line(
             out,
-            &["pool", &pool.name.value, &pool.disks.value.to_string()],
+            &[
+                "pool",
+                &pool.name.value,
+                &pool.disks.value.to_string(),
+                &least.to_string(),
+            ],
         );
     }
 }
@@ -1524,10 +1559,36 @@ mod tests {
                      path: /var/logs\n";
         let installed = crate::read("gw.yaml", &format!("name: gw\n{pools}")).expect("parses");
         let world = super::world(&installed);
-        assert_eq!(world, "pool\tdata\t2\npool\tlogs\t1\n");
+        assert_eq!(
+            world,
+            "pool\tdata\t2\t536870912\npool\tlogs\t1\t536870912\n"
+        );
+        let members = |pool: &str, disks, least| super::Members {
+            pool: pool.to_owned(),
+            disks,
+            least,
+        };
         assert_eq!(
             super::world_read(&world).map(|read| read.pools),
-            Ok(vec![("data".to_owned(), 2), ("logs".to_owned(), 1)])
+            Ok(vec![
+                members("data", 2, 512 << 20),
+                members("logs", 1, 512 << 20)
+            ])
+        );
+        // The first pool's members keep the journal a hand sized: each at
+        // least the partition that holds it -- a mirror's member the whole
+        // of it (Q-287).
+        let sized = crate::read(
+            "gw.yaml",
+            &format!("name: gw\n{pools}journal:\n  size: 1GiB\n"),
+        )
+        .expect("parses");
+        assert_eq!(
+            super::world_read(&super::world(&sized)).map(|read| read.pools),
+            Ok(vec![
+                members("data", 2, 1221 << 20),
+                members("logs", 1, 512 << 20)
+            ])
         );
         let vm = crate::read(
             "gw.yaml",
@@ -1539,8 +1600,9 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(super::world(&vm), "");
-        assert!(super::world_read("pool\tdata\ttwo").is_err());
-        assert!(super::world_read("pool\tdata").is_err());
+        assert!(super::world_read("pool\tdata\ttwo\t536870912").is_err());
+        assert!(super::world_read("pool\tdata\t2\tlarge").is_err());
+        assert!(super::world_read("pool\tdata\t2").is_err());
     }
 
     #[test]

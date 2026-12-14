@@ -255,6 +255,10 @@ pub struct Image {
     /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
     /// UKI, or a disk whose ESP holds none.
     pub members: Option<Vec<u8>>,
+    /// The unique GUID of every partition its table holds, in the order a
+    /// GPT stores it and the table lists them: what tells a member the list
+    /// names on this disk from one on another. Nothing for a UKI.
+    pub partitions: Vec<[u8; 16]>,
 }
 
 /// How a disk's ESP starts the version whose UKI it holds under
@@ -322,6 +326,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
             uki,
             started: None,
             members: None,
+            partitions: Vec::new(),
         });
     }
     let (format, mut disk): (Format, Box<dyn Disk + 'r>) = if start == QCOW2_MAGIC {
@@ -349,7 +354,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
             None => (Format::Raw, Box::new(Raw { file, size: length })),
         }
     };
-    let esp = esp(disk.as_mut()).map_err(unreadable)?;
+    let (esp, partitions) = esp(disk.as_mut()).map_err(unreadable)?;
     let mut fat = Fat::open(esp).map_err(unreadable)?;
     let (uki, started) = fat.boot_file().map_err(unreadable)?;
     let members = fat.members().map_err(unreadable)?;
@@ -358,6 +363,7 @@ pub fn from_reader<'r, R: Read + Seek + 'r>(
         uki,
         started,
         members,
+        partitions,
     })
 }
 
@@ -764,8 +770,10 @@ impl Partition<'_> {
     }
 }
 
-/// The disk's EFI System Partition, by its type in the GPT.
-fn esp(disk: &mut dyn Disk) -> Result<Partition<'_>, Unreadable> {
+/// The disk's EFI System Partition, by its type in the GPT -- the first
+/// the table lists -- and the unique GUID of every partition the table
+/// holds, an entry of type nought being none.
+fn esp(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreadable> {
     let mut header = [0u8; 92];
     disk.read_at(SECTOR, &mut header)?;
     if header[..8] != *b"EFI PART" {
@@ -781,25 +789,35 @@ fn esp(disk: &mut dyn Disk) -> Result<Partition<'_>, Unreadable> {
     }
     let esp = Kind::EfiSystem.guid().bytes();
     let mut entry = vec![0u8; size as usize];
+    let mut found = None;
+    let mut partitions = Vec::new();
     for index in 0..u64::from(count) {
         disk.read_at(
             entries_at.saturating_add(index * u64::from(size)),
             &mut entry,
         )?;
-        if entry[..16] == esp {
+        if entry[..16] == [0; 16] {
+            continue;
+        }
+        partitions.push(field(&entry, 16));
+        if found.is_none() && entry[..16] == esp {
             let first = u64::from_le_bytes(field(&entry, 32));
             let last = u64::from_le_bytes(field(&entry, 40));
             if last < first {
                 return Err(Unreadable::EspReversed);
             }
-            return Ok(Partition {
-                disk,
-                at: first.saturating_mul(SECTOR),
-                size: (last - first).saturating_add(1).saturating_mul(SECTOR),
-            });
+            found = Some((first, last));
         }
     }
-    Err(Unreadable::NoEsp)
+    let (first, last) = found.ok_or(Unreadable::NoEsp)?;
+    Ok((
+        Partition {
+            disk,
+            at: first.saturating_mul(SECTOR),
+            size: (last - first).saturating_add(1).saturating_mul(SECTOR),
+        },
+        partitions,
+    ))
 }
 
 /// The highest cluster number FAT32 has: its entries are 28 bits.

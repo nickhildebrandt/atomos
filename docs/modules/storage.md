@@ -89,6 +89,33 @@ moment with `CAP_SYS_ADMIN` and `/dev/zfs` — so a pool made without them, or
 one they were taken from, has them again; a reservation the pool has no room
 for is said at the error level and fails the unit, and nothing waits for it.
 
+**A pool that can keep them.** What a pool leaves its datasets is less than
+its partition: OpenZFS cuts the partition to whole labels, takes 4.5 MiB for
+the labels and the boot region, counts only whole metaslabs -- sixteen at the
+least, each a power of two and at least 16 MiB, so a partition of 512 MiB or more
+loses less than a sixteenth -- gives a device of more than 64 metaslabs' one to its
+embedded log, and keeps back its slop, a thirty-second of the pool, at least
+128 MiB, at most 128 GiB, less half the log's (`spa_get_slop_space`).
+`atomos_config::schema::storage::reservable` works that out exactly as
+OpenZFS 2.4.5 does -- the release atomos builds, which a test holds the
+`zfs` module to, since 2.4.5 itself changed the metaslabs -- less 32 MiB for
+the pool's metadata; `pool_size` is what `zpool get size` says, the embedded
+log's metaslab with the rest. A mirror's room is one member's, a stripe's that
+of all its devices -- a mirrored pool of four disks is two -- so each member
+of a stripe keeps its share. `Config::least_member` gives the least partition
+each member is, in whole mebibytes, that keeps what the first pool reserves:
+512 MiB for a journal sized by the pool -- a tenth always fits -- and more for
+a `journal.size` set by hand: for 1 GiB, 1221 MiB, or 1285 MiB with the
+runtime vault's 64 MiB beside it, on one disk or a mirror; 645 MiB a member on
+a stripe of two. A virtual machine whose partition is smaller is refused by
+`validate`, naming the least; `atomos install` refuses a disk whose pool
+would be smaller before it writes anything; and `atomos test` stands in a
+member's disk at least that large ([the world's disks](../boot/testd.md#the-worlds-disks)).
+So the reservation holds on every disk a machine is built or installed on,
+and `storage:reserved` holds the machine to the rule whole: the journal's at
+least what `journal.size` says, or a tenth of what `zpool get size` says,
+at most 4 GiB.
+
 ### Created at the first start, never forced, never degraded
 
 A pool's disks are **marked** before the machine first starts (Q-370): a
@@ -631,7 +658,7 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and runtime vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
 | `storage:early_key_sealed/<pool>` | the property `atomos:early-key` sealed as the early unit writes it, the journal's `keylocation=prompt`, and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the runtime vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
-| `storage:reserved/<pool>` | the journal's dataset's `reservation` at least what `journal.size` says, or any where the machine sizes it, and the runtime vault's at least 64 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
+| `storage:reserved/<pool>` | the journal's dataset's `reservation` at least what `journal.size` says, or, where the machine sizes it, a tenth of what `zpool get size` says, at most 4 GiB, and the runtime vault's at least 64 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
 | `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end, where the pool is imported | a drop-in that fails the scrub and the trim; the others not |
 

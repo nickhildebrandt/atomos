@@ -759,11 +759,40 @@ struct Told {
     why: String,
 }
 
+/// The members `image` carries itself: those the list on its ESP names
+/// whose partitions its own table holds -- a disk `atomos install` wrote
+/// lists its own member so (Q-370). The list is cut to their lines: a
+/// member it names on another disk is none the image carries, and the
+/// disk `atomos test` stands in for it is listed in its place, each member
+/// once, as the machine reads the list.
+///
+/// # Errors
+///
+/// A list the machine could not read.
+fn held(image: &mut read::Image) -> Result<Vec<atomos_pools::members::Listed>> {
+    let Some(bytes) = &image.members else {
+        return Ok(Vec::new());
+    };
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| anyhow!("the list of its pools' members is not text"))?;
+    let listed = atomos_pools::members::read(text)
+        .map_err(|why| anyhow!("the list of its pools' members, {why}"))?;
+    // The reader takes a line for each member, in their order.
+    let (lines, own): (String, Vec<_>) = text
+        .lines()
+        .zip(listed)
+        .filter(|(_, member)| image.partitions.contains(&member.partition))
+        .map(|(line, member)| (format!("{line}\n"), member))
+        .unzip();
+    image.members = Some(lines.into_bytes());
+    Ok(own)
+}
+
 /// What `path` carries: its format, its UKI, and the UKI's claims, networks,
 /// world and command line, with the wires its networks need.
 fn carried(path: &Path) -> Result<Carried> {
     let display = path.display();
-    let image = read::image(path)?;
+    let mut image = read::image(path)?;
     let section = |section: Section| -> Result<String> {
         let bytes = uki::carried(&image.uki, section)
             .with_context(|| format!("{display}: reading its {} section", section.word()))?;
@@ -779,6 +808,10 @@ fn carried(path: &Path) -> Result<Carried> {
         Format::Uki => Some(crate::slot::Slot::beside(path, &cmdline)?),
         _ => None,
     };
+    // The members the disk carries itself, as one `atomos install` wrote
+    // does: none is stood in for them, and the list the machine starts from
+    // keeps only theirs of the image's (Q-370).
+    let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
     let memory = plan::memory(image.uki.len() as u64);
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
@@ -806,7 +839,7 @@ fn carried(path: &Path) -> Result<Carried> {
         clocks: stood_in.clocks,
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
         mounts: stood_in.mounts,
-        members: stand_in::drawn(&stood_in.pools)?,
+        members: stand_in::drawn(&stood_in.pools, &own)?,
         keeper: stood_in.keeper,
         backup: stood_in.backup,
         tunnels: stood_in.tunnels,
@@ -942,6 +975,7 @@ mod tests {
                 uki: Vec::new(),
                 started: None,
                 members: None,
+                partitions: Vec::new(),
             },
             system: None,
             memory: super::plan::memory(0),
@@ -1079,7 +1113,7 @@ mod tests {
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         use atomos_image::uki::{Payload, Section, open};
         let stub = crate::slot::tests::stub();
-        let world = "pool\tdata\t2\npool\ttank\t1\n";
+        let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
         // The system its command line names, beside it as a build writes it
         // (decision 0061).
@@ -1161,6 +1195,7 @@ mod tests {
         let disk = super::carried(&started).expect("a disk");
         assert_eq!(disk.image.format, atomos_image::read::Format::Qcow2);
         assert!(disk.system.is_none());
+        its_own_members_are_carried_and_listed_once(&disk, directory.path(), &uki);
         // And a disk around the UKI of that disk starts it as that disk
         // does: by its systemd-boot, under the version's name; one whose
         // firmware starts its UKI itself -- the prober's -- the same way.
@@ -1183,6 +1218,149 @@ mod tests {
         assert_eq!(prober.image.members, None);
         let itself = again(&prober, "itself");
         assert!(itself.uki == uki && itself.started.is_none());
+    }
+
+    /// A disk as `atomos install` writes one, in `directory` around `uki`:
+    /// the member `data:1` on its table under `own`, and its ESP's list
+    /// naming it and `data:2` under `elsewhere`, on a disk of its own.
+    fn installed(
+        directory: &Path,
+        uki: &[u8],
+        own: atomos_image::gpt::Guid,
+        elsewhere: atomos_image::gpt::Guid,
+    ) -> std::path::PathBuf {
+        use atomos_image::disk::{self, Data, Layout, Transport};
+        use atomos_image::gpt::Guid;
+        let names = [disk::member("data", 1), disk::member("data", 2)];
+        let list = disk::members_list(&[
+            (&names[0], own, Transport::Internal),
+            (&names[1], elsewhere, Transport::Internal),
+        ]);
+        let path = directory.join("installed.qcow2");
+        let mut file = std::fs::File::create(&path).expect("created");
+        disk::write(
+            &Layout {
+                guid: Guid::from_bytes([0x33; 16]),
+                esp: Guid::from_bytes([0x44; 16]),
+                uki,
+                beside: &[atomos_image::fat::File {
+                    path: disk::MEMBERS_FILE,
+                    contents: list.as_bytes(),
+                }],
+                system: None,
+                data: vec![Data {
+                    name: names[0].clone(),
+                    bytes: 1 << 20,
+                    guid: own,
+                }],
+                whole: None,
+            },
+            &mut file,
+        )
+        .expect("written");
+        path
+    }
+
+    /// What a disk that lists its pools' members is tested with, around
+    /// `uki`, whose world says the pools `data` of two disks and `tank` of
+    /// one (Q-370): a member it lists on its own table is the image's and
+    /// none is stood in for it; one it lists on another disk -- every one
+    /// `disk` lists, as a disk `around` wrote has no partition of a pool --
+    /// is stood in as any other. The disk the machine starts from lists
+    /// each member once, which the machine reads (stage 3 at 6004d425:
+    /// listed twice, no pool was created). And a list on the disk the
+    /// machine could not read is said before anything starts.
+    fn its_own_members_are_carried_and_listed_once(
+        disk: &super::Carried,
+        directory: &Path,
+        uki: &[u8],
+    ) {
+        use atomos_image::gpt::Guid;
+        // The members the disk the machine starts from lists, by pool and
+        // number, and whether each is under a GUID `listed` gives it.
+        let relisted = |carried: &super::Carried, name: &str, listed: &[[u8; 16]]| {
+            let path = carried.around(directory, name, uki).expect("written");
+            let list = atomos_image::read::image(&path)
+                .expect("read")
+                .members
+                .expect("a list");
+            let mut read: Vec<(String, u32, bool)> =
+                atomos_pools::members::read(std::str::from_utf8(&list).expect("text"))
+                    .expect("each member once")
+                    .into_iter()
+                    .map(|member| {
+                        let kept = listed.contains(&member.partition);
+                        (member.pool, member.number, kept)
+                    })
+                    .collect();
+            read.sort();
+            read
+        };
+        // The members the test stands in, by pool and number, and their
+        // partitions' GUIDs.
+        let stood = |carried: &super::Carried| -> (Vec<(String, u32)>, Vec<[u8; 16]>) {
+            atomos_pools::members::read(&super::stand_in::listed(&carried.members))
+                .expect("a list")
+                .into_iter()
+                .map(|member| ((member.pool, member.number), member.partition))
+                .unzip()
+        };
+        let every = |[first, second, third]: [bool; 3]| {
+            vec![
+                ("data".to_owned(), 1, first),
+                ("data".to_owned(), 2, second),
+                ("tank".to_owned(), 1, third),
+            ]
+        };
+        // A disk around a UKI holds no member: all three it lists are stood
+        // in again, under GUIDs of their own, none of its lines kept.
+        let (_, listed) = stood(disk);
+        let around = disk.around(directory, "listing", uki).expect("written");
+        let listing = super::carried(&around).expect("carried");
+        let (again, drawn) = stood(&listing);
+        assert_eq!(again.len(), 3);
+        assert!(drawn.iter().all(|guid| !listed.contains(guid)));
+        assert_eq!(
+            relisted(&listing, "listing-again", &listed),
+            every([false; 3])
+        );
+        assert_eq!(
+            relisted(&listing, "listing-drawn", &drawn),
+            every([true; 3])
+        );
+        // A disk `atomos install` wrote: its own member on its table, and
+        // listed with another of the pool's on a disk of its own.
+        let (own, elsewhere) = (Guid::from_bytes([0x11; 16]), Guid::from_bytes([0x22; 16]));
+        let path = installed(directory, uki, own, elsewhere);
+        let installed = super::carried(&path).expect("carried");
+        let (stood_in, _) = stood(&installed);
+        assert_eq!(stood_in, [("data".to_owned(), 2), ("tank".to_owned(), 1)]);
+        assert_eq!(
+            relisted(&installed, "installed", &[own.bytes()]),
+            every([true, false, false])
+        );
+        assert_eq!(
+            relisted(&installed, "installed-again", &[elsewhere.bytes()]),
+            every([false; 3])
+        );
+        for (name, listed) in [("garbled", b"data:1\n".as_slice()), ("binary", b"\xff\n")] {
+            let path = super::building::around(
+                directory,
+                name,
+                uki,
+                (listed, super::building::Starting::Itself),
+            )
+            .expect("written");
+            let Err(refused) = super::carried(&path) else {
+                panic!("{name}: carried");
+            };
+            assert!(
+                refused
+                    .to_string()
+                    .contains("the list of its pools' members"),
+                "{refused}"
+            );
+        }
     }
 
     #[test]

@@ -1514,6 +1514,10 @@ journal:
 `keep` is a whole number of days, `1d` to `3650d`, and ninety without it — the
 period the BSI's minimum standard for logging names. `size` is how much of the
 pool the journal may take, at least `64MiB`; without it, journald's own share.
+The first pool reserves it for the journal (Q-287), so its partition has to
+keep it beside what OpenZFS keeps back: a virtual machine whose `vm.pools`
+size cannot is refused, naming the least that can, and `atomos install`
+refuses such a disk ([storage](../modules/storage.md#prerequisites)).
 Where it is kept follows from the pools: on the first one, in a dataset of
 atomos's own, `<pool>/atomos-journal`, mounted at `/var/log/journal` — or, on a
 machine with none, in memory for the boot, at most 64 MiB. That is why `size`

@@ -97,6 +97,21 @@ impl Pool {
             .as_ref()
             .is_some_and(|external| external.value)
     }
+
+    /// How many top-level devices -- OpenZFS's top-level vdevs, across
+    /// which it stripes -- the machine creates the pool of: a mirror of each
+    /// two members, an odd one out the pool's spare, which adds no room;
+    /// each member on its own where it is not mirrored. As `atomos-pools`
+    /// lays the members out for `zpool create`.
+    #[must_use]
+    pub fn top_level_devices(&self) -> u64 {
+        let disks = u64::from(self.disks.value);
+        if self.mirrored.value {
+            (disks / 2).max(1)
+        } else {
+            disks
+        }
+    }
 }
 
 /// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
@@ -245,6 +260,167 @@ pub const KEYRING_RESERVATION: u64 = 64 << 20;
 /// written, in bytes: journald's own most for a journal it sizes itself,
 /// which is otherwise a tenth of the filesystem (Q-136).
 pub const JOURNAL_RESERVATION_MOST: u64 = 4 << 30;
+
+/// What a pool's metadata takes before anything is written to it, in bytes,
+/// beyond what [`reservable`] models exactly: the meta-object set with its
+/// three copies, the root dataset, the datasets atomos makes and the space
+/// maps of every metaslab -- a few mebibytes on a new pool, kept eight times
+/// over.
+pub const POOL_METADATA: u64 = 32 << 20;
+
+/// The OpenZFS release whose arithmetic [`pool_size`] and [`reservable`]
+/// reproduce: the one atomos builds. A different release is a model to
+/// derive again -- 2.4.5 itself halved a small device's metaslabs against
+/// 2.4.4 -- which a test holds the module that builds OpenZFS to.
+pub const MODELLED_OPENZFS: &str = "2.4.5";
+
+/// The parts of OpenZFS's own arithmetic that decide the room of a new
+/// pool, as [`MODELLED_OPENZFS`] has them (`include/sys/vdev_impl.h`,
+/// `module/zfs/vdev.c`, `module/zfs/spa_misc.c`, `module/zfs/spa.c`):
+/// `spa_max_slop` since a 2.0 release, the embedded log since 2.1, a
+/// small device's metaslab halved since 2.4.5.
+mod openzfs {
+    /// A label: `sizeof (vdev_label_t)`, to which a device's size is cut.
+    pub(super) const LABEL: u64 = 256 << 10;
+    /// What precedes the allocatable space: two labels and the boot region,
+    /// `VDEV_LABEL_START_SIZE`.
+    pub(super) const BEFORE: u64 = 2 * LABEL + (7 << 19);
+    /// What follows it: two labels, `VDEV_LABEL_END_SIZE`.
+    pub(super) const AFTER: u64 = 2 * LABEL;
+    /// `zfs_vdev_default_ms_shift`: metaslabs of 512 MiB on a mid-sized device.
+    pub(super) const DEFAULT_SHIFT: u32 = 29;
+    /// `zfs_vdev_min_ms_count`: at least sixteen metaslabs.
+    pub(super) const LEAST_COUNT: u64 = 16;
+    /// `zfs_vdev_default_ms_count`: at most two hundred at the default size.
+    pub(super) const DEFAULT_COUNT: u64 = 200;
+    /// `SPA_MAXBLOCKSHIFT`: no metaslab smaller than a block of 16 MiB.
+    pub(super) const LEAST_SHIFT: u32 = 24;
+    /// `zfs_vdev_max_ms_shift`: no metaslab larger than 16 GiB...
+    pub(super) const MOST_SHIFT: u32 = 34;
+    /// ...unless there would be more than `zfs_vdev_ms_count_limit`.
+    pub(super) const COUNT_LIMIT: u64 = 128 << 10;
+    /// `zfs_embedded_slog_min_ms`: a device of more metaslabs than this --
+    /// `vdev_metaslab_init` asks for more, not as many -- gives one to the
+    /// embedded log class, out of the pool's normal space.
+    pub(super) const EMBEDDED_LOG_PAST: u64 = 64;
+    /// `spa_slop_shift`: the pool keeps back a thirty-second of itself...
+    pub(super) const SLOP_SHIFT: u32 = 5;
+    /// ...at least `spa_min_slop`, 128 MiB, but no more than half of it...
+    pub(super) const SLOP_LEAST: u64 = 128 << 20;
+    /// ...and at most `spa_max_slop`, 128 GiB.
+    pub(super) const SLOP_MOST: u64 = 128 << 30;
+}
+
+/// What one top-level device on a partition of `partition` bytes gives a
+/// new pool, as OpenZFS makes it: its normal class's space, and the space
+/// of the metaslab it gives the embedded log class, if any. The partition
+/// is cut to a whole label, its labels and boot region taken off
+/// (`vdev_open`), and what is left divided into metaslabs as
+/// `vdev_metaslab_set_size` sizes them -- its `highbit64` is the width of
+/// a number in bits: only whole metaslabs are space. A mirror's device is
+/// its smallest member's.
+fn device_space(partition: u64) -> (u64, u64) {
+    use openzfs::{
+        AFTER, BEFORE, COUNT_LIMIT, DEFAULT_COUNT, DEFAULT_SHIFT, EMBEDDED_LOG_PAST, LABEL,
+        LEAST_COUNT, LEAST_SHIFT, MOST_SHIFT,
+    };
+    let allocatable = (partition / LABEL * LABEL).saturating_sub(BEFORE + AFTER);
+    let count = allocatable >> DEFAULT_SHIFT;
+    let mut shift = if count < LEAST_COUNT {
+        // One less, so that there are at least sixteen (2.4.5).
+        (allocatable / LEAST_COUNT).bit_width().saturating_sub(1)
+    } else if count > DEFAULT_COUNT {
+        (allocatable / DEFAULT_COUNT).bit_width()
+    } else {
+        DEFAULT_SHIFT
+    };
+    if shift < LEAST_SHIFT {
+        shift = LEAST_SHIFT;
+    } else if shift > MOST_SHIFT {
+        shift = MOST_SHIFT;
+        if allocatable >> shift > COUNT_LIMIT {
+            shift = (allocatable / COUNT_LIMIT).bit_width();
+        }
+    }
+    let metaslabs = allocatable >> shift;
+    let embedded = if metaslabs > EMBEDDED_LOG_PAST {
+        1 << shift
+    } else {
+        0
+    };
+    ((metaslabs << shift) - embedded, embedded)
+}
+
+/// What a new pool of `devices` top-level devices, each on a partition of
+/// `partition` bytes, is: its normal class's space and its embedded log
+/// class's, every device's together.
+fn pool_space(partition: u64, devices: u64) -> (u64, u64) {
+    let (normal, embedded) = device_space(partition);
+    (
+        normal.saturating_mul(devices),
+        embedded.saturating_mul(devices),
+    )
+}
+
+/// What `zpool get size` says of a new pool of `devices` top-level devices
+/// ([`Pool::top_level_devices`]), each on a partition of `partition` bytes:
+/// the space of its metaslabs, the embedded log's with the rest's
+/// (`spa_prop_get_config`), before OpenZFS keeps any back.
+#[must_use]
+pub fn pool_size(partition: u64, devices: u64) -> u64 {
+    let (normal, embedded) = pool_space(partition, devices);
+    normal.saturating_add(embedded)
+}
+
+/// The bytes the datasets of a new pool of `devices` top-level devices,
+/// each on a partition of `partition` bytes, can reserve between them: its
+/// normal class's space -- the embedded log's is no dataset's -- less what
+/// OpenZFS keeps back of every pool, its slop (`spa_get_slop_space`), which
+/// no reservation takes, and [`POOL_METADATA`]. A `zfs set reservation`
+/// past it is refused.
+#[must_use]
+pub fn reservable(partition: u64, devices: u64) -> u64 {
+    use openzfs::{SLOP_LEAST, SLOP_MOST, SLOP_SHIFT};
+    let (space, embedded) = pool_space(partition, devices);
+    let mut slop = (space >> SLOP_SHIFT).min(SLOP_MOST);
+    slop -= embedded.min(slop >> 1);
+    let slop = slop.max((space >> 1).min(SLOP_LEAST));
+    space.saturating_sub(slop + POOL_METADATA)
+}
+
+/// The least whole number of mebibytes a partition is, from
+/// [`super::vm::MINIMUM_POOL`] up, on which a pool of `devices` top-level
+/// devices, each on such a partition, holds what `reserved` says its
+/// datasets reserve there. `None` where no partition does.
+fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> Option<u64> {
+    const MEBIBYTE: u64 = 1 << 20;
+    let holds = |mebibytes: u64| {
+        let partition = mebibytes * MEBIBYTE;
+        reservable(partition, devices) >= reserved(partition)
+    };
+    let mut low = super::vm::MINIMUM_POOL / MEBIBYTE;
+    if holds(low) {
+        return Some(low * MEBIBYTE);
+    }
+    // Doubled until it holds, then halved back to the least that does:
+    // what a pool holds grows with its partitions.
+    let mut high = low * 2;
+    while !holds(high) {
+        low = high;
+        high = high
+            .checked_mul(2)
+            .filter(|high| *high <= u64::MAX / MEBIBYTE)?;
+    }
+    while high - low > 1 {
+        let middle = low + (high - low) / 2;
+        if holds(middle) {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    Some(high * MEBIBYTE)
+}
 
 /// The unit that loads the early key (Q-399) into the datasets an encrypted
 /// first pool holds for what starts before the vault opens -- the runtime
@@ -465,6 +641,46 @@ impl super::Config {
             ));
         }
         out
+    }
+
+    /// The bytes [`Self::reserved`] keeps on a first pool created on
+    /// partitions of `partition` bytes: what each dataset is sized to, and
+    /// the journal's tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`],
+    /// where the machine sizes it so -- as the unit that sets them works it
+    /// out from `zpool get size`, [`pool_size`]. Nought without a pool.
+    #[must_use]
+    pub fn reserved_on(&self, partition: u64) -> u64 {
+        let Some(first) = self.journal_pool() else {
+            return 0;
+        };
+        let size = pool_size(partition, first.top_level_devices());
+        let tenth = (size / 10).min(JOURNAL_RESERVATION_MOST);
+        self.reserved()
+            .iter()
+            .map(|(_, size)| size.unwrap_or(tenth))
+            .fold(0, u64::saturating_add)
+    }
+
+    /// The least partition each member of the pool `pool` is, in bytes, so
+    /// that the machine can create it and keep what it reserves there
+    /// (Q-287): [`super::vm::MINIMUM_POOL`] -- and of the first pool, the
+    /// least whole mebibytes on which its [`reservable`] room, every member
+    /// that size, holds [`Self::reserved_on`] it: a mirror's room is a
+    /// member's, a stripe's the room of all its devices, each member held
+    /// to its share. `None` where no partition does. What a virtual
+    /// machine's partition is held to by `validate`, what `atomos install`
+    /// holds every disk of the pool to, and what each disk `atomos test`
+    /// stands in for a member is made.
+    #[must_use]
+    pub fn least_member(&self, pool: &str) -> Option<u64> {
+        match self.journal_pool() {
+            Some(first) if first.name.value == pool => {
+                least_holding(first.top_level_devices(), |partition| {
+                    self.reserved_on(partition)
+                })
+            }
+            _ => Some(super::vm::MINIMUM_POOL),
+        }
     }
 
     /// The datasets the early key opens (Q-399), as ZFS names them: the
@@ -692,4 +908,206 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
             .to_owned(),
     }
     .at())
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{prop_assert, proptest};
+
+    use super::{MODELLED_OPENZFS, least_holding, pool_size, reservable};
+
+    const MIB: u64 = 1 << 20;
+    const GIB: u64 = 1 << 30;
+
+    /// A machine whose first pool is `data`, of `disks` members `mirrored`
+    /// or not, its journal sized `journal` where it is said, and -- where
+    /// `vault` says -- encrypted with a key of the vault's, opened at boot,
+    /// so that it keeps the runtime vault there too.
+    fn pooled(
+        (disks, mirrored): (u32, bool),
+        journal: Option<&str>,
+        vault: bool,
+    ) -> crate::schema::Config {
+        let encrypted = if vault { "      encrypted: true\n" } else { "" };
+        let mut source = format!(
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: {disks}\n      \
+             mirrored: {mirrored}\n{encrypted}      subvolumes:\n        - name: srv\n          \
+             path: /srv\n    - name: tank\n      disks: 1\n      mirrored: false\n      \
+             subvolumes:\n        - name: more\n          path: /more\n"
+        );
+        if let Some(size) = journal {
+            source.push_str("journal:\n  size: ");
+            source.push_str(size);
+            source.push('\n');
+        }
+        if vault {
+            source.push_str("vault:\n  unlock: passphrase\n");
+        }
+        crate::read("gw.yaml", &source).expect("the fixture reads")
+    }
+
+    /// [`pooled`] of one disk.
+    fn config(journal: Option<&str>, vault: bool) -> crate::schema::Config {
+        pooled((1, false), journal, vault)
+    }
+
+    #[test]
+    fn a_pool_s_room_is_what_openzfs_leaves_of_its_partition() {
+        // Worked by hand from OpenZFS 2.4.5's arithmetic: 512 MiB less
+        // 4.5 MiB of labels is thirty-one metaslabs of 16 MiB -- the
+        // sixteenth's width less one -- less the slop's 128 MiB and the
+        // metadata's 32 MiB.
+        assert_eq!(MODELLED_OPENZFS, "2.4.5");
+        assert_eq!(pool_size(512 * MIB, 1), 496 * MIB);
+        assert_eq!(reservable(512 * MIB, 1), 336 * MIB);
+        // A gibibyte: thirty-one of 32 MiB.
+        assert_eq!(pool_size(GIB, 1), 992 * MIB);
+        assert_eq!(reservable(GIB, 1), 832 * MIB);
+        // The disk `atomos test` stood in for a member until now, a GiB with
+        // its table: the same thirty-one, so 832 MiB -- where a journal
+        // sized 1 GiB was refused its reservation (stage 3 at 6004d425).
+        let stood_in = 2_095_071 * 512;
+        assert_eq!(reservable(stood_in, 1), 832 * MIB);
+        // 64 MiB: metaslabs of 2 MiB would make sixteen, but none is less
+        // than a block of 16 MiB: three of them, half of it the slop's.
+        assert_eq!(pool_size(64 * MIB, 1), 48 * MIB);
+        assert_eq!(reservable(64 * MIB, 1), 0);
+        // Sixty-four metaslabs of 512 MiB give the embedded log none: only
+        // a device of more does. A thirty-second of the pool kept back.
+        let sixty_four = 32 * GIB + 4608 * 1024;
+        assert_eq!(pool_size(sixty_four, 1), 32 * GIB);
+        assert_eq!(reservable(sixty_four, 1), 32 * GIB - GIB - 32 * MIB);
+        // Sixty-five: one is the embedded log's, counted in the size `zpool`
+        // says, no dataset's, and half the slop is given back for it.
+        let sixty_five = sixty_four + 512 * MIB;
+        assert_eq!(pool_size(sixty_five, 1), 32 * GIB + 512 * MIB);
+        assert_eq!(
+            reservable(sixty_five, 1),
+            32 * GIB - (GIB - 512 * MIB) - 32 * MIB
+        );
+        // 100 GiB: 199 metaslabs of 512 MiB, one the embedded log's, and a
+        // thirty-second of the rest kept back, less half the log's.
+        assert_eq!(pool_size(100 * GIB, 1), 199 * 512 * MIB);
+        assert_eq!(
+            reservable(100 * GIB, 1),
+            198 * 512 * MIB - (198 * 512 / 32 - 512) * MIB - 32 * MIB
+        );
+        // 4 PiB: past 131,072 metaslabs of 16 GiB, 131,071 of 32 GiB, one
+        // the embedded log's; the slop at its most, 128 GiB, less the log.
+        let large = 1u64 << 52;
+        assert_eq!(pool_size(large, 1), large - 32 * GIB);
+        assert_eq!(
+            reservable(large, 1),
+            large - 64 * GIB - (128 * GIB - 32 * GIB) - 32 * MIB
+        );
+        assert!(pool_size(1 << 62, 1) > (1 << 62) / 100 * 99);
+        // Nothing is no pool, and a partition smaller than its labels none.
+        assert_eq!(reservable(0, 1), 0);
+        assert_eq!(reservable(4 * MIB, 1), 0);
+    }
+
+    #[test]
+    fn a_stripe_s_room_is_all_its_devices_and_a_mirror_s_one_member_s() {
+        // Two devices of 512 MiB: sixty-two metaslabs, the slop kept once.
+        assert_eq!(pool_size(512 * MIB, 2), 992 * MIB);
+        assert_eq!(reservable(512 * MIB, 2), 832 * MIB);
+        // As `atomos-pools` lays members out: each its own device unmirrored;
+        // mirrored, a mirror of each two, an odd one out a spare.
+        for (disks, mirrored, devices) in [
+            (1, false, 1),
+            (3, false, 3),
+            (2, true, 1),
+            (3, true, 1),
+            (4, true, 2),
+            (5, true, 2),
+        ] {
+            let config = pooled((disks, mirrored), None, false);
+            let first = config.journal_pool().expect("a pool");
+            assert_eq!(first.top_level_devices(), devices, "{disks} {mirrored}");
+        }
+        // A journal of 1 GiB and the runtime vault's 64 MiB: a mirror's
+        // member holds them all, a stripe's or a mirror of two pairs' its
+        // share -- each a mebibyte less would not.
+        for (layout, least) in [((2, true), 1285), ((2, false), 645), ((4, true), 645)] {
+            let sized = pooled(layout, Some("1GiB"), true);
+            assert_eq!(sized.least_member("data"), Some(least * MIB), "{layout:?}");
+            let devices = u64::from(layout.0 / if layout.1 { 2 } else { 1 });
+            let short = (least - 1) * MIB;
+            assert!(reservable(short, devices) < sized.reserved_on(short));
+        }
+        // The size `zpool` says is every device's: the tenth with it.
+        assert_eq!(
+            pooled((2, false), None, false).reserved_on(512 * MIB),
+            992 * MIB / 10
+        );
+    }
+
+    #[test]
+    fn a_journal_sized_by_hand_needs_a_partition_that_keeps_it() {
+        // 1 GiB and the runtime vault's 64 MiB: twenty metaslabs of 64 MiB,
+        // the least past 1 GiB of a partition, kept less 160 MiB.
+        let sized = config(Some("1GiB"), true);
+        assert_eq!(sized.least_member("data"), Some(1285 * MIB));
+        assert!(reservable(1285 * MIB, 1) >= sized.reserved_on(1285 * MIB));
+        assert!(reservable(1284 * MIB, 1) < sized.reserved_on(1284 * MIB));
+        assert_eq!(sized.reserved_on(1285 * MIB), (1024 + 64) * MIB);
+        // The second pool keeps nothing of the journal's.
+        assert_eq!(
+            sized.least_member("tank"),
+            Some(crate::schema::vm::MINIMUM_POOL)
+        );
+        // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
+        // the least partition a pool is, and with it the runtime vault's.
+        let tenth = config(None, true);
+        assert_eq!(
+            tenth.least_member("data"),
+            Some(crate::schema::vm::MINIMUM_POOL)
+        );
+        assert_eq!(tenth.reserved_on(512 * MIB), 496 * MIB / 10 + 64 * MIB);
+        assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB);
+        assert_eq!(config(None, false).reserved_on(512 * MIB), 496 * MIB / 10);
+        // Without a pool, nothing is reserved and any pool is the least.
+        let none = crate::read("gw.yaml", "name: gw\n").expect("reads");
+        assert_eq!(none.reserved_on(GIB), 0);
+        assert_eq!(
+            none.least_member("data"),
+            Some(crate::schema::vm::MINIMUM_POOL)
+        );
+        // And a reservation no partition holds is said as none.
+        assert_eq!(least_holding(1, |_| u64::MAX), None);
+    }
+
+    proptest! {
+        #[test]
+        fn a_larger_partition_never_holds_less(
+            smaller in 0u64..(1 << 44),
+            more in 0u64..(1 << 44),
+            devices in 1u64..=64,
+        ) {
+            // What the search for the least partition stands on.
+            let larger = smaller + more;
+            prop_assert!(pool_size(smaller, devices) <= pool_size(larger, devices));
+            prop_assert!(reservable(smaller, devices) <= reservable(larger, devices));
+        }
+
+        #[test]
+        fn the_least_member_keeps_the_journal_and_one_mebibyte_less_does_not(
+            mebibytes in 64u64..(64 << 10),
+            vault: bool,
+            disks in 1u32..=8,
+            mirrored: bool,
+        ) {
+            // A mirror of one disk is refused: it could not repair.
+            let layout = (disks, mirrored && disks > 1);
+            let sized = pooled(layout, Some(&format!("{mebibytes}MiB")), vault);
+            let devices = sized.journal_pool().expect("a pool").top_level_devices();
+            let least = sized.least_member("data").expect("a partition holds it");
+            prop_assert!(least.is_multiple_of(MIB));
+            prop_assert!(reservable(least, devices) >= sized.reserved_on(least));
+            prop_assert!(
+                least == crate::schema::vm::MINIMUM_POOL
+                    || reservable(least - MIB, devices) < sized.reserved_on(least - MIB)
+            );
+        }
+    }
 }

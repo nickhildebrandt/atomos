@@ -30,12 +30,14 @@ use crate::error::Error;
 
 /// The smallest partition a pool may be given: 512 MiB.
 ///
-/// ZFS refuses a device under 64 MiB, and keeps back of every pool the larger
-/// of a thirty-second and 128 MiB -- at most half of it -- for itself; the
-/// first pool keeps room on top for the runtime vault, 64 MiB, and for the
-/// journal, a tenth (Q-287). At 512 MiB what is left is more than twice what
-/// they keep, so the machine that creates the pool at its first start
-/// (Q-370) can keep it; a smaller partition is one where it may not.
+/// ZFS refuses a device under 64 MiB, makes room of whole metaslabs only,
+/// and keeps back of every pool the larger of a thirty-second and 128 MiB
+/// -- at most half of it -- for itself; the first pool keeps room on top for
+/// the runtime vault, 64 MiB, and for the journal, a tenth (Q-287). At
+/// 512 MiB what is left, [`super::storage::reservable`], is more than twice
+/// what they keep, so the machine that creates the pool at its first start
+/// (Q-370) can keep it; a smaller partition is one where it may not. A
+/// journal sized by hand may need more: [`super::Config::least_member`].
 pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a

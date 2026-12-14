@@ -31,7 +31,7 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
-use atomos_config::expectations::wire::StandIn;
+use atomos_config::expectations::wire::{Members, StandIn};
 use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
 
 /// How large each disk is: room for the pool's least, and for what the
@@ -138,43 +138,78 @@ fn blank(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
-/// How large each disk of a pool is: room for the pool's least, ZFS's
-/// own reserve and what the image keeps there in a run. Sparse, so the host
+/// How large each disk of a pool is at the least: room for the pool's
+/// least, ZFS's own reserve and what the image keeps there in a run --
+/// more where the pool reserves more ([`member_bytes`]). Sparse, so the host
 /// keeps only what is written.
 const MEMBER_SIZE: u64 = 1 << 30;
 
-/// A member of a pool the test stands a disk in for: `<pool>:<n>`, and the
-/// GUIDs of its disk's table and its one partition.
+/// What a member's disk holds beside its partition: the mebibyte before it
+/// and the backup table after it, within a second mebibyte.
+const AROUND_THE_MEMBER: u64 = 2 << 20;
+
+/// A member of a pool the test stands a disk in for: `<pool>:<n>`, the
+/// GUIDs of its disk's table and its one partition, and how large the disk
+/// is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Member {
     pool: String,
     number: u32,
     table: atomos_image::gpt::Guid,
     partition: atomos_image::gpt::Guid,
+    bytes: u64,
 }
 
-/// The members of `pools`, by name and how many disks each is, each disk's
+/// How large the disk is that stands in for a member whose partition is
+/// `least` bytes at the least: [`MEMBER_SIZE`], or that partition and its
+/// table where that is more -- the room the machine keeps on the first pool
+/// for its journal and runtime vault (Q-287), so that a configuration is
+/// tested on a disk the installer would take for it. `None` where no disk
+/// holds it.
+fn member_bytes(least: u64) -> Option<u64> {
+    least
+        .checked_add(AROUND_THE_MEMBER)
+        .map(|bytes| bytes.max(MEMBER_SIZE))
+}
+
+/// The members of `pools` the image does not carry itself, each disk's
 /// GUIDs drawn from the system's randomness, as the installer draws them
 /// (Q-370): the machine takes a member by the GUID its ESP lists, which
-/// nobody may foresee.
+/// nobody may foresee. A member in `carried` -- one the image's list names
+/// on the image's own table, as on a disk `atomos install` wrote -- is the
+/// image's, and none is stood in for it: the list the machine reads names
+/// each member once, or no pool is created on it.
 ///
 /// # Errors
 ///
-/// No randomness to draw from.
-pub(crate) fn drawn(pools: &[(String, u32)]) -> Result<Vec<Member>> {
+/// No randomness to draw from, or a pool whose members no disk holds.
+pub(crate) fn drawn(
+    pools: &[Members],
+    carried: &[atomos_pools::members::Listed],
+) -> Result<Vec<Member>> {
     let guid = || -> Result<atomos_image::gpt::Guid> {
         let bytes = atomos_cryptography::random::public_array::<16>()
             .context("the GUIDs of the pools' members")?;
         Ok(atomos_image::gpt::Guid::from_bytes(bytes))
     };
     let mut out = Vec::new();
-    for (pool, disks) in pools {
+    for Members { pool, disks, least } in pools {
+        let bytes = member_bytes(*least).with_context(|| {
+            format!("the pool {pool} reserves more than a disk holds: no disk is stood in for it")
+        })?;
         for number in 1..=*disks {
+            if carried
+                .iter()
+                .any(|listed| listed.pool == *pool && listed.number == number)
+            {
+                continue;
+            }
             out.push(Member {
                 pool: pool.clone(),
                 number,
                 table: guid()?,
                 partition: guid()?,
+                bytes,
             });
         }
     }
@@ -217,27 +252,31 @@ fn members(run: &Path, members: &[Member]) -> Result<Vec<PathBuf>> {
         number,
         table,
         partition,
+        bytes,
     } in members
     {
-        let written = atomos_image::disk::member_disk(
-            (*table, *partition),
-            (pool, *number),
-            MEMBER_SIZE / 512,
-        )
-        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        let written =
+            atomos_image::disk::member_disk((*table, *partition), (pool, *number), bytes / 512)
+                .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
         let path = run.join(format!("member-{pool}-{number}.raw"));
-        member_placed(&path, &written).with_context(|| format!("writing {}", path.display()))?;
+        member_placed(&path, &written, *bytes)
+            .with_context(|| format!("writing {}", path.display()))?;
         out.push(path);
     }
     Ok(out)
 }
 
-/// The table `written` on a sparse file at `disk`, the rest of it zeroes.
-fn member_placed(disk: &Path, written: &atomos_image::gpt::Written) -> std::io::Result<()> {
+/// The table `written` on a sparse file of `bytes` at `disk`, the rest of it
+/// zeroes.
+fn member_placed(
+    disk: &Path,
+    written: &atomos_image::gpt::Written,
+    bytes: u64,
+) -> std::io::Result<()> {
     let mut file = std::fs::File::create(disk)?;
-    file.set_len(MEMBER_SIZE)?;
+    file.set_len(bytes)?;
     file.write_all(&written.front)?;
-    file.seek(SeekFrom::Start(MEMBER_SIZE - written.back.len() as u64))?;
+    file.seek(SeekFrom::Start(bytes - written.back.len() as u64))?;
     file.write_all(&written.back)?;
     file.sync_all()
 }
@@ -311,7 +350,7 @@ fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::expectations::wire::StandIn;
+    use atomos_config::expectations::wire::{Members, StandIn};
 
     use super::{Disk, MEMBER_SIZE, SIZE, disks, made, members, unasked, uuid};
 
@@ -414,7 +453,7 @@ mod tests {
                 stand_in(false, "atomos-work", Some("home"), "/home"),
                 stand_in(true, UUID, None, "/srv/spare"),
             ],
-            &super::drawn(&[("data".to_owned(), 1)]).expect("drawn"),
+            &super::drawn(&[pool("data", 1, 512 << 20)], &[]).expect("drawn"),
         )
         .expect("the disks made");
         // And after them, a pool's member (Q-370).
@@ -488,8 +527,8 @@ mod tests {
         // read back by atomos-init's own reader.
         let scratch = scratch("members");
         let at = scratch.path();
-        let pools = [("data".to_owned(), 2), ("logs".to_owned(), 1)];
-        let drawn = super::drawn(&pools).expect("drawn");
+        let pools = [pool("data", 2, 512 << 20), pool("logs", 1, 512 << 20)];
+        let drawn = super::drawn(&pools, &[]).expect("drawn");
         let disks = members(at, &drawn).expect("made");
         assert_eq!(
             disks,
@@ -534,14 +573,14 @@ mod tests {
         // none anybody works out from the pool's name.
         let again = members(at, &drawn[..1]).expect("again");
         assert_eq!(std::fs::read(&again[0]).expect("read")[..2048], seen[0][..]);
-        let other = super::drawn(&pools).expect("drawn");
+        let other = super::drawn(&pools, &[]).expect("drawn");
         for (one, another) in drawn.iter().zip(&other) {
             assert_ne!(one.partition, another.partition);
             assert_ne!(one.table, another.table);
         }
         assert_ne!(drawn[0].partition, drawn[1].partition);
         // A pool whose name is too long for an entry is said.
-        let long = super::drawn(&[("p".repeat(40), 1)]).expect("drawn");
+        let long = super::drawn(&[pool(&"p".repeat(40), 1, 0)], &[]).expect("drawn");
         let refused = members(at, &long).expect_err("too long");
         assert!(
             refused.to_string().starts_with("the disk 1 of the pool"),
@@ -549,5 +588,61 @@ mod tests {
         );
         let unmade = members(&at.join("absent"), &drawn).expect_err("no directory");
         assert!(unmade.to_string().starts_with("writing"), "{unmade}");
+    }
+
+    /// The members of `name`, `disks` of them, each partition `least`
+    /// bytes at the least, as the world says them.
+    fn pool(name: &str, disks: u32, least: u64) -> Members {
+        Members {
+            pool: name.to_owned(),
+            disks,
+            least,
+        }
+    }
+
+    #[test]
+    fn a_member_the_image_carries_is_not_stood_in_and_the_rest_keep_what_they_reserve() {
+        // Q-370: a disk `atomos install` wrote lists its own member; the
+        // machine reads a member listed twice as no list at all.
+        let carried =
+            atomos_pools::members::read("data:1 0f0e0d0c-0b0a-0908-0706-050403020100 internal\n")
+                .expect("a list");
+        let pools = [pool("data", 2, 512 << 20), pool("logs", 1, 1285 << 20)];
+        let drawn = super::drawn(&pools, &carried).expect("drawn");
+        let named: Vec<(&str, u32, u64)> = drawn
+            .iter()
+            .map(|member| (member.pool.as_str(), member.number, member.bytes))
+            .collect();
+        // Q-287: a member that must keep more than a gibibyte's pool holds
+        // is the least partition that keeps it, and its table around it.
+        assert_eq!(
+            named,
+            [
+                ("data", 2, MEMBER_SIZE),
+                ("logs", 1, (1285 << 20) + (2 << 20))
+            ]
+        );
+        let scratch = scratch("reserving");
+        let disks = members(scratch.path(), &drawn).expect("made");
+        let disk = std::fs::read(&disks[1]).expect("the disk");
+        assert_eq!(disk.len() as u64, (1287 << 20));
+        // The entry's first and last sectors, as a GPT stores them.
+        let sector = |at: usize| {
+            u64::from_le_bytes(disk[1024 + at..1024 + at + 8].try_into().expect("eight"))
+        };
+        assert!((sector(40) - sector(32) + 1) * 512 >= 1285 << 20);
+        // A pool every member of which the image carries stands in none,
+        // and one no disk holds is said.
+        assert_eq!(
+            super::drawn(&[pool("data", 1, 512 << 20)], &carried).expect("drawn"),
+            []
+        );
+        let refused = super::drawn(&[pool("data", 1, u64::MAX)], &[]).expect_err("too large");
+        assert!(
+            refused
+                .to_string()
+                .contains("reserves more than a disk holds"),
+            "{refused}"
+        );
     }
 }

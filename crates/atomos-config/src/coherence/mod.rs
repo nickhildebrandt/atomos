@@ -1255,8 +1255,77 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> 
         every_vm_pool_is_one_sized_partition(path, config)?;
         every_vm_pool_is_one_the_build_can_make(path, config)?;
         no_vm_pool_is_external(path, config)?;
+        the_first_vm_pool_keeps_what_it_reserves(path, config)?;
     }
     Ok(())
+}
+
+/// A virtual machine's first pool holds the room its journal and its
+/// runtime vault keep (Q-287): the partition the build makes for it is at
+/// least [`Config::least_member`] -- what OpenZFS leaves a pool of that size,
+/// [`crate::schema::storage::reservable`], holds what is reserved there --
+/// or the machine that creates the pool could not keep the journal's room,
+/// and a pool filled by anything else would take the journal's too. Only
+/// `journal.size` reserves more than the least partition holds.
+fn the_first_vm_pool_keeps_what_it_reserves(path: &str, config: &Config) -> Result<(), Error> {
+    let (Some(first), Some(size)) = (
+        config.journal_pool(),
+        config
+            .journal
+            .as_ref()
+            .and_then(|journal| journal.value.size.as_ref()),
+    ) else {
+        return Ok(());
+    };
+    let name = &first.name.value;
+    let least = config.least_member(name);
+    // The size `vm.pools` gives the first pool -- every pool of a virtual
+    // machine has one, or was refused before -- where it is short.
+    let Some(given) = config
+        .vm
+        .iter()
+        .filter_map(|vm| vm.value.size(name))
+        .find(|given| least.is_none_or(|least| given.value.bytes() < least))
+    else {
+        return Ok(());
+    };
+    let partition = given.value.bytes();
+    let mebibytes = |bytes: u64| bytes.div_ceil(1 << 20);
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the pool {name} cannot keep the room its journal reserves: a partition of {} MiB \
+             leaves its datasets {} MiB, and they reserve {} MiB",
+            mebibytes(partition),
+            mebibytes(crate::schema::storage::reservable(
+                partition,
+                first.top_level_devices()
+            )),
+            mebibytes(config.reserved_on(partition)),
+        ),
+        primary: Anchor {
+            location: location(size),
+            field: "journal.size".to_owned(),
+            note: "the room the journal's dataset reserves on the first pool".to_owned(),
+        },
+        related: vec![Anchor {
+            location: location(given),
+            field: "vm.pools.size".to_owned(),
+            note: format!("the partition of the pool {name}"),
+        }],
+        remedy: least.map_or_else(
+            || "no partition holds a journal of that size: make `journal.size` smaller".to_owned(),
+            |least| {
+                format!(
+                    "OpenZFS keeps back a thirty-second of a pool, at least 128 MiB, and only \
+                     whole metaslabs are room; give the pool {name} {} MiB at least in \
+                     `vm.pools`, or make `journal.size` smaller",
+                    mebibytes(least)
+                )
+            },
+        ),
+    }
+    .at())
 }
 
 /// A virtual machine's pool is on the disk the build makes, which the
