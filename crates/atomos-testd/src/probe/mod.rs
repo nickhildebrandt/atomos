@@ -56,6 +56,7 @@ use self::world::world;
 use crate::answer::{Answer, Running, output_within, start};
 use crate::asked::Service;
 use crate::claim::Claim;
+use crate::settling;
 
 /// Where QEMU's firmware configuration device puts what it is given.
 const HANDED: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos";
@@ -101,11 +102,6 @@ const INTERNET: &str = "internet";
 /// How long the provider is waited for to hold the record a claim asks: what
 /// a program that just started takes to learn its address and keep it.
 const KEEPING: Duration = Duration::from_secs(15);
-
-/// How long a claim that failed is asked again, as long as the daemon on the
-/// machine asks its own: a service may bind its port a little after the
-/// network is up, and a clock synchronise half a minute late.
-const SETTLING: Duration = Duration::from_secs(60);
 
 /// How long one probe may take.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -715,47 +711,6 @@ fn port(written: &str) -> Option<(&str, u16)> {
     Some((protocol, number.parse().ok()?))
 }
 
-/// What failed in `answers` asked again by `ask`, every `pause`, until it
-/// holds or `until` has passed -- and at least once, whenever `until` is.
-/// Each answer is handed to `tell` once, as soon as it is final: what did not
-/// fail at once, what holds when asked again, and at the end what still
-/// fails, as it last answered.
-fn settled<C>(
-    answers: &mut [(C, Answer)],
-    until: std::time::Instant,
-    pause: Duration,
-    ask: impl Fn(&C) -> Option<Answer>,
-    mut tell: impl FnMut(&C, &Answer),
-) {
-    let failed = |answer: &Answer| matches!(answer, Answer::Failed(_));
-    for (claim, answer) in answers.iter() {
-        if !failed(answer) {
-            tell(claim, answer);
-        }
-    }
-    let failing = |answers: &[(C, Answer)]| answers.iter().any(|(_, answer)| failed(answer));
-    let mut asked_again = false;
-    while (!asked_again || std::time::Instant::now() < until) && failing(answers) {
-        asked_again = true;
-        std::thread::sleep(pause);
-        for (claim, answer) in answers.iter_mut() {
-            if failed(answer)
-                && let Some(again) = ask(claim)
-            {
-                *answer = again;
-                if !failed(answer) {
-                    tell(claim, answer);
-                }
-            }
-        }
-    }
-    for (claim, answer) in answers.iter() {
-        if failed(answer) {
-            tell(claim, answer);
-        }
-    }
-}
-
 /// Who asks a claim beside the others, if anybody does: a client on a
 /// network's wire asking the machine itself -- a port, an echo -- one thing
 /// at a time as one client asks; or the scanner, which scans every port of
@@ -842,16 +797,15 @@ fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<
 }
 
 /// Every claim handed to the prober asked, again while it fails and the
-/// machine settles, a line each and a summary. One that failed is asked
-/// again at least once after the whole round, however long it took: the
-/// scans of every port take longer than the machine is given, and a claim
-/// asked as the round began was asked of a machine still coming up. Not the
+/// machine settles, a line each and a summary. The machine is given its
+/// time from the end of the pass ([`settling`](crate::settling)): the scans
+/// of every port take longer than the whole of it, and a claim asked as the
+/// pass began was asked of a machine still coming up. Not the
 /// operator's own tests, which this round would ask again while the machine
 /// settles: each is asked once, on the line, when whoever runs both machines
 /// has heard the machine answer for itself -- asked before, a test asked once
 /// would be asked of a machine still coming up.
-fn asked_round(prober: &Prober, claims: &[Claim]) {
-    let started = std::time::Instant::now();
+fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock) {
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
     let mut answers: Vec<(&Claim, Answer)> = asked
         .iter()
@@ -861,10 +815,11 @@ fn asked_round(prober: &Prober, claims: &[Claim]) {
         .collect();
     // Each line said as soon as the claim's answer is final, so that whoever
     // watches sees every claim as it is answered.
-    settled(
+    settling::settle(
         &mut answers,
-        started + SETTLING,
-        Duration::from_secs(3),
+        settling::PROBER_PAUSE,
+        clock,
+        |answer| matches!(answer, Answer::Failed(_)),
         |claim| prober.answer(claim),
         |claim, answer| {
             let detail = answer.detail();
@@ -944,7 +899,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     if handed.unasked {
         println!("TESTD probed summary 0 answered, 0 failed");
     } else {
-        asked_round(&prober, &claims);
+        asked_round(&prober, &claims, &settling::Monotonic);
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -957,7 +912,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Round => {
                 rounds += 1;
                 println!("TESTD probed round {rounds}");
-                asked_round(&prober, &claims);
+                asked_round(&prober, &claims, &settling::Monotonic);
                 return;
             }
             crate::asked::Command::At(network, address) => {
@@ -1018,59 +973,63 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Wire, port, read_handed, settled};
+    use super::{Internet, Prober, Wire, asked_round, port, read_handed};
     use crate::answer::Answer;
+    use crate::settling::tests::Moved;
+    use crate::settling::{Clock, SETTLING};
+
+    /// A prober standing on no wire, handed no provider: what it answers it
+    /// answers from what it holds, asking nothing of a network.
+    fn standing_nowhere() -> Prober {
+        Prober {
+            sides: Vec::new(),
+            targets: BTreeMap::new(),
+            others: BTreeMap::new(),
+            own: BTreeMap::new(),
+            leased: BTreeMap::new(),
+            narrowed: BTreeMap::new(),
+            members: BTreeMap::new(),
+            running: Vec::new(),
+            served: Vec::new(),
+            instance_root: None,
+            joined: Err("no device handed".to_owned()),
+            provided: Err("no provider handed".to_owned()),
+            logins: BTreeMap::new(),
+            clients: BTreeMap::new(),
+        }
+    }
 
     #[test]
-    fn a_claim_that_failed_is_asked_again_after_the_round_however_long_it_took() {
-        // The scans of every port take longer than the machine is given: a
-        // claim asked as the round began, of a machine still coming up, is
-        // asked again once the round is over even though its time has run
-        // out -- and only what failed is.
-        let asked = std::cell::RefCell::new(Vec::new());
-        let mut told = Vec::new();
-        let mut answers = vec![
-            ("held", Answer::Ok),
-            ("late", Answer::Failed("not yet".to_owned())),
-        ];
-        let past = std::time::Instant::now();
-        settled(
-            &mut answers,
-            past,
-            std::time::Duration::ZERO,
-            |claim| {
-                asked.borrow_mut().push(*claim);
-                Some(Answer::Ok)
-            },
-            |claim, answer| told.push((*claim, answer.clone())),
+    fn a_claim_failing_in_the_probers_round_is_asked_again_for_the_window_after_its_pass() {
+        // The provider's record fails on every ask, as no provider was
+        // handed: the round asks it again for the whole window, counted from
+        // the end of its pass -- the clock moves only by the round's pauses.
+        let (claims, _) = crate::claim::read(
+            "provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n\
+             system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n",
         );
-        assert_eq!(answers[1].1, Answer::Ok);
-        assert_eq!(*asked.borrow(), ["late"]);
-        // Each told once, as soon as it was final: the one that held at once
-        // first.
-        assert_eq!(told, [("held", Answer::Ok), ("late", Answer::Ok)]);
+        let clock = Moved::new();
+        let started = clock.now();
+        asked_round(&standing_nowhere(), &claims, &clock);
+        assert_eq!(clock.now() - started, SETTLING);
+    }
 
-        // One that keeps failing past its time is asked again once, and
-        // reported as it last answered.
-        asked.borrow_mut().clear();
-        told.clear();
-        let mut answers = vec![("never", Answer::Failed("no".to_owned()))];
-        settled(
-            &mut answers,
-            past,
-            std::time::Duration::ZERO,
-            |claim| {
-                asked.borrow_mut().push(*claim);
-                Some(Answer::Failed("still no".to_owned()))
-            },
-            |claim, answer| told.push((*claim, answer.clone())),
+    #[test]
+    fn a_probers_round_with_nothing_failing_is_not_drawn_out() {
+        // A claim the prober does not ask, and an operator's own test, which
+        // is asked on the line: nothing fails, nothing is waited for.
+        let (claims, _) = crate::claim::read(
+            "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
+             tests:reach\t4\ttests:1\tkept\texample.org\n",
         );
-        assert_eq!(answers[0].1, Answer::Failed("still no".to_owned()));
-        assert_eq!(*asked.borrow(), ["never"]);
-        assert_eq!(told, [("never", Answer::Failed("still no".to_owned()))]);
+        let clock = Moved::new();
+        let started = clock.now();
+        asked_round(&standing_nowhere(), &claims, &clock);
+        assert_eq!(clock.now(), started);
     }
 
     /// The networks of a router that joins the world by DHCP and runs one

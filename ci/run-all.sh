@@ -3331,7 +3331,7 @@ for path in paths:
     if "/tests/" in where or re.match(r"\s*#!\[cfg\(test\)\]", code):
         start = 0
     else:
-        m = re.search(r"#\[cfg\(test\)\]\s*mod\s+tests\b", code)
+        m = re.search(r"#\[cfg\(test\)\]\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+tests\b", code)
         if not m:
             continue
         start = m.start()
@@ -3410,7 +3410,7 @@ writer = "crates/atomos-testkit/src/executable.rs"
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 function = re.compile(r"\bfn\s+\w+")
-test_module = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*mod tests\b", re.M)
+test_module = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod tests\b", re.M)
 # A mode: an octal literal, or a constant of the file given one.
 constant = re.compile(r"\bconst\s+([A-Z][A-Z0-9_]*)\s*:\s*u(?:16|32)\s*=\s*0o([0-7_]+)\s*;")
 mode_of = r"(0o[0-7_]+|(?:\w+::)*[A-Z][A-Z0-9_]*)"
@@ -3730,7 +3730,7 @@ def production_end(code):
     # none.
     if re.match(r"\s*#!\[cfg\(test\)\]", code):
         return 0
-    m = re.search(r"#\[cfg\(test\)\]\s*mod\s+tests\b", code)
+    m = re.search(r"#\[cfg\(test\)\]\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+tests\b", code)
     return m.start() if m else len(code)
 
 def body(code, start):

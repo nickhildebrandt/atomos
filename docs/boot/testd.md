@@ -136,7 +136,18 @@ and says nothing of it. The run reports it as left out.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
-sixty seconds after its round started; one about a file is asked once. A
+sixty seconds after the round's first pass over every claim ended; one about
+a file is asked once. The time counts from the end of the pass, not from its
+start: a pass is as long as its slowest claims make it, and on an emulated
+processor it outlasts the whole sixty seconds, so that counted from its start
+a claim asked while the machine was still arriving would never be asked
+again. Counted from its end, each is given at least sixty seconds after it
+was first asked. The window is looked at before each pass over what still
+fails and not within one, so the last pass is finished even where it runs
+past the sixty seconds: a round whose first pass took *P* ends within
+*P* + 60 s + one pause + one pass over what still fails, each ask bounded by
+its own limit. That is the bound anybody waiting for a round's summary
+sizes the wait by. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
@@ -659,11 +670,14 @@ What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
 
-**It gives the machine as long to settle as the machine's own daemon does**,
-sixty seconds, asking what failed again every three seconds — and a claim
-that failed is asked again at least once after the whole round, however long
-the round took: its scans of every port take longer than that, and a claim
-asked as the round began was asked of a machine still coming up.
+**It gives the machine sixty seconds to settle, from the end of its own
+pass over every claim**, asking what failed again every three seconds. Its
+window and the daemon's are of the same length, but each counts from the end
+of its own pass, so the two need not overlap in time: the prober's scans of
+every port take longer than sixty seconds, and a claim asked as its pass
+began was asked of a machine still coming up. Its round ends within the
+same bound as the daemon's, its last pass over what still fails taking up
+to its patience, thirty seconds, for each probe.
 
 **The operator's own tests are not in its round** (Q-186). Its round asks
 again while the machine settles, and each of those is asked once: asked as

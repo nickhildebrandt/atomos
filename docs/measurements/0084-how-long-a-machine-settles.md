@@ -49,8 +49,15 @@ round where one boot has several.
 
 ## What follows
 
-- `SETTLING` is sixty seconds in `atomos-testd`'s daemon and in its prober,
-  which gives the machine as long as the machine's own daemon does.
+- `SETTLING` is sixty seconds in `atomos-testd`'s daemon and in its prober.
+  Each counts it from the end of its own round's first pass over every
+  claim, not from the round's start (finding L, 2026-12-14), so the prober
+  gives the machine as long as the daemon does, though not over the same
+  seconds. The times above are from the service's start on KVM, where the
+  pass takes seconds; on the long run's emulated processor the pass alone
+  took about 107 s (106.6 s from testd's start to its summary), and a window
+  counted from the round's start had run out before any claim was asked
+  again.
 - A round in which a claim fails on purpose ends thirty seconds sooner.
 - The gateway's own log is the one not read: `atomos test` keeps it under
   its cache, two levels deeper than the copy looked. Its claims are the

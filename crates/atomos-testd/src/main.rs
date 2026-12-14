@@ -48,11 +48,14 @@ mod page;
 mod probe;
 mod provider;
 mod radios;
+mod settling;
 mod tls;
 mod tunnels;
 mod way;
 
 use std::process::ExitCode;
+
+use self::settling::Monotonic;
 
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
@@ -74,23 +77,6 @@ const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
 /// for while the machine settles, which a claim that cannot hold there would
 /// hold up to the end every round.
 const FAILING: &str = "/run/credentials/@system/atomos.failing";
-
-/// How long a machine is given to settle: a claim about what it does that
-/// fails is asked again, once a second, until this long after its round
-/// started. A machine that was just started is still arriving -- a lease on
-/// its way, a socket getting its network's name, a service binding it -- and
-/// what is claimed is the machine it settles into, not the moment before.
-///
-/// Measured ([measurement 0084]): the latest claim to hold took 36.6 s, a
-/// router's clock synchronising, and a bond in LACP 15 s -- the bond carries
-/// nothing for the eight seconds its aggregator selection takes, and by then
-/// the DHCP client has backed off to its next try. Sixty seconds covers
-/// both with room for a loaded host, and covers how long NetworkManager
-/// waits for a lease before it gives up, its default `ipv4.dhcp-timeout` of
-/// 45 s: a lease within that is one the machine was meant to wait for.
-///
-/// [measurement 0084]: ../../../docs/measurements/0084-how-long-a-machine-settles.md
-const SETTLING: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
@@ -159,7 +145,7 @@ fn main() -> ExitCode {
     // asked through them (Q-251).
     tunnels::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
-    let (held, failed) = round(&claims, &unreadable, &failing);
+    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, answer::about);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -185,7 +171,7 @@ fn main() -> ExitCode {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
-            let _ = round(&claims, &[], &failing);
+            let _ = round(&claims, (&[], &failing), &Monotonic, answer::about);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken));
@@ -284,87 +270,77 @@ fn said(word: &str, id: &str, came: Result<(), String>) {
 }
 
 /// Answer every claim, a line each and a summary -- asking again what the
-/// machine does, while it fails, until it has settled -- with a line for each
-/// line of the claims file that could not be read. Each claim's line is said
-/// as soon as its answer is final, so that whoever watches sees every claim
-/// as it is answered rather than all of them at the end. Which claims held,
-/// and how many failed.
+/// machine does, while it fails, until it has settled ([`settling`]) -- with
+/// a line for each line of the claims file that could not be read. Each
+/// claim's line is said as soon as its answer is final, so that whoever
+/// watches sees every claim as it is answered rather than all of them at the
+/// end. The machine is asked by `ask` and settles by `clock`: its own
+/// [`answer::about`] and [`Monotonic`], a test's in tests. Which
+/// claims held, and how many failed.
 fn round(
     claims: &[claim::Claim],
-    unreadable: &[claim::Unreadable],
-    failing: &str,
+    (unreadable, failing): (&[claim::Unreadable], &str),
+    clock: &impl settling::Clock,
+    ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
         println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
     }
 
-    let started = std::time::Instant::now();
     // What a file says does not change while the machine settles; what the
     // machine does may. Only those are asked again, and only while they fail
     // -- and not those the test said fail where it runs.
+    let failure = |answer: &answer::Answer| {
+        matches!(
+            answer,
+            answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
+        )
+    };
     let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
-        claim.live
-            && !told_failing(failing, &claim.id)
-            && matches!(
-                answer,
-                answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
-            )
+        claim.live && !told_failing(failing, &claim.id) && failure(answer)
     };
     // The operator's own tests are asked once, as the machine has come up:
     // after what it does has settled -- a test asked of another machine of
     // its project, once the networks they share answer it. Every other claim
     // is asked now, and said at once where nothing would change its answer.
     let mut answers: Vec<Option<answer::Answer>> = vec![None; claims.len()];
-    let mut said = vec![false; claims.len()];
+    let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
         if claim.operators() {
             continue;
         }
-        let answer = answer::about(claim);
-        if !unsettled(claim, &answer) {
+        let answer = ask(claim);
+        if unsettled(claim, &answer) {
+            unsettled_answers.push(((index, claim), answer));
+        } else {
             tell(claim, &answer);
-            said[index] = true;
-        }
-        answers[index] = Some(answer);
-    }
-    let waiting = |answers: &[Option<answer::Answer>], said: &[bool]| {
-        claims
-            .iter()
-            .zip(answers)
-            .zip(said)
-            .any(|((claim, answer), said)| {
-                !said
-                    && answer
-                        .as_ref()
-                        .is_some_and(|answer| unsettled(claim, answer))
-            })
-    };
-    while started.elapsed() < SETTLING && waiting(&answers, &said) {
-        std::thread::sleep(std::time::Duration::from_secs(1));
-        for (index, claim) in claims.iter().enumerate() {
-            if said[index] || answers[index].is_none() {
-                continue;
-            }
-            let answer = answer::about(claim);
-            if !unsettled(claim, &answer) {
-                tell(claim, &answer);
-                said[index] = true;
-            }
             answers[index] = Some(answer);
         }
     }
-    // What is left: the operator's own tests, asked now, and what did not
-    // settle in the time given, said as it last answered.
+    // What failed of what the machine does, asked again for as long as the
+    // machine is given from the end of the pass: a pass on an emulated
+    // processor outlasts the whole of it.
+    settling::settle(
+        &mut unsettled_answers,
+        settling::DAEMON_PAUSE,
+        clock,
+        failure,
+        |(_, claim)| Some(ask(claim)),
+        |(_, claim), answer| tell(claim, answer),
+    );
+    for ((index, _), answer) in unsettled_answers {
+        answers[index] = Some(answer);
+    }
+    // What is left: the operator's own tests, asked now.
     let answers: Vec<answer::Answer> = claims
         .iter()
         .zip(answers)
-        .zip(&said)
-        .map(|((claim, answer), said)| {
-            let answer = answer.unwrap_or_else(|| answer::about(claim));
-            if !said {
+        .map(|(claim, answer)| {
+            answer.unwrap_or_else(|| {
+                let answer = ask(claim);
                 tell(claim, &answer);
-            }
-            answer
+                answer
+            })
         })
         .collect();
 
@@ -519,6 +495,113 @@ fn answering(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use crate::answer::Answer;
+    use crate::settling::tests::Moved;
+    use crate::settling::{DAEMON_PAUSE, SETTLING};
+
+    /// A round over `claims`, each answered by `answers` from its id and how
+    /// often it was asked before, on a clock that only the round's pauses
+    /// and `answers` move: which held, how many failed, and the ids in the
+    /// order they were asked.
+    fn round_of(
+        claims: &str,
+        failing: &str,
+        answers: impl Fn(&str, usize, &Moved) -> Answer,
+    ) -> (Vec<bool>, usize, Vec<String>) {
+        let (claims, unreadable) = crate::claim::read(claims);
+        let clock = Moved::new();
+        let asked = RefCell::new(Vec::<String>::new());
+        let ask = |claim: &crate::claim::Claim| {
+            let before = asked.borrow().iter().filter(|id| **id == claim.id).count();
+            asked.borrow_mut().push(claim.id.clone());
+            answers(&claim.id, before, &clock)
+        };
+        let (held, failed) = super::round(&claims, (&unreadable, failing), &clock, ask);
+        (held, failed, asked.into_inner())
+    }
+
+    #[test]
+    fn a_live_claim_failing_in_a_first_pass_longer_than_settling_is_asked_again_and_holds() {
+        // Finding L: on an emulated processor the first pass outlasts the
+        // whole window. The clock arriving claim fails on its first ask, and
+        // the walk of the filesystem after it takes longer than the machine
+        // is given; the window counts from the end of the pass, so the clock
+        // is asked again and holds.
+        let claims = "time:synchronised\t4\ttime:-\tclock-synchronised\n\
+                      hardening:no_private_keys\t2\thardening:-\tfile-exists\t/\n";
+        let (held, failed, asked) = round_of(claims, "", |id, before, clock| match id {
+            "time:synchronised" if before == 0 => Answer::Failed("states , reach ,".to_owned()),
+            "hardening:no_private_keys" => {
+                // The long run's took about 107 s, nearly twice the window.
+                clock.advance(SETTLING * 2);
+                Answer::Ok
+            }
+            _ => Answer::Ok,
+        });
+        assert_eq!(held, [true, true]);
+        assert_eq!(failed, 0);
+        assert_eq!(
+            asked,
+            [
+                "time:synchronised",
+                "hardening:no_private_keys",
+                "time:synchronised"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failing_claim_is_asked_again_only_where_it_is_live_and_not_told_failing() {
+        // A file's claim, one the test says fails where it runs, and an
+        // operator's test are each asked once; the live claim that never
+        // holds is asked once a pause for the whole window, and said as it
+        // last answered. The operator's test is asked last.
+        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
+                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
+                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
+                      dns:reaches/9.9.9.9\t4\tdns:-\tresolves\t9.9.9.9\n\
+                      broken\n";
+        let (held, failed, asked) = round_of(claims, "dns:", |id, before, _| {
+            Answer::Failed(format!("{id} no, {before}"))
+        });
+        assert_eq!(held, [false; 4]);
+        // Four claims, and the line that is none.
+        assert_eq!(failed, 5);
+        let again =
+            usize::try_from(SETTLING.as_secs() / DAEMON_PAUSE.as_secs()).unwrap_or(usize::MAX);
+        let mut expected = vec![
+            "networks:up/private",
+            "system:hostname",
+            "dns:reaches/9.9.9.9",
+        ];
+        expected.extend(std::iter::repeat_n("networks:up/private", again));
+        expected.push("tests:reach");
+        assert_eq!(asked, expected);
+    }
+
+    #[test]
+    fn a_live_claim_not_yet_built_is_asked_again_as_a_failing_one_is() {
+        // What a service has not yet made -- a file it writes once it runs
+        // -- is a machine still arriving too.
+        let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
+                      tests:reach\t4\ttests:1\tcommand\ttrue\n";
+        let (held, failed, asked) = round_of(claims, "", |_, before, _| {
+            if before == 0 {
+                Answer::Unbuilt("not yet".to_owned())
+            } else {
+                Answer::Ok
+            }
+        });
+        assert_eq!(held, [true, false]);
+        assert_eq!(failed, 0);
+        assert_eq!(
+            asked,
+            ["networks:up/private", "networks:up/private", "tests:reach"]
+        );
+    }
+
     #[test]
     fn one_claim_is_asked_once_by_its_id_and_none_that_is_not_there() {
         let (claims, _) =
