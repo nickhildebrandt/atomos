@@ -1773,7 +1773,9 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
             .any(|window| window == layer.as_bytes()),
         "no test's parts in what ships"
     );
-    // Neither written to by the test, nor anything else beside them.
+    // Neither written to by the test, nor anything else beside them: the
+    // disk, and what an update into the other slot is made of -- the UKI, the
+    // system, its verity and the boot loader (decision 0061).
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     every_file_is_the_one_the_record_names(&record, &at, &said);
     assert_eq!(
@@ -1784,8 +1786,11 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         [
             "image.cdx.json",
             "image.efi",
+            "image.loader.efi",
             "image.manifest.json",
-            "image.qcow2"
+            "image.qcow2",
+            "image.root-verity.raw",
+            "image.root.raw"
         ]
     );
     let kept = std::fs::read_dir(at.join("cache/tests"))
