@@ -51,7 +51,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::schema::Config;
-use atomos_config::schema::postgres::{self, DECLARING};
+use atomos_config::schema::postgres::{self, ACCOUNT, DECLARING};
 use atomos_config::schema::units::Memory;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -75,9 +75,6 @@ const PACKAGE: &str = "postgresql";
 /// package module does, and a release it does not know is refused rather than
 /// guessed at.
 const MAJORS: [(&str, u32); 1] = [("trixie", 17)];
-
-/// The account Debian's package makes, which the server runs as.
-const ACCOUNT: &str = "postgres";
 
 /// The server's unit; the one that declares the databases is the schema's
 /// [`DECLARING`], which what uses them waits for.

@@ -13,7 +13,8 @@
 //! What this is for is the hundred tests that should not need a registry.
 //!
 //! Then the ways a test builds a configuration on it, the sandboxes it builds
-//! with ([`sandboxes`]), and reading the files back ([`files`]).
+//! with ([`sandboxes`]), reading the files back ([`files`]), and the units
+//! the unit module renders ([`units`]).
 
 #![expect(
     dead_code,
@@ -23,6 +24,7 @@
 pub(crate) mod debian;
 pub(crate) mod files;
 pub(crate) mod sandboxes;
+pub(crate) mod units;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

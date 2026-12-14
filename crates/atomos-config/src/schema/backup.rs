@@ -43,6 +43,13 @@ pub const MOUNTED: &str = "/run/atomos-backup";
 /// machine's memory.
 pub const STAGING: &str = "atomos-restore-check";
 
+/// The service account a restore and its check run as (§12b): a fixed
+/// account of their own, made through the account module, with the powers
+/// over files a restore takes -- never root, whose process systemd and D-Bus
+/// take for an administrator, and never a user of the moment, whose uid
+/// the next service is given with what a restore cut short left.
+pub const ACCOUNT: &str = "atomos-restore";
+
 /// What takes away what a backup run or a restore's check made on a pool --
 /// its snapshots, its staging dataset, or both -- given the pool's name and
 /// `snapshots`, `staging` or `everything`.

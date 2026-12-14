@@ -4,7 +4,8 @@
 //! timer on the interval written; a backup of it run to its end, from its
 //! datasets' snapshots alone, by what holds no power over the pool, and no
 //! snapshot left after; its newest backup
-//! restored beside it and checked; the target and its host key the settings
+//! restored beside it and checked, by an account of its own with no
+//! network of root's; the target and its host key the settings
 //! name; and the two secrets each pool's unit is given. Where the vault does
 //! not open at boot nothing would give the unit its keys, nothing of it is
 //! written, and each claim is said to be not built.
@@ -12,7 +13,7 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted, started};
 use crate::schema::Config;
 use crate::schema::backup::{
-    Backup, FROM_SNAPSHOTS, MOUNTED, SNAPSHOT, backup_unit, snapshot_unit,
+    ACCOUNT, Backup, FROM_SNAPSHOTS, MOUNTED, SNAPSHOT, backup_unit, snapshot_unit,
 };
 
 /// Where the backup's settings are kept: names, never a secret.
@@ -52,6 +53,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 from_snapshots(backup, pool, first),
                 unprivileged(backup, pool),
                 restorable(backup, pool),
+                restorer(backup, pool),
             ];
             each.extend(given(backup, pool));
             each
@@ -378,6 +380,40 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
         origin: Origin::declared("backup.to", backup.to.defined.line()),
         check: Check::CommandSucceeds {
             argv: vec!["systemctl".to_owned(), "start".to_owned(), unit],
+        },
+    }
+}
+
+/// Both units that restore the pool `pool` run as the restore's account of
+/// its own (§12b), as systemd reads them, and the account is one with no
+/// way in: never root, whose process that reaches systemd or D-Bus -- as one
+/// reaching the target may -- is an administrator, and never a user of the
+/// moment, whose uid the next service is given with what a restore cut
+/// short left.
+fn restorer(backup: &Backup, pool: &str) -> Expectation {
+    let units = [
+        format!("atomos-restore-{pool}.service"),
+        format!("atomos-restore-check-{pool}.service"),
+    ];
+    Expectation {
+        // The restore given back to root.
+        breaker: super::dropped_in(&units[0], super::Section::Service, "User=root\nGroup=root"),
+        id: format!("backup:restorer/{pool}"),
+        level: Level::Three,
+        origin: Origin::declared("backup.to", backup.to.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "for unit in {}; do \
+                     [ \"$(systemctl show --property=User --value \"$unit\")\" = {ACCOUNT} ] && \
+                     [ \"$(systemctl show --property=DynamicUser --value \"$unit\")\" = no ] \
+                     || exit 1; done && \
+                     getent passwd {ACCOUNT} | grep -qx '{ACCOUNT}:x:[0-9]*:[0-9]*:{ACCOUNT}:/nonexistent:/usr/sbin/nologin'",
+                    units.join(" ")
+                ),
+            ],
         },
     }
 }

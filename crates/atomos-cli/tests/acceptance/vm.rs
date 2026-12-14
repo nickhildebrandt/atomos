@@ -148,7 +148,7 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 /// watched and healthy, smartd under its ceiling, its memory's error
 /// counters checked, its watchdog kept, its sensors watched -- and its
 /// kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 22] = [
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 23] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -156,6 +156,7 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 22] = [
     "storage:imported/data",
     "storage:disks/data",
     "storage:mounted/srv/work",
+    "storage:owned/srv/work",
     "storage:hostid",
     "storage:arc",
     "storage:zed_said",
@@ -259,6 +260,8 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
         "storage:encrypted/data",
         "storage:mounted/srv",
         "storage:dataset/srv",
+        "storage:owned/srv",
+        "storage:owned/var/log/journal",
         "storage:scrubbed_monthly/data",
         "storage:scrubs/data",
         "storage:trimmed_weekly/data",

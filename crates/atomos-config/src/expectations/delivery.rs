@@ -16,6 +16,7 @@
 //! and the disk on the running machine ([`root`]).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use crate::schema::storage::member;
 use crate::schema::{Artefact, Config, Target};
 
 /// One claim per artefact, the recorded target, and a virtual machine's
@@ -221,11 +222,15 @@ fn root(origin: &Origin) -> Vec<Expectation> {
 }
 
 /// Each pool's partition, at the size the image gave it, as the running kernel
-/// sees it on its `virtio` disk (Q-070).
+/// sees it (Q-070), on whichever disk it is -- `virtio`'s or SCSI's, the
+/// first or another.
 ///
-/// The first partition is the ESP, so a pool is the partition after it, in the
-/// order `storage` declares the pools. The kernel counts in 512-byte sectors
-/// whatever the disk's own block size, which is why the claim is in sectors.
+/// Found by the name the build gave it -- the first member of its pool,
+/// [`member`], beside the type that marks it as one (Q-370) -- never by its
+/// number in the table: the ESP and the two slots come first (decision
+/// 0061), and a number counted from the layout moves whenever the layout
+/// does. The kernel counts in 512-byte sectors whatever the disk's own block
+/// size, which is why the claim is in sectors.
 fn partitions(config: &Config) -> Vec<Expectation> {
     let Some(vm) = &config.vm else {
         return Vec::new();
@@ -234,11 +239,10 @@ fn partitions(config: &Config) -> Vec<Expectation> {
         .storage
         .iter()
         .flat_map(|storage| &storage.pools)
-        .enumerate()
-        .filter_map(|(index, pool)| {
+        .filter_map(|pool| {
             let size = vm.value.size(&pool.name.value)?;
-            let bytes = size.value.bytes();
-            let number = index + 2;
+            let sectors = size.value.bytes() / 512;
+            let name = super::quoted(&format!("PARTNAME={}", member(&pool.name.value, 1)));
             Some(Expectation {
                 breaker: Breaker::Unbreakable(
                     Why::Data,
@@ -248,11 +252,27 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
                 origin: Origin::declared("vm.pools.size", size.defined.line()),
-                check: Check::FileEquals {
-                    path: format!("/sys/block/vda/vda{number}/size"),
-                    content: (bytes / 512).to_string(),
+                // The one partition of that name, among every block device
+                // the kernel has, as it says it -- each a line of its own,
+                // so that `data:1` is not `data:10`, and a partition, never
+                // a disk -- and its size; none of that name fails.
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "for partition in {BLOCK}/*; do \
+                             grep -qx DEVTYPE=partition \"$partition/uevent\" || continue; \
+                             grep -qx {name} \"$partition/uevent\" || continue; \
+                             [ \"$(cat \"$partition/size\")\" = {sectors} ]; exit; done; exit 1"
+                        ),
+                    ],
                 },
             })
         })
         .collect()
 }
+
+/// Where the kernel describes every block device it has, each disk and each
+/// partition of one, a directory each.
+const BLOCK: &str = "/sys/class/block";

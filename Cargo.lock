@@ -242,6 +242,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-oci",
+ "atomos-pools",
  "atomos-template",
  "atomos-testkit",
  "flate2",

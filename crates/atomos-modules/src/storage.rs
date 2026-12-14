@@ -86,7 +86,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{
-    self, Capability, Changed, Daemon, Device, Kind, Mount, Restart, Service, Timer,
+    self, Capability, Changed, Daemon, Device, Kind, Mount, Restart, Root, Service, Timer, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -702,11 +702,14 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
 /// it; one created whose GUID is not kept is let go again, and fails it too
 /// -- the next start keeps it, as this machine's.
 ///
-/// Run as a user of the moment holding what a creation takes, the right to
-/// administer and to open the disks, with `/dev/zfs` and the disks alone of
-/// the devices, and the directory on the ESP the GUIDs are kept in to write:
-/// `atomos-pools` reads each disk's table, clears what a creation cut short
-/// left on a member, and keeps the GUID.
+/// Run as root ([`Root::Storage`]): the pool's root dataset is root's, never
+/// a uid the next service is given. Holding the right to administer alone,
+/// which every ZFS ioctl asks for whoever asks, with `/dev/zfs` and the disks
+/// alone of the devices, and the directory on the ESP the GUIDs are kept in
+/// to write: `atomos-pools` reads each disk's table, clears what a creation
+/// cut short left on a member, and keeps the GUID. Not the right to override
+/// permissions: root owns every disk's node and, with `umask=0077`, every
+/// file of the ESP.
 fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     let pool = declared.name;
     let script = create(declared);
@@ -719,7 +722,8 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     service.kind = Kind::Standing;
     service.restart = Restart::Never;
     service.early = true;
-    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.user = User::Root(Root::Storage);
+    service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs, Device::Disks];
     // Where `atomos-init` mounted the ESP; `-`: a machine without it starts
     // the unit, and `atomos-pools` says why it creates nothing.
@@ -795,9 +799,10 @@ fn create(declared: &Declared<'_>) -> String {
 /// keep. Then, imported, what a creation a crash cut short may have left
 /// undone, and what a configuration added since: the root's properties set
 /// again, and each of `plain` -- the datasets of the pool that have no key
-/// -- made where it is not there yet. Run as a user of the moment holding
-/// what an import takes, the right to administer and to open the disks,
-/// with `/dev/zfs` and the disks alone of the devices.
+/// -- made where it is not there yet, never mounted by ZFS (`-u`). Run as
+/// root ([`Root::Storage`]), so that each dataset's root is root's, holding
+/// the right to administer alone, with `/dev/zfs` and the disks alone of the
+/// devices: root owns every disk's node, and every file of the ESP it reads.
 fn imported(
     image: &mut Rootfs,
     (pool, external): (&str, bool),
@@ -813,7 +818,8 @@ fn imported(
     service.kind = Kind::Standing;
     service.restart = Restart::Never;
     service.early = true;
-    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.user = User::Root(Root::Storage);
+    service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs, Device::Disks];
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
@@ -874,7 +880,7 @@ fn import((pool, external): (&str, bool), plain: &[String]) -> String {
          {ZFS} set {properties} \"$pool\" || exit 1; \
          for dataset in {plain}; do \
            {ZFS} list -H -o name \"$dataset\" >/dev/null 2>&1 && continue; \
-           {ZFS} create \"$dataset\" || \
+           {ZFS} create -u \"$dataset\" || \
            {{ echo \"<3>$dataset is not made: nothing is mounted from it\"; exit 1; }}; \
          done",
         properties = properties.join(" "),
@@ -927,6 +933,7 @@ fn reserving(
     service.early = true;
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
+    service.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
@@ -1005,7 +1012,9 @@ const SEALED: &str = "sealed";
 ///
 /// A dataset not there yet -- the machine's first start, or one the
 /// configuration added since (Q-370) -- is made with that key, its own
-/// encryption root, read from the credential and kept nowhere. The early
+/// encryption root, read from the credential and kept nowhere, never mounted
+/// by ZFS (`-u`) -- as root ([`Root::Storage`]), so that its root is root's.
+/// The early
 /// key's unit first keeps the early key sealed on the pool where the pool
 /// keeps none: before any dataset is made with it, so that a start cut
 /// short between the two opens the same key at the next.
@@ -1020,6 +1029,8 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     .running(&["/bin/sh", "-c", &script]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
+    // It makes a dataset where one is not there yet, whose root is root's.
+    service.user = User::Root(Root::Storage);
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
     service.credentials = vec![(KEY.to_owned(), socket.to_owned())];
@@ -1055,7 +1066,7 @@ fn load(loading: &Loading<'_>) -> String {
     format!(
         "{keep}for dataset in {}; do \
            if ! {ZFS} list -H -o name \"$dataset\" >/dev/null 2>&1; then \
-             {ZFS} create -o encryption={ENCRYPTION} -o keyformat=raw -o keylocation=prompt \
+             {ZFS} create -u -o encryption={ENCRYPTION} -o keyformat=raw -o keylocation=prompt \
              \"$dataset\" < \"$CREDENTIALS_DIRECTORY/{KEY}\" || exit 1; continue; \
            fi; \
            [ \"$({ZFS} get -H -o value keystatus \"$dataset\")\" = available ] || \
@@ -1148,6 +1159,8 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             service.capabilities = vec![Capability::Administer];
         }
         service.devices = vec![Device::Zfs];
+        service.leaves_nothing =
+            Some("it scrubs, trims or reads the state of a pool, and makes nothing".to_owned());
         service.after = vec![import_unit(pool)];
         systemd::install(image, &service)?;
         systemd::timer(

@@ -315,6 +315,79 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
     );
 }
 
+/// Whether `check`, a claim of a pool's partition, holds where the kernel
+/// has the block devices `devices` -- each its name in the kernel's, what
+/// kind it is, its own name and its size in sectors -- as sysfs describes
+/// them, under a directory of the call's own.
+fn holds_on(check: &Check, devices: &[(&str, &str, &str, u64)]) -> bool {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-partition-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path().join("block");
+    for (device, kind, name, size) in devices {
+        let place = at.join(device);
+        std::fs::create_dir_all(&place).expect("its place");
+        std::fs::write(
+            place.join("uevent"),
+            format!("DEVNAME={device}\nDEVTYPE={kind}\nPARTNAME={name}\n"),
+        )
+        .expect("written");
+        std::fs::write(place.join("size"), format!("{size}\n")).expect("written");
+    }
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let script = argv[2].replace("/sys/class/block", &at.display().to_string());
+    assert_ne!(script, argv[2], "the claim reads every block device");
+    std::process::Command::new(&argv[0])
+        .args([&argv[1], &script])
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
+/// That `check`, the claim of the partition of an 8 GiB pool `data`, holds
+/// on the partition the build named its first member, on whichever disk it
+/// is, at its size -- and on nothing else.
+fn found_wherever_it_is(check: &Check) {
+    let sectors = 8_u64 * 1024 * 1024 * 1024 / 512;
+    let part = |device, name, size| (device, "partition", name, size);
+    let slots = [
+        ("vda", "disk", "", 10_000_000),
+        part("vda1", "EFI System", 1_048_576),
+        part("vda2", "atomos_20261214T0900Z", 4_194_304),
+        part("vda3", "atomos_20261214T0900Z_verity", 524_288),
+        part("vda4", "_empty", 4_194_304),
+        part("vda5", "_empty", 524_288),
+    ];
+    let disk = |member: (&'static str, &'static str, &'static str, u64)| {
+        let mut disk = slots.to_vec();
+        disk.push(member);
+        disk
+    };
+    assert!(holds_on(check, &disk(part("vda6", "data:1", sectors))));
+    // Wherever it is: the second, as the layout before the slots had it; on
+    // a disk of its own; on a SCSI disk.
+    assert!(holds_on(
+        check,
+        &[slots[1], part("vda2", "data:1", sectors)]
+    ));
+    for (device, member) in [("vdb", "vdb1"), ("sda", "sda1")] {
+        let mut devices = slots.to_vec();
+        devices.push((device, "disk", "", sectors + 4096));
+        devices.push(part(member, "data:1", sectors));
+        assert!(holds_on(check, &devices), "{member}");
+    }
+    // Another size, another pool's, a name that only starts with its, a
+    // device of that name that is no partition, or no member at all, fails.
+    assert!(!holds_on(check, &disk(part("vda6", "data:1", sectors / 2))));
+    assert!(!holds_on(check, &disk(part("vda6", "more:1", sectors))));
+    assert!(!holds_on(check, &disk(part("vda6", "data:10", sectors))));
+    assert!(!holds_on(check, &disk(("dm-0", "disk", "data:1", sectors))));
+    assert!(!holds_on(check, &slots));
+}
+
 #[test]
 fn a_virtual_machine_claims_its_console_and_its_disk() {
     let claims = derive(&config(indoc! {"
@@ -350,17 +423,14 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
         ("/proc/cmdline", "console=ttyS0")
     );
 
-    // The pool's partition is the one after the ESP, at the size the image
-    // gave it, in the kernel's 512-byte sectors -- and the claim points at the
-    // line the size was written on.
+    // The pool's partition is the one the build named its first member,
+    // wherever the table puts it -- after the ESP and the two slots, vda6,
+    // today -- at the size the image gave it, in the kernel's 512-byte
+    // sectors; and the claim points at the line the size was written on.
     let partition = find("target:vm/partition/data");
-    let Check::FileEquals { path, content } = &partition.check else {
-        panic!("a file claim");
-    };
-    assert_eq!(path, "/sys/block/vda/vda2/size");
-    assert_eq!(content, &(8_u64 * 1024 * 1024 * 1024 / 512).to_string());
     assert_eq!(partition.origin.field, "vm.pools.size");
     assert_eq!(partition.origin.line, Some(12));
+    found_wherever_it_is(&partition.check);
 
     // And it claims no firmware blobs, which a virtual machine is built without
     // (Q-068) -- the booted machine is what found this claim being made of it.

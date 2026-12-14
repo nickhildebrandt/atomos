@@ -26,6 +26,36 @@ give	atomos-restore-data.service	key	backup-ssh
 give	atomos-restore-data.service	repository	backup-repository
 give	atomos-restore-check-data.service	key	backup-ssh
 give	atomos-restore-check-data.service	repository	backup-repository
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-restore:x:944:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-restore:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-restore:x:944:944:atomos-restore:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-restore:!:::::::
 == /etc/systemd/system/atomos-backup-data.service  file, 0644, 0:0
 # Written by atomos: the atomos-backup-data service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -100,6 +130,7 @@ Type=oneshot
 ExecStart=/usr/lib/atomos/release-a-backup data everything
 Restart=no
 DynamicUser=yes
+X-AtomosLeavesNothing=it destroys snapshots and a check's dataset, and makes nothing
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -147,10 +178,11 @@ RequiresMountsFor=/srv /var/log/journal /var/lib/atomos-keyring/vault
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/prepare-a-backup data snapshots
+ExecStart=/usr/lib/atomos/prepare-a-backup data
 ExecStopPost=/usr/lib/atomos/release-a-backup data snapshots
 Restart=no
 DynamicUser=yes
+X-AtomosLeavesNothing=it takes snapshots, which own no directory, and lets them go as it stops
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -195,7 +227,8 @@ After=network-online.target atomos-keyring.service atomos-pool-import-data.servi
 Type=oneshot
 ExecStart=/usr/lib/atomos/restore-a-pool data --check
 Restart=no
-DynamicUser=yes
+User=atomos-restore
+Group=atomos-restore
 LoadCredential=key:/run/atomos-keyring/give
 LoadCredential=repository:/run/atomos-keyring/give
 CacheDirectory=atomos-restore-check-data
@@ -242,10 +275,13 @@ After=atomos-pool-import-data.service atomos-backup-release-data.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/prepare-a-backup data staging
+ExecStart=/usr/lib/atomos/stage-a-restore-check data
 ExecStopPost=/usr/lib/atomos/release-a-backup data staging
 Restart=no
-DynamicUser=yes
+# As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -290,7 +326,8 @@ RequiresMountsFor=/srv /var/log/journal /var/lib/atomos-keyring/vault
 Type=oneshot
 ExecStart=/usr/lib/atomos/restore-a-pool data
 Restart=no
-DynamicUser=yes
+User=atomos-restore
+Group=atomos-restore
 LoadCredential=key:/run/atomos-keyring/give
 LoadCredential=repository:/run/atomos-keyring/give
 CacheDirectory=atomos-restore-data
@@ -457,35 +494,24 @@ held=$(restic -o sftp.command="$ssh" snapshots --json --host "$machine" | tr '{'
 echo "the pool $pool is backed up as $made, read from its datasets' snapshots alone, each mounted read-only at $at:$mounted; the repository holds $held snapshots of $machine"
 == /usr/lib/atomos/prepare-a-backup  file, 0755, 0:0
 #!/bin/sh
-# Written by atomos: makes on a pool what its backup reads -- its datasets'
-# snapshots, all at one moment -- or what a restore's check writes, once
-# what one cut short left is let go (V6, M19.6).
+# Written by atomos: takes on a pool what its backup reads -- its datasets'
+# snapshots, all at one moment -- once what one cut short left is let go
+# (V6, M19.6).
 # Changes here are replaced on the next build; change the configuration instead.
 set -eu
 pool=$1
-what=$2
-case $what in
-    snapshots)
-        /usr/lib/atomos/release-a-backup "$pool" snapshots
-        set --
-        while read -r name place; do
-            case $name in '#'*|'') continue ;; esac
-            set -- "$@" "$pool/$name@atomos-backup"
-        done < "/etc/atomos/backup/datasets/$pool"
-        [ "$#" -gt 0 ] || { echo "<3>the pool $pool lists no dataset to back up"; exit 1; }
-        # Every dataset at one moment: ZFS takes the snapshots one command
-        # names atomically, each service's data as it stood together with
-        # every other's.
-        zfs snapshot "$@"
-        echo "the datasets of $pool are snapshotted at one moment: $*" ;;
-    staging)
-        /usr/lib/atomos/release-a-backup "$pool" staging
-        # On the pool, which has the room, under a key of the moment written
-        # nowhere: what a check cut short leaves there, nobody reads.
-        head -c 32 /dev/urandom | zfs create -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt -o mountpoint=legacy "$pool/atomos-restore-check"
-        echo "the dataset $pool/atomos-restore-check is made, under a key of the moment" ;;
-    *) echo "<3>$what is neither snapshots nor staging"; exit 2 ;;
-esac
+/usr/lib/atomos/release-a-backup "$pool" snapshots
+set --
+while read -r name place; do
+    case $name in '#'*|'') continue ;; esac
+    set -- "$@" "$pool/$name@atomos-backup"
+done < "/etc/atomos/backup/datasets/$pool"
+[ "$#" -gt 0 ] || { echo "<3>the pool $pool lists no dataset to back up"; exit 1; }
+# Every dataset at one moment: ZFS takes the snapshots one command
+# names atomically, each service's data as it stood together with
+# every other's.
+zfs snapshot "$@"
+echo "the datasets of $pool are snapshotted at one moment: $*"
 == /usr/lib/atomos/release-a-backup  file, 0755, 0:0
 #!/bin/sh
 # Written by atomos: takes away what a backup run or a restore's check made
@@ -583,3 +609,15 @@ while read -r name place; do
     fi
     echo "the dataset $name of $pool restores from the newest backup, every file verified and every path the backup lists there"
 done < "$list"
+== /usr/lib/atomos/stage-a-restore-check  file, 0755, 0:0
+#!/bin/sh
+# Written by atomos: makes on a pool the dataset a restore's check writes,
+# once what one cut short left is let go (V6, M19.6).
+# Changes here are replaced on the next build; change the configuration instead.
+set -eu
+pool=$1
+/usr/lib/atomos/release-a-backup "$pool" staging
+# On the pool, which has the room, under a key of the moment written
+# nowhere: what a check cut short leaves there, nobody reads.
+head -c 32 /dev/urandom | zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt -o mountpoint=legacy "$pool/atomos-restore-check"
+echo "the dataset $pool/atomos-restore-check is made, under a key of the moment"

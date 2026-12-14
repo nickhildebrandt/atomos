@@ -388,7 +388,8 @@ fn units(written: &[(&str, bool)], shipped: &[(&str, &str)]) -> Rootfs {
     for (name, as_a_file) in written {
         let path = format!("/etc/systemd/system/{name}");
         if *as_a_file {
-            tree.put(&path, Entry::file("[Service]\n", 0o644))
+            // Root, in a PID namespace of its own.
+            tree.put(&path, Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644))
                 .expect("written");
         } else {
             tree.link(&path, "/usr/lib/systemd/system/ssh.service")
@@ -596,6 +597,13 @@ fn starting(units: &[(&str, &str)]) -> Rootfs {
         Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
     )
     .expect("shipped");
+    // Every service of root's in a PID namespace of its own, by the drop-in
+    // systemd reads for each.
+    tree.put(
+        "/etc/systemd/system/service.d/00-pids.conf",
+        Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644),
+    )
+    .expect("written");
     for (path, contents) in units {
         tree.put(
             &format!("/etc/systemd/system/{path}"),
@@ -743,5 +751,361 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
             "{carries:?}"
         );
         assert!(carries.to_string().contains("/etc/"), "{carries}");
+    }
+}
+
+/// A tree of these unit files and drop-ins, each at its path under the
+/// tree's root: a unit written for the machine, or a package's.
+fn unit_files(files: &[(&str, &str)]) -> Rootfs {
+    let mut tree = Rootfs::new();
+    for (path, contents) in files {
+        tree.put(path, Entry::file(*contents, 0o644))
+            .expect("written");
+    }
+    tree
+}
+
+/// What the rules of who a service runs as say of a tree of `files`: the
+/// unit and what it may do, or nothing.
+fn what_is_left_behind(files: &[(&str, &str)]) -> Option<(String, String)> {
+    match audit::who_the_services_run_as(&unit_files(files)) {
+        Ok(()) => None,
+        Err(audit::Carries::LeftBehind { unit, what }) => Some((unit, what)),
+        Err(other) => panic!("refused for something else: {other}"),
+    }
+}
+
+/// Where a unit written for the machine is, and a package's.
+const WRITTEN: &str = "/etc/systemd/system";
+const SHIPPED: &str = "/usr/lib/systemd/system";
+
+#[test]
+fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
+    let site = format!("{WRITTEN}/site.service");
+    let moment =
+        |lines: &str| format!("[Unit]\nDescription=x\n\n[Service]\nDynamicUser=yes\n{lines}");
+    // A path beside its own directories, however it is said; /dev/zfs, by
+    // its path or by its class.
+    for (lines, what) in [
+        ("ReadWritePaths=/srv/data\n", "may write /srv/data"),
+        ("ReadWritePaths=-/srv/data\n", "may write /srv/data"),
+        (
+            "ReadWritePaths=\"/srv/my data\"\n",
+            "may write /srv/my data",
+        ),
+        ("ReadWritePaths='/srv/my data'\n", "may write /srv/my data"),
+        ("ReadWritePaths=/srv/my\\ data\n", "may write /srv/my data"),
+        (
+            "StateDirectory=site\nReadWritePaths=/var/lib/site  /srv\n",
+            "may write /srv,",
+        ),
+        (
+            "ReadWritePaths=/var/lib/other\n",
+            "may write /var/lib/other",
+        ),
+        (
+            "StateDirectory=site\nReadWritePaths=/var/lib/sites\n",
+            "may write /var/lib/sites",
+        ),
+        (
+            "ReadWritePaths=/var/lib/site \\\n  /srv\n",
+            "may write /var/lib/site",
+        ),
+        ("BindPaths=/srv:/data\n", "may write /srv"),
+        ("DeviceAllow=/dev/zfs rw\n", "may open /dev/zfs"),
+        ("DeviceAllow=char-misc rw\n", "may open /dev/zfs"),
+    ] {
+        let refused =
+            what_is_left_behind(&[(&site, &moment(lines))]).unwrap_or_else(|| panic!("{lines}"));
+        assert_eq!(refused.0, site, "{lines}");
+        assert!(refused.1.starts_with(what), "{lines}: {}", refused.1);
+    }
+    // A package's unit, and one a drop-in of the machine's -- the unit's
+    // own, its prefix's, or every service's -- makes a user of the moment.
+    let packaged = format!("{SHIPPED}/thing-worker.service");
+    let plain = "[Service]\nExecStart=/usr/bin/true\nReadWritePaths=/srv\n";
+    assert!(what_is_left_behind(&[(&packaged, &moment("ReadWritePaths=/srv\n"))]).is_some());
+    for drop_in in [
+        "thing-worker.service.d/a.conf",
+        "thing-.service.d/a.conf",
+        "service.d/a.conf",
+    ] {
+        let refused = what_is_left_behind(&[
+            (&packaged, plain),
+            (
+                &format!("{WRITTEN}/{drop_in}"),
+                "[Service]\nDynamicUser=yes\n",
+            ),
+        ]);
+        assert_eq!(
+            refused,
+            Some((
+                packaged.clone(),
+                "may write /srv, beside its own directories".to_owned()
+            )),
+            "{drop_in}"
+        );
+    }
+    let said =
+        audit::who_the_services_run_as(&unit_files(&[(&site, &moment("ReadWritePaths=/srv\n"))]))
+            .expect_err("refused")
+            .to_string();
+    assert!(said.contains("X-AtomosLeavesNothing="), "{said}");
+    assert!(said.contains("the next such service it starts"), "{said}");
+}
+
+#[test]
+fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
+    let site = format!("{WRITTEN}/site.service");
+    for lines in [
+        // Its own directories, and what is below them.
+        "StateDirectory=site\nReadWritePaths=/var/lib/site /var/lib/site/x -/var/lib/private/site\n",
+        "CacheDirectory=site\nLogsDirectory=site:link\nReadWritePaths=/var/cache/site /var/log/site\n",
+        "RuntimeDirectory=site\nReadWritePaths=/run/site\n",
+        // What says why it makes nothing that outlasts it.
+        "X-AtomosLeavesNothing=it takes snapshots\nDeviceAllow=/dev/zfs rw\nReadWritePaths=/srv\n",
+        // Taken back, by an empty assignment.
+        "ReadWritePaths=/srv\nReadWritePaths=\nDeviceAllow=/dev/zfs rw\nDeviceAllow=\n",
+        // No user of the moment after all: root, in a PID namespace of its
+        // own.
+        "DynamicUser=no\nPrivatePIDs=yes\nReadWritePaths=/srv\n",
+        // Not in the service's section, and a comment.
+        "# ReadWritePaths=/srv\n[Install]\nReadWritePaths=/srv\n",
+    ] {
+        let unit = format!("[Service]\nDynamicUser=yes\n{lines}");
+        assert_eq!(what_is_left_behind(&[(&site, &unit)]), None, "{lines}");
+    }
+    // An account of its own owns what it leaves.
+    assert_eq!(
+        what_is_left_behind(&[(&site, "[Service]\nUser=site\nReadWritePaths=/srv\n")]),
+        None
+    );
+    // The machine's unit of a name decides it, over a package's; a link
+    // there -- the unit masked -- is read by nobody.
+    let packaged = format!("{SHIPPED}/site.service");
+    let leaving = "[Service]\nDynamicUser=yes\nReadWritePaths=/srv\n";
+    assert_eq!(
+        what_is_left_behind(&[(&packaged, leaving), (&site, "[Service]\nUser=site\n")]),
+        None
+    );
+    // What is no drop-in -- another file's name, a directory's below -- is
+    // not read.
+    assert_eq!(
+        what_is_left_behind(&[
+            (&packaged, "[Service]\nExecStart=/usr/bin/true\n"),
+            (&format!("{WRITTEN}/site.service.d/a.conf.off"), leaving),
+            (&format!("{WRITTEN}/site.service.d/older/a.conf"), leaving),
+        ]),
+        None
+    );
+    let mut masked = unit_files(&[(&packaged, leaving)]);
+    masked.link(&site, "/dev/null").expect("masked");
+    assert!(audit::who_the_services_run_as(&masked).is_ok());
+    // And a drop-in of the machine's over a package's of the same name.
+    assert_eq!(
+        what_is_left_behind(&[
+            (&packaged, "[Service]\nExecStart=/usr/bin/true\n"),
+            (&format!("{SHIPPED}/site.service.d/a.conf"), leaving),
+            (
+                &format!("{WRITTEN}/site.service.d/a.conf"),
+                "[Service]\nUser=site\n"
+            ),
+        ]),
+        None
+    );
+}
+
+#[test]
+fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
+    // The keyring takes a process of root's in the unit for systemd setting
+    // its credentials up: the unit's own program may not be one that can
+    // ask it.
+    let unit = format!("{WRITTEN}/atomos-pool-key-data.service");
+    let given = |lines: &str| {
+        audit::who_the_services_run_as(&unit_files(&[(
+            &unit,
+            &format!(
+                "[Service]\nPrivatePIDs=yes\nLoadCredential=key:/run/atomos-keyring/give\n{lines}"
+            ),
+        )]))
+    };
+    for lines in [
+        "",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "RestrictAddressFamilies=AF_INET AF_INET6\nRestrictAddressFamilies=AF_UNIX\n",
+        "RestrictAddressFamilies=~AF_INET\n",
+        "RestrictAddressFamilies=none\nRestrictAddressFamilies=\n",
+        "RestrictAddressFamilies=~AF_INET\nRestrictAddressFamilies=AF_UNIX\n",
+        // Emptied, the list is of whatever the next assignment says.
+        "RestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=~AF_UNIX\n\
+         RestrictAddressFamilies=~AF_INET\n",
+        "User=root\nRestrictAddressFamilies=AF_UNIX\n",
+        "User=0\nDynamicUser=no\n",
+    ] {
+        let Err(audit::Carries::RootAsksTheKeyring {
+            unit: named,
+            credential,
+            socket,
+        }) = given(lines)
+        else {
+            panic!("{lines}: refused");
+        };
+        assert_eq!(
+            (named.as_str(), credential.as_str(), socket),
+            (unit.as_str(), "key", "/run/atomos-keyring/give"),
+            "{lines}"
+        );
+    }
+    let said = given("").expect_err("refused").to_string();
+    assert!(said.contains("RestrictAddressFamilies=none"), "{said}");
+    // No socket of the family, or not root.
+    for lines in [
+        "RestrictAddressFamilies=none\n",
+        "RestrictAddressFamilies=AF_INET\n",
+        "RestrictAddressFamilies=~AF_UNIX\n",
+        "RestrictAddressFamilies=AF_UNIX AF_INET\nRestrictAddressFamilies=~AF_UNIX\n",
+        "RestrictAddressFamilies=~AF_UNIX AF_INET\nRestrictAddressFamilies=AF_INET\n",
+        "User=atomos-restore\n",
+        "DynamicUser=yes\n",
+    ] {
+        assert!(given(lines).is_ok(), "{lines}");
+    }
+    // The early keyring's socket is the keyring's too; a credential from
+    // anywhere else is no keyring's.
+    let early = unit_files(&[(
+        &unit,
+        "[Service]\nLoadCredentialEncrypted=key:/run/atomos-early/give\n",
+    )]);
+    assert!(matches!(
+        audit::who_the_services_run_as(&early),
+        Err(audit::Carries::RootAsksTheKeyring {
+            socket: "/run/atomos-early/give",
+            ..
+        })
+    ));
+    let elsewhere = unit_files(&[(
+        &unit,
+        "[Service]\nPrivatePIDs=yes\nLoadCredential=key:/etc/atomos/key\n",
+    )]);
+    assert!(audit::who_the_services_run_as(&elsewhere).is_ok());
+}
+
+#[test]
+fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() {
+    // kill(-1) from root reaches every process of root's: the keyring, and
+    // PID 1, which reboots on SIGINT.
+    let unit = format!("{WRITTEN}/atomos-pool-import-data.service");
+    let said = |lines: &str| {
+        audit::who_the_services_run_as(&unit_files(&[(
+            &unit,
+            &format!("[Unit]\nDescription=x\n\n[Service]\nRestrictAddressFamilies=none\n{lines}"),
+        )]))
+    };
+    for lines in [
+        "",
+        "PrivatePIDs=no\n",
+        "User=root\n",
+        "User=0\nDynamicUser=no\n",
+        // Taken back by a later assignment.
+        "PrivatePIDs=yes\nPrivatePIDs=no\n",
+        // A declaration that says nothing is none.
+        "X-AtomosMachinePIDs=\n",
+        "X-AtomosMachinePIDs=   \n",
+        // Not in the service's section.
+        "[Install]\nPrivatePIDs=yes\n",
+    ] {
+        let Err(audit::Carries::RootSharesProcesses { unit: named }) = said(lines) else {
+            panic!("{lines}: refused");
+        };
+        assert_eq!(named, unit, "{lines}");
+    }
+    let refused = said("").expect_err("refused").to_string();
+    assert!(refused.contains("PrivatePIDs=yes"), "{refused}");
+    assert!(refused.contains("X-AtomosMachinePIDs="), "{refused}");
+    assert!(refused.contains("PID 1"), "{refused}");
+    // Its own namespace, in any of the ways systemd reads yes; a reason it
+    // needs the machine's; or no root at all.
+    for lines in [
+        "PrivatePIDs=yes\n",
+        "PrivatePIDs=true\n",
+        "PrivatePIDs=1\n",
+        "PrivatePIDs=no\nPrivatePIDs=on\n",
+        "X-AtomosMachinePIDs=it reads who asks it from /proc/<pid>\n",
+        "DynamicUser=yes\n",
+        "User=atomos-restore\n",
+    ] {
+        assert!(said(lines).is_ok(), "{lines}");
+    }
+    // And a drop-in of the machine's over the unit counts as systemd reads
+    // it: given, and taken.
+    let over = |drop_in: &str| {
+        audit::who_the_services_run_as(&unit_files(&[
+            (&unit, "[Service]\nRestrictAddressFamilies=none\n"),
+            (&format!("{unit}.d/50-x.conf"), drop_in),
+        ]))
+    };
+    assert!(over("[Service]\nPrivatePIDs=yes\n").is_ok());
+    let pidded = format!("{WRITTEN}/b.service");
+    assert!(matches!(
+        audit::who_the_services_run_as(&unit_files(&[
+            (&pidded, "[Service]\nPrivatePIDs=yes\n"),
+            (
+                &format!("{pidded}.d/50-x.conf"),
+                "[Service]\nPrivatePIDs=no\n"
+            ),
+        ])),
+        Err(audit::Carries::RootSharesProcesses { .. })
+    ));
+    // A package's unit is the package's: Debian runs its own as root.
+    let packaged = format!("{SHIPPED}/systemd-journald.service");
+    assert!(
+        audit::who_the_services_run_as(&unit_files(&[(
+            &packaged,
+            "[Service]\nExecStart=/usr/lib/systemd/systemd-journald\n"
+        )]))
+        .is_ok()
+    );
+    // The rule runs as part of the audit of the whole tree.
+    assert!(matches!(
+        audit::fit_to_ship(&unit_files(&[(&unit, "[Service]\nExecStart=\n")])),
+        Err(audit::Carries::RootSharesProcesses { .. })
+    ));
+}
+
+#[test]
+fn the_finished_image_is_asked_who_its_services_run_as() {
+    // The rules run as part of the audit of the whole tree.
+    let image = unit_files(&[(
+        &format!("{WRITTEN}/site.service"),
+        "[Service]\nDynamicUser=yes\nReadWritePaths=/srv\n",
+    )]);
+    assert!(matches!(
+        audit::fit_to_ship(&image),
+        Err(audit::Carries::LeftBehind { .. })
+    ));
+}
+
+proptest::proptest! {
+    /// Whatever a unit file and a drop-in over it say -- a package's are
+    /// read as they come -- the rules of who a service runs as answer, and
+    /// never panic; and a unit that says why it leaves nothing behind is
+    /// never one that leaves something behind.
+    #[test]
+    fn any_unit_is_read_and_a_declaration_always_holds(
+        unit in "(\\PC|\n|\\\\|=|\\[Service\\]|DynamicUser=yes|ReadWritePaths=|DeviceAllow=/dev/zfs){0,40}",
+        drop_in in "(\\PC|\n|\\\\|=|\\[Service\\]|RestrictAddressFamilies=~?|LoadCredential=k:/run/atomos-keyring/give){0,40}",
+    ) {
+        let unit_path = format!("{WRITTEN}/a-b.service");
+        let drop_in_path = format!("{SHIPPED}/a-.service.d/x.conf");
+        let _ = audit::who_the_services_run_as(&unit_files(&[
+            (&unit_path, &unit),
+            (&drop_in_path, &drop_in),
+        ]));
+        let declared = format!("{unit}\n\n[Service]\nX-AtomosLeavesNothing=it makes nothing\n");
+        let said = audit::who_the_services_run_as(&unit_files(&[(&unit_path, &declared)]));
+        proptest::prop_assert!(
+            !matches!(said, Err(audit::Carries::LeftBehind { .. })),
+            "{said:?}"
+        );
     }
 }

@@ -310,7 +310,13 @@ mod tests {
             ),
             "{writer}"
         );
-        assert!(!starter.contains("PrivatePIDs"), "{starter}");
+        // The starter and the fallback, root's too, each in a PID namespace
+        // of its own (§12b), though every command of theirs runs outside it.
+        assert!(
+            starter.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
+            "{starter}"
+        );
+        assert!(!starter.contains("ReadOnlyPaths=/dev"), "{starter}");
         assert!(fetcher.contains("\nRuntimeMaxSec=1d\n"), "{fetcher}");
         // A version on trial whose boot did not complete within the trial
         // window is started again, and nothing else is.
@@ -319,6 +325,10 @@ mod tests {
             unit("atomos-update-fallback.timer"),
         );
         assert!(fallback.ends_with(UPDATE_CONFINED), "{fallback}");
+        assert!(
+            fallback.contains("\nRestrictAddressFamilies=AF_UNIX\nPrivatePIDs=yes\n"),
+            "{fallback}"
+        );
         assert!(
             fallback.contains(
                 "\nExecCondition=+/bin/sh -c '[ \"$$(/usr/lib/systemd/systemd-bless-boot \

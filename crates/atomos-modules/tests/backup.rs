@@ -127,14 +127,17 @@ fn a_backup_s_power_over_the_pool_is_a_unit_s_that_reaches_no_network_and_restic
             "RequiresMountsFor=/srv /var/log/journal /var/lib/atomos-keyring/vault\n",
             "Type=oneshot\n",
             "RemainAfterExit=yes\n",
-            "ExecStart=/usr/lib/atomos/prepare-a-backup data snapshots\n",
+            "ExecStart=/usr/lib/atomos/prepare-a-backup data\n",
             "ExecStopPost=/usr/lib/atomos/release-a-backup data snapshots\n",
+            "DynamicUser=yes\n",
             "PrivateNetwork=yes\n",
             "RestrictAddressFamilies=none\n",
             "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
             "DeviceAllow=/dev/zfs rw\n",
         ],
-        &["LoadCredential=", "WantedBy=", "@mount"],
+        // A snapshot belongs to nobody: taking one makes nothing a user
+        // owns, so the user of the moment stays.
+        &["LoadCredential=", "WantedBy=", "@mount", "User=root"],
     );
     // Each snapshot mounted read-only by systemd, bound to that unit.
     for (name, escaped) in [
@@ -216,10 +219,21 @@ fn a_pool_is_restored_by_units_nothing_starts_and_its_check_lets_go_what_it_made
             "nothing starts it:\n{written}"
         );
     }
+    // An account of its own (§12b): never root, which reaching the target
+    // could reach systemd as, and never a user of the moment, whose uid the
+    // next service is given with what a restore cut short left. With the
+    // powers giving each file its owner takes, which restic, run by anybody
+    // but root, would otherwise go on without, said by nothing.
     let restore = text(&image, "/etc/systemd/system/atomos-restore-data.service");
-    assert!(
-        restore.contains("ReadWritePaths=/srv /var/log/journal /var/lib/atomos-keyring/vault\n"),
-        "{restore}"
+    written_with(
+        &restore,
+        &[
+            "ReadWritePaths=/srv /var/log/journal /var/lib/atomos-keyring/vault\n",
+            "User=atomos-restore\nGroup=atomos-restore\n",
+            "CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER \
+             CAP_FSETID\n",
+        ],
+        &["DynamicUser="],
     );
     // The check split as the backup is: the dataset it restores into made
     // and destroyed by a unit that reaches no network, mounted by systemd,
@@ -232,13 +246,14 @@ fn a_pool_is_restored_by_units_nothing_starts_and_its_check_lets_go_what_it_made
         &staging,
         &[
             "StopWhenUnneeded=yes\n",
-            "ExecStart=/usr/lib/atomos/prepare-a-backup data staging\n",
+            "ExecStart=/usr/lib/atomos/stage-a-restore-check data\n",
             "ExecStopPost=/usr/lib/atomos/release-a-backup data staging\n",
+            "User=root\nGroup=root\n",
             "PrivateNetwork=yes\n",
             "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
             "DeviceAllow=/dev/zfs rw\n",
         ],
-        &["LoadCredential=", "WantedBy="],
+        &["LoadCredential=", "WantedBy=", "DynamicUser="],
     );
     let mount = text(
         &image,
@@ -263,15 +278,54 @@ fn a_pool_is_restored_by_units_nothing_starts_and_its_check_lets_go_what_it_made
         &[
             "Requires=run-atomos\\x2drestore\\x2dcheck-data.mount\n",
             "ReadWritePaths=/run/atomos-restore-check/data\n",
+            "User=atomos-restore\nGroup=atomos-restore\n",
+            "CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID\n",
             "SystemCallFilter=~@mount\n",
         ],
         &[
+            "DynamicUser=",
             "CAP_SYS_ADMIN",
             "DeviceAllow=",
             "ExecStopPost=",
             "SystemCallFilter=@mount",
         ],
     );
+}
+
+#[test]
+fn the_restore_s_account_is_made_and_the_keyring_is_asked_by_systemd_alone() {
+    let image = build_machine(&source("passphrase"));
+    // Made through the account module: a service account, no way in.
+    let passwd = text(&image, "/etc/passwd");
+    let line = passwd
+        .lines()
+        .find(|line| line.starts_with("atomos-restore:"))
+        .unwrap_or_else(|| panic!("no account in:\n{passwd}"));
+    let fields: Vec<&str> = line.split(':').collect();
+    assert_eq!(
+        (fields[4], fields[5], fields[6]),
+        ("atomos-restore", "/nonexistent", "/usr/sbin/nologin"),
+        "{line}"
+    );
+    let uid: u32 = fields[2].parse().expect("a number");
+    assert!((100..1000).contains(&uid), "{line}");
+    // Every unit the keyring gives a credential to is one whose own program
+    // cannot ask it again as root -- the keyring's assumption about who
+    // asks (atomos-keyring's give) -- and no user of the moment leaves
+    // anything behind: the image's audit of who its services run as.
+    atomos_engine::audit::who_the_services_run_as(&image)
+        .unwrap_or_else(|carried| panic!("{carried}"));
+    // A restore given back to root is what that audit refuses.
+    let path = "/etc/systemd/system/atomos-restore-check-data.service";
+    let mut rooted = image;
+    let unit = text(&rooted, path).replace("User=atomos-restore\nGroup=atomos-restore\n", "");
+    rooted.write(path, unit.as_bytes(), 0o644).expect("written");
+    let Err(atomos_engine::audit::Carries::RootAsksTheKeyring { unit, socket, .. }) =
+        atomos_engine::audit::who_the_services_run_as(&rooted)
+    else {
+        panic!("a restore of root's that reaches the network is refused");
+    };
+    assert_eq!((unit.as_str(), socket), (path, "/run/atomos-keyring/give"));
 }
 
 #[test]
@@ -286,6 +340,16 @@ fn the_backup_s_programs_are_written_whole() {
     let preparing = text(&image, "/usr/lib/atomos/prepare-a-backup");
     assert!(preparing.contains("zfs snapshot \"$@\""), "{preparing}");
     assert!(!preparing.contains("restic"), "{preparing}");
+    // Taking snapshots and making a dataset are two programs: the one that
+    // takes them runs as a user of the moment, which never makes a dataset.
+    assert!(!preparing.contains("zfs create"), "{preparing}");
+    let staging = text(&image, "/usr/lib/atomos/stage-a-restore-check");
+    assert!(
+        staging.contains("zfs create -u -o encryption=aes-256-gcm"),
+        "{staging}"
+    );
+    assert!(!staging.contains("zfs snapshot"), "{staging}");
+    assert!(!staging.contains('@'), "{staging}");
     let restoring = text(&image, "/usr/lib/atomos/restore-a-pool");
     assert!(
         restoring.contains("--delete --overwrite always"),
@@ -361,6 +425,7 @@ fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
         "/etc/systemd/system/atomos-backup-snapshot-data.service",
         "/usr/lib/atomos/backup-a-pool",
         "/usr/lib/atomos/prepare-a-backup",
+        "/usr/lib/atomos/stage-a-restore-check",
         "/usr/lib/atomos/release-a-backup",
         "/etc/atomos/backup/datasets/data",
     ] {

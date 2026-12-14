@@ -149,6 +149,8 @@ fn a_configuration_becomes_a_machine_that_starts() {
         "storage:integrity/system",
         "storage:reserved/system",
         "storage:mounted/srv",
+        "storage:owned/srv",
+        "storage:owned/var/log/journal",
         "journal:dataset",
         "journal:boot_kept",
     ] {
@@ -679,6 +681,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         "backup:from_snapshots/data",
         "backup:unprivileged/data",
         "backup:restorable/data",
+        "backup:restorer/data",
         "backup:scheduled/data",
         "backup:target",
         "backup:host_key",
@@ -1866,6 +1869,7 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
         "backup:released/data",
         "backup:from_snapshots/data",
         "backup:unprivileged/data",
+        "backup:restorer/data",
         "backup:checkpointed",
         "backup:postgres_whole",
     ] {

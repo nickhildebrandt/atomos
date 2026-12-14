@@ -2786,10 +2786,61 @@ services: the keyring, the dynamic DNS client and whatever comes next each reach
 for exactly one secret and one socket (Q-019), and an account bounded the same
 way every time is what makes that sentence checkable.
 
+Where a service of atomos's own owns nothing that outlasts it, it runs as a
+**user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing
+behind**: its uid is handed to the next service systemd starts, so whatever
+it left would be that one's. It writes the directories systemd makes for
+it, and it makes no pool and no dataset — ZFS gives a filesystem's root to
+whoever makes it. One that reaches ZFS, or may write a path beside its own
+directories, says why it makes nothing that outlasts it, positively, in its
+unit (`X-AtomosLeavesNothing=`, the unit module's `leaves_nothing`): a
+declaration a reviewer reads, never a reading of its scripts. A service that
+must own what it leaves runs as a service account of its own, made through
+the `account` module — the backup's restore as `atomos-restore`. **Root is
+only ever without a network**: where there is no other way, a service runs as
+root, and that is a **case**, never a name — a closed list in the unit
+module, each argued there and said in the unit it writes: today one, what
+makes a pool or a dataset. Root adds
+ownership and nothing else; its powers stay the capabilities it is granted,
+under the whole baseline, and it opens no socket of any family
+(`RestrictAddressFamilies=none`). systemd and D-Bus take any process of
+root's that reaches them for an administrator, whatever its capabilities,
+and the keyring takes a process of root's in a unit for systemd setting
+that unit's credentials up. **Root signals nobody**: each process of a unit
+of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),
+since `kill(2)` lets root signal every process of root's -- the keyring and
+PID 1 among them -- capability or none; so root runs only what runs to its
+end, as the first of a PID namespace is given no signal it has no handler
+for. A unit of root's that needs the machine's process numbers says why
+(`X-AtomosMachinePIDs=`): the keyring, which finds who asks it in
+`/proc/<pid>`, and the serial line's password agent.
+
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and
 a group of its own by construction. A test asserts each of the six, because a
-pattern nobody checks is a habit.
+pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
+named user; root with a socket of any family; a user of the moment that
+reaches ZFS or may write a path beside its own directories without its
+declaration; and, as a second guard whatever it declares, one whose commands
+— or a script of atomos's own the same step wrote — run `zpool create` or
+`split`, or `zfs create`, `clone` or `receive`. Units it never writes — the
+engine's own, the packages', and every drop-in over either — are asked by
+the build's audit of the finished image, which reads each service unit as
+systemd loads it, with every drop-in in order, and refuses: a unit with
+`DynamicUser=yes` that may write a path beside its own state, cache, log and
+runtime directories (`ReadWritePaths=`, `BindPaths=`) or open `/dev/zfs`
+(`DeviceAllow=` of it or of `char-misc`) and declares nothing; a unit of
+root's given a credential by the keyring that may open a socket of the
+family `AF_UNIX`, as systemd reads `RestrictAddressFamilies=`; and a unit of
+root's written for the machine in the machine's PID namespace that says
+nothing of why. The unit module writes `PrivatePIDs=yes` for every case of
+root and refuses root of a kind that keeps running; the claim
+`hardening:root_in_its_own_pids` asks systemd the same on the running
+machine. A
+configuration may not declare an account under a name atomos makes for
+itself. The claim `storage:owned` holds every dataset atomos makes, on the
+running machine, to the owner and mode its module gives it: each is made
+so from the start, and nothing re-owns a root afterwards.
 
 ## §12c The minimal standard, and only additions
 

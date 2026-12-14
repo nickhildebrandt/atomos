@@ -161,6 +161,24 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
 }
 
 #[test]
+fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
+    // The restore's account (§12b), whichever kind the declared one is.
+    for service in ["false", "true"] {
+        let invalid = expect_invalid(&format!(
+            "name: gw\nusers:\n  - name: atomos-restore\n    service: {service}\n"
+        ));
+        assert_eq!(invalid.field, "users.name");
+        assert!(
+            invalid
+                .remedy
+                .contains("atomos makes the service account \"atomos-restore\""),
+            "{}",
+            invalid.remedy
+        );
+    }
+}
+
+#[test]
 fn a_service_user_with_a_shell_is_refused() {
     // The marker decides six things (§12b), and a shell contradicts one of them
     // outright. Refused rather than ignored, because a field that silently does

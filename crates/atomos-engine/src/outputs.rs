@@ -706,6 +706,23 @@ storage:
     }
 
     #[test]
+    fn a_member_is_named_as_the_claim_of_its_partition_finds_it() {
+        // The build names a member through the image crate, `atomos-pools`
+        // finds it by its own as the machine starts, and the claim of its
+        // partition finds it on the machine by the configuration's: three
+        // crates that do not know each other, held to one name here.
+        for (pool, number) in [("data", 1), ("safe", 2), ("a-b_c", 17)] {
+            let written = atomos_image::disk::member(pool, number);
+            assert_eq!(written, atomos_pools::member(pool, number));
+            assert_eq!(
+                written,
+                atomos_config::schema::storage::member(pool, number)
+            );
+            assert_eq!(atomos_pools::member_of(&written), Some((pool, number)));
+        }
+    }
+
+    #[test]
     fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
         let layout = layout(&config(TWO_POOLS), b"a uki", system());
         let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();

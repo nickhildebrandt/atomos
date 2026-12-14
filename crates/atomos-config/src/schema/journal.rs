@@ -49,6 +49,12 @@ pub const DATASET: &str = "atomos-journal";
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";
 
+/// The group the journal's directory belongs to, which journald writes it
+/// as and its readers read it through: systemd's own rule of `tmpfiles.d`
+/// gives [`DIRECTORY`] to `root` and this group, setgid, as the machine
+/// starts.
+pub const GROUP: &str = "systemd-journal";
+
 /// The block itself.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

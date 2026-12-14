@@ -267,6 +267,7 @@ fn every_claim_of_the_backup_is_built_where_the_vault_opens_at_boot() {
             "backup:from_snapshots/data",
             "backup:unprivileged/data",
             "backup:restorable/data",
+            "backup:restorer/data",
             "backup:key/data",
             "backup:repository/data",
             "backup:target",
@@ -283,6 +284,67 @@ fn every_claim_of_the_backup_is_built_where_the_vault_opens_at_boot() {
             claim.id
         );
     }
+}
+
+#[test]
+fn a_restore_is_claimed_to_run_as_its_own_account_and_never_as_root() {
+    use atomos_config::expectations::{Breaker, Check, derive};
+    let claims = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
+    let restorer = claims
+        .iter()
+        .find(|claim| claim.id == "backup:restorer/data")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &restorer.check else {
+        panic!("a yes or no: {:?}", restorer.check);
+    };
+    // Broken by giving the restore back to root.
+    let Breaker::Commands { breaks, .. } = &restorer.breaker else {
+        panic!("{:?}", restorer.breaker);
+    };
+    assert!(breaks.contains("User=root"), "{breaks}");
+    // What systemd says of each unit and what the account is decide it.
+    let holds = |user: &str, dynamic: &str, account: &str| {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let at = temporary.path();
+        for (tool, script) in [
+            (
+                "systemctl",
+                format!(
+                    "case \"$*\" in \
+                     'show --property=User --value atomos-restore-data.service'|\
+                     'show --property=User --value atomos-restore-check-data.service') \
+                     echo {user} ;; \
+                     'show --property=DynamicUser --value '*) echo {dynamic} ;; \
+                     *) exit 2 ;; esac"
+                ),
+            ),
+            (
+                "getent",
+                format!("[ \"$*\" = 'passwd atomos-restore' ] && echo '{account}'"),
+            ),
+        ] {
+            atomos_testkit::executable::write(
+                at.join(tool),
+                format!("#!/bin/sh\n{script}\n"),
+                0o755,
+            );
+        }
+        std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    let account = "atomos-restore:x:944:944:atomos-restore:/nonexistent:/usr/sbin/nologin";
+    assert!(holds("atomos-restore", "no", account));
+    assert!(!holds("root", "no", account));
+    assert!(!holds("", "yes", account));
+    assert!(!holds(
+        "atomos-restore",
+        "no",
+        "atomos-restore:x:944:944:atomos-restore:/home/r:/bin/sh"
+    ));
 }
 
 #[test]

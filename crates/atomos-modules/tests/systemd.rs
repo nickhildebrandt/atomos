@@ -7,6 +7,8 @@
 //! services — and the **baseline is not reachable from it**: whatever a caller
 //! asks for, the §12 directives are there and say what they say.
 
+mod common;
+
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -14,34 +16,13 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Service, Session, SystemCalls, Timer, User,
+    Mount, Network, Restart, Root, Service, Session, SystemCalls, Timer, User,
 };
 
-/// The directives of a rendered unit, by name, with the last value winning —
-/// which is how systemd reads a file where one appears twice.
-fn directives(unit: &str) -> std::collections::BTreeMap<String, String> {
-    unit.lines()
-        .filter(|line| !line.starts_with('[') && !line.starts_with('#'))
-        .filter_map(|line| line.split_once('='))
-        .map(|(key, value)| (key.trim().to_owned(), value.trim().to_owned()))
-        .collect()
-}
-
-/// The unit `install` writes for a service.
-fn unit_of(service: &Service) -> String {
-    let mut rootfs = Rootfs::new();
-    systemd::install(&mut rootfs, service).unwrap_or_else(|error| panic!("{error}"));
-    let file = format!("/etc/systemd/system/{}.service", service.name);
-    String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
-        .expect("a unit is text")
-}
+use common::units::{directives, plain, unit_of};
 
 fn plain_service() -> Service {
     plain()
-}
-
-fn plain() -> Service {
-    Service::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
 
 // --- the baseline no caller can reach ----------------------------------
@@ -91,6 +72,7 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
         writable: vec!["/var/lib/thing".to_owned()],
         capabilities: vec![Capability::ManageNetwork, Capability::RawSocket],
         network: Network::Internet,
+        user: User::Fixed("thing".to_owned()),
         ..plain()
     };
     let rendered = unit_of(&permissive);
@@ -98,29 +80,6 @@ fn nothing_a_caller_can_say_turns_a_baseline_directive_off() {
     assert!(rendered.contains("ReadWritePaths=/var/lib/thing"));
     assert!(!rendered.contains("ProtectSystem=no"));
 }
-
-#[test]
-fn a_service_runs_as_a_user_of_its_own() {
-    // The decision that makes every other hardening decision smaller. There is
-    // no `root` variant to choose.
-    let rendered = directives(&unit_of(&plain()));
-    assert_eq!(rendered.get("DynamicUser").map(String::as_str), Some("yes"));
-    assert!(!rendered.contains_key("User"), "nothing names an account");
-}
-
-#[test]
-fn a_named_account_is_rendered_for_a_service_that_owns_files() {
-    let service = Service {
-        user: User::Fixed("postgres".to_owned()),
-        ..plain()
-    };
-    let rendered = directives(&unit_of(&service));
-    assert_eq!(rendered.get("User").map(String::as_str), Some("postgres"));
-    assert_eq!(rendered.get("Group").map(String::as_str), Some("postgres"));
-    assert!(!rendered.contains_key("DynamicUser"));
-}
-
-// --- what the caller can say -------------------------------------------
 
 #[test]
 fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
@@ -726,6 +685,8 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
     ] {
         let unit = unit_of(&Service {
             devices: vec![device],
+            // What a user of the moment that reaches ZFS says.
+            leaves_nothing: Some("it makes nothing".to_owned()),
             ..plain_service()
         });
         assert!(
@@ -887,10 +848,12 @@ fn awkward_fields() -> Vec<Service> {
         },
         Service {
             writable: vec!["/srv/a b".to_owned()],
+            user: User::Fixed("field".to_owned()),
             ..named(2)
         },
         Service {
             writable: vec![r#"/srv/c:d"e'f\g%"#.to_owned()],
+            user: User::Fixed("field".to_owned()),
             ..named(3)
         },
         Service {
@@ -930,6 +893,7 @@ fn every_awkward_field_is_written_so_that_systemd_cannot_misread_it() {
     // More than one, each its own word.
     let unit = unit_of(&Service {
         writable: vec!["/srv/a".to_owned(), "/srv/b c".to_owned()],
+        user: User::Fixed("thing".to_owned()),
         ..plain()
     });
     assert!(
@@ -1257,8 +1221,28 @@ fn systemd_reads_every_field_the_way_it_was_written() {
     }
 }
 
+/// Root, in each of its cases: as the pools' units run, early, with the
+/// disks and the right to administer alone, and the ESP's directory to
+/// write.
+fn root_shapes() -> Vec<Service> {
+    [Root::Storage]
+        .into_iter()
+        .enumerate()
+        .map(|(n, case)| Service {
+            user: User::Root(case),
+            capabilities: vec![Capability::Administer],
+            devices: vec![Device::Zfs, Device::Disks],
+            writable: vec!["-/efi/EFI/atomos".to_owned()],
+            early: true,
+            kind: Kind::Standing,
+            ..Service::new(format!("root{n}"), "One shape").running(&["/usr/bin/true", "-x"])
+        })
+        .collect()
+}
+
 /// Every shape a unit can take: each kind, each restart, every capability and
-/// device, each named exception, both kinds of user and network, and the
+/// device, each named exception, every kind of user and each case of root,
+/// each network, and the
 /// richest caller. A program that exists, because `systemd-analyze verify`
 /// asks whether it does.
 fn every_shape() -> Vec<Service> {
@@ -1309,6 +1293,13 @@ fn every_shape() -> Vec<Service> {
         }
         .wanted_by("multi-user.target"),
         program("unix").reaching(Network::Unix),
+        // A user of the moment that reaches ZFS, and says why it leaves
+        // nothing behind, in a key systemd reads past.
+        Service {
+            devices: vec![Device::Zfs],
+            leaves_nothing: Some("it takes snapshots, which own no directory".to_owned()),
+            ..program("leaves")
+        },
         // An operator's service (M3.22): a `/dev` of its own, as it is
         // granted no device, and a path it reads.
         Service {
@@ -1352,6 +1343,7 @@ fn every_shape() -> Vec<Service> {
         });
     }
     shapes.push(program("browser").excepted(Exception::Browser));
+    shapes.extend(root_shapes());
     // Asked before it starts, and started before another.
     shapes.push(Service {
         conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],

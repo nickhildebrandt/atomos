@@ -26,6 +26,7 @@
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
 };
+use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
 use crate::schema::networks::Role;
 
@@ -383,6 +384,47 @@ fn every_daemon(out: &mut Vec<Expectation>) {
     });
 }
 
+/// Where a breaker writes a unit of root's for the machine that runs in the
+/// machine's PID namespace, and takes it away again.
+const SHARING: &str = "/etc/systemd/system/atomos-broken-pids.service";
+
+/// Every service unit written for the machine that runs as root runs each
+/// process the first of a PID namespace of its own (§12b), or says why it
+/// needs the machine's -- asked of systemd on the running machine, every
+/// one that does neither named.
+fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
+    let script = format!(
+        "shared=''\n\
+         for file in /etc/systemd/system/*.service; do\n\
+         \x20 [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue\n\
+         \x20 unit=${{file##*/}}\n\
+         \x20 case \"$unit\" in *@.service) continue ;; esac\n\
+         \x20 [ \"$(systemctl show -P DynamicUser \"$unit\")\" = yes ] && continue\n\
+         \x20 case \"$(systemctl show -P User \"$unit\")\" in ''|root|0) ;; *) continue ;; esac\n\
+         \x20 [ \"$(systemctl show -P PrivatePIDs \"$unit\")\" = yes ] && continue\n\
+         \x20 grep -q '^{MACHINE_PIDS}=.' \"$file\" && continue\n\
+         \x20 shared=\"$shared $unit\"\n\
+         done\n\
+         test -z \"$shared\" || {{ echo \"root in the machine's PID namespace:$shared\"; exit 1; }}\n"
+    );
+    out.push(Expectation {
+        // A unit of root's that says nothing of PID namespaces.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\n' > {SHARING} && \
+                 systemctl daemon-reload"
+            ),
+            mends: format!("rm -f {SHARING} && systemctl daemon-reload"),
+        },
+        id: "hardening:root_in_its_own_pids".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    });
+}
+
 /// Debian's daemons, run under the drop-in that confines them: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
 /// machine -- and running, which a measure of a unit nothing started would not
@@ -644,6 +686,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.extend(confinement(config));
     every_daemon(&mut out);
+    root_in_its_own_pids(&mut out);
 
     out.push(Expectation {
         breaker: set(

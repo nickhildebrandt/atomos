@@ -785,3 +785,137 @@ fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
         ""
     ));
 }
+
+#[test]
+fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_moment() {
+    // Stage 3 of 6004d425: a pool made by a user of the moment left the
+    // runtime vault's root to its uid, and the keyring could not write the
+    // vault. Each dataset atomos makes -- the one declared, the journal's,
+    // PostgreSQL's and the runtime vault's -- claims its root's owner and
+    // mode, as its module makes them.
+    let source = format!(
+        "{}postgres:\n  databases:\n    - name: notes\n",
+        MIRRORED
+            .replace("name: gw\n", "name: gw\nvault:\n  unlock: passphrase\n")
+            .replace("disks: 2\n", "disks: 2\n      encrypted: true\n")
+    );
+    let claims = derive(&config(&source));
+    let owned: Vec<&str> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("storage:owned/"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(
+        owned,
+        [
+            "storage:owned/srv",
+            "storage:owned/var/log/journal",
+            "storage:owned/var/lib/postgresql",
+            "storage:owned/var/lib/atomos-keyring/vault",
+        ]
+    );
+    for (id, dataset, wanted) in [
+        ("storage:owned/srv", "data/srv", "root:root 755"),
+        (
+            "storage:owned/var/log/journal",
+            "data/atomos-journal",
+            "root:systemd-journal 2755",
+        ),
+        (
+            "storage:owned/var/lib/postgresql",
+            "data/atomos-postgresql",
+            "postgres:postgres 755",
+        ),
+        (
+            "storage:owned/var/lib/atomos-keyring/vault",
+            "data/atomos-keyring",
+            "root:root 755",
+        ),
+    ] {
+        let owned = claim(&claims, id);
+        assert_eq!(owned.origin.field, "storage.pools.name", "{id}");
+        assert_eq!(owned.origin.line, Some(6), "{id}");
+        let place = id.trim_start_matches("storage:owned");
+        // Broken as a user of the moment that made it would have left it:
+        // given to the first uid systemd hands one. Mended by giving it back
+        // to its owner, at its mode.
+        let Breaker::Commands {
+            breaks,
+            mends: mended,
+        } = &owned.breaker
+        else {
+            panic!("{id}: {:?}", owned.breaker);
+        };
+        assert_eq!(breaks, &format!("chown 61184:61184 '{place}'"), "{id}");
+        let (user_group, mode) = wanted.split_once(' ').expect("an owner and a mode");
+        assert_eq!(
+            mended,
+            &format!("chown '{user_group}' '{place}' && chmod {mode} '{place}'"),
+            "{id}"
+        );
+        // What the machine says decides it: the dataset seen at its place,
+        // and its root's owner, group and mode, asked of stat as written.
+        let check = inside(&owned.check);
+        let stat = |says: &str| {
+            format!(
+                "[ \"$1 $2 $3\" = '-c %U:%G %a {place}' ] && echo '{says}' || echo 'asked: {}'",
+                "$*"
+            )
+        };
+        let findmnt = format!("echo {dataset}");
+        assert!(
+            holds_with(check, &[("findmnt", &findmnt), ("stat", &stat(wanted))], ""),
+            "{id}"
+        );
+        // Left to a user of the moment, or a mode of another, it fails.
+        for says in [
+            "61184:61184 755",
+            &wanted.replace(" 755", " 700").replace(" 2755", " 755"),
+        ] {
+            assert!(
+                !holds_with(check, &[("findmnt", &findmnt), ("stat", &stat(says))], ""),
+                "{id}: {says}"
+            );
+        }
+        // And so does the directory under the dataset, where another
+        // filesystem, or none, is seen there.
+        assert!(
+            !holds_with(
+                check,
+                &[("findmnt", "echo tmpfs"), ("stat", &stat(wanted))],
+                ""
+            ),
+            "{id}"
+        );
+    }
+
+    // A machine with no runtime vault on its pool claims none of it.
+    let without = derive(&config(MIRRORED));
+    assert!(
+        !without
+            .iter()
+            .any(|claim| claim.id == "storage:owned/var/lib/atomos-keyring/vault")
+    );
+    assert!(without.iter().any(|claim| claim.id == "storage:owned/srv"));
+}
+
+#[test]
+fn a_mode_is_claimed_as_stat_says_it() {
+    // The mode as stat says it is the mode as the claim writes it: the
+    // setgid bit in front, no nought before it.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-owned-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    std::fs::set_permissions(
+        directory.path(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o2755),
+    )
+    .expect("its mode");
+    let said = std::process::Command::new("stat")
+        .args(["-c", "%a"])
+        .arg(directory.path())
+        .output()
+        .expect("stat runs");
+    assert_eq!(String::from_utf8_lossy(&said.stdout), "2755\n");
+}

@@ -120,16 +120,30 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
         "RemainAfterExit=yes\n",
         "Restart=no\n",
         "TimeoutStartSec=3min\n",
-        "DynamicUser=yes\n",
-        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        // Root, so that every dataset it makes has root's root (Q-370's
+        // first start), with the right to administer alone: root owns every
+        // disk's node and the ESP's files, and overrides no permission.
+        "User=root\nGroup=root\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
+        "AmbientCapabilities=CAP_SYS_ADMIN\n",
         "DeviceAllow=/dev/zfs rw\n",
         "DeviceAllow=block-sd rw\n",
         "DevicePolicy=closed\n",
+        "NoNewPrivileges=yes\n",
         "ProtectSystem=strict\n",
         "WantedBy=local-fs.target\n",
     ] {
         assert!(import.contains(line), "{line:?} in:\n{import}");
     }
+    for line in ["DynamicUser=", "CAP_DAC_OVERRIDE", "ReadWritePaths="] {
+        assert!(!import.contains(line), "{line:?} in:\n{import}");
+    }
+    // Each dataset made where it is not there, never mounted by ZFS: the
+    // mount units mount it.
+    assert!(
+        import.contains("/usr/sbin/zfs create -u \\\"$$dataset\\\""),
+        "{import}"
+    );
     // Imported once, without ZFS mounting anything, with no cache file --
     // and never with `-f`, which takes another machine's pool -- by the GUID
     // the machine created it with, which atomos-pools says, and by nothing
@@ -218,8 +232,9 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         "RemainAfterExit=yes\n",
         "Restart=no\n",
         "TimeoutStartSec=3min\n",
-        "DynamicUser=yes\n",
-        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        // Root, so that the pool's root dataset is root's.
+        "User=root\nGroup=root\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
         "DeviceAllow=/dev/zfs rw\n",
         "DeviceAllow=block-sd rw\n",
         "DevicePolicy=closed\n",
@@ -228,6 +243,9 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
         "WantedBy=local-fs.target\n",
     ] {
         assert!(create.contains(line), "{line:?} in:\n{create}");
+    }
+    for line in ["DynamicUser=", "CAP_DAC_OVERRIDE"] {
+        assert!(!create.contains(line), "{line:?} in:\n{create}");
     }
     assert!(
         create.contains("/usr/lib/atomos/atomos-pools system 2 mirrored internal)"),
@@ -429,11 +447,14 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         "StandardError=journal+console\n",
         "Type=oneshot\n",
         "TimeoutStartSec=1min\n",
+        // It makes a dataset at the first start, whose root is root's.
+        "User=root\nGroup=root\n",
         "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
         "DeviceAllow=/dev/zfs rw\n",
     ] {
         assert!(early.contains(line), "{line:?} in:\n{early}");
     }
+    assert!(!early.contains("DynamicUser="), "{early}");
     assert!(!early.contains("atomos-keyring.service"), "{early}");
     assert!(
         early.contains("for dataset in system/atomos-journal system/atomos-keyring;"),
@@ -452,7 +473,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     let (kept, made) = (
         early.find("set atomos:early-key=").expect("kept"),
         early
-            .find("create -o encryption=aes-256-gcm")
+            .find("create -u -o encryption=aes-256-gcm")
             .expect("made"),
     );
     assert!(kept < made, "{early}");
@@ -473,6 +494,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     // once the vault is open -- and only it.
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
     assert!(key.contains("for dataset in system/srv;"), "{key}");
+    assert!(key.contains("User=root\nGroup=root\n"), "{key}");
     assert!(!key.contains("FailureAction"), "{key}");
     let srv = text(&image, "/etc/systemd/system/srv.mount");
     assert!(
@@ -494,6 +516,8 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         "After=atomos-pool-import-system.service atomos-early-key.service\n",
         "Type=oneshot\n",
         "TimeoutStartSec=1min\n",
+        // A reservation is no object anybody owns: a user of the moment.
+        "DynamicUser=yes\n",
         "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
         "DeviceAllow=/dev/zfs rw\n",
     ] {
@@ -815,4 +839,62 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
         !sandbox.installed().iter().any(|word| word == "btrfs-progs"),
         "nothing is installed for a filesystem the kernel mounts"
     );
+}
+
+/// The service units of `image` written for the machine that run as root,
+/// as the image keys their paths.
+fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
+    image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            path.starts_with("etc/systemd/system/")
+                && path.ends_with(".service")
+                && matches!(entry.content, Content::File(_))
+        })
+        .map(|(path, _)| format!("/{path}"))
+        .filter(|path| text(image, path).contains("\nUser=root\n"))
+        .collect()
+}
+
+#[test]
+fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_which_the_audit_holds() {
+    use atomos_config::schema::storage::{create_unit, import_unit, key_unit};
+    // kill(-1) from root reaches every process of root's -- the keyring,
+    // and PID 1 -- whatever its capabilities: zfs, zpool and atomos-pools
+    // need no process but their own, and read /proc/self alone.
+    let image = build(ENCRYPTED, &Recording::default());
+    let rooted = of_roots(&image);
+    for unit in [
+        create_unit("system"),
+        import_unit("system"),
+        create_unit("safe"),
+        import_unit("safe"),
+        key_unit("safe"),
+    ] {
+        assert!(
+            rooted.contains(&format!("/etc/systemd/system/{unit}")),
+            "{unit} among {rooted:?}"
+        );
+    }
+    for path in &rooted {
+        let unit = text(&image, path);
+        assert!(unit.contains("\nPrivatePIDs=yes\n"), "{path}:\n{unit}");
+    }
+    atomos_engine::audit::who_the_services_run_as(&image)
+        .unwrap_or_else(|carried| panic!("{carried}"));
+    // The breaker: one of them in the machine's PID namespace is what the
+    // image's audit refuses.
+    let path = format!("/etc/systemd/system/{}", key_unit("safe"));
+    let mut shared = image;
+    let unit = text(&shared, &path).replace("PrivatePIDs=yes\n", "");
+    shared
+        .write(&path, unit.as_bytes(), 0o644)
+        .expect("written");
+    let Err(atomos_engine::audit::Carries::RootSharesProcesses { unit }) =
+        atomos_engine::audit::who_the_services_run_as(&shared)
+    else {
+        panic!("a key unit of root's in the machine's PID namespace is refused");
+    };
+    assert_eq!(unit, path);
 }

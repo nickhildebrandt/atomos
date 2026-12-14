@@ -31,7 +31,7 @@ sends, so it holds nothing it could do harm with:
 
 | Unit | What it does | What it holds |
 | --- | --- | --- |
-| `atomos-backup-snapshot-<pool>.service` | `prepare-a-backup <pool> snapshots`: what a run cut short left let go, then every dataset snapshotted by one `zfs snapshot`; `release-a-backup <pool> snapshots` as it stops or fails (`ExecStopPost=`). After PostgreSQL's checkpoint, where the pool holds its databases | `CAP_SYS_ADMIN`, `/dev/zfs`; no network, no credential |
+| `atomos-backup-snapshot-<pool>.service` | `prepare-a-backup <pool>`: what a run cut short left let go, then every dataset snapshotted by one `zfs snapshot`; `release-a-backup <pool> snapshots` as it stops or fails (`ExecStopPost=`). After PostgreSQL's checkpoint, where the pool holds its databases | `CAP_SYS_ADMIN`, `/dev/zfs`; no network, no credential |
 | `run-atomos\x2dbackup-<pool>-<dataset>.mount`, one per dataset | systemd mounts the snapshot read-only (`ro,nodev,nosuid,noexec`), bound to the unit above (`BindsTo=`) | -- |
 | `atomos-backup-<pool>.service`, started by the timer | `backup-a-pool <pool>`: restic over the places, into the repository | `CAP_DAC_READ_SEARCH` alone; no device; `SystemCallFilter=~@mount` beside the baseline's list |
 
@@ -66,8 +66,9 @@ the operator, with the services stopped, or the installer, before them, into a
 pool it made from the configuration.
 
 **A restore is checked** (M19.6), split as the backup is:
-`atomos-restore-check-staging-<pool>.service` (`CAP_SYS_ADMIN`,
-`/dev/zfs`, no network) makes a dataset beside the pool's,
+`atomos-restore-check-staging-<pool>.service` (`stage-a-restore-check
+<pool>`, as root with `CAP_SYS_ADMIN` alone, `/dev/zfs`, no network) makes
+a dataset beside the pool's, never mounted by ZFS (`-u`),
 `<pool>/atomos-restore-check`, encrypted with a key of the moment that is
 never written, and destroys it as it stops; systemd mounts it at
 `/run/atomos-restore-check/<pool>`; and `atomos-restore-check-<pool>.service`
@@ -99,7 +100,7 @@ it is the target's ([Pitfalls](#pitfalls)).
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/prepare-a-backup`, `backup-a-pool`, `restore-a-pool` and `release-a-backup`, its part of the keyring's table, and per pool its datasets' list, `atomos-backup-snapshot-<pool>.service`, a mount unit per dataset, `atomos-backup-<pool>.service` and its timer, `atomos-backup-release-<pool>.service`, `atomos-restore-<pool>.service`, `atomos-restore-check-staging-<pool>.service`, its mount unit and `atomos-restore-check-<pool>.service` |
+| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/prepare-a-backup`, `stage-a-restore-check`, `backup-a-pool`, `restore-a-pool` and `release-a-backup`, its part of the keyring's table, and per pool its datasets' list, `atomos-backup-snapshot-<pool>.service`, a mount unit per dataset, `atomos-backup-<pool>.service` and its timer, `atomos-backup-release-<pool>.service`, `atomos-restore-<pool>.service`, `atomos-restore-check-staging-<pool>.service`, its mount unit and `atomos-restore-check-<pool>.service` |
 | the vault opened by a TPM | Nothing |
 
 ## Prerequisites
@@ -134,15 +135,38 @@ class's, as everything its image carries is every device's (rule 4): one
 device can decrypt another's repository, and only a key the installer makes
 per device would change that.
 
-Every unit runs **under the baseline as a user of the moment**. The one that
-takes the snapshots keeps `CAP_SYS_ADMIN` and `/dev/zfs`, which a snapshot
-takes, and reaches no network. restic's keeps `CAP_DAC_READ_SEARCH`, to read
+Every unit runs **under the baseline**, as a user of the moment -- but
+three. The one that makes the dataset a check restores into runs as root
+(the unit module's case `Root::Storage`, said in the unit: ZFS gives a
+dataset's root to whoever makes it), with no socket of any family. The
+restore and its check run as **`atomos-restore`**, a service account of
+their own the module makes through the account module (§12b): never root,
+whose process that reaches systemd or D-Bus -- as one reaching the target
+may -- is an administrator, whatever its capabilities, and could ask the
+keyring for its credentials again; and never a user of the moment, whose
+uid the next service is given with whatever a restore cut short left.
+What a restore cut short leaves belongs to that account, and to nothing
+else that runs. Each holds what it holds below and nothing more. The one
+that takes the snapshots keeps `CAP_SYS_ADMIN` and `/dev/zfs`, which a
+snapshot takes, and reaches no network; a snapshot belongs to nobody, and
+the program it runs makes no dataset. It and the unit that lets go what a
+run cut short left say so in their units (`X-AtomosLeavesNothing=`), as a
+user of the moment that reaches ZFS must; and the unit module refuses one
+whose commands make a dataset whatever it says, which holds of them by
+construction: making the check's dataset is `stage-a-restore-check`, a
+program of its own, run as root. restic's keeps `CAP_DAC_READ_SEARCH`, to read
 everything, which is what backing up is, and nothing else: it writes no data
 of the machine -- restic's cache is a cache directory of its own -- opens no
 device, and is refused every call that mounts. The restore's check keeps
 the powers writing owners and modes as they were takes (`CAP_CHOWN`,
 `CAP_FOWNER`, `CAP_DAC_OVERRIDE`, `CAP_FSETID`), and writes only the dataset
-made for it. The restore itself keeps `CAP_SYS_ADMIN` beside those, for the
+made for it. `CAP_CHOWN` and `CAP_FOWNER` are what restic needs as an
+account of its own: run by anybody but root, it takes a change of owner the
+kernel refuses for one it need not make and goes on -- Debian's restic 0.18
+says "not running as root, ignoring permission error" to its debug log
+alone -- so without them every restored file would be the account's, said
+by nothing; and once a file is another's, its mode, its times and its
+extended attributes are the owner's to set. The restore itself keeps `CAP_SYS_ADMIN` beside those, for the
 extended attributes of the system's namespaces; nothing starts it but a
 person.
 
@@ -164,8 +188,12 @@ no device and `@mount` refused -- the timer's interval, the release as the
 machine starts, the restore's writable datasets, and the check split the
 same way; a class's repository, named in the settings as its device is
 before boot and filled by both programs before they use it; and where a TPM
-opens the vault, none of it. A pool's datasets said otherwise than the
-planner says them are refused (`crates/atomos-modules/tests/build.rs`).
+opens the vault, none of it. The restore's account made through the account
+module, and the built image held to the audit of who its services run as
+-- every unit the keyring gives a credential to unable to ask it again as
+root, which a restore given back to root breaks. A pool's datasets said
+otherwise than the planner says them are refused
+(`crates/atomos-modules/tests/build.rs`).
 
 **The programs, run** (`crates/atomos-modules/src/backup.rs`, beside them):
 each under a stand-in machine -- `zfs` and `restic` that keep what they did
@@ -196,7 +224,10 @@ restic's unit keeping no `CAP_SYS_ADMIN`, no `/dev/zfs` and no call of
 `@mount`, as systemd reads it, and its run, broken by a drop-in that gives
 it `CAP_SYS_ADMIN` and `@mount`;
 `backup:restorable/<pool>`, the newest backup restored beside the pool and
-checked, broken by a drop-in that makes it fail; `backup:key/<pool>` and
+checked, broken by a drop-in that makes it fail; `backup:restorer/<pool>`,
+both units that restore it running as `atomos-restore`, as systemd reads
+them, and the account one with no home and no shell, broken by a drop-in
+that gives the restore back to root; `backup:key/<pool>` and
 `backup:repository/<pool>`, each credential given by the keyring, as it says
 in this boot's journal. Once: `backup:target` and `backup:host_key`, what
 the settings and `known_hosts` say -- each said of its line in the project

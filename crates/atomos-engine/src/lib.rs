@@ -45,6 +45,7 @@ pub mod secure_boot;
 pub mod snapshot;
 pub mod store;
 pub mod tooling;
+mod units;
 mod updater;
 pub mod upstream;
 pub mod variables;

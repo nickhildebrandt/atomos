@@ -270,7 +270,8 @@ kept over with another, and a line a crash cut short — no line's end — is re
 as never written; any other line binds no pool, and fails the units.
 
 `atomos-pool-create-<pool>` runs before the pool's import, which requires it,
-early, as a user of the moment with what the import holds:
+early, as root with what the import holds (below: what ZFS makes is its
+maker's):
 
 1. it asks **`atomos-pools <pool> <disks> mirrored|single
    internal|external`** — the last the pool's `external`
@@ -509,16 +510,41 @@ and nothing on it runs with more rights than whoever started it. Not
 `noexec`, but for atomos's own datasets: a service may keep what it runs where
 it keeps its state.
 
-**Every unit of the module's runs under the baseline**, as a user of the
-moment, with `/dev/zfs` alone of the devices:
+**Every unit of the module's runs under the baseline**, with `/dev/zfs`
+alone of the devices but where the disks are named. **What makes a pool or
+a dataset runs as root** — the unit module's case `Root::Storage`, said in
+the unit ([systemd-unit](systemd-unit.md#hardening)) — and
+every other as a user of the moment. ZFS gives the root directory of a
+filesystem it makes to the uid that makes it: made by a user of the moment,
+the pool's root, `/srv/home` and the runtime vault's directory belonged to a
+uid systemd hands to the next service it starts, and the keyring, root with
+no capability, could not write the runtime vault — the machine halted
+(stage 3 of 6004d425). Root adds ownership and nothing else: each holds the
+right to administer alone, which every ZFS ioctl asks of whoever asks, and
+not the right to override permissions, which a user of the moment needed for
+the disks and the ESP and root, who owns their nodes and files, does not.
+Each dataset is made `-u`, never mounted by ZFS: the mount units mount it.
+Root reaches no socket of any family — a process of root's that reaches
+systemd or D-Bus is an administrator, whatever its capabilities — and the
+unit module refuses a root unit that could. Nor does it signal anything:
+each process of a root unit is the first of a PID namespace of its own
+(`PrivatePIDs=yes`), where `kill(-1)` reaches nothing — in the machine's it
+would reach the keyring and PID 1. zfs, zpool and `atomos-pools` need no
+process but their own (ZFS's libraries read `/proc/self` and `/proc/sys`
+alone, the latter hidden already by `ProcSubset=pid`), and the key units'
+credential is set up by systemd before the namespace is made. The units that run as a user of
+the moment and reach ZFS say why they leave nothing behind
+(`X-AtomosLeavesNothing=`): they set properties, scrub, trim and read, and
+make nothing.
 
-| Unit | Holds | Devices |
-| --- | --- | --- |
-| the creation | `CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table and clears what a creation cut short left on a member, and `zpool create` writes the labels; of the files, `/efi/EFI/atomos` alone written, where the GUID is kept |
-| the import | `CAP_SYS_ADMIN`, `CAP_DAC_OVERRIDE` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
-| the key's | `CAP_SYS_ADMIN` | `/dev/zfs` |
-| the scrub, the trim | `CAP_SYS_ADMIN` | `/dev/zfs` |
-| the health's, the room's | nothing | `/dev/zfs` |
+| Unit | Runs as | Holds | Devices |
+| --- | --- | --- | --- |
+| the creation | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table and clears what a creation cut short left on a member, and `zpool create` writes the labels; of the files, `/efi/EFI/atomos` alone written, where the GUID is kept |
+| the import, which makes the datasets of no key | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
+| the key's, and the early key's, which make the datasets of a key | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
+| the reservations | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
+| the scrub, the trim | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
+| the health's, the room's | a user of the moment | nothing | `/dev/zfs` |
 
 **`zed`** runs under a drop-in of atomos's over OpenZFS's unit (Q-091):
 `AF_UNIX` and `AF_NETLINK` — the journal, and udev saying that a disk came or
@@ -575,7 +601,7 @@ What was decided:
 | Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, opened the way the vault is and never by it, sealed in a property of the pool (Q-399) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_sealed`, `storage:early_order`) |
 | Stability | The journal's dataset reserves what `journal.size` says, or a tenth of the pool at most 4 GiB; the runtime vault's 64 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
 | Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 random bytes rather than a passphrase stretched |
-| Security | Every unit under the baseline, as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against |
+| Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, the rest as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
 | Stability | An import unit per pool, three minutes at most, an error said at `<3>` and the unit failed | A missing pool is a broken machine, said within the boot, not a boot that hangs |
 | Stability | A degraded pool imported after ten seconds, and said | Its data is there; refusing it would take a machine down for a disk the mirror exists to lose |
 | Stability | `mountpoint=legacy`, no cache file | The units, not ZFS, decide what is mounted where and when; a root in memory keeps no cache |
@@ -590,13 +616,14 @@ What was decided:
 | Assertion | Why it is there |
 | --- | --- |
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
-| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, a dynamic user with `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; `atomos-pools <pool> <disks> <layout> <internal|external>`, nothing created where it says `recorded` or `made`; `zpool create` with every pool's properties and its root's, never `-f`; the GUID given to `atomos-pools` to keep; enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; the GUID asked of `atomos-pools <pool> <internal|external>`; `import -N -o cachefile=none` by the GUID, never by the name, never `-f`; each dataset of no key made `zfs create -u`; the errors said at `<3>`; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot, its ARC's `install` line at 50 %, and at 35 % beside PostgreSQL's 30 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the keyring, `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
-| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, keeping the sealed key before it makes a dataset, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
+| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` and `sealed:` of the same, root, keeping the sealed key before it makes a dataset `-u`, halting the machine as it fails, loading the journal's and the runtime vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool and the runtime vault's 64 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
+| Every unit of root's the module writes — the creations, the imports, the key's — says `PrivatePIDs=yes`, and the image's audit holds them to it; one without it is what the audit refuses | `kill(-1)` from root reaches nothing |
 | `zed`'s drop-ins: its command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
@@ -663,7 +690,16 @@ drop-in under 2.5 and OpenZFS's unit alone over it.
 | `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end, where the pool is imported | a drop-in that fails the scrub and the trim; the others not |
 
 Per dataset, `storage:mounted<path>` (`FSTYPE` zfs, of what is mounted there
-last) and `storage:dataset<path>` (`SOURCE`, the dataset's whole name); and
+last) and `storage:dataset<path>` (`SOURCE`, the dataset's whole name). Per
+dataset atomos makes — each declared, the journal's, PostgreSQL's and the
+runtime vault's — `storage:owned<path>`: the dataset seen at its place, and
+its root's owner, group and mode as `stat -c '%U:%G %a'` says them, what its
+module makes them — `root:root 755` as ZFS makes it for the root that makes
+it, `root:systemd-journal 2755` for the journal's, as systemd's own
+`tmpfiles.d` rule makes it, and `postgres:postgres 755` for PostgreSQL's, its
+server's state directory. Broken by giving it to uid 61184, the first a user
+of the moment is given, as one that made it would have; mended by giving it
+back to its owner at its mode (`chown`, `chmod`). And
 once, `storage:hostid` (the C library's host ID is the machine ID's last group
 of eight digits that is not nought, broken by another in `/etc/hostid`),
 `storage:arc` (`zfs_arc_max` as the load worked it out, broken by writing

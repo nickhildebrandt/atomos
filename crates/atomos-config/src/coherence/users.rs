@@ -25,6 +25,7 @@ use crate::schema::Config;
 /// Every account check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_person_is_not_an_account_debian_has(path, config)?;
+    an_account_is_not_one_atomos_makes(path, config)?;
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
@@ -143,6 +144,33 @@ fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<
         .at());
     }
     Ok(())
+}
+
+/// An account declared under a name atomos's own modules give the service
+/// account they make (§12b): the account module would find it taken.
+fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(user) = config
+        .users
+        .iter()
+        .find(|user| accounts::ATOMOS.contains(&user.name.value.as_str()))
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: location(&user.name),
+        field: "users.name".to_owned(),
+        problem: "a name atomos gives a service account of its own".to_owned(),
+        expected: format!("a name none of {} is", accounts::ATOMOS.join(", ")),
+        found: format!("{:?}", user.name.value),
+        remedy: format!(
+            "atomos makes the service account {:?} for a service of its own, and an account \
+             declared under that name would be the same account only by coincidence; choose \
+             another name",
+            user.name.value
+        ),
+    }
+    .at())
 }
 
 /// A person who joins a group nothing creates: a spelling mistake the build

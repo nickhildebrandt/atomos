@@ -206,6 +206,18 @@ pub const RECORD: &str = "/efi/EFI/atomos/pools.id";
 /// (Q-370).
 pub const LONGEST_POOL_NAME: usize = 32;
 
+/// The name of the partition that is the `number`th member of the pool
+/// `pool`, counted from one (Q-370): the pool's name, a colon, the number --
+/// as the build and the installer name it (`atomos_image::disk::member`)
+/// and the machine finds it (`atomos_pools::member`), held to this by a
+/// test of the engine's, which reaches all three; and as a
+/// claim finds it on the running machine, which numbers partitions by
+/// their place in a table the slots make longer.
+#[must_use]
+pub fn member(pool: &str, number: u32) -> String {
+    format!("{pool}:{number}")
+}
+
 /// What every pool is created with, of the pool's own properties (decision
 /// 0054): blocks of 4 KiB, which every disk of today has or emulates -- a
 /// pool made with smaller ones on such a disk writes each twice, and a
@@ -457,9 +469,48 @@ pub struct Dataset<'a> {
     /// pool's own for every dataset but the journal's, which has the
     /// machine's early key (Q-399).
     pub encrypted: Option<Key>,
+    /// Who its root directory belongs to on the running machine, and its
+    /// mode.
+    pub owner: Owner,
     /// Why it is mounted, in one line.
     pub because: String,
 }
+
+/// Who the root directory of a dataset atomos makes belongs to on the
+/// running machine, and its mode: [`MADE`], as ZFS makes it for the unit
+/// that makes it -- root, never a user of the moment -- unless the module
+/// whose dataset it is gives it to another, as the journal's and
+/// PostgreSQL's are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owner {
+    /// The user, by name.
+    pub user: &'static str,
+    /// The group, by name.
+    pub group: &'static str,
+    /// The permission bits, the setgid bit among them.
+    pub mode: u32,
+}
+
+/// A dataset atomos makes, as [`super::Config::made`] gives it.
+#[derive(Debug, Clone)]
+pub struct Made<'a> {
+    /// The pool it is on.
+    pub pool: &'a Pool,
+    /// Its name, as ZFS names it: `<pool>/<name>`.
+    pub name: String,
+    /// Where it is mounted.
+    pub path: &'a str,
+    /// Who its root directory belongs to, and its mode.
+    pub owner: Owner,
+}
+
+/// What a dataset's root directory is as ZFS makes it for the units that
+/// make every dataset, which run as root: root's and root's group's, `0755`.
+pub const MADE: Owner = Owner {
+    user: "root",
+    group: "root",
+    mode: 0o755,
+};
 
 /// The key a dataset of an encrypted pool is encrypted with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -550,6 +601,7 @@ impl super::Config {
                     path: &subvolume.path.value,
                     noexec: false,
                     encrypted: pool.is_encrypted().then_some(Key::Pool),
+                    owner: MADE,
                     because: format!(
                         "The dataset {} of the pool {}",
                         subvolume.name.value, pool.name.value
@@ -564,6 +616,12 @@ impl super::Config {
                 path: super::journal::DIRECTORY,
                 noexec: true,
                 encrypted: pool.is_encrypted().then_some(Key::Early),
+                // As systemd's own rule of tmpfiles.d makes it, setgid.
+                owner: Owner {
+                    user: "root",
+                    group: super::journal::GROUP,
+                    mode: 0o2755,
+                },
                 because: format!(
                     "The journal, in a dataset of its own on the pool {}",
                     pool.name.value
@@ -577,10 +635,43 @@ impl super::Config {
                 path: super::postgres::DIRECTORY,
                 noexec: true,
                 encrypted: pool.is_encrypted().then_some(Key::Pool),
+                // The server's state directory, which systemd gives its
+                // account as it starts it, at the mode it makes one with.
+                owner: Owner {
+                    user: super::postgres::ACCOUNT,
+                    group: super::postgres::ACCOUNT,
+                    mode: 0o755,
+                },
                 because: format!(
                     "PostgreSQL's databases, in a dataset of their own on the pool {}",
                     pool.name.value
                 ),
+            });
+        }
+        out
+    }
+
+    /// Every dataset atomos makes, pool by pool: each of [`Self::datasets`],
+    /// and the runtime vault's where the machine keeps one (Q-128), which
+    /// the keyring's unit mounts, among the machine's own filesystems.
+    #[must_use]
+    pub fn made(&self) -> Vec<Made<'_>> {
+        let mut out: Vec<Made<'_>> = self
+            .datasets()
+            .into_iter()
+            .map(|one| Made {
+                pool: one.pool,
+                name: dataset(&one.pool.name.value, one.name),
+                path: one.path,
+                owner: one.owner,
+            })
+            .collect();
+        if let Some(pool) = self.runtime_vault_pool() {
+            out.push(Made {
+                pool,
+                name: dataset(&pool.name.value, super::vault::RUNTIME_DATASET),
+                path: super::vault::RUNTIME_MOUNT,
+                owner: MADE,
             });
         }
         out

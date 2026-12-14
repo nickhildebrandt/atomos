@@ -299,6 +299,8 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
     taking.restart = systemd::Restart::Never;
     taking.stop_after = vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]];
     taking.devices = vec![Device::Zfs];
+    // As the backup's says, a user of the moment that reaches ZFS.
+    taking.leaves_nothing = Some("it takes snapshots, which own no directory".to_owned());
     systemd::install(&mut rootfs, &taking).unwrap_or_else(|error| panic!("{error}"));
     let mut files = Vec::new();
     for unit in [name.as_str(), "atomos-backup-snapshot-data.service"] {
@@ -343,6 +345,8 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     // Verified as a unit that halts the machine, as the early key's does.
     import.failing = systemd::Failing::Halts;
     import.devices = vec![Device::Zfs, Device::Disks];
+    // As the storage module's runs: root, for what it makes.
+    import.user = systemd::User::Root(systemd::Root::Storage);
     import.limits.time = Some("3min".to_owned());
     systemd::install(&mut rootfs, &import).unwrap_or_else(|error| panic!("{error}"));
     let mut files = Vec::new();

@@ -33,10 +33,11 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
     started,
 };
+use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
+    CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Made,
     Mounted, Pool, RECORD, dataset, key_unit, reserve_unit,
 };
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -59,8 +60,8 @@ const ZED_STARTED: &str = "ZFS Event Daemon";
 
 /// Per pool: imported, its disks, its integrity, its encryption, its key
 /// written nowhere where it has one, and eight of its health; per dataset it
-/// declares, two -- each where it is mounted; and once, its host ID, its
-/// ARC and `zed`.
+/// declares, two -- each where it is mounted; per dataset atomos makes, its
+/// root's owner and mode; and once, its host ID, its ARC and `zed`.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
         return Vec::new();
@@ -85,6 +86,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(early_claims(config, pool));
     }
     out.extend(storage.mounted().iter().flat_map(dataset_claims));
+    out.extend(config.made().iter().map(owned));
     if let Some(first) = storage.pools.first() {
         out.extend(machine_claims(config, first));
         out.push(reserved(config, first));
@@ -583,6 +585,46 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             ),
         },
     ]
+}
+
+/// A dataset atomos makes, its root directory owned as its module says and
+/// of its mode -- root's, unless its module gives it to another -- on the
+/// running machine: the dataset seen at its place, whose root it is, and
+/// never a uid systemd hands to the next service it starts. Broken by
+/// giving it to the first such uid, as a user of the moment that made it
+/// would have; mended by giving it back to its owner at its mode.
+fn owned(made: &Made<'_>) -> Expectation {
+    let place = quoted(made.path);
+    let owner = made.owner;
+    let wanted = format!("{}:{} {:o}", owner.user, owner.group, owner.mode);
+    let first = OF_THE_MOMENT.start();
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("chown {first}:{first} {place}"),
+            mends: format!(
+                "chown {} {place} && chmod {:o} {place}",
+                quoted(&format!("{}:{}", owner.user, owner.group)),
+                owner.mode
+            ),
+        },
+        id: format!("storage:owned{}", made.path),
+        level: Level::Three,
+        origin: Origin::declared("storage.pools.name", made.pool.name.defined.line()),
+        // The dataset's own root: what is seen there is the dataset, or the
+        // directory under it would answer for it.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
+                    visible(made.path, "SOURCE"),
+                    quoted(&made.name),
+                    quoted(&wanted)
+                ),
+            ],
+        },
+    }
 }
 
 /// What `findmnt` says of the filesystem mounted at `mount` last -- the one

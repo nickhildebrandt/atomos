@@ -1058,6 +1058,12 @@ ReadOnlyPaths=/dev
 KillSignal=SIGKILL
 TimeoutStartSec=1d";
 
+/// How the starter and the fallback -- root's, every command of theirs run
+/// outside the sandbox (`+`) -- are written all the same: in a PID namespace
+/// of their own, as every unit of root's written for the machine is (§12b),
+/// so that a command later written without `+` signals nobody either.
+const ROOT_ALONE: &str = "PrivatePIDs=yes";
+
 /// How the writer and the starter -- root's -- see `/run`: as nothing but
 /// what each is given, so that no socket of systemd's is there -- its
 /// private one, which `systemctl` drives PID 1 through, its Varlink
@@ -1140,6 +1146,7 @@ pub(crate) fn updater_units() -> Vec<(String, String)> {
                  PrivateNetwork=yes\n\
                  IPAddressDeny=any\n\
                  RestrictAddressFamilies=AF_UNIX\n\
+                 {ROOT_ALONE}\n\
                  {UNREACHED}\n\
                  {UPDATE_CONFINED}"
             ),
@@ -1207,6 +1214,7 @@ fn fallback_units() -> [(String, String); 2] {
                  PrivateNetwork=yes\n\
                  IPAddressDeny=any\n\
                  RestrictAddressFamilies=AF_UNIX\n\
+                 {ROOT_ALONE}\n\
                  {UNREACHED}\n\
                  {UPDATE_CONFINED}"
             ),
@@ -1511,6 +1519,7 @@ fn early_written(
 /// does not open stops the machine, the reason on its console, as a vault
 /// that does not open does (decision 0031): no other way, and no retry.
 fn early_unit(way: atomos_config::schema::vault::Unlock, pool: &str) -> String {
+    use atomos_config::accounts::MACHINE_PIDS;
     use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
     use atomos_config::schema::vault::{EARLY_SEALED, Unlock};
     let (credential, questions, patience) = match way {
@@ -1546,6 +1555,8 @@ fn early_unit(way: atomos_config::schema::vault::Unlock, pool: &str) -> String {
          RuntimeDirectoryMode=0700\n\
          UMask=0077\n\
          LimitCORE=0\n\
+         {MACHINE_PIDS}=it reads which unit asks it for the early key from /proc/<pid>, by the \
+         number the kernel gives the process that asks\n\
          ProtectSystem=strict\n\
          {questions}\
          ProtectHome=yes\n\
@@ -1579,6 +1590,7 @@ fn early_unit(way: atomos_config::schema::vault::Unlock, pool: &str) -> String {
 /// The keyring's unit, opening the vault `way` -- and the runtime vault where
 /// the machine keeps one.
 fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> String {
+    use atomos_config::accounts::MACHINE_PIDS;
     use atomos_config::schema::mounts::escaped_path;
     use atomos_config::schema::vault::{RUNTIME_MOUNT, Unlock};
     let (credential, questions) = match way {
@@ -1622,6 +1634,8 @@ fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Str
          StandardError=journal+console\n\
          RuntimeDirectory=atomos-keyring\n\
          RuntimeDirectoryMode=0700\n\
+         {MACHINE_PIDS}=it reads which unit asks it from /proc/<pid>, by the number the kernel \
+         gives the process that asks\n\
          UMask=0077\n\
          LimitCORE=0\n\
          ProtectSystem=strict\n\
@@ -1714,7 +1728,9 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
      ConditionPathExists=/dev/ttyS0\n\
      \n\
      [Service]\n\
-     ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n";
+     ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n\
+     X-AtomosMachinePIDs=it asks whether the process behind a question is still there, by \
+     the number the question gives\n";
 
 /// Derive the plan, and run the steps on a tree that starts empty, a step
 /// that signs what it installs -- the OpenZFS module (decision 0054) --

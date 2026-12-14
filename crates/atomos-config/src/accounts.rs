@@ -25,7 +25,7 @@
 //! owners as numbers, and keeps them across builds.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use crate::near;
 use crate::schema::User;
@@ -35,6 +35,31 @@ pub const PEOPLE: Range<u32> = 1000..60_000;
 
 /// Ids for accounts that run something rather than log in.
 pub const SERVICES: Range<u32> = 100..1000;
+
+/// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
+/// to the next service that starts once the last one to hold it stopped:
+/// what it left behind is that one's (systemd's own range, `UIDS-GIDS.md`).
+pub const OF_THE_MOMENT: RangeInclusive<u32> = 61_184..=65_519;
+
+/// What a unit of a user of the moment says, positively, where it reaches
+/// ZFS or may write a path beside its own directories: why it makes nothing
+/// that outlasts it (§12b). A key systemd reads past -- every key that starts
+/// `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit
+/// of the finished image reads.
+pub const LEAVES_NOTHING: &str = "X-AtomosLeavesNothing";
+
+/// What a unit of root's written for the machine says, positively, where it
+/// runs in the machine's PID namespace rather than one of its own
+/// (`PrivatePIDs=yes`): why it needs the machine's process numbers (§12b) --
+/// the keyring reading who asks it from `/proc/<pid>`, a password agent
+/// asking whether the process that asks a question is still there. Read past
+/// by systemd, as [`LEAVES_NOTHING`] is, and read by the build's audit.
+pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
+
+/// The service accounts atomos's own modules make, which no configuration
+/// declares (§12b): a declared account of the same name would be the same
+/// account only by coincidence.
+pub const ATOMOS: &[&str] = &[crate::schema::backup::ACCOUNT];
 
 /// base-passwd's accounts, as it ships them.
 const PASSWD: &str = include_str!("../data/base-passwd/passwd.master");

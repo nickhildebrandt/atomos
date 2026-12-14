@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Seven rules
+//! ## Ten rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -67,10 +67,43 @@
 //! its programs give them (decision 0055), and this is the check that each is
 //! one the image knows.
 //!
+//! **A user of the moment that leaves something behind** (§12b). systemd
+//! hands the uid of a unit that runs as one (`DynamicUser=yes`) to the next
+//! such unit that starts once it stopped, so whatever it left -- a file
+//! beside the directories systemd makes for it, a dataset it made, whose
+//! root ZFS gives to whoever makes it -- is that unit's. A service unit, of
+//! any writer's -- the unit module's, the engine's own, a package's, with
+//! every drop-in over it -- that runs as one and may write a path beside its
+//! own state, cache, log and runtime directories (`ReadWritePaths=`,
+//! `BindPaths=`), or open `/dev/zfs` (`DeviceAllow=`), is refused unless it
+//! says why it makes nothing that outlasts it (`X-AtomosLeavesNothing=`).
+//! The unit module refuses it as it writes one; this is where the units
+//! nobody wrote through it are asked too.
+//!
+//! **Root asking the keyring.** The keyring gives a unit's credential to a
+//! process of root's in that unit, and takes it for systemd setting the
+//! unit's credentials up: a unit's own program is never root and able to
+//! reach its socket. So a unit given a credential by the keyring that runs
+//! as root may open no socket of the family `AF_UNIX`.
+//!
+//! **Root in the machine's PID namespace.** `kill(2)` lets a process signal
+//! every one whose uid is its own, capability or none: from root, the
+//! keyring, journald and PID 1, which reboots on `SIGINT`. A service unit
+//! written for the machine that runs as root runs each process the first of
+//! a PID namespace of its own (`PrivatePIDs=yes`), where `kill(-1)` reaches
+//! nothing, or says why it needs the machine's process numbers
+//! (`X-AtomosMachinePIDs=`): the keyring, which reads who asks it from
+//! `/proc/<pid>`, and a password agent, which asks whether the process
+//! behind a question is still there.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::schema::vault::{EARLY_GIVE, GIVE};
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+
+use crate::units::{Loaded, SHIPPED, WRITTEN, services};
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///
@@ -226,6 +259,53 @@ pub enum Carries {
         table: &'static str,
     },
 
+    /// A user of the moment that may leave something behind it.
+    #[error(
+        "{unit:?} in the finished image runs as a user of the moment (DynamicUser=yes) and \
+         {what}, and says nothing of why it leaves nothing there: what it leaves belongs to the \
+         uid systemd hands the next such service it starts (§12b). A unit of atomos's says why \
+         it makes nothing that outlasts it, as {LEAVES_NOTHING}=, or runs as an account of its \
+         own; a package's runs as an account of its own, by a drop-in that names one"
+    )]
+    LeftBehind {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// What it may do.
+        what: String,
+    },
+
+    /// A unit of root's the keyring gives a credential to, which may reach
+    /// the keyring itself.
+    #[error(
+        "{unit:?} in the finished image runs as root, is given its credential {credential} by \
+         the keyring at {socket}, and may open a socket of the family AF_UNIX: the keyring takes \
+         a process of root's in the unit for systemd setting its credentials up, so the unit's \
+         own program could ask for them again (§12b). A unit given a credential by the keyring \
+         runs as an account of its own, or as root with RestrictAddressFamilies=none"
+    )]
+    RootAsksTheKeyring {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// Where the keyring answers.
+        socket: &'static str,
+    },
+
+    /// A unit of root's written for the machine that runs in the machine's
+    /// PID namespace and says nothing of why.
+    #[error(
+        "{unit:?} in the finished image runs as root in the machine's PID namespace, where \
+         kill(-1) reaches every process of root's -- the keyring and PID 1 among them -- \
+         whatever its capabilities (§12b). A unit of root's written for the machine runs each \
+         process the first of a PID namespace of its own, PrivatePIDs=yes, or says why it needs \
+         the machine's process numbers, as {MACHINE_PIDS}="
+    )]
+    RootSharesProcesses {
+        /// The unit, as the image keys its file.
+        unit: String,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -293,7 +373,26 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_owner_is_defined(image)?;
     no_unit_in_a_packaged_ones_place(image)?;
     no_log_of_its_own(image)?;
-    every_service_starts_what_the_image_has(image)
+    every_service_starts_what_the_image_has(image)?;
+    who_the_services_run_as(image)
+}
+
+/// The two rules of who a service runs as, alone (§12b): no user of the
+/// moment that may leave something behind, and no unit of root's the
+/// keyring gives a credential to that may reach the keyring -- asked of
+/// every service unit of the tree, whoever wrote it, with every drop-in
+/// over it. What [`fit_to_ship`] asks of them, and what a module's test asks
+/// of the units the module wrote.
+///
+/// # Errors
+///
+/// [`Carries::LeftBehind`] or [`Carries::RootAsksTheKeyring`], naming the
+/// first such unit in the order of their names.
+pub fn who_the_services_run_as(image: &Rootfs) -> Result<(), Carries> {
+    let services = services(image);
+    no_user_of_the_moment_leaves_anything(&services)?;
+    no_root_asks_the_keyring(&services)?;
+    no_root_shares_the_machines_processes(&services)
 }
 
 /// The first file, in path order, that holds a private key.
@@ -378,11 +477,6 @@ fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
     }
     Ok(())
 }
-
-/// Where systemd reads the units written for this machine, and where the units
-/// packages ship: systemd's own directories, not any module's.
-const WRITTEN: &str = "etc/systemd/system/";
-const SHIPPED: &str = "usr/lib/systemd/system/";
 
 /// The fourth rule: no unit file written for this machine under a name a
 /// package's unit has, as its file or as an alias.
@@ -517,6 +611,126 @@ fn started(line: &str) -> Option<&str> {
     }
     let program = path.split_ascii_whitespace().next()?;
     (!program.contains(['%', '$', '"', '\''])).then_some(program)
+}
+
+/// The seventh rule: no unit that runs as a user of the moment may write a
+/// path beside its own directories, or open `/dev/zfs`, unless it says why it
+/// makes nothing that outlasts it.
+fn no_user_of_the_moment_leaves_anything(services: &[Loaded]) -> Result<(), Carries> {
+    for unit in services {
+        let declared = unit
+            .service
+            .last(LEAVES_NOTHING)
+            .is_some_and(|why| !why.trim().is_empty());
+        if !unit.of_the_moment() || declared {
+            continue;
+        }
+        let own: Vec<String> = [
+            ("StateDirectory", "/var/lib/"),
+            ("StateDirectory", "/var/lib/private/"),
+            ("CacheDirectory", "/var/cache/"),
+            ("CacheDirectory", "/var/cache/private/"),
+            ("LogsDirectory", "/var/log/"),
+            ("LogsDirectory", "/var/log/private/"),
+            ("RuntimeDirectory", "/run/"),
+        ]
+        .into_iter()
+        .flat_map(|(key, under)| {
+            unit.service.listed(key).into_iter().map(move |name| {
+                // `name:link` names a link to it as well, which systemd makes.
+                let name = name.split(':').next().unwrap_or_default().to_owned();
+                format!("{under}{name}")
+            })
+        })
+        .collect();
+        let beside = ["ReadWritePaths", "BindPaths"]
+            .into_iter()
+            .flat_map(|key| unit.service.listed(key))
+            .map(|path| {
+                // Whether its missing is no failure, and for a bound path
+                // where it is seen: what is written is the path itself.
+                let path = path.trim_start_matches(['-', '+']);
+                path.split(':').next().unwrap_or(path).to_owned()
+            })
+            .find(|path| {
+                !own.iter().any(|own| {
+                    path == own
+                        || path
+                            .strip_prefix(own.as_str())
+                            .is_some_and(|rest| rest.starts_with('/'))
+                })
+            });
+        let zfs = unit.service.listed("DeviceAllow").iter().any(|device| {
+            // `char-misc` names every device of the class `/dev/zfs` is of.
+            device == "/dev/zfs" || device == "char-misc"
+        });
+        let what = match (beside, zfs) {
+            (Some(path), _) => format!("may write {path}, beside its own directories"),
+            (None, true) => "may open /dev/zfs, and a dataset it made would be its".to_owned(),
+            (None, false) => continue,
+        };
+        return Err(Carries::LeftBehind {
+            unit: unit.path.clone(),
+            what,
+        });
+    }
+    Ok(())
+}
+
+/// The eighth rule: no unit given a credential by the keyring runs as root
+/// and may open a socket of the family `AF_UNIX`, by which it could ask the
+/// keyring itself -- and be taken for systemd.
+fn no_root_asks_the_keyring(services: &[Loaded]) -> Result<(), Carries> {
+    for unit in services {
+        if !unit.as_root() || !unit.may_open("AF_UNIX") {
+            continue;
+        }
+        let given = ["LoadCredential", "LoadCredentialEncrypted"]
+            .into_iter()
+            .flat_map(|key| unit.service.assigned(key))
+            .find_map(|value| {
+                let (credential, source) = value.split_once(':')?;
+                let socket = [GIVE, EARLY_GIVE]
+                    .into_iter()
+                    .find(|socket| source == *socket)?;
+                Some((credential.to_owned(), socket))
+            });
+        if let Some((credential, socket)) = given {
+            return Err(Carries::RootAsksTheKeyring {
+                unit: unit.path.clone(),
+                credential,
+                socket,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The ninth rule: every service unit written for the machine -- its file in
+/// `/etc/systemd/system` -- that runs as root runs each process the first of
+/// a PID namespace of its own, or says why it needs the machine's. A
+/// package's unit is the package's: Debian's own run as root by the dozen.
+fn no_root_shares_the_machines_processes(services: &[Loaded]) -> Result<(), Carries> {
+    let written = format!("/{WRITTEN}");
+    for unit in services {
+        if !unit.path.starts_with(&written) || !unit.as_root() {
+            continue;
+        }
+        let own = unit
+            .service
+            .last("PrivatePIDs")
+            .is_some_and(crate::units::yes);
+        let declared = unit
+            .service
+            .last(MACHINE_PIDS)
+            .is_some_and(|why| !why.trim().is_empty());
+        if !own && !declared {
+            return Err(Carries::RootSharesProcesses {
+                unit: unit.path.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// One package as dpkg's status file has it: its fields, by name. Read here

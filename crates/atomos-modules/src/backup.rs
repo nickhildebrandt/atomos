@@ -58,8 +58,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::schema::backup::{
-    DATASETS, FROM_SNAPSHOTS, MOUNTED, RELEASES, SNAPSHOT, STAGING, backup_unit, release_unit,
-    sftp_parts, snapshot_unit,
+    ACCOUNT, DATASETS, FROM_SNAPSHOTS, MOUNTED, RELEASES, SNAPSHOT, STAGING, backup_unit,
+    release_unit, sftp_parts, snapshot_unit,
 };
 use atomos_config::schema::storage::{ENCRYPTION, import_unit};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
@@ -69,9 +69,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Capability, Device, Held, Kind, Network, Restart, Service, SystemCalls, Timer,
+    self, Capability, Device, Held, Kind, Network, Restart, Root, Service, SystemCalls, Timer, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -95,9 +96,14 @@ pub const KNOWN_HOSTS_IN_A_TEST: &str = "/etc/atomos/backup/known_hosts.test";
 /// What backs one pool up, given the pool's name.
 pub const PROGRAM: &str = "/usr/lib/atomos/backup-a-pool";
 
-/// What makes on a pool what its backup reads or a restore's check writes,
-/// given the pool's name and `snapshots` or `staging`.
+/// What takes the snapshots of a pool's datasets its backup reads, given the
+/// pool's name.
 pub const PREPARES: &str = "/usr/lib/atomos/prepare-a-backup";
+
+/// What makes on a pool the dataset a restore's check writes, given the
+/// pool's name: a program of its own, as it makes a dataset and runs as root
+/// for it, where taking snapshots does not.
+pub const STAGES: &str = "/usr/lib/atomos/stage-a-restore-check";
 
 /// Where systemd mounts the dataset a restore's check restores a pool into,
 /// `<pool>` below it, in a directory root's alone.
@@ -138,43 +144,47 @@ const ON_TOP: &str = r#"on_top() {
     printf '%s' "$found"
 }"#;
 
-/// What makes on a pool what its backup reads, or a restore's check writes
-/// (M19.6), given the pool's name and `snapshots` or `staging`: what one cut
-/// short left let go first; then every dataset the pool's list names
-/// snapshotted by one `zfs snapshot`, at one moment -- or the dataset a
-/// check restores into made, encrypted with a key of the moment written
-/// nowhere. The one part that holds the power to administer the system, and
-/// it reaches no network; systemd mounts what it made.
+/// What takes on a pool what its backup reads (M19.6), given the pool's
+/// name: what a run cut short left let go first; then every dataset the
+/// pool's list names snapshotted by one `zfs snapshot`, at one moment. The
+/// one part of a backup that holds the power to administer the system, and
+/// it reaches no network; systemd mounts what it took.
 const PREPARE: &str = r#"#!/bin/sh
-# Written by atomos: makes on a pool what its backup reads -- its datasets'
-# snapshots, all at one moment -- or what a restore's check writes, once
-# what one cut short left is let go (V6, M19.6).
+# Written by atomos: takes on a pool what its backup reads -- its datasets'
+# snapshots, all at one moment -- once what one cut short left is let go
+# (V6, M19.6).
 # Changes here are replaced on the next build; change the configuration instead.
 set -eu
 pool=$1
-what=$2
-case $what in
-    snapshots)
-        @RELEASES@ "$pool" snapshots
-        set --
-        while read -r name place; do
-            case $name in '#'*|'') continue ;; esac
-            set -- "$@" "$pool/$name@@SNAPSHOT@"
-        done < "/etc/atomos/backup/datasets/$pool"
-        [ "$#" -gt 0 ] || { echo "<3>the pool $pool lists no dataset to back up"; exit 1; }
-        # Every dataset at one moment: ZFS takes the snapshots one command
-        # names atomically, each service's data as it stood together with
-        # every other's.
-        zfs snapshot "$@"
-        echo "the datasets of $pool are snapshotted at one moment: $*" ;;
-    staging)
-        @RELEASES@ "$pool" staging
-        # On the pool, which has the room, under a key of the moment written
-        # nowhere: what a check cut short leaves there, nobody reads.
-        head -c 32 /dev/urandom | zfs create -o encryption=@ENCRYPTION@ -o keyformat=raw -o keylocation=prompt -o mountpoint=legacy "$pool/@STAGING@"
-        echo "the dataset $pool/@STAGING@ is made, under a key of the moment" ;;
-    *) echo "<3>$what is neither snapshots nor staging"; exit 2 ;;
-esac
+@RELEASES@ "$pool" snapshots
+set --
+while read -r name place; do
+    case $name in '#'*|'') continue ;; esac
+    set -- "$@" "$pool/$name@@SNAPSHOT@"
+done < "/etc/atomos/backup/datasets/$pool"
+[ "$#" -gt 0 ] || { echo "<3>the pool $pool lists no dataset to back up"; exit 1; }
+# Every dataset at one moment: ZFS takes the snapshots one command
+# names atomically, each service's data as it stood together with
+# every other's.
+zfs snapshot "$@"
+echo "the datasets of $pool are snapshotted at one moment: $*"
+"#;
+
+/// What makes on a pool the dataset a restore's check writes (M19.6), given
+/// the pool's name: what a check cut short left let go first; then the
+/// dataset made, encrypted with a key of the moment written nowhere, and
+/// never mounted by ZFS -- systemd mounts it.
+const STAGE: &str = r#"#!/bin/sh
+# Written by atomos: makes on a pool the dataset a restore's check writes,
+# once what one cut short left is let go (V6, M19.6).
+# Changes here are replaced on the next build; change the configuration instead.
+set -eu
+pool=$1
+@RELEASES@ "$pool" staging
+# On the pool, which has the room, under a key of the moment written
+# nowhere: what a check cut short leaves there, nobody reads.
+head -c 32 /dev/urandom | zfs create -u -o encryption=@ENCRYPTION@ -o keyformat=raw -o keylocation=prompt -o mountpoint=legacy "$pool/@STAGING@"
+echo "the dataset $pool/@STAGING@ is made, under a key of the moment"
 "#;
 
 /// What backs a pool up (M19.6), once systemd has mounted its datasets'
@@ -379,7 +389,7 @@ impl Module for Backup {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, systemd::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -454,6 +464,8 @@ impl Module for Backup {
             pools.push(Listed::read(pool, input(&format!("{LISTED}{pool}"))?)?);
         }
         apt::install(build, &Request::of(PACKAGES)?)?;
+        // The account a restore runs as, once the packages have made theirs.
+        account::install(build.image, &Account::service(ACCOUNT))?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -480,6 +492,7 @@ impl Module for Backup {
         )?;
         for (path, text) in [
             (PREPARES, PREPARE),
+            (STAGES, STAGE),
             (PROGRAM, BACKS_UP),
             (RESTORES, RESTORE),
             (RELEASES, RELEASE),
@@ -628,7 +641,7 @@ fn backed_up(
         snapshots.trim_end_matches(".service"),
         format!("Take the snapshots of the pool {pool} its backup reads"),
     )
-    .running(&[PREPARES, pool, "snapshots"]);
+    .running(&[PREPARES, pool]);
     service.kind = Kind::Held;
     service.restart = Restart::Never;
     service.stop_after = vec![vec![
@@ -638,6 +651,8 @@ fn backed_up(
     ]];
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
+    service.leaves_nothing =
+        Some("it takes snapshots, which own no directory, and lets them go as it stops".to_owned());
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool), release_unit(pool)];
     // Every dataset mounted, its key loaded where it has one: what its
@@ -720,6 +735,8 @@ fn released(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
     service.restart = Restart::Never;
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
+    service.leaves_nothing =
+        Some("it destroys snapshots and a check's dataset, and makes nothing".to_owned());
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
     systemd::install(build.image, &service)
@@ -730,7 +747,11 @@ fn released(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
 /// its place; and its check, which restores beside them, on the pool, into
 /// a dataset another unit makes and systemd mounts, and checks.
 fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Result<(), Error> {
-    // What restoring takes: the files' owners and modes as they were.
+    // What restoring takes: the files' owners and modes as they were. As
+    // its own account, writing where others own -- and restic, run by
+    // anybody but root, goes on past an owner it could not give (the
+    // module's notes): CAP_CHOWN gives it, and CAP_FOWNER then sets the
+    // mode, the times and the attributes of a file that is another's.
     let capabilities = vec![
         Capability::ActAsOwner,
         Capability::OverridePermissions,
@@ -751,6 +772,7 @@ fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Res
     service.capabilities.clone_from(&capabilities);
     // And the extended attributes of the system's namespaces as they were.
     service.capabilities.push(Capability::Administer);
+    service.user = User::Fixed(ACCOUNT.to_owned());
     service.writable.clone_from(&paths);
     service.mounts = paths;
     systemd::install(build.image, &service)?;
@@ -762,7 +784,7 @@ fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Res
         &staging,
         format!("Make the dataset a check of the pool {pool}'s backup restores into"),
     )
-    .running(&[PREPARES, pool, "staging"]);
+    .running(&[STAGES, pool]);
     service.kind = Kind::Held;
     service.restart = Restart::Never;
     service.stop_after = vec![vec![
@@ -770,6 +792,8 @@ fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Res
         pool.to_owned(),
         "staging".to_owned(),
     ]];
+    // The dataset's root, which ZFS gives to whoever makes it, is root's.
+    service.user = User::Root(Root::Storage);
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
     service.requires = vec![import_unit(pool)];
@@ -796,6 +820,7 @@ fn restored(build: &mut Build<'_>, pool: &str, datasets: &[(&str, &str)]) -> Res
     );
     service.capabilities = capabilities;
     service.refused_calls = vec![SystemCalls::Mount];
+    service.user = User::Fixed(ACCOUNT.to_owned());
     service.writable = vec![staged];
     service.requires = vec![place.clone()];
     service.after.push(place);
@@ -811,7 +836,7 @@ mod tests {
 
     use atomos_config::schema::backup::FROM_SNAPSHOTS;
 
-    use super::{BACKS_UP, PREPARE, RELEASE, RESTORE, program};
+    use super::{BACKS_UP, PREPARE, RELEASE, RESTORE, STAGE, program};
 
     /// Stand-ins for what the programs ask -- `zfs`, `restic` and `sleep` --
     /// keeping what they make in the directory `$S`: each snapshot a file,
@@ -1013,7 +1038,7 @@ esac
         let at = directory.path();
         stood_in(at);
         std::fs::write(at.join("snapshots/data_srv_atomos-backup"), "old\n").expect("left");
-        let output = ran(at, PREPARE, &["data", "snapshots"], None, &[]);
+        let output = ran(at, PREPARE, &["data"], None, &[]);
         assert!(output.status.success(), "{output:?}");
         let asked = calls(at);
         // One command, every dataset: ZFS takes them at one moment.
@@ -1040,11 +1065,7 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         stood_in(at);
-        assert!(
-            ran(at, PREPARE, &["data", "snapshots"], None, &[])
-                .status
-                .success()
-        );
+        assert!(ran(at, PREPARE, &["data"], None, &[]).status.success());
         mounted_by_systemd(at);
         let before = calls(at);
         let output = ran(at, BACKS_UP, &["data"], None, &[]);
@@ -1082,11 +1103,7 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         stood_in(at);
-        assert!(
-            ran(at, PREPARE, &["data", "snapshots"], None, &[])
-                .status
-                .success()
-        );
+        assert!(ran(at, PREPARE, &["data"], None, &[]).status.success());
         mounted_by_systemd(at);
         // CAP_SYS_ADMIN beside reading.
         std::fs::write(at.join("status"), "CapBnd:\t0000000000200004\n").expect("written");
@@ -1136,11 +1153,7 @@ esac
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         stood_in(at);
-        assert!(
-            ran(at, PREPARE, &["data", "snapshots"], None, &[])
-                .status
-                .success()
-        );
+        assert!(ran(at, PREPARE, &["data"], None, &[]).status.success());
         mounted_by_systemd(at);
         let output = ran(at, BACKS_UP, &["data"], None, &[("READ_INSTEAD", "/srv")]);
         assert!(!output.status.success());
@@ -1165,8 +1178,8 @@ esac
         let at = directory.path();
         stood_in(at);
         std::fs::write(at.join("etc/data"), "# Written by atomos.\n").expect("written");
-        for (text, arguments) in [(PREPARE, &["data", "snapshots"][..]), (BACKS_UP, &["data"])] {
-            let output = ran(at, text, arguments, None, &[]);
+        for text in [PREPARE, BACKS_UP] {
+            let output = ran(at, text, &["data"], None, &[]);
             assert!(!output.status.success());
             assert!(
                 said(&output).contains("<3>the pool data lists no dataset to back up"),
@@ -1175,22 +1188,12 @@ esac
         }
         assert!(!calls(at).contains("zfs snapshot"), "{}", calls(at));
         assert!(!calls(at).contains("restic"), "{}", calls(at));
-        for (text, arguments, refusal) in [
-            (
-                PREPARE,
-                ["data", "all"],
-                "<3>all is neither snapshots nor staging",
-            ),
-            (
-                RELEASE,
-                ["data", "all"],
-                "<3>all is none of snapshots, staging and everything",
-            ),
-        ] {
-            let output = ran(at, text, &arguments, None, &[]);
-            assert_eq!(output.status.code(), Some(2), "{output:?}");
-            assert!(said(&output).contains(refusal), "{output:?}");
-        }
+        let output = ran(at, RELEASE, &["data", "all"], None, &[]);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(
+            said(&output).contains("<3>all is none of snapshots, staging and everything"),
+            "{output:?}"
+        );
     }
 
     #[test]
@@ -1199,9 +1202,9 @@ esac
         // dataset, makes -- what one before it left let go, then its own --
         // the moment it is cut short; then what systemd runs after it, and
         // the next start.
-        for (what, left, cuts) in [
-            ("snapshots", "snapshots/data_srv_atomos-backup", 2),
-            ("staging", "staging", 2),
+        for (text, what, left, cuts) in [
+            (PREPARE, "snapshots", "snapshots/data_srv_atomos-backup", 2),
+            (STAGE, "staging", "staging", 2),
         ] {
             let mut cut = 0;
             for crash_at in 1.. {
@@ -1209,7 +1212,7 @@ esac
                 let at = directory.path();
                 stood_in(at);
                 std::fs::write(at.join(left), "left\n").expect("left");
-                let output = ran(at, PREPARE, &["data", what], Some(crash_at), &[]);
+                let output = ran(at, text, &["data"], Some(crash_at), &[]);
                 if output.status.success() {
                     break;
                 }
@@ -1218,7 +1221,7 @@ esac
                 assert!(after.status.success(), "{what} {crash_at}: {after:?}");
                 assert_eq!(snapshots(at), 0, "{what} left after the change {crash_at}");
                 assert!(!at.join("staging").exists(), "{what} {crash_at}");
-                let again = ran(at, PREPARE, &["data", what], None, &[]);
+                let again = ran(at, text, &["data"], None, &[]);
                 assert!(again.status.success(), "{what} {crash_at}: {again:?}");
                 let after = ran(at, RELEASE, &["data", "everything"], None, &[]);
                 assert!(after.status.success(), "{what} {crash_at}: {after:?}");
@@ -1259,11 +1262,7 @@ esac
     /// The check's dataset made, and mounted as systemd mounts it: written
     /// at `<at>/staged/data`.
     fn staged(at: &Path) {
-        assert!(
-            ran(at, PREPARE, &["data", "staging"], None, &[])
-                .status
-                .success()
-        );
+        assert!(ran(at, STAGE, &["data"], None, &[]).status.success());
         std::fs::create_dir_all(at.join("staged/data")).expect("its place");
         std::fs::write(
             at.join("mountinfo"),
@@ -1285,8 +1284,8 @@ esac
         let asked = calls(at);
         assert!(
             asked.contains(
-                "zfs create -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt -o \
-                 mountpoint=legacy data/atomos-restore-check\n"
+                "zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \
+                 -o mountpoint=legacy data/atomos-restore-check\n"
             ),
             "{asked}"
         );

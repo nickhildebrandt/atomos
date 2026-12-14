@@ -136,6 +136,14 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // them; the machine is asked, the module claims have a test of
             // their own below, the command line's the delivery step's, and
             // the services' script one beside the derivation.
+            // That every unit of root's written for the machine runs in a PID
+            // namespace of its own is what the image's audit asks of the
+            // units the image holds.
+            if rest == "root_in_its_own_pids" {
+                atomos_engine::audit::who_the_services_run_as(&image)
+                    .unwrap_or_else(|carried| panic!("hardening:{rest}: {carried}"));
+                continue;
+            }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest == "every_daemon_confined_or_named"
                 || rest == "no_snakeoil"

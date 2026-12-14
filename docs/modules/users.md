@@ -143,7 +143,10 @@ rest of base-passwd's accounts and groups are refused by the check step, with
 the id base-passwd gives the name: every image has them, and an account
 comes with a group of its own name ([accounts](../build/accounts.md)). An
 account a package creates — `postgres` — is the build's to refuse, because only
-the image can say whether the package came.
+the image can say whether the package came. A name atomos gives a service
+account of its own — `atomos-restore`, which the [backup](backup.md)'s
+restore runs as — is refused by the check step too, whatever kind of account
+declares it.
 
 **A group nothing makes.** The check step knows the groups Debian makes —
 base-passwd's, and the ones a package creates when it is installed — and the

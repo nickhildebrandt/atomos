@@ -57,7 +57,9 @@ and is pulled in by nothing. A caller then says what the service needs:
 | --- | --- |
 | `start`, `start_before`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots |
 | `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended) or `Notify` |
-| `user` | `Dynamic`, or `Fixed(name)` for an account another module created. There is no `root` |
+| `user` | `Dynamic`, `Fixed(name)` for an account another module created -- never `root` or `0`, refused -- or `Root(case)`, one of the closed list of cases that cannot run as anybody else (below) |
+| `writable` | Paths it may write beside its own directories (`ReadWritePaths=`), each a visible exception to `ProtectSystem=strict` -- for a user of the moment only with `leaves_nothing` (below) |
+| `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it) or `Internet` |
@@ -168,7 +170,24 @@ under a comment in the unit that says atomos decided them:
   and deduplicated, so one set is never written two ways.
 - `DeviceAllow` appears once per device granted, and not at all otherwise,
   under the closed policy every unit has.
-- A user of its own, always: `DynamicUser=yes`, or a named service account.
+- A user of its own, always: `DynamicUser=yes`, or a named service account --
+  or root, as one of the cases below, said in a comment above `User=root`
+  and `Group=root`.
+- **A user of the moment leaves nothing behind.** Its uid is the next
+  service's once it stops (`DynamicUser=` in systemd.exec(5)), so what it
+  left would be that one's. ZFS gives what it makes to whoever makes it;
+  stage 3 of 6004d425 found the runtime vault's directory owned so, and the
+  machine halted. A dynamic user that reaches ZFS (`Device::Zfs`) or may
+  write a path beside the directories systemd makes for it says why it makes
+  nothing that outlasts it -- a **positive declaration**, `leaves_nothing`
+  -- and `install` refuses one that does not. As a second guard, and no
+  proof, it reads the commands: one that runs `zpool create` or `split`, or
+  `zfs create`, `clone` or `receive` -- in its commands, before and after
+  them, or in a script of atomos's own the same step wrote -- is refused
+  whatever it declares. A script that calls another, or a program that
+  makes a dataset through the ioctl, is the declaration's to answer for.
+  The build's audit asks the same of every service unit of the finished
+  image, whoever wrote it ([below](#what-the-build-asks-of-every-unit)).
 - **A session on a console** (`Session`, Q-109), for a service that draws on the
   screen: `PAMName=` with the caller's PAM service, the console as its terminal
   (`TTYPath=/dev/ttyN`, reset, hung up and deallocated around it,
@@ -208,8 +227,40 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   open is held in the mount namespace they keep — `PrivateDevices=yes`, the
   console bound in, and for a session that draws `/dev/dri` and `/dev/input`
   (Q-154).
-- **A way to run as `root`.** There is no variant for it. A service that needs
-  root is a design conversation, not a field.
+- **A way to run as `root` by asking.** `root` is not a name a caller may
+  give; it is a closed list of cases (`Root`), each argued in the module, as
+  the exceptions are, and said in the unit -- §12b's "never as root unless
+  there is no other way". Root adds ownership and nothing else: the bounding
+  set is still the grant, the baseline is whole, and **root opens no socket
+  of any family** -- `install` refuses root with a network, netlink or a
+  session. systemd takes any process of root's that reaches
+  `/run/systemd/private` or D-Bus for an administrator, whatever its
+  capabilities, and starts what it asks for outside every confinement; and
+  the keyring takes a process of root's in a unit for systemd setting that
+  unit's credentials up. And **root signals nobody**: each process a root
+  unit runs is the first of a PID namespace of its own (`PrivatePIDs=yes`,
+  systemd 257), written by the module for every case and no field. `kill(2)`
+  lets a process signal every one whose real or saved uid is its own,
+  capability or none -- from root, the keyring, journald and PID 1, which
+  takes `SIGINT` for the console's three keys and reboots; in its own
+  namespace `kill(-1)` reaches nothing and no other process has a number.
+  zfs, zpool and `atomos-pools` need no process but their own and read
+  `/proc/self` alone; systemd sets a unit's credentials up before it makes
+  the namespace, so the keyring still finds the asker in the unit's cgroup.
+  The first process of a PID namespace is given no signal it has no handler
+  for, which would change how a service that keeps running is stopped: so
+  `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
+  `Notify`) -- root runs what runs to its end. A user of the moment and a
+  service account of its own share their uid with nobody, so the namespace
+  would protect nothing there and is root's alone. One case today:
+  - `Root::Storage` -- what makes a pool or a dataset ([storage](storage.md),
+    the [backup](backup.md)'s check): ZFS gives a new filesystem's root to
+    the uid that makes it, which must be root's, never a uid the next
+    service is given.
+
+  A service that must own what it leaves and reach a network -- the
+  [backup](backup.md)'s restore -- runs as a service account of its own,
+  made through [account](account.md).
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
   ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the case,
@@ -222,6 +273,42 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     beyond `@system-service`, which the sandbox shuts each page out of the file
     system with.
 
+### What the build asks of every unit
+
+The module refuses what it is asked to write; a unit the engine writes by
+hand, a package's, and a drop-in over either never pass through it. So the
+build's audit of the finished image (`atomos_engine::audit`, §12b) reads
+every service unit of the tree -- the one in `/etc/systemd/system` before a
+package's of the same name, a masked one or an alias not read, and every
+drop-in over it from both directories (the unit's, its prefixes', and
+`service.d`), in the order systemd reads them -- and refuses three things:
+
+- a unit whose user is of the moment (`DynamicUser=yes`) that may write a
+  path beside its own state, cache, log and runtime directories
+  (`ReadWritePaths=`, `BindPaths=`), or open `/dev/zfs` (`DeviceAllow=` of
+  it, or of `char-misc`), and says nothing of why it leaves nothing there
+  (`X-AtomosLeavesNothing=`);
+- a unit of root's -- no `User=`, or `root` or `0` -- given a credential by
+  the keyring (`LoadCredential=` from its socket, or the early keyring's)
+  that may open a socket of the family `AF_UNIX`, as systemd reads
+  `RestrictAddressFamilies=` in full: the keyring would take its own program
+  for systemd;
+- a unit of root's written for the machine -- its file in
+  `/etc/systemd/system` -- in the machine's PID namespace: not
+  `PrivatePIDs=yes`, and no line saying why it needs the machine's process
+  numbers (`X-AtomosMachinePIDs=`). The engine's three say so: the keyring
+  and its early unit read which unit asks them from `/proc/<pid>/cgroup`, by
+  the number the kernel gives the asker, and the serial line's password
+  agent asks whether the process behind a question is still there; the
+  updater's three of root's -- the writer, its starter and the fallback --
+  have a namespace of their own. A package's units are the
+  package's: Debian runs its own as root by the dozen.
+
+The test layer's unit, `atomos-testd`, is outside the image's tree; it is
+root's, and none of the three. The claim `hardening:root_in_its_own_pids`
+asks the same of systemd on the running machine, and a unit of root's
+written there without either breaks it.
+
 ## Tests
 
 | Test | Level | What it proves |
@@ -229,6 +316,11 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
+| `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name` | L1 | Each case writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets, the network or netlink refused; root of a kind that keeps running refused; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace |
+| `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
+| `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
+| `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |
+| `a_user_of_the_moment_leaves_nothing_behind_it` | L1 | Every command that makes a pool or a dataset refused -- inline however it is joined, before, after, and in a script the step wrote; what makes nothing, a binary, and a script the image was given (not read) let through; root and a named account may write and make |
 | `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
 | `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked, under a closed policy whether anything was or not |
@@ -252,7 +344,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `every_awkward_field_is_written_so_that_systemd_cannot_misread_it` | L1 | A working directory, an environment variable, writable paths and directories holding a specifier, a variable, a space, a quote, a backslash, a colon and a control character are each written the way their directive reads them |
 | `systemd_reads_every_field_the_way_it_was_written` | oracle | systemd reads each of those back as the value it was, without a warning and without taking a colon for a link |
 | `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused — a credential's name with a slash, a colon or `..`, one read from a relative path or a path with a space among them — and nothing is written |
-| `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network, and a unit given credentials — one read from a path with a `%` — that asks the kernel over netlink, loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
+| `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user -- root in each of its cases among them, and a user of the moment that says `X-AtomosLeavesNothing=` -- and network, and a unit given credentials — one read from a path with a `%` — that asks the kernel over netlink, loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
 | `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it the credential and the environment; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused -- a variable's name that is none, a value of two words, with a `$` or empty -- and nothing is written |
@@ -264,8 +356,10 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share` | oracle | systemd, in test mode, reads it as a tmpfs where it was asked, its options with the share as a share, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads the drop-in over a slice as a quarter of the memory of the machine it runs on, to the page, and no swap, and complains about no line |
 
-They are in `crates/atomos-modules/tests/systemd.rs`, and those of a
-dataset's and a held mount in `crates/atomos-modules/tests/systemd_datasets.rs`.
+They are in `crates/atomos-modules/tests/systemd.rs`, those of who a
+service runs as in `crates/atomos-modules/tests/systemd_users.rs`, and those
+of a dataset's and a held mount in
+`crates/atomos-modules/tests/systemd_datasets.rs`.
 They read the unit back, which is level one and proves only that the text is
 what was meant -- except the oracles, which ask systemd itself (§7) and run in the
 mechanism stage. What the machine does with a unit is claimed by the
@@ -304,8 +398,8 @@ such unit.
   Anything that needs another address family — netlink, raw packets — is refused
   by `RestrictAddressFamilies`.
 - **A fixed user is a reference, never a declaration.** The module that names
-  it makes the account first, through [account](account.md); there is no
-  `root`.
+  it makes the account first, through [account](account.md); `root` is a
+  case, never a name.
 
 ## Example
 

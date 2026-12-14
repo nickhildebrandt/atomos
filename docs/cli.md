@@ -353,7 +353,7 @@ Validate gateway.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 (85b6c9c)                                                            │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  63                                                                                 │
+│ Expectations  64                                                                                 │
 │ Build steps   11                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1    from a literal                                                                │
@@ -393,7 +393,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  252                                                                                │
+│ Expectations  256                                                                                │
 │ Build steps   31                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -484,11 +484,11 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        a9fac14f3d1e  5 min   Lay the root filesystem: Debian's essential and required   │
+│ 1.   apt        1c5bd8583120  5 min   Lay the root filesystem: Debian's essential and required   │
 │                                       packages                                                   │
-│ 2.   bus        534197b158cb  2 min   Install the system bus (dbus)                              │
-│ 3.   firewall   7f6fec5f5888  2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     8b4de91bee0a  2 min   Watch the hardware's health (smartmontools)                │
+│ 2.   bus        fae86b03e265  2 min   Install the system bus (dbus)                              │
+│ 3.   firewall   28d2aa4f4640  2 min   Configure firewall (nftables): deny everything             │
+│ 4.   health     cfb40b1828e7  2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 

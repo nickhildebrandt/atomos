@@ -22,6 +22,11 @@ pub const DATASET: &str = "atomos-postgresql";
 /// which every major keeps its cluster.
 pub const DIRECTORY: &str = "/var/lib/postgresql";
 
+/// The account Debian's package makes, which the server runs as -- and whose
+/// [`DIRECTORY`] is, as the server's unit names it its state directory,
+/// which systemd gives the account as it starts it.
+pub const ACCOUNT: &str = "postgres";
+
 /// Where the server's socket is, which every client on the machine reaches it
 /// through.
 pub const SOCKET: &str = "/run/postgresql";

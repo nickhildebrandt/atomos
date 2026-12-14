@@ -36,6 +36,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_config::accounts::LEAVES_NOTHING;
 use atomos_config::schema::Config;
 // The name systemd insists a unit for this path has: the schema's, which
 // refuses a mount point it cannot name a unit after before anything is built.
@@ -89,6 +90,12 @@ pub struct Service {
     pub kind: Kind,
     /// Who it runs as.
     pub user: User,
+    /// Why a user of the moment that reaches ZFS, or may write a path beside
+    /// its own directories, makes nothing that outlasts it -- one line, said
+    /// in its unit as `X-AtomosLeavesNothing=`, which systemd reads past and
+    /// the build's audit of the finished image reads (§12b). Nothing for any
+    /// other service, which has nothing to declare.
+    pub leaves_nothing: Option<String>,
     /// What it does when it stops.
     pub restart: Restart,
     /// How it is told to stop.
@@ -218,11 +225,22 @@ pub enum Kind {
 
 /// Who a service runs as.
 ///
-/// There is no `Root`. Running as `root` is the decision that makes every
-/// other hardening decision smaller, so it is not an argument here — a service
-/// that genuinely needs it is a design conversation ([§12]), not a field.
+/// `root` is not a name a caller may give. Running as `root` is the decision
+/// that makes every other hardening decision smaller, so it is a **closed
+/// list of cases** ([`Root`]), each argued once in this file, as
+/// [`Exception`] is ([§12b]: never as `root` unless there is no other way) --
+/// and only ever with no socket at all ([`install`] refuses one that has a
+/// network): systemd and D-Bus take any process of root's for an
+/// administrator, whatever its capabilities.
 ///
-/// [§12]: ../../../CONTRIBUTING.md
+/// A user of the moment, [`User::Dynamic`], **leaves nothing behind**: its
+/// uid is handed to the next service that starts once it stops, so anything
+/// it left would be that service's. One that reaches ZFS, or may write a
+/// path beside the directories systemd makes and hands to it, says so
+/// positively, as [`Service::leaves_nothing`]; [`install`] refuses one that
+/// does not, and one that makes a dataset whatever it says.
+///
+/// [§12b]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum User {
     /// A user systemd makes up for the life of the service and takes away
@@ -231,7 +249,55 @@ pub enum User {
     Dynamic,
     /// A named account, for a service that has to own files between boots.
     /// The account is another module's business; this only runs as it.
+    /// Never `root`, which is [`User::Root`]'s.
     Fixed(String),
+    /// `root`, for one of the cases that cannot be done as anybody else --
+    /// with only the capabilities the service is granted, under the whole
+    /// baseline, and no network.
+    Root(Root),
+}
+
+/// Why a service runs as `root`: a closed list of cases, each one where a
+/// user of the moment would leave what it makes to whoever is given its uid
+/// next, and a named account would be the wrong owner.
+///
+/// What `root` adds to a confined service is ownership: what it makes is
+/// root's. Its powers stay the capabilities it is granted -- the bounding
+/// set is the grant, as for every other unit -- `ProtectSystem=strict` still
+/// makes everything but its own paths read-only, and it opens no socket of
+/// any family: root reaching `/run/systemd/private` or D-Bus is root.
+///
+/// And it signals nobody: each process it runs is the first of a PID
+/// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
+/// process signal every one whose real or saved uid is its own, capability
+/// or none -- for root, the keyring, journald and PID 1, which takes
+/// `SIGINT` for the console's three keys and reboots. In its own namespace
+/// `kill(-1)` reaches nothing and no other process has a number. A user of
+/// the moment and a service account of its own share their uid with nobody,
+/// so the namespace is root's alone: as the first of one, a program is given
+/// no signal it has no handler for, which would change how a service that
+/// keeps running is stopped -- so root runs only what runs to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Root {
+    /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
+    /// root directory of a filesystem it makes to the user that made it, and
+    /// mounts nothing for a user but `root`: made by a user of the moment,
+    /// `/srv/home` or the runtime vault's directory would belong to a uid
+    /// systemd hands to the next service it starts.
+    Storage,
+}
+
+impl Root {
+    /// Why, in the unit, for whoever reads it there.
+    fn because(self) -> &'static str {
+        match self {
+            Self::Storage => {
+                "makes pools and datasets, whose root directories ZFS gives to the user that \
+                 makes them: they are root's, never a user's of the moment, whose uid the next \
+                 service is given"
+            }
+        }
+    }
 }
 
 /// A unit that cannot run under the baseline, named one by one.
@@ -536,6 +602,7 @@ impl Service {
             stop_after: Vec::new(),
             kind: Kind::Simple,
             user: User::Dynamic,
+            leaves_nothing: None,
             restart: Restart::OnFailure,
             stopped: Stopped::AsAnything,
             working_directory: None,
@@ -813,10 +880,22 @@ fn what_it_does(out: &mut String, service: &Service) {
     match &service.user {
         User::Dynamic => {
             let _ = writeln!(out, "DynamicUser=yes");
+            if let Some(why) = &service.leaves_nothing {
+                let _ = writeln!(out, "{LEAVES_NOTHING}={why}");
+            }
         }
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
+        }
+        User::Root(case) => {
+            let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
+            let _ = writeln!(out, "User=root");
+            let _ = writeln!(out, "Group=root");
+            // Each process it runs the first of a PID namespace of its own
+            // (§12b): `kill(-1)` from root reaches every process of root's,
+            // the keyring and PID 1 among them.
+            let _ = writeln!(out, "PrivatePIDs=yes");
         }
     }
     if !service.groups.is_empty() {
@@ -1010,6 +1089,9 @@ fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_session(service) {
         return Some(problem);
     }
+    if let Some(problem) = unsayable_user(service) {
+        return Some(problem);
+    }
     let commands = service
         .start_before
         .iter()
@@ -1090,6 +1172,56 @@ fn unsayable(service: &Service) -> Option<String> {
     )
 }
 
+/// What in who a service runs as a unit may not say, if anything: root by a
+/// name, root with any socket, and a declaration that it leaves nothing
+/// behind from anybody but a user of the moment, or one that is not a line.
+fn unsayable_user(service: &Service) -> Option<String> {
+    match &service.user {
+        User::Fixed(name) if name == "root" || name.parse::<u32>() == Ok(0) => {
+            return Some(format!(
+                "{name:?} is root, which is never a name a service is given: it runs as root \
+                 only as one of the cases this module argues (§12b)"
+            ));
+        }
+        // systemd takes any process of root's that reaches its private
+        // socket or D-Bus for an administrator, whatever its capabilities,
+        // and starts what it asks for outside every confinement; a socket
+        // of any family is a way there.
+        User::Root(_) if families(service) != Network::None.families() => {
+            return Some(format!(
+                "it runs as root and may open sockets ({}), and a process of root's that \
+                 reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
+                 reaches no network, or the service runs as an account of its own (§12b)",
+                families(service)
+            ));
+        }
+        // The first process of a PID namespace is given no signal it has no
+        // handler for (pid_namespaces(7)): a program that keeps running and
+        // handles none would be stopped only by `SIGKILL`, once systemd's
+        // patience ran out.
+        User::Root(_) if !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) => {
+            return Some(
+                "it runs as root and keeps running, and root runs each process the first of a \
+                 PID namespace of its own, which no signal reaches that it has no handler for: \
+                 root runs what runs to its end (§12b)"
+                    .to_owned(),
+            );
+        }
+        _ => {}
+    }
+    match &service.leaves_nothing {
+        Some(_) if service.user != User::Dynamic => Some(
+            "only a user of the moment says it leaves nothing behind: what anybody else leaves \
+             is its own"
+                .to_owned(),
+        ),
+        Some(why) if why.trim().is_empty() || why.contains(char::is_control) => Some(format!(
+            "why it leaves nothing behind, {why:?}, is not one line that says something"
+        )),
+        _ => None,
+    }
+}
+
 /// What in a service's login session a unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
     if let Some(session) = &service.session {
@@ -1117,6 +1249,87 @@ fn unsayable_session(service: &Service) -> Option<String> {
         }
     }
     None
+}
+
+/// What a user of the moment would leave behind it, if anything (§12b).
+///
+/// Its uid is handed to the next service systemd starts once it stops
+/// (`DynamicUser=` in systemd.exec(5)), so a pool or a dataset it made, or a
+/// file it left beside the directories systemd makes and hands to it, would
+/// be that service's -- a defect of ownership and of security at once.
+///
+/// One that reaches ZFS, or may write a path beside its own directories,
+/// says why it makes nothing that outlasts it: a positive declaration,
+/// [`Service::leaves_nothing`], which a reviewer reads and the audit of the
+/// finished image finds in its unit. Its commands are read as well, as a
+/// second guard -- as written, and each script of atomos's own one runs
+/// that the same step wrote -- and one that makes a pool or a dataset is
+/// refused whatever it declares. The reading is no proof that one makes
+/// none: a script may call another, or a program by a path it builds.
+fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> {
+    if service.user != User::Dynamic {
+        return None;
+    }
+    let reaches_zfs = service.devices.contains(&Device::Zfs);
+    if service.leaves_nothing.is_none() && (reaches_zfs || !service.writable.is_empty()) {
+        let what = service.writable.first().map_or_else(
+            || "reaches ZFS, whose datasets' roots belong to the user that makes them".to_owned(),
+            |path| format!("may write {path}"),
+        );
+        return Some(format!(
+            "a user of the moment {what}, and says nothing of why it leaves nothing there: what \
+             it left would belong to the uid the next service is given. It declares why it \
+             makes nothing that outlasts it, or runs as an account that owns what it makes \
+             (§12b)"
+        ));
+    }
+    let commands = service
+        .start_before
+        .iter()
+        .chain([&service.start])
+        .chain(&service.stop_after);
+    for command in commands {
+        // A script this step wrote is read back as its own work, which is
+        // no read of what it was given.
+        let script = command
+            .first()
+            .filter(|program| {
+                atomos_modulekit::rootfs::key_of(program)
+                    .is_ok_and(|key| rootfs.changes().contains(&key))
+            })
+            .and_then(|program| rootfs.read(program))
+            .filter(|bytes| bytes.starts_with(b"#!"))
+            .map(String::from_utf8_lossy);
+        let made = makes_a_dataset(&command.join(" "))
+            .or_else(|| script.as_deref().and_then(makes_a_dataset));
+        if let Some(made) = made {
+            return Some(format!(
+                "a user of the moment runs `{made}`, and ZFS gives what it makes to the user that \
+                 makes it -- the uid the next service is given: it runs as root, for storage \
+                 (§12b)"
+            ));
+        }
+    }
+    None
+}
+
+/// The ZFS command in `text` that makes a pool or a dataset, as a program
+/// and its subcommand, if there is one: `zpool create` or `split`, `zfs
+/// create`, `clone` or `receive`. Words are split as a shell splits a plain
+/// line, at blanks and at what ends a command or a group.
+fn makes_a_dataset(text: &str) -> Option<String> {
+    let words: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')' | '{' | '}'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.windows(2).find_map(|pair| {
+        let program = pair[0].rsplit_once('/').map_or(pair[0], |(_, name)| name);
+        let makes = matches!(
+            (program, pair[1]),
+            ("zpool", "create" | "split") | ("zfs", "create" | "clone" | "receive" | "recv")
+        );
+        makes.then(|| format!("{program} {}", pair[1]))
+    })
 }
 
 /// What is wrong with a time limit a unit cannot say, if anything.
@@ -2466,9 +2679,13 @@ pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for what a unit file cannot say so that systemd
-/// reads it as it was given, and [`Error::Tree`], naming the unit.
+/// reads it as it was given; for root with a socket; and for a user of the
+/// moment that would leave something behind it -- one that reaches ZFS or
+/// may write a path beside its own directories and does not say why it
+/// leaves nothing there, or runs a command that makes a pool or a dataset;
+/// and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
-    if let Some(problem) = unsayable(service) {
+    if let Some(problem) = unsayable(service).or_else(|| left_behind(rootfs, service)) {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!("the {} service: {problem}", service.name),
